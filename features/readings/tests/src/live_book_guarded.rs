@@ -241,7 +241,7 @@ async fn copy_made_by(server: &TestServer, name: &str) -> String {
 }
 
 #[tokio::test]
-async fn a_project_s_copies_are_not_there_for_whoever_may_not_read_it() {
+async fn the_copies_of_a_project_are_not_there_for_whoever_may_not_read_it() {
     // given: a project only ada may read, with a copy she made
     let guarded = a_project_only_ada_may_read().await;
     let hers = copy_made_by(&guarded.ada, "Ada's copy").await;
@@ -378,7 +378,7 @@ async fn whoever_may_read_the_project_is_shown_its_book() {
 }
 
 #[tokio::test]
-async fn a_project_s_book_is_not_there_for_whoever_may_not_read_it() {
+async fn the_book_of_a_project_is_not_there_for_whoever_may_not_read_it() {
     // given: a project only ada may read
     let guarded = a_project_only_ada_may_read().await;
 
@@ -418,7 +418,7 @@ async fn a_project_in_the_trash_shows_its_book_to_nobody() {
 }
 
 #[tokio::test]
-async fn a_project_s_outline_is_shown_to_whoever_may_read_it_and_not_there_for_anyone_else() {
+async fn the_outline_of_a_project_is_shown_to_whoever_may_read_it_and_not_there_for_anyone_else() {
     // given: a project only ada may read
     let guarded = a_project_only_ada_may_read().await;
 

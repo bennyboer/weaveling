@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use appearances_catalog::InMemoryAppearanceCatalog;
-use appearances_core::{AppearanceCatalog, AppearancesCore};
+use appearances_core::{AppearanceCatalog, AppearanceStores, AppearancesCore};
 use appearances_messaging::{
     AssetAppearancesListener, ForgetDeletedProjectListener, ForgetDiscardedIdeaListener,
     ProjectOutlineAppearancesListener, ProjectSceneAppearancesListener,
@@ -27,8 +27,10 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     );
 
     let appearances = AppearancesCore::new(
-        ports.transactions.clone(),
-        telling,
+        AppearanceStores {
+            transactions: ports.transactions.clone(),
+            catalog: telling,
+        },
         ports.heard.access.clone(),
         ports.heard.authorizer(context),
         context.clock.clone(),

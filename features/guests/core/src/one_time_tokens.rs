@@ -68,10 +68,10 @@ impl GuestsCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             let key = AggregateId::from(guest);
-            self.guest_within(transaction, &key).await?;
             self.guest_events
-                .execute(transaction, &key, issuing.clone(), &Agent::System)
-                .await?;
+                .execute_if_any(transaction, &key, issuing.clone(), &Agent::System)
+                .await?
+                .ok_or(GuestsError::GuestNotThere)?;
 
             Ok::<_, GuestsError>(())
         })?;

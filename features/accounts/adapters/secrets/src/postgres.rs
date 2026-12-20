@@ -2,6 +2,7 @@ use accounts_core::{AccountId, SecretsError};
 use sqlx::PgPool;
 use sqlx::migrate::Migrator;
 use transacting::Transaction;
+use transacting::postgres;
 
 mod email_addresses;
 mod invitation_tickets;
@@ -34,7 +35,7 @@ async fn forget_rows_of(
     for query in forgetting.iter().copied() {
         sqlx::query(query)
             .bind(account.to_string())
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
     }

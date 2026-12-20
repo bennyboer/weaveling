@@ -199,7 +199,7 @@ mod tests {
     }
 
     #[test]
-    fn a_project_s_members_are_listed_as_of_their_version() {
+    fn the_members_of_a_project_are_listed_as_of_their_version() {
         // given: a project's members, an owner and a reader who joined
         let ada = AccountId::from("account_ada");
         let grace = AccountId::from("account_grace");

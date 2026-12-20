@@ -9,7 +9,8 @@ use live::Broadcaster;
 use mailing::Mailer;
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    KeptBlocks, NoticeCatalog, NoticeEvent, NoticeMailing, NotificationsCore, SettingsEvent,
+    KeptBlocks, NoticeCatalog, NoticeEvent, NoticeMailing, NotificationStores, NotificationsCore,
+    SettingsEvent,
 };
 use notifications_messaging::{
     CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener,
@@ -43,10 +44,12 @@ pub struct Ports {
 pub fn core(ports: &Ports, context: &Context) -> NotificationsCore {
     mailing_as_set_up(
         NotificationsCore::new(
-            ports.events.clone(),
-            ports.settings.clone(),
-            ports.transactions.clone(),
-            ports.catalog.clone(),
+            NotificationStores {
+                notice_store: ports.events.clone(),
+                settings_store: ports.settings.clone(),
+                transactions: ports.transactions.clone(),
+                catalog: ports.catalog.clone(),
+            },
             ports.kept_blocks.clone(),
             context.clock.clone(),
             context.secrets.address_key.clone(),
@@ -93,13 +96,15 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let broadcaster = Broadcaster::new();
     let notifications = mailing_as_set_up(
         NotificationsCore::new(
-            ports.events.clone(),
-            ports.settings.clone(),
-            ports.transactions.clone(),
-            Arc::new(TellingNotices::around(
-                ports.catalog.clone(),
-                broadcaster.clone(),
-            )),
+            NotificationStores {
+                notice_store: ports.events.clone(),
+                settings_store: ports.settings.clone(),
+                transactions: ports.transactions.clone(),
+                catalog: Arc::new(TellingNotices::around(
+                    ports.catalog.clone(),
+                    broadcaster.clone(),
+                )),
+            },
             ports.kept_blocks.clone(),
             context.clock.clone(),
             context.secrets.address_key.clone(),

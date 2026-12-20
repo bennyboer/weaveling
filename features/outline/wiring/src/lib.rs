@@ -7,7 +7,7 @@ use live::{BroadcastChangesListener, Broadcaster};
 use outbox::Outbox;
 use outline_catalog::InMemoryOutlineCatalog;
 use outline_contract::EVERY_OUTLINE;
-use outline_core::{OutlineCatalog, OutlineEvent, OutlinesCore};
+use outline_core::{OutlineCatalog, OutlineEvent, OutlineStores, OutlinesCore, Remembered};
 use outline_messaging::{
     CatalogueOutlinesListener, DetachEverywhereListener, DetachGoneAttachmentsListener,
     DetachOnDiscardListener, DetachOnSceneDeletedListener, DiscardOutlinesOnProjectDeletedListener,
@@ -33,12 +33,16 @@ pub struct Ports {
 
 pub fn core(ports: &Ports, context: &Context) -> OutlinesCore {
     OutlinesCore::new(
-        ports.events.clone(),
-        ports.transactions.clone(),
-        ports.catalog.clone(),
-        ports.registry.clone(),
-        ports.belongings.clone(),
-        ports.heard.access.clone(),
+        OutlineStores {
+            store: ports.events.clone(),
+            transactions: ports.transactions.clone(),
+            catalog: ports.catalog.clone(),
+            registry: ports.registry.clone(),
+        },
+        Remembered {
+            belongings: ports.belongings.clone(),
+            access: ports.heard.access.clone(),
+        },
         ports.heard.authorizer(context),
         context.clock.clone(),
     )

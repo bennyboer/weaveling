@@ -2,7 +2,7 @@ use assets_core::{AccountLimits, CatalogError};
 use async_trait::async_trait;
 use eventsourcing::AccountId;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 const LIMIT_OF: &str = "SELECT most FROM asset_account_limits WHERE account = ?1";
 
@@ -33,7 +33,7 @@ impl AccountLimits for SqliteAccountLimits {
     ) -> Result<Option<u64>, CatalogError> {
         sqlx::query_scalar::<_, i64>(LIMIT_OF)
             .bind(account.to_string())
-            .fetch_optional(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_optional(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .map(|most| u64::try_from(most).map_err(CatalogError::backend))
@@ -49,7 +49,7 @@ impl AccountLimits for SqliteAccountLimits {
         sqlx::query(GIVE)
             .bind(account.to_string())
             .bind(crate::kept::to_size_column(most)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -63,7 +63,7 @@ impl AccountLimits for SqliteAccountLimits {
     ) -> Result<(), CatalogError> {
         sqlx::query(TAKE_BACK)
             .bind(account.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 

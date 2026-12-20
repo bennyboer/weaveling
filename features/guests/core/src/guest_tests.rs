@@ -70,7 +70,7 @@ fn a_guest_joins_once_and_is_rebuilt_from_its_snapshot_in_its_project() {
 }
 
 #[test]
-fn a_guest_s_access_token_renewed_lets_in_alone_and_is_kept_through_a_snapshot() {
+fn the_access_token_of_a_guest_renewed_lets_in_alone_and_is_kept_through_a_snapshot() {
     // given: a guest who joined
     let priya = joining();
     let mut guest = Guest::from_first(&GuestEvent::Joined(priya.clone()), &at(2_000))
@@ -211,7 +211,7 @@ fn a_guest_shut_out_is_kept_out_through_a_snapshot_until_let_back_in_and_asking_
 }
 
 #[test]
-fn a_guest_s_events_tell_the_subject_and_the_account_they_joined_as_in_their_context() {
+fn the_events_of_a_guest_tell_the_subject_and_the_account_they_joined_as_in_their_context() {
     // given: priya, who joined without an account, and marta, who joined as her account
     let priya = Guest::from_first(&GuestEvent::Joined(joining()), &at(2_000))
         .expect("a guest begins when they join");

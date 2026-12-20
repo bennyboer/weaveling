@@ -24,7 +24,8 @@ pub use notice::{
     ReadingCopyLink, Recipient, Role, Sharable, Shared, Subject, SubmissionLink, Undelivered,
 };
 pub use notifications::{
-    DISMISSED_KEPT_FOR, Names, NotificationsCore, OPEN_LISTED_AT_MOST, UNDISMISSED_KEPT_FOR,
+    DISMISSED_KEPT_FOR, Names, NotificationStores, NotificationsCore, OPEN_LISTED_AT_MOST,
+    UNDISMISSED_KEPT_FOR,
 };
 pub use settings::{
     Channel, Channels, NoticeKind, NotificationSettings, SETTINGS_KIND, SettingsCommand,

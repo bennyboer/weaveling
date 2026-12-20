@@ -10,7 +10,8 @@ use sqlx::AssertSqlSafe;
 use sqlx::Row;
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::{Connection, connection};
+use transacting::postgres;
+use transacting::postgres::Connection;
 
 use crate::kept::{ACCOUNT, INSTANCE, PROJECT};
 
@@ -170,7 +171,7 @@ impl AssetCatalog for PostgresAssetCatalog {
         transaction: &mut Transaction,
         summary: &AssetSummary,
     ) -> Result<(), CatalogError> {
-        let connection = connection(transaction).map_err(CatalogError::backend)?;
+        let connection = postgres::connection(transaction).map_err(CatalogError::backend)?;
         take_off_totals(connection, &summary.id).await?;
         let (owner_kind, owner) = crate::kept::summaries::to_owner_columns(&summary.owner);
         let uploader = summary.uploader.as_ref().map(ToString::to_string);
@@ -206,7 +207,7 @@ impl AssetCatalog for PostgresAssetCatalog {
         transaction: &mut Transaction,
         id: &AssetId,
     ) -> Result<(), CatalogError> {
-        let connection = connection(transaction).map_err(CatalogError::backend)?;
+        let connection = postgres::connection(transaction).map_err(CatalogError::backend)?;
         take_off_totals(connection, id).await?;
         sqlx::query(FORGET)
             .bind(id.to_string())
@@ -229,7 +230,7 @@ impl AssetCatalog for PostgresAssetCatalog {
             .bind(uploader.map(ToString::to_string))
             .bind(PROJECT)
             .bind(project.map(ToString::to_string))
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -274,7 +275,7 @@ impl AssetCatalog for PostgresAssetCatalog {
             asking = asking.bind(crate::kept::names::to_pattern(term));
         }
         let rows = asking
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -298,7 +299,7 @@ impl AssetCatalog for PostgresAssetCatalog {
     ) -> Result<HashSet<AssetId>, CatalogError> {
         let rows = sqlx::query(HELD_OF)
             .bind(ids.iter().map(ToString::to_string).collect::<Vec<_>>())
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -321,7 +322,7 @@ impl AssetCatalog for PostgresAssetCatalog {
             .bind(owner_kind)
             .bind(owner)
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -362,7 +363,7 @@ impl AssetCatalog for PostgresAssetCatalog {
             asking = asking.bind(last.id.to_string());
         }
         let rows = asking
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -397,7 +398,7 @@ impl AssetCatalog for PostgresAssetCatalog {
     ) -> Result<Vec<Person>, CatalogError> {
         let rows = sqlx::query(PEOPLE)
             .bind(accounts.iter().map(ToString::to_string).collect::<Vec<_>>())
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -429,7 +430,7 @@ impl AssetCatalog for PostgresAssetCatalog {
                 &person.email,
             ))
             .bind(None::<OffsetDateTime>)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -450,7 +451,7 @@ impl AssetCatalog for PostgresAssetCatalog {
             .bind(None::<String>)
             .bind(None::<String>)
             .bind(Some(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -470,7 +471,7 @@ impl AssetCatalog for PostgresAssetCatalog {
             .bind(name)
             .bind(crate::kept::names::to_project_search_text(name))
             .bind(None::<OffsetDateTime>)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -490,7 +491,7 @@ impl AssetCatalog for PostgresAssetCatalog {
             .bind(None::<String>)
             .bind(None::<String>)
             .bind(Some(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -509,7 +510,7 @@ impl AssetCatalog for PostgresAssetCatalog {
             forgotten += sqlx::query(forgetting)
                 .bind(before)
                 .bind(at_most)
-                .execute(connection(transaction).map_err(CatalogError::backend)?)
+                .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
                 .await
                 .map_err(CatalogError::backend)?
                 .rows_affected();

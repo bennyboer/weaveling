@@ -110,7 +110,7 @@ fn a_variable_wins_over_the_file() {
 }
 
 #[test]
-fn a_blank_variable_leaves_the_file_s_value() {
+fn a_blank_variable_leaves_the_value_of_the_file() {
     // given: a settings file turning accounts on
     let folder = a_folder();
     a_file(&folder, BESIDE, "[accounts]\nenabled = \"on\"\n");

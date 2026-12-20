@@ -75,7 +75,7 @@ pub async fn an_account_given_nothing_has_no_limit_of_its_own<W: Workbench>(benc
     assert_eq!(limit_of(bench, &ada()).await, None);
 }
 
-pub async fn a_limit_given_is_the_account_s_alone_and_the_last_given_holds<W: Workbench>(
+pub async fn a_limit_given_holds_for_the_account_alone_and_the_last_given_holds<W: Workbench>(
     bench: &W,
 ) {
     // given: Ada given five gigabytes, and then two
@@ -150,7 +150,7 @@ macro_rules! account_limits_conformance_tests {
         );
         $crate::account_limits_conformance_case!(
             $workbench,
-            a_limit_given_is_the_account_s_alone_and_the_last_given_holds
+            a_limit_given_holds_for_the_account_alone_and_the_last_given_holds
         );
         $crate::account_limits_conformance_case!(
             $workbench,

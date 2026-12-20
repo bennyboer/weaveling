@@ -187,7 +187,7 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             invitations_suite,
-            a_subject_s_invitations_are_listed_newest_first_withdrawn_ones_last_and_deleted_ones_not
+            the_invitations_to_a_subject_are_listed_newest_first_withdrawn_ones_last_and_deleted_ones_not
         );
         $crate::catalog_conformance_case!(
             $workbench,
@@ -242,7 +242,7 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             subjects_suite,
-            a_subject_s_name_is_kept_as_last_told_apart_from_when_it_is_open_and_goes_with_it
+            the_name_of_a_subject_is_kept_as_last_told_apart_from_when_it_is_open_and_goes_with_it
         );
     };
 }

@@ -63,6 +63,8 @@ mod tests {
 
     use super::*;
 
+    use members_core::MembersStores;
+
     struct Bench {
         catalog: Arc<InMemoryMembershipCatalog>,
         listener: Inboxed<RememberPicturesListener>,
@@ -71,9 +73,11 @@ mod tests {
     fn bench() -> Bench {
         let catalog = Arc::new(InMemoryMembershipCatalog::new());
         let members = MembersCore::new(
-            Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryTransactions::new()),
-            catalog.clone(),
+            MembersStores {
+                store: Arc::new(InMemoryEventStore::new()),
+                transactions: Arc::new(InMemoryTransactions::new()),
+                catalog: catalog.clone(),
+            },
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         );

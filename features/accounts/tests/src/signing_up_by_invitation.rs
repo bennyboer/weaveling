@@ -328,7 +328,8 @@ async fn still_there(wired: &Wired) -> Option<InvitationTicket> {
 }
 
 #[tokio::test]
-async fn where_anyone_may_sign_up_a_project_s_invitation_signs_its_address_up_and_is_taken_up() {
+async fn where_anyone_may_sign_up_an_invitation_into_a_project_signs_its_address_up_and_is_taken_up()
+ {
     // given: an owner's invitation into a project
     let wired = wiring::a_workbench();
     an_invitation_into_a_project(&wired, false).await;
@@ -357,7 +358,8 @@ async fn where_anyone_may_sign_up_a_project_s_invitation_signs_its_address_up_an
 }
 
 #[tokio::test]
-async fn where_signing_up_is_by_invitation_only_an_operator_s_invitation_into_a_project_lets_in() {
+async fn where_signing_up_is_by_invitation_only_an_invitation_by_an_operator_into_a_project_lets_in()
+ {
     // given: an operator's invitation into a project
     let by_an_operator = wiring::a_workbench();
     an_invitation_into_a_project(&by_an_operator, true).await;

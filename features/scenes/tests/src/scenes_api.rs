@@ -15,8 +15,8 @@ use scenes_contract::{
     SceneDTO, ScenePageDTO, SceneSummaryDTO, refused,
 };
 use scenes_core::{
-    Page, ProjectLink, QuotationRestylingTasks, SceneCatalog, SceneId, SceneStore, SceneTitle,
-    ScenesCore,
+    Page, ProjectLink, QuotationRestylingTasks, Remembered, SceneCatalog, SceneId, SceneStore,
+    SceneStores, SceneTitle, ScenesCore,
 };
 use scenes_rest::{PAGE, TellingRestylingTasks};
 use scenes_store::InMemorySceneStore;
@@ -46,12 +46,16 @@ fn a_core_of(
     tasks: Arc<dyn QuotationRestylingTasks>,
 ) -> ScenesCore {
     ScenesCore::new(
-        store,
-        Arc::new(InMemoryTransactions::new()),
-        catalog,
-        tasks,
-        Arc::new(InMemoryBelongings::new()),
-        crate::kept::heard_of_nobody(),
+        SceneStores {
+            store,
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog,
+            tasks,
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: crate::kept::heard_of_nobody(),
+        },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(clock::at(1_700_000_000))),
     )
@@ -530,7 +534,7 @@ async fn told_progress(socket: &mut Subscriber) -> QuotationRestylingDTO {
 }
 
 #[tokio::test]
-async fn whoever_follows_a_book_s_restyling_is_told_as_it_begins_and_as_it_goes() {
+async fn whoever_follows_the_restyling_of_a_book_is_told_as_it_begins_and_as_it_goes() {
     // given: a book's restyling followed
     let mut followed = a_restyling_followed(A_PROJECT).await;
     let project = ProjectLink::from(A_PROJECT);

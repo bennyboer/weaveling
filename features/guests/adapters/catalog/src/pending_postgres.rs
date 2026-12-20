@@ -10,7 +10,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
+use transacting::postgres;
 
 const KEEP: &str = "
     INSERT INTO pending_guest_invitations
@@ -101,7 +101,7 @@ impl PendingGuestInvitations for PostgresPendingGuestInvitations {
             .bind(pending.password.as_ref().map(PasswordDigest::as_str))
             .bind(pending.language.tag())
             .bind(pending.asked_at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -128,7 +128,7 @@ impl PendingGuestInvitations for PostgresPendingGuestInvitations {
     ) -> Result<bool, CatalogError> {
         Ok(sqlx::query(FORGET)
             .bind(id.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected()
@@ -144,7 +144,7 @@ impl PendingGuestInvitations for PostgresPendingGuestInvitations {
         Ok(sqlx::query(FORGET_ASKED_BEFORE)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

@@ -1566,7 +1566,7 @@ fn deleted_with(account: &Account) -> Vec<AccountEvent> {
 }
 
 #[test]
-fn the_holder_s_wish_for_their_comments_is_kept_until_the_account_is_deleted_and_told_then() {
+fn the_wish_of_the_holder_for_their_comments_is_kept_until_the_account_is_deleted_and_told_then() {
     // given: an account whose holder asked for their comments to be deleted with it
     let asking = asked_to_be_deleted_with_comments(true);
 

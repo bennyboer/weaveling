@@ -17,6 +17,20 @@ use crate::service::{self, BoardService, Open};
 use crate::size::Size;
 use crate::spot::Spot;
 
+/// What boards keeps of its own: its events, its list, its claims, and the transactions they are written in.
+pub struct BoardStores {
+    pub store: Arc<dyn EventStore<BoardEvent>>,
+    pub transactions: Arc<dyn Transactions>,
+    pub catalog: Arc<dyn BoardCatalog>,
+    pub registry: Arc<dyn Registry>,
+}
+
+/// What boards keeps from other features' messages: what the ideas belong to, and access.
+pub struct Remembered {
+    pub belongings: Arc<dyn Belongings>,
+    pub access: KeptAccess,
+}
+
 #[derive(Clone)]
 pub struct BoardsCore {
     clock: Arc<dyn Clock>,
@@ -32,17 +46,20 @@ const IDEA: &str = "idea";
 const PROJECT: &str = "project";
 
 impl BoardsCore {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
-        store: Arc<dyn EventStore<BoardEvent>>,
-        transactions: Arc<dyn Transactions>,
-        catalog: Arc<dyn BoardCatalog>,
-        registry: Arc<dyn Registry>,
-        belongings: Arc<dyn Belongings>,
-        access: KeptAccess,
+        stores: BoardStores,
+        remembered: Remembered,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
+        let BoardStores {
+            store,
+            transactions,
+            catalog,
+            registry,
+        } = stores;
+        let Remembered { belongings, access } = remembered;
+
         Self {
             service: BoardService::new(store, registry, clock.clone()),
             transactions,
@@ -263,14 +280,22 @@ impl BoardsCore {
     }
 
     async fn discard_as_the_system(&self, board: &BoardId) -> Result<(), BoardsError> {
-        match self
-            .carry_out_as_the_system(board, BoardCommand::Discard)
-            .await
-        {
-            Ok(())
-            | Err(BoardsError::Events(ServiceError::Refused(BoardError::Discarded)))
-            | Err(BoardsError::Events(ServiceError::NotFound { .. })) => Ok(()),
-            Err(refused) => Err(refused),
+        let Some(standing) = self.service.latest_if_any(board).await? else {
+            return Ok(());
+        };
+        self.assert_may(&Agent::System, Act::Write, standing.state.project(), || {
+            service::not_found(board)
+        })
+        .await?;
+        let discarded = transacting::retrying!(&*self.transactions, |transaction| {
+            self.service
+                .carry_out_if_any(transaction, board, BoardCommand::Discard, &Agent::System)
+                .await
+        });
+
+        match discarded {
+            Err(BoardsError::Events(ServiceError::Refused(BoardError::Discarded))) => Ok(()),
+            carried_out => carried_out,
         }
     }
 
@@ -336,21 +361,6 @@ impl BoardsCore {
             ))) => Ok(()),
             Err(refused) => Err(refused),
         }
-    }
-
-    async fn carry_out_as_the_system(
-        &self,
-        board: &BoardId,
-        command: BoardCommand,
-    ) -> Result<(), BoardsError> {
-        self.assert_may_write(board, &Agent::System).await?;
-        transacting::retrying!(&*self.transactions, |transaction| {
-            self.service
-                .carry_out(transaction, board, command.clone(), None, &Agent::System)
-                .await
-        })?;
-
-        Ok(())
     }
 
     async fn write(

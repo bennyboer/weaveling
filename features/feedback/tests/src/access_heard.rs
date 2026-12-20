@@ -116,7 +116,7 @@ async fn the_listeners_hear_who_is_a_member_in_which_role_and_what_is_in_the_tra
 }
 
 #[tokio::test]
-async fn a_project_s_feedback_is_read_by_the_members_heard_of_until_they_leave() {
+async fn the_feedback_on_a_project_is_read_by_the_members_heard_of_until_they_leave() {
     // given: ada founding the kiln and bo joining it, as the members tell it
     let feedback = wiring::a_workbench().await;
     feedback.told(&founded("account_ada")).await;
@@ -136,7 +136,7 @@ async fn a_project_s_feedback_is_read_by_the_members_heard_of_until_they_leave()
 }
 
 #[tokio::test]
-async fn a_project_s_feedback_is_read_by_nobody_while_it_lies_in_the_trash() {
+async fn the_feedback_on_a_project_is_read_by_nobody_while_it_lies_in_the_trash() {
     // given: ada in the kiln
     let feedback = wiring::a_workbench().await;
     feedback.told(&founded("account_ada")).await;

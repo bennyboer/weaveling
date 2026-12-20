@@ -9,7 +9,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
+use transacting::postgres;
 
 use crate::role;
 
@@ -139,22 +139,22 @@ impl MembershipCatalog for PostgresMembershipCatalog {
         let claimed = sqlx::query(CLAIM)
             .bind(members.project.as_str())
             .bind(i64::try_from(members.version.count()).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
         if claimed.rows_affected() > 0 {
             sqlx::query(CLEAR)
                 .bind(members.project.as_str())
-                .execute(connection(transaction).map_err(CatalogError::backend)?)
+                .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
                 .await
                 .map_err(CatalogError::backend)?;
             for member in &members.members {
                 sqlx::query(ADD)
                     .bind(members.project.as_str())
                     .bind(member.account.as_str())
-                    .bind(role::written(member.role))
-                    .execute(connection(transaction).map_err(CatalogError::backend)?)
+                    .bind(role::to_column(member.role))
+                    .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
                     .await
                     .map_err(CatalogError::backend)?;
             }
@@ -208,7 +208,7 @@ impl MembershipCatalog for PostgresMembershipCatalog {
             .bind(person.account.as_str())
             .bind(&person.name)
             .bind(&person.email)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -222,7 +222,7 @@ impl MembershipCatalog for PostgresMembershipCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_PERSON)
             .bind(account.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -251,7 +251,7 @@ impl MembershipCatalog for PostgresMembershipCatalog {
             .bind(project.as_str())
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(in_the_trash)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -265,7 +265,7 @@ impl MembershipCatalog for PostgresMembershipCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_TRASH)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -295,7 +295,7 @@ impl MembershipCatalog for PostgresMembershipCatalog {
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(until)
             .bind(until.is_none().then_some(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -311,7 +311,7 @@ impl MembershipCatalog for PostgresMembershipCatalog {
         Ok(sqlx::query(FORGET_SETTLED_LEAVING)
             .bind(before)
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())
@@ -350,7 +350,7 @@ impl MembershipCatalog for PostgresMembershipCatalog {
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(picture)
             .bind(picture.is_none().then_some(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -366,7 +366,7 @@ impl MembershipCatalog for PostgresMembershipCatalog {
         Ok(sqlx::query(FORGET_SETTLED_PICTURES)
             .bind(before)
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

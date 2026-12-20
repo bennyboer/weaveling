@@ -7,7 +7,8 @@ use crate::forgetting::ForgetRunOutSessionsAndCodes;
 use crate::purging::AccountsPurge;
 use accounts_catalog::InMemoryAccountCatalog;
 use accounts_core::{
-    AccountCatalog, AccountEvent, AccountsCore, KeyCeremonies, SecretStores, SigningUp, TotpKey,
+    AccountCatalog, AccountEvent, AccountStores, AccountsCore, KeyCeremonies, SecretStores,
+    SigningUp, TotpKey,
 };
 use accounts_messaging::{
     CatalogueAccountsListener, KeepInvitationTicketsListener, RememberProjectMembersListener,
@@ -39,11 +40,13 @@ pub struct Ports {
 
 pub fn core(ports: &Ports, context: &Context) -> AccountsCore {
     AccountsCore::new(
-        ports.events.clone(),
-        ports.transactions.clone(),
-        ports.secrets.clone(),
-        ports.catalog.clone(),
-        ports.trash.clone(),
+        AccountStores {
+            store: ports.events.clone(),
+            transactions: ports.transactions.clone(),
+            secrets: ports.secrets.clone(),
+            catalog: ports.catalog.clone(),
+            trash: ports.trash.clone(),
+        },
         ports.mailer.clone(),
         context.clock.clone(),
     )

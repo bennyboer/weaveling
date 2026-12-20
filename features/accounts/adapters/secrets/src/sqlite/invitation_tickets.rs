@@ -6,6 +6,7 @@ use clock::text;
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 use transacting::Transaction;
+use transacting::sqlite;
 
 use super::SqliteSecrets;
 
@@ -73,13 +74,13 @@ impl InvitationTickets for SqliteSecrets {
             .bind(digest.as_str())
             .bind(&ticket.invitation)
             .bind(ticket.to.as_str())
-            .bind(text::written(ticket.until))
+            .bind(text::to_text(ticket.until))
             .bind(match &ticket.scope {
                 InvitationScope::Instance => None,
                 InvitationScope::Project { project } => Some(project.as_str()),
             })
             .bind(ticket.by_an_operator)
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -107,9 +108,7 @@ impl InvitationTickets for SqliteSecrets {
     ) -> Result<Option<InvitationTicket>, SecretsError> {
         sqlx::query(TAKE_TICKET)
             .bind(digest.as_str())
-            .fetch_optional(
-                transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?,
-            )
+            .fetch_optional(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?
             .as_ref()
@@ -137,7 +136,7 @@ impl InvitationTickets for SqliteSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(FORGET_TICKET)
             .bind(invitation)
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -151,7 +150,7 @@ impl InvitationTickets for SqliteSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(DROP_TICKET)
             .bind(invitation)
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 

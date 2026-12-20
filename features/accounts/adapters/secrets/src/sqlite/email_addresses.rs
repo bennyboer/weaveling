@@ -3,6 +3,7 @@ use async_trait::async_trait;
 use clock::text;
 use time::OffsetDateTime;
 use transacting::Transaction;
+use transacting::sqlite;
 
 use super::SqliteSecrets;
 
@@ -34,8 +35,8 @@ impl EmailAddresses for SqliteSecrets {
         let done = sqlx::query(CLAIM)
             .bind(email.as_str())
             .bind(account.to_string())
-            .bind(text::written(at))
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .bind(text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -58,9 +59,9 @@ impl EmailAddresses for SqliteSecrets {
             .bind(email.as_str())
             .bind(from.to_string())
             .bind(to.to_string())
-            .bind(text::written(claimed_before))
-            .bind(text::written(at))
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .bind(text::to_text(claimed_before))
+            .bind(text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -87,7 +88,7 @@ impl EmailAddresses for SqliteSecrets {
         sqlx::query(RELEASE)
             .bind(email.as_str())
             .bind(account.to_string())
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 

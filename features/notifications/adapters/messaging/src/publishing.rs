@@ -4,7 +4,7 @@ use notifications_contract::{ChannelDTO, NoticeEventDTO};
 use notifications_core::{Channel, NoticeEvent, Recipient, SettingsEvent};
 
 pub fn message_for(happened: &Recorded<NoticeEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, body)
+    eventpublishing::message_for(happened, to_event_dto)
 }
 
 /// An account's notification settings are not published: nothing outside notifications reads them.
@@ -12,7 +12,7 @@ pub fn settings_message_for(_happened: &Recorded<SettingsEvent>) -> Option<Messa
     None
 }
 
-fn body(event: &NoticeEvent) -> Option<NoticeEventDTO> {
+fn to_event_dto(event: &NoticeEvent) -> Option<NoticeEventDTO> {
     Some(match event {
         NoticeEvent::Noted {
             recipient, about, ..

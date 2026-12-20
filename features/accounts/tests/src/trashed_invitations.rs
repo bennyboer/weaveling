@@ -179,7 +179,7 @@ async fn signing_up_by_an_invitation_into_a_project_in_the_trash_waits_until_it_
 }
 
 #[tokio::test]
-async fn an_invitation_into_the_instance_is_untouched_by_any_project_s_trash() {
+async fn an_invitation_into_the_instance_is_untouched_by_the_trash_of_any_project() {
     // given: an invitation into the instance
     let wired = wiring::a_workbench();
     an_invitation(&wired, &a_ticket(InvitationScope::Instance)).await;
@@ -236,7 +236,7 @@ async fn an_older_trashing_heard_after_the_restoring_leaves_the_invitation_good(
 }
 
 #[tokio::test]
-async fn a_deleted_project_s_trash_is_forgotten() {
+async fn the_trash_of_a_deleted_project_is_forgotten() {
     // given: a project in the trash
     let wired = wiring::a_workbench();
 

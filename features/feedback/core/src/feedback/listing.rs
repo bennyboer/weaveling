@@ -7,7 +7,7 @@ use crate::catalog::CataloguedFeedback;
 use crate::comment::Mentioned;
 use crate::error::FeedbackError;
 use crate::feedback;
-use crate::feedback::remembered::Remembered;
+use crate::feedback::remembered::AnsweredOnce;
 use crate::feedback::{FeedbackCore, ListedFeedback};
 use crate::id::FeedbackId;
 use crate::link::{ProjectLink, ReadingCopyLink};
@@ -152,7 +152,7 @@ impl FeedbackCore {
         &self,
         pieces: &[CataloguedFeedback],
     ) -> Result<HashSet<FeedbackId>, FeedbackError> {
-        let mut remembered = Remembered::default();
+        let mut remembered = AnsweredOnce::default();
         let roots = self.roots_of(pieces).await?;
         let mut by_guests = HashSet::new();
         for piece in pieces {

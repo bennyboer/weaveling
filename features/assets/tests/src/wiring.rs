@@ -6,8 +6,9 @@ use access::{HearsAccess, HearsOperators, InMemoryAccess, KeptAccess, Role};
 use assets_catalog::{InMemoryAccountLimits, InMemoryAssetCatalog, InMemoryAssetUses};
 use assets_contents::InMemoryContents;
 use assets_core::{
-    AccountLimits, AssetCatalog, AssetId, AssetsCore, Contents, ContentsError, Format, Held,
-    Holders, ImageInfo, ImageRefused, Images, Limits, Piece, Prepared, ProjectLink, Sorted, Usage,
+    AccountLimits, AssetCatalog, AssetId, AssetStores, AssetsCore, Contents, ContentsError, Format,
+    Guards, Held, Holders, ImageInfo, ImageRefused, Images, Limits, Piece, Prepared, ProjectLink,
+    Remembered, Sorted, Usage,
 };
 use async_trait::async_trait;
 use authorizing::{AllowingEverything, Authorizer};
@@ -189,16 +190,22 @@ async fn a_workbench_of(
     let published = Arc::new(FakePublisher::default());
     let wired = Wired {
         assets: AssetsCore::new(
-            Arc::new(InMemoryEventStore::new()),
-            transactions.clone(),
-            catalog.clone(),
-            access,
-            account_limits.clone(),
-            contents.clone(),
-            images.clone(),
-            authorizer,
-            uses,
-            guest_access.clone(),
+            AssetStores {
+                store: Arc::new(InMemoryEventStore::new()),
+                transactions: transactions.clone(),
+                catalog: catalog.clone(),
+                contents: contents.clone(),
+                images: images.clone(),
+            },
+            Remembered {
+                access,
+                uses,
+                guest_access: guest_access.clone(),
+            },
+            Guards {
+                authorizer,
+                account_limits: account_limits.clone(),
+            },
             clock.clone(),
         )
         .limited(limits),

@@ -8,7 +8,7 @@ use live::testing::Subscriber;
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
     About, AddressKey, Channel, Channels, NoticeCatalog, NoticeId, NoticeSummary,
-    NotificationsCore, ProjectLink, Recipient, Role,
+    NotificationStores, NotificationsCore, ProjectLink, Recipient, Role,
 };
 use notifications_rest::{NoticeChanges, NotificationsTopic, TellingNotices};
 use time::OffsetDateTime;
@@ -24,13 +24,15 @@ fn a_workbench() -> Told {
 
     Told {
         notifications: NotificationsCore::new(
-            Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryTransactions::new()),
-            Arc::new(TellingNotices::around(
-                Arc::new(InMemoryNoticeCatalog::new()),
-                broadcaster.clone(),
-            )),
+            NotificationStores {
+                notice_store: Arc::new(InMemoryEventStore::new()),
+                settings_store: Arc::new(InMemoryEventStore::new()),
+                transactions: Arc::new(InMemoryTransactions::new()),
+                catalog: Arc::new(TellingNotices::around(
+                    Arc::new(InMemoryNoticeCatalog::new()),
+                    broadcaster.clone(),
+                )),
+            },
             Arc::new(InMemoryKeptBlocks::new()),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
             AddressKey::drawn(),

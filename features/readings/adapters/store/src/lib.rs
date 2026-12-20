@@ -108,8 +108,8 @@ impl From<StoredExtent> for Extent {
 impl From<Times> for StoredTimes {
     fn from(times: Times) -> Self {
         Self {
-            open_until: times.open_until.map(text::written),
-            deleted_on: times.deleted_on.map(text::written),
+            open_until: times.open_until.map(text::to_text),
+            deleted_on: times.deleted_on.map(text::to_text),
         }
     }
 }
@@ -184,7 +184,7 @@ impl From<&ReadingCopyEvent> for StoredReadingCopyEvent {
                 extent: StoredExtent::from(*extent),
                 times: StoredTimes::from(*times),
                 made_by: StoredAgent::from(made_by),
-                made_at: text::written(*made_at),
+                made_at: text::to_text(*made_at),
                 deleted: *deleted,
             },
         }

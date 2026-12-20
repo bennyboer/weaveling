@@ -714,7 +714,7 @@ async fn adas_uploads_kept<W: Workbench>(bench: &W) -> [AssetId; 4] {
     adas
 }
 
-pub async fn an_account_s_uploads_are_listed_the_largest_or_the_newest_first<W: Workbench>(
+pub async fn the_uploads_of_an_account_are_listed_the_largest_or_the_newest_first<W: Workbench>(
     bench: &W,
 ) {
     // given: what Ada and Bo uploaded
@@ -771,7 +771,7 @@ pub async fn an_upload_is_listed_with_whose_it_is_its_picture_and_when<W: Workbe
     );
 }
 
-pub async fn a_project_s_name_forgotten_names_its_uploads_no_more<W: Workbench>(bench: &W) {
+pub async fn the_name_of_a_project_forgotten_names_its_uploads_no_more<W: Workbench>(bench: &W) {
     // given: what Ada uploaded, the loom named and then deleted
     adas_uploads_kept(bench).await;
     named_as(
@@ -825,7 +825,9 @@ async fn held_in<W: Workbench>(
     uploads
 }
 
-pub async fn a_project_s_images_are_listed_the_newest_first_whoever_uploaded_them<W: Workbench>(
+pub async fn the_images_of_a_project_are_listed_the_newest_first_whoever_uploaded_them<
+    W: Workbench,
+>(
     bench: &W,
 ) {
     // given: what Ada and Bo uploaded, and into the loom also Bo's and one by nobody signed in
@@ -1010,7 +1012,7 @@ pub async fn only_the_assets_held_are_told_held<W: Workbench>(bench: &W) {
     assert!(held_of(bench, &[]).await.is_empty());
 }
 
-pub async fn an_owner_s_assets_are_found_by_id_at_most_so_many<W: Workbench>(bench: &W) {
+pub async fn the_assets_of_an_owner_are_found_by_id_at_most_so_many<W: Workbench>(bench: &W) {
     // given: what Ada and Bo uploaded
     let [loom, own, _, own_last] = adas_uploads_kept(bench).await;
 
@@ -1274,7 +1276,7 @@ macro_rules! catalog_conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            an_account_s_uploads_are_listed_the_largest_or_the_newest_first
+            the_uploads_of_an_account_are_listed_the_largest_or_the_newest_first
         );
         $crate::catalog_conformance_case!(
             $workbench,
@@ -1282,7 +1284,7 @@ macro_rules! catalog_conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            a_project_s_name_forgotten_names_its_uploads_no_more
+            the_name_of_a_project_forgotten_names_its_uploads_no_more
         );
         $crate::catalog_conformance_case!(
             $workbench,
@@ -1290,12 +1292,12 @@ macro_rules! catalog_conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            a_project_s_images_are_listed_the_newest_first_whoever_uploaded_them
+            the_images_of_a_project_are_listed_the_newest_first_whoever_uploaded_them
         );
         $crate::catalog_conformance_case!($workbench, an_upload_forgotten_is_listed_no_more);
         $crate::catalog_conformance_case!(
             $workbench,
-            an_owner_s_assets_are_found_by_id_at_most_so_many
+            the_assets_of_an_owner_are_found_by_id_at_most_so_many
         );
         $crate::catalog_conformance_case!($workbench, only_the_assets_held_are_told_held);
         $crate::catalog_conformance_case!(

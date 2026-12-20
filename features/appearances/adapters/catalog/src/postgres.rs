@@ -8,7 +8,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
+use transacting::postgres;
 
 const IDEA: &str = "idea";
 const ASSET: &str = "asset";
@@ -182,7 +182,7 @@ impl PostgresAppearanceCatalog {
             .bind(place_id)
             .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
             .bind(present)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -270,7 +270,7 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
             .bind(place_type)
             .bind(place_id)
             .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected()
@@ -282,7 +282,7 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
             .bind(ASSET)
             .bind(place_type)
             .bind(place_id)
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         let told: Vec<Subject> = assets.iter().cloned().map(Subject::Asset).collect();
@@ -313,13 +313,13 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
             .bind(subject_type)
             .bind(subject_id)
             .bind(at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_SUBJECT)
             .bind(subject_type)
             .bind(subject_id)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -338,25 +338,25 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
             .bind(place_type)
             .bind(place_id)
             .bind(at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         let forgotten = sqlx::query(FORGET_PLACE)
             .bind(place_type)
             .bind(place_id)
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_ASSETS_TOLD)
             .bind(place_type)
             .bind(place_id)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PLACE_PROJECT)
             .bind(place_type)
             .bind(place_id)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -380,13 +380,13 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
         let subjects: i64 = sqlx::query_scalar(FORGET_OLD_SUBJECT_TOMBSTONES)
             .bind(before)
             .bind(at_most)
-            .fetch_one(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_one(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         let places = sqlx::query(FORGET_OLD_PLACE_TOMBSTONES)
             .bind(before)
             .bind(at_most)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
@@ -420,7 +420,7 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
             .bind(subject_type)
             .bind(subject_id)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -449,22 +449,22 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
         sqlx::query(LAY_TOMBSTONES_OF_PROJECT)
             .bind(project.as_str())
             .bind(at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         let forgotten = sqlx::query(FORGET_APPEARANCES_OF_PROJECT)
             .bind(project.as_str())
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_ASSETS_TOLD_OF_PROJECT)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PLACE_PROJECTS_OF_PROJECT)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -490,7 +490,7 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
             .bind(place_type)
             .bind(place_id)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 

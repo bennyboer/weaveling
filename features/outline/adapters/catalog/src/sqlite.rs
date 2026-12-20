@@ -8,7 +8,7 @@ use sqlx::migrate::Migrator;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 use crate::rows;
 
@@ -138,7 +138,7 @@ impl OutlineCatalog for SqliteOutlineCatalog {
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
             .bind(summary.project.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -153,20 +153,20 @@ impl OutlineCatalog for SqliteOutlineCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_SUMMARY_TOMBSTONE)
             .bind(outline.to_string())
-            .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(clock::text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
         sqlx::query(FORGET)
             .bind(outline.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
         sqlx::query(LET_GO_OF_EVERYTHING)
             .bind(outline.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -204,7 +204,7 @@ impl OutlineCatalog for SqliteOutlineCatalog {
         let newer = sqlx::query(INDEXED_AS_OF)
             .bind(outline.to_string())
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         if newer.rows_affected() == 0 {
@@ -213,7 +213,7 @@ impl OutlineCatalog for SqliteOutlineCatalog {
 
         let before: HashSet<(String, String)> = sqlx::query(HELD)
             .bind(outline.to_string())
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .iter()
@@ -235,7 +235,7 @@ impl OutlineCatalog for SqliteOutlineCatalog {
                 .bind(outline.to_string())
                 .bind(attachment_type)
                 .bind(id)
-                .execute(connection(transaction).map_err(CatalogError::backend)?)
+                .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
                 .await
                 .map_err(CatalogError::backend)?;
         }
@@ -244,7 +244,7 @@ impl OutlineCatalog for SqliteOutlineCatalog {
                 .bind(outline.to_string())
                 .bind(attachment_type)
                 .bind(id)
-                .execute(connection(transaction).map_err(CatalogError::backend)?)
+                .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
                 .await
                 .map_err(CatalogError::backend)?;
         }
@@ -282,8 +282,8 @@ impl OutlineCatalog for SqliteOutlineCatalog {
         sqlx::query(LAY_TOMBSTONE)
             .bind(rows::attachment_type_of(attachment))
             .bind(attachment.to_string())
-            .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(clock::text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -297,24 +297,24 @@ impl OutlineCatalog for SqliteOutlineCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         let pieces = sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(clock::text::written(before))
+            .bind(clock::text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
         let summaries = sqlx::query(FORGET_OLD_SUMMARY_TOMBSTONES)
-            .bind(clock::text::written(before))
+            .bind(clock::text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
 
         let projects = sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
-            .bind(clock::text::written(before))
+            .bind(clock::text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
@@ -355,8 +355,8 @@ impl OutlineCatalog for SqliteOutlineCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.to_string())
-            .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(clock::text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -378,7 +378,7 @@ impl OutlineCatalog for SqliteOutlineCatalog {
     ) -> Result<bool, CatalogError> {
         sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
             .bind(project.to_string())
-            .fetch_one(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_one(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)
     }

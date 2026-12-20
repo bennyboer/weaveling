@@ -116,7 +116,7 @@ fn given() -> Feedback {
 }
 
 #[test]
-fn a_draft_is_its_writer_s_about_a_place_in_a_project() {
+fn a_draft_belongs_to_its_writer_about_a_place_in_a_project() {
     // when: ada drafts a comment on a passage
     let drafted = a_draft();
 
@@ -481,7 +481,7 @@ fn a_snapshot_holds_the_whole_piece() {
 }
 
 #[test]
-fn an_owner_deletes_anyone_s_feedback_given_but_no_draft() {
+fn an_owner_deletes_the_feedback_given_by_anyone_but_no_draft() {
     // when: bea, found by the service to own the project, deletes what ada gave
     let deleted = decided(&given(), FeedbackCommand::Delete(Deleter::Owner), &bea())
         .expect("deleting as an owner should succeed");
@@ -557,7 +557,7 @@ fn feedback_erased_keeps_its_place_without_its_words_or_its_writer() {
 }
 
 #[test]
-fn an_erased_piece_s_snapshot_holds_its_place_alone_and_grows_it_again() {
+fn the_snapshot_of_an_erased_piece_holds_its_place_alone_and_grows_it_again() {
     // given: what ada gave, erased
     let erased = erased(&given());
 

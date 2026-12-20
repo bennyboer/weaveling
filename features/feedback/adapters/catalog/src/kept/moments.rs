@@ -2,7 +2,7 @@ use feedback_core::CatalogError;
 use time::OffsetDateTime;
 
 /// A moment as the tables keep it, in microseconds since the epoch.
-pub(crate) fn written(at: OffsetDateTime) -> i64 {
+pub(crate) fn to_column(at: OffsetDateTime) -> i64 {
     i64::try_from(at.unix_timestamp_nanos() / 1_000).expect("a moment fits a signed 64-bit column")
 }
 

@@ -183,7 +183,7 @@ fn as_account(wired: &Wired, account: &str) -> TestServer {
     )
 }
 
-async fn an_idea_in_ada_s_project() -> Guarded {
+async fn an_idea_in_a_project_of_ada() -> Guarded {
     let access = Arc::new(Faltering::default());
     let wired = wiring::a_workbench_keeping(
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -226,7 +226,7 @@ async fn title_of(guarded: &Guarded) -> Value {
 #[tokio::test]
 async fn the_ideas_of_a_project_are_not_there_for_whoever_may_not_read_it() {
     // given: an idea in a project grace may not read
-    let guarded = an_idea_in_ada_s_project().await;
+    let guarded = an_idea_in_a_project_of_ada().await;
     let at = format!("/ideas/{}", guarded.idea);
 
     // then: every request of hers about its ideas is not found
@@ -263,7 +263,7 @@ async fn the_ideas_of_a_project_are_not_there_for_whoever_may_not_read_it() {
 #[tokio::test]
 async fn a_reader_reads_and_follows_the_ideas_and_is_told_only_an_author_may_change_them() {
     // given: an idea in a project grace may read
-    let guarded = an_idea_in_ada_s_project().await;
+    let guarded = an_idea_in_a_project_of_ada().await;
     guarded.give("account_grace", Some(Role::Reader)).await;
     let at = format!("/ideas/{}", guarded.idea);
 
@@ -304,7 +304,7 @@ async fn a_reader_reads_and_follows_the_ideas_and_is_told_only_an_author_may_cha
 #[tokio::test]
 async fn an_author_captures_retitles_and_discards() {
     // given: an idea in a project grace may write in
-    let guarded = an_idea_in_ada_s_project().await;
+    let guarded = an_idea_in_a_project_of_ada().await;
     guarded.give("account_grace", Some(Role::Author)).await;
     let at = format!("/ideas/{}", guarded.idea);
 
@@ -334,7 +334,7 @@ async fn an_author_captures_retitles_and_discards() {
 #[tokio::test]
 async fn a_follower_whose_role_is_taken_away_is_closed_out_and_the_others_follow_on() {
     // given: grace and the owner following a project's ideas
-    let guarded = an_idea_in_ada_s_project().await;
+    let guarded = an_idea_in_a_project_of_ada().await;
     guarded.give("account_grace", Some(Role::Reader)).await;
     let mut hers = Subscriber::on(&guarded.grace).await;
     hers.subscribe("ideas", "ideas", &[("project", PROJECT)])
@@ -377,7 +377,7 @@ async fn a_follower_whose_role_is_taken_away_is_closed_out_and_the_others_follow
 #[tokio::test]
 async fn whom_to_let_in_not_being_known_is_a_failure_not_a_no() {
     // given: an idea
-    let guarded = an_idea_in_ada_s_project().await;
+    let guarded = an_idea_in_a_project_of_ada().await;
     // and: whom to let in not known
     guarded.access.down.store(true, Ordering::Release);
 

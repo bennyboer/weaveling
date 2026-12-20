@@ -231,7 +231,7 @@ mod tests {
     }
 
     #[test]
-    fn ticking_the_run_s_end_takes_it_out_and_ticking_inside_ends_the_run_there() {
+    fn ticking_the_end_of_the_run_takes_it_out_and_ticking_inside_ends_the_run_there() {
         // given: a run of sections
         let run = Some((2, 6));
 

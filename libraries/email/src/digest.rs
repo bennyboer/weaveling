@@ -65,7 +65,7 @@ impl Debug for AddressKey {
 impl AddressDigest {
     /// The digest of an address under the key.
     pub fn of(address: &EmailAddress, key: &AddressKey) -> Self {
-        Self(crate::hex::written(
+        Self(crate::hex::to_text(
             &key.seal(ADDRESS, address.as_str().as_bytes()),
         ))
     }
@@ -77,7 +77,7 @@ impl AddressDigest {
 
     /// A digest from its bytes.
     pub fn from_bytes(bytes: &[u8]) -> Self {
-        Self(crate::hex::written(bytes))
+        Self(crate::hex::to_text(bytes))
     }
 
     pub fn as_str(&self) -> &str {

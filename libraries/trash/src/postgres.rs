@@ -3,6 +3,7 @@ use sqlx::PgPool;
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
 use transacting::Transaction;
+use transacting::postgres;
 
 use crate::{Trash, TrashError, Trashed};
 
@@ -54,7 +55,7 @@ impl Trash for PostgresTrash {
             .bind(kind)
             .bind(id)
             .bind(until)
-            .execute(transacting::postgres::connection(transaction)?)
+            .execute(postgres::connection(transaction)?)
             .await
             .map_err(unreachable)?;
 
@@ -70,7 +71,7 @@ impl Trash for PostgresTrash {
         let taken = sqlx::query(TAKE_OUT)
             .bind(kind)
             .bind(id)
-            .execute(transacting::postgres::connection(transaction)?)
+            .execute(postgres::connection(transaction)?)
             .await
             .map_err(unreachable)?;
 

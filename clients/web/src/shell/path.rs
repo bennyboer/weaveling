@@ -378,7 +378,7 @@ mod tests {
     }
 
     #[test]
-    fn one_s_account_is_found_and_security_lies_under_it() {
+    fn ones_account_is_found_and_security_lies_under_it() {
         // expect: one's account on its own
         assert_eq!(
             labels("/account"),

@@ -51,28 +51,36 @@ pub struct InvitationAsked {
     pub password: Option<String>,
 }
 
-/// What the guests' core is built from: the stores of its events, its lists and its sessions,
-/// what it hears from other features, how it asks who may do what, its clock and the key it digests addresses with.
-pub struct GuestsCorePorts {
+/// What guests keeps of its own: the events of invitations, guests and known guests,
+/// its lists of invitations, subjects, guests, known project guests and pending invitations,
+/// its sessions, and the transactions they are written in.
+pub struct GuestStores {
     pub invitation_store: Arc<dyn EventStore<GuestInvitationEvent>>,
     pub guest_store: Arc<dyn EventStore<GuestEvent>>,
     pub known_project_guest_store: Arc<dyn EventStore<KnownProjectGuestEvent>>,
     pub invitations: Arc<dyn GuestInvitationCatalog>,
     pub subjects: Arc<dyn SubjectCatalog>,
-    pub names: Arc<dyn AccountNameCatalog>,
-    pub project_names: Arc<dyn ProjectNameCatalog>,
     pub guests: Arc<dyn GuestCatalog>,
     pub known_project_guests: Arc<dyn KnownProjectGuestCatalog>,
+    pub pending: Arc<dyn PendingGuestInvitations>,
     pub sessions: Arc<dyn GuestSessions>,
     pub transactions: Arc<dyn Transactions>,
+}
+
+/// What guests keeps from other features' messages: account names, project names, access and kept blocks.
+pub struct Remembered {
+    pub names: Arc<dyn AccountNameCatalog>,
+    pub project_names: Arc<dyn ProjectNameCatalog>,
     pub access: KeptAccess,
-    pub authorizer: Arc<dyn Authorizer>,
-    pub throttles: Arc<dyn Throttles>,
     /// The blocks the guests keep: only those of an address that blocks every mail from the instance,
     /// so that it is not mailed a guest's own link.
     pub kept_blocks: Arc<dyn KeptBlocks>,
-    pub pending: Arc<dyn PendingGuestInvitations>,
-    pub clock: Arc<dyn Clock>,
+}
+
+/// What decides who may do what, and how often: the authorizer, the throttles, and the key addresses are digested with.
+pub struct Guards {
+    pub authorizer: Arc<dyn Authorizer>,
+    pub throttles: Arc<dyn Throttles>,
     pub address_key: AddressKey,
 }
 
@@ -103,27 +111,35 @@ pub struct GuestsCore {
 }
 
 impl GuestsCore {
-    pub fn new(ports: GuestsCorePorts) -> Self {
-        let GuestsCorePorts {
+    pub fn new(
+        stores: GuestStores,
+        remembered: Remembered,
+        guards: Guards,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        let GuestStores {
             invitation_store,
             guest_store,
             known_project_guest_store,
             invitations,
             subjects,
-            names,
-            project_names,
             guests,
             known_project_guests,
+            pending,
             sessions,
             transactions,
+        } = stores;
+        let Remembered {
+            names,
+            project_names,
             access,
+            kept_blocks,
+        } = remembered;
+        let Guards {
             authorizer,
             throttles,
-            kept_blocks,
-            pending,
-            clock,
             address_key,
-        } = ports;
+        } = guards;
 
         Self {
             invitation_events: Arc::new(EventSourcingService::new(
@@ -477,31 +493,32 @@ impl GuestsCore {
         let key = AggregateId::from(invitation);
 
         transacting::retrying!(&*self.transactions, |transaction| {
-            let Some(_) = self
-                .invitation_events
-                .latest_within_if_any(transaction, &key)
-                .await?
-            else {
-                return Ok(());
-            };
             if let Some(digest) = prevented_by {
-                self.invitation_events
-                    .execute(
+                let Some(_) = self
+                    .invitation_events
+                    .execute_if_any(
                         transaction,
                         &key,
                         GuestInvitationCommand::PreventInvitingAgain(digest.clone()),
                         &Agent::System,
                     )
-                    .await?;
+                    .await?
+                else {
+                    return Ok(());
+                };
             }
-            self.invitation_events
-                .execute(
+            let Some(_) = self
+                .invitation_events
+                .execute_if_any(
                     transaction,
                     &key,
                     GuestInvitationCommand::Delete,
                     &Agent::System,
                 )
-                .await?;
+                .await?
+            else {
+                return Ok(());
+            };
             self.forget_invitation_whole(transaction, invitation).await
         })
     }

@@ -222,7 +222,7 @@ async fn remembered(catalog: &Committing<'_, impl NoticeCatalog>, summary: &Noti
         .expect("remembering should succeed");
 }
 
-pub async fn an_account_s_open_notices_are_listed_for_it_alone(
+pub async fn the_open_notices_of_an_account_are_listed_for_it_alone(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
     // given: an open notice for bo and one for cy
@@ -452,7 +452,7 @@ pub async fn a_mention_reads_back_as_it_was_kept(catalog: &Committing<'_, impl N
     assert_eq!(open_for(catalog, "account_bo").await, vec![summary]);
 }
 
-pub async fn a_guest_s_mention_is_kept_for_no_account_and_found_by_its_comment_and_its_guest(
+pub async fn a_mention_of_a_guest_is_kept_for_no_account_and_found_by_its_comment_and_its_guest(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
     // given: a notice of ada mentioning lena, a guest, kept for her bare address
@@ -984,7 +984,7 @@ fn in_project(summary: NoticeSummary, project: &str) -> NoticeSummary {
     }
 }
 
-pub async fn a_deleted_project_s_notices_are_listed_no_more(
+pub async fn the_notices_of_a_deleted_project_are_listed_no_more(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
     // given: notices for bo about two projects
@@ -1008,7 +1008,7 @@ pub async fn a_deleted_project_s_notices_are_listed_no_more(
     assert_eq!(open_for(catalog, "account_bo").await, vec![kept]);
 }
 
-pub async fn a_deleted_project_s_name_is_forgotten_and_one_heard_late_is_not_kept(
+pub async fn the_name_of_a_deleted_project_is_forgotten_and_one_heard_late_is_not_kept(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
     // given: a project's name known
@@ -1416,7 +1416,7 @@ macro_rules! conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            an_account_s_open_notices_are_listed_for_it_alone
+            the_open_notices_of_an_account_are_listed_for_it_alone
         );
         $crate::catalog_conformance_case!($workbench, the_newest_notice_comes_first);
         $crate::catalog_conformance_case!(
@@ -1448,7 +1448,7 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!($workbench, a_mention_reads_back_as_it_was_kept);
         $crate::catalog_conformance_case!(
             $workbench,
-            a_guest_s_mention_is_kept_for_no_account_and_found_by_its_comment_and_its_guest
+            a_mention_of_a_guest_is_kept_for_no_account_and_found_by_its_comment_and_its_guest
         );
         $crate::catalog_conformance_case!(
             $workbench,
@@ -1476,11 +1476,11 @@ macro_rules! conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            a_deleted_project_s_notices_are_listed_no_more
+            the_notices_of_a_deleted_project_are_listed_no_more
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            a_deleted_project_s_name_is_forgotten_and_one_heard_late_is_not_kept
+            the_name_of_a_deleted_project_is_forgotten_and_one_heard_late_is_not_kept
         );
         $crate::catalog_conformance_case!(
             $workbench,

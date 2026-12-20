@@ -45,7 +45,7 @@ fn deleted(summary: GuestInvitationSummary, at: i64) -> GuestInvitationSummary {
     }
 }
 
-pub async fn a_subject_s_invitations_are_listed_newest_first_withdrawn_ones_last_and_deleted_ones_not(
+pub async fn the_invitations_to_a_subject_are_listed_newest_first_withdrawn_ones_last_and_deleted_ones_not(
     catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
 ) {
     // given: four invitations to the loom, one withdrawn and one deleted, and one to the weft

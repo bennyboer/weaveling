@@ -232,6 +232,107 @@ async fn asking_if_any_for_what_was_created_gives_it() {
 }
 
 #[tokio::test]
+async fn a_command_if_any_on_what_was_never_created_gives_none() {
+    // given: an aggregate never created
+    let service = a_workbench();
+    let missing = AggregateId::from("sample_nobody");
+
+    // when: it is retitled if there is any
+    let mut transaction = InMemoryTransactions::new()
+        .begin()
+        .await
+        .expect("beginning should succeed");
+    let absent = service
+        .execute_if_any(
+            &mut transaction,
+            &missing,
+            a_retitling("Too soon"),
+            &crate::an_author(),
+        )
+        .await
+        .expect("nothing there is no error");
+    transaction
+        .finish()
+        .await
+        .expect("finishing should succeed");
+
+    // then: nothing landed
+    assert!(absent.is_none());
+    // and: it is still not there
+    assert!(
+        service
+            .latest_if_any(&missing)
+            .await
+            .expect("asking should succeed")
+            .is_none(),
+        "a command on nothing must not begin it"
+    );
+}
+
+#[tokio::test]
+async fn a_command_if_any_on_what_was_created_lands_like_any_other() {
+    // given: a created sample
+    let service = a_workbench();
+    let id = a_created_sample(&service).await;
+
+    // when: it is retitled if there is any
+    let mut transaction = InMemoryTransactions::new()
+        .begin()
+        .await
+        .expect("beginning should succeed");
+    let landed = service
+        .execute_if_any(
+            &mut transaction,
+            &id,
+            a_retitling("The Silent Loom"),
+            &crate::an_author(),
+        )
+        .await
+        .expect("retitling should succeed");
+    transaction
+        .finish()
+        .await
+        .expect("finishing should succeed");
+
+    // then: that lands the next version
+    assert_eq!(landed.expect("it exists").version, Version::of(2));
+    // and: it reads retitled
+    assert_eq!(
+        service.latest(&id).await.expect("it exists").state.title,
+        "The Silent Loom"
+    );
+}
+
+#[tokio::test]
+async fn a_command_if_any_refused_by_the_aggregate_stays_refused() {
+    // given: a created sample, then deleted
+    let service = a_workbench();
+    let id = a_created_sample(&service).await;
+    service
+        .execute_committed(&id, SampleCommand::Delete, &crate::an_author())
+        .await
+        .expect("deleting should succeed");
+
+    // when: it is retitled if there is any
+    let mut transaction = InMemoryTransactions::new()
+        .begin()
+        .await
+        .expect("beginning should succeed");
+    let refused = service
+        .execute_if_any(
+            &mut transaction,
+            &id,
+            a_retitling("Too late"),
+            &crate::an_author(),
+        )
+        .await
+        .expect_err("a deleted sample refuses");
+
+    // then: the aggregate's refusal comes through
+    assert!(matches!(refused, ServiceError::Refused(_)));
+}
+
+#[tokio::test]
 async fn a_command_on_something_that_does_not_exist_is_not_found() {
     // given: an aggregate never created
     let service = a_workbench();

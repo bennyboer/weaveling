@@ -3,7 +3,7 @@ use guests_core::{CatalogError, ProjectLink, ProjectNameCatalog};
 use sqlx::SqlitePool;
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 const REMEMBER: &str = "
     INSERT INTO project_names (project, name, version)
@@ -56,7 +56,7 @@ impl ProjectNameCatalog for SqliteProjectNameCatalog {
             .bind(project.as_str())
             .bind(name)
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -69,7 +69,7 @@ impl ProjectNameCatalog for SqliteProjectNameCatalog {
         project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        let connection = connection(transaction).map_err(CatalogError::backend)?;
+        let connection = sqlite::connection(transaction).map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(project.as_str())
             .execute(&mut *connection)
@@ -94,7 +94,7 @@ impl ProjectNameCatalog for SqliteProjectNameCatalog {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

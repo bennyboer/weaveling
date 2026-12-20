@@ -230,7 +230,7 @@ mod tests {
     }
 
     #[test]
-    fn an_upload_into_a_project_names_it_and_one_s_own_names_none() {
+    fn an_upload_into_a_project_names_it_and_an_own_one_names_none() {
         // given: an upload into a project and one of the account's own
         let told = |owner: OwnerDTO| UploadDTO {
             id: "asset_1".to_owned(),
@@ -261,8 +261,8 @@ mod tests {
     }
 
     #[test]
-    fn an_upload_s_uses_are_read_with_what_holds_them_and_a_purpose_unknown_here_is_kept_as_other()
-    {
+    fn the_uses_of_an_upload_are_read_with_what_holds_them_and_a_purpose_unknown_here_is_kept_as_other()
+     {
         // given: an upload used as a picture, in a scene, and for something this client does not know
         let told = UploadDTO {
             id: "asset_1".to_owned(),

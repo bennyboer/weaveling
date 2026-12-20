@@ -88,7 +88,7 @@ async fn the_operator_is_told_what_the_instance_holds_and_the_most_it_may() {
 }
 
 #[tokio::test]
-async fn the_operator_is_told_each_account_s_holding_the_most_first_and_its_limit() {
+async fn the_operator_is_told_the_holding_of_each_account_the_most_first_and_its_limit() {
     // given: an instance holding three photos, Ada running it
     let (wired, one) = an_instance_holding_some().await;
 
@@ -130,7 +130,7 @@ async fn the_operator_is_told_each_account_s_holding_the_most_first_and_its_limi
 }
 
 #[tokio::test]
-async fn the_operator_is_told_each_project_s_name_holding_and_owners() {
+async fn the_operator_is_told_the_name_holding_and_owners_of_each_project() {
     // given: an instance holding three photos, two in the loom Ada owns and Bo reads
     let (wired, one) = an_instance_holding_some().await;
 
@@ -234,7 +234,7 @@ async fn whoever_runs_nothing_is_told_nothing_of_what_is_stored() {
 }
 
 #[tokio::test]
-async fn without_accounts_the_one_working_is_told_what_is_stored_and_no_account_s_limit() {
+async fn without_accounts_the_one_working_is_told_what_is_stored_and_no_limit_of_an_account() {
     // given: the instance without accounts, a photo in the loom
     let wired = wiring::a_workbench_without_accounts(Limits::default()).await;
     wired

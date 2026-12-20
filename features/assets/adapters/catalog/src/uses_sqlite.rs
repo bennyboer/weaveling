@@ -8,7 +8,7 @@ use eventsourcing::Version;
 use sqlx::{AssertSqlSafe, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 const HOLD: &str = "
     INSERT INTO asset_use_holders (purpose, holder_kind, holder, version, gone_at)
@@ -76,8 +76,8 @@ impl AssetUses for SqliteAssetUses {
             .bind(holder_kind)
             .bind(&holder)
             .bind(crate::kept::to_size_column(version.count())?)
-            .bind(assets.is_empty().then(|| clock::text::written(at)))
-            .fetch_optional(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(assets.is_empty().then(|| clock::text::to_text(at)))
+            .fetch_optional(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         if stored.is_none() {
@@ -88,7 +88,7 @@ impl AssetUses for SqliteAssetUses {
             .bind(purpose)
             .bind(holder_kind)
             .bind(&holder)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         for asset in assets {
@@ -97,7 +97,7 @@ impl AssetUses for SqliteAssetUses {
                 .bind(holder_kind)
                 .bind(&holder)
                 .bind(asset.to_string())
-                .execute(connection(transaction).map_err(CatalogError::backend)?)
+                .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
                 .await
                 .map_err(CatalogError::backend)?;
         }
@@ -125,7 +125,7 @@ impl AssetUses for SqliteAssetUses {
             asking = asking.bind(asset.to_string());
         }
         let rows = asking
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -157,13 +157,13 @@ impl AssetUses for SqliteAssetUses {
         sqlx::query(KEEP_READING_COPY)
             .bind(copy.to_string())
             .bind(crate::kept::to_size_column(version.count())?)
-            .bind(open_until.map(clock::text::written))
+            .bind(open_until.map(clock::text::to_text))
             .bind(crate::kept::uses::to_purpose_column(
                 Purpose::ReadingCopyImage,
             ))
             .bind(crate::kept::uses::to_holder_columns(&Holder::ReadingCopy(copy.clone())).0)
             .bind(crate::kept::to_size_column(LAST_VERSION.count())?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -177,7 +177,7 @@ impl AssetUses for SqliteAssetUses {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_READING_COPY)
             .bind(copy.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -204,7 +204,7 @@ impl AssetUses for SqliteAssetUses {
             asking = asking.bind(copy.to_string());
         }
         let rows = asking
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -231,9 +231,9 @@ impl AssetUses for SqliteAssetUses {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD)
-            .bind(clock::text::written(before))
+            .bind(clock::text::to_text(before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

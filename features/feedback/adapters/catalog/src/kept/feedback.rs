@@ -67,7 +67,7 @@ enum KeptMentioned {
 }
 
 /// What a piece is about, as its row keeps it.
-pub(crate) fn about_written(about: &About) -> String {
+pub(crate) fn to_about_column(about: &About) -> String {
     let kept = match about {
         About::ReadingCopy {
             reading_copy,
@@ -102,7 +102,7 @@ pub(crate) fn about_written(about: &About) -> String {
 }
 
 /// What a piece is about, read back from its row.
-pub(crate) fn about_read(json: &str) -> Result<About, CatalogError> {
+pub(crate) fn to_about(json: &str) -> Result<About, CatalogError> {
     let kept: KeptAbout = serde_json::from_str(json).map_err(CatalogError::backend)?;
 
     Ok(match kept {
@@ -140,7 +140,7 @@ pub(crate) fn about_read(json: &str) -> Result<About, CatalogError> {
     })
 }
 
-fn run_written(run: &CommentRun) -> KeptRun {
+fn to_kept_run(run: &CommentRun) -> KeptRun {
     match run {
         CommentRun::Text {
             text,
@@ -163,7 +163,7 @@ fn run_written(run: &CommentRun) -> KeptRun {
     }
 }
 
-fn run_read(kept: KeptRun) -> CommentRun {
+fn to_run(kept: KeptRun) -> CommentRun {
     match kept {
         KeptRun::Text {
             text,
@@ -189,22 +189,22 @@ fn run_read(kept: KeptRun) -> CommentRun {
 }
 
 /// What a piece says, as its row keeps it.
-pub(crate) fn comment_written(comment: &Comment) -> String {
+pub(crate) fn to_comment_column(comment: &Comment) -> String {
     let kept: Vec<KeptBlock> = comment
         .blocks()
         .iter()
         .map(|block| match block {
             CommentBlock::Paragraph(runs) => {
-                KeptBlock::Paragraph(runs.iter().map(run_written).collect())
+                KeptBlock::Paragraph(runs.iter().map(to_kept_run).collect())
             }
             CommentBlock::List { ordered, items } => KeptBlock::List {
                 ordered: *ordered,
                 items: items
                     .iter()
-                    .map(|item| item.iter().map(run_written).collect())
+                    .map(|item| item.iter().map(to_kept_run).collect())
                     .collect(),
             },
-            CommentBlock::Quote(runs) => KeptBlock::Quote(runs.iter().map(run_written).collect()),
+            CommentBlock::Quote(runs) => KeptBlock::Quote(runs.iter().map(to_kept_run).collect()),
         })
         .collect();
 
@@ -212,22 +212,22 @@ pub(crate) fn comment_written(comment: &Comment) -> String {
 }
 
 /// What a piece says, read back from its row.
-pub(crate) fn comment_read(json: &str) -> Result<Comment, CatalogError> {
+pub(crate) fn to_comment(json: &str) -> Result<Comment, CatalogError> {
     let kept: Vec<KeptBlock> = serde_json::from_str(json).map_err(CatalogError::backend)?;
     let blocks = kept
         .into_iter()
         .map(|block| match block {
             KeptBlock::Paragraph(runs) => {
-                CommentBlock::Paragraph(runs.into_iter().map(run_read).collect())
+                CommentBlock::Paragraph(runs.into_iter().map(to_run).collect())
             }
             KeptBlock::List { ordered, items } => CommentBlock::List {
                 ordered,
                 items: items
                     .into_iter()
-                    .map(|item| item.into_iter().map(run_read).collect())
+                    .map(|item| item.into_iter().map(to_run).collect())
                     .collect(),
             },
-            KeptBlock::Quote(runs) => CommentBlock::Quote(runs.into_iter().map(run_read).collect()),
+            KeptBlock::Quote(runs) => CommentBlock::Quote(runs.into_iter().map(to_run).collect()),
         })
         .collect();
 
@@ -236,7 +236,7 @@ pub(crate) fn comment_read(json: &str) -> Result<Comment, CatalogError> {
 
 /// Where in its subject a piece lies, as two columns keep it to be asked by: in a reading copy's text the scene,
 /// on it or a passage in it, or the section itself; none for a whole copy. The exact place is kept with what it is about.
-pub(crate) fn place_written(about: &About) -> (Option<String>, Option<String>) {
+pub(crate) fn to_place_columns(about: &About) -> (Option<String>, Option<String>) {
     match (about.in_scene(), about.on_section()) {
         (Some(scene), _) => (Some("scene".to_owned()), Some(scene.to_string())),
         (None, Some(section)) => (Some("section".to_owned()), Some(section.to_string())),
@@ -245,7 +245,7 @@ pub(crate) fn place_written(about: &About) -> (Option<String>, Option<String>) {
 }
 
 /// What a piece is, as its row keeps it.
-pub(crate) fn kind_written(kind: FeedbackKind) -> &'static str {
+pub(crate) fn to_kind_column(kind: FeedbackKind) -> &'static str {
     match kind {
         FeedbackKind::Comment => COMMENT,
         FeedbackKind::Remark => "remark",
@@ -253,7 +253,7 @@ pub(crate) fn kind_written(kind: FeedbackKind) -> &'static str {
 }
 
 /// What a piece is, read back from its row.
-pub(crate) fn kind_read(text: &str) -> Result<FeedbackKind, CatalogError> {
+pub(crate) fn to_kind(text: &str) -> Result<FeedbackKind, CatalogError> {
     match text {
         COMMENT => Ok(FeedbackKind::Comment),
         "remark" => Ok(FeedbackKind::Remark),
@@ -302,7 +302,7 @@ mod tests {
         .expect("a comment saying something is fine");
 
         // when: it is kept and read back
-        let read = comment_read(&comment_written(&comment));
+        let read = to_comment(&to_comment_column(&comment));
 
         // then: it is the same comment
         assert_eq!(read.ok(), Some(comment));
@@ -316,7 +316,7 @@ mod tests {
         };
 
         // when: it is kept and read back
-        let read = about_read(&about_written(&about));
+        let read = to_about(&to_about_column(&about));
 
         // then: it is the same
         assert_eq!(read.ok(), Some(about));

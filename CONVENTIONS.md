@@ -25,10 +25,12 @@ Name it `to_<thing>`. Do not name it for what the caller happens to do with the 
 fn to_dto(summary: &ProjectSummary) -> ProjectDTO     // yes
 fn to_response(status, id, standing) -> Response      // yes
 fn to_summary(row: &PgRow) -> Result<ProjectSummary>  // yes
+fn to_event_dto(event: &IdeaEvent) -> IdeaEventDTO     // yes — a publishing.rs's one converter
 
 fn listed(summary: &ProjectSummary) -> ProjectDTO     // no — names the caller's use
 fn reported(status, id, standing) -> Response         // no — veils what it produces
 fn summarised(row: &PgRow) -> Result<ProjectSummary>  // no — participle for a conversion
+fn body(event: &IdeaEvent) -> IdeaEventDTO             // no — names where the result goes
 ```
 
 By convention, Rust uses the `to_*` names for methods. But these converters are free functions that get passed to `map`. There, `found.iter().map(to_dto)` reads exactly right.
@@ -62,12 +64,9 @@ The name shapes that every feature repeats:
 - `<Thing>Service` sits behind the core and is not exported.
 - `InMemory<Thing>Catalog`, `Postgres<Thing>Catalog`
 
-In the client, a component is named for its role:
+In the client, a **`<Thing>Page`** is what a route mounts, and the one place a `#[component]` stays. It reads the address, puts the masthead above, and passes plain values down to the parts it shows. Examples: `BoardPage`, `IdeasPage`, `WritePage`. A page of a project's views lives in `app/`, in a file named after it. A page that belongs to one feature lives in that feature's folder, as `SignInPage` in `accounts/sign_in` and `SharedWithYouPage` in `guests`. Every page beyond the workspace and the ways in (signing in, an invitation, setting up) is mounted lazily, as a `LazyRoute` in `app/lazy.rs`, so the first download stays small. *Pages beside their feature since the client rework, 2026-12-19; the last eager page, the guest's reading view, made lazy 2026-12-20.*
 
-- A **`<Thing>Page`** is what a route mounts. It reads the address, puts the masthead above, and passes plain values down. Examples: `BoardPage`, `IdeasPage`, `WritePage`. Each one lives in `app/`, in a file named after it.
-- A **`<Thing>View`** is what a page shows. It takes plain values instead of the router, so it can be mounted in other places too. Examples: `BoardView`, `OutlineView`, `WriteView`. Each one lives in its feature's module.
-
-Do not use names like `OneBoard` or `TheBoard`. An article says nothing about which of the two kinds a component is.
+Do not use names like `OneBoard` or `TheBoard`. An article says nothing about what a component is.
 
 In the client, a part that does more than draw, as it asks, follows or changes things, is one `Copy` struct **named for the part itself**, without a `State` suffix: `FeedbackColumn`, `Note`. It is built once, by a constructor named for where or from what it is built, such as `FeedbackColumn::on_reading_copy(…)` or `Note::of(piece, column)`. The constructor sets up what the part asks for and follows. Its methods are named for what they answer or do, such as `drafts()`, `submit()` and `stop_writing()`, so no view sets its signals itself. It draws through `view(self) -> impl IntoView`, which only reads it and hands each sub-part to a short method named for that part, such as `your_actions()` or `thread()`. A value its closures need is held once in a `StoredValue`, not cloned for each closure. Sub-views take the part under its own name (`column`, `note`), not as `state`. Logic that needs no signals, such as which pieces a list shows, is a plain function with host tests. The part does not implement `IntoView` or `IntoRender`: a method costs nothing, works inside a tuple of children, and shows at the call site that a part is drawn. *Decided 2026-12-18 with the user, from the pilot on the feedback column.* The older `<Component>State` types were renamed so the same day: `WriteViewState` is the `WritingDesk`, `BoardViewState` the `OpenBoard`, `InspectorState` the `IdeaInspector` and `OutlineViewState` the `ProjectOutline`. A function a part draws itself with stays under about 60 lines, as `clippy::too_many_lines` holds it for the client.
 
@@ -80,6 +79,18 @@ Type names are singular and built on the aggregate's own name: `ProjectSummary` 
 A listener is named for what it does. Its name is a verb phrase that ends in **`Listener`**: `CatalogueProjectsListener`, `DeleteOnProjectDeletedListener`, `BroadcastChangesListener`. This way, the wiring reads as a list of what happens. It also makes a listener recognisable as a listener wherever it is used. Do not use a name like `ProjectCatalogProjector`. A role noun says what a thing is, not what it does. Two role nouns in a row say even less.
 
 The core method a listener calls is named the same way, for what it does: `catalogue_known_project_guest`, `rename_known_guest_after`, `forget_reading_copy`. It is never named for the message it was called on, as `reading_copy_deleted` or `name_heard`. Several listeners may hear the same message, and their methods cannot all take its name. *Decided with the user 2026-12-13.*
+
+### A reading copy is named in full
+
+In identifiers a reading copy is always `reading_copy`, `ReadingCopy…`, `reading_copies`, never a bare `copy`: `ReadingCopyId`, `ReadingCopyLink`, `forget_reading_copy`. A bare `copy` reads as Rust's `Copy`, or as a copy of a DTO. This holds in every feature that speaks of them, not only in readings. Routes and texts may say less, as `/readings/copies` already lies under `readings`. *Decided with the user 2026-11-19.*
+
+### No possessive in a name
+
+A name never spells an English possessive as `_s_`. Write `follow_the_language_of_the_account` or `follow_the_accounts_language`, never `follow_the_account_s_language`; `the_name_of_a_project_…`, never `a_project_s_name_…`. The `_s_` reads as a stray letter, and no search for the word finds it. This holds for test names too. *Decided with the user 2026-12-13, swept 2026-12-20.*
+
+### A library for one feature is named `<feature>-support`
+
+A library that helps the other features use what one feature tells, keeping a copy of it with its port, its tables and the listeners' trait, is named for that feature with `-support`: `accounts-support` keeps the names accounts signed up with, `blocks-support` the blocks, `guests-support` whom a guest was let in to. A library that serves no one feature is named for what it does: `access`, `belonging`, `outline-tree`. *Decided with the user 2026-12-20.*
 
 ### A contract crate has three suffixes and no fourth
 
@@ -114,6 +125,8 @@ Made-up adjectives such as `seeable` are left out; where no real one fits, `may_
 
 A check that refuses an act goes into a method of its own, and its name starts with `assert_`, followed by what must hold: `assert_still_open(&known)`, `assert_owner_or_author_of_project(agent, &project, …)`, `assert_someone_may_join(at_most)`. It answers `Result<(), …>` and nothing else, so a public method reads as a list of what must be true before it acts. A method that looks something up and refuses when it is not there is not an assertion: it is named for what it hands back, as `known_subject(subject)` is. An assertion may count the try it checks against a throttle, as `assert_password_fits` and `assert_admitted` do, since counting is part of what decides whether the act may go on; it changes nothing else. *Agreed with the user 2026-12-18.* *Agreed with the user 2026-11-30, in the guests feature; the older guards are renamed in the sweep at the end of M18, feature by feature: feedback's `still_open_for_feedback` is `assert_still_open_for_feedback` since 2026-12-18.*
 
+An aggregate's own refusals are the exception. The small checks its `decide` calls (`by_its_writer`, `not_a_reply`, `submitted` in feedback's `Piece`) keep the names the domain gives them, as they are the aggregate's rules, read in its own words. The rule is for the cores' and services' public methods. *Agreed with the user 2026-12-20.*
+
 ### An enum is named for the question its variants answer
 
 An enum whose variants tell apart how something stands is named so that the type and a variant read together: `ReadAs::Reader` and `ReadAs::Guest` answer *as whom does the agent read this*. A name such as `Coming { AsReader, AsGuest }` says neither what is asked nor what is answered, and makes each variant repeat a word the type should have carried. *Agreed with the user 2026-12-05, in the feedback feature.*
@@ -137,7 +150,7 @@ This is the same trap in a different shape. Here, a word is chosen because it ev
 
 ## Comments
 
-**There are none.** The code says what it does. The tests say what it is for. The one exception is an **assertion message**. It carries the *why*, which a reader could not work out from the code alone:
+**There are almost none.** The code says what it does. The tests say what it is for. The one exception is an **assertion message**. It carries the *why*, which a reader could not work out from the code alone:
 
 ```rust
 assert!(
@@ -164,6 +177,8 @@ The ROADMAP says the same in its notes. But a note in the ROADMAP is not read wh
 **The third exception is a test's steps**, as in Spock. See [Tests](#tests).
 
 **The fourth exception says what personal data is kept, and until when.** See [Every store says what it keeps and until when](#every-store-says-what-it-keeps-and-until-when).
+
+**The fifth exception is a doc comment** (`///`, `//!`). It says what a type, a function or a module is for, or what it keeps, where its name cannot say all of it. It is written in plain English: short, simple sentences, as many lines as it needs, and no compressed or old-fashioned phrasing. Every public item of a core has one, and every store, as the next two sections ask.
 
 ## A feature speaks only of itself
 
@@ -212,7 +227,10 @@ Nothing is kept for ever by default. A store that is never cleaned up says why. 
 
 ## The log holds no personal data
 
-*Decided with the user 2026-12-20.* A log line or a log field never holds a name, an email address, a token or a code, nor a mail's body. An id is enough to find something again: a notice's, an account's, a message's. An error that is logged says so in its `Display` and in its `Debug`, as `mailing::Unsent` leaves out the address it was for. The one exception is the `LoggingMailer`, which writes whole mails into the log and is chosen only to try out an instance on one's own.
+*Decided with the user 2026-12-20.* A log line or a log field never holds a name, an email address, a token or a code, nor a mail's body. An id is enough to find something again: a notice's, an account's, a message's. An error that is logged says so in its `Display` and in its `Debug`, as `mailing::Unsent` leaves out the address it was for. There are two exceptions, both named here:
+
+- The `LoggingMailer` writes whole mails into the log. It is chosen only to try out an instance on one's own.
+- The service writes the operator's setup code into the log once at start, while the instance has no operator yet (`services/api/src/main.rs`). Whoever runs the instance reads it there to open `/setup`. It is good for nothing once an operator is set up. *Agreed with the user 2026-12-20.*
 
 ## Mail nobody asked for goes through notifications
 
@@ -257,23 +275,25 @@ Nothing is kept for ever by default. A store that is never cleaned up says why. 
 ## Rust
 
 - Import types instead of qualifying them. Write `use sqlx::postgres::PgListener;`, never `sqlx::postgres::PgListener` inline. The one exception is a one-off `std::time::Duration` next to a `time::Duration` that is already in scope. Traits, enums and constants are imported the same way.
-- Call a free function through its module. Never import the function by itself. Examples: `use crate::speech;` and then `speech::said("sign-out")`, `eventpublishing::message_for(happened, body)`, `routing::get(handler)`.
+- Call a free function through its module. Never import the function by itself. Examples: `use crate::speech;` and then `speech::said("sign-out")`, `eventpublishing::message_for(happened, body)`, `routing::get(handler)`, `use transacting::postgres;` and then `postgres::connection(transaction)`.
   - The path shows where the function lives.
   - Two functions with the same name need no alias. An example is a feature's `message_for` and the library's `message_for` that it wraps.
   - Sometimes the module's own name clashes with something else: with a crate of that name (`tokio::time` next to `time`), or with another module (`outbox::postgres` next to `crate::postgres`). Then the call uses the longer path.
   - This rule does not touch: associated functions (`Account::from_first`), which already carry their type; macros (`json!`); attributes; preludes that are meant to be glob-imported (`leptos::prelude::*`); and a test module's `use super::*`.
 - Handle the special case first and return, rather than guarding the common path with a negation. Write `if let Agent::Guest(_) = agent { …; return …; }` and then the rest, not `if !matches!(agent, Agent::Guest(_)) { … }` around the common path with the special case left below it. *Agreed with the user 2026-12-05.*
-- One arm for each pattern. Never split one pattern across several match arms by guards (`X if a => …`, `X if b => …`, `X => …`). Write one arm and decide inside it: the special cases first, each returning early or as an `if`, and the common path last. Then the checks read top to bottom in the order they apply, and the pattern is written once. A guard that holds for several patterns at once moves into each of them, or before the `match`. This holds in every match, an aggregate's commands as much as an `Option`. *Agreed with the user 2026-12-09.*
+- One arm for each pattern. Never split one pattern across several match arms by guards (`X if a => …`, `X if b => …`, `X => …`). Write one arm and decide inside it: the special cases first, each returning early or as an `if`, and the common path last. Then the checks read top to bottom in the order they apply, and the pattern is written once. A guard that holds for several patterns at once moves into each of them, or before the `match`. This holds in every match, an aggregate's commands as much as an `Option`. *Agreed with the user 2026-12-09.* The one exception is a key handler, which matches a key's name with what else is held as guards (`"Enter" if shift => …`, `"Enter" => …`): each key with its modifiers is a case of its own, and folding them would split one key's handling across the arm. *Agreed with the user 2026-12-20.*
 - Use `thiserror` for every error type. Use `#[error(transparent)]` when wrapping another error whole.
 - Every `expect` states the reason why it cannot fail: `.expect("a plain title is fine")`.
+- **A function or constructor with more than four values takes structs instead**, each gathering values by what they are for, and named for that. `GuestsCore::new(stores, remembered, guards, clock)` takes `GuestStores` (what guests keeps of its own and the transactions it writes them in), `Remembered` (what it keeps from other features' messages) and `Guards` (what decides who may do what, and how often). Never one bag named for the call, as `GuestsCorePorts` or `…Params`: it moves the long list without saying anything about it. Four values or fewer stay plain parameters. A wiring's `Ports` is not such a bag: it is the ports of ports and adapters, the adapters a feature is built from, and it stays. *Decided 2026-12-18 with the user for the client, 2026-12-20 for the cores.*
 - **What every feature needs is written once and borrowed, not copied.**
-  - A core that keeps access implements `access::KeepsAccess`, and one that keeps account names `accounts_support::KeepsAccountNames`: three or two getters, and the hearing comes from the blanket impl.
+  - A core that keeps access implements `access::KeepsAccess`, one that keeps account names `accounts_support::KeepsAccountNames`, and one that keeps blocks `blocks_support::KeepsBlocks`: a few getters, and the hearing comes from the blanket impl.
+  - An aggregate that may not be there is asked for with `latest_if_any` (or `latest_within_if_any`), and changed with `execute_if_any`, each answering `None` where nothing was ever recorded. No feature matches `ServiceError::NotFound` by hand to mean *none*.
   - A backend failure becomes the feature's error through its constructor, `.map_err(CatalogError::backend)`; no feature writes an `unreachable` of its own.
   - Who may do what is asked once, with `Authorizer::verdict(agent, act, project)`, and the feature turns `Allowed`, `ReadOnly` and `NotThere` into its own refusals.
   - A wiring keeps what the feature hears from the others in `wiring::Heard` (access and inbox, their migrations, the authorizer with or without accounts), and its tombstone chore is `ForgetOldTombstones::of`.
-  - A feature's tests run on its real wiring, through a `tests/src/wiring.rs` with `a_workbench(..)`, never on a core built by hand or a fake authorizer.
-  *Decided 2026-11-28 by the user, carried out 2026-12-19.*
-- Modules and re-exports that sit behind a cargo feature come last. They follow a blank line and are grouped by feature. This keeps what a build may leave out apart from what every build has. A feature's test module sits in that feature's group. The blank line also stops rustfmt from sorting them back in among the others.
+  - A feature's tests run on its real wiring, through a `tests/src/wiring.rs` with `a_workbench(..)`, not on a core built by hand or a fake authorizer. A test that must break one port on purpose may build its own.
+  *Decided 2026-11-28 by the user, carried out 2026-12-19 for eleven features. Appearances, guests, members, scenes and statistics still build their cores by hand, and some tests still use `AllowingEverything`; they move over when they are next worked on.*
+- Modules and re-exports that sit behind a cargo feature come last in their block: the `mod`s behind a feature after the other `mod`s, the `pub use`s after the other `pub use`s. They follow a blank line and are grouped by feature. This keeps what a build may leave out apart from what every build has. A feature's test module sits in that feature's group. The blank line also stops rustfmt from sorting them back in among the others.
 
 ## State messages
 
@@ -294,6 +314,7 @@ These points are checked in the review of every slice that writes data or sends 
 - **Check and act together.** Some checks decide whether a write happens: does it exist, is it still open, is this user allowed. Such a check is made inside the writing transaction, or under a lock that the other writer also takes. It is never made before the transaction.
 - **Effects after the commit.** Some things happen after a write: a message is sent, an event is published, or the client navigates somewhere. These things happen only after the write has committed. Ask what is left if the process dies in between. Ask whether the next pass or a retry finishes the work.
 - **Received twice, received late.** A message may arrive a second time. It may also arrive after a newer message. The listener changes nothing the second time, and it keeps the newer version.
+- **A listener writes in the inbox's transaction, or in none it holds.** A `KeptHandler` takes a message in within the transaction the inbox notes it in, and writes only there, so both commit together. A listener whose work runs in transactions of its own, as a sweep in batches or a mail does, is an `EffectHandler`, wired with `inboxed_effect`: the inbox asks first whether it heard the message, the work runs with no transaction open, and the message is noted after. Running that work twice must change nothing. A `KeptHandler` that ignores its transaction and writes in others holds SQLite's one write lock while waiting for it, and never finishes. *Found 2026-12-20 by the server journeys, in three listeners.*
 - **Answers out of order.** In the client, asking again keeps only the newest answer (`Asking`). A press cannot start something twice (`Act`).
 
 ## A list is kept by listening
@@ -303,6 +324,10 @@ These points are checked in the review of every slice that writes data or sends 
 The list may trail a change by a moment. Tests let it settle before they read it.
 
 Keeping a catalog in the writing transaction instead needs a good reason, written beside it in a comment of its own. One such reason is a check that must read the list in the same transaction it writes in.
+
+## A catalog crate's files
+
+A feature's `adapters/catalog` crate that holds one port names its files for the backend alone: `memory.rs`, `postgres.rs`, `sqlite.rs` and `suite.rs`, with `postgres_tests.rs` and `sqlite_tests.rs`. One that holds several ports names each port's files `<port>_<backend>.rs`: `invitations_memory.rs`, `invitations_postgres.rs`, `invitations_sqlite.rs`, `invitations_suite.rs`. Then the bare `postgres.rs` and `sqlite.rs` keep only the feature's migrations and their ledger, and the rows that several ports read or write are turned into values in `kept/<table>.rs`. A reader so finds a port's three backends side by side, and never guesses which port a bare `memory.rs` belongs to. *Decided in the review of 2026-12-19, written down and carried out 2026-12-20.*
 
 ## Client
 
@@ -325,9 +350,9 @@ Keeping a catalog in the writing transaction instead needs a good reason, writte
 - **A dialog's actions sit below a line.** The row of buttons that ends a dialog (`.dialog-actions`) has a thin line above it that runs across the whole dialog, edge to edge, with space above and below it. This separates what the dialog asks from how it is answered. `.dialog .dialog-actions` in `scss/_overlays.scss` draws it for every dialog, so a dialog gets it by ending in a `.dialog-actions` row placed directly in the dialog, not inside another padded box. A dialog never draws its own line.
 - Asking again for something that changes is an **`Asking`** (`clients/web/src/shared/networking/asking.rs`). Examples are a list, the open project, and one's roles. Call `asking.next()` before the request. Its answer is taken in only if `asking.is_latest(asked)` is true. So an answer that was read before a change, but arrives after it, never replaces what came later. The difference between the two: an `Act` stops a second press from starting. An `Asking` lets every request start and keeps only the newest answer.
 
-- **A function or constructor with more than four values takes one struct of its own** instead, named for what the values gather, with each value a named field. Four values or fewer stay plain parameters. `#[component]` is kept for what the router mounts as a page; a part anywhere else is a struct with `view()`, as above. *Decided 2026-12-18 with the user, for point 5 of the client rework; four values still read well, five rarely do.*
+- **A function or constructor with more than four values takes structs** instead, as in [Rust](#rust). `#[component]` is kept for what the router mounts as a page; a part anywhere else is a struct with `view()`, as above. *Decided 2026-12-18 with the user, for point 5 of the client rework; four values still read well, five rarely do.*
 - **One file holds one thing you would give a name to**, with the private helpers only it uses. In the client that is one visible part: its struct, its `view()` and its small sub-views. Small value types may stay beside the type they belong to, and related DTOs may share a file. A module's `mod.rs` re-exports what it holds, so callers keep short paths. Tests longer than the code they test move into a `<file>_tests.rs` beside it, declared in the parent module under `#[cfg(test)]`, as the features' cores do (`account.rs` and `account_tests.rs`). The styles follow the same cut: one root for each feature, opened once in its own partial. *The rule noted 2026-11-28 by the user, after Java's one file for each class; tried and taken in 2026-12-18.*
-- **The top of `clients/web/src` holds the features**, one folder each, beside `app` (the pages the router mounts), `shell`, `speech` and `instance`. What more than one feature uses lies in `shared`: `shared/components` for the parts of the page, `shared/networking` for talking to the server and holding what it said, `shared/browser` for the browser, its address, its clock and what it keeps, and `ids` and `size` beside them. A part drawn by one feature only stays in that feature. *Decided 2026-12-19 with the user, as point 10 of the client rework.*
+- **The top of `clients/web/src` holds the features**, one folder each, beside `app` (the pages the router mounts), `shell`, `speech` and `instance`. Generic pieces, which know no feature, lie in `shared`: `shared/components` for the parts of the page, `shared/networking` for talking to the server and holding what it said, `shared/browser` for the browser, its address, its clock and what it keeps, and `ids` and `size` beside them. A part drawn by one feature only stays in that feature. A feature may use another feature's parts and ids where it shows that feature's things, as the reading view shows the feedback column and the writing view the prose editor; the part stays where its feature is. *Decided 2026-12-19 with the user, as point 10 of the client rework.*
 - **The same thing is written the same way**, through one shared piece each:
   - a DTO becomes a client type in a free function `to_<thing>(dto)`, as on the server, never in a `From` impl;
   - a plain get is `http::got::<T>(url, subject)`;
@@ -349,4 +374,4 @@ Keeping a catalog in the writing transaction instead needs a good reason, writte
 
 - Statements are `const` items in SCREAMING_SNAKE case. Each one sits directly above the function that runs it. When a file grows past a couple of operations, give each operation its own file, with its constant next to it.
 - Id columns are `TEXT COLLATE "C"`. Base62 ids only sort by age under byte order. A glibc locale would put `a` before `A`.
-- Every schema change is a migration file. `sqlx::migrate!` embeds the migrations **at compile time**. It cannot tell cargo that the `.sql` files are inputs. So to make a new migration take effect, touch a `.rs` file in the crate.
+- Each feature's schema is one migration, `0001`, and a change edits it in place. No instance keeps data yet that a second migration would have to carry over. Once one does, every change becomes a migration file of its own. *Decided with the user 2026-11, kept until there is persistent data.* `sqlx::migrate!` embeds the migrations **at compile time**. It cannot tell cargo that the `.sql` files are inputs. So to make a new migration take effect, touch a `.rs` file in the crate.

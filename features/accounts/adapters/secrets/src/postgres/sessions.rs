@@ -4,6 +4,7 @@ use sqlx::Row;
 use sqlx::postgres::PgRow;
 use time::OffsetDateTime;
 use transacting::Transaction;
+use transacting::postgres;
 
 use super::PostgresSecrets;
 
@@ -36,7 +37,7 @@ const DELETION_PENDING: &str = "deletion-pending";
 
 const END_EVERY_SESSION: &str = "DELETE FROM account_sessions WHERE account = $1";
 
-fn written(stage: Stage) -> &'static str {
+fn to_stage_column(stage: Stage) -> &'static str {
     match stage {
         Stage::SignedIn => SIGNED_IN,
         Stage::SecondFactorOwed => SECOND_FACTOR_OWED,
@@ -78,10 +79,10 @@ impl Sessions for PostgresSecrets {
         sqlx::query(OPEN)
             .bind(digest.as_str())
             .bind(session.account.to_string())
-            .bind(written(session.stage))
+            .bind(to_stage_column(session.stage))
             .bind(session.begun)
             .bind(session.until)
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -108,7 +109,7 @@ impl Sessions for PostgresSecrets {
         sqlx::query(EXTEND_SESSION)
             .bind(digest.as_str())
             .bind(until)
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -122,7 +123,7 @@ impl Sessions for PostgresSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(END_SESSION)
             .bind(digest.as_str())
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 

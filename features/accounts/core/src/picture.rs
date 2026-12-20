@@ -46,7 +46,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_asset_s_id_names_a_picture() {
+    fn the_id_of_an_asset_names_a_picture() {
         // expect: an id shaped as an asset's is taken
         assert!(PictureId::new("asset_0F8vXk2cQ9rTzL1mN4pB7a").is_ok());
     }

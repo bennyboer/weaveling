@@ -7,7 +7,7 @@ const DECLINED: &str = "declined";
 const ADDRESS_HAS_ACCOUNT: &str = "address-has-account";
 const TURNED_DOWN: &str = "turned-down";
 
-pub fn written(outcome: Outcome) -> (&'static str, Option<&'static str>) {
+pub fn to_columns(outcome: Outcome) -> (&'static str, Option<&'static str>) {
     match outcome {
         Outcome::Open => (OPEN, None),
         Outcome::Accepted => (ACCEPTED, None),
@@ -49,7 +49,7 @@ mod tests {
             Outcome::Declined(DeclineReason::TurnedDown),
         ] {
             // when: it is written
-            let (kept, declined_for) = written(outcome);
+            let (kept, declined_for) = to_columns(outcome);
 
             // then: it reads back as it was
             assert_eq!(read(kept, declined_for).expect("readable"), outcome);

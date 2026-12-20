@@ -1,6 +1,6 @@
 use members_core::{CatalogError, Role};
 
-pub fn written(role: Role) -> &'static str {
+pub fn to_column(role: Role) -> &'static str {
     match role {
         Role::Owner => "owner",
         Role::Author => "author",
@@ -27,7 +27,7 @@ mod tests {
     fn every_role_reads_back_as_written() {
         // expect: each role reads back as it was written
         for role in [Role::Owner, Role::Author, Role::Reader] {
-            assert_eq!(read(written(role)).ok(), Some(role));
+            assert_eq!(read(to_column(role)).ok(), Some(role));
         }
     }
 

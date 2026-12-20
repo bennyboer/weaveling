@@ -5,7 +5,8 @@ use axum_test::TestServer;
 use clock::TickingClock;
 use eventsourcing::{Agent, AggregateId, EventStore, Version};
 use feedback_contract::{
-    AboutDTO, DraftFeedbackRequest, FeedbackDTO, FeedbackKindDTO, ReadingCopyPlaceDTO, refused,
+    AboutDTO, DraftFeedbackRequest, FeedbackDTO, FeedbackKindDTO, ReadingCopyPlaceDTO,
+    SubmitDraftsRequest, refused,
 };
 use feedback_core::{KIND, ReadingCopyLink};
 use readings_contract::MADE;
@@ -89,6 +90,54 @@ async fn begun(feedback: &Fed, piece: &str) -> bool {
         .await
         .expect("reading the stream should succeed")
         .is_empty()
+}
+
+/// Submits the drafts named.
+async fn submitting(server: &TestServer, drafts: &[&str]) -> axum_test::TestResponse {
+    server
+        .post("/feedback/submitted")
+        .json(&SubmitDraftsRequest {
+            drafts: drafts.iter().map(|draft| (*draft).to_owned()).collect(),
+        })
+        .await
+}
+
+#[tokio::test]
+async fn a_draft_on_a_copy_not_heard_of_yet_is_refused_when_submitted_until_the_copy_is_heard_of() {
+    // given: ada's draft waiting on a copy not heard of yet
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let draft = drafted(&ada).await;
+
+    // when: she submits it
+    let refused_at_first = submitting(&ada, &[&draft.id]).await;
+
+    // then: it is refused as a copy not heard of yet, to be asked again
+    refused_at_first.assert_status(StatusCode::CONFLICT);
+    assert_eq!(
+        support::refusal(&refused_at_first),
+        refused::READING_COPY_UNKNOWN
+    );
+
+    // when: bea names it in her submitting
+    let by_bea = submitting(&support::as_(&feedback, "account_bea"), &[&draft.id]).await;
+
+    // then: it is passed over, as it is not hers
+    by_bea.assert_status_ok();
+    assert!(by_bea.json::<Vec<FeedbackDTO>>().is_empty());
+
+    // when: the copy is heard of, and she submits it again
+    heard_made(&feedback).await;
+    let submitted = submitting(&ada, &[&draft.id]).await;
+
+    // then: it is submitted
+    submitted.assert_status_ok();
+    let submitted = submitted.json::<Vec<FeedbackDTO>>();
+    assert_eq!(
+        submitted.iter().map(|piece| &piece.id).collect::<Vec<_>>(),
+        [&draft.id]
+    );
+    assert!(!submitted[0].draft);
 }
 
 #[tokio::test]

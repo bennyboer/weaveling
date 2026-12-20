@@ -11,7 +11,7 @@ use live::Broadcaster;
 use live::testing::Subscriber;
 use serde_json::Value;
 use statistics_catalog::InMemoryWordCountCatalog;
-use statistics_core::StatisticsCore;
+use statistics_core::{StatisticsCore, StatisticsStores};
 use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transaction};
 
@@ -159,8 +159,10 @@ async fn a_project_only_ada_may_read() -> Guarded {
     let access = Arc::new(Reachable::default());
     let kept_access = KeptAccess::new(access.clone());
     let statistics = StatisticsCore::new(
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemoryWordCountCatalog::new()),
+        StatisticsStores {
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemoryWordCountCatalog::new()),
+        },
         kept_access.clone(),
         Arc::new(kept_access),
         Arc::new(FixedClock::new(clock::at(1_700_000_000))),
@@ -229,7 +231,7 @@ async fn whoever_may_read_the_project_is_told_its_counts_and_follows_them() {
 }
 
 #[tokio::test]
-async fn a_project_s_counts_are_not_there_for_whoever_may_not_read_it() {
+async fn the_counts_of_a_project_are_not_there_for_whoever_may_not_read_it() {
     // given: a counted project only ada may read
     let guarded = a_project_only_ada_may_read().await;
 

@@ -4,7 +4,7 @@ use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 use crate::columns;
 use crate::{Block, BlockLink, KeptBlocks, KeptBlocksError};
@@ -90,7 +90,7 @@ impl SqliteKeptBlocks {
             .bind(block.map(|block| columns::to_from_column(block.from)))
             .bind(active)
             .bind(i64::try_from(version.count()).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(KeptBlocksError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(KeptBlocksError::backend)?)
             .await
             .map_err(KeptBlocksError::backend)?;
 
@@ -128,13 +128,13 @@ impl KeptBlocks for SqliteKeptBlocks {
     ) -> Result<(), KeptBlocksError> {
         sqlx::query(LAY_TOMBSTONE)
             .bind(id.as_str())
-            .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(KeptBlocksError::backend)?)
+            .bind(clock::text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(KeptBlocksError::backend)?)
             .await
             .map_err(KeptBlocksError::backend)?;
         sqlx::query(FORGET)
             .bind(id.as_str())
-            .execute(connection(transaction).map_err(KeptBlocksError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(KeptBlocksError::backend)?)
             .await
             .map_err(KeptBlocksError::backend)?;
 
@@ -148,9 +148,9 @@ impl KeptBlocks for SqliteKeptBlocks {
         at_most: u64,
     ) -> Result<u64, KeptBlocksError> {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(clock::text::written(before))
+            .bind(clock::text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(KeptBlocksError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(KeptBlocksError::backend)?)
             .await
             .map_err(KeptBlocksError::backend)?
             .rows_affected())

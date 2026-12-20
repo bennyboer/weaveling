@@ -12,8 +12,8 @@ use quotation::QuotationMarks;
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
 use scenes_contract::{FRAGMENT, MORE_QUOTATION_MARKS_TO_RESTYLE, MoreQuotationMarksToRestyleDTO};
 use scenes_core::{
-    ProjectLink, QuotationRestylingProgress, QuotationRestylingTasks, SceneId, SceneRestyler,
-    ScenesCore, ScenesError, StoreError,
+    ProjectLink, QuotationRestylingProgress, QuotationRestylingTasks, Remembered, SceneId,
+    SceneRestyler, SceneStores, ScenesCore, ScenesError, StoreError,
 };
 use scenes_messaging::RestyleOnQuotationChangedListener;
 use scenes_store::InMemorySceneStore;
@@ -86,12 +86,16 @@ struct Wired {
 fn a_workbench(at_most: usize) -> Wired {
     let tasks = Arc::new(InMemoryQuotationRestylingTasks::new());
     let scenes = ScenesCore::new(
-        Arc::new(InMemorySceneStore::new()),
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemorySceneCatalog::new()),
-        tasks.clone(),
-        Arc::new(InMemoryBelongings::new()),
-        crate::kept::heard_of_nobody(),
+        SceneStores {
+            store: Arc::new(InMemorySceneStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new()),
+            tasks: tasks.clone(),
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: crate::kept::heard_of_nobody(),
+        },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(clock::at(1_000))),
     );

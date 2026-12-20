@@ -51,6 +51,16 @@ const MAILING_ANYONE: &str = "mailing-anyone";
 /// The default number of mails per hour that anyone may make the instance send.
 pub const MAIL_EACH_HOUR: u32 = 100;
 
+/// What accounts keeps of its own: its events, the secrets beside them, its list,
+/// and the trash deleted accounts wait in, and the transactions they are written in.
+pub struct AccountStores {
+    pub store: Arc<dyn EventStore<AccountEvent>>,
+    pub transactions: Arc<dyn Transactions>,
+    pub secrets: SecretStores,
+    pub catalog: Arc<dyn AccountCatalog>,
+    pub trash: Arc<dyn Trash>,
+}
+
 #[derive(Clone)]
 pub struct AccountsCore {
     events: Arc<EventSourcingService<Account>>,
@@ -76,15 +86,15 @@ pub struct AccountsCore {
 }
 
 impl AccountsCore {
-    pub fn new(
-        store: Arc<dyn EventStore<AccountEvent>>,
-        transactions: Arc<dyn Transactions>,
-        secrets: SecretStores,
-        catalog: Arc<dyn AccountCatalog>,
-        trash: Arc<dyn Trash>,
-        mailer: Arc<dyn Mailer>,
-        clock: Arc<dyn Clock>,
-    ) -> Self {
+    pub fn new(stores: AccountStores, mailer: Arc<dyn Mailer>, clock: Arc<dyn Clock>) -> Self {
+        let AccountStores {
+            store,
+            transactions,
+            secrets,
+            catalog,
+            trash,
+        } = stores;
+
         let SecretStores {
             email_addresses,
             passwords,

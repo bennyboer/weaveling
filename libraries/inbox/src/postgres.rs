@@ -6,6 +6,7 @@ use messaging::{ListenerName, MessageId};
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
 use transacting::Transaction;
+use transacting::postgres;
 
 use crate::{Inbox, InboxError};
 
@@ -61,7 +62,7 @@ impl Inbox for PostgresInbox {
             .bind(listener.as_str())
             .bind(message.as_uuid())
             .bind(self.clock.now())
-            .execute(transacting::postgres::connection(transaction)?)
+            .execute(postgres::connection(transaction)?)
             .await
             .map_err(unreachable)?;
 
@@ -77,7 +78,7 @@ impl Inbox for PostgresInbox {
         sqlx::query_scalar(WAS_HEARD)
             .bind(listener.as_str())
             .bind(message.as_uuid())
-            .fetch_one(transacting::postgres::connection(transaction)?)
+            .fetch_one(postgres::connection(transaction)?)
             .await
             .map_err(unreachable)
     }
@@ -91,7 +92,7 @@ impl Inbox for PostgresInbox {
         let forgotten = sqlx::query(FORGET)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(transacting::postgres::connection(transaction)?)
+            .execute(postgres::connection(transaction)?)
             .await
             .map_err(unreachable)?;
 

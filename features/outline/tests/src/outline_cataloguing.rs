@@ -10,8 +10,8 @@ use eventsourcing::{
 };
 use messaging::Message;
 use outline_core::{
-    Attachment, KIND, Outline, OutlineCatalog, OutlineEvent, OutlineId, OutlinesCore,
-    OutlinesError, ProjectLink, SectionId, SectionTitle,
+    Attachment, KIND, Outline, OutlineCatalog, OutlineEvent, OutlineId, OutlineStores,
+    OutlinesCore, OutlinesError, ProjectLink, Remembered, SectionId, SectionTitle,
 };
 
 use registry::Registry;
@@ -386,12 +386,16 @@ async fn an_outline_whose_start_cannot_be_kept_leaves_no_claim_behind_and_is_sta
     // given: a store that refuses every start
     let wired = a_workbench();
     let refusing = OutlinesCore::new(
-        Arc::new(RefusesAppending(wired.store.clone())),
-        Arc::new(InMemoryTransactions::new()),
-        wired.catalog.clone(),
-        wired.registry.clone(),
-        Arc::new(InMemoryBelongings::new()),
-        KeptAccess::new(Arc::new(InMemoryAccess::new())),
+        OutlineStores {
+            store: Arc::new(RefusesAppending(wired.store.clone())),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: wired.catalog.clone(),
+            registry: wired.registry.clone(),
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+        },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(clock::at(1_000))),
     );
@@ -443,12 +447,16 @@ async fn a_section_added_while_losing_races(
         .expect("opening should succeed")
         .id;
     let losing = OutlinesCore::new(
-        Arc::new(FailsAppending::losing_races(wired.store.clone(), losses)),
-        Arc::new(InMemoryTransactions::new()),
-        wired.catalog.clone(),
-        wired.registry.clone(),
-        Arc::new(InMemoryBelongings::new()),
-        KeptAccess::new(Arc::new(InMemoryAccess::new())),
+        OutlineStores {
+            store: Arc::new(FailsAppending::losing_races(wired.store.clone(), losses)),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: wired.catalog.clone(),
+            registry: wired.registry.clone(),
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+        },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(clock::at(1_000))),
     );

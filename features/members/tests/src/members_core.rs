@@ -7,7 +7,9 @@ use eventsourcing::{
 };
 use inbox::{InMemoryInbox, Inboxed};
 use members_catalog::InMemoryMembershipCatalog;
-use members_core::{MembersCore, MembersCoreError, MembersError, MembersEvent, Role};
+use members_core::{
+    MembersCore, MembersCoreError, MembersError, MembersEvent, MembersStores, Role,
+};
 use members_messaging::DisbandMembersOfDeletedProjectListener;
 use messaging::Listener;
 use projects_contract::DELETED;
@@ -17,9 +19,11 @@ use transacting::InMemoryTransactions;
 
 fn core_over(store: Arc<dyn EventStore<MembersEvent>>) -> MembersCore {
     MembersCore::new(
-        store,
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemoryMembershipCatalog::new()),
+        MembersStores {
+            store,
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemoryMembershipCatalog::new()),
+        },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
     )

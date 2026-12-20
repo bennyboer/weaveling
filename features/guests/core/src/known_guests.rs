@@ -109,14 +109,11 @@ impl GuestsCore {
         transacting::retrying!(&*self.transactions, |transaction| {
             let Some(_) = self
                 .known_project_guest_events
-                .latest_within_if_any(transaction, &key)
+                .execute_if_any(transaction, &key, KnownProjectGuestCommand::Forget, agent)
                 .await?
             else {
                 return Ok(());
             };
-            self.known_project_guest_events
-                .execute(transaction, &key, KnownProjectGuestCommand::Forget, agent)
-                .await?;
             self.forget_known_whole(transaction, &key).await
         })
     }

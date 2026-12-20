@@ -474,7 +474,7 @@ async fn an_account_uploads_a_photo_of_its_own_counted_against_it_and_no_project
 }
 
 #[tokio::test]
-async fn an_account_s_own_photo_is_changed_by_it_alone() {
+async fn the_own_photo_of_an_account_is_changed_by_it_alone() {
     // given: a photo of Ada's own
     let wired = a_workbench().await;
     let (id, _) = wired
@@ -573,7 +573,7 @@ async fn an_account_given_a_limit_of_its_own_is_held_to_it_in_place_of_every_acc
 }
 
 #[tokio::test]
-async fn an_account_whose_own_limit_was_taken_back_is_held_to_every_account_s_again() {
+async fn an_account_whose_own_limit_was_taken_back_is_held_to_the_limit_of_every_account_again() {
     // given: every account held to one byte, and Ada given a gigabyte, then taken back
     let wired = a_workbench_limited(Limits {
         each_account: Some(1),

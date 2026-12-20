@@ -27,18 +27,19 @@ weaveling/
 └── libraries/      cross-cutting, domain-free technique
 ```
 
-Today's libraries are `clock`, `ids`, `eventsourcing`, `messaging`, `eventpublishing`, `serving` and `words`. `words` is different from the others. It has no port. It only holds the rule for what counts as a word. The scenes `core` and the WASM client must both apply this rule in exactly the same way. `words` depends on nothing, so the client can use it.
+There are about thirty libraries. Each has a README that says what it holds. They fall into a few groups:
 
-`eventpublishing` and `serving` are the only libraries that depend on other libraries. The reason is the same for both: each one is a **join** between two other libraries.
-
-- `eventpublishing` turns aggregate events into published messages.
-- `serving` turns event-sourcing outcomes into HTTP. It turns `If-Match` into a `Version`, a `Version` into an `ETag`, and a `ServiceError` into a status code.
+- **Values with rules, and nothing else:** `clock`, `ids`, `email`, `context`, `units`, `words`, `quotation`, `speech` and `outline-tree`. They depend on no other library. Several are shared by the server and the WASM client, which must apply the same rule in exactly the same way: what counts as a word, how an outline's tree may change.
+- **Events and messages:** `eventsourcing`, `transacting`, `outbox`, `inbox`, `messaging` and `messaging-contract`, and `eventpublishing`, which joins `eventsourcing` and `messaging` by turning a recorded event into a published message. `chores` runs a feature's background work.
+- **Serving a request:** `serving` (`If-Match` into a `Version`, a `Version` into an `ETag`, a `ServiceError` into a status code), `admitting`, `acting`, `authorizing`, `throttling`, `live` and `live-contract`, `ending`, and `mailing`.
+- **What a feature keeps of what others tell:** `access` (who may do what), `belonging` (what another feature's things belong to), `trash`, and the `<feature>-support` libraries, each keeping a copy of what one feature tells: `accounts-support`, `blocks-support`, `guests-support`. None of them knows a feature's contract; the contracts hand out the listeners as macros (see [Each feature knows itself who may do what](#feature-anatomy--the-onion)).
+- **Putting it together:** `wiring`, which a feature's wiring crate builds on, `registry`, and `test-harness` for the database suites.
 
 **`serving::refusal` maps a domain refusal to 409, and that is a default a feature may override.** 409 is right when the caller could resolve the conflict and then retry. An example is pinning an idea that is already pinned. 409 is wrong when the refusal means that the addressed thing simply does *not exist*. An example: `PATCH /boards/{board}/ideas/{idea}` for an idea that was never pinned is refused as `NotPinned`. The correct answer here is **404**, because the URL names a placement that does not exist. So the feature's adapter checks for that one refusal first, and only then hands the rest to the library. The rule is: the library knows HTTP, and the feature knows which of its own refusals mean *absent* rather than *conflicting*.
 
 **Why many crates:** in Rust a crate boundary *is* an enforced dependency rule. "Persistence must not leak into business logic" stops being a code-review convention and becomes a compile error, because the crate simply doesn't list the dependency. Crates also give parallel compilation and caching.
 
-**Aim for a wide, shallow graph.** Crate count alone doesn't shorten builds — a crate is the unit of both parallelism *and* recompilation, so a deep chain rebuilds serially all the way up. Libraries should be stable leaves; depth is the enemy.
+**Aim for a wide, shallow graph.** Crate count alone doesn't shorten builds — a crate is the unit of both parallelism *and* recompilation, so a deep chain rebuilds serially all the way up. Libraries should be stable, and their chains short; depth is the enemy. Most libraries now build on one to four others, and `wiring` joins a dozen, as its job is to put them together; the values with rules stay leaves.
 
 ### Feature anatomy — the onion
 
@@ -47,13 +48,18 @@ Each feature is a slice of the domain (project management, ideas, scenes, board,
 ```
 features/
 └── projects/
-    ├── contract/          weaveling-projects-contract   → —      (shared kernel, WASM-safe)
-    ├── core/              weaveling-projects-core       → —      (domain, ports, ProjectsCore)
+    ├── contract/          weaveling-projects-contract    → —      (shared kernel, WASM-safe)
+    ├── core/              weaveling-projects-core        → —      (domain, ports, ProjectsCore)
     ├── adapters/
-    │   ├── rest/          weaveling-projects-rest       → core, contract   (inbound)
-    │   └── store/         weaveling-projects-store      → core             (outbound)
-    └── tests/             weaveling-projects-tests      → the whole feature (test-only leaf)
+    │   ├── rest/          weaveling-projects-rest        → core, contract   (inbound: HTTP)
+    │   ├── messaging/     weaveling-projects-messaging   → core, contract   (inbound: listeners; outbound: publishing)
+    │   ├── store/         weaveling-projects-store       → core             (outbound: the events' stored form)
+    │   └── catalog/       weaveling-projects-catalog     → core             (outbound: the lists, on every backend)
+    ├── wiring/            weaveling-projects-wiring      → the whole feature (builds it for the service)
+    └── tests/             weaveling-projects-tests       → the whole feature (test-only leaf)
 ```
+
+That is the usual set. A feature adds an adapter where it talks to something else, as assets' `images`, or notifications' `wire`, which both of its inbound adapters use to word a notice the same way.
 
 ```
      contract         core
@@ -123,7 +129,9 @@ There is deliberately **no `boundary` crate**. Once every adapter has its own cr
 
 **Feature-level tests live in their own crate.** `features/<name>/tests` is **test-only**: an empty library plus `#[cfg(test)]` modules, depending on every crate in the feature and depended on by nothing. It exists because cross-adapter tests have nowhere else legal to live — putting them in `adapters/rest` would need a `rest → store` dev-dependency (the forbidden sibling arrow), and putting them in `core` would need `core → adapters/store`, inverting the onion. A leaf that depends on the whole feature keeps every arrow pointing inward.
 
-The payoff is that feature tests use the **real** adapters. A hand-written fake store is a second, unverified implementation of the port — it cannot run against the conformance suite, so it is free to drift from the contract and let tests pass against behavior no real backend exhibits. Using `InMemoryProjectStore` removes that hazard entirely. It is deliberately **not** a wiring crate: no composition happens here, because that is still the service's job. Give it a test-only crate's dependency list — everything under `[dev-dependencies]`, nothing under `[dependencies]`.
+The payoff is that feature tests use the **real** adapters. A hand-written fake store is a second, unverified implementation of the port — it cannot run against the conformance suite, so it is free to drift from the contract and let tests pass against behavior no real backend exhibits. Using `InMemoryProjectStore` removes that hazard entirely. Give it a test-only crate's dependency list — everything under `[dev-dependencies]`, nothing under `[dependencies]`.
+
+**The tests build the feature through its own wiring.** At first the tests crate composed the core by hand, so that composing stayed the service's job. But a core put together by hand can differ from the one the service runs: another authorizer, a listener left out. So since 2026-12-19 a feature's tests go through `tests/src/wiring.rs`, whose `a_workbench(..)` builds the feature with its `wiring` crate, in memory, as the service builds it on a database. Eleven features do so; appearances, guests, members, scenes and statistics still build their cores by hand (see [CONVENTIONS](./CONVENTIONS.md#rust)).
 
 There are four test scopes, and keeping them apart matters:
 
@@ -147,7 +155,7 @@ Feature tests are written **from a business perspective**: they assert observabl
 |---|---|---|
 | `clients` | contract crates | features, services |
 | `services` | features, libraries | clients |
-| `features` | libraries, own contract (adapters only — never `core`) | **other features** |
+| `features` | libraries; their own contract and other features' contracts (adapters, wiring and tests only — never `core`) | **other features' cores and adapters** |
 | `libraries` | libraries (shallowly) | features, services |
 
 The **feature → feature** ban is the load-bearing one. When two features want the same thing there are exactly two legal moves: the *service* composes them, or the shared concept sinks into a `libraries/` crate. (First real case: `ideas` and `boards`, resolved by neither move — the client joins them, which is legal because `clients` may depend on contract crates. See [the board join](#the-board-renders-through-a-frontend-join).)
@@ -1444,8 +1452,9 @@ The concrete harms follow from that:
 - **rust-analyzer and compiler spans work properly** outside a proc macro.
 
 Two consequences are worth knowing.
-First, `#[component]` stays.
-It does not depend on the syntax choice, and it gives us named props, called as `Foo(FooProps { .. })`.
+First, `#[component]` stays, but only for pages, the views a route mounts.
+It does not depend on the syntax choice, and it gives a page named props, called as `Foo(FooProps { .. })`.
+Every other part is a `Copy` struct with a `view()` method, as [CONVENTIONS](./CONVENTIONS.md#a-type-is-named-for-what-it-is-spelled-out) describes.
 Second, **`<Show>` is mostly no longer needed**.
 It exists mainly because `if` is awkward inside `view!`.
 In builder form, a plain `if` with `.into_any()` on both arms replaces it.
@@ -1499,40 +1508,29 @@ Anything that is arithmetic and not DOM belongs on the unit-test side of that li
 Together they hold 23 tests that used to need a browser, or did not exist at all.
 A rule of thumb for when a view file grows: the part that is hard to test is usually the part that should be its own module.
 
-**A mapping function's name says which way it goes: `as_*` reads a DTO, `to_*_dto` writes one.**
+**A mapping function is named for what it returns: `to_<thing>`.**
 Both sides of the contract translate, and the types on both sides share a noun.
 So a function called `spot` cannot be understood without opening it.
 That was not hypothetical.
 `fn spot` meant `SpotDTO -> Spot` in the boards REST adapter.
 It meant `Spot -> SpotDTO` in the boards publisher.
 That is the same name for opposite directions in one feature.
+*At first the rule was `as_*` for reading a DTO and `to_*_dto` for writing one; since 2026-12 it is `to_<thing>` both ways, as [CONVENTIONS](./CONVENTIONS.md#a-converter-is-named-for-what-it-returns) says: `to_spot` and `to_spot_dto` still tell the directions apart.*
 
 There is deliberately *no* dedicated mapping module.
-On the client, `service.rs` is the only file that touches the contract at all, so the mapping already sits on the seam.
+On the client, a DTO is turned into a client type where it arrives: in the feature's service for an answer, in the model that takes it in for a live frame.
 On the server, translating is the whole job of an adapter.
 Moving the mapping out would empty out the thing that defines the adapter.
 Rust's orphan rule settles the other tempting option.
 Neither the DTO nor the domain type is local to an adapter.
 So `impl From<SpotDTO> for Spot` is not possible there, and free functions are what is left.
 
-**`LocalResource` for reads, `Action` for writes — the `_local` variants.**
-The futures of `gloo-net` are not `Send`.
-So the plain `Resource` and `Action` do not work, but `LocalResource::new` and `Action::new_local` do.
-
-A read is a resource keyed on a version signal.
-A mutation is an action that bumps that version **only on success**.
-Because of that last part, an error banner can no longer be wiped by the reload that follows a failed write.
-The bug that shipped in M4 came from three call sites, each of which had to remember to reload only on success.
-Now it is one invariant in one place.
-
-Error state stays **centralised**, not per action.
-Each action's own `value()` is `Option<Result<..>>`.
-Picking "the current problem" from several of them would need an arbitrary order of precedence, because actions carry no timestamps.
-So every action and the resource write to one `problem` signal.
-This keeps a single banner honest.
-An action's `pending()` is still used for what it is actually good at.
-It disables a control while that control's own write is in flight.
-This closes the double-submit gap, which exists because `POST /projects` is not idempotent.
+**What the client reads and changes goes through a few shared pieces.**
+The futures of `gloo-net` are not `Send`, so the client never uses Leptos's plain `Resource` and `Action`.
+What an author changes goes through a `WorkingCopy`, as [the next section](#what-the-client-changes-and-what-it-is-told--decided) decides.
+Something started once by a press is an `Act`, and asking again for what changes is an `Asking`.
+[CONVENTIONS](./CONVENTIONS.md#client) says how each is used.
+*Until 2026-11, a read was a `LocalResource` keyed on a version signal and a write an `Action` bumping it on success, with one `problem` signal for every error; the working copies replaced both.*
 
 **Pass the signal, do not wrap it in a closure.**
 Write `.disabled(action.pending())`, not `.disabled(move || action.pending().get())`.
@@ -1552,15 +1550,21 @@ It is not about avoiding closures.
 
 **The client is organized by feature, mirroring `features/`.**
 There is one folder per backend domain.
-Each has its own `model.rs`, `service.rs`, state holder and components.
-Only truly shared plumbing sits at the top.
+Each has its own model, service and parts.
+Only generic pieces, which know no feature, sit in `shared`.
 
 ```
 clients/web/src/
-├── app.rs                  composes features
-├── http.rs                 ApiError + response classification
-├── projects/               model, service, workspace, overlays, components
-└── scenes/               model, service, editor, the wasm-bindgen bridge
+├── app/                    the router, the project's pages, the lazy routes
+├── shell/                  the masthead and what every page shares around it
+├── speech/                 the catalogues and the language spoken
+├── instance/               the instance's own pages
+├── shared/
+│   ├── components/         parts of a page: dialogs, menus, blocks, fields
+│   ├── networking/         talking to the server: http, Act, Asking, working copies
+│   └── browser/            the address, the clock, what the browser keeps
+├── projects/               model, service, the workspace's parts
+└── scenes/ …               one folder per feature
 ```
 
 The alternative is grouping by *kind of thing*, and it quickly collapses under its own weight.
@@ -1568,9 +1572,10 @@ An `ids.rs` holding `ProjectId` and `SceneId` puts two unrelated types together,
 The same instinct would give us `services.rs` and `models.rs` next.
 Ids live with their feature.
 
-**`contract` stops at `service.rs`.**
-A DTO may be seen by exactly one file per feature: the service that fetches it.
-A state holder or a component never sees it.
+**A DTO stops where it arrives.**
+A DTO is turned into a client type by a `to_<thing>` where it arrives: the service that fetches it, or the model that takes in a live frame.
+A part draws client types, never a DTO. The contract's constants and refusal keys may be used anywhere.
+*At first the rule was that only `service.rs` touches the contract; live frames and shared limits made it the place a DTO arrives.*
 Before this rule, `ProjectDTO` reached five of the ten client files, and the damage was concrete.
 `row.rs` parsed RFC 3339 *inside a UI component*.
 When parsing failed, it showed the raw wire timestamp to the author.
@@ -1776,7 +1781,8 @@ So the suite contains no sleeps.
 
 Two traps were found while setting it up, and both are worth remembering.
 
-- **Playwright must write its output outside the Trunk watch root.**
+- **Playwright must write its output outside what the build watches.**
+  (Trunk is gone since 2026-11-09; cargo-leptos watches the same way.)
   `outputDir` points at `target/`.
   Also, `e2e/`, `node_modules/` and the JS manifests must be in `[watch] ignore`.
   Otherwise a test run triggers a rebuild, the page reloads during the test, and elements detach under the cursor.
@@ -1964,14 +1970,17 @@ Font bundling/licensing for embedded fonts is a concern for both.
   They also index the World's aliases and mentions, for back-links like "which scenes does this character appear in".
 - **Blobs** (World and research images) — stored in object storage or on the filesystem, and referenced by ID from events.
   They are not stored as byte columns, and not in the event log.
+  *Built: the assets feature keeps images on the filesystem, with their variants.*
 - **Multi-author** — this implies accounts, project membership, and permissions.
   It is real scope, and we acknowledged it early.
-- **Tenancy / ownership scoping** — today every store is **global**.
-  `ProjectStore::list()` returns *every* project.
-  `get(id)` returns any project to anyone who names its id.
-  That is correct only while there is exactly one user.
-  This is true for the MVP, and false as soon as accounts exist.
-  To be clear: this is **not a filter to add on later**.
+  *Built: the accounts, members and invitations features, and guests for readers outside a project.*
+- **Tenancy / ownership scoping** — *built with accounts: every list is asked for by project or by agent, and every core asks its `Authorizer` before it acts.*
+  What follows is what it was written to prevent.
+  At first every store was **global**.
+  `ProjectStore::list()` returned *every* project.
+  `get(id)` returned any project to anyone who named its id.
+  That was correct only while there was exactly one user.
+  To be clear: this was **not a filter to add on later**.
   Scoping changes the port itself (`list(owner)` instead of `list()`).
   And every method that takes an id gets an ownership check.
   Related: **ids are not capabilities**.

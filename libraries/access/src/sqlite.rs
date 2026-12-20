@@ -4,7 +4,7 @@ use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 use crate::{AccessCatalog, AccessError, Role};
 
@@ -165,11 +165,11 @@ fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> Acces
     AccessError::Backend(Box::new(failure))
 }
 
-fn version_written(version: Version) -> Result<i64, AccessError> {
+fn to_version_column(version: Version) -> Result<i64, AccessError> {
     i64::try_from(version.count()).map_err(unreachable)
 }
 
-fn role_written(role: Role) -> &'static str {
+fn to_role_column(role: Role) -> &'static str {
     match role {
         Role::Owner => OWNER,
         Role::Author => AUTHOR,
@@ -177,7 +177,7 @@ fn role_written(role: Role) -> &'static str {
     }
 }
 
-fn role_read(written: &str) -> Result<Role, AccessError> {
+fn to_role(written: &str) -> Result<Role, AccessError> {
     match written {
         OWNER => Ok(Role::Owner),
         AUTHOR => Ok(Role::Author),
@@ -202,10 +202,10 @@ impl AccessCatalog for SqliteAccess {
         sqlx::query(ROLE)
             .bind(project)
             .bind(account.to_string())
-            .bind(version_written(version)?)
-            .bind(role.map(role_written))
+            .bind(to_version_column(version)?)
+            .bind(role.map(to_role_column))
             .bind(role.is_none().then_some(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
 
@@ -221,9 +221,9 @@ impl AccessCatalog for SqliteAccess {
     ) -> Result<(), AccessError> {
         sqlx::query(DISBANDED)
             .bind(project)
-            .bind(version_written(version)?)
+            .bind(to_version_column(version)?)
             .bind(at)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
 
@@ -239,9 +239,9 @@ impl AccessCatalog for SqliteAccess {
     ) -> Result<(), AccessError> {
         sqlx::query(TRASH)
             .bind(project)
-            .bind(version_written(version)?)
+            .bind(to_version_column(version)?)
             .bind(in_the_trash)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
 
@@ -258,10 +258,10 @@ impl AccessCatalog for SqliteAccess {
     ) -> Result<(), AccessError> {
         sqlx::query(OPERATOR)
             .bind(account.to_string())
-            .bind(version_written(version)?)
+            .bind(to_version_column(version)?)
             .bind(operator)
             .bind((!operator).then_some(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
 
@@ -278,7 +278,7 @@ impl AccessCatalog for SqliteAccess {
         let disbanded = sqlx::query_scalar::<_, String>(OLD_DISBANDED)
             .bind(before)
             .bind(at_most)
-            .fetch_all(connection(transaction).map_err(unreachable)?)
+            .fetch_all(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?
             .len();
@@ -290,7 +290,7 @@ impl AccessCatalog for SqliteAccess {
             sqlx::query(forgetting)
                 .bind(before)
                 .bind(at_most)
-                .execute(connection(transaction).map_err(unreachable)?)
+                .execute(sqlite::connection(transaction).map_err(unreachable)?)
                 .await
                 .map_err(unreachable)?;
         }
@@ -299,7 +299,7 @@ impl AccessCatalog for SqliteAccess {
             ended += sqlx::query(forgetting)
                 .bind(before)
                 .bind(at_most)
-                .execute(connection(transaction).map_err(unreachable)?)
+                .execute(sqlite::connection(transaction).map_err(unreachable)?)
                 .await
                 .map_err(unreachable)?
                 .rows_affected();
@@ -319,7 +319,7 @@ impl AccessCatalog for SqliteAccess {
             .fetch_optional(&self.pool)
             .await
             .map_err(unreachable)?
-            .map(|written| role_read(&written))
+            .map(|written| to_role(&written))
             .transpose()
     }
 

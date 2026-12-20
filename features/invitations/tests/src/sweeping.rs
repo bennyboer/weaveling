@@ -53,7 +53,7 @@ fn a_sweep_of(project: &str) -> Message {
 }
 
 #[tokio::test]
-async fn a_deleted_project_s_open_invitations_are_withdrawn_by_the_system_page_after_page() {
+async fn the_open_invitations_of_a_deleted_project_are_withdrawn_by_the_system_page_after_page() {
     // given: the sweep of a deleted project's invitations, on an instance letting one account invite more than a page an hour
     let mut wired = wiring::a_workbench();
     wired.invitations = wired.invitations.clone().capping_invitations(1_000);

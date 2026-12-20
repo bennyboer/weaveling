@@ -284,7 +284,7 @@ mod tests {
     }
 
     #[test]
-    fn a_word_count_is_announced_with_its_scene_s_project() {
+    fn a_word_count_is_announced_with_the_project_of_its_scene() {
         // given: a scene
         let scene = a_scene();
 
@@ -345,7 +345,7 @@ mod tests {
     }
 
     #[test]
-    fn a_scene_s_settled_text_is_announced_as_blocks_with_the_version_it_was_read_at() {
+    fn the_settled_text_of_a_scene_is_announced_as_blocks_with_the_version_it_was_read_at() {
         // given: a scene
         let scene = a_scene();
 
@@ -425,7 +425,7 @@ mod tests {
     }
 
     #[test]
-    fn a_scene_s_name_travels_in_three_announcements_each_naming_its_project() {
+    fn the_name_of_a_scene_travels_in_three_announcements_each_naming_its_project() {
         // given: a scene in a project
         let scene = a_scene();
         let project = ProjectLink::from("project_1");
@@ -526,7 +526,7 @@ mod tests {
     }
 
     #[test]
-    fn every_announcement_carries_its_scene_s_project_as_its_context() {
+    fn every_announcement_carries_the_project_of_its_scene_as_its_context() {
         // given: a scene in a project
         let scene = a_scene();
         let project = ProjectLink::from("project_1");

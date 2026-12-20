@@ -4,10 +4,10 @@ use eventsourcing::Recorded;
 use messaging::Message;
 
 pub fn message_for(happened: &Recorded<BoardEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, body)
+    eventpublishing::message_for(happened, to_event_dto)
 }
 
-fn body(event: &BoardEvent) -> Option<BoardEventDTO> {
+fn to_event_dto(event: &BoardEvent) -> Option<BoardEventDTO> {
     Some(match event {
         BoardEvent::Started { project } => BoardEventDTO::Started {
             project: project.to_string(),

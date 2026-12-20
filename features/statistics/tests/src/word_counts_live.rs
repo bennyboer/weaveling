@@ -112,7 +112,7 @@ fn count_in(frame: &Value) -> (String, u64) {
 }
 
 #[tokio::test]
-async fn whoever_follows_a_project_s_counts_is_told_each_scene_s_as_it_is_kept() {
+async fn whoever_follows_the_counts_of_a_project_is_told_the_count_of_each_scene_as_it_is_kept() {
     // given: a project's counts followed
     let mut followed = counts_followed("project_1").await;
 
@@ -153,7 +153,7 @@ async fn an_older_count_is_told_as_the_count_that_is_kept() {
 }
 
 #[tokio::test]
-async fn a_count_for_a_forgotten_scene_and_another_project_s_tell_nothing() {
+async fn a_count_for_a_forgotten_scene_and_one_for_another_project_tell_nothing() {
     // given: a project's counts followed
     let mut followed = counts_followed("project_1").await;
     // and: a forgotten scene

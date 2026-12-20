@@ -1144,7 +1144,7 @@ pub async fn a_version_below_zero_is_a_backend_failure_not_a_huge_version(bench:
     );
 }
 
-pub async fn an_event_s_context_is_read_back_as_it_was_written(
+pub async fn the_context_of_an_event_is_read_back_as_it_was_written(
     store: &Committing<'_, impl EventStore<SampleEvent>>,
 ) {
     // given: a creation and a snapshot in a context, and an event in none
@@ -1217,7 +1217,7 @@ macro_rules! conformance_tests {
         $crate::conformance_case!($workbench, appended_events_read_back_in_order);
         $crate::conformance_case!(
             $workbench,
-            an_event_s_context_is_read_back_as_it_was_written
+            the_context_of_an_event_is_read_back_as_it_was_written
         );
         $crate::conformance_case!($workbench, appending_at_a_stale_version_is_refused);
         $crate::conformance_case!($workbench, a_refused_append_leaves_the_stream_untouched);

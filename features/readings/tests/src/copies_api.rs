@@ -168,7 +168,7 @@ async fn a_copy_made_is_listed_for_every_member_as_it_was_made() {
 }
 
 #[tokio::test]
-async fn a_project_s_copies_are_listed_newest_first() {
+async fn the_copies_of_a_project_are_listed_newest_first() {
     // given: three copies made a day apart
     let readings = readings().await;
     for (day, name) in ["First", "Second", "Third"].into_iter().enumerate() {
@@ -265,7 +265,7 @@ fn details_in(language: &str, version: u64) -> Message {
 }
 
 #[tokio::test]
-async fn a_copy_holds_the_work_s_language_as_it_was_when_the_copy_was_made() {
+async fn a_copy_holds_the_language_of_the_work_as_it_was_when_the_copy_was_made() {
     // given: the loom kept with its title, written in German
     let readings = readings_keeping_books().await;
     readings
@@ -472,7 +472,7 @@ async fn a_copy_renamed_is_listed_under_its_new_name() {
 }
 
 #[tokio::test]
-async fn a_copy_s_times_move_later_and_never_earlier() {
+async fn the_times_of_a_copy_move_later_and_never_earlier() {
     // given: a copy open for a month and kept for three
     let readings = readings().await;
     let made = made(&readings.hedy(), "For Lena").await;
@@ -960,7 +960,7 @@ async fn subjects_of(readings: &Readings, guest: &str) -> Vec<Subject> {
 }
 
 #[tokio::test]
-async fn a_deleted_copy_s_guests_are_forgotten_with_it() {
+async fn the_guests_of_a_deleted_copy_are_forgotten_with_it() {
     // given: a copy priya joined
     let readings = readings().await;
     let joined = made(&readings.hedy(), "For the writing group").await;

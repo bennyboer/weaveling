@@ -107,6 +107,8 @@ mod tests {
 
     use super::*;
 
+    use notifications_core::NotificationStores;
+
     struct Bench {
         blocks: Arc<InMemoryKeptBlocks>,
         listener: Inboxed<RememberBlocksListener>,
@@ -117,10 +119,12 @@ mod tests {
         let transactions = Arc::new(InMemoryTransactions::new());
         let blocks = Arc::new(InMemoryKeptBlocks::new());
         let notifications = NotificationsCore::new(
-            Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryEventStore::new()),
-            transactions.clone(),
-            Arc::new(InMemoryNoticeCatalog::new()),
+            NotificationStores {
+                notice_store: Arc::new(InMemoryEventStore::new()),
+                settings_store: Arc::new(InMemoryEventStore::new()),
+                transactions: transactions.clone(),
+                catalog: Arc::new(InMemoryNoticeCatalog::new()),
+            },
             blocks.clone(),
             clock.clone(),
             AddressKey::drawn(),

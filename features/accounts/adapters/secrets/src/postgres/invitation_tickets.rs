@@ -5,6 +5,7 @@ use async_trait::async_trait;
 use sqlx::Row;
 use sqlx::postgres::PgRow;
 use transacting::Transaction;
+use transacting::postgres;
 
 use super::PostgresSecrets;
 
@@ -74,7 +75,7 @@ impl InvitationTickets for PostgresSecrets {
                 InvitationScope::Project { project } => Some(project.as_str()),
             })
             .bind(ticket.by_an_operator)
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -102,9 +103,7 @@ impl InvitationTickets for PostgresSecrets {
     ) -> Result<Option<InvitationTicket>, SecretsError> {
         sqlx::query(TAKE_TICKET)
             .bind(digest.as_str())
-            .fetch_optional(
-                transacting::postgres::connection(transaction).map_err(SecretsError::backend)?,
-            )
+            .fetch_optional(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?
             .as_ref()
@@ -132,7 +131,7 @@ impl InvitationTickets for PostgresSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(FORGET_TICKET)
             .bind(invitation)
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -146,7 +145,7 @@ impl InvitationTickets for PostgresSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(DROP_TICKET)
             .bind(invitation)
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 

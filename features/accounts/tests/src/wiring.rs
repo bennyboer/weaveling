@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use accounts_catalog::InMemoryAccountCatalog;
 use accounts_core::{
-    Account, AccountError, AccountEvent, AccountId, AccountsCore, Dismissal, EmailAddress,
-    EmailAddresses, InvitationTicket, InvitationTickets, Operators, SecretStores, SecretsError,
-    Session, Sessions, TokenDigest,
+    Account, AccountError, AccountEvent, AccountId, AccountStores, AccountsCore, Dismissal,
+    EmailAddress, EmailAddresses, InvitationTicket, InvitationTickets, Operators, SecretStores,
+    SecretsError, Session, Sessions, TokenDigest,
 };
 use accounts_secrets::InMemorySecrets;
 use accounts_wiring::Ports;
@@ -117,14 +117,16 @@ impl Wired {
 
     pub fn refusing_to_open_sessions(&self) -> AccountsCore {
         AccountsCore::new(
-            self.store.clone(),
-            Arc::new(InMemoryTransactions::new()),
-            SecretStores {
-                sessions: Arc::new(RefusesOpening(self.secrets.clone())),
-                ..SecretStores::kept_by(self.secrets.clone(), self.throttles.clone())
+            AccountStores {
+                store: self.store.clone(),
+                transactions: Arc::new(InMemoryTransactions::new()),
+                secrets: SecretStores {
+                    sessions: Arc::new(RefusesOpening(self.secrets.clone())),
+                    ..SecretStores::kept_by(self.secrets.clone(), self.throttles.clone())
+                },
+                catalog: self.catalog.clone(),
+                trash: self.trash.clone(),
             },
-            self.catalog.clone(),
-            self.trash.clone(),
             self.mailbox.clone(),
             self.clock.clone(),
         )
@@ -132,11 +134,13 @@ impl Wired {
 
     pub fn failing_to_mail(&self) -> AccountsCore {
         AccountsCore::new(
-            self.store.clone(),
-            Arc::new(InMemoryTransactions::new()),
-            SecretStores::kept_by(self.secrets.clone(), self.throttles.clone()),
-            self.catalog.clone(),
-            self.trash.clone(),
+            AccountStores {
+                store: self.store.clone(),
+                transactions: Arc::new(InMemoryTransactions::new()),
+                secrets: SecretStores::kept_by(self.secrets.clone(), self.throttles.clone()),
+                catalog: self.catalog.clone(),
+                trash: self.trash.clone(),
+            },
             Arc::new(RefusesMailing),
             self.clock.clone(),
         )
@@ -151,11 +155,13 @@ impl Wired {
 
     fn over(&self, store: Arc<dyn EventStore<AccountEvent>>) -> AccountsCore {
         AccountsCore::new(
-            store,
-            Arc::new(InMemoryTransactions::new()),
-            SecretStores::kept_by(self.secrets.clone(), self.throttles.clone()),
-            self.catalog.clone(),
-            self.trash.clone(),
+            AccountStores {
+                store,
+                transactions: Arc::new(InMemoryTransactions::new()),
+                secrets: SecretStores::kept_by(self.secrets.clone(), self.throttles.clone()),
+                catalog: self.catalog.clone(),
+                trash: self.trash.clone(),
+            },
             self.mailbox.clone(),
             self.clock.clone(),
         )

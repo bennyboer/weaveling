@@ -58,6 +58,8 @@ mod tests {
 
     use super::*;
 
+    use members_core::MembersStores;
+
     struct Bench {
         store: Arc<InMemoryEventStore<MembersEvent>>,
         listener: Inboxed<FoundMembersOfStartedProjectListener>,
@@ -69,9 +71,11 @@ mod tests {
         Bench {
             listener: Inboxed::new(
                 FoundMembersOfStartedProjectListener::new(MembersCore::new(
-                    store.clone(),
-                    Arc::new(InMemoryTransactions::new()),
-                    Arc::new(InMemoryMembershipCatalog::new()),
+                    MembersStores {
+                        store: store.clone(),
+                        transactions: Arc::new(InMemoryTransactions::new()),
+                        catalog: Arc::new(InMemoryMembershipCatalog::new()),
+                    },
                     Arc::new(AllowingEverything),
                     Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
                 )),
@@ -138,7 +142,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_founding_is_the_system_s_carrying_out_what_the_start_decided() {
+    async fn the_founding_is_the_system_carrying_out_what_the_start_decided() {
         // given: the listener
         let bench = bench();
 

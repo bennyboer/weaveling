@@ -5,7 +5,7 @@ use sqlx::{PgPool, Row};
 use statistics_core::{CatalogError, ProjectLink, SceneLink, WordCount, WordCountCatalog};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
+use transacting::postgres;
 
 const KEEP: &str = "
     INSERT INTO word_counts (scene, project, words, counted_at)
@@ -77,12 +77,12 @@ impl WordCountCatalog for PostgresWordCountCatalog {
             .bind(project.as_str())
             .bind(i64::try_from(words).expect("a word count fits a signed 64-bit column"))
             .bind(in_microseconds(counted_at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         let kept: Option<i64> = sqlx::query_scalar(COUNT_OF)
             .bind(scene.as_str())
-            .fetch_optional(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_optional(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -99,12 +99,12 @@ impl WordCountCatalog for PostgresWordCountCatalog {
         sqlx::query(LAY_TOMBSTONE)
             .bind(scene.as_str())
             .bind(in_microseconds(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(scene.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -120,7 +120,7 @@ impl WordCountCatalog for PostgresWordCountCatalog {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

@@ -6,10 +6,10 @@ use readings_core::{Extent, ReadingCopyEvent};
 
 /// The message a reading copy's event goes out as; a snapshot goes out as none.
 pub fn message_for(happened: &Recorded<ReadingCopyEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, body)
+    eventpublishing::message_for(happened, to_event_dto)
 }
 
-fn body(event: &ReadingCopyEvent) -> Option<ReadingCopyEventDTO> {
+fn to_event_dto(event: &ReadingCopyEvent) -> Option<ReadingCopyEventDTO> {
     Some(match event {
         ReadingCopyEvent::Made {
             name,

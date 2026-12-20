@@ -3,6 +3,7 @@ use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
 use transacting::Transaction;
+use transacting::sqlite;
 
 use crate::{Belongings, BelongingsError};
 
@@ -70,7 +71,7 @@ impl Belongings for SqliteBelongings {
             .bind(id)
             .bind(owner_kind)
             .bind(owner)
-            .execute(transacting::sqlite::connection(transaction).map_err(unreachable)?)
+            .execute(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
 
@@ -84,7 +85,7 @@ impl Belongings for SqliteBelongings {
         id: &str,
         at: OffsetDateTime,
     ) -> Result<(), BelongingsError> {
-        let connection = transacting::sqlite::connection(transaction).map_err(unreachable)?;
+        let connection = sqlite::connection(transaction).map_err(unreachable)?;
         sqlx::query(FORGET)
             .bind(kind)
             .bind(id)
@@ -94,7 +95,7 @@ impl Belongings for SqliteBelongings {
         sqlx::query(LAY_TOMBSTONE)
             .bind(kind)
             .bind(id)
-            .bind(clock::text::written(at))
+            .bind(clock::text::to_text(at))
             .execute(&mut *connection)
             .await
             .map_err(unreachable)?;
@@ -109,9 +110,9 @@ impl Belongings for SqliteBelongings {
         at_most: u64,
     ) -> Result<u64, BelongingsError> {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(clock::text::written(before))
+            .bind(clock::text::to_text(before))
             .bind(i64::try_from(at_most).map_err(unreachable)?)
-            .execute(transacting::sqlite::connection(transaction).map_err(unreachable)?)
+            .execute(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?
             .rows_affected())

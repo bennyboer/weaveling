@@ -6,7 +6,7 @@ use sqlx::migrate::Migrator;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
+use transacting::postgres;
 
 use crate::rows;
 
@@ -126,7 +126,7 @@ impl OutlineCatalog for PostgresOutlineCatalog {
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
             .bind(summary.project.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -142,19 +142,19 @@ impl OutlineCatalog for PostgresOutlineCatalog {
         sqlx::query(LAY_SUMMARY_TOMBSTONE)
             .bind(outline.to_string())
             .bind(at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
         sqlx::query(FORGET)
             .bind(outline.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
         sqlx::query(LET_GO)
             .bind(outline.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -192,7 +192,7 @@ impl OutlineCatalog for PostgresOutlineCatalog {
         let newer = sqlx::query(INDEXED_AS_OF)
             .bind(outline.to_string())
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         if newer.rows_affected() == 0 {
@@ -205,7 +205,7 @@ impl OutlineCatalog for PostgresOutlineCatalog {
 
         sqlx::query(LET_GO)
             .bind(outline.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -213,7 +213,7 @@ impl OutlineCatalog for PostgresOutlineCatalog {
             .bind(outline.to_string())
             .bind(&attachment_types)
             .bind(&attachment_ids)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -251,7 +251,7 @@ impl OutlineCatalog for PostgresOutlineCatalog {
             .bind(rows::attachment_type_of(attachment))
             .bind(attachment.to_string())
             .bind(at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -267,14 +267,14 @@ impl OutlineCatalog for PostgresOutlineCatalog {
         let pieces = sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
         let summaries = sqlx::query(FORGET_OLD_SUMMARY_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
@@ -282,7 +282,7 @@ impl OutlineCatalog for PostgresOutlineCatalog {
         let projects = sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
@@ -324,7 +324,7 @@ impl OutlineCatalog for PostgresOutlineCatalog {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.to_string())
             .bind(at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -346,7 +346,7 @@ impl OutlineCatalog for PostgresOutlineCatalog {
     ) -> Result<bool, CatalogError> {
         sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
             .bind(project.to_string())
-            .fetch_one(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_one(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)
     }

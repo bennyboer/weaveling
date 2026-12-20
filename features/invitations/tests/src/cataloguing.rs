@@ -8,8 +8,8 @@ use inbox::Inboxed;
 use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKeptBlocks};
 use invitations_contract::{ACCEPTED, DECLINED, ISSUED, RETIRED, WITHDRAWN};
 use invitations_core::{
-    DeclineReason, InvitationCatalog, InvitationEvent, InvitationId, InvitationSummary,
-    InvitationsCore, KIND, Outcome,
+    DeclineReason, Guards, InvitationCatalog, InvitationEvent, InvitationId, InvitationStores,
+    InvitationSummary, InvitationsCore, KIND, Outcome, Remembered,
 };
 use invitations_messaging::CatalogueInvitationsListener;
 use messaging::{Listener, Message, RoutingKey};
@@ -47,14 +47,20 @@ fn listing() -> Listing {
     let wired = wiring::a_workbench();
     let catalog = Arc::new(InMemoryInvitationCatalog::new());
     let invitations = InvitationsCore::new(
-        wired.store.clone(),
-        Arc::new(InMemoryTransactions::new()),
-        wired.keys.clone(),
-        Arc::new(InMemoryThrottles::default()),
-        catalog.clone(),
-        Arc::new(InMemoryKeptBlocks::new()),
-        KeptAccess::new(Arc::new(InMemoryAccess::new())),
-        Arc::new(AllowingEverything),
+        InvitationStores {
+            store: wired.store.clone(),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: catalog.clone(),
+            keys: wired.keys.clone(),
+        },
+        Remembered {
+            kept_blocks: Arc::new(InMemoryKeptBlocks::new()),
+            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+        },
+        Guards {
+            authorizer: Arc::new(AllowingEverything),
+            throttles: Arc::new(InMemoryThrottles::default()),
+        },
         wired.clock.clone(),
     );
 

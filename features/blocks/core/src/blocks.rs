@@ -63,6 +63,26 @@ struct ActivatedBlock {
     activated_now: bool,
 }
 
+/// What blocks keeps of its own: its events, its claims, its list, and the transactions they are written in.
+pub struct BlockStores {
+    pub store: Arc<dyn EventStore<BlockEvent>>,
+    pub transactions: Arc<dyn Transactions>,
+    pub registry: Arc<dyn Registry>,
+    pub catalog: Arc<dyn BlockCatalog>,
+}
+
+/// What blocks keeps from other features' messages: the projects and the accounts there are.
+pub struct Remembered {
+    pub projects: Arc<dyn KnownProjects>,
+    pub accounts: Arc<dyn KnownAccounts>,
+}
+
+/// What decides how often an address may ask, and the key it is digested with.
+pub struct Guards {
+    pub throttles: Arc<dyn Throttles>,
+    pub address_key: AddressKey,
+}
+
 /// The one way into blocks: an account keeps a project out, lifts its blocks and lists them;
 /// an address keeps a project out by its digest, as the account's whose address it is,
 /// or its own until an account signs up with it.
@@ -82,18 +102,24 @@ pub struct BlocksCore {
 }
 
 impl BlocksCore {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
-        store: Arc<dyn EventStore<BlockEvent>>,
-        transactions: Arc<dyn Transactions>,
-        registry: Arc<dyn Registry>,
-        catalog: Arc<dyn BlockCatalog>,
-        projects: Arc<dyn KnownProjects>,
-        accounts: Arc<dyn KnownAccounts>,
-        throttles: Arc<dyn Throttles>,
+        stores: BlockStores,
+        remembered: Remembered,
+        guards: Guards,
         clock: Arc<dyn Clock>,
-        address_key: AddressKey,
     ) -> Self {
+        let BlockStores {
+            store,
+            transactions,
+            registry,
+            catalog,
+        } = stores;
+        let Remembered { projects, accounts } = remembered;
+        let Guards {
+            throttles,
+            address_key,
+        } = guards;
+
         Self {
             events: Arc::new(EventSourcingService::new(store.clone(), clock.clone())),
             store,

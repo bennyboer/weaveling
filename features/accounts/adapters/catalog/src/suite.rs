@@ -708,7 +708,7 @@ pub async fn an_older_trashing_heard_after_a_newer_restoring_changes_nothing(
     assert!(!in_the_trash(catalog.uncommitted(), "project_loom").await);
 }
 
-pub async fn a_deleted_project_s_trash_is_forgotten_whole(
+pub async fn the_trash_of_a_deleted_project_is_forgotten_whole(
     catalog: &Committing<'_, impl AccountCatalog>,
 ) {
     // given: two trashed projects
@@ -923,7 +923,7 @@ macro_rules! conformance_tests {
             $workbench,
             an_older_trashing_heard_after_a_newer_restoring_changes_nothing
         );
-        $crate::catalog_conformance_case!($workbench, a_deleted_project_s_trash_is_forgotten_whole);
+        $crate::catalog_conformance_case!($workbench, the_trash_of_a_deleted_project_is_forgotten_whole);
         $crate::catalog_conformance_case!(
             $workbench,
             a_trashing_in_a_dropped_transaction_leaves_nothing

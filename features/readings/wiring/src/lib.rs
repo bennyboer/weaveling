@@ -14,8 +14,8 @@ use readings_catalog::{
     InMemorySceneTextCatalog,
 };
 use readings_core::{
-    OutlineCatalog, ReadingCopyCatalog, ReadingCopyContents, ReadingCopyEvent, ReadingsCore,
-    SceneTextCatalog,
+    OutlineCatalog, ReadingCopyCatalog, ReadingCopyContents, ReadingCopyEvent, ReadingStores,
+    ReadingsCore, Remembered, SceneTextCatalog,
 };
 use readings_messaging::{
     CatalogueReadingCopiesListener, DeleteCopiesOfDeletedProjectListener,
@@ -81,20 +81,24 @@ pub fn core(
     broadcaster: &Broadcaster<BookChanges>,
 ) -> ReadingsCore {
     ReadingsCore::new(
-        ports.outlines.clone(),
-        ports.texts.clone(),
-        ports.copies.clone(),
-        ports.names.clone(),
-        ports.guest_access.clone(),
-        ports.reading_copy_contents.clone(),
-        ports.events.clone(),
-        Arc::new(readings_rest::TellingFollowers::new(
-            ports.outlines.clone(),
-            ports.texts.clone(),
-            broadcaster.clone(),
-        )),
-        ports.transactions.clone(),
-        ports.heard.access.clone(),
+        ReadingStores {
+            events: ports.events.clone(),
+            copies: ports.copies.clone(),
+            reading_copy_contents: ports.reading_copy_contents.clone(),
+            followers: Arc::new(readings_rest::TellingFollowers::new(
+                ports.outlines.clone(),
+                ports.texts.clone(),
+                broadcaster.clone(),
+            )),
+            transactions: ports.transactions.clone(),
+        },
+        Remembered {
+            outlines: ports.outlines.clone(),
+            texts: ports.texts.clone(),
+            names: ports.names.clone(),
+            guest_access: ports.guest_access.clone(),
+            access: ports.heard.access.clone(),
+        },
         ports.heard.authorizer(context),
         context.clock.clone(),
     )

@@ -12,7 +12,7 @@ use ideas_catalog::InMemoryIdeaCatalog;
 use transacting::{InMemoryTransactions, Transactions};
 
 use ideas_core::{
-    IdeaError, IdeaEvent, IdeaId, IdeaTitle, IdeasCore, IdeasError, KIND, ProjectLink,
+    IdeaError, IdeaEvent, IdeaId, IdeaStores, IdeaTitle, IdeasCore, IdeasError, KIND, ProjectLink,
 };
 
 fn a_workbench() -> (IdeasCore, Arc<FixedClock>) {
@@ -421,9 +421,11 @@ async fn an_idea_retitled_while_failing(
     let store = Arc::new(InMemoryEventStore::new());
     let core_over = |store| {
         IdeasCore::new(
-            store,
-            Arc::new(InMemoryTransactions::new()),
-            Arc::new(InMemoryIdeaCatalog::new()),
+            IdeaStores {
+                store,
+                transactions: Arc::new(InMemoryTransactions::new()),
+                catalog: Arc::new(InMemoryIdeaCatalog::new()),
+            },
             KeptAccess::new(Arc::new(InMemoryAccess::new())),
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(clock::at(1_000))),

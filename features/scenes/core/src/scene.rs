@@ -530,7 +530,7 @@ mod tests {
     }
 
     #[test]
-    fn a_scene_holds_only_what_has_the_shape_of_an_asset_s_id() {
+    fn a_scene_holds_only_what_has_the_shape_of_the_id_of_an_asset() {
         // given: a figure naming a well-formed image
         let scene = Scene::empty(an_id(), a_project());
         a_figure(&scene, Some("asset_loom_2"), "");
@@ -553,7 +553,7 @@ mod tests {
     }
 
     #[test]
-    fn a_scene_holds_an_id_as_long_as_an_asset_s_id_may_be() {
+    fn a_scene_holds_an_id_as_long_as_the_id_of_an_asset_may_be() {
         // given: a figure naming an id of the longest shape
         let scene = Scene::empty(an_id(), a_project());
         let longest = format!("asset_{}", "a".repeat(58));

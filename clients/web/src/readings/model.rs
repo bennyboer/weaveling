@@ -451,7 +451,7 @@ mod tests {
     }
 
     #[test]
-    fn a_title_told_is_the_book_s_title() {
+    fn a_title_told_is_the_title_of_the_book() {
         // given: a book
         let mut book = a_book();
 

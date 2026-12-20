@@ -118,7 +118,7 @@ async fn places_left_racing(gone: Gone) -> Vec<Place> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_appearance_racing_its_idea_s_discard_never_brings_the_idea_back() {
+async fn an_appearance_racing_the_discard_of_its_idea_never_brings_the_idea_back() {
     // expect: appearances racing their idea's discard leave none behind
     assert!(
         places_left_racing(Gone::Subject).await.is_empty(),

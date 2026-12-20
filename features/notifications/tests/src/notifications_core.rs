@@ -9,7 +9,7 @@ use eventsourcing::{
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
     About, AddressKey, Channel, Channels, KIND, NoticeEvent, NoticeId, NoticeKind,
-    NotificationsCore, NotificationsError, ProjectLink, Recipient, Role,
+    NotificationStores, NotificationsCore, NotificationsError, ProjectLink, Recipient, Role,
 };
 use time::OffsetDateTime;
 use transacting::InMemoryTransactions;
@@ -24,10 +24,12 @@ fn a_workbench() -> Kept {
 
     Kept {
         notifications: NotificationsCore::new(
-            store.clone(),
-            Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryTransactions::new()),
-            Arc::new(InMemoryNoticeCatalog::new()),
+            NotificationStores {
+                notice_store: store.clone(),
+                settings_store: Arc::new(InMemoryEventStore::new()),
+                transactions: Arc::new(InMemoryTransactions::new()),
+                catalog: Arc::new(InMemoryNoticeCatalog::new()),
+            },
             Arc::new(InMemoryKeptBlocks::new()),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
             AddressKey::drawn(),
@@ -183,7 +185,7 @@ async fn a_notice_is_noted_and_read_by_whom_it_is_for() {
 }
 
 #[tokio::test]
-async fn another_s_notice_is_not_there_to_read_or_dismiss() {
+async fn the_notice_of_another_is_not_there_to_read_or_dismiss() {
     // given: a notice for bo
     let kept = a_workbench();
     let notice = a_notice_for_bo(&kept).await.to_string();
@@ -266,10 +268,12 @@ async fn dismissing_while_losing_races(losses: u8) -> (Result<(), NotificationsE
     let kept = a_workbench();
     let notice = a_notice_for_bo(&kept).await;
     let losing = NotificationsCore::new(
-        Arc::new(FailsAppending::losing_races(kept.store.clone(), losses)),
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemoryNoticeCatalog::new()),
+        NotificationStores {
+            notice_store: Arc::new(FailsAppending::losing_races(kept.store.clone(), losses)),
+            settings_store: Arc::new(InMemoryEventStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemoryNoticeCatalog::new()),
+        },
         Arc::new(InMemoryKeptBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         AddressKey::drawn(),

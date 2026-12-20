@@ -21,7 +21,7 @@ impl UnsubscribeToken {
         Self(format!(
             "{}{}",
             digest.as_str(),
-            crate::hex::written(&seal[..SEAL_BYTES])
+            crate::hex::to_text(&seal[..SEAL_BYTES])
         ))
     }
 

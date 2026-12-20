@@ -1,5 +1,5 @@
 /// Bytes written as lowercase hex.
-pub fn written(bytes: &[u8]) -> String {
+pub fn to_text(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -22,7 +22,7 @@ mod tests {
     #[test]
     fn hex_is_read_back_and_what_is_no_hex_is_not() {
         // expect: bytes come back, while odd lengths and other letters do not
-        assert_eq!(read(&written(&[0, 15, 255])), Some(vec![0, 15, 255]));
+        assert_eq!(read(&to_text(&[0, 15, 255])), Some(vec![0, 15, 255]));
         assert_eq!(read("abc"), None);
         assert_eq!(read("zz"), None);
     }

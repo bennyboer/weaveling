@@ -304,7 +304,7 @@ async fn unlocking_brings_back_no_session_the_lock_ended() {
 }
 
 #[tokio::test]
-async fn a_lock_reaches_the_end_of_the_account_s_sessions_at_once() {
+async fn a_lock_reaches_the_end_of_the_sessions_of_the_account_at_once() {
     // given: an account and an operator
     let wired = wiring::a_workbench();
     let (ada, grace) = ada_and_grace_the_operator(&wired).await;

@@ -7,7 +7,9 @@ use clock::FixedClock;
 use eventsourcing::Agent;
 use quotation::QuotationMarks;
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::{FRAGMENT, ProjectLink, Scene, SceneId, SceneRestyler, ScenesCore};
+use scenes_core::{
+    FRAGMENT, ProjectLink, Remembered, Scene, SceneId, SceneRestyler, SceneStores, ScenesCore,
+};
 use scenes_store::InMemorySceneStore;
 use scenes_sync::{LiveScenes, Message};
 use transacting::InMemoryTransactions;
@@ -20,12 +22,16 @@ const A_PROJECT: &str = "project_1";
 
 fn a_workbench() -> (ScenesCore, LiveScenes) {
     let service = ScenesCore::new(
-        Arc::new(InMemorySceneStore::new()),
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemorySceneCatalog::new()),
-        Arc::new(InMemoryQuotationRestylingTasks::new()),
-        Arc::new(InMemoryBelongings::new()),
-        crate::kept::heard_of_nobody(),
+        SceneStores {
+            store: Arc::new(InMemorySceneStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new()),
+            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: crate::kept::heard_of_nobody(),
+        },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(clock::at(1_000))),
     );

@@ -1,6 +1,7 @@
 use accounts_core::{AccountId, Dismissal, Operators, SecretsError, TokenDigest};
 use async_trait::async_trait;
 use transacting::Transaction;
+use transacting::postgres;
 
 use super::PostgresSecrets;
 
@@ -48,7 +49,7 @@ impl Operators for PostgresSecrets {
     ) -> Result<bool, SecretsError> {
         let kept = sqlx::query(KEEP_CODE)
             .bind(digest.as_str())
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -72,7 +73,7 @@ impl Operators for PostgresSecrets {
         let held = sqlx::query(HOLD_CODE)
             .bind(digest.as_str())
             .bind(account.to_string())
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -88,7 +89,7 @@ impl Operators for PostgresSecrets {
         let done = sqlx::query(TAKE_CODE)
             .bind(digest.as_str())
             .bind(account.to_string())
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -102,7 +103,7 @@ impl Operators for PostgresSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(APPOINT)
             .bind(account.to_string())
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -115,9 +116,7 @@ impl Operators for PostgresSecrets {
         account: &AccountId,
     ) -> Result<Dismissal, SecretsError> {
         let appointed: Vec<String> = sqlx::query_scalar(EVERY_OPERATOR)
-            .fetch_all(
-                transacting::postgres::connection(transaction).map_err(SecretsError::backend)?,
-            )
+            .fetch_all(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
         let dismissal = if !appointed.contains(&account.to_string()) {
@@ -127,10 +126,7 @@ impl Operators for PostgresSecrets {
         } else {
             sqlx::query(DISMISS)
                 .bind(account.to_string())
-                .execute(
-                    transacting::postgres::connection(transaction)
-                        .map_err(SecretsError::backend)?,
-                )
+                .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
                 .await
                 .map_err(SecretsError::backend)?;
             Dismissal::Dismissed
@@ -146,9 +142,7 @@ impl Operators for PostgresSecrets {
     ) -> Result<bool, SecretsError> {
         sqlx::query_scalar(APPOINTED)
             .bind(account.to_string())
-            .fetch_one(
-                transacting::postgres::connection(transaction).map_err(SecretsError::backend)?,
-            )
+            .fetch_one(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)
     }

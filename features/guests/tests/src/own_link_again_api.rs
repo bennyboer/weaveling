@@ -144,7 +144,7 @@ async fn a_guest_has_their_own_link_sent_again_and_the_one_before_lets_nobody_in
 }
 
 #[tokio::test]
-async fn a_guest_s_own_link_goes_out_in_the_language_she_joined_in_each_time() {
+async fn the_own_link_of_a_guest_goes_out_in_the_language_she_joined_in_each_time() {
     // given: priya joined on a page speaking German
     let (guests, token, _, _) = priya_joined_in(Some("de")).await;
 
@@ -193,7 +193,7 @@ async fn an_address_nobody_joined_with_is_told_alike_and_mailed_nothing() {
 }
 
 #[tokio::test]
-async fn asking_for_one_s_own_link_again_too_often_is_held_back() {
+async fn asking_for_ones_own_link_again_too_often_is_held_back() {
     // given: priya, who joined with her address
     let (guests, token, _, _) = priya_joined().await;
 

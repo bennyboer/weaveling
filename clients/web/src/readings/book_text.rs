@@ -166,7 +166,7 @@ fn path_to(path: &[u32], nth: usize) -> Vec<u32> {
     at
 }
 
-pub(crate) fn path_written(path: &[u32]) -> String {
+pub(crate) fn to_path_text(path: &[u32]) -> String {
     path.iter()
         .map(u32::to_string)
         .collect::<Vec<_>>()
@@ -174,7 +174,7 @@ pub(crate) fn path_written(path: &[u32]) -> String {
 }
 
 fn block(block: Block, path: Vec<u32>) -> AnyView {
-    let written = path_written(&path);
+    let written = to_path_text(&path);
     match block {
         Block::Paragraph(runs) => html::p()
             .attr("data-block", written)
@@ -320,7 +320,7 @@ mod tests {
         let path = path_to(&path_to(&[0], 1), 2);
 
         // when: it is written
-        let written = path_written(&path);
+        let written = to_path_text(&path);
 
         // then: each step is told, parted by dots
         assert_eq!(written, "0.1.2");

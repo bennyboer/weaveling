@@ -22,6 +22,13 @@ pub struct ListedMember {
     pub picture: Option<String>,
 }
 
+/// What members keeps of its own: its events, its list, and the transactions they are written in.
+pub struct MembersStores {
+    pub store: Arc<dyn EventStore<MembersEvent>>,
+    pub transactions: Arc<dyn Transactions>,
+    pub catalog: Arc<dyn MembershipCatalog>,
+}
+
 #[derive(Clone)]
 pub struct MembersCore {
     service: MembersService,
@@ -33,12 +40,16 @@ pub struct MembersCore {
 
 impl MembersCore {
     pub fn new(
-        store: Arc<dyn EventStore<MembersEvent>>,
-        transactions: Arc<dyn Transactions>,
-        catalog: Arc<dyn MembershipCatalog>,
+        stores: MembersStores,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
+        let MembersStores {
+            store,
+            transactions,
+            catalog,
+        } = stores;
+
         Self {
             service: MembersService::new(store, clock.clone()),
             transactions,

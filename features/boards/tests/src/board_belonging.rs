@@ -100,7 +100,7 @@ async fn an_idea_of_another_project_is_not_there_for_a_board() {
 }
 
 #[tokio::test]
-async fn an_idea_of_the_board_s_project_or_not_heard_of_yet_is_pinned() {
+async fn an_idea_of_the_project_of_the_board_or_not_heard_of_yet_is_pinned() {
     // given: a board of one project
     let wired = a_workbench();
     let board = the_board_of_project_1(&wired).await;
@@ -124,7 +124,7 @@ async fn an_idea_of_the_board_s_project_or_not_heard_of_yet_is_pinned() {
 }
 
 #[tokio::test]
-async fn a_discarded_idea_s_project_is_forgotten() {
+async fn the_project_of_a_discarded_idea_is_forgotten() {
     // given: a board of one project
     let wired = a_workbench();
     let board = the_board_of_project_1(&wired).await;

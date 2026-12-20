@@ -121,7 +121,7 @@ mod tests {
     }
 
     #[test]
-    fn a_book_s_assets_are_those_its_figures_show_nested_ones_too_each_once() {
+    fn the_assets_of_a_book_are_those_its_figures_show_nested_ones_too_each_once() {
         // given: two scenes showing assets, one in a quote and one in a list, and one shown twice
         let contents = Contents {
             project: ProjectLink::from("project_loom"),

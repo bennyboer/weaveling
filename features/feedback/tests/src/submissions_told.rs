@@ -282,7 +282,7 @@ fn the_copy_shared() -> guests_support::Subject {
 }
 
 /// Marta's comment submitted on the copy, her watch on its thread heard.
-async fn marta_s_comment(feedback: &crate::wiring::Fed) -> FeedbackDTO {
+async fn comment_by_marta(feedback: &crate::wiring::Fed) -> FeedbackDTO {
     let marta = support::as_(feedback, "account_marta");
     let comment = support::drafted(&marta, support::a_passage(), support::saying("Slow.")).await;
     support::submitting_on(&marta, READING_COPY)
@@ -298,7 +298,7 @@ async fn an_account_let_in_to_a_copy_is_told_of_the_replies_on_its_comment_where
     // given: the feedback, and marta's comment on the copy she was let in to
     let feedback = guests_joined().await;
     let events = feedback.events();
-    let comment = marta_s_comment(&feedback).await;
+    let comment = comment_by_marta(&feedback).await;
 
     // when: ada replies to it
     let by_ada = replied(&support::as_(&feedback, "account_ada"), &comment.id, "Why?").await;
@@ -318,7 +318,7 @@ async fn an_account_shut_out_of_its_copy_or_forgotten_there_watches_its_threads_
     for forgotten in [false, true] {
         // given: the feedback, and marta's comment on the copy she was let in to, its thread watched by her
         let feedback = guests_joined().await;
-        let comment = marta_s_comment(&feedback).await;
+        let comment = comment_by_marta(&feedback).await;
         let thread = Subject::Feedback(FeedbackId::from_str(&comment.id).expect("a piece's id"));
         let marta = Agent::Account(AccountId::from("account_marta"));
 
@@ -349,7 +349,7 @@ async fn an_account_shut_out_of_its_copy_or_forgotten_there_watches_its_threads_
 }
 
 #[tokio::test]
-async fn a_guest_s_submission_and_reply_name_them_as_a_guest() {
+async fn the_submission_and_reply_of_a_guest_name_them_as_a_guest() {
     // given: the feedback, otto watching the copy, and priya and marta, guests on it
     let feedback = guests_joined().await;
     let events = feedback.events();
@@ -372,7 +372,7 @@ async fn a_guest_s_submission_and_reply_name_them_as_a_guest() {
         })
     );
     // and: a reply of marta's, an account outside the project, names her as a guest by her account alone
-    let theirs = marta_s_comment(&feedback).await;
+    let theirs = comment_by_marta(&feedback).await;
     let by_marta = replied(
         &support::as_(&feedback, "account_marta"),
         &theirs.id,

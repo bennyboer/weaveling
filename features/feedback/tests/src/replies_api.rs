@@ -216,7 +216,7 @@ async fn still_there(server: &TestServer, pieces: &[&str]) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn an_owner_deletes_someone_else_s_reply_and_an_author_may_not() {
+async fn an_owner_deletes_the_reply_of_someone_else_and_an_author_may_not() {
     // given: bea's reply to otto's comment
     let feedback = wiring::a_workbench().await;
     let otto = support::as_(&feedback, "account_otto");

@@ -12,8 +12,8 @@ use projects_contract::DELETED;
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
 use scenes_contract::{MORE_TO_SWEEP, MoreToSweepDTO};
 use scenes_core::{
-    Block, IdeaLink, ProjectLink, Scene, SceneId, SceneStore, SceneTitle, ScenesCore, ScenesError,
-    StoreError,
+    Block, IdeaLink, ProjectLink, Remembered, Scene, SceneId, SceneStore, SceneStores, SceneTitle,
+    ScenesCore, ScenesError, StoreError,
 };
 use scenes_messaging::DeleteOnProjectDeletedListener;
 use scenes_store::InMemorySceneStore;
@@ -199,12 +199,16 @@ async fn a_workbench(at_most: usize) -> Wired {
     });
     let kept = Kept::default();
     let scenes = ScenesCore::new(
-        store.clone(),
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemorySceneCatalog::new()),
-        Arc::new(InMemoryQuotationRestylingTasks::new()),
-        Arc::new(InMemoryBelongings::new()),
-        kept.access.clone(),
+        SceneStores {
+            store: store.clone(),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new()),
+            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: kept.access.clone(),
+        },
         kept.authorizer(),
         clock.clone(),
     );

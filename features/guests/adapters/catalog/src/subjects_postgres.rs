@@ -3,7 +3,7 @@ use guests_core::{CatalogError, KnownSubject, ProjectLink, Subject, SubjectCatal
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
+use transacting::postgres;
 
 use crate::kept;
 
@@ -90,7 +90,7 @@ impl SubjectCatalog for PostgresSubjectCatalog {
             .bind(known.project.as_str())
             .bind(known.open_until)
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -104,7 +104,7 @@ impl SubjectCatalog for PostgresSubjectCatalog {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         let (kind, id) = kept::subjects::to_subject_columns(subject);
-        let connection = connection(transaction).map_err(CatalogError::backend)?;
+        let connection = postgres::connection(transaction).map_err(CatalogError::backend)?;
         for forgetting in [FORGET_SUBJECT, FORGET_SUBJECT_NAME] {
             sqlx::query(forgetting)
                 .bind(kind)
@@ -157,7 +157,7 @@ impl SubjectCatalog for PostgresSubjectCatalog {
             .bind(id)
             .bind(name)
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -200,7 +200,7 @@ impl SubjectCatalog for PostgresSubjectCatalog {
         Ok(sqlx::query(FORGET_OLD_SUBJECT_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

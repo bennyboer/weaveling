@@ -71,6 +71,8 @@ mod tests {
 
     use super::*;
 
+    use members_core::MembersStores;
+
     struct Telling {
         inner: MembersAuthorizer,
         told: Mutex<Vec<String>>,
@@ -117,9 +119,11 @@ mod tests {
             told: Mutex::new(Vec::new()),
         });
         let members = MembersCore::new(
-            Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryTransactions::new()),
-            catalog.clone(),
+            MembersStores {
+                store: Arc::new(InMemoryEventStore::new()),
+                transactions: Arc::new(InMemoryTransactions::new()),
+                catalog: catalog.clone(),
+            },
             authorizer.clone(),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         );

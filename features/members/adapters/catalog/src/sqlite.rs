@@ -10,7 +10,7 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 use crate::role;
 
@@ -133,22 +133,22 @@ impl MembershipCatalog for SqliteMembershipCatalog {
         let claimed = sqlx::query(CLAIM)
             .bind(members.project.as_str())
             .bind(i64::try_from(members.version.count()).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
         if claimed.rows_affected() > 0 {
             sqlx::query(CLEAR)
                 .bind(members.project.as_str())
-                .execute(connection(transaction).map_err(CatalogError::backend)?)
+                .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
                 .await
                 .map_err(CatalogError::backend)?;
             for member in &members.members {
                 sqlx::query(ADD)
                     .bind(members.project.as_str())
                     .bind(member.account.as_str())
-                    .bind(role::written(member.role))
-                    .execute(connection(transaction).map_err(CatalogError::backend)?)
+                    .bind(role::to_column(member.role))
+                    .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
                     .await
                     .map_err(CatalogError::backend)?;
             }
@@ -202,7 +202,7 @@ impl MembershipCatalog for SqliteMembershipCatalog {
             .bind(person.account.as_str())
             .bind(&person.name)
             .bind(&person.email)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -216,7 +216,7 @@ impl MembershipCatalog for SqliteMembershipCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_PERSON)
             .bind(account.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -251,7 +251,7 @@ impl MembershipCatalog for SqliteMembershipCatalog {
             .bind(project.as_str())
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(in_the_trash)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -265,7 +265,7 @@ impl MembershipCatalog for SqliteMembershipCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_TRASH)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -294,8 +294,8 @@ impl MembershipCatalog for SqliteMembershipCatalog {
             .bind(account.as_str())
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(until.map(text::serialize))
-            .bind(until.is_none().then(|| text::written(at)))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(until.is_none().then(|| text::to_text(at)))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -309,9 +309,9 @@ impl MembershipCatalog for SqliteMembershipCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_SETTLED_LEAVING)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())
@@ -354,8 +354,8 @@ impl MembershipCatalog for SqliteMembershipCatalog {
             .bind(account.as_str())
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(picture)
-            .bind(picture.is_none().then(|| text::written(at)))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(picture.is_none().then(|| text::to_text(at)))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -369,9 +369,9 @@ impl MembershipCatalog for SqliteMembershipCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_SETTLED_PICTURES)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

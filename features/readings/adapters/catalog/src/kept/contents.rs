@@ -27,7 +27,7 @@ enum KeptPart {
 }
 
 /// A copy's contents as the contents table keeps them.
-pub(crate) fn written(contents: &Contents) -> String {
+pub(crate) fn to_column(contents: &Contents) -> String {
     let kept = KeptContents {
         title: contents.title.clone(),
         language: contents.language.clone(),

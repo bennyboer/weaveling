@@ -18,7 +18,7 @@ struct StoredLock {
     since: OffsetDateTime,
 }
 
-pub fn written(locks: &BTreeMap<LockKind, Lock>) -> String {
+pub fn to_column(locks: &BTreeMap<LockKind, Lock>) -> String {
     let stored: Vec<StoredLock> = locks
         .iter()
         .map(|(kind, lock)| StoredLock {

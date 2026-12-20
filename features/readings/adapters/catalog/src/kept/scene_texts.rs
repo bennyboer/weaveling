@@ -3,7 +3,7 @@ use readings_core::{Block, CatalogError};
 use crate::kept::blocks::{self, KeptBlock};
 
 /// A scene's blocks as the scene texts table keeps them.
-pub(crate) fn written(blocks: &[Block]) -> String {
+pub(crate) fn to_column(blocks: &[Block]) -> String {
     let kept: Vec<KeptBlock> = blocks.iter().map(blocks::kept_as).collect();
 
     serde_json::to_string(&kept).expect("blocks are plain data and cannot fail to serialize")
@@ -57,7 +57,7 @@ mod tests {
         ];
 
         // when: they are written as kept and read back
-        let read = read(&written(&blocks)).expect("what was written reads back");
+        let read = read(&to_column(&blocks)).expect("what was written reads back");
 
         // then: they are as they were
         assert_eq!(read, blocks);
@@ -69,7 +69,7 @@ mod tests {
         let blocks = vec![Block::Paragraph(vec![Run::plain("The boats came in.")])];
 
         // when: it is written as kept
-        let kept = written(&blocks);
+        let kept = to_column(&blocks);
 
         // then: it names only what it has, so a book's worth of plain text stays small
         assert_eq!(

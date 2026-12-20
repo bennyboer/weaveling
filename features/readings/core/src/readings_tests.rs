@@ -21,6 +21,7 @@ use crate::following::NobodyFollows;
 use crate::id::ReadingCopyId;
 use crate::link::{ProjectLink, SceneLink, SectionLink};
 use crate::readings::ReadingsCore;
+use crate::{ReadingStores, Remembered};
 
 /// No reading copies, as these cases are about the live book.
 struct NoCopies;
@@ -211,24 +212,28 @@ fn readings(sections: Vec<OutlinedSection>, texts: &[(&str, &str)]) -> ReadingsC
     };
 
     ReadingsCore::new(
-        Arc::new(Outlines(HashMap::from([(
-            ProjectLink::from("project_loom"),
-            outline,
-        )]))),
-        Arc::new(Texts(
-            texts
-                .iter()
-                .map(|(scene, words)| (SceneLink::from(*scene), text(words)))
-                .collect(),
-        )),
-        Arc::new(NoCopies),
-        Arc::new(InMemoryAccountNames::new()),
-        Arc::new(InMemoryGuestAccess::new()),
-        Arc::new(NoContents),
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(NobodyFollows),
-        Arc::new(InMemoryTransactions::new()),
-        KeptAccess::new(Arc::new(InMemoryAccess::new())),
+        ReadingStores {
+            events: Arc::new(InMemoryEventStore::new()),
+            copies: Arc::new(NoCopies),
+            reading_copy_contents: Arc::new(NoContents),
+            followers: Arc::new(NobodyFollows),
+            transactions: Arc::new(InMemoryTransactions::new()),
+        },
+        Remembered {
+            outlines: Arc::new(Outlines(HashMap::from([(
+                ProjectLink::from("project_loom"),
+                outline,
+            )]))),
+            texts: Arc::new(Texts(
+                texts
+                    .iter()
+                    .map(|(scene, words)| (SceneLink::from(*scene), text(words)))
+                    .collect(),
+            )),
+            names: Arc::new(InMemoryAccountNames::new()),
+            guest_access: Arc::new(InMemoryGuestAccess::new()),
+            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+        },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(clock::at(1_700_000_000))),
     )

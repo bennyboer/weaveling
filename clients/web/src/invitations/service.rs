@@ -150,7 +150,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_instance_s_invitations_are_asked_for_bare_and_a_project_s_by_the_project() {
+    fn the_invitations_into_the_instance_are_asked_for_bare_and_those_into_a_project_by_the_project()
+     {
         // expect: the instance's invitations are asked for with no project
         assert_eq!(listing(&InvitedInto::Instance, None), "/api/invitations");
         assert_eq!(

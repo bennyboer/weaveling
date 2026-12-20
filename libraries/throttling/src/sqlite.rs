@@ -72,14 +72,14 @@ impl SqliteThrottles {
                     .bind(guarded)
                     .bind(about)
                     .bind(counted)
-                    .bind(text::written(next.last)),
+                    .bind(text::to_text(next.last)),
                 Some(before) => sqlx::query(NEXT)
                     .bind(guarded)
                     .bind(about)
                     .bind(counted)
-                    .bind(text::written(next.last))
+                    .bind(text::to_text(next.last))
                     .bind(i64::from(before.counted))
-                    .bind(text::written(before.last)),
+                    .bind(text::to_text(before.last)),
             }
             .execute(&self.pool)
             .await
@@ -163,7 +163,7 @@ impl Throttles for SqliteThrottles {
         at_most: u64,
     ) -> Result<u64, ThrottlesError> {
         Ok(sqlx::query(FORGET_OLD)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .bind(i64::try_from(at_most).map_err(unreachable)?)
             .execute(&self.pool)
             .await

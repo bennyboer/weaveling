@@ -481,11 +481,11 @@ macro_rules! conformance_tests {
         );
         $crate::suite::bench_case!(
             $workbench,
-            every_change_to_a_scene_s_title_or_links_counts_up
+            every_change_to_the_title_or_links_of_a_scene_counts_up
         );
         $crate::suite::bench_case!(
             $workbench,
-            announcing_a_word_count_enqueues_it_with_the_scene_s_project
+            announcing_a_word_count_enqueues_it_with_the_project_of_the_scene
         );
         $crate::suite::bench_case!(
             $workbench,
@@ -509,15 +509,15 @@ macro_rules! conformance_tests {
         );
         $crate::suite::bench_case!(
             $workbench,
-            announcing_an_opening_enqueues_it_with_the_scene_s_project
+            announcing_an_opening_enqueues_it_with_the_project_of_the_scene
         );
         $crate::suite::bench_case!(
             $workbench,
-            announcing_the_images_enqueues_them_with_the_scene_s_project_and_version
+            announcing_the_images_enqueues_them_with_the_project_and_version_of_the_scene
         );
         $crate::suite::bench_case!(
             $workbench,
-            announcing_the_text_enqueues_it_with_the_scene_s_project_and_version
+            announcing_the_text_enqueues_it_with_the_project_and_version_of_the_scene
         );
     };
 }

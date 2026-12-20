@@ -93,7 +93,7 @@ fn element_of(place: &ReadingCopyPlace) -> Option<Element> {
         } => page
             .query_selector(&format!(
                 ".reading-view .scene[data-scene=\"{scene}\"] [data-block=\"{}\"]",
-                crate::readings::book_text::path_written(block_path)
+                crate::readings::book_text::to_path_text(block_path)
             ))
             .ok()
             .flatten(),

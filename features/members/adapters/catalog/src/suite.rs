@@ -417,7 +417,7 @@ pub async fn each_member_has_their_role_in_their_project_and_nowhere_else(
     assert_eq!(role(catalog, "project_3", &ada()).await, None);
 }
 
-pub async fn an_account_s_memberships_are_every_project_it_is_in_by_project(
+pub async fn the_memberships_of_an_account_are_every_project_it_is_in_by_project(
     catalog: &Committing<'_, impl MembershipCatalog>,
 ) {
     // given: the members of three projects remembered, an account in two of them
@@ -666,7 +666,7 @@ pub async fn a_trashing_in_a_dropped_transaction_was_never_heard(
     assert!(!in_the_trash(catalog.uncommitted(), "project_1").await);
 }
 
-pub async fn a_deleted_project_s_trash_is_forgotten_whole(
+pub async fn the_trash_of_a_deleted_project_is_forgotten_whole(
     catalog: &Committing<'_, impl MembershipCatalog>,
 ) {
     // given: two projects told trashed
@@ -1093,7 +1093,7 @@ macro_rules! conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            an_account_s_memberships_are_every_project_it_is_in_by_project
+            the_memberships_of_an_account_are_every_project_it_is_in_by_project
         );
         $crate::catalog_conformance_case!(
             $workbench,
@@ -1113,7 +1113,10 @@ macro_rules! conformance_tests {
             $workbench,
             a_project_is_in_the_trash_once_told_so_and_out_once_told_restored
         );
-        $crate::catalog_conformance_case!($workbench, a_deleted_project_s_trash_is_forgotten_whole);
+        $crate::catalog_conformance_case!(
+            $workbench,
+            the_trash_of_a_deleted_project_is_forgotten_whole
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             an_older_trashing_heard_after_a_newer_restoring_changes_nothing

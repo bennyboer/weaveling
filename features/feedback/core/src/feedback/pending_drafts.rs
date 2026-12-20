@@ -1,3 +1,5 @@
+use std::str::FromStr;
+
 use eventsourcing::Agent;
 use time::Duration;
 use transacting::Transaction;
@@ -62,6 +64,22 @@ impl FeedbackCore {
             .await?;
 
         Ok(ListedFeedback::of_pending(draft, &names))
+    }
+
+    /// Refuses a draft of the agent that still waits on its reading copy, as it cannot be submitted yet.
+    /// The copy is heard of a moment later, so it is refused as a copy not heard of yet, to be asked again.
+    pub(crate) async fn assert_not_waiting_on_its_reading_copy(
+        &self,
+        piece: &str,
+        agent: &Agent,
+    ) -> Result<(), FeedbackError> {
+        let Ok(id) = FeedbackId::from_str(piece) else {
+            return Ok(());
+        };
+        match self.pending_drafts.found(&id).await? {
+            Some(draft) if &draft.written_by == agent => Err(FeedbackError::ReadingCopyUnknown),
+            _ => Ok(()),
+        }
     }
 
     /// Settles the drafts waiting on a reading copy as it is heard of, in the transaction it is kept in:

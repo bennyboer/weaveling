@@ -3,6 +3,7 @@ use sqlx::PgPool;
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
 use transacting::Transaction;
+use transacting::postgres;
 
 use crate::{Belongings, BelongingsError};
 
@@ -70,7 +71,7 @@ impl Belongings for PostgresBelongings {
             .bind(id)
             .bind(owner_kind)
             .bind(owner)
-            .execute(transacting::postgres::connection(transaction).map_err(unreachable)?)
+            .execute(postgres::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
 
@@ -84,7 +85,7 @@ impl Belongings for PostgresBelongings {
         id: &str,
         at: OffsetDateTime,
     ) -> Result<(), BelongingsError> {
-        let connection = transacting::postgres::connection(transaction).map_err(unreachable)?;
+        let connection = postgres::connection(transaction).map_err(unreachable)?;
         sqlx::query(FORGET)
             .bind(kind)
             .bind(id)
@@ -111,7 +112,7 @@ impl Belongings for PostgresBelongings {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).map_err(unreachable)?)
-            .execute(transacting::postgres::connection(transaction).map_err(unreachable)?)
+            .execute(postgres::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?
             .rows_affected())

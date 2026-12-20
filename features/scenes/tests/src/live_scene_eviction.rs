@@ -11,8 +11,8 @@ use eventsourcing::Agent;
 use quotation::QuotationMarks;
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
 use scenes_core::{
-    Block, FRAGMENT, IdeaLink, ProjectLink, Scene, SceneId, SceneRestyler, SceneStore, SceneTitle,
-    ScenesCore, StoreError,
+    Block, FRAGMENT, IdeaLink, ProjectLink, Remembered, Scene, SceneId, SceneRestyler, SceneStore,
+    SceneStores, SceneTitle, ScenesCore, StoreError,
 };
 use scenes_store::InMemorySceneStore;
 use scenes_sync::{LiveScenes, Message, Presence};
@@ -269,12 +269,16 @@ fn a_workbench() -> Workbench {
         stalled: Mutex::new(None),
     });
     let service = ScenesCore::new(
-        store.clone(),
-        transactions.clone(),
-        Arc::new(InMemorySceneCatalog::new()),
-        Arc::new(InMemoryQuotationRestylingTasks::new()),
-        Arc::new(InMemoryBelongings::new()),
-        crate::kept::heard_of_nobody(),
+        SceneStores {
+            store: store.clone(),
+            transactions: transactions.clone(),
+            catalog: Arc::new(InMemorySceneCatalog::new()),
+            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: crate::kept::heard_of_nobody(),
+        },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(
             OffsetDateTime::UNIX_EPOCH + Duration::seconds(1_000),
@@ -733,7 +737,7 @@ async fn settling_before_stopping_stores_an_edit_the_store_refused() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_scene_s_opening_is_told_when_it_is_counted_and_only_when_it_changed() {
+async fn the_opening_of_a_scene_is_told_when_it_is_counted_and_only_when_it_changed() {
     // given: a joined scene
     let bench = a_workbench();
     let id = bench.a_scene().await;

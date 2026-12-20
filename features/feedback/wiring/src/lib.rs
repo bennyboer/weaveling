@@ -11,8 +11,9 @@ use feedback_catalog::{
     InMemoryPendingDraftCatalog, InMemoryReadingCopyCatalog, InMemoryWatchCatalog,
 };
 use feedback_core::{
-    FeedbackCatalog, FeedbackCore, FeedbackEvent, GuestNameCatalog, KnownProjectGuestCatalog,
-    PendingDraftCatalog, ReadingCopyCatalog, WatchCatalog, WatchesEvent,
+    FeedbackCatalog, FeedbackCore, FeedbackEvent, FeedbackStores, GuestNameCatalog,
+    KnownProjectGuestCatalog, PendingDraftCatalog, ReadingCopyCatalog, Remembered, WatchCatalog,
+    WatchesEvent,
 };
 use feedback_messaging::{
     CatalogueFeedbackListener, CatalogueWatchesListener, DropDraftsOfDeletedAccountListener,
@@ -125,19 +126,23 @@ pub fn core(
     broadcaster: Broadcaster<GivenFeedbackChanges>,
 ) -> FeedbackCore {
     FeedbackCore::new(
-        ports.events.clone(),
-        ports.feedback.clone(),
-        ports.reading_copies.clone(),
-        ports.pending_drafts.clone(),
-        ports.names.clone(),
-        ports.guest_names.clone(),
-        ports.known_guests.clone(),
-        ports.guest_access.clone(),
-        Arc::new(TellingFollowers::new(broadcaster)),
-        ports.watches.clone(),
-        ports.watchers.clone(),
-        ports.transactions.clone(),
-        ports.heard.access.clone(),
+        FeedbackStores {
+            events: ports.events.clone(),
+            feedback: ports.feedback.clone(),
+            pending_drafts: ports.pending_drafts.clone(),
+            watches: ports.watches.clone(),
+            watchers: ports.watchers.clone(),
+            followers: Arc::new(TellingFollowers::new(broadcaster)),
+            transactions: ports.transactions.clone(),
+        },
+        Remembered {
+            reading_copies: ports.reading_copies.clone(),
+            names: ports.names.clone(),
+            guest_names: ports.guest_names.clone(),
+            known_guests: ports.known_guests.clone(),
+            guest_access: ports.guest_access.clone(),
+            access: ports.heard.access.clone(),
+        },
         ports.heard.authorizer(context),
         context.clock.clone(),
     )

@@ -175,7 +175,7 @@ async fn a_guest_who_joined_is_let_in_under_the_name_they_go_by_until_their_copy
 }
 
 #[tokio::test]
-async fn an_account_that_joined_is_let_in_as_itself_and_named_by_no_guest_s_name() {
+async fn an_account_that_joined_is_let_in_as_itself_and_named_by_the_name_of_no_guest() {
     // given: the feedback hearing of guests
     let hearing = hearing().await;
 

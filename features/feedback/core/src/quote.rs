@@ -119,7 +119,7 @@ mod tests {
     }
 
     #[test]
-    fn a_quote_holds_the_comment_s_own_words_as_plain_lines_and_whom_it_mentions() {
+    fn a_quote_holds_the_own_words_of_the_comment_as_plain_lines_and_whom_it_mentions() {
         // given: a reply quoting what it answers, then a paragraph mentioning bea and a list
         let comment = Comment::new(vec![
             CommentBlock::Quote(vec![text("What was said before.")]),

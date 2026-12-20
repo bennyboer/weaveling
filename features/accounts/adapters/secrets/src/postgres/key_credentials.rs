@@ -3,6 +3,7 @@ use async_trait::async_trait;
 use sqlx::Row;
 use sqlx::postgres::PgRow;
 use transacting::Transaction;
+use transacting::postgres;
 
 use super::PostgresSecrets;
 
@@ -50,7 +51,7 @@ impl KeyCredentials for PostgresSecrets {
             .bind(key.to_string())
             .bind(credential.id.as_slice())
             .bind(credential.written.as_str())
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -82,7 +83,7 @@ impl KeyCredentials for PostgresSecrets {
             .bind(account.to_string())
             .bind(key.to_string())
             .bind(written)
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -98,7 +99,7 @@ impl KeyCredentials for PostgresSecrets {
         sqlx::query(FORGET_CREDENTIAL)
             .bind(account.to_string())
             .bind(key.to_string())
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 

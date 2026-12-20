@@ -203,7 +203,7 @@ async fn a_plain_sign_up_where_signing_up_is_by_invitation_only_is_refused_by_it
 }
 
 #[tokio::test]
-async fn an_owner_s_invitation_where_signing_up_is_by_invitation_only_is_refused_by_its_kind() {
+async fn an_invitation_by_an_owner_where_signing_up_is_by_invitation_only_is_refused_by_its_kind() {
     // given: an open invitation from an owner rather than an operator
     let wired = wiring::a_workbench();
     wired

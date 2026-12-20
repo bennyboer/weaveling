@@ -9,7 +9,7 @@ use messaging::FakePublisher;
 use outbox::{InMemoryOutbox, Outbox};
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
 use scenes_contract::{ASSETS_CHANGED, SceneAssetsChangedDTO};
-use scenes_core::{FRAGMENT, SceneId, ScenesCore};
+use scenes_core::{FRAGMENT, Remembered, SceneId, SceneStores, ScenesCore};
 use scenes_store::InMemorySceneStore;
 use scenes_sync::{LiveScenes, Message, Presence};
 use transacting::InMemoryTransactions;
@@ -33,16 +33,20 @@ pub(crate) fn a_workbench() -> Wired {
     let published = Arc::new(FakePublisher::default());
     let outbox = Arc::new(InMemoryOutbox::new(published.clone(), clock.clone()));
     let scenes = ScenesCore::new(
-        Arc::new(InMemorySceneStore::new().enqueuing_to(
-            outbox.clone(),
-            clock.clone(),
-            scenes_messaging::message_for,
-        )),
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemorySceneCatalog::new()),
-        Arc::new(InMemoryQuotationRestylingTasks::new()),
-        Arc::new(InMemoryBelongings::new()),
-        crate::kept::heard_of_nobody(),
+        SceneStores {
+            store: Arc::new(InMemorySceneStore::new().enqueuing_to(
+                outbox.clone(),
+                clock.clone(),
+                scenes_messaging::message_for,
+            )),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new()),
+            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: crate::kept::heard_of_nobody(),
+        },
         Arc::new(AllowingEverything),
         clock,
     );

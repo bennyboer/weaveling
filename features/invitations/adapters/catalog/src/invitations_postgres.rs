@@ -9,7 +9,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
+use transacting::postgres;
 
 use crate::kept::{outcome, scope};
 
@@ -204,8 +204,8 @@ impl InvitationCatalog for PostgresInvitationCatalog {
         transaction: &mut Transaction,
         summary: &InvitationSummary,
     ) -> Result<(), CatalogError> {
-        let (kept, declined_for) = outcome::written(summary.outcome);
-        let (project, project_role) = scope::written(&summary.scope);
+        let (kept, declined_for) = outcome::to_columns(summary.outcome);
+        let (project, project_role) = scope::to_columns(&summary.scope);
 
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
@@ -221,7 +221,7 @@ impl InvitationCatalog for PostgresInvitationCatalog {
             .bind(summary.issued_by.as_ref().map(AccountId::as_str))
             .bind(summary.digest.as_str())
             .bind(summary.for_account.as_ref().map(AccountId::as_str))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -323,12 +323,12 @@ impl InvitationCatalog for PostgresInvitationCatalog {
         sqlx::query(LAY_INVITATION_TOMBSTONE)
             .bind(invitation.to_string())
             .bind(at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(invitation.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -344,7 +344,7 @@ impl InvitationCatalog for PostgresInvitationCatalog {
         Ok(sqlx::query(FORGET_OLD_INVITATION_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())
@@ -359,7 +359,7 @@ impl InvitationCatalog for PostgresInvitationCatalog {
             .bind(person.account.as_str())
             .bind(&person.name)
             .bind(person.email.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -373,7 +373,7 @@ impl InvitationCatalog for PostgresInvitationCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_PERSON)
             .bind(account.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -400,7 +400,7 @@ impl InvitationCatalog for PostgresInvitationCatalog {
             .bind(named.project.as_str())
             .bind(i64::try_from(named.version.count()).map_err(CatalogError::backend)?)
             .bind(&named.name)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -416,17 +416,17 @@ impl InvitationCatalog for PostgresInvitationCatalog {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.as_str())
             .bind(at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PROJECT_NAME)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PROJECT_TRASH)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -450,7 +450,7 @@ impl InvitationCatalog for PostgresInvitationCatalog {
         Ok(sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())
@@ -467,7 +467,7 @@ impl InvitationCatalog for PostgresInvitationCatalog {
             .bind(project.as_str())
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(in_the_trash)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 

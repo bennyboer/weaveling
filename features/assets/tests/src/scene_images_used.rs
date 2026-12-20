@@ -207,7 +207,7 @@ async fn a_deleted_scene_lets_go_of_its_images_for_good() {
 }
 
 #[tokio::test]
-async fn a_deleted_scene_s_tombstone_is_let_go_of_after_its_time() {
+async fn the_tombstone_of_a_deleted_scene_is_let_go_of_after_its_time() {
     // given: a photo in the loom held by a deleted scene
     let wired = wiring::a_workbench().await;
     let photo = a_photo_in(&wired, THE_LOOM).await;

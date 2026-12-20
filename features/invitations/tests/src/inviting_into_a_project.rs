@@ -240,7 +240,8 @@ async fn listed_by(guarded: &Guarded, acting: Acting, path: &str) -> TestRespons
 }
 
 #[tokio::test]
-async fn an_owner_lists_the_project_s_invitations_and_the_operators_list_keeps_to_the_instance() {
+async fn an_owner_lists_the_invitations_into_the_project_and_the_operators_list_keeps_to_the_instance()
+ {
     // given: a listed invitation into a project and one to the instance
     let guarded = guarded().await;
     let (into_the_project, to_the_instance) = issued_and_listed(&guarded).await;
@@ -280,7 +281,7 @@ async fn an_owner_lists_the_project_s_invitations_and_the_operators_list_keeps_t
 }
 
 #[tokio::test]
-async fn only_an_owner_lists_a_project_s_invitations() {
+async fn only_an_owner_lists_the_invitations_into_a_project() {
     // given: a listed invitation into a project ada owns and grace authors
     let guarded = guarded().await;
     issued_and_listed(&guarded).await;
@@ -301,7 +302,7 @@ async fn only_an_owner_lists_a_project_s_invitations() {
 }
 
 #[tokio::test]
-async fn an_owner_withdraws_a_project_s_invitation_which_nobody_else_may() {
+async fn an_owner_withdraws_an_invitation_into_a_project_which_nobody_else_may() {
     // given: a listed invitation into a project ada owns and grace authors
     let guarded = guarded().await;
     let (into_the_project, _) = issued_and_listed(&guarded).await;

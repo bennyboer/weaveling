@@ -13,6 +13,7 @@ use sqlx::types::Json;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
+use transacting::sqlite;
 
 use crate::kept;
 use crate::kept::{KeptAbout, KeptChannel};
@@ -238,13 +239,13 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(summary.account.as_ref().map(ToString::to_string))
             .bind(kept::project_of(&summary.about))
             .bind(Json(kept::to_kept_about(&summary.about)))
-            .bind(text::written(summary.noted_at))
-            .bind(summary.dismissed_at.map(text::written))
+            .bind(text::to_text(summary.noted_at))
+            .bind(summary.dismissed_at.map(text::to_text))
             .bind(subject.0)
             .bind(subject.1)
             .bind(Json(kept::to_kept_channels(&summary.channels)))
             .bind(summary.about.guest().map(ToString::to_string))
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -292,14 +293,14 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         sqlx::query(FORGET_OTHERS_AT_ADDRESS)
             .bind(person.email.as_str())
             .bind(person.account.to_string())
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(REMEMBER_PERSON)
             .bind(person.account.to_string())
             .bind(&person.name)
             .bind(person.email.as_str())
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -348,12 +349,12 @@ impl NoticeCatalog for SqliteNoticeCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_PERSON)
             .bind(account.to_string())
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_LANGUAGE)
             .bind(account.to_string())
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -369,7 +370,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(spoken.account.to_string())
             .bind(i64::try_from(spoken.version.count()).map_err(CatalogError::backend)?)
             .bind(spoken.language.tag())
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -442,7 +443,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(named.project.to_string())
             .bind(i64::try_from(named.version.count()).map_err(CatalogError::backend)?)
             .bind(&named.name)
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -485,13 +486,13 @@ impl NoticeCatalog for SqliteNoticeCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.to_string())
-            .bind(text::written(at))
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .bind(text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PROJECT_NAME)
             .bind(project.to_string())
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -527,8 +528,8 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         at_most: usize,
     ) -> Result<Vec<NoticeId>, CatalogError> {
         sqlx::query_scalar::<_, String>(DUE_FOR_FORGETTING)
-            .bind(text::written(dismissed_before))
-            .bind(text::written(noted_before))
+            .bind(text::to_text(dismissed_before))
+            .bind(text::to_text(noted_before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .fetch_all(&self.pool)
             .await
@@ -549,13 +550,13 @@ impl NoticeCatalog for SqliteNoticeCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_NOTICE_TOMBSTONE)
             .bind(notice.to_string())
-            .bind(text::written(at))
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .bind(text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(notice.to_string())
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -569,9 +570,9 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_NOTICE_TOMBSTONES)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())
@@ -584,9 +585,9 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

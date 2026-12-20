@@ -9,7 +9,7 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 use crate::kept;
 
@@ -174,9 +174,9 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
             .bind(kept::guest_invitations::to_stored_count(summary.joined)?)
             .bind(meant.at_most)
             .bind(summary.asks_password)
-            .bind(text::written(summary.issued_at))
-            .bind(summary.withdrawn_at.map(text::written))
-            .bind(summary.deleted_at.map(text::written))
+            .bind(text::to_text(summary.issued_at))
+            .bind(summary.withdrawn_at.map(text::to_text))
+            .bind(summary.deleted_at.map(text::to_text))
             .bind(meant.email)
             .bind(meant.meant)
             .bind(
@@ -187,7 +187,7 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
             )
             .bind(summary.known.as_ref().map(|invited| invited.address_told))
             .bind(meant.account)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -247,7 +247,7 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
     ) -> Result<Vec<GuestInvitationId>, CatalogError> {
         to_invitation_ids(
             sqlx::query_scalar::<_, String>(WITHDRAWN_BEFORE)
-                .bind(text::written(before))
+                .bind(text::to_text(before))
                 .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
                 .fetch_all(&self.pool)
                 .await
@@ -262,7 +262,7 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
     ) -> Result<Vec<GuestInvitationId>, CatalogError> {
         to_invitation_ids(
             sqlx::query_scalar::<_, String>(DELETED_BEFORE)
-                .bind(text::written(before))
+                .bind(text::to_text(before))
                 .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
                 .fetch_all(&self.pool)
                 .await
@@ -276,7 +276,7 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
         id: &GuestInvitationId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        let connection = connection(transaction).map_err(CatalogError::backend)?;
+        let connection = sqlite::connection(transaction).map_err(CatalogError::backend)?;
         sqlx::query(FORGET_INVITATION)
             .bind(id.to_string())
             .execute(&mut *connection)
@@ -284,7 +284,7 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
             .map_err(CatalogError::backend)?;
         sqlx::query(LAY_INVITATION_TOMBSTONE)
             .bind(id.to_string())
-            .bind(text::written(at))
+            .bind(text::to_text(at))
             .execute(&mut *connection)
             .await
             .map_err(CatalogError::backend)?;
@@ -299,9 +299,9 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_INVITATION_TOMBSTONES)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

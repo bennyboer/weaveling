@@ -7,7 +7,8 @@ use eventsourcing::{
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
     About, AddressKey, Channel, DISMISSED_KEPT_FOR, KIND, NoticeCatalog, NoticeEvent, NoticeId,
-    NotificationsCore, NotificationsError, ProjectLink, Recipient, Role, UNDISMISSED_KEPT_FOR,
+    NotificationStores, NotificationsCore, NotificationsError, ProjectLink, Recipient, Role,
+    UNDISMISSED_KEPT_FOR,
 };
 use time::{Duration, OffsetDateTime};
 use transacting::InMemoryTransactions;
@@ -28,10 +29,12 @@ fn a_workbench() -> Kept {
 
     Kept {
         notifications: NotificationsCore::new(
-            store.clone(),
-            Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryTransactions::new()),
-            catalog.clone(),
+            NotificationStores {
+                notice_store: store.clone(),
+                settings_store: Arc::new(InMemoryEventStore::new()),
+                transactions: Arc::new(InMemoryTransactions::new()),
+                catalog: catalog.clone(),
+            },
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
             AddressKey::drawn(),
@@ -248,7 +251,7 @@ async fn a_notice_catalogued_after_it_was_forgotten_is_nothing_to_catalogue() {
 }
 
 #[tokio::test]
-async fn a_forgotten_notice_s_tombstone_is_forgotten_by_the_same_chore() {
+async fn the_tombstone_of_a_forgotten_notice_is_forgotten_by_the_same_chore() {
     // given: a forgotten notice
     let kept = a_workbench();
     kept.a_listed_notice().await;

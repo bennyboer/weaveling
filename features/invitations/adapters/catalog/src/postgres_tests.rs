@@ -200,7 +200,7 @@ async fn burying_while(
 }
 
 #[tokio::test]
-async fn a_project_s_tombstone_laid_while_its_name_is_under_way_leaves_no_name() {
+async fn the_tombstone_of_a_project_laid_while_its_name_is_under_way_leaves_no_name() {
     // given: a project's name under way
     let bench = OnPostgres::setup().await;
     let project = ProjectLink::from("project_loom");
@@ -239,7 +239,7 @@ async fn a_project_s_tombstone_laid_while_its_name_is_under_way_leaves_no_name()
 }
 
 #[tokio::test]
-async fn a_project_s_tombstone_laid_while_its_trash_is_under_way_leaves_no_trash() {
+async fn the_tombstone_of_a_project_laid_while_its_trash_is_under_way_leaves_no_trash() {
     // given: a project's trashing under way
     let bench = OnPostgres::setup().await;
     let project = ProjectLink::from("project_loom");

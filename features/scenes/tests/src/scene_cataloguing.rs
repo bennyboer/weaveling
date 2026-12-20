@@ -9,8 +9,8 @@ use messaging::{Listener, Message, RoutingKey};
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
 use scenes_contract::{CREATED, DELETED, OPENING_CHANGED, RETITLED};
 use scenes_core::{
-    CatalogError, ProjectLink, SceneCatalog, SceneChange, SceneId, SceneSummary, SceneTitle,
-    ScenesCore,
+    CatalogError, ProjectLink, Remembered, SceneCatalog, SceneChange, SceneId, SceneStores,
+    SceneSummary, SceneTitle, ScenesCore,
 };
 use scenes_messaging::CatalogueScenesListener;
 use scenes_store::InMemorySceneStore;
@@ -39,12 +39,16 @@ fn a_listener_cataloguing_in(catalog: Arc<dyn SceneCatalog>) -> Inboxed<Catalogu
 
     Inboxed::new(
         CatalogueScenesListener::new(ScenesCore::new(
-            Arc::new(InMemorySceneStore::new()),
-            transactions.clone(),
-            catalog,
-            Arc::new(InMemoryQuotationRestylingTasks::new()),
-            Arc::new(InMemoryBelongings::new()),
-            crate::kept::heard_of_nobody(),
+            SceneStores {
+                store: Arc::new(InMemorySceneStore::new()),
+                transactions: transactions.clone(),
+                catalog,
+                tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+            },
+            Remembered {
+                belongings: Arc::new(InMemoryBelongings::new()),
+                access: crate::kept::heard_of_nobody(),
+            },
             Arc::new(AllowingEverything),
             clock.clone(),
         )),
@@ -358,7 +362,7 @@ async fn a_message_naming_no_scene_is_refused() {
 }
 
 #[tokio::test]
-async fn a_deleted_scene_s_tombstone_is_laid_when_it_was_deleted() {
+async fn the_tombstone_of_a_deleted_scene_is_laid_when_it_was_deleted() {
     // given: a scene's deletion heard
     let bench = a_workbench();
     let scene = a_scene();
@@ -372,12 +376,16 @@ async fn a_deleted_scene_s_tombstone_is_laid_when_it_was_deleted() {
         )
         .await;
     let scenes = ScenesCore::new(
-        Arc::new(InMemorySceneStore::new()),
-        Arc::new(InMemoryTransactions::new()),
-        bench.catalog.clone(),
-        Arc::new(InMemoryQuotationRestylingTasks::new()),
-        Arc::new(InMemoryBelongings::new()),
-        crate::kept::heard_of_nobody(),
+        SceneStores {
+            store: Arc::new(InMemorySceneStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: bench.catalog.clone(),
+            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: crate::kept::heard_of_nobody(),
+        },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(clock::at(1_000))),
     );

@@ -15,7 +15,10 @@ pub use block::{
     Block, BlockCommand, BlockError, BlockEvent, BlockState, BlockedBy, BlockedFrom,
     BlockedSubject, KIND, ProjectLink,
 };
-pub use blocks::{Blocking, BlocksCore, LIFTED_KEPT_FOR, ListedBlock, ListedSubject};
+pub use blocks::{
+    BlockStores, Blocking, BlocksCore, Guards, LIFTED_KEPT_FOR, ListedBlock, ListedSubject,
+    Remembered,
+};
 pub use catalog::{BlockCatalog, BlockSummary, CatalogError, KnownAccounts, KnownProjects};
 pub use email::{AddressDigest, AddressKey, UnsubscribeToken};
 pub use error::BlocksError;

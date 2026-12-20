@@ -59,7 +59,7 @@ fn plain(text: &str) -> RunDTO {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_scene_s_text_is_told_as_blocks_once_it_has_settled() {
+async fn the_text_of_a_scene_is_told_as_blocks_once_it_has_settled() {
     // given: a joined scene
     let bench = a_workbench();
     let id = bench.a_scene().await;

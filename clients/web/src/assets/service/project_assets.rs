@@ -118,7 +118,7 @@ mod tests {
     }
 
     #[test]
-    fn a_project_s_assets_are_asked_for_by_their_type_and_from_the_cursor() {
+    fn the_assets_of_a_project_are_asked_for_by_their_type_and_from_the_cursor() {
         // expect: every asset of a project, the first page
         assert_eq!(
             assets_listing(&project_1(), None, None),

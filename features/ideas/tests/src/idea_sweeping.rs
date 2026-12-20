@@ -8,7 +8,7 @@ use clock::FixedClock;
 use eventsourcing::{Agent, InMemoryEventStore};
 use ideas_catalog::InMemoryIdeaCatalog;
 use ideas_contract::{MORE_TO_SWEEP, MoreToSweepDTO};
-use ideas_core::{IdeaCatalog, IdeaId, IdeasCore, IdeasError, ProjectLink};
+use ideas_core::{IdeaCatalog, IdeaId, IdeaStores, IdeasCore, IdeasError, ProjectLink};
 use ideas_messaging::{AT_MOST, DiscardOnProjectDeletedListener};
 use messaging::{FakePublisher, Listener, Message, RoutingKey};
 use projects_contract::DELETED;
@@ -53,9 +53,11 @@ fn a_workbench(at_most: usize) -> Wired {
     let overheard = Arc::new(FakePublisher::default());
     let authorizer = Arc::new(TheSystemOnly::default());
     let ideas = IdeasCore::new(
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryTransactions::new()),
-        catalog.clone(),
+        IdeaStores {
+            store: Arc::new(InMemoryEventStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: catalog.clone(),
+        },
         KeptAccess::new(Arc::new(InMemoryAccess::new())),
         authorizer.clone(),
         clock.clone(),

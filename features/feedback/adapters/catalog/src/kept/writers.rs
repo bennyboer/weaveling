@@ -4,7 +4,7 @@ use feedback_core::CatalogError;
 use crate::kept::NoLongerReadable;
 
 /// Whoever wrote a piece, as one column keeps them: `account:<id>`, `guest:<id>`, `local` or `system`.
-pub(crate) fn written(agent: &Agent) -> String {
+pub(crate) fn to_column(agent: &Agent) -> String {
     match agent {
         Agent::Account(account) => format!("account:{account}"),
         Agent::Guest(guest) => format!("guest:{guest}"),
@@ -40,7 +40,7 @@ mod tests {
             Agent::Guest(GuestId::from("guest_priya")),
         ] {
             // then: it reads back as it was kept
-            assert_eq!(read(&written(&agent)).ok(), Some(agent));
+            assert_eq!(read(&to_column(&agent)).ok(), Some(agent));
         }
     }
 }

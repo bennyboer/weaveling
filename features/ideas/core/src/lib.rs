@@ -13,5 +13,5 @@ pub use catalog::{CatalogError, IdeaCatalog, IdeaSummary};
 pub use error::IdeasError;
 pub use id::IdeaId;
 pub use idea::{Idea, IdeaCommand, IdeaError, IdeaEvent, KIND, ProjectLink};
-pub use ideas::IdeasCore;
+pub use ideas::{IdeaStores, IdeasCore};
 pub use title::{IdeaTitle, InvalidIdeaTitle};

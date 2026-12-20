@@ -44,7 +44,7 @@ impl Guarded {
     }
 }
 
-async fn a_board_in_ada_s_project() -> Guarded {
+async fn a_board_in_a_project_of_ada() -> Guarded {
     let access = Arc::new(Faltering::default());
     let wired = wiring::a_workbench_keeping(
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -111,9 +111,9 @@ async fn changes_by(guarded: &Guarded, account: &TestServer) -> [TestResponse; 3
 }
 
 #[tokio::test]
-async fn a_project_s_board_is_not_there_for_whoever_may_not_read_it() {
+async fn the_board_of_a_project_is_not_there_for_whoever_may_not_read_it() {
     // given: a board grace may not read
-    let guarded = a_board_in_ada_s_project().await;
+    let guarded = a_board_in_a_project_of_ada().await;
 
     // when: she opens, reads and changes it
     let opened = guarded
@@ -144,7 +144,7 @@ async fn a_project_s_board_is_not_there_for_whoever_may_not_read_it() {
 #[tokio::test]
 async fn a_reader_opens_reads_and_follows_the_board_and_is_told_only_an_author_may_change_it() {
     // given: a board
-    let guarded = a_board_in_ada_s_project().await;
+    let guarded = a_board_in_a_project_of_ada().await;
     // and: grace a reader of its project
     guarded.give("account_grace", Some(Role::Reader)).await;
 
@@ -180,7 +180,7 @@ async fn a_reader_opens_reads_and_follows_the_board_and_is_told_only_an_author_m
 #[tokio::test]
 async fn an_author_pins_moves_and_unpins() {
     // given: a board
-    let guarded = a_board_in_ada_s_project().await;
+    let guarded = a_board_in_a_project_of_ada().await;
     // and: grace an author of its project
     guarded.give("account_grace", Some(Role::Author)).await;
 
@@ -198,7 +198,7 @@ async fn an_author_pins_moves_and_unpins() {
 #[tokio::test]
 async fn whom_to_let_in_not_being_known_is_a_failure_not_a_no() {
     // given: a board
-    let guarded = a_board_in_ada_s_project().await;
+    let guarded = a_board_in_a_project_of_ada().await;
     // and: who may do what cannot be known
     guarded.access.down.store(true, Ordering::Release);
 
@@ -224,7 +224,7 @@ async fn whom_to_let_in_not_being_known_is_a_failure_not_a_no() {
 #[tokio::test]
 async fn a_follower_whose_role_is_taken_away_is_closed_out() {
     // given: a board
-    let guarded = a_board_in_ada_s_project().await;
+    let guarded = a_board_in_a_project_of_ada().await;
     // and: grace following it as a reader
     guarded.give("account_grace", Some(Role::Reader)).await;
     let mut hers = Subscriber::on(&guarded.grace).await;

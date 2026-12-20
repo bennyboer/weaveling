@@ -56,7 +56,7 @@ async fn roles_asked_by_ada(feedback: &Fed, asked: &str) -> usize {
 }
 
 #[tokio::test]
-async fn listing_a_guest_s_feedback_asks_once_whether_they_may_read_however_much_they_gave() {
+async fn listing_the_feedback_of_a_guest_asks_once_whether_they_may_read_however_much_they_gave() {
     // given: two comments marta gave as a guest
     let feedback = marta_joined().await;
     given_by_marta(&feedback, 2).await;

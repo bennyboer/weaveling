@@ -43,7 +43,7 @@ fn priya_forgotten() -> Message {
     )
 }
 
-fn lena_s_address() -> EmailAddress {
+fn address_of_lena() -> EmailAddress {
     EmailAddress::new("lena@example.org").expect("an address is fine")
 }
 
@@ -64,13 +64,13 @@ fn shared_with_lena() -> About {
     }
 }
 
-async fn shared_with_lena_s_address(wired: &Wired) {
+async fn shared_with_the_address_of_lena(wired: &Wired) {
     wired
         .notifications
         .note(
             None,
             Recipient::Address {
-                email: lena_s_address(),
+                email: address_of_lena(),
                 language: Language::English,
             },
             shared_with_lena(),
@@ -119,7 +119,7 @@ async fn a_notice_for_a_bare_address_not_delivered_is_forgotten_and_its_sharer_t
     let wired = a_workbench_mailing_nothing();
 
     // when: ada shares a copy with lena's bare address, and all that follows is heard
-    shared_with_lena_s_address(&wired).await;
+    shared_with_the_address_of_lena(&wired).await;
     wired.settled().await;
 
     // then: the notice for the address is forgotten, and ada's alone is kept
@@ -132,7 +132,7 @@ async fn a_notice_for_a_bare_address_not_delivered_is_forgotten_and_its_sharer_t
     let About::NotDelivered { to, about } = &bell_of(&wired, "account_ada").await[0] else {
         panic!("ada is told that the copy shared did not reach lena");
     };
-    assert_eq!(to, &Undelivered::Address(lena_s_address()));
+    assert_eq!(to, &Undelivered::Address(address_of_lena()));
     let About::SharedWithYou {
         token,
         forget_token,
@@ -148,7 +148,7 @@ async fn a_notice_for_a_bare_address_not_delivered_is_forgotten_and_its_sharer_t
 }
 
 #[tokio::test]
-async fn a_forgotten_guest_s_notices_go_with_what_they_published() {
+async fn the_notices_of_a_forgotten_guest_go_with_what_they_published() {
     // given: the feature as wired, mailing
     let wired = a_workbench();
     // and: a guest without an account mentioned, the notice listed but its mail not yet sent

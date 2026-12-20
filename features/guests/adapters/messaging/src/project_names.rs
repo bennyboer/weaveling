@@ -52,7 +52,6 @@ impl KeptHandler for RememberProjectNamesListener {
 
 #[cfg(test)]
 mod tests {
-    use guests_core::GuestsCorePorts;
     use std::sync::Arc;
 
     use access::{InMemoryAccess, KeptAccess};
@@ -74,6 +73,8 @@ mod tests {
 
     use super::*;
 
+    use guests_core::{Guards, GuestStores, Remembered};
+
     fn told(key: &str, body: Value, version: u64) -> Message {
         Message::opening(
             RoutingKey::parse(key).expect("a declared key"),
@@ -89,7 +90,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_project_s_name_is_kept_as_it_is_started_and_renamed_and_forgotten_once_it_is_deleted()
+    async fn the_name_of_a_project_is_kept_as_it_is_started_and_renamed_and_forgotten_once_it_is_deleted()
      {
         // given: the listener remembering project names
         let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
@@ -97,28 +98,34 @@ mod tests {
         let names = Arc::new(InMemoryProjectNameCatalog::new());
         let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
         let listener = Inboxed::new(
-            RememberProjectNamesListener::new(GuestsCore::new(GuestsCorePorts {
-                invitation_store: Arc::new(InMemoryEventStore::new()),
-                guest_store: Arc::new(InMemoryEventStore::new()),
-                known_project_guest_store: Arc::new(InMemoryEventStore::new()),
-                invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
-                subjects: Arc::new(InMemorySubjectCatalog::new()),
-                names: Arc::new(InMemoryAccountNames::new()),
-                project_names: names.clone(),
-                guests: Arc::new(InMemoryGuestCatalog::new()),
-                known_project_guests: Arc::new(
-                    guests_catalog::InMemoryKnownProjectGuestCatalog::new(),
-                ),
-                sessions: Arc::new(InMemoryGuestSessions::new()),
-                transactions: transactions.clone(),
-                access: access.clone(),
-                authorizer: Arc::new(access),
-                throttles: Arc::new(InMemoryThrottles::default()),
-                kept_blocks: Arc::new(guests_catalog::InMemoryKeptBlocks::new()),
-                pending: Arc::new(guests_catalog::InMemoryPendingGuestInvitations::new()),
-                clock: clock.clone(),
-                address_key: AddressKey::drawn(),
-            })),
+            RememberProjectNamesListener::new(GuestsCore::new(
+                GuestStores {
+                    invitation_store: Arc::new(InMemoryEventStore::new()),
+                    guest_store: Arc::new(InMemoryEventStore::new()),
+                    known_project_guest_store: Arc::new(InMemoryEventStore::new()),
+                    invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
+                    subjects: Arc::new(InMemorySubjectCatalog::new()),
+                    guests: Arc::new(InMemoryGuestCatalog::new()),
+                    known_project_guests: Arc::new(
+                        guests_catalog::InMemoryKnownProjectGuestCatalog::new(),
+                    ),
+                    pending: Arc::new(guests_catalog::InMemoryPendingGuestInvitations::new()),
+                    sessions: Arc::new(InMemoryGuestSessions::new()),
+                    transactions: transactions.clone(),
+                },
+                Remembered {
+                    names: Arc::new(InMemoryAccountNames::new()),
+                    project_names: names.clone(),
+                    access: access.clone(),
+                    kept_blocks: Arc::new(guests_catalog::InMemoryKeptBlocks::new()),
+                },
+                Guards {
+                    authorizer: Arc::new(access),
+                    throttles: Arc::new(InMemoryThrottles::default()),
+                    address_key: AddressKey::drawn(),
+                },
+                clock.clone(),
+            )),
             transactions,
             Arc::new(InMemoryInbox::new(clock)),
         );

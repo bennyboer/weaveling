@@ -5,6 +5,7 @@ use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 use time::OffsetDateTime;
 use transacting::Transaction;
+use transacting::sqlite;
 
 use super::SqliteSecrets;
 
@@ -37,7 +38,7 @@ const DELETION_PENDING: &str = "deletion-pending";
 
 const END_EVERY_SESSION: &str = "DELETE FROM account_sessions WHERE account = ?1";
 
-fn written(stage: Stage) -> &'static str {
+fn to_stage_column(stage: Stage) -> &'static str {
     match stage {
         Stage::SignedIn => SIGNED_IN,
         Stage::SecondFactorOwed => SECOND_FACTOR_OWED,
@@ -85,10 +86,10 @@ impl Sessions for SqliteSecrets {
         sqlx::query(OPEN)
             .bind(digest.as_str())
             .bind(session.account.to_string())
-            .bind(written(session.stage))
-            .bind(text::written(session.begun))
-            .bind(text::written(session.until))
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .bind(to_stage_column(session.stage))
+            .bind(text::to_text(session.begun))
+            .bind(text::to_text(session.until))
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -114,8 +115,8 @@ impl Sessions for SqliteSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(EXTEND_SESSION)
             .bind(digest.as_str())
-            .bind(text::written(until))
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .bind(text::to_text(until))
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -129,7 +130,7 @@ impl Sessions for SqliteSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(END_SESSION)
             .bind(digest.as_str())
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -149,7 +150,7 @@ impl Sessions for SqliteSecrets {
         at_most: u64,
     ) -> Result<u64, SecretsError> {
         Ok(sqlx::query(FORGET_SESSIONS_RUN_OUT)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .bind(i64::try_from(at_most).map_err(SecretsError::backend)?)
             .execute(&self.pool)
             .await

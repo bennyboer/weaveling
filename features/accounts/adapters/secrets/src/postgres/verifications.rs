@@ -6,6 +6,7 @@ use sqlx::Row;
 use sqlx::postgres::PgRow;
 use time::OffsetDateTime;
 use transacting::Transaction;
+use transacting::postgres;
 
 use super::PostgresSecrets;
 
@@ -67,7 +68,7 @@ impl Verifications for PostgresSecrets {
             .bind(pending.digest.as_str())
             .bind(pending.until)
             .bind(i32::try_from(pending.tried).map_err(SecretsError::backend)?)
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -85,9 +86,7 @@ impl Verifications for PostgresSecrets {
             .bind(account.to_string())
             .bind(purpose.as_str())
             .bind(i32::try_from(within).map_err(SecretsError::backend)?)
-            .fetch_optional(
-                transacting::postgres::connection(transaction).map_err(SecretsError::backend)?,
-            )
+            .fetch_optional(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
         if let Some(counted) = counted {
@@ -97,9 +96,7 @@ impl Verifications for PostgresSecrets {
         let issued: i64 = sqlx::query_scalar(ISSUED)
             .bind(account.to_string())
             .bind(purpose.as_str())
-            .fetch_one(
-                transacting::postgres::connection(transaction).map_err(SecretsError::backend)?,
-            )
+            .fetch_one(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -120,7 +117,7 @@ impl Verifications for PostgresSecrets {
             .bind(account.to_string())
             .bind(purpose.as_str())
             .bind(digest.as_str())
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 

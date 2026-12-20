@@ -1,6 +1,7 @@
 use clock::text;
 use outbox::Origin;
 use transacting::Transaction;
+use transacting::sqlite;
 
 use crate::aggregate::{AggregateId, AggregateType};
 use crate::event::{Event, Recorded};
@@ -40,7 +41,7 @@ where
             .bind(aggregate.as_str())
             .bind(kind.as_str())
             .fetch_one(
-                transacting::sqlite::connection(transaction)
+                sqlite::connection(transaction)
                     .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
             )
             .await
@@ -76,11 +77,11 @@ where
             .bind((self.codec.body)(&happened.event).to_string())
             .bind(crate::sqlite::as_integer(happened.event.version()))
             .bind(agent::encode(&happened.metadata.agent))
-            .bind(text::written(happened.metadata.occurred_at))
+            .bind(text::to_text(happened.metadata.occurred_at))
             .bind(happened.metadata.is_snapshot)
             .bind(happened.metadata.context.written().to_string())
             .execute(
-                transacting::sqlite::connection(transaction)
+                sqlite::connection(transaction)
                     .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
             )
             .await

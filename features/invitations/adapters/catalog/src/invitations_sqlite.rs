@@ -10,7 +10,7 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 use crate::kept::{outcome, scope};
 
@@ -199,24 +199,24 @@ impl InvitationCatalog for SqliteInvitationCatalog {
         transaction: &mut Transaction,
         summary: &InvitationSummary,
     ) -> Result<(), CatalogError> {
-        let (kept, declined_for) = outcome::written(summary.outcome);
-        let (project, project_role) = scope::written(&summary.scope);
+        let (kept, declined_for) = outcome::to_columns(summary.outcome);
+        let (project, project_role) = scope::to_columns(&summary.scope);
 
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
             .bind(i64::try_from(summary.version.count()).map_err(CatalogError::backend)?)
             .bind(summary.to.as_str())
-            .bind(text::written(summary.issued_at))
-            .bind(text::written(summary.until))
+            .bind(text::to_text(summary.issued_at))
+            .bind(text::to_text(summary.until))
             .bind(kept)
             .bind(declined_for)
-            .bind(text::written(summary.retire_after))
+            .bind(text::to_text(summary.retire_after))
             .bind(project)
             .bind(project_role)
             .bind(summary.issued_by.as_ref().map(AccountId::as_str))
             .bind(summary.digest.as_str())
             .bind(summary.for_account.as_ref().map(AccountId::as_str))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -298,7 +298,7 @@ impl InvitationCatalog for SqliteInvitationCatalog {
         at_most: usize,
     ) -> Result<Vec<InvitationId>, CatalogError> {
         let due: Vec<String> = sqlx::query_scalar(DUE_FOR_RETIRING)
-            .bind(text::written(now))
+            .bind(text::to_text(now))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .fetch_all(&self.pool)
             .await
@@ -317,13 +317,13 @@ impl InvitationCatalog for SqliteInvitationCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_INVITATION_TOMBSTONE)
             .bind(invitation.to_string())
-            .bind(text::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(invitation.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -337,9 +337,9 @@ impl InvitationCatalog for SqliteInvitationCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_INVITATION_TOMBSTONES)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())
@@ -354,7 +354,7 @@ impl InvitationCatalog for SqliteInvitationCatalog {
             .bind(person.account.as_str())
             .bind(&person.name)
             .bind(person.email.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -368,7 +368,7 @@ impl InvitationCatalog for SqliteInvitationCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_PERSON)
             .bind(account.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -401,7 +401,7 @@ impl InvitationCatalog for SqliteInvitationCatalog {
             .bind(named.project.as_str())
             .bind(i64::try_from(named.version.count()).map_err(CatalogError::backend)?)
             .bind(&named.name)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -416,18 +416,18 @@ impl InvitationCatalog for SqliteInvitationCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.as_str())
-            .bind(text::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PROJECT_NAME)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PROJECT_TRASH)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -449,9 +449,9 @@ impl InvitationCatalog for SqliteInvitationCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())
@@ -468,7 +468,7 @@ impl InvitationCatalog for SqliteInvitationCatalog {
             .bind(project.as_str())
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(in_the_trash)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 

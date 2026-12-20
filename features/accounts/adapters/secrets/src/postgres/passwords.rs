@@ -1,6 +1,7 @@
 use accounts_core::{AccountId, PasswordHash, Passwords, SecretsError};
 use async_trait::async_trait;
 use transacting::Transaction;
+use transacting::postgres;
 
 use super::PostgresSecrets;
 
@@ -26,7 +27,7 @@ impl Passwords for PostgresSecrets {
         sqlx::query(KEEP)
             .bind(account.to_string())
             .bind(password.as_str())
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 

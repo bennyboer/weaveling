@@ -19,7 +19,7 @@ fn like_a_photo(width: u32, height: u32) -> RgbImage {
     })
 }
 
-fn written(image: &DynamicImage, format: ImageFormat) -> Vec<u8> {
+fn to_bytes(image: &DynamicImage, format: ImageFormat) -> Vec<u8> {
     let mut bytes = Cursor::new(Vec::new());
     image
         .write_to(&mut bytes, format)
@@ -293,7 +293,7 @@ fn transparency_is_kept_where_there_is_any() {
             Rgba([0, 0, 255, 255])
         }
     });
-    let uploaded = written(&DynamicImage::ImageRgba8(cut_out), ImageFormat::Png);
+    let uploaded = to_bytes(&DynamicImage::ImageRgba8(cut_out), ImageFormat::Png);
 
     // when: it is prepared
     let prepared = WebpImages.prepared(&uploaded).expect("a PNG is taken");
@@ -309,7 +309,7 @@ fn transparency_is_kept_where_there_is_any() {
 fn a_gif_and_a_webp_are_taken_too() {
     // given: the same picture as a GIF and as a WebP
     let picture = DynamicImage::ImageRgb8(like_a_photo(500, 300));
-    let gif = written(&picture.to_rgba8().into(), ImageFormat::Gif);
+    let gif = to_bytes(&picture.to_rgba8().into(), ImageFormat::Gif);
     let mut webp = Vec::new();
     picture
         .to_rgba8()
@@ -375,7 +375,7 @@ fn an_animated_gif_keeps_every_frame_in_its_original_and_in_each_variant() {
 #[test]
 fn a_gif_of_a_single_frame_is_no_animation_and_gets_webp_variants() {
     // given: a GIF of one frame
-    let gif = written(
+    let gif = to_bytes(
         &DynamicImage::ImageRgba8(RgbaImage::from_pixel(500, 300, Rgba([9, 99, 199, 255]))),
         ImageFormat::Gif,
     );
@@ -437,7 +437,7 @@ fn what_is_no_image_the_instance_takes_is_refused_as_such() {
 #[test]
 fn an_image_cut_short_is_refused_as_unreadable() {
     // given: a PNG cut off half way
-    let whole = written(
+    let whole = to_bytes(
         &DynamicImage::ImageRgb8(like_a_photo(300, 300)),
         ImageFormat::Png,
     );

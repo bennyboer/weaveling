@@ -11,8 +11,8 @@ use inbox::{InMemoryInbox, Inboxed, KeptHandler};
 use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKeptBlocks, InMemoryTokenKeys};
 use invitations_contract::{ISSUED, InvitationEventDTO};
 use invitations_core::{
-    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, InvitationEvent, InvitationToken,
-    InvitationsCore, KeptBlocks,
+    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, Guards, InvitationEvent,
+    InvitationStores, InvitationToken, InvitationsCore, KeptBlocks, Remembered,
 };
 use messaging::{FakePublisher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
@@ -204,14 +204,20 @@ fn a_workbench_with(with_accounts: bool) -> Wired {
     };
 
     let invitations = InvitationsCore::new(
-        store.clone(),
-        Arc::new(InMemoryTransactions::new()),
-        keys.clone(),
-        Arc::new(InMemoryThrottles::default()),
-        catalog.clone(),
-        blocks.clone(),
-        kept,
-        authorizer,
+        InvitationStores {
+            store: store.clone(),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: catalog.clone(),
+            keys: keys.clone(),
+        },
+        Remembered {
+            kept_blocks: blocks.clone(),
+            access: kept,
+        },
+        Guards {
+            authorizer,
+            throttles: Arc::new(InMemoryThrottles::default()),
+        },
         clock.clone(),
     );
 

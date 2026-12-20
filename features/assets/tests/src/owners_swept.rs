@@ -73,7 +73,7 @@ async fn the_sweep_listener_hears_the_sweep_and_not_the_deletions() {
 }
 
 #[tokio::test]
-async fn a_deleted_project_s_assets_are_swept() {
+async fn the_assets_of_a_deleted_project_are_swept() {
     // given: Ada's photo in the loom and her portrait
     let (wired, photo, portrait) = ada_having_uploaded().await;
 
@@ -99,7 +99,7 @@ async fn a_deleted_project_s_assets_are_swept() {
 }
 
 #[tokio::test]
-async fn a_deleted_account_s_own_assets_are_swept_but_not_its_uploads_into_projects() {
+async fn the_own_assets_of_a_deleted_account_are_swept_but_not_its_uploads_into_projects() {
     // given: Ada's photo in the loom and her portrait
     let (wired, photo, portrait) = ada_having_uploaded().await;
 

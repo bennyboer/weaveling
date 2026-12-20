@@ -182,7 +182,7 @@ pub async fn a_session_ended_is_found_no_more_and_the_others_stay(
     assert_eq!(sessions.find("laptop-token").await, Some(laptop));
 }
 
-pub async fn a_guest_s_sessions_end_but_the_one_kept_and_another_guest_s_stay(
+pub async fn the_sessions_of_a_guest_end_but_the_one_kept_and_those_of_another_guest_stay(
     sessions: &Committing<'_, impl GuestSessions>,
 ) {
     // given: priya's sessions on her phone and her laptop, and jonas's on his
@@ -291,7 +291,7 @@ macro_rules! sessions_conformance_tests {
         );
         $crate::sessions_suite::sessions_conformance_case!(
             $workbench,
-            a_guest_s_sessions_end_but_the_one_kept_and_another_guest_s_stay
+            the_sessions_of_a_guest_end_but_the_one_kept_and_those_of_another_guest_stay
         );
         $crate::sessions_suite::sessions_conformance_case!(
             $workbench,

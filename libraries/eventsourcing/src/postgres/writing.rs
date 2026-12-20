@@ -1,5 +1,6 @@
 use outbox::Origin;
 use transacting::Transaction;
+use transacting::postgres;
 
 use crate::aggregate::{AggregateId, AggregateType};
 use crate::event::{Event, Recorded};
@@ -39,7 +40,7 @@ where
             .bind(aggregate.as_str())
             .bind(kind.as_str())
             .fetch_one(
-                transacting::postgres::connection(transaction)
+                postgres::connection(transaction)
                     .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
             )
             .await
@@ -79,7 +80,7 @@ where
             .bind(happened.metadata.is_snapshot)
             .bind(happened.metadata.context.written())
             .execute(
-                transacting::postgres::connection(transaction)
+                postgres::connection(transaction)
                     .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
             )
             .await

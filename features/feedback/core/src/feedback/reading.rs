@@ -8,7 +8,7 @@ use crate::catalog::CataloguedFeedback;
 use crate::comment::Mentioned;
 use crate::error::FeedbackError;
 use crate::feedback::limit;
-use crate::feedback::remembered::Remembered;
+use crate::feedback::remembered::AnsweredOnce;
 use crate::feedback::{
     Asked, Counted, FeedbackCore, Giver, ListedFeedback, Mentionable, Page, Pending, ReadAs, Status,
 };
@@ -77,7 +77,7 @@ impl FeedbackCore {
         if threads.is_empty() {
             return Ok(counted);
         }
-        let mut remembered = Remembered::default();
+        let mut remembered = AnsweredOnce::default();
         let mut remarks = Vec::new();
         for root in self.feedback.pieces(&threads).await? {
             if root.kind == FeedbackKind::Remark
@@ -175,7 +175,7 @@ impl FeedbackCore {
             .into_iter()
             .map(|piece| (piece.id, piece))
             .collect();
-        let mut remembered = Remembered::default();
+        let mut remembered = AnsweredOnce::default();
         let mut found = Vec::new();
         let mut as_a_guest = false;
         for id in asked {

@@ -4,6 +4,7 @@ use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
 use transacting::Transaction;
+use transacting::sqlite;
 
 use crate::{Trash, TrashError, Trashed};
 
@@ -54,8 +55,8 @@ impl Trash for SqliteTrash {
         sqlx::query(KEEP)
             .bind(kind)
             .bind(id)
-            .bind(text::written(until))
-            .execute(transacting::sqlite::connection(transaction)?)
+            .bind(text::to_text(until))
+            .execute(sqlite::connection(transaction)?)
             .await
             .map_err(unreachable)?;
 
@@ -71,7 +72,7 @@ impl Trash for SqliteTrash {
         let taken = sqlx::query(TAKE_OUT)
             .bind(kind)
             .bind(id)
-            .execute(transacting::sqlite::connection(transaction)?)
+            .execute(sqlite::connection(transaction)?)
             .await
             .map_err(unreachable)?;
 
@@ -80,7 +81,7 @@ impl Trash for SqliteTrash {
 
     async fn due(&self, at: OffsetDateTime, at_most: u64) -> Result<Vec<Trashed>, TrashError> {
         let due: Vec<(String, String)> = sqlx::query_as(DUE)
-            .bind(text::written(at))
+            .bind(text::to_text(at))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await

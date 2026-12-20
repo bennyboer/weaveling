@@ -146,7 +146,7 @@ async fn a_deleted_scene_is_forgotten_for_good() {
 }
 
 #[tokio::test]
-async fn a_deleted_scene_s_tombstone_is_laid_when_it_was_deleted() {
+async fn the_tombstone_of_a_deleted_scene_is_laid_when_it_was_deleted() {
     // given: a deletion heard
     let bench = a_workbench();
     bench.hears(deleted("scene_1")).await;

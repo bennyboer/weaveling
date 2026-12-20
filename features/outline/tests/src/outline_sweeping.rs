@@ -37,7 +37,7 @@ fn asked_to_sweep(project: &str) -> Message {
 }
 
 #[tokio::test]
-async fn an_outline_is_discarded_in_the_system_s_name() {
+async fn an_outline_is_discarded_in_the_name_of_the_system() {
     // given: an outline an author opened
     let (wired, sweep) = a_workbench().await;
     let opened = wired
@@ -243,7 +243,7 @@ async fn buried(wired: &Wired, project: &str) -> bool {
 }
 
 #[tokio::test]
-async fn a_deletion_lays_the_project_s_tombstone_and_asks_for_the_sweep() {
+async fn a_deletion_lays_the_tombstone_of_the_project_and_asks_for_the_sweep() {
     // given: a project
     let (wired, _sweep) = a_workbench().await;
 

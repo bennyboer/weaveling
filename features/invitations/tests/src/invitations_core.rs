@@ -5,7 +5,10 @@ use authorizing::AllowingEverything;
 use eventsourcing::{
     AggregateId, EventStore, FailsAppending, RefusesAppending, ServiceError, StoreError, Version,
 };
-use invitations_core::{InvitationEvent, InvitationsCore, InvitationsError, KIND, ProjectLink};
+use invitations_core::{
+    Guards, InvitationEvent, InvitationStores, InvitationsCore, InvitationsError, KIND,
+    ProjectLink, Remembered,
+};
 use throttling::InMemoryThrottles;
 use transacting::InMemoryTransactions;
 
@@ -22,14 +25,20 @@ fn core_committing_with(
     transactions: InMemoryTransactions,
 ) -> InvitationsCore {
     InvitationsCore::new(
-        store,
-        Arc::new(transactions),
-        wired.keys.clone(),
-        Arc::new(InMemoryThrottles::default()),
-        wired.catalog.clone(),
-        wired.blocks.clone(),
-        KeptAccess::new(Arc::new(InMemoryAccess::new())),
-        Arc::new(AllowingEverything),
+        InvitationStores {
+            store,
+            transactions: Arc::new(transactions),
+            catalog: wired.catalog.clone(),
+            keys: wired.keys.clone(),
+        },
+        Remembered {
+            kept_blocks: wired.blocks.clone(),
+            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+        },
+        Guards {
+            authorizer: Arc::new(AllowingEverything),
+            throttles: Arc::new(InMemoryThrottles::default()),
+        },
         wired.clock.clone(),
     )
 }

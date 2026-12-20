@@ -2,8 +2,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use accounts_core::{
-    AccountId, AccountsCore, AccountsError, EmailAddress, EmailAddresses, Guarded, PasswordHash,
-    Passwords, PendingVerification, SecretStores, SecretsError, SessionToken, Sessions,
+    AccountId, AccountStores, AccountsCore, AccountsError, EmailAddress, EmailAddresses, Guarded,
+    PasswordHash, Passwords, PendingVerification, SecretStores, SecretsError, SessionToken,
+    Sessions,
 };
 use accounts_secrets::InMemorySecrets;
 use async_trait::async_trait;
@@ -327,14 +328,16 @@ async fn a_reset_whose_new_password_cannot_be_kept_changes_nothing_and_the_same_
         armed: AtomicBool::new(false),
     });
     let accounts = AccountsCore::new(
-        wired.store.clone(),
-        Arc::new(InMemoryTransactions::new()),
-        SecretStores {
-            passwords: passwords.clone(),
-            ..SecretStores::kept_by(wired.secrets.clone(), wired.throttles.clone())
+        AccountStores {
+            store: wired.store.clone(),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            secrets: SecretStores {
+                passwords: passwords.clone(),
+                ..SecretStores::kept_by(wired.secrets.clone(), wired.throttles.clone())
+            },
+            catalog: wired.catalog.clone(),
+            trash: wired.trash.clone(),
         },
-        wired.catalog.clone(),
-        wired.trash.clone(),
         wired.mailbox.clone(),
         wired.clock.clone(),
     );
@@ -470,14 +473,16 @@ async fn a_reset_whose_new_password_cannot_be_kept_ends_no_session_until_it_is_f
         armed: AtomicBool::new(false),
     });
     let accounts = AccountsCore::new(
-        wired.store.clone(),
-        Arc::new(InMemoryTransactions::new()),
-        SecretStores {
-            passwords: passwords.clone(),
-            ..SecretStores::kept_by(wired.secrets.clone(), wired.throttles.clone())
+        AccountStores {
+            store: wired.store.clone(),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            secrets: SecretStores {
+                passwords: passwords.clone(),
+                ..SecretStores::kept_by(wired.secrets.clone(), wired.throttles.clone())
+            },
+            catalog: wired.catalog.clone(),
+            trash: wired.trash.clone(),
         },
-        wired.catalog.clone(),
-        wired.trash.clone(),
         wired.mailbox.clone(),
         wired.clock.clone(),
     );
@@ -585,11 +590,13 @@ async fn one_reset_code_resets_once_however_many_use_it_at_the_same_time() {
         armed: AtomicBool::new(false),
     });
     let accounts = AccountsCore::new(
-        wired.store.clone(),
-        transactions.clone(),
-        SecretStores::kept_by(wired.secrets.clone(), wired.throttles.clone()),
-        wired.catalog.clone(),
-        wired.trash.clone(),
+        AccountStores {
+            store: wired.store.clone(),
+            transactions: transactions.clone(),
+            secrets: SecretStores::kept_by(wired.secrets.clone(), wired.throttles.clone()),
+            catalog: wired.catalog.clone(),
+            trash: wired.trash.clone(),
+        },
         wired.mailbox.clone(),
         wired.clock.clone(),
     );
@@ -692,14 +699,16 @@ async fn a_session_begun_while_the_password_is_reset_does_not_outlive_the_reset(
         go_on: Notify::new(),
     });
     let accounts = AccountsCore::new(
-        wired.store.clone(),
-        Arc::new(InMemoryTransactions::new()),
-        SecretStores {
-            passwords: passwords.clone(),
-            ..SecretStores::kept_by(wired.secrets.clone(), wired.throttles.clone())
+        AccountStores {
+            store: wired.store.clone(),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            secrets: SecretStores {
+                passwords: passwords.clone(),
+                ..SecretStores::kept_by(wired.secrets.clone(), wired.throttles.clone())
+            },
+            catalog: wired.catalog.clone(),
+            trash: wired.trash.clone(),
         },
-        wired.catalog.clone(),
-        wired.trash.clone(),
         wired.mailbox.clone(),
         wired.clock.clone(),
     );

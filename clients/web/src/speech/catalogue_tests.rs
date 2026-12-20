@@ -267,7 +267,7 @@ fn a_message_no_catalogue_has_is_not_known() {
 }
 
 #[test]
-fn a_moment_is_told_in_each_language_s_own_order() {
+fn a_moment_is_told_in_the_own_order_of_each_language() {
     // given: a moment
     let mut args = FluentArgs::new();
     args.set("day", 10);

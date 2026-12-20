@@ -779,7 +779,7 @@ impl Wired {
 }
 
 #[tokio::test]
-async fn an_asset_in_a_scene_s_text_appears_there_until_taken_out() {
+async fn an_asset_in_the_text_of_a_scene_appears_there_until_taken_out() {
     // given: an asset uploaded into the project
     let wired = a_workbench();
     wired
@@ -831,7 +831,7 @@ async fn assets_a_scene_held_before_arriving_late_change_nothing() {
 }
 
 #[tokio::test]
-async fn an_asset_of_an_account_s_own_appears_nowhere() {
+async fn an_own_asset_of_an_account_appears_nowhere() {
     // given: an asset of an account's own
     let wired = a_workbench();
     wired

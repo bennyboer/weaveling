@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use readings_core::{CatalogError, Contents, ProjectLink, ReadingCopyContents, ReadingCopyId};
 use sqlx::{PgPool, Row};
 use transacting::Transaction;
-use transacting::postgres::connection;
+use transacting::postgres;
 
 use crate::kept;
 
@@ -39,8 +39,8 @@ impl ReadingCopyContents for PostgresReadingCopyContents {
         sqlx::query(KEEP)
             .bind(copy.to_string())
             .bind(contents.project.as_str())
-            .bind(kept::contents::written(contents))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(kept::contents::to_column(contents))
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -85,7 +85,7 @@ impl ReadingCopyContents for PostgresReadingCopyContents {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET)
             .bind(copy.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 

@@ -598,7 +598,7 @@ pub async fn a_forgotten_tombstone_names_nothing_and_a_later_one_still_does(
     );
 }
 
-pub async fn an_idea_s_tombstone_is_laid_once_when_it_first_went(
+pub async fn the_tombstone_of_an_idea_is_laid_once_when_it_first_went(
     catalog: &Committing<'_, impl BoardCatalog>,
 ) {
     // given: an idea marked gone twice, at different times
@@ -996,7 +996,7 @@ macro_rules! conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            an_idea_s_tombstone_is_laid_once_when_it_first_went
+            the_tombstone_of_an_idea_is_laid_once_when_it_first_went
         );
         $crate::catalog_conformance_case!(
             $workbench,

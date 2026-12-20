@@ -16,6 +16,15 @@ use crate::service::{self, ProjectService, RawDetails};
 
 pub const KEPT_IN_THE_TRASH_FOR: Duration = Duration::days(30);
 
+/// What projects keeps of its own: its events, its list, the trash deleted projects wait in,
+/// and the transactions they are written in.
+pub struct ProjectStores {
+    pub store: Arc<dyn EventStore<ProjectEvent>>,
+    pub transactions: Arc<dyn Transactions>,
+    pub catalog: Arc<dyn ProjectCatalog>,
+    pub trash: Arc<dyn Trash>,
+}
+
 #[derive(Clone)]
 pub struct ProjectsCore {
     clock: Arc<dyn Clock>,
@@ -29,14 +38,18 @@ pub struct ProjectsCore {
 
 impl ProjectsCore {
     pub fn new(
-        store: Arc<dyn EventStore<ProjectEvent>>,
-        transactions: Arc<dyn Transactions>,
-        catalog: Arc<dyn ProjectCatalog>,
-        trash: Arc<dyn Trash>,
+        stores: ProjectStores,
         access: KeptAccess,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
+        let ProjectStores {
+            store,
+            transactions,
+            catalog,
+            trash,
+        } = stores;
+
         Self {
             service: ProjectService::new(store, clock.clone()),
             transactions,
@@ -91,6 +104,7 @@ impl ProjectsCore {
     ) -> Result<Standing<Project>, ProjectsError> {
         let id: ProjectId = id.parse()?;
         self.assert_may(agent, Act::Manage, &id).await?;
+        self.assert_not_in_the_trash(&id).await?;
         transacting::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
@@ -113,6 +127,7 @@ impl ProjectsCore {
     ) -> Result<Standing<Project>, ProjectsError> {
         let id: ProjectId = id.parse()?;
         self.assert_may(agent, Act::Manage, &id).await?;
+        self.assert_not_in_the_trash(&id).await?;
         transacting::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
@@ -285,6 +300,20 @@ impl ProjectsCore {
 
             Ok(())
         })
+    }
+
+    /// Refuses a change to a project in the trash as in the trash, before a version asked for is checked:
+    /// a version from before the trashing is otherwise refused as out of date, and the project then
+    /// read again is not found. Where accounts decide, [`Self::assert_may`] refuses it first.
+    async fn assert_not_in_the_trash(&self, id: &ProjectId) -> Result<(), ProjectsError> {
+        let project = self.service.latest_even_deleted(id).await?.state;
+        if project.is_trashed() && !project.is_deleted() {
+            return Err(ProjectsError::Events(ServiceError::Refused(
+                ProjectError::Trashed,
+            )));
+        }
+
+        Ok(())
     }
 
     /// Refuses unless the agent may do the act on the project: a member who may only read it is no owner,

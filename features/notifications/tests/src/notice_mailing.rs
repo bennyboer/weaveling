@@ -13,8 +13,8 @@ use notifications_contract::NOTED;
 use notifications_core::{
     About, AddressDigest, AddressKey, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject,
     Channel, FeedbackLink, GuestInvitationLink, GuestLink, HearsBlocks, NoticeId, NoticeMailing,
-    NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
-    SpokenLanguage, Undelivered, UnsubscribeToken,
+    NotificationStores, NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role,
+    Sharable, Shared, SpokenLanguage, Undelivered, UnsubscribeToken,
 };
 use notifications_messaging::MailNoticeListener;
 use serde_json::json;
@@ -37,10 +37,12 @@ fn unmailing() -> NotificationsCore {
 
 fn unmailing_under(key: AddressKey) -> NotificationsCore {
     NotificationsCore::new(
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemoryNoticeCatalog::new()),
+        NotificationStores {
+            notice_store: Arc::new(InMemoryEventStore::new()),
+            settings_store: Arc::new(InMemoryEventStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemoryNoticeCatalog::new()),
+        },
         Arc::new(InMemoryKeptBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         key,
@@ -207,7 +209,7 @@ async fn delivered_by_mail(notifications: &NotificationsCore, notice: &NoticeId)
 }
 
 #[tokio::test]
-async fn a_notice_by_mail_is_mailed_to_its_account_s_address_and_recorded_as_delivered() {
+async fn a_notice_by_mail_is_mailed_to_the_address_of_its_account_and_recorded_as_delivered() {
     // given: bo signed up, and was mentioned
     let mailing = a_workbench();
     bo_signed_up(&mailing.notifications).await;
@@ -238,10 +240,12 @@ async fn a_notice_heard_once_is_mailed_once_even_when_a_commit_loses_its_race_an
     let mailbox = Arc::new(FakeMailbox::default());
     let transactions = Arc::new(InMemoryTransactions::new());
     let notifications = NotificationsCore::new(
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryEventStore::new()),
-        transactions.clone(),
-        Arc::new(InMemoryNoticeCatalog::new()),
+        NotificationStores {
+            notice_store: Arc::new(InMemoryEventStore::new()),
+            settings_store: Arc::new(InMemoryEventStore::new()),
+            transactions: transactions.clone(),
+            catalog: Arc::new(InMemoryNoticeCatalog::new()),
+        },
         Arc::new(InMemoryKeptBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         AddressKey::drawn(),
@@ -401,7 +405,7 @@ async fn a_notice_for_a_bare_address_by_nobody_that_cannot_go_out_is_told_to_nob
 }
 
 #[tokio::test]
-async fn a_guest_s_mention_that_cannot_go_out_is_told_to_nobody() {
+async fn a_mention_of_a_guest_that_cannot_go_out_is_told_to_nobody() {
     // given: ada's mention of a guest noted for tomas's address, on an instance whose mailer fails
     let notifications = mailing_through(Arc::new(FailingMailer), a_cap());
     let notice = noted_for_tomas(

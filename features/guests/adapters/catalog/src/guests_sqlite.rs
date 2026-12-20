@@ -10,7 +10,7 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 use crate::kept;
 
@@ -191,12 +191,12 @@ impl GuestCatalog for SqliteGuestCatalog {
             .bind(summary.who.name().map(GuestName::as_str))
             .bind(summary.who.email().map(EmailAddress::as_str))
             .bind(summary.who.access_token().map(AccessTokenDigest::as_str))
-            .bind(text::written(summary.joined_at))
-            .bind(summary.shut_out_at.map(text::written))
+            .bind(text::to_text(summary.joined_at))
+            .bind(summary.shut_out_at.map(text::to_text))
             .bind(summary.shut_out_settled)
             .bind(through.meant)
             .bind(through.email)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -257,7 +257,7 @@ impl GuestCatalog for SqliteGuestCatalog {
         guest: &GuestId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        let connection = connection(transaction).map_err(CatalogError::backend)?;
+        let connection = sqlite::connection(transaction).map_err(CatalogError::backend)?;
         sqlx::query(FORGET_GUEST)
             .bind(guest.to_string())
             .execute(&mut *connection)
@@ -265,7 +265,7 @@ impl GuestCatalog for SqliteGuestCatalog {
             .map_err(CatalogError::backend)?;
         sqlx::query(LAY_GUEST_TOMBSTONE)
             .bind(guest.to_string())
-            .bind(text::written(at))
+            .bind(text::to_text(at))
             .execute(&mut *connection)
             .await
             .map_err(CatalogError::backend)?;
@@ -280,9 +280,9 @@ impl GuestCatalog for SqliteGuestCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_GUEST_TOMBSTONES)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())
@@ -294,7 +294,7 @@ impl GuestCatalog for SqliteGuestCatalog {
         at_most: usize,
     ) -> Result<Vec<GuestId>, CatalogError> {
         sqlx::query_scalar::<_, String>(SHUT_OUT_UNSETTLED_BEFORE)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await

@@ -392,7 +392,7 @@ macro_rules! conformance_tests {
         $crate::secrets_conformance_case!($workbench, a_ticket_taken_is_not_kept_again);
         $crate::secrets_conformance_case!(
             $workbench,
-            a_project_s_ticket_is_kept_with_its_project_and_who_issued_it
+            a_ticket_into_a_project_is_kept_with_its_project_and_who_issued_it
         );
         $crate::secrets_conformance_case!($workbench, a_found_ticket_is_left_to_be_taken);
         $crate::secrets_conformance_case!(

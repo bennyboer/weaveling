@@ -6,7 +6,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
+use transacting::postgres;
 
 use crate::kept;
 use crate::kept::copies::KeptReadingCopySummary;
@@ -75,8 +75,8 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
         transaction: &mut Transaction,
         summary: &ReadingCopySummary,
     ) -> Result<(), CatalogError> {
-        let (made_by_kind, made_by) = kept::copies::maker_written(&summary.made_by);
-        let (extent, extent_count) = kept::copies::extent_written(summary.extent);
+        let (made_by_kind, made_by) = kept::copies::to_maker_columns(&summary.made_by);
+        let (extent, extent_count) = kept::copies::to_extent_columns(summary.extent);
         sqlx::query(REMEMBER)
             .bind(summary.copy.to_string())
             .bind(summary.project.as_str())
@@ -88,7 +88,7 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
             .bind(extent_count)
             .bind(summary.times.open_until)
             .bind(summary.times.deleted_on)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -102,7 +102,7 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET)
             .bind(copy.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 

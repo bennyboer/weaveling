@@ -454,7 +454,7 @@ pub async fn what_is_told_in_a_transaction_that_is_dropped_is_not_kept<W: Workbe
     assert!(!operates(bench, &ada()).await);
 }
 
-pub async fn a_project_s_owners_are_its_members_holding_it_and_nobody_once_disbanded<
+pub async fn the_owners_of_a_project_are_its_members_holding_it_and_nobody_once_disbanded<
     W: Workbench,
 >(
     bench: &W,
@@ -501,7 +501,7 @@ pub async fn a_project_s_owners_are_its_members_holding_it_and_nobody_once_disba
     );
 }
 
-pub async fn a_project_s_members_are_everyone_holding_a_role_and_nobody_once_disbanded<
+pub async fn the_members_of_a_project_are_everyone_holding_a_role_and_nobody_once_disbanded<
     W: Workbench,
 >(
     bench: &W,
@@ -557,11 +557,11 @@ macro_rules! conformance_tests {
         );
         $crate::conformance_case!(
             $workbench,
-            a_project_s_owners_are_its_members_holding_it_and_nobody_once_disbanded
+            the_owners_of_a_project_are_its_members_holding_it_and_nobody_once_disbanded
         );
         $crate::conformance_case!(
             $workbench,
-            a_project_s_members_are_everyone_holding_a_role_and_nobody_once_disbanded
+            the_members_of_a_project_are_everyone_holding_a_role_and_nobody_once_disbanded
         );
         $crate::conformance_case!($workbench, a_member_has_their_role_in_their_projects_alone);
         $crate::conformance_case!(

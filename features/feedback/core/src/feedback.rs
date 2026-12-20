@@ -66,6 +66,29 @@ pub(crate) fn drafted_on(about: &About) -> Result<ReadingCopyLink, FeedbackError
     crate::feedback::reading_copy_of(about).ok_or(FeedbackError::RepliesSentAtOnce)
 }
 
+/// What feedback keeps of its own: its events, its list, the drafts pending, the watches and their list,
+/// the followers it tells of changes, and the transactions they are written in.
+pub struct FeedbackStores {
+    pub events: Arc<dyn EventStore<FeedbackEvent>>,
+    pub feedback: Arc<dyn FeedbackCatalog>,
+    pub pending_drafts: Arc<dyn PendingDraftCatalog>,
+    pub watches: Arc<dyn EventStore<WatchesEvent>>,
+    pub watchers: Arc<dyn WatchCatalog>,
+    pub followers: Arc<dyn FeedbackFollowers>,
+    pub transactions: Arc<dyn Transactions>,
+}
+
+/// What feedback keeps from other features' messages: the reading copies, the names of accounts and guests,
+/// the guests a project knows, the guests let in, and access.
+pub struct Remembered {
+    pub reading_copies: Arc<dyn ReadingCopyCatalog>,
+    pub names: Arc<dyn AccountNameCatalog>,
+    pub guest_names: Arc<dyn GuestNameCatalog>,
+    pub known_guests: Arc<dyn KnownProjectGuestCatalog>,
+    pub guest_access: Arc<dyn GuestAccessCatalog>,
+    pub access: KeptAccess,
+}
+
 /// The feedback feature's only way in.
 #[derive(Clone)]
 pub struct FeedbackCore {
@@ -88,24 +111,30 @@ pub struct FeedbackCore {
 }
 
 impl FeedbackCore {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
-        events: Arc<dyn EventStore<FeedbackEvent>>,
-        feedback: Arc<dyn FeedbackCatalog>,
-        reading_copies: Arc<dyn ReadingCopyCatalog>,
-        pending_drafts: Arc<dyn PendingDraftCatalog>,
-        names: Arc<dyn AccountNameCatalog>,
-        guest_names: Arc<dyn GuestNameCatalog>,
-        known_guests: Arc<dyn KnownProjectGuestCatalog>,
-        guest_access: Arc<dyn GuestAccessCatalog>,
-        followers: Arc<dyn FeedbackFollowers>,
-        watches: Arc<dyn EventStore<WatchesEvent>>,
-        watchers: Arc<dyn WatchCatalog>,
-        transactions: Arc<dyn Transactions>,
-        access: KeptAccess,
+        stores: FeedbackStores,
+        remembered: Remembered,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
+        let FeedbackStores {
+            events,
+            feedback,
+            pending_drafts,
+            watches,
+            watchers,
+            followers,
+            transactions,
+        } = stores;
+        let Remembered {
+            reading_copies,
+            names,
+            guest_names,
+            known_guests,
+            guest_access,
+            access,
+        } = remembered;
+
         Self {
             service: FeedbackService::new(events, clock.clone()),
             feedback,

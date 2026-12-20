@@ -1,6 +1,7 @@
 use accounts_core::{AccountId, Dismissal, Operators, SecretsError, TokenDigest};
 use async_trait::async_trait;
 use transacting::Transaction;
+use transacting::sqlite;
 
 use super::SqliteSecrets;
 
@@ -49,7 +50,7 @@ impl Operators for SqliteSecrets {
     ) -> Result<bool, SecretsError> {
         let kept = sqlx::query(KEEP_CODE)
             .bind(digest.as_str())
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -73,7 +74,7 @@ impl Operators for SqliteSecrets {
         let held = sqlx::query(HOLD_CODE)
             .bind(digest.as_str())
             .bind(account.to_string())
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -89,7 +90,7 @@ impl Operators for SqliteSecrets {
         let done = sqlx::query(TAKE_CODE)
             .bind(digest.as_str())
             .bind(account.to_string())
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -103,7 +104,7 @@ impl Operators for SqliteSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(APPOINT)
             .bind(account.to_string())
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -117,7 +118,7 @@ impl Operators for SqliteSecrets {
     ) -> Result<Dismissal, SecretsError> {
         let done = sqlx::query(DISMISS_UNLESS_LAST)
             .bind(account.to_string())
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
         if done.rows_affected() == 1 {
@@ -125,7 +126,7 @@ impl Operators for SqliteSecrets {
         }
         let appointed: bool = sqlx::query_scalar(APPOINTED)
             .bind(account.to_string())
-            .fetch_one(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .fetch_one(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -143,7 +144,7 @@ impl Operators for SqliteSecrets {
     ) -> Result<bool, SecretsError> {
         sqlx::query_scalar(APPOINTED)
             .bind(account.to_string())
-            .fetch_one(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .fetch_one(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)
     }

@@ -12,7 +12,7 @@ use sqlx::types::Json;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 use crate::columns;
 
@@ -183,7 +183,7 @@ impl BlockCatalog for SqliteBlockCatalog {
             .bind(subject_kind)
             .bind(subject)
             .bind(columns::from(summary.from))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -197,7 +197,7 @@ impl BlockCatalog for SqliteBlockCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET)
             .bind(block.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -212,8 +212,8 @@ impl BlockCatalog for SqliteBlockCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(REMEMBER_LIFTED)
             .bind(block.to_string())
-            .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(clock::text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -227,7 +227,7 @@ impl BlockCatalog for SqliteBlockCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_LIFTED)
             .bind(block.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -240,7 +240,7 @@ impl BlockCatalog for SqliteBlockCatalog {
         at_most: usize,
     ) -> Result<Vec<BlockId>, CatalogError> {
         let due: Vec<String> = sqlx::query_scalar(LIFTED_BEFORE)
-            .bind(clock::text::written(before))
+            .bind(clock::text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
@@ -293,7 +293,7 @@ impl KnownProjects for SqliteKnownProjects {
             .bind(project.as_str())
             .bind(name)
             .bind(i64::try_from(version.count()).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -308,13 +308,13 @@ impl KnownProjects for SqliteKnownProjects {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.as_str())
-            .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(clock::text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PROJECT)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -328,9 +328,9 @@ impl KnownProjects for SqliteKnownProjects {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
-            .bind(clock::text::written(before))
+            .bind(clock::text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())
@@ -389,7 +389,7 @@ impl KnownAccounts for SqliteKnownAccounts {
         sqlx::query(REMEMBER_ACCOUNT)
             .bind(account.as_str())
             .bind(address.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -404,13 +404,13 @@ impl KnownAccounts for SqliteKnownAccounts {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_ACCOUNT)
             .bind(account.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(LAY_ACCOUNT_TOMBSTONE)
             .bind(account.as_str())
-            .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(clock::text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -424,9 +424,9 @@ impl KnownAccounts for SqliteKnownAccounts {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_ACCOUNT_TOMBSTONES)
-            .bind(clock::text::written(before))
+            .bind(clock::text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

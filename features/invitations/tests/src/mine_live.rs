@@ -9,7 +9,8 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKeptBlocks, InMemoryTokenKeys};
 use invitations_core::{
-    InvitationCatalog, InvitationId, InvitationsCore, Person, ProjectLink, ProjectName, Role,
+    Guards, InvitationCatalog, InvitationId, InvitationStores, InvitationsCore, Person,
+    ProjectLink, ProjectName, Remembered, Role,
 };
 use invitations_rest::{InvitationChanges, TellingInvitations};
 use live::Broadcaster;
@@ -30,17 +31,23 @@ fn a_workbench() -> Told {
 
     Told {
         invitations: InvitationsCore::new(
-            Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryTransactions::new()),
-            Arc::new(InMemoryTokenKeys::new()),
-            Arc::new(InMemoryThrottles::default()),
-            Arc::new(TellingInvitations::around(
-                Arc::new(InMemoryInvitationCatalog::new()),
-                broadcaster.clone(),
-            )),
-            Arc::new(InMemoryKeptBlocks::new()),
-            KeptAccess::new(Arc::new(InMemoryAccess::new())),
-            Arc::new(AllowingEverything),
+            InvitationStores {
+                store: Arc::new(InMemoryEventStore::new()),
+                transactions: Arc::new(InMemoryTransactions::new()),
+                catalog: Arc::new(TellingInvitations::around(
+                    Arc::new(InMemoryInvitationCatalog::new()),
+                    broadcaster.clone(),
+                )),
+                keys: Arc::new(InMemoryTokenKeys::new()),
+            },
+            Remembered {
+                kept_blocks: Arc::new(InMemoryKeptBlocks::new()),
+                access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+            },
+            Guards {
+                authorizer: Arc::new(AllowingEverything),
+                throttles: Arc::new(InMemoryThrottles::default()),
+            },
             Arc::new(FixedClock::new(clock::at(1_700_000_000))),
         ),
         broadcaster,
@@ -94,7 +101,7 @@ async fn subscribed(server: &TestServer, about: &[(&str, &str)]) -> Subscriber {
 }
 
 #[tokio::test]
-async fn on_the_one_socket_an_account_s_own_invitations_are_told_as_on_their_own() {
+async fn on_the_one_socket_the_own_invitations_of_an_account_are_told_as_on_their_own() {
     // given: ada known and subscribed to her own invitations on the one socket
     let told = a_workbench();
     told.invitations

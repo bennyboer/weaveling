@@ -227,7 +227,7 @@ async fn a_limit_past_what_can_be_counted_is_refused() {
 }
 
 #[tokio::test]
-async fn the_operator_gives_and_takes_back_an_account_s_limit() {
+async fn the_operator_gives_and_takes_back_the_limit_of_an_account() {
     // given: Ada running the instance, and the routes for her and for Bo
     let wired = ada_running_the_instance().await;
     let serving = |acting: Agent| {

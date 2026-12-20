@@ -8,7 +8,7 @@ use sqlx::migrate::Migrator;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 const LEDGER: &str = "_sqlx_migrations_scene_catalog";
 
@@ -150,7 +150,7 @@ impl SceneCatalog for SqliteSceneCatalog {
         sqlx::query(REMEMBER)
             .bind(id.to_string())
             .bind(project.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -170,7 +170,7 @@ impl SceneCatalog for SqliteSceneCatalog {
             .bind(project.to_string())
             .bind(title.as_str())
             .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -190,7 +190,7 @@ impl SceneCatalog for SqliteSceneCatalog {
             .bind(project.to_string())
             .bind(opening)
             .bind(in_microseconds(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -206,12 +206,12 @@ impl SceneCatalog for SqliteSceneCatalog {
         sqlx::query(LAY_TOMBSTONE)
             .bind(id.to_string())
             .bind(in_microseconds(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(id.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -227,14 +227,14 @@ impl SceneCatalog for SqliteSceneCatalog {
         let scenes = sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
         let projects = sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
             .bind(in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
@@ -280,7 +280,7 @@ impl SceneCatalog for SqliteSceneCatalog {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.to_string())
             .bind(in_microseconds(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -302,7 +302,7 @@ impl SceneCatalog for SqliteSceneCatalog {
     ) -> Result<bool, CatalogError> {
         sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
             .bind(project.to_string())
-            .fetch_one(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_one(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)
     }
@@ -348,7 +348,7 @@ impl QuotationRestylingTasks for SqliteQuotationRestylingTasks {
             .bind(in_column(change))
             .bind(in_column(total))
             .bind(cursor)
-            .execute(connection(transaction).map_err(QuotationRestylingTaskError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(QuotationRestylingTaskError::backend)?)
             .await
             .map_err(QuotationRestylingTaskError::backend)?;
 
@@ -362,7 +362,9 @@ impl QuotationRestylingTasks for SqliteQuotationRestylingTasks {
     ) -> Result<Option<QuotationRestylingStanding>, QuotationRestylingTaskError> {
         let Some(row) = sqlx::query(STANDING)
             .bind(project.to_string())
-            .fetch_optional(connection(transaction).map_err(QuotationRestylingTaskError::backend)?)
+            .fetch_optional(
+                sqlite::connection(transaction).map_err(QuotationRestylingTaskError::backend)?,
+            )
             .await
             .map_err(QuotationRestylingTaskError::backend)?
         else {
@@ -395,7 +397,7 @@ impl QuotationRestylingTasks for SqliteQuotationRestylingTasks {
             .bind(page.to)
             .bind(in_column(page.done))
             .bind(finished)
-            .execute(connection(transaction).map_err(QuotationRestylingTaskError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(QuotationRestylingTaskError::backend)?)
             .await
             .map_err(QuotationRestylingTaskError::backend)?;
 

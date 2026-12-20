@@ -268,7 +268,7 @@ mod tests {
     }
 
     #[test]
-    fn a_project_s_invitation_tells_the_project_and_the_role_it_invites_as() {
+    fn an_invitation_into_a_project_tells_the_project_and_the_role_it_invites_as() {
         // given: an invitation to a project as each role
         for (named, told) in [
             ("owner", Role::Owner),

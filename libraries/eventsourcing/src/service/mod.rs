@@ -163,6 +163,31 @@ where
             .await
     }
 
+    /// Runs the command like `execute`, or gives none if nothing was ever recorded for the
+    /// aggregate.
+    pub async fn execute_if_any(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        command: A::Command,
+        agent: &Agent,
+    ) -> Result<Option<Appended<A::Event>>, ServiceError<A::Error>> {
+        let Some(standing) = self.standing_within(transaction, aggregate).await? else {
+            return Ok(None);
+        };
+        let reached = standing.version;
+        self.appended_within(
+            transaction,
+            aggregate,
+            Some(standing),
+            reached,
+            command,
+            agent,
+        )
+        .await
+        .map(Some)
+    }
+
     pub async fn execute_at(
         &self,
         transaction: &mut Transaction,
@@ -171,31 +196,30 @@ where
         command: A::Command,
         agent: &Agent,
     ) -> Outcome<A> {
-        match self.standing_within(transaction, aggregate).await? {
-            None => Err(self.nothing_there(aggregate)),
-            Some(standing) => {
-                if let Some(expected) = expected
-                    && standing.version != expected
-                {
-                    return Err(ServiceError::Store(StoreError::outdated(
-                        aggregate,
-                        A::KIND,
-                        expected,
-                    )));
-                }
-
-                let reached = standing.version;
-                self.appended_within(
-                    transaction,
-                    aggregate,
-                    Some(standing),
-                    reached,
-                    command,
-                    agent,
-                )
-                .await
-            }
+        let standing = self
+            .standing_within(transaction, aggregate)
+            .await?
+            .ok_or_else(|| self.nothing_there(aggregate))?;
+        if let Some(expected) = expected
+            && standing.version != expected
+        {
+            return Err(ServiceError::Store(StoreError::outdated(
+                aggregate,
+                A::KIND,
+                expected,
+            )));
         }
+
+        let reached = standing.version;
+        self.appended_within(
+            transaction,
+            aggregate,
+            Some(standing),
+            reached,
+            command,
+            agent,
+        )
+        .await
     }
 
     async fn appended_within(

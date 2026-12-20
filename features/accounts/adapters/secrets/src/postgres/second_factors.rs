@@ -6,6 +6,7 @@ use async_trait::async_trait;
 use sqlx::Row;
 use sqlx::postgres::PgRow;
 use transacting::Transaction;
+use transacting::postgres;
 
 use super::PostgresSecrets;
 
@@ -90,7 +91,7 @@ impl SecondFactors for PostgresSecrets {
         sqlx::query(BEGIN_SETTING_UP)
             .bind(account.to_string())
             .bind(secret.as_bytes())
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -121,7 +122,7 @@ impl SecondFactors for PostgresSecrets {
             .bind(account.to_string())
             .bind(being_set_up.as_bytes())
             .bind(written_step(accepted)?)
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -147,7 +148,7 @@ impl SecondFactors for PostgresSecrets {
         let done = sqlx::query(ACCEPT_STEP)
             .bind(account.to_string())
             .bind(written_step(step)?)
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -162,17 +163,14 @@ impl SecondFactors for PostgresSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(FORGET_RECOVERY_CODES)
             .bind(account.to_string())
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
         for code in codes {
             sqlx::query(KEEP_RECOVERY_CODE)
                 .bind(account.to_string())
                 .bind(code.as_str())
-                .execute(
-                    transacting::postgres::connection(transaction)
-                        .map_err(SecretsError::backend)?,
-                )
+                .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
                 .await
                 .map_err(SecretsError::backend)?;
         }
@@ -189,7 +187,7 @@ impl SecondFactors for PostgresSecrets {
         sqlx::query(NOTE_ANSWERED_BY)
             .bind(account.to_string())
             .bind(written_way(way))
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -231,7 +229,7 @@ impl SecondFactors for PostgresSecrets {
         let done = sqlx::query(USE_RECOVERY_CODE)
             .bind(account.to_string())
             .bind(code.as_str())
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -245,7 +243,7 @@ impl SecondFactors for PostgresSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(FORGET_TOTP)
             .bind(account.to_string())
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -259,7 +257,7 @@ impl SecondFactors for PostgresSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(FORGET_RECOVERY_CODES)
             .bind(account.to_string())
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 

@@ -132,7 +132,7 @@ async fn the_listeners_hear_who_is_a_member_in_which_role_and_what_is_in_the_tra
 }
 
 #[tokio::test]
-async fn a_project_s_book_is_read_by_its_members_alone() {
+async fn the_book_of_a_project_is_read_by_its_members_alone() {
     // given: Ada founding the loom and Bo joining it, as the members told the readings
     let heard = heard();
     heard.told(founded("account_ada")).await;

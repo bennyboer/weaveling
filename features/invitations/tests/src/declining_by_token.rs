@@ -47,7 +47,7 @@ async fn the_token(wired: &Wired) -> String {
 }
 
 #[tokio::test]
-async fn whoever_holds_the_link_turns_the_invitation_down_once_in_nobody_s_name() {
+async fn whoever_holds_the_link_turns_the_invitation_down_once_in_the_name_of_nobody() {
     // given: a mailed invitation
     let wired = wiring::a_workbench();
     let id = a_mailed_invitation(&wired).await;

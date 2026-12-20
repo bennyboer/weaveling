@@ -617,7 +617,7 @@ impl Instance {
         asked.add_header(COOKIE, &self.grace_signed_in)
     }
 
-    async fn ada_s_version(&self) -> usize {
+    async fn version_of_ada(&self) -> usize {
         self.wired
             .store
             .read_from(&AggregateId::from(&self.ada), KIND, Version::of(1))
@@ -631,7 +631,7 @@ impl Instance {
 async fn every_operator_act_from_the_version_the_operator_saw_lands() {
     // given: an instance with two accounts, one its operator
     let instance = an_instance_with_ada_and_grace_its_operator().await;
-    let mut seen = instance.ada_s_version().await;
+    let mut seen = instance.version_of_ada().await;
 
     for act in EVERY_OPERATOR_ACT {
         // when: the operator acts on the other account from the version it stands at
@@ -642,7 +642,7 @@ async fn every_operator_act_from_the_version_the_operator_saw_lands() {
 
         // then: the act lands, moving the account one version on
         response.assert_status(StatusCode::NO_CONTENT);
-        assert_eq!(instance.ada_s_version().await, seen + 1, "{act:?}");
+        assert_eq!(instance.version_of_ada().await, seen + 1, "{act:?}");
         seen += 1;
     }
     // and: the account ends unlocked and no operator
@@ -661,7 +661,7 @@ async fn every_operator_act_from_a_version_the_account_has_moved_past_is_refused
  {
     // given: an instance with two accounts, one its operator
     let instance = an_instance_with_ada_and_grace_its_operator().await;
-    let stale = instance.ada_s_version().await;
+    let stale = instance.version_of_ada().await;
     // and: the other account locked, unlocked and appointed since
     for act in [OperatorAct::Lock, OperatorAct::Unlock, OperatorAct::Appoint] {
         instance
@@ -669,7 +669,7 @@ async fn every_operator_act_from_a_version_the_account_has_moved_past_is_refused
             .await
             .assert_status(StatusCode::NO_CONTENT);
     }
-    let current = instance.ada_s_version().await;
+    let current = instance.version_of_ada().await;
 
     for act in EVERY_OPERATOR_ACT {
         // when: the operator acts on it from the version it saw first
@@ -681,7 +681,7 @@ async fn every_operator_act_from_a_version_the_account_has_moved_past_is_refused
         // then: the act is refused as outdated
         refused_as(&response, StatusCode::PRECONDITION_FAILED, "outdated");
         // and: the account stays at the version it stood at
-        assert_eq!(instance.ada_s_version().await, current, "{act:?}");
+        assert_eq!(instance.version_of_ada().await, current, "{act:?}");
     }
     // and: it is still listed as an operator, and still appointed as one
     assert!(
@@ -700,7 +700,7 @@ async fn every_operator_act_from_a_version_the_account_has_moved_past_is_refused
 async fn every_operator_act_naming_no_version_lands_whatever_the_account_stands_at() {
     // given: an instance with two accounts, one its operator
     let instance = an_instance_with_ada_and_grace_its_operator().await;
-    let before = instance.ada_s_version().await;
+    let before = instance.version_of_ada().await;
 
     for act in EVERY_OPERATOR_ACT {
         // when: the operator acts on the other account naming no version
@@ -710,5 +710,5 @@ async fn every_operator_act_naming_no_version_lands_whatever_the_account_stands_
         response.assert_status(StatusCode::NO_CONTENT);
     }
     // and: each moved the account one version on
-    assert_eq!(instance.ada_s_version().await, before + 4);
+    assert_eq!(instance.version_of_ada().await, before + 4);
 }

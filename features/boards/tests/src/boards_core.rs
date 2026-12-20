@@ -5,8 +5,8 @@ use authorizing::AllowingEverything;
 use belonging::InMemoryBelongings;
 use boards_contract::{IDEA_MOVED, IDEA_PINNED, IDEA_UNPINNED, STARTED};
 use boards_core::{
-    BoardError, BoardEvent, BoardId, BoardsCore, BoardsError, IdeaLink, KIND, ProjectLink, Size,
-    Spot,
+    BoardError, BoardEvent, BoardId, BoardStores, BoardsCore, BoardsError, IdeaLink, KIND,
+    ProjectLink, Remembered, Size, Spot,
 };
 use clock::FixedClock;
 use eventsourcing::{
@@ -439,12 +439,16 @@ async fn a_board_whose_start_cannot_be_kept_leaves_no_claim_behind_and_is_starte
     // given: boards whose starts cannot be kept
     let (wired, clock) = a_workbench();
     let refusing = BoardsCore::new(
-        Arc::new(RefusesAppending(wired.store.clone())),
-        Arc::new(InMemoryTransactions::new()),
-        wired.catalog.clone(),
-        wired.registry.clone(),
-        Arc::new(InMemoryBelongings::new()),
-        KeptAccess::new(Arc::new(InMemoryAccess::new())),
+        BoardStores {
+            store: Arc::new(RefusesAppending(wired.store.clone())),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: wired.catalog.clone(),
+            registry: wired.registry.clone(),
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+        },
         Arc::new(AllowingEverything),
         clock,
     );
@@ -486,12 +490,16 @@ async fn an_idea_pinned_while_losing_races(
     let (wired, clock) = a_workbench();
     let board = an_open_board(&wired).await;
     let losing = BoardsCore::new(
-        Arc::new(FailsAppending::losing_races(wired.store.clone(), losses)),
-        Arc::new(InMemoryTransactions::new()),
-        wired.catalog.clone(),
-        wired.registry.clone(),
-        Arc::new(InMemoryBelongings::new()),
-        KeptAccess::new(Arc::new(InMemoryAccess::new())),
+        BoardStores {
+            store: Arc::new(FailsAppending::losing_races(wired.store.clone(), losses)),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: wired.catalog.clone(),
+            registry: wired.registry.clone(),
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+        },
         Arc::new(AllowingEverything),
         clock,
     );

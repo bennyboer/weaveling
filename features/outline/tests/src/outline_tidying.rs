@@ -386,7 +386,7 @@ async fn attached_as_published(wired: &Wired, outline: &OutlineId) -> Message {
 }
 
 #[tokio::test]
-async fn a_deleted_scene_is_let_go_of_in_the_system_s_name() {
+async fn a_deleted_scene_is_let_go_of_in_the_name_of_the_system() {
     // given: a book holding a scene
     let wired = a_workbench().await;
     let (outline, _) = a_book_holding(&wired, &["scene_1"]).await;
@@ -416,7 +416,7 @@ async fn a_deleted_scene_is_let_go_of_in_the_system_s_name() {
 }
 
 #[tokio::test]
-async fn letting_go_in_the_system_s_name_does_not_wait_on_knowing_whom_to_let_in() {
+async fn letting_go_in_the_name_of_the_system_does_not_wait_on_knowing_whom_to_let_in() {
     // given: a book holding a scene
     let wired = a_workbench().await;
     a_book_holding(&wired, &["scene_1"]).await;

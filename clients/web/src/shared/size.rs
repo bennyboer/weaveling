@@ -130,7 +130,7 @@ mod tests {
     }
 
     #[test]
-    fn a_size_is_told_with_the_language_s_decimal_point_and_unit() {
+    fn a_size_is_told_with_the_decimal_point_and_unit_of_the_language() {
         // expect: english words a size with a point
         assert_eq!(worded(1536 * KB, Language::English), "1.5\u{a0}MB");
         assert_eq!(worded(20 * MB, Language::English), "20\u{a0}MB");

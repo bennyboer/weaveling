@@ -20,7 +20,7 @@ async fn given(server: &TestServer) -> Vec<FeedbackDTO> {
 }
 
 #[tokio::test]
-async fn to_someone_who_is_no_member_a_project_s_feedback_is_not_there() {
+async fn to_someone_who_is_no_member_the_feedback_on_a_project_is_not_there() {
     // given: ada's feedback given in the loom project, and zed, who is no member of it
     let feedback = wiring::a_workbench().await;
     let ada = support::as_(&feedback, "account_ada");
@@ -78,7 +78,7 @@ async fn a_reader_gives_feedback_and_the_authors_mark_it_done() {
 }
 
 #[tokio::test]
-async fn an_owner_deletes_anyone_s_feedback_given_but_an_author_does_not() {
+async fn an_owner_deletes_the_feedback_given_by_anyone_but_an_author_does_not() {
     // given: bea's feedback given, and bea's draft
     let feedback = wiring::a_workbench().await;
     let ada = support::as_(&feedback, "account_ada");

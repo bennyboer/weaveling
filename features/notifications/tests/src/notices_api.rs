@@ -13,8 +13,8 @@ use notifications_contract::{
 };
 use notifications_core::{
     About, AddressKey, Channels, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto,
-    NoticeId, NoticeKind, NotificationsCore, Person, ProjectLink, ProjectName, ReadingCopyLink,
-    Recipient, Role, Sharable, Shared, Undelivered,
+    NoticeId, NoticeKind, NotificationStores, NotificationsCore, Person, ProjectLink, ProjectName,
+    ReadingCopyLink, Recipient, Role, Sharable, Shared, Undelivered,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -77,10 +77,12 @@ impl Served {
 fn a_workbench() -> Served {
     Served {
         notifications: NotificationsCore::new(
-            Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryTransactions::new()),
-            Arc::new(InMemoryNoticeCatalog::new()),
+            NotificationStores {
+                notice_store: Arc::new(InMemoryEventStore::new()),
+                settings_store: Arc::new(InMemoryEventStore::new()),
+                transactions: Arc::new(InMemoryTransactions::new()),
+                catalog: Arc::new(InMemoryNoticeCatalog::new()),
+            },
             Arc::new(InMemoryKeptBlocks::new()),
             Arc::new(FixedClock::new(
                 OffsetDateTime::from_unix_timestamp(1_700_000_000).expect("a plausible moment"),
@@ -134,7 +136,7 @@ async fn the_newest_fifty_open_notices_are_listed_and_all_of_them_are_counted() 
 }
 
 #[tokio::test]
-async fn one_s_own_open_notice_is_read_alone_as_it_is_listed() {
+async fn ones_own_open_notice_is_read_alone_as_it_is_listed() {
     // given: a listed notice for bo
     let served = a_workbench();
     let notice = served.a_listed_notice_for_bo(Role::Author, None).await;
@@ -177,7 +179,7 @@ async fn a_dismissed_notice_is_not_there_to_read_alone() {
 }
 
 #[tokio::test]
-async fn one_s_own_open_notices_are_listed_with_what_they_are_about() {
+async fn ones_own_open_notices_are_listed_with_what_they_are_about() {
     // given: a listed notice for bo
     let served = a_workbench();
     let notice = served
@@ -453,7 +455,7 @@ async fn a_copy_shared_is_listed_with_the_token_of_its_link_and_who_shares_it_by
 }
 
 #[tokio::test]
-async fn one_s_own_notice_is_dismissed_and_listed_no_more() {
+async fn ones_own_notice_is_dismissed_and_listed_no_more() {
     // given: a listed notice for bo
     let served = a_workbench();
     let notice = served.a_listed_notice_for_bo(Role::Reader, None).await;
@@ -473,7 +475,7 @@ async fn one_s_own_notice_is_dismissed_and_listed_no_more() {
 }
 
 #[tokio::test]
-async fn another_s_notice_or_none_at_all_is_not_there_to_dismiss() {
+async fn the_notice_of_another_or_none_at_all_is_not_there_to_dismiss() {
     // given: a listed notice for bo
     let served = a_workbench();
     let notice = served
@@ -627,7 +629,7 @@ async fn chosen(server: &TestServer, kind: &str, channels: Vec<ChannelDTO>) -> S
 }
 
 #[tokio::test]
-async fn channels_chosen_for_a_kind_are_kept_for_one_s_own_account_alone() {
+async fn channels_chosen_for_a_kind_are_kept_for_ones_own_account_alone() {
     // given: bo and cy signed in
     let served = a_workbench();
     let (bo_s, cy_s) = (

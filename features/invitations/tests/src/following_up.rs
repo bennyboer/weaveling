@@ -248,7 +248,7 @@ async fn the_follow_up_withdraws_an_invitation_whose_project_is_gone_and_leaves_
 }
 
 #[tokio::test]
-async fn a_project_s_tombstone_asks_for_its_invitations_to_be_swept() {
+async fn the_tombstone_of_a_project_asks_for_its_invitations_to_be_swept() {
     // given: the listeners following up invitations
     let listening = listening();
 

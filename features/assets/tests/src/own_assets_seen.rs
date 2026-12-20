@@ -111,7 +111,7 @@ async fn the_listener_hears_who_joins_goes_and_changes_role_but_not_abandoning()
 }
 
 #[tokio::test]
-async fn an_account_s_own_portrait_is_seen_by_whoever_shares_a_project_with_it_alone() {
+async fn the_own_portrait_of_an_account_is_seen_by_whoever_shares_a_project_with_it_alone() {
     // given: Ada and Bo in the loom, Grace in the weft, as the members told the assets
     let wired = wiring::a_workbench().await;
     the_members_heard(&heard_by(&wired)).await;

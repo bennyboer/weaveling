@@ -84,7 +84,7 @@ pub async fn the_subjects_closed_before_a_time_are_found_and_none_open_without_e
     );
 }
 
-pub async fn a_subject_s_name_is_kept_as_last_told_apart_from_when_it_is_open_and_goes_with_it(
+pub async fn the_name_of_a_subject_is_kept_as_last_told_apart_from_when_it_is_open_and_goes_with_it(
     catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
 ) {
     // given: the loom made as Draft at version 1, extended at 3, and renamed at 2, the extension heard first

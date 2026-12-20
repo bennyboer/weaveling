@@ -536,7 +536,7 @@ fn an_invitation_knows_which_account_issued_it_and_keeps_it_through_a_snapshot()
 }
 
 #[test]
-fn an_invitation_keeps_its_token_s_digest_and_through_a_snapshot() {
+fn an_invitation_keeps_the_digest_of_its_token_and_through_a_snapshot() {
     // given: an invitation issued with its token's digest
     let invitation = Invitation::from_first(
         &InvitationEvent::Issued {

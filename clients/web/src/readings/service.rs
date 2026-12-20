@@ -71,8 +71,8 @@ pub async fn make_copy(copy: CopyToMake) -> Result<ListedReadingCopy, ApiError> 
         project: copy.project.to_string(),
         name: copy.name,
         shared: copy.shared,
-        open_until: copy.open_until.map(written),
-        deleted_on: copy.deleted_on.map(written),
+        open_until: copy.open_until.map(to_rfc3339),
+        deleted_on: copy.deleted_on.map(to_rfc3339),
     };
     let response = http::sent_with(Request::post(COPIES), &payload).await?;
     let made: ListedReadingCopyDTO = http::parsed(response, COPY).await?;
@@ -80,7 +80,7 @@ pub async fn make_copy(copy: CopyToMake) -> Result<ListedReadingCopy, ApiError> 
     crate::readings::reading_copies::to_listed_reading_copy(made)
 }
 
-fn written(moment: OffsetDateTime) -> String {
+fn to_rfc3339(moment: OffsetDateTime) -> String {
     moment
         .format(&Rfc3339)
         .expect("a moment chosen in the dialog is always representable as RFC 3339")
@@ -114,8 +114,8 @@ pub async fn extend_copy(
     deleted_on: Option<OffsetDateTime>,
 ) -> Result<ListedReadingCopy, ApiError> {
     let payload = ExtendReadingCopyRequest {
-        open_until: open_until.map(written),
-        deleted_on: deleted_on.map(written),
+        open_until: open_until.map(to_rfc3339),
+        deleted_on: deleted_on.map(to_rfc3339),
     };
     let response =
         http::sent_with(Request::put(&format!("{COPIES}/{copy}/times")), &payload).await?;

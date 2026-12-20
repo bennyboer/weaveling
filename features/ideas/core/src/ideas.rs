@@ -13,6 +13,13 @@ use crate::id::IdeaId;
 use crate::idea::{Idea, IdeaError, IdeaEvent, KIND, ProjectLink};
 use crate::service::IdeaService;
 
+/// What ideas keeps of its own: its events, its list, and the transactions they are written in.
+pub struct IdeaStores {
+    pub store: Arc<dyn EventStore<IdeaEvent>>,
+    pub transactions: Arc<dyn Transactions>,
+    pub catalog: Arc<dyn IdeaCatalog>,
+}
+
 #[derive(Clone)]
 pub struct IdeasCore {
     clock: Arc<dyn Clock>,
@@ -25,13 +32,17 @@ pub struct IdeasCore {
 
 impl IdeasCore {
     pub fn new(
-        store: Arc<dyn EventStore<IdeaEvent>>,
-        transactions: Arc<dyn Transactions>,
-        catalog: Arc<dyn IdeaCatalog>,
+        stores: IdeaStores,
         access: KeptAccess,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
+        let IdeaStores {
+            store,
+            transactions,
+            catalog,
+        } = stores;
+
         Self {
             service: IdeaService::new(store, clock.clone()),
             transactions,

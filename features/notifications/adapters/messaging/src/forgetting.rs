@@ -59,6 +59,8 @@ mod tests {
 
     use super::*;
 
+    use notifications_core::NotificationStores;
+
     struct Bench {
         store: Arc<InMemoryEventStore<NoticeEvent>>,
         settings: Arc<InMemoryEventStore<SettingsEvent>>,
@@ -74,10 +76,12 @@ mod tests {
         let catalog = Arc::new(InMemoryNoticeCatalog::new());
         let transactions = Arc::new(InMemoryTransactions::new());
         let notifications = NotificationsCore::new(
-            store.clone(),
-            settings.clone(),
-            transactions.clone(),
-            catalog.clone(),
+            NotificationStores {
+                notice_store: store.clone(),
+                settings_store: settings.clone(),
+                transactions: transactions.clone(),
+                catalog: catalog.clone(),
+            },
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
             AddressKey::drawn(),
@@ -181,7 +185,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_deleted_account_s_notices_and_name_are_forgotten_whole_and_no_other_s() {
+    async fn the_notices_and_name_of_a_deleted_account_are_forgotten_whole_and_no_others() {
         // given: the listener
         let bench = a_workbench();
         // expect: it hears an account deleted
@@ -271,7 +275,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_deleted_account_s_settings_are_forgotten_and_no_other_s() {
+    async fn the_settings_of_a_deleted_account_are_forgotten_and_no_others() {
         // given: bo and cy each chose mail alone for mentions
         let bench = a_workbench();
         bench.chose_mail_for_mentions("account_bo").await;

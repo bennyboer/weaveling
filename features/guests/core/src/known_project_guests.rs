@@ -62,12 +62,9 @@ impl GuestsCore {
 
         transacting::retrying!(&*self.transactions, |transaction| {
             self.known_project_guest_events
-                .latest_within_if_any(transaction, &key)
+                .execute_if_any(transaction, &key, consenting.clone(), &guest.acting())
                 .await?
                 .ok_or(GuestsError::NotKnownToProject)?;
-            self.known_project_guest_events
-                .execute(transaction, &key, consenting.clone(), &guest.acting())
-                .await?;
 
             Ok(())
         })
@@ -114,19 +111,16 @@ impl GuestsCore {
             consents: consents.clone(),
         };
 
-        let Some(_) = self
+        if self
             .known_project_guest_events
-            .latest_within_if_any(transaction, &key)
+            .execute_if_any(transaction, &key, joined.clone(), acting)
             .await?
-        else {
+            .is_none()
+        {
             self.known_project_guest_events
                 .begin(transaction, &key, joined, acting)
                 .await?;
-            return Ok(());
-        };
-        self.known_project_guest_events
-            .execute(transaction, &key, joined, acting)
-            .await?;
+        }
 
         Ok(())
     }
@@ -155,15 +149,8 @@ impl GuestsCore {
         let key = AggregateId::from(&KnownProjectGuestId::of(&issued.project, &who));
 
         transacting::joining!(&*self.transactions, within, |transaction| {
-            let Some(_) = self
-                .known_project_guest_events
-                .latest_within_if_any(transaction, &key)
-                .await?
-            else {
-                return Ok(());
-            };
             self.known_project_guest_events
-                .execute(
+                .execute_if_any(
                     transaction,
                     &key,
                     KnownProjectGuestCommand::Contact,
@@ -202,15 +189,8 @@ impl GuestsCore {
         let renaming = KnownProjectGuestCommand::Rename(name.clone());
 
         transacting::joining!(&*self.transactions, within, |transaction| {
-            let Some(_) = self
-                .known_project_guest_events
-                .latest_within_if_any(transaction, &key)
-                .await?
-            else {
-                return Ok(());
-            };
             self.known_project_guest_events
-                .execute(transaction, &key, renaming.clone(), &guest.acting())
+                .execute_if_any(transaction, &key, renaming.clone(), &guest.acting())
                 .await?;
 
             Ok(())
@@ -231,22 +211,18 @@ impl GuestsCore {
             return Ok(());
         };
         let key = AggregateId::from(&KnownProjectGuestId::of(project, &who));
-        let Some(_) = self
+        let Some(left) = self
             .known_project_guest_events
-            .latest_within_if_any(transaction, &key)
-            .await?
-        else {
-            return Ok(());
-        };
-        let left = self
-            .known_project_guest_events
-            .execute(
+            .execute_if_any(
                 transaction,
                 &key,
                 KnownProjectGuestCommand::Leave(guest),
                 &Agent::System,
             )
-            .await?;
+            .await?
+        else {
+            return Ok(());
+        };
         if left
             .events
             .iter()
@@ -271,22 +247,18 @@ impl GuestsCore {
         for known in &due {
             let key = AggregateId::from(known);
             let let_go = transacting::retrying!(&*self.transactions, |transaction| {
-                let Some(_) = self
+                let Some(decided) = self
                     .known_project_guest_events
-                    .latest_within_if_any(transaction, &key)
-                    .await?
-                else {
-                    return Ok(false);
-                };
-                let decided = self
-                    .known_project_guest_events
-                    .execute(
+                    .execute_if_any(
                         transaction,
                         &key,
                         KnownProjectGuestCommand::ForgetIfUncontactedSince(before),
                         &Agent::System,
                     )
-                    .await?;
+                    .await?
+                else {
+                    return Ok(false);
+                };
                 if !decided
                     .events
                     .iter()

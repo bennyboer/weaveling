@@ -172,7 +172,7 @@ pub async fn cut(image: &ImageBitmap, square: Square) -> Result<Vec<u8>, Unreada
     canvas.set_height(out);
     drawn(image, square, &canvas)?;
 
-    let blob = written(&canvas).await?;
+    let blob = to_blob(&canvas).await?;
     let buffer = JsFuture::from(blob.array_buffer())
         .await
         .map_err(|_| Unreadable)?;
@@ -181,7 +181,7 @@ pub async fn cut(image: &ImageBitmap, square: Square) -> Result<Vec<u8>, Unreada
 }
 
 /// Writes what the canvas shows as a JPEG blob.
-async fn written(canvas: &HtmlCanvasElement) -> Result<Blob, Unreadable> {
+async fn to_blob(canvas: &HtmlCanvasElement) -> Result<Blob, Unreadable> {
     let writing = Promise::new(&mut |resolve, _| {
         let told = Closure::once_into_js(move |blob: JsValue| {
             let _called = resolve.call1(&JsValue::NULL, &blob);
@@ -227,7 +227,7 @@ mod tests {
     }
 
     #[test]
-    fn dragging_the_picture_moves_the_square_the_other_way_at_the_view_s_scale() {
+    fn dragging_the_picture_moves_the_square_the_other_way_at_the_scale_of_the_view() {
         // given: a wide image, its square of 900 pixels shown on a view 300 pixels wide
         let framing = Framing::of(1_600, 900);
 
@@ -239,7 +239,7 @@ mod tests {
     }
 
     #[test]
-    fn the_square_stops_at_the_image_s_edges() {
+    fn the_square_stops_at_the_edges_of_the_image() {
         // given: a wide image, framed in its middle
         let framing = Framing::of(1_600, 900);
 

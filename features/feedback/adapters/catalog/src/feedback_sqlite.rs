@@ -11,6 +11,7 @@ use sqlx::query::Query;
 use sqlx::sqlite::{SqliteArguments, SqliteRow};
 use sqlx::{AssertSqlSafe, Row, Sqlite, SqlitePool};
 use transacting::Transaction;
+use transacting::sqlite;
 
 use crate::kept;
 
@@ -103,7 +104,7 @@ async fn giver_found_again(
         sqlx::query(refreshing)
             .bind(project)
             .bind(giver)
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
     }
@@ -132,7 +133,7 @@ fn asking(sql: String, asked: &Asked) -> Query<'static, Sqlite, SqliteArguments>
         as_json(
             &subjects
                 .iter()
-                .map(kept::subjects::written)
+                .map(kept::subjects::to_columns)
                 .map(|(kind, id)| [kind, id])
                 .collect::<Vec<[String; 2]>>(),
         )
@@ -154,7 +155,7 @@ fn asking(sql: String, asked: &Asked) -> Query<'static, Sqlite, SqliteArguments>
         as_json(
             &givers
                 .iter()
-                .map(kept::writers::written)
+                .map(kept::writers::to_column)
                 .collect::<Vec<String>>(),
         )
     });
@@ -168,7 +169,7 @@ fn asking(sql: String, asked: &Asked) -> Query<'static, Sqlite, SqliteArguments>
             &asked
                 .kinds_from_anyone
                 .iter()
-                .map(|kind| kept::feedback::kind_written(*kind))
+                .map(|kind| kept::feedback::to_kind_column(*kind))
                 .collect::<Vec<&str>>(),
         ))
 }
@@ -186,11 +187,11 @@ fn to_catalogued_feedback(row: &SqliteRow) -> Result<CataloguedFeedback, Catalog
     Ok(CataloguedFeedback {
         id: FeedbackId::from_str(&id).map_err(CatalogError::backend)?,
         project: ProjectLink::from(project),
-        about: kept::feedback::about_read(&about)?,
-        kind: kept::feedback::kind_read(&kind)?,
+        about: kept::feedback::to_about(&about)?,
+        kind: kept::feedback::to_kind(&kind)?,
         comment: comment
             .as_deref()
-            .map(kept::feedback::comment_read)
+            .map(kept::feedback::to_comment)
             .transpose()?,
         written_by: kept::writers::read(&written_by)?,
         written_at: kept::moments::read(written_at)?,
@@ -211,14 +212,12 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         transaction: &mut Transaction,
         piece: &CataloguedFeedback,
     ) -> Result<(), CatalogError> {
-        let (subject_kind, subject_id) = kept::subjects::written(&piece.about.subject());
-        let (place_kind, place_id) = kept::feedback::place_written(&piece.about);
-        let written_by = kept::writers::written(&piece.written_by);
+        let (subject_kind, subject_id) = kept::subjects::to_columns(&piece.about.subject());
+        let (place_kind, place_id) = kept::feedback::to_place_columns(&piece.about);
+        let written_by = kept::writers::to_column(&piece.written_by);
         let written_before: Option<String> = sqlx::query_scalar(WRITTEN_BY)
             .bind(piece.id.to_string())
-            .fetch_optional(
-                transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?,
-            )
+            .fetch_optional(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(KEEP)
@@ -228,15 +227,20 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
             .bind(subject_id)
             .bind(place_kind)
             .bind(place_id)
-            .bind(kept::feedback::about_written(&piece.about))
-            .bind(piece.comment.as_ref().map(kept::feedback::comment_written))
+            .bind(kept::feedback::to_about_column(&piece.about))
+            .bind(
+                piece
+                    .comment
+                    .as_ref()
+                    .map(kept::feedback::to_comment_column),
+            )
             .bind(&written_by)
-            .bind(kept::moments::written(piece.written_at))
-            .bind(piece.submitted_at.map(kept::moments::written))
+            .bind(kept::moments::to_column(piece.written_at))
+            .bind(piece.submitted_at.map(kept::moments::to_column))
             .bind(piece.edited)
             .bind(piece.done)
-            .bind(kept::feedback::kind_written(piece.kind))
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .bind(kept::feedback::to_kind_column(piece.kind))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -257,9 +261,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
     ) -> Result<Option<Subject>, CatalogError> {
         let forgotten = sqlx::query(FORGET)
             .bind(piece.to_string())
-            .fetch_optional(
-                transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?,
-            )
+            .fetch_optional(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         let Some(forgotten) = forgotten else {
@@ -324,7 +326,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
              ORDER BY written_at, feedback"
         );
         let rows = asking(sql, asked)
-            .bind(kept::writers::written(writer))
+            .bind(kept::writers::to_column(writer))
             .fetch_all(&self.pool)
             .await
             .map_err(CatalogError::backend)?;
@@ -403,7 +405,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         after: Option<&FeedbackId>,
         at_most: usize,
     ) -> Result<Vec<FeedbackId>, CatalogError> {
-        let (kind, id) = kept::subjects::written(subject);
+        let (kind, id) = kept::subjects::to_columns(subject);
 
         sqlx::query(DRAFTS_ON)
             .bind(kind)
@@ -428,7 +430,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         after: Option<&FeedbackId>,
         at_most: usize,
     ) -> Result<Vec<FeedbackId>, CatalogError> {
-        let (kind, id) = kept::subjects::written(subject);
+        let (kind, id) = kept::subjects::to_columns(subject);
 
         sqlx::query(PIECES_ON)
             .bind(kind)
@@ -454,7 +456,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         at_most: usize,
     ) -> Result<Vec<FeedbackId>, CatalogError> {
         sqlx::query(GIVEN_BY)
-            .bind(kept::writers::written(writer))
+            .bind(kept::writers::to_column(writer))
             .bind(after.map(ToString::to_string))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
@@ -470,7 +472,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
     }
 
     async fn givers_on(&self, subject: &Subject) -> Result<Vec<Agent>, CatalogError> {
-        let (kind, id) = kept::subjects::written(subject);
+        let (kind, id) = kept::subjects::to_columns(subject);
 
         sqlx::query(GIVERS_ON)
             .bind(kind)
@@ -510,14 +512,14 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         let asked = as_json(
             &subjects
                 .iter()
-                .map(kept::subjects::written)
+                .map(kept::subjects::to_columns)
                 .map(|(kind, id)| [kind, id])
                 .collect::<Vec<[String; 2]>>(),
         );
         let mut counts: HashMap<(String, String), (usize, usize, usize)> = HashMap::new();
         for row in sqlx::query(COUNTED_ON)
             .bind(asked)
-            .bind(kept::writers::written(asker))
+            .bind(kept::writers::to_column(asker))
             .fetch_all(&self.pool)
             .await
             .map_err(CatalogError::backend)?
@@ -541,7 +543,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
             .iter()
             .map(|subject| {
                 let (submitted, not_done, your_drafts) = counts
-                    .get(&kept::subjects::written(subject))
+                    .get(&kept::subjects::to_columns(subject))
                     .copied()
                     .unwrap_or_default();
 

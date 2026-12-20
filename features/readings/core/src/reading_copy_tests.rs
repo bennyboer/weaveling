@@ -156,7 +156,7 @@ fn a_copy_is_renamed_and_renaming_it_as_it_is_changes_nothing() {
 }
 
 #[test]
-fn a_copy_s_times_move_later_and_to_no_end() {
+fn the_times_of_a_copy_move_later_and_to_no_end() {
     // given: a copy open for 30 days and deleted after 90
     let copy = a_copy();
 
@@ -178,7 +178,7 @@ fn a_copy_s_times_move_later_and_to_no_end() {
 }
 
 #[test]
-fn a_copy_s_times_never_move_earlier_nor_give_an_end_where_there_was_none() {
+fn the_times_of_a_copy_never_move_earlier_nor_give_an_end_where_there_was_none() {
     // given: a copy open for 30 days and deleted after 90, and one kept for good with no end
     let copy = a_copy();
     let endless = decided(&copy, ReadingCopyCommand::Extend(times(None, None)))

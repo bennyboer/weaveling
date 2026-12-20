@@ -28,7 +28,7 @@ pub(crate) struct KeptReadingCopySummary {
 }
 
 /// Who made a copy, as the databases keep it: the kind of agent, and the account's id if it is one.
-pub(crate) fn maker_written(agent: &Agent) -> (&'static str, Option<&str>) {
+pub(crate) fn to_maker_columns(agent: &Agent) -> (&'static str, Option<&str>) {
     match agent {
         Agent::Account(account) => (ACCOUNT, Some(account.as_str())),
         Agent::Guest(guest) => (GUEST, Some(guest.as_str())),
@@ -38,7 +38,7 @@ pub(crate) fn maker_written(agent: &Agent) -> (&'static str, Option<&str>) {
 }
 
 /// What a copy holds, as the databases keep it: the kind, and how many sections or scenes.
-pub(crate) fn extent_written(extent: Extent) -> (&'static str, Option<i64>) {
+pub(crate) fn to_extent_columns(extent: Extent) -> (&'static str, Option<i64>) {
     match extent {
         Extent::Book => (BOOK, None),
         Extent::Sections(count) => (SECTIONS, Some(i64::from(count))),
@@ -56,9 +56,9 @@ impl KeptReadingCopySummary {
             project: ProjectLink::from(self.project),
             name: ReadingCopyName::new(&self.name)
                 .map_err(|_| unreadable(format!("{:?} is no copy's name", self.name)))?,
-            made_by: maker_read(&self.made_by_kind, self.made_by)?,
+            made_by: to_maker(&self.made_by_kind, self.made_by)?,
             made_at: self.made_at,
-            extent: extent_read(&self.extent, self.extent_count)?,
+            extent: to_extent(&self.extent, self.extent_count)?,
             times: Times {
                 open_until: self.open_until,
                 deleted_on: self.deleted_on,
@@ -67,7 +67,7 @@ impl KeptReadingCopySummary {
     }
 }
 
-fn maker_read(kind: &str, account: Option<String>) -> Result<Agent, CatalogError> {
+fn to_maker(kind: &str, account: Option<String>) -> Result<Agent, CatalogError> {
     match (kind, account) {
         (ACCOUNT, Some(account)) => Ok(Agent::Account(AccountId::from(account))),
         (GUEST, Some(guest)) => Ok(Agent::Guest(GuestId::from(guest))),
@@ -77,7 +77,7 @@ fn maker_read(kind: &str, account: Option<String>) -> Result<Agent, CatalogError
     }
 }
 
-fn extent_read(kind: &str, count: Option<i64>) -> Result<Extent, CatalogError> {
+fn to_extent(kind: &str, count: Option<i64>) -> Result<Extent, CatalogError> {
     let counted = |count: i64| {
         u32::try_from(count).map_err(|_| unreadable(format!("{count} is no count of a copy")))
     };

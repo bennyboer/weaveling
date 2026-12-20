@@ -160,7 +160,7 @@ fn sections_of(book: &Contents) -> Vec<(String, u8)> {
 }
 
 #[tokio::test]
-async fn the_listeners_hear_the_outline_s_state_and_the_project_s_name_and_deletion() {
+async fn the_listeners_hear_the_state_of_the_outline_and_the_name_and_deletion_of_the_project() {
     // given: the listeners
     let wired = a_workbench().await;
 
@@ -255,7 +255,7 @@ async fn a_renamed_project_retitles_its_book_and_a_late_name_does_not_undo_it() 
 }
 
 #[tokio::test]
-async fn a_deleted_project_s_book_is_gone_and_nothing_late_brings_it_back() {
+async fn the_book_of_a_deleted_project_is_gone_and_nothing_late_brings_it_back() {
     // given: a book heard of
     let wired = a_workbench().await;
     wired.told(started("The Loom")).await;

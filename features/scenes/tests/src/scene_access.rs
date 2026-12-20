@@ -9,7 +9,7 @@ use members_contract::{ABANDONED, DISBANDED, FOUNDED, JOINED, LEFT, REMOVED, ROL
 use messaging::{Listener, Message, RoutingKey};
 use projects_contract::{RESTORED, TRASHED};
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::{Access, Scene, ScenesCore};
+use scenes_core::{Access, Remembered, Scene, SceneStores, ScenesCore};
 use scenes_messaging::{RememberRolesListener, RememberStandingListener};
 use scenes_store::InMemorySceneStore;
 use serde_json::{Value, json};
@@ -39,12 +39,16 @@ fn inboxed<L: KeptHandler>(listener: L) -> Inboxed<L> {
 fn a_workbench() -> Heard {
     let kept = Kept::default();
     let scenes = ScenesCore::new(
-        Arc::new(InMemorySceneStore::new()),
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemorySceneCatalog::new()),
-        Arc::new(InMemoryQuotationRestylingTasks::new()),
-        Arc::new(InMemoryBelongings::new()),
-        kept.access.clone(),
+        SceneStores {
+            store: Arc::new(InMemorySceneStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new()),
+            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: kept.access.clone(),
+        },
         kept.authorizer(),
         Arc::new(FixedClock::new(clock::at(1_000))),
     );

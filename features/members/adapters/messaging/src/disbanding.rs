@@ -53,6 +53,8 @@ mod tests {
 
     use super::*;
 
+    use members_core::MembersStores;
+
     struct Bench {
         store: Arc<InMemoryEventStore<MembersEvent>>,
         members: MembersCore,
@@ -66,9 +68,11 @@ mod tests {
     fn bench_hearing_in(hearings: InMemoryTransactions) -> Bench {
         let store = Arc::new(InMemoryEventStore::new());
         let members = MembersCore::new(
-            store.clone(),
-            Arc::new(InMemoryTransactions::new()),
-            Arc::new(InMemoryMembershipCatalog::new()),
+            MembersStores {
+                store: store.clone(),
+                transactions: Arc::new(InMemoryTransactions::new()),
+                catalog: Arc::new(InMemoryMembershipCatalog::new()),
+            },
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         );
@@ -114,8 +118,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_deleted_project_s_members_are_disbanded_by_the_system_once_however_often_it_is_told()
-    {
+    async fn the_members_of_a_deleted_project_are_disbanded_by_the_system_once_however_often_it_is_told()
+     {
         // given: the listener
         let bench = bench();
         // expect: it hears a project's deletion

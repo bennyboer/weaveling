@@ -6,7 +6,10 @@ use std::time::Duration;
 
 use assets_catalog::{InMemoryAccountLimits, InMemoryAssetCatalog, InMemoryAssetUses};
 use assets_contents::{FolderContents, InMemoryContents};
-use assets_core::{AccountLimits, AssetCatalog, AssetEvent, AssetUses, AssetsCore, Contents};
+use assets_core::{
+    AccountLimits, AssetCatalog, AssetEvent, AssetStores, AssetUses, AssetsCore, Contents, Guards,
+    Remembered,
+};
 use assets_images::WebpImages;
 use assets_messaging::{
     LetGuestsSeeListener, RememberOperatorsListener, RememberPeopleListener,
@@ -78,16 +81,22 @@ pub struct Keeping {
 
 pub fn core(ports: &Ports, context: &Context) -> AssetsCore {
     AssetsCore::new(
-        ports.events.clone(),
-        ports.transactions.clone(),
-        ports.catalog.clone(),
-        ports.heard.access.clone(),
-        ports.account_limits.clone(),
-        ports.contents.clone(),
-        Arc::new(WebpImages),
-        ports.heard.authorizer(context),
-        ports.uses.clone(),
-        ports.guest_access.clone(),
+        AssetStores {
+            store: ports.events.clone(),
+            transactions: ports.transactions.clone(),
+            catalog: ports.catalog.clone(),
+            contents: ports.contents.clone(),
+            images: Arc::new(WebpImages),
+        },
+        Remembered {
+            access: ports.heard.access.clone(),
+            uses: ports.uses.clone(),
+            guest_access: ports.guest_access.clone(),
+        },
+        Guards {
+            authorizer: ports.heard.authorizer(context),
+            account_limits: ports.account_limits.clone(),
+        },
         context.clock.clone(),
     )
     .limited(ports.limits)
@@ -294,7 +303,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_data_s_own_folder_keeps_the_assets_beside_their_database() {
+    fn the_own_folder_of_the_data_keeps_the_assets_beside_their_database() {
         // expect: a folder named for the assets beside the file
         assert_eq!(
             beside(Path::new("/var/lib/weaveling/assets.sqlite")),

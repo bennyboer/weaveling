@@ -6,6 +6,7 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
+use transacting::sqlite;
 
 use crate::kept;
 
@@ -16,6 +17,11 @@ const KEEP: &str = "
 ";
 
 const FORGET: &str = "DELETE FROM pending_drafts WHERE draft = ?1";
+
+const FOUND: &str = "
+    SELECT draft, about, kind, comment, written_by, written_at FROM pending_drafts
+    WHERE draft = ?1
+";
 
 const WAITING_ON: &str = "
     SELECT draft, about, kind, comment, written_by, written_at FROM pending_drafts
@@ -51,9 +57,9 @@ fn to_pending_draft(row: &SqliteRow) -> Result<PendingDraft, CatalogError> {
 
     Ok(PendingDraft {
         id: FeedbackId::from_str(&id).map_err(CatalogError::backend)?,
-        about: kept::feedback::about_read(&about)?,
-        kind: kept::feedback::kind_read(&kind)?,
-        comment: kept::feedback::comment_read(&comment)?,
+        about: kept::feedback::to_about(&about)?,
+        kind: kept::feedback::to_kind(&kind)?,
+        comment: kept::feedback::to_comment(&comment)?,
         written_by: kept::writers::read(&written_by)?,
         written_at: kept::moments::read(written_at)?,
     })
@@ -74,12 +80,12 @@ impl PendingDraftCatalog for SqlitePendingDraftCatalog {
         sqlx::query(KEEP)
             .bind(draft.id.to_string())
             .bind(copy.as_str())
-            .bind(kept::feedback::about_written(&draft.about))
-            .bind(kept::feedback::kind_written(draft.kind))
-            .bind(kept::feedback::comment_written(&draft.comment))
-            .bind(kept::writers::written(&draft.written_by))
-            .bind(kept::moments::written(draft.written_at))
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .bind(kept::feedback::to_about_column(&draft.about))
+            .bind(kept::feedback::to_kind_column(draft.kind))
+            .bind(kept::feedback::to_comment_column(&draft.comment))
+            .bind(kept::writers::to_column(&draft.written_by))
+            .bind(kept::moments::to_column(draft.written_at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -93,11 +99,22 @@ impl PendingDraftCatalog for SqlitePendingDraftCatalog {
     ) -> Result<bool, CatalogError> {
         let forgotten = sqlx::query(FORGET)
             .bind(draft.to_string())
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
         Ok(forgotten.rows_affected() > 0)
+    }
+
+    async fn found(&self, draft: &FeedbackId) -> Result<Option<PendingDraft>, CatalogError> {
+        sqlx::query(FOUND)
+            .bind(draft.to_string())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?
+            .as_ref()
+            .map(to_pending_draft)
+            .transpose()
     }
 
     async fn waiting_on(&self, copy: &ReadingCopyLink) -> Result<Vec<PendingDraft>, CatalogError> {
@@ -117,7 +134,7 @@ impl PendingDraftCatalog for SqlitePendingDraftCatalog {
         at_most: usize,
     ) -> Result<Vec<PendingDraft>, CatalogError> {
         sqlx::query(BEGUN_BEFORE)
-            .bind(kept::moments::written(before))
+            .bind(kept::moments::to_column(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await

@@ -468,7 +468,7 @@ async fn an_invitation_to_a_copy_extended_in_time_stays_and_one_deleted_before_s
 }
 
 #[tokio::test]
-async fn a_link_s_password_may_be_as_long_as_the_limit_and_no_longer() {
+async fn the_password_of_a_link_may_be_as_long_as_the_limit_and_no_longer() {
     // given: ada, an owner of the loom project
     let guests = guests().await;
     let most = guests_core::InvitationPassword::MAX_CHARS;

@@ -25,7 +25,7 @@ impl AddressLinkToken {
         let seal = key.seal(LINK, &told);
         told.extend_from_slice(&seal[..SEAL_BYTES]);
 
-        Self(email::hex::written(&told))
+        Self(email::hex::to_text(&told))
     }
 
     pub fn presented(raw: &str) -> Self {
@@ -99,7 +99,7 @@ mod tests {
         let changed_until = {
             let mut bytes = email::hex::read(&written).expect("a token is hex");
             bytes[DIGEST_BYTES + UNTIL_BYTES - 1] ^= 1;
-            email::hex::written(&bytes)
+            email::hex::to_text(&bytes)
         };
 
         // expect: cut short, lasting longer than it was made for, or checked with another key, it gives none

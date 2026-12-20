@@ -168,6 +168,9 @@ pub trait PendingDraftCatalog: Send + Sync {
         draft: &FeedbackId,
     ) -> Result<bool, CatalogError>;
 
+    /// The draft kept under an id, if one waits on its copy.
+    async fn found(&self, draft: &FeedbackId) -> Result<Option<PendingDraft>, CatalogError>;
+
     /// The drafts waiting on a copy, oldest first.
     async fn waiting_on(
         &self,

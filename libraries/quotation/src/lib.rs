@@ -98,7 +98,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_book_s_language_brings_its_house_style() {
+    fn the_language_of_a_book_brings_its_house_style() {
         // expect: each language brings its house style
         assert_eq!(
             QuotationMarks::of_language(Some("de")),

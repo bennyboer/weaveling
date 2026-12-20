@@ -4,7 +4,7 @@ use sqlx::migrate::Migrator;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 use crate::{GuestAccessCatalog, GuestAccessError, Subject, kept_as};
 
@@ -120,7 +120,7 @@ async fn told(
         .bind(i64::try_from(version).map_err(unreachable)?)
         .bind(let_in)
         .bind(told_at)
-        .execute(connection(transaction).map_err(unreachable)?)
+        .execute(sqlite::connection(transaction).map_err(unreachable)?)
         .await
         .map_err(unreachable)?;
 
@@ -164,7 +164,7 @@ impl GuestAccessCatalog for SqliteGuestAccess {
             .bind(&subject.id)
             .bind(kind)
             .bind(&id)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
         sqlx::query(LAY_GUEST_TOMBSTONE)
@@ -173,7 +173,7 @@ impl GuestAccessCatalog for SqliteGuestAccess {
             .bind(kind)
             .bind(&id)
             .bind(at)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
 
@@ -189,14 +189,14 @@ impl GuestAccessCatalog for SqliteGuestAccess {
         sqlx::query(FORGET_LET_IN)
             .bind(&subject.kind)
             .bind(&subject.id)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
         sqlx::query(LAY_TOMBSTONE)
             .bind(&subject.kind)
             .bind(&subject.id)
             .bind(at)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
 
@@ -214,7 +214,7 @@ impl GuestAccessCatalog for SqliteGuestAccess {
             forgotten += sqlx::query(tombstones)
                 .bind(before)
                 .bind(i64::try_from(at_most).map_err(unreachable)?)
-                .execute(connection(transaction).map_err(unreachable)?)
+                .execute(sqlite::connection(transaction).map_err(unreachable)?)
                 .await
                 .map_err(unreachable)?
                 .rows_affected();

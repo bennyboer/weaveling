@@ -79,7 +79,7 @@ async fn used_as(wired: &Wired, id: &AssetId) -> Option<Vec<AssetUse>> {
         .map(|(_, uses)| uses)
 }
 
-fn ada_s_picture() -> AssetUse {
+fn picture_of_ada() -> AssetUse {
     AssetUse {
         purpose: Purpose::AccountPicture,
         by: Holder::Account(AccountId::from(ADA)),
@@ -109,7 +109,10 @@ async fn a_picture_in_use_is_not_deleted_and_the_list_says_why() {
     heard(&wired, changed(2, &picture, None, false)).await;
 
     // then: it is used as her picture
-    assert_eq!(used_as(&wired, &picture).await, Some(vec![ada_s_picture()]));
+    assert_eq!(
+        used_as(&wired, &picture).await,
+        Some(vec![picture_of_ada()])
+    );
     // and: deleting it is refused
     let refused = wired
         .assets
@@ -123,11 +126,11 @@ async fn a_picture_in_use_is_not_deleted_and_the_list_says_why() {
         .await
         .expect("an account is told its uploads");
     assert!(!listed.listed[0].deletable);
-    assert_eq!(listed.listed[0].uses, vec![ada_s_picture()]);
+    assert_eq!(listed.listed[0].uses, vec![picture_of_ada()]);
 }
 
 #[tokio::test]
-async fn the_routes_tell_an_asset_s_uses_and_refuse_deleting_one_in_use() {
+async fn the_routes_tell_the_uses_of_an_asset_and_refuse_deleting_one_in_use() {
     // given: Ada's own image shown as her picture, the routes for her
     let wired = wiring::a_workbench().await;
     let picture = adas_own(&wired).await;
@@ -171,7 +174,7 @@ async fn a_picture_replaced_is_deleted_when_asked_and_otherwise_kept_free() {
     // then: the second is gone
     assert_eq!(used_as(&wired, &second).await, None);
     // and: the third is her picture
-    assert_eq!(used_as(&wired, &third).await, Some(vec![ada_s_picture()]));
+    assert_eq!(used_as(&wired, &third).await, Some(vec![picture_of_ada()]));
 }
 
 #[tokio::test]
@@ -193,7 +196,7 @@ async fn a_picture_removed_is_deleted_when_asked_and_otherwise_kept_free() {
 }
 
 #[tokio::test]
-async fn only_an_image_of_the_account_s_own_counts_as_its_picture_or_is_deleted_with_it() {
+async fn only_an_own_image_of_the_account_counts_as_its_picture_or_is_deleted_with_it() {
     // given: a photo in the loom, Bo's own portrait, and Ada's own image as her picture
     let wired = wiring::a_workbench().await;
     let in_the_loom = wired
@@ -217,22 +220,22 @@ async fn only_an_image_of_the_account_s_own_counts_as_its_picture_or_is_deleted_
     // when: Bo's portrait is told to be her picture, and the loom's photo to be deleted
     heard(&wired, changed(3, &bos, Some(&in_the_loom), true)).await;
     // then: neither is used as her picture, and the loom keeps its photo
-    let bo_s_uses = wired
+    let uses_of_bo = wired
         .assets
         .asset(&bos.to_string(), &wiring::bo())
         .await
         .expect("Bo sees his own")
         .1;
-    assert!(bo_s_uses.is_empty());
+    assert!(uses_of_bo.is_empty());
     assert_eq!(used_as(&wired, &in_the_loom).await, Some(vec![]));
     // when: her own image is told to be her picture
     heard(&wired, changed(4, &hers, None, false)).await;
     // then: that one is in use
-    assert_eq!(used_as(&wired, &hers).await, Some(vec![ada_s_picture()]));
+    assert_eq!(used_as(&wired, &hers).await, Some(vec![picture_of_ada()]));
 }
 
 #[tokio::test]
-async fn a_deleted_account_s_picture_is_in_use_no_more_and_its_tombstone_is_let_go() {
+async fn the_picture_of_a_deleted_account_is_in_use_no_more_and_its_tombstone_is_let_go() {
     // given: Ada's own image shown as her picture
     let wired = wiring::a_workbench().await;
     let picture = adas_own(&wired).await;

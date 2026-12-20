@@ -59,7 +59,7 @@ fn listener(wired: &Wired) -> Inboxed<DeclineInvitationListener> {
 }
 
 #[tokio::test]
-async fn an_invitation_is_declined_in_the_system_s_name() {
+async fn an_invitation_is_declined_in_the_name_of_the_system() {
     // given: an open invitation
     let wired = wiring::a_workbench();
     let id = an_open_invitation(&wired).await;

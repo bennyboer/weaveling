@@ -6,7 +6,7 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 const REMEMBER: &str = "
     INSERT INTO idea_summaries (idea, version, project, title)
@@ -103,7 +103,7 @@ impl IdeaCatalog for SqliteIdeaCatalog {
             .bind(summary.version.count() as i64)
             .bind(summary.project.to_string())
             .bind(summary.title.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -118,13 +118,13 @@ impl IdeaCatalog for SqliteIdeaCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_TOMBSTONE)
             .bind(id.to_string())
-            .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(clock::text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(id.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -138,16 +138,16 @@ impl IdeaCatalog for SqliteIdeaCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         let ideas = sqlx::query(FORGET_OLD_SUMMARY_TOMBSTONES)
-            .bind(clock::text::written(before))
+            .bind(clock::text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
         let projects = sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
-            .bind(clock::text::written(before))
+            .bind(clock::text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
@@ -163,8 +163,8 @@ impl IdeaCatalog for SqliteIdeaCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.to_string())
-            .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(clock::text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -178,7 +178,7 @@ impl IdeaCatalog for SqliteIdeaCatalog {
     ) -> Result<bool, CatalogError> {
         sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
             .bind(project.to_string())
-            .fetch_one(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_one(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)
     }

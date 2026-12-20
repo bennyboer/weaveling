@@ -4,7 +4,7 @@ use guests_core::{CatalogError, KnownSubject, ProjectLink, Subject, SubjectCatal
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 use crate::kept;
 
@@ -89,9 +89,9 @@ impl SubjectCatalog for SqliteSubjectCatalog {
             .bind(kind)
             .bind(id)
             .bind(known.project.as_str())
-            .bind(known.open_until.map(text::written))
+            .bind(known.open_until.map(text::to_text))
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -105,7 +105,7 @@ impl SubjectCatalog for SqliteSubjectCatalog {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         let (kind, id) = kept::subjects::to_subject_columns(subject);
-        let connection = connection(transaction).map_err(CatalogError::backend)?;
+        let connection = sqlite::connection(transaction).map_err(CatalogError::backend)?;
         for forgetting in [FORGET_SUBJECT, FORGET_SUBJECT_NAME] {
             sqlx::query(forgetting)
                 .bind(kind)
@@ -117,7 +117,7 @@ impl SubjectCatalog for SqliteSubjectCatalog {
         sqlx::query(LAY_SUBJECT_TOMBSTONE)
             .bind(kind)
             .bind(id)
-            .bind(text::written(at))
+            .bind(text::to_text(at))
             .execute(&mut *connection)
             .await
             .map_err(CatalogError::backend)?;
@@ -160,7 +160,7 @@ impl SubjectCatalog for SqliteSubjectCatalog {
             .bind(id)
             .bind(name)
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -180,7 +180,7 @@ impl SubjectCatalog for SqliteSubjectCatalog {
 
     async fn closed_before(&self, before: OffsetDateTime) -> Result<Vec<Subject>, CatalogError> {
         sqlx::query(CLOSED_BEFORE)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .fetch_all(&self.pool)
             .await
             .map_err(CatalogError::backend)?
@@ -201,9 +201,9 @@ impl SubjectCatalog for SqliteSubjectCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_SUBJECT_TOMBSTONES)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

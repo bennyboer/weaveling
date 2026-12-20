@@ -270,7 +270,7 @@ pub async fn an_invitation_into_a_project_is_listed_with_that_project_alone(
     );
 }
 
-pub async fn a_project_s_page_holds_at_most_what_was_asked_newest_first_and_goes_on_after_it(
+pub async fn a_page_of_a_project_holds_at_most_what_was_asked_newest_first_and_goes_on_after_it(
     catalog: &Committing<'_, impl InvitationCatalog>,
 ) {
     // given: three open invitations into a project
@@ -365,7 +365,7 @@ pub async fn an_invitation_made_for_an_account_picked_is_listed_as_made_for_it(
     assert_eq!(listed(catalog).await, vec![summary]);
 }
 
-pub async fn an_invitation_is_found_by_its_token_s_digest_however_it_stands_until_forgotten(
+pub async fn an_invitation_is_found_by_the_digest_of_its_token_however_it_stands_until_forgotten(
     catalog: &Committing<'_, impl InvitationCatalog>,
 ) {
     // given: an open and a declined invitation
@@ -669,7 +669,7 @@ pub async fn a_forgotten_invitation_heard_of_late_is_not_remembered_again(
     );
 }
 
-pub async fn an_invitation_s_tombstone_is_forgotten_oldest_first_and_at_most_so_many(
+pub async fn the_tombstone_of_an_invitation_is_forgotten_oldest_first_and_at_most_so_many(
     catalog: &Committing<'_, impl InvitationCatalog>,
 ) {
     // given: invitations forgotten at different moments
@@ -894,7 +894,7 @@ async fn forget_long_gone(
         .expect("forgetting tombstones should succeed")
 }
 
-pub async fn a_deleted_project_s_name_is_told_no_more_and_a_name_heard_late_brings_it_not_back(
+pub async fn the_name_of_a_deleted_project_is_told_no_more_and_a_name_heard_late_brings_it_not_back(
     catalog: &Committing<'_, impl InvitationCatalog>,
 ) {
     // given: two projects' names known
@@ -943,7 +943,7 @@ pub async fn a_project_has_a_tombstone_from_its_deletion_until_it_is_forgotten(
     assert!(!has_tombstone(catalog, "project_a").await);
 }
 
-pub async fn a_project_s_tombstone_is_laid_once_and_forgotten_oldest_first_and_at_most_so_many(
+pub async fn the_tombstone_of_a_project_is_laid_once_and_forgotten_oldest_first_and_at_most_so_many(
     catalog: &Committing<'_, impl InvitationCatalog>,
 ) {
     // given: tombstones laid at different moments, one twice
@@ -1271,12 +1271,12 @@ macro_rules! conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            an_invitation_s_tombstone_is_forgotten_oldest_first_and_at_most_so_many
+            the_tombstone_of_an_invitation_is_forgotten_oldest_first_and_at_most_so_many
         );
         $crate::catalog_conformance_case!($workbench, an_empty_list_lists_nothing);
         $crate::catalog_conformance_case!(
             $workbench,
-            an_invitation_is_found_by_its_token_s_digest_however_it_stands_until_forgotten
+            an_invitation_is_found_by_the_digest_of_its_token_however_it_stands_until_forgotten
         );
         $crate::catalog_conformance_case!(
             $workbench,
@@ -1309,7 +1309,7 @@ macro_rules! conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            a_project_s_page_holds_at_most_what_was_asked_newest_first_and_goes_on_after_it
+            a_page_of_a_project_holds_at_most_what_was_asked_newest_first_and_goes_on_after_it
         );
         $crate::catalog_conformance_case!(
             $workbench,
@@ -1338,11 +1338,11 @@ macro_rules! conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            a_deleted_project_s_name_is_told_no_more_and_a_name_heard_late_brings_it_not_back
+            the_name_of_a_deleted_project_is_told_no_more_and_a_name_heard_late_brings_it_not_back
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            a_project_s_tombstone_is_laid_once_and_forgotten_oldest_first_and_at_most_so_many
+            the_tombstone_of_a_project_is_laid_once_and_forgotten_oldest_first_and_at_most_so_many
         );
         $crate::catalog_conformance_case!(
             $workbench,

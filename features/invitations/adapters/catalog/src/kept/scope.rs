@@ -4,7 +4,7 @@ const OWNER: &str = "owner";
 const AUTHOR: &str = "author";
 const READER: &str = "reader";
 
-pub fn written(scope: &Scope) -> (Option<String>, Option<&'static str>) {
+pub fn to_columns(scope: &Scope) -> (Option<String>, Option<&'static str>) {
     match scope {
         Scope::Instance => (None, None),
         Scope::Project { project, role } => (
@@ -66,7 +66,7 @@ mod tests {
             },
         ] {
             // when: it is written
-            let (project, role) = written(&scope);
+            let (project, role) = to_columns(&scope);
             // then: it reads back as it was
             assert_eq!(read(project, role).expect("readable"), scope);
         }

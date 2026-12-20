@@ -109,7 +109,7 @@ pub async fn a_project_with_no_copies_lists_none(
     assert_eq!(copies_of(catalog, "project_loom").await, vec![]);
 }
 
-pub async fn a_project_s_copies_are_listed_newest_first(
+pub async fn the_copies_of_a_project_are_listed_newest_first(
     catalog: &Committing<'_, impl ReadingCopyCatalog>,
 ) {
     // given: three copies of a project, two made at the same moment, and one of another project
@@ -270,7 +270,7 @@ macro_rules! copies_conformance_tests {
         );
         $crate::copies_suite::copies_conformance_case!(
             $workbench,
-            a_project_s_copies_are_listed_newest_first
+            the_copies_of_a_project_are_listed_newest_first
         );
         $crate::copies_suite::copies_conformance_case!(
             $workbench,

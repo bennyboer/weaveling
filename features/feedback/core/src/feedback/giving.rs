@@ -26,7 +26,10 @@ impl FeedbackCore {
                         drafts.push(found);
                     }
                 }
-                Err(FeedbackError::FeedbackNotThere) => {}
+                Err(FeedbackError::FeedbackNotThere) => {
+                    self.assert_not_waiting_on_its_reading_copy(piece, agent)
+                        .await?;
+                }
                 Err(failure) => return Err(failure),
             }
         }

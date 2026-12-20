@@ -11,7 +11,7 @@ struct KeptSection {
 }
 
 /// The sections as the books table keeps them.
-pub(crate) fn written(sections: &[OutlinedSection]) -> String {
+pub(crate) fn to_column(sections: &[OutlinedSection]) -> String {
     let kept: Vec<KeptSection> = sections
         .iter()
         .map(|outlined| KeptSection {
@@ -66,7 +66,7 @@ mod tests {
         ];
 
         // when: they are written as kept and read back
-        let read = read(&written(&sections)).expect("what was written reads back");
+        let read = read(&to_column(&sections)).expect("what was written reads back");
 
         // then: they are as they were
         assert_eq!(read, sections);

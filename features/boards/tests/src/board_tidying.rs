@@ -269,7 +269,7 @@ async fn pinned_as_published(wired: &Wired, board: &BoardId) -> Message {
 }
 
 #[tokio::test]
-async fn a_discarded_idea_is_let_go_of_in_the_system_s_name() {
+async fn a_discarded_idea_is_let_go_of_in_the_name_of_the_system() {
     // given: a board holding an idea
     let wired = a_workbench().await;
     let board = a_board_holding(&wired, &["idea_1"]).await;
@@ -299,7 +299,7 @@ async fn a_discarded_idea_is_let_go_of_in_the_system_s_name() {
 }
 
 #[tokio::test]
-async fn letting_go_in_the_system_s_name_does_not_wait_on_knowing_whom_to_let_in() {
+async fn letting_go_in_the_name_of_the_system_does_not_wait_on_knowing_whom_to_let_in() {
     // given: a board holding an idea, its project's owner known
     let access = Arc::new(Faltering::default());
     let wired = wiring::a_workbench_keeping(
@@ -484,7 +484,7 @@ async fn what_the_discard_message_says_matches_the_published_shape() {
 }
 
 #[tokio::test]
-async fn a_discarded_idea_s_tombstone_is_laid_when_it_was_discarded() {
+async fn the_tombstone_of_a_discarded_idea_is_laid_when_it_was_discarded() {
     // given: an idea's discard heard
     let wired = a_workbench().await;
     wired

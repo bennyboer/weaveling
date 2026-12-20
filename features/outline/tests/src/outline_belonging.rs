@@ -159,7 +159,7 @@ async fn an_idea_or_a_scene_of_another_project_is_not_there_for_an_outline() {
 }
 
 #[tokio::test]
-async fn an_idea_or_a_scene_of_the_book_s_project_or_not_heard_of_yet_is_attached() {
+async fn an_idea_or_a_scene_of_the_project_of_the_book_or_not_heard_of_yet_is_attached() {
     // given: a book of one project
     let wired = a_workbench();
     let book = a_book(&wired).await;
@@ -188,7 +188,7 @@ async fn an_idea_or_a_scene_of_the_book_s_project_or_not_heard_of_yet_is_attache
 }
 
 #[tokio::test]
-async fn a_discarded_idea_s_and_a_deleted_scene_s_project_are_forgotten() {
+async fn the_projects_of_a_discarded_idea_and_a_deleted_scene_are_forgotten() {
     // given: a book of one project
     let wired = a_workbench();
     let book = a_book(&wired).await;

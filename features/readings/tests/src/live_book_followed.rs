@@ -82,7 +82,7 @@ fn saying(words: &str) -> Value {
 }
 
 #[tokio::test]
-async fn a_scene_s_text_kept_is_told_to_whoever_follows_its_book() {
+async fn the_text_of_a_scene_kept_is_told_to_whoever_follows_its_book() {
     // given: a reader following the book
     let mut followed = a_book_followed().await;
 
@@ -99,7 +99,7 @@ async fn a_scene_s_text_kept_is_told_to_whoever_follows_its_book() {
 }
 
 #[tokio::test]
-async fn the_book_s_sections_and_title_kept_are_told_to_whoever_follows_it() {
+async fn the_sections_and_title_of_the_book_kept_are_told_to_whoever_follows_it() {
     // given: a reader following the book
     let mut followed = a_book_followed().await;
 
@@ -150,7 +150,7 @@ async fn the_book_s_sections_and_title_kept_are_told_to_whoever_follows_it() {
 }
 
 #[tokio::test]
-async fn a_late_text_and_another_book_s_text_are_not_told() {
+async fn a_late_text_and_the_text_of_another_book_are_not_told() {
     // given: a reader following the book, told a scene's text
     let mut followed = a_book_followed().await;
     followed

@@ -238,7 +238,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_guest_s_own_link_sent_again_leads_back_and_says_the_one_before_is_done() {
+    fn the_own_link_of_a_guest_sent_again_leads_back_and_says_the_one_before_is_done() {
         // given: priya's own link, asked for again
         let to = EmailAddress::new("priya@example.org").expect("an address is fine");
         let own = AccessToken::given("own_link_of_priya");
@@ -275,7 +275,7 @@ mod tests {
     }
 
     #[test]
-    fn a_guest_s_own_link_goes_out_in_the_language_asked_for() {
+    fn the_own_link_of_a_guest_goes_out_in_the_language_asked_for() {
         // when: priya's own link is mailed in German, as she joined
         let mail = own_link_mail(
             &EmailAddress::new("priya@example.org").expect("an address is fine"),

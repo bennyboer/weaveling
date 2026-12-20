@@ -12,9 +12,10 @@ use guests_catalog::{
     InMemoryProjectNameCatalog, InMemorySubjectCatalog,
 };
 use guests_core::{
-    GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent, GuestMailing,
-    GuestSessions, GuestsCore, GuestsCorePorts, KeptBlocks, KnownProjectGuestCatalog,
-    KnownProjectGuestEvent, PendingGuestInvitations, ProjectNameCatalog, SubjectCatalog,
+    Guards, GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent, GuestMailing,
+    GuestSessions, GuestStores, GuestsCore, KeptBlocks, KnownProjectGuestCatalog,
+    KnownProjectGuestEvent, PendingGuestInvitations, ProjectNameCatalog, Remembered,
+    SubjectCatalog,
 };
 use guests_messaging::{
     CatalogueGuestInvitationListener, CatalogueGuestListener, CatalogueKnownProjectGuestListener,
@@ -63,26 +64,32 @@ pub struct Ports {
 pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
     let authorizer: Arc<dyn Authorizer> = Arc::new(ports.heard.access.clone());
 
-    let guests = GuestsCore::new(GuestsCorePorts {
-        invitation_store: ports.invitation_events.clone(),
-        guest_store: ports.guest_events.clone(),
-        known_project_guest_store: ports.known_project_guest_events.clone(),
-        invitations: ports.invitations.clone(),
-        subjects: ports.subjects.clone(),
-        names: ports.names.clone(),
-        project_names: ports.project_names.clone(),
-        guests: ports.guests.clone(),
-        known_project_guests: ports.known_project_guests.clone(),
-        sessions: ports.sessions.clone(),
-        transactions: ports.transactions.clone(),
-        access: ports.heard.access.clone(),
-        authorizer,
-        throttles: ports.throttles.clone(),
-        kept_blocks: ports.kept_blocks.clone(),
-        pending: ports.pending.clone(),
-        clock: context.clock.clone(),
-        address_key: context.secrets.address_key.clone(),
-    });
+    let guests = GuestsCore::new(
+        GuestStores {
+            invitation_store: ports.invitation_events.clone(),
+            guest_store: ports.guest_events.clone(),
+            known_project_guest_store: ports.known_project_guest_events.clone(),
+            invitations: ports.invitations.clone(),
+            subjects: ports.subjects.clone(),
+            guests: ports.guests.clone(),
+            known_project_guests: ports.known_project_guests.clone(),
+            pending: ports.pending.clone(),
+            sessions: ports.sessions.clone(),
+            transactions: ports.transactions.clone(),
+        },
+        Remembered {
+            names: ports.names.clone(),
+            project_names: ports.project_names.clone(),
+            access: ports.heard.access.clone(),
+            kept_blocks: ports.kept_blocks.clone(),
+        },
+        Guards {
+            authorizer,
+            throttles: ports.throttles.clone(),
+            address_key: context.secrets.address_key.clone(),
+        },
+        context.clock.clone(),
+    );
 
     match &ports.mailing {
         Some(mailing) => guests.mailing_guests(mailing.clone()),

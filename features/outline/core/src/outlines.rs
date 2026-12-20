@@ -18,6 +18,20 @@ use crate::outline::{
 use crate::service::{self, Added, Changed, Open, OutlineService};
 use crate::title::SectionTitle;
 
+/// What outline keeps of its own: its events, its list, its claims, and the transactions they are written in.
+pub struct OutlineStores {
+    pub store: Arc<dyn EventStore<OutlineEvent>>,
+    pub transactions: Arc<dyn Transactions>,
+    pub catalog: Arc<dyn OutlineCatalog>,
+    pub registry: Arc<dyn Registry>,
+}
+
+/// What outline keeps from other features' messages: what the scenes belong to, and access.
+pub struct Remembered {
+    pub belongings: Arc<dyn Belongings>,
+    pub access: KeptAccess,
+}
+
 #[derive(Clone)]
 pub struct OutlinesCore {
     clock: Arc<dyn Clock>,
@@ -32,17 +46,20 @@ pub struct OutlinesCore {
 const PROJECT: &str = "project";
 
 impl OutlinesCore {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
-        store: Arc<dyn EventStore<OutlineEvent>>,
-        transactions: Arc<dyn Transactions>,
-        catalog: Arc<dyn OutlineCatalog>,
-        registry: Arc<dyn Registry>,
-        belongings: Arc<dyn Belongings>,
-        access: KeptAccess,
+        stores: OutlineStores,
+        remembered: Remembered,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
+        let OutlineStores {
+            store,
+            transactions,
+            catalog,
+            registry,
+        } = stores;
+        let Remembered { belongings, access } = remembered;
+
         Self {
             service: OutlineService::new(store, registry, clock.clone()),
             transactions,
@@ -383,14 +400,27 @@ impl OutlinesCore {
     }
 
     async fn discard_as_the_system(&self, outline: &OutlineId) -> Result<(), OutlinesError> {
-        match self
-            .carry_out_as_the_system(outline, OutlineCommand::Discard)
-            .await
-        {
-            Ok(())
-            | Err(OutlinesError::Events(ServiceError::Refused(OutlineError::Discarded)))
-            | Err(OutlinesError::Events(ServiceError::NotFound { .. })) => Ok(()),
-            Err(refused) => Err(refused),
+        let Some(standing) = self.service.latest_if_any(outline).await? else {
+            return Ok(());
+        };
+        self.assert_may(&Agent::System, Act::Write, standing.state.project(), || {
+            service::not_found(outline)
+        })
+        .await?;
+        let discarded = transacting::retrying!(&*self.transactions, |transaction| {
+            self.service
+                .carry_out_if_any(
+                    transaction,
+                    outline,
+                    OutlineCommand::Discard,
+                    &Agent::System,
+                )
+                .await
+        });
+
+        match discarded {
+            Err(OutlinesError::Events(ServiceError::Refused(OutlineError::Discarded))) => Ok(()),
+            carried_out => carried_out,
         }
     }
 
@@ -458,21 +488,6 @@ impl OutlinesCore {
             ))) => Ok(()),
             Err(refused) => Err(refused),
         }
-    }
-
-    async fn carry_out_as_the_system(
-        &self,
-        outline: &OutlineId,
-        command: OutlineCommand,
-    ) -> Result<(), OutlinesError> {
-        self.assert_may_write(outline, &Agent::System).await?;
-        transacting::retrying!(&*self.transactions, |transaction| {
-            self.service
-                .carry_out(transaction, outline, command.clone(), None, &Agent::System)
-                .await
-        })?;
-
-        Ok(())
     }
 
     async fn write(

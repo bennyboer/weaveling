@@ -246,7 +246,7 @@ async fn feedback_given_is_marked_done_and_not_done_again_but_a_draft_is_not_the
 }
 
 #[tokio::test]
-async fn a_scene_s_feedback_is_found_in_every_copy_on_it_and_on_passages_in_it_but_no_draft() {
+async fn the_feedback_on_a_scene_is_found_in_every_copy_on_it_and_on_passages_in_it_but_no_draft() {
     // given: in two copies, a passage and the scene commented on and submitted
     let feedback = wiring::a_workbench().await;
     let ada = support::as_(&feedback, "account_ada");
@@ -357,7 +357,7 @@ async fn a_section_asked_for_with_its_scenes_finds_the_feedback_on_any_of_them()
 }
 
 #[tokio::test]
-async fn a_section_s_feedback_is_found_on_it_alone_and_what_is_not_done_is_counted_by_scene_and_section()
+async fn the_feedback_on_a_section_is_found_on_it_alone_and_what_is_not_done_is_counted_by_scene_and_section()
  {
     // given: a passage and its scene, a section, and the whole copy commented on and submitted, and a draft on the section
     let feedback = wiring::a_workbench().await;
@@ -490,7 +490,7 @@ async fn a_project_copies_and_places_in_the_text_narrow_the_feedback_together() 
 }
 
 #[tokio::test]
-async fn a_project_s_feedback_given_is_found_in_every_copy_of_it_but_no_draft() {
+async fn the_feedback_given_on_a_project_is_found_in_every_copy_of_it_but_no_draft() {
     // given: a comment given in one copy and another, a draft, and a comment in a copy of another project
     let feedback = wiring::a_workbench().await;
     let ada = support::as_(&feedback, "account_ada");
@@ -607,7 +607,7 @@ async fn the_feedback_pending_on_some_scenes_is_found_at_once_and_no_more_scenes
 }
 
 #[tokio::test]
-async fn a_project_s_feedback_is_paged_newest_or_oldest_first_and_counted_whole() {
+async fn the_feedback_on_a_project_is_paged_newest_or_oldest_first_and_counted_whole() {
     // given: three comments submitted one after another, the last on the whole copy
     let feedback = wiring::a_workbench().await;
     let ada = support::as_(&feedback, "account_ada");
@@ -929,7 +929,7 @@ async fn drafts_left_in_a_copy_once_it_closes_are_dropped_and_feedback_given_sta
 }
 
 #[tokio::test]
-async fn a_deleted_account_s_drafts_go_and_what_it_gave_stays_naming_nobody() {
+async fn the_drafts_of_a_deleted_account_go_and_what_it_gave_stays_naming_nobody() {
     // given: ada's feedback given, and ada's drafts in two copies
     let feedback = wiring::a_workbench().await;
     let ada = support::as_(&feedback, "account_ada");
@@ -981,7 +981,7 @@ async fn a_deleted_account_s_drafts_go_and_what_it_gave_stays_naming_nobody() {
 }
 
 #[tokio::test]
-async fn only_the_drafts_named_are_submitted_and_someone_else_s_or_one_given_already_is_passed_over()
+async fn only_the_drafts_named_are_submitted_and_one_by_someone_else_or_given_already_is_passed_over()
  {
     // given: two drafts of ada's, one of hedy's, and a comment of ada's given already
     let feedback = wiring::a_workbench().await;

@@ -9,7 +9,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
+use transacting::postgres;
 
 use crate::kept;
 
@@ -187,7 +187,7 @@ impl GuestCatalog for PostgresGuestCatalog {
             .bind(summary.shut_out_settled)
             .bind(through.meant)
             .bind(through.email)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -248,7 +248,7 @@ impl GuestCatalog for PostgresGuestCatalog {
         guest: &GuestId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        let connection = connection(transaction).map_err(CatalogError::backend)?;
+        let connection = postgres::connection(transaction).map_err(CatalogError::backend)?;
         sqlx::query(FORGET_GUEST)
             .bind(guest.to_string())
             .execute(&mut *connection)
@@ -273,7 +273,7 @@ impl GuestCatalog for PostgresGuestCatalog {
         Ok(sqlx::query(FORGET_OLD_GUEST_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

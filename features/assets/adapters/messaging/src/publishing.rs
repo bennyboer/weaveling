@@ -4,10 +4,10 @@ use eventsourcing::Recorded;
 use messaging::Message;
 
 pub fn message_for(happened: &Recorded<AssetEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, body)
+    eventpublishing::message_for(happened, to_event_dto)
 }
 
-fn body(event: &AssetEvent) -> Option<AssetEventDTO> {
+fn to_event_dto(event: &AssetEvent) -> Option<AssetEventDTO> {
     Some(match event {
         AssetEvent::Uploaded {
             owner,

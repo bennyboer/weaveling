@@ -9,7 +9,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
+use transacting::postgres;
 
 use crate::locks;
 
@@ -197,7 +197,7 @@ fn to_summary(row: &PgRow) -> Result<AccountSummary, CatalogError> {
             .map(|(until, asked_by)| {
                 Ok::<_, CatalogError>(PendingDeletion {
                     until,
-                    asked_by: asked_by_read(&asked_by)?,
+                    asked_by: to_asked_by(&asked_by)?,
                 })
             })
             .transpose()?,
@@ -211,7 +211,7 @@ fn to_asked_by_name(asked_by: DeletionAskedBy) -> &'static str {
     }
 }
 
-fn asked_by_read(named: &str) -> Result<DeletionAskedBy, CatalogError> {
+fn to_asked_by(named: &str) -> Result<DeletionAskedBy, CatalogError> {
     match named {
         HOLDER => Ok(DeletionAskedBy::Holder),
         OPERATOR => Ok(DeletionAskedBy::Operator),
@@ -236,7 +236,7 @@ impl AccountCatalog for PostgresAccountCatalog {
             .bind(summary.verified)
             .bind(summary.operator)
             .bind(summary.signed_up_at)
-            .bind(locks::written(&summary.locks))
+            .bind(locks::to_column(&summary.locks))
             .bind(summary.second_factor)
             .bind(summary.deletion.map(|pending| pending.until))
             .bind(
@@ -244,7 +244,7 @@ impl AccountCatalog for PostgresAccountCatalog {
                     .deletion
                     .map(|pending| to_asked_by_name(pending.asked_by)),
             )
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -274,7 +274,7 @@ impl AccountCatalog for PostgresAccountCatalog {
         for forgetting in [FORGET_SUMMARY, FORGET_HOLDINGS] {
             sqlx::query(forgetting)
                 .bind(account.to_string())
-                .execute(connection(transaction).map_err(CatalogError::backend)?)
+                .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
                 .await
                 .map_err(CatalogError::backend)?;
         }
@@ -297,7 +297,7 @@ impl AccountCatalog for PostgresAccountCatalog {
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(to_held_name(held))
             .bind(held.is_none().then_some(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -315,7 +315,7 @@ impl AccountCatalog for PostgresAccountCatalog {
             .bind(project)
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -332,7 +332,7 @@ impl AccountCatalog for PostgresAccountCatalog {
         let disbanded = sqlx::query_scalar::<_, String>(OLD_DISBANDED)
             .bind(before)
             .bind(at_most)
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .len();
@@ -340,14 +340,14 @@ impl AccountCatalog for PostgresAccountCatalog {
             sqlx::query(forgetting)
                 .bind(before)
                 .bind(at_most)
-                .execute(connection(transaction).map_err(CatalogError::backend)?)
+                .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
                 .await
                 .map_err(CatalogError::backend)?;
         }
         let gone = sqlx::query(FORGET_OLD_GONE)
             .bind(before)
             .bind(at_most)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
@@ -366,7 +366,7 @@ impl AccountCatalog for PostgresAccountCatalog {
             .bind(project)
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(in_the_trash)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -380,7 +380,7 @@ impl AccountCatalog for PostgresAccountCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_TRASH)
             .bind(project)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 

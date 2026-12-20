@@ -73,7 +73,7 @@ fn a_ticket(invitation: &str, to: &str) -> InvitationTicket {
     }
 }
 
-pub async fn a_project_s_ticket_is_kept_with_its_project_and_who_issued_it<S: Secrets>(
+pub async fn a_ticket_into_a_project_is_kept_with_its_project_and_who_issued_it<S: Secrets>(
     secrets: &Committing<'_, S>,
 ) {
     // given: a ticket into a project issued by someone who is no operator

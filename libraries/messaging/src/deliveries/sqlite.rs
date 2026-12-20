@@ -207,7 +207,7 @@ impl Deliveries for SqliteDeliveries {
             .bind(message.caused_by.as_ref().map(written_uuid))
             .bind(message.routing.to_string())
             .bind(message.payload.to_string())
-            .bind(text::written(message.occurred_at))
+            .bind(text::to_text(message.occurred_at))
             .execute(&self.pool)
             .await
             .map_err(unreachable)?;
@@ -224,8 +224,8 @@ impl Deliveries for SqliteDeliveries {
     ) -> Result<Vec<Queued>, DeliveryError> {
         let claim = Claim::drawn();
         let claimed = sqlx::query(CLAIM_DUE)
-            .bind(text::written(now))
-            .bind(text::written(now + CLAIM_FOR))
+            .bind(text::to_text(now))
+            .bind(text::to_text(now + CLAIM_FOR))
             .bind(at_most)
             .bind(written_claim(&claim))
             .fetch_all(&self.pool)
@@ -271,7 +271,7 @@ impl Deliveries for SqliteDeliveries {
     ) -> Result<(), DeliveryError> {
         sqlx::query(REFUSED)
             .bind(queued.id)
-            .bind(text::written(again_at))
+            .bind(text::to_text(again_at))
             .bind(why)
             .bind(written_claim(&queued.claim))
             .execute(&self.pool)
@@ -292,7 +292,7 @@ impl Deliveries for SqliteDeliveries {
         sqlx::query(BURY)
             .bind(queued.id)
             .bind(why)
-            .bind(text::written(at))
+            .bind(text::to_text(at))
             .bind(written_claim(&queued.claim))
             .execute(&mut *transaction)
             .await
@@ -352,7 +352,7 @@ impl Deliveries for SqliteDeliveries {
 
         sqlx::query(REQUEUE)
             .bind(dead_letter)
-            .bind(text::written(at))
+            .bind(text::to_text(at))
             .execute(&mut *transaction)
             .await
             .map_err(unreachable)?;
@@ -372,7 +372,7 @@ impl Deliveries for SqliteDeliveries {
     async fn acknowledge(&self, dead_letter: i64, at: OffsetDateTime) -> Result<(), DeliveryError> {
         sqlx::query(ACKNOWLEDGE)
             .bind(dead_letter)
-            .bind(text::written(at))
+            .bind(text::to_text(at))
             .execute(&self.pool)
             .await
             .map_err(unreachable)?;
@@ -388,7 +388,7 @@ impl Deliveries for SqliteDeliveries {
         let mut forgotten = 0;
         for forgetting in [FORGET_OLD_ACKNOWLEDGED, FORGET_WHAT_OLD_UNACKNOWLEDGED_TOLD] {
             forgotten += sqlx::query(forgetting)
-                .bind(text::written(before))
+                .bind(text::to_text(before))
                 .bind(at_most)
                 .execute(&self.pool)
                 .await

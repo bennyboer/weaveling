@@ -19,7 +19,7 @@ pub use asset::{
     ProjectLink,
 };
 pub use assets::ReadingCopyMade;
-pub use assets::{AssetsCore, Content, OwnUsage, SWEPT_AT_ONCE};
+pub use assets::{AssetStores, AssetsCore, Content, Guards, OwnUsage, Remembered, SWEPT_AT_ONCE};
 pub use catalog::{
     AssetCatalog, AssetSummary, CatalogError, Held, HeldMark, Holders, Person, Sorted, Upload,
     UploadMark, UploadsOf, UploadsSorted,

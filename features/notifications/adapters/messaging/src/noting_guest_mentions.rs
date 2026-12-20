@@ -100,6 +100,8 @@ mod tests {
 
     use super::*;
 
+    use notifications_core::NotificationStores;
+
     struct Bench {
         told: Arc<InMemoryOutbox>,
         heard: Arc<FakePublisher>,
@@ -112,13 +114,15 @@ mod tests {
         let told = Arc::new(InMemoryOutbox::new(heard.clone(), clock.clone()));
         let transactions = Arc::new(InMemoryTransactions::new());
         let notifications = NotificationsCore::new(
-            Arc::new(InMemoryEventStore::enqueuing_to(
-                told.clone(),
-                crate::message_for,
-            )),
-            Arc::new(InMemoryEventStore::new()),
-            transactions.clone(),
-            Arc::new(InMemoryNoticeCatalog::new()),
+            NotificationStores {
+                notice_store: Arc::new(InMemoryEventStore::enqueuing_to(
+                    told.clone(),
+                    crate::message_for,
+                )),
+                settings_store: Arc::new(InMemoryEventStore::new()),
+                transactions: transactions.clone(),
+                catalog: Arc::new(InMemoryNoticeCatalog::new()),
+            },
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
             AddressKey::drawn(),
@@ -260,7 +264,7 @@ mod tests {
     }
 
     #[test]
-    fn a_guest_s_mention_s_quote_is_kept_with_every_guest_by_the_name_told() {
+    fn the_quote_of_a_mention_of_a_guest_is_kept_with_every_guest_by_the_name_told() {
         // given: a quote mentioning priya by her name, a guest gone, and ada
         let told = MentionQuoteDTO {
             passage: None,

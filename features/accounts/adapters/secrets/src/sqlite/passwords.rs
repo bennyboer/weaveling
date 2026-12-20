@@ -1,6 +1,7 @@
 use accounts_core::{AccountId, PasswordHash, Passwords, SecretsError};
 use async_trait::async_trait;
 use transacting::Transaction;
+use transacting::sqlite;
 
 use super::SqliteSecrets;
 
@@ -26,7 +27,7 @@ impl Passwords for SqliteSecrets {
         sqlx::query(KEEP)
             .bind(account.to_string())
             .bind(password.as_str())
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 

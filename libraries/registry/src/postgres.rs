@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use sqlx::migrate::Migrator;
 use sqlx::{PgPool, Row};
 use transacting::Transaction;
+use transacting::postgres;
 
 use crate::{Registry, RegistryError};
 
@@ -52,7 +53,7 @@ impl Registry for PostgresRegistry {
             .bind(kind)
             .bind(key)
             .bind(id)
-            .fetch_one(transacting::postgres::connection(transaction).map_err(unreachable)?)
+            .fetch_one(postgres::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
 
@@ -79,7 +80,7 @@ impl Registry for PostgresRegistry {
             .bind(kind)
             .bind(key)
             .bind(id)
-            .execute(transacting::postgres::connection(transaction).map_err(unreachable)?)
+            .execute(postgres::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
 

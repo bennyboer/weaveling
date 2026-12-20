@@ -8,7 +8,7 @@ use eventsourcing::{AccountId, Agent, InMemoryEventStore};
 use live::Broadcaster;
 use live::testing::Subscriber;
 use members_catalog::InMemoryMembershipCatalog;
-use members_core::{MembersAuthorizer, MembersCore, ProjectLink, Role};
+use members_core::{MembersAuthorizer, MembersCore, MembersStores, ProjectLink, Role};
 use members_rest::{MembersTopic, MembershipChanges};
 use serde_json::json;
 use time::OffsetDateTime;
@@ -52,9 +52,11 @@ fn served(
 async fn a_project_of_two() -> Followed {
     let catalog = Arc::new(InMemoryMembershipCatalog::new());
     let core = MembersCore::new(
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryTransactions::new()),
-        catalog.clone(),
+        MembersStores {
+            store: Arc::new(InMemoryEventStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: catalog.clone(),
+        },
         Arc::new(MembersAuthorizer::new(catalog)),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
     );
@@ -84,7 +86,8 @@ async fn following(server: &TestServer) -> Subscriber {
 }
 
 #[tokio::test]
-async fn a_member_following_a_project_s_members_hears_its_changes_and_no_other_project_s() {
+async fn a_member_following_the_members_of_a_project_hears_its_changes_and_those_of_no_other_project()
+ {
     // given: a member following a project's members
     let followed = a_project_of_two().await;
     let mut bo_s = following(&followed.as_account("account_bo")).await;
@@ -106,7 +109,7 @@ async fn a_member_following_a_project_s_members_hears_its_changes_and_no_other_p
 }
 
 #[tokio::test]
-async fn a_project_s_members_are_not_there_for_whoever_may_not_read_it() {
+async fn the_members_of_a_project_are_not_there_for_whoever_may_not_read_it() {
     // given: a project of two
     let followed = a_project_of_two().await;
 
@@ -121,7 +124,7 @@ async fn a_project_s_members_are_not_there_for_whoever_may_not_read_it() {
 }
 
 #[tokio::test]
-async fn a_member_removed_hears_no_more_of_the_project_s_members() {
+async fn a_member_removed_hears_no_more_of_the_members_of_the_project() {
     // given: a member following a project's members
     let followed = a_project_of_two().await;
     let mut bo_s = following(&followed.as_account("account_bo")).await;
@@ -175,9 +178,11 @@ impl Authorizer for Unreachable {
 async fn whom_to_let_follow_not_being_known_is_a_failure_not_a_no() {
     // given: who may read what cannot be learned
     let core = MembersCore::new(
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemoryMembershipCatalog::new()),
+        MembersStores {
+            store: Arc::new(InMemoryEventStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemoryMembershipCatalog::new()),
+        },
         Arc::new(Unreachable),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
     );

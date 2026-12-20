@@ -3,7 +3,6 @@ use readings_core::{BookOutline, CatalogError, OutlineCatalog, OutlinedSection, 
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
 
 use crate::kept;
 use crate::sqlite;
@@ -72,9 +71,9 @@ impl OutlineCatalog for SqliteOutlineCatalog {
     ) -> Result<bool, CatalogError> {
         let kept = sqlx::query(KEEP_OUTLINE)
             .bind(project.as_str())
-            .bind(kept::books::written(sections))
+            .bind(kept::books::to_column(sections))
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -92,7 +91,7 @@ impl OutlineCatalog for SqliteOutlineCatalog {
             .bind(project.as_str())
             .bind(title)
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -110,7 +109,7 @@ impl OutlineCatalog for SqliteOutlineCatalog {
             .bind(project.as_str())
             .bind(language)
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -126,12 +125,12 @@ impl OutlineCatalog for SqliteOutlineCatalog {
         sqlx::query(LAY_TOMBSTONE)
             .bind(project.as_str())
             .bind(sqlite::in_microseconds(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -147,7 +146,7 @@ impl OutlineCatalog for SqliteOutlineCatalog {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(sqlite::in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

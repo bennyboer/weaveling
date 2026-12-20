@@ -175,6 +175,8 @@ mod tests {
 
     use super::*;
 
+    use notifications_core::NotificationStores;
+
     struct Bench {
         told: Arc<InMemoryOutbox>,
         heard: Arc<FakePublisher>,
@@ -188,13 +190,15 @@ mod tests {
         let told = Arc::new(InMemoryOutbox::new(heard.clone(), clock.clone()));
         let transactions = Arc::new(InMemoryTransactions::new());
         let notifications = NotificationsCore::new(
-            Arc::new(InMemoryEventStore::enqueuing_to(
-                told.clone(),
-                crate::message_for,
-            )),
-            Arc::new(InMemoryEventStore::new()),
-            transactions.clone(),
-            Arc::new(InMemoryNoticeCatalog::new()),
+            NotificationStores {
+                notice_store: Arc::new(InMemoryEventStore::enqueuing_to(
+                    told.clone(),
+                    crate::message_for,
+                )),
+                settings_store: Arc::new(InMemoryEventStore::new()),
+                transactions: transactions.clone(),
+                catalog: Arc::new(InMemoryNoticeCatalog::new()),
+            },
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
             AddressKey::drawn(),
@@ -228,7 +232,7 @@ mod tests {
     }
 
     /// Otto's submission on copy 1, of one comment and two remarks, telling ada and bea.
-    fn otto_s_submission() -> Value {
+    fn submission_by_otto() -> Value {
         json!({
             "id": "submission_1",
             "subject": "reading_copy:copy_1",
@@ -294,7 +298,7 @@ mod tests {
         for piece in ["feedback_1", "feedback_2", "feedback_3", "feedback_2"] {
             bench
                 .listener
-                .handle(&submitted(piece, otto_s_submission()))
+                .handle(&submitted(piece, submission_by_otto()))
                 .await
                 .expect("a piece submitted is taken in");
         }
@@ -367,7 +371,7 @@ mod tests {
     }
 
     /// A reply of priya's, a guest without an account, on the thread of feedback 1.
-    fn priya_s_reply(submission: Value) -> Message {
+    fn reply_by_priya(submission: Value) -> Message {
         Message::opening(
             RoutingKey::parse(SUBMITTED).expect("a declared key"),
             json!({
@@ -386,7 +390,7 @@ mod tests {
      {
         // given: the workbench
         let bench = a_workbench();
-        let reply = priya_s_reply(json!({
+        let reply = reply_by_priya(json!({
             "id": "submission_3",
             "subject": "feedback:feedback_1",
             "comments": 1,
@@ -432,7 +436,7 @@ mod tests {
     async fn feedback_given_by_a_guest_names_them_as_one() {
         // given: the workbench
         let bench = a_workbench();
-        let given = priya_s_reply(json!({
+        let given = reply_by_priya(json!({
             "id": "submission_4",
             "subject": "reading_copy:copy_1",
             "comments": 2,

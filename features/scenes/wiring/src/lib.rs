@@ -8,7 +8,9 @@ use chores::ForgetOldTombstones;
 use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::{QuotationRestylingTasks, SceneCatalog, SceneStore, ScenesCore};
+use scenes_core::{
+    QuotationRestylingTasks, Remembered, SceneCatalog, SceneStore, SceneStores, ScenesCore,
+};
 use scenes_messaging::{
     CatalogueScenesListener, DeleteOnProjectDeletedListener, RememberProjectsOfIdeasListener,
     RememberRolesListener, RememberStandingListener, RestyleOnQuotationChangedListener,
@@ -45,12 +47,16 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             restylings.clone(),
         ));
     let core = ScenesCore::new(
-        ports.store.clone(),
-        ports.transactions.clone(),
-        catalog,
-        tasks,
-        ports.belongings.clone(),
-        ports.heard.access.clone(),
+        SceneStores {
+            store: ports.store.clone(),
+            transactions: ports.transactions.clone(),
+            catalog,
+            tasks,
+        },
+        Remembered {
+            belongings: ports.belongings.clone(),
+            access: ports.heard.access.clone(),
+        },
         ports.heard.authorizer(context),
         context.clock.clone(),
     );

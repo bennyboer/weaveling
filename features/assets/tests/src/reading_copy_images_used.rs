@@ -286,7 +286,7 @@ fn shut_out_of_lena_s(guest: &str) -> Message {
 }
 
 #[tokio::test]
-async fn a_guest_shut_out_sees_their_copy_s_images_no_more() {
+async fn a_guest_shut_out_sees_the_images_of_their_copy_no_more() {
     // given: a photo the copy for lena shows, and priya, who joined it
     let wired = wiring::a_workbench().await;
     let shown = a_photo_in(&wired, THE_LOOM).await;
@@ -325,7 +325,7 @@ fn made_open_for_a_day(image: &AssetId) -> Message {
             "name": "MADE",
             "copy_name": "For Lena",
             "extent": { "kind": "book" },
-            "open_until": clock::text::written(clock::at(1_700_000_000 + 24 * 60 * 60)),
+            "open_until": clock::text::to_text(clock::at(1_700_000_000 + 24 * 60 * 60)),
             "deleted_on": null,
             "assets": [image.to_string()],
         }),
@@ -341,7 +341,7 @@ fn extended_for_a_week() -> Message {
         json!({
             "version": 0,
             "name": "EXTENDED",
-            "open_until": clock::text::written(clock::at(1_700_000_000 + 7 * 24 * 60 * 60)),
+            "open_until": clock::text::to_text(clock::at(1_700_000_000 + 7 * 24 * 60 * 60)),
             "deleted_on": null,
         }),
         THE_LOOM,
@@ -379,7 +379,7 @@ async fn once_their_copy_closes_a_guest_sees_its_images_no_more_until_it_is_exte
 }
 
 #[tokio::test]
-async fn while_its_project_lies_in_the_trash_a_guest_sees_their_copy_s_images_no_more() {
+async fn while_its_project_lies_in_the_trash_a_guest_sees_the_images_of_their_copy_no_more() {
     // given: a photo the copy for lena shows, and priya, who joined it
     let wired = wiring::a_workbench().await;
     let shown = a_photo_in(&wired, THE_LOOM).await;

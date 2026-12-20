@@ -11,13 +11,13 @@ use messaging::Message;
 
 /// The message an invitation's event goes out as; a snapshot goes out as none.
 pub fn message_for(happened: &Recorded<GuestInvitationEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, to_dto)
+    eventpublishing::message_for(happened, to_event_dto)
 }
 
 /// The message a guest's event goes out as; a snapshot, or a one-time token issued or used, goes out as none:
 /// a token's mail goes out on `guest-mention.told`, carrying it.
 pub fn guest_message_for(happened: &Recorded<GuestEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, to_guest_dto)
+    eventpublishing::message_for(happened, to_guest_event_dto)
 }
 
 /// The message a known project guest's event goes out as, never with their address;
@@ -25,10 +25,12 @@ pub fn guest_message_for(happened: &Recorded<GuestEvent>) -> Option<Message> {
 pub fn known_project_guest_message_for(
     happened: &Recorded<KnownProjectGuestEvent>,
 ) -> Option<Message> {
-    eventpublishing::message_for(happened, to_known_project_guest_dto)
+    eventpublishing::message_for(happened, to_known_project_guest_event_dto)
 }
 
-fn to_known_project_guest_dto(event: &KnownProjectGuestEvent) -> Option<KnownProjectGuestEventDTO> {
+fn to_known_project_guest_event_dto(
+    event: &KnownProjectGuestEvent,
+) -> Option<KnownProjectGuestEventDTO> {
     Some(match event {
         KnownProjectGuestEvent::Joined { guest, .. } => KnownProjectGuestEventDTO::Joined {
             guest: guest.to_string(),
@@ -58,7 +60,7 @@ fn to_purpose(consent: Consent) -> &'static str {
     }
 }
 
-fn to_guest_dto(event: &GuestEvent) -> Option<GuestEventDTO> {
+fn to_guest_event_dto(event: &GuestEvent) -> Option<GuestEventDTO> {
     match event {
         GuestEvent::Joined(joined) => Some(GuestEventDTO::Joined {
             invitation: joined.invitation.to_string(),
@@ -88,7 +90,7 @@ fn to_guest_dto(event: &GuestEvent) -> Option<GuestEventDTO> {
     }
 }
 
-fn to_dto(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
+fn to_event_dto(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
     Some(match event {
         GuestInvitationEvent::Issued(issued) => GuestInvitationEventDTO::Issued {
             subject: to_subject_dto(&issued.subject),

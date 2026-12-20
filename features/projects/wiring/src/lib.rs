@@ -9,7 +9,7 @@ use live::{BroadcastChangesListener, Broadcaster};
 use outbox::Outbox;
 use projects_catalog::InMemoryProjectCatalog;
 use projects_contract::EVERY_PROJECT;
-use projects_core::{ProjectCatalog, ProjectEvent, ProjectsCore};
+use projects_core::{ProjectCatalog, ProjectEvent, ProjectStores, ProjectsCore};
 use projects_messaging::{
     CatalogueProjectsListener, DeleteAbandonedProjectListener, RememberRolesListener,
     RememberStandingListener,
@@ -39,10 +39,12 @@ pub fn core(ports: &Ports, context: &Context) -> ProjectsCore {
     };
 
     ProjectsCore::new(
-        ports.events.clone(),
-        ports.transactions.clone(),
-        ports.catalog.clone(),
-        ports.trash.clone(),
+        ProjectStores {
+            store: ports.events.clone(),
+            transactions: ports.transactions.clone(),
+            catalog: ports.catalog.clone(),
+            trash: ports.trash.clone(),
+        },
         ports.heard.access.clone(),
         authorizer,
         context.clock.clone(),

@@ -8,7 +8,7 @@ use sqlx::migrate::Migrator;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
+use transacting::postgres;
 
 const LEDGER: &str = "_sqlx_migrations_scene_catalog";
 
@@ -150,7 +150,7 @@ impl SceneCatalog for PostgresSceneCatalog {
         sqlx::query(REMEMBER)
             .bind(id.to_string())
             .bind(project.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -170,7 +170,7 @@ impl SceneCatalog for PostgresSceneCatalog {
             .bind(project.to_string())
             .bind(title.as_str())
             .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -190,7 +190,7 @@ impl SceneCatalog for PostgresSceneCatalog {
             .bind(project.to_string())
             .bind(opening)
             .bind(in_microseconds(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -206,12 +206,12 @@ impl SceneCatalog for PostgresSceneCatalog {
         sqlx::query(LAY_TOMBSTONE)
             .bind(id.to_string())
             .bind(in_microseconds(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(id.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -227,14 +227,14 @@ impl SceneCatalog for PostgresSceneCatalog {
         let scenes = sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
         let projects = sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
             .bind(in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
@@ -280,7 +280,7 @@ impl SceneCatalog for PostgresSceneCatalog {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.to_string())
             .bind(in_microseconds(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -302,7 +302,7 @@ impl SceneCatalog for PostgresSceneCatalog {
     ) -> Result<bool, CatalogError> {
         sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
             .bind(project.to_string())
-            .fetch_one(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_one(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)
     }
@@ -345,7 +345,9 @@ impl QuotationRestylingTasks for PostgresQuotationRestylingTasks {
             .bind(in_column(change))
             .bind(in_column(total))
             .bind(cursor)
-            .execute(connection(transaction).map_err(QuotationRestylingTaskError::backend)?)
+            .execute(
+                postgres::connection(transaction).map_err(QuotationRestylingTaskError::backend)?,
+            )
             .await
             .map_err(QuotationRestylingTaskError::backend)?;
 
@@ -359,7 +361,9 @@ impl QuotationRestylingTasks for PostgresQuotationRestylingTasks {
     ) -> Result<Option<QuotationRestylingStanding>, QuotationRestylingTaskError> {
         let Some(row) = sqlx::query(STANDING)
             .bind(project.to_string())
-            .fetch_optional(connection(transaction).map_err(QuotationRestylingTaskError::backend)?)
+            .fetch_optional(
+                postgres::connection(transaction).map_err(QuotationRestylingTaskError::backend)?,
+            )
             .await
             .map_err(QuotationRestylingTaskError::backend)?
         else {
@@ -392,7 +396,9 @@ impl QuotationRestylingTasks for PostgresQuotationRestylingTasks {
             .bind(page.to)
             .bind(in_column(page.done))
             .bind(finished)
-            .execute(connection(transaction).map_err(QuotationRestylingTaskError::backend)?)
+            .execute(
+                postgres::connection(transaction).map_err(QuotationRestylingTaskError::backend)?,
+            )
             .await
             .map_err(QuotationRestylingTaskError::backend)?;
 

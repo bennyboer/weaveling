@@ -490,7 +490,7 @@ async fn a_project_started_with_a_name_alone_has_no_language_yet() {
 }
 
 #[tokio::test]
-async fn a_project_s_language_and_description_can_be_changed() {
+async fn the_language_and_description_of_a_project_can_be_changed() {
     // given: a started project
     let server = a_server();
     let started = a_project_named(&server, "Working Title").await;
@@ -555,7 +555,7 @@ async fn what_is_not_a_language_or_too_long_a_description_is_refused() {
 }
 
 #[tokio::test]
-async fn a_book_s_quotation_style_can_be_chosen_and_chosen_again() {
+async fn the_quotation_style_of_a_book_can_be_chosen_and_chosen_again() {
     // given: a started project
     let server = a_server();
     let started = a_project_named(&server, "Working Title").await;

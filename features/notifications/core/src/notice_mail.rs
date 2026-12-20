@@ -819,7 +819,7 @@ mod tests {
     }
 
     #[test]
-    fn a_mention_s_mail_says_who_mentioned_one_where_and_leads_to_the_comment() {
+    fn the_mail_for_a_mention_says_who_mentioned_one_where_and_leads_to_the_comment() {
         // when: ada's mention of bo in the loom is mailed
         let mail = mailed(&mentioned(), &known());
 
@@ -838,7 +838,7 @@ mod tests {
     }
 
     #[test]
-    fn feedback_given_s_mail_counts_what_was_left_says_why_and_leads_to_the_copy() {
+    fn the_mail_for_feedback_given_counts_what_was_left_says_why_and_leads_to_the_copy() {
         // given: ada's submission on a copy of the loom, one comment and two remarks
         let about = About::FeedbackGiven {
             project: ProjectLink::from("project_1"),
@@ -870,7 +870,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reply_s_mail_says_who_replied_where_and_leads_to_the_thread() {
+    fn the_mail_for_a_reply_says_who_replied_where_and_leads_to_the_thread() {
         // given: ada's reply in a thread bo watches
         let about = About::Replied {
             project: ProjectLink::from("project_1"),
@@ -899,7 +899,7 @@ mod tests {
     }
 
     #[test]
-    fn feedback_given_s_mail_names_one_kind_alone_where_only_that_was_left() {
+    fn the_mail_for_feedback_given_names_one_kind_alone_where_only_that_was_left() {
         // given: a submission of three comments, by someone not known by name
         let about = About::FeedbackGiven {
             project: ProjectLink::from("project_1"),
@@ -955,7 +955,8 @@ mod tests {
     }
 
     #[test]
-    fn a_reply_s_mail_to_an_account_outside_the_project_leads_to_the_thread_where_it_reads_it() {
+    fn the_mail_for_a_reply_to_an_account_outside_the_project_leads_to_the_thread_where_it_reads_it()
+     {
         // given: a reply by a guest going by Priya, in a thread bo watches in the copy shared with him
         let about = About::Replied {
             project: ProjectLink::from("project_1"),
@@ -986,7 +987,7 @@ mod tests {
     }
 
     #[test]
-    fn a_mention_s_mail_quotes_the_passage_and_the_comment_naming_whoever_it_knows() {
+    fn the_mail_for_a_mention_quotes_the_passage_and_the_comment_naming_whoever_it_knows() {
         // given: ada's mention of bo on a passage, which also mentions grace, whose name is not known, and a guest
         let about = About::Mentioned {
             project: ProjectLink::from("project_1"),
@@ -1020,7 +1021,7 @@ mod tests {
     }
 
     #[test]
-    fn a_guest_s_mention_quotes_them_by_the_name_they_joined_with_in_their_language() {
+    fn a_mention_of_a_guest_quotes_them_by_the_name_they_joined_with_in_their_language() {
         // given: ada's mention of lena, a guest, quoting the passage, mailed in German
         let mail = mailed_to_lena_in(
             &About::GuestMentioned {
@@ -1048,7 +1049,7 @@ mod tests {
     }
 
     #[test]
-    fn a_guest_s_mention_signs_them_in_once_at_the_comment_and_says_how_to_stop_such_mails() {
+    fn a_mention_of_a_guest_signs_them_in_once_at_the_comment_and_says_how_to_stop_such_mails() {
         // when: ada's mention of lena, a guest, on the copy she joined is mailed to her address
         let mail = mailed_to_lena(
             &About::GuestMentioned {
@@ -1162,7 +1163,7 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_role_s_mail_says_who_changed_it_and_leads_to_the_project() {
+    fn the_mail_for_a_changed_role_says_who_changed_it_and_leads_to_the_project() {
         // when: ada making bo an author of the loom is mailed
         let mail = mailed(&made_an_author(Some("account_ada")), &known());
 
@@ -1208,7 +1209,7 @@ mod tests {
     }
 
     #[test]
-    fn an_invitation_s_mail_tells_who_shares_what_until_when_and_leads_to_the_link_and_to_forgetting()
+    fn the_mail_for_an_invitation_tells_who_shares_what_until_when_and_leads_to_the_link_and_to_forgetting()
      {
         // when: ada's invitation to the loom's draft is mailed to lena's bare address
         let mail = mailed_to_lena(&the_draft_shared(Some("account_ada"), false), &known());
@@ -1249,7 +1250,7 @@ mod tests {
     }
 
     #[test]
-    fn an_invitation_s_mail_names_no_one_and_no_work_where_none_is_known() {
+    fn the_mail_for_an_invitation_names_no_one_and_no_work_where_none_is_known() {
         // when: an invitation by nobody known, to a work not known by name, is mailed asking a password
         let mail = mailed_to_lena(&the_draft_shared(None, true), &Names::default());
 
@@ -1275,7 +1276,7 @@ mod tests {
     }
 
     #[test]
-    fn an_invitation_s_mail_to_an_account_ends_with_the_way_to_its_settings() {
+    fn the_mail_for_an_invitation_to_an_account_ends_with_the_way_to_its_settings() {
         // when: ada's invitation is mailed to bo's account, which chose to hear of it by mail
         let mail = mailed(&the_draft_shared(Some("account_ada"), false), &known());
 

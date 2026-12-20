@@ -141,7 +141,7 @@ async fn the_schema_carries_the_indexes_the_queries_rely_on() {
 }
 
 #[tokio::test]
-async fn an_event_s_version_is_kept_beside_its_message_and_an_unversioned_one_keeps_none() {
+async fn the_version_of_an_event_is_kept_beside_its_message_and_an_unversioned_one_keeps_none() {
     // given: an outbox on postgres
     let bench = Bench::<OnPostgres>::setup().await;
     // when: a message of a versioned event and one of no version are enqueued

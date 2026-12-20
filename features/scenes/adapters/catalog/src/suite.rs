@@ -422,7 +422,7 @@ pub async fn a_scene_named_before_it_was_remembered_is_listed_and_keeps_its_name
     );
 }
 
-pub async fn a_scene_s_summary_is_what_is_kept(catalog: &Committing<'_, impl SceneCatalog>) {
+pub async fn the_summary_of_a_scene_is_what_is_kept(catalog: &Committing<'_, impl SceneCatalog>) {
     // given: a scene retitled and opened out of order
     let id = a_scene(1_000);
     let forgotten_one = a_scene(2_000);
@@ -790,7 +790,7 @@ pub async fn a_forgotten_tombstone_keeps_nothing_out_and_a_later_one_still_does(
     );
 }
 
-pub async fn a_scene_s_tombstone_is_laid_once_when_it_first_went(
+pub async fn the_tombstone_of_a_scene_is_laid_once_when_it_first_went(
     catalog: &Committing<'_, impl SceneCatalog>,
 ) {
     // given: a scene forgotten long ago
@@ -1029,7 +1029,7 @@ macro_rules! conformance_tests {
             $workbench,
             a_scene_named_before_it_was_remembered_is_listed_and_keeps_its_name
         );
-        $crate::suite::conformance_case!($workbench, a_scene_s_summary_is_what_is_kept);
+        $crate::suite::conformance_case!($workbench, the_summary_of_a_scene_is_what_is_kept);
         $crate::suite::conformance_case!($workbench, a_forgotten_scene_is_not_listed);
         $crate::suite::conformance_case!(
             $workbench,
@@ -1045,7 +1045,7 @@ macro_rules! conformance_tests {
         );
         $crate::suite::conformance_case!(
             $workbench,
-            a_scene_s_tombstone_is_laid_once_when_it_first_went
+            the_tombstone_of_a_scene_is_laid_once_when_it_first_went
         );
         $crate::suite::conformance_case!(
             $workbench,

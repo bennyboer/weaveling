@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use readings_core::{CatalogError, Contents, ProjectLink, ReadingCopyContents, ReadingCopyId};
 use sqlx::{Row, SqlitePool};
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 use crate::kept;
 
@@ -39,8 +39,8 @@ impl ReadingCopyContents for SqliteReadingCopyContents {
         sqlx::query(KEEP)
             .bind(copy.to_string())
             .bind(contents.project.as_str())
-            .bind(kept::contents::written(contents))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(kept::contents::to_column(contents))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -85,7 +85,7 @@ impl ReadingCopyContents for SqliteReadingCopyContents {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET)
             .bind(copy.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 

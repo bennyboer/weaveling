@@ -5,7 +5,7 @@ use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, KeptAccess
 use appearances_catalog::InMemoryAppearanceCatalog;
 use appearances_contract::PlaceDTO;
 use appearances_core::{
-    AppearancesCore, AssetLink, IdeaLink, Place, ProjectLink, SceneLink, Subject,
+    AppearanceStores, AppearancesCore, AssetLink, IdeaLink, Place, ProjectLink, SceneLink, Subject,
 };
 use appearances_rest::TellingAppearances;
 use async_trait::async_trait;
@@ -171,8 +171,10 @@ async fn guarded() -> Guarded {
     let access = Arc::new(Reachable::default());
     let kept_access = KeptAccess::new(access.clone());
     let appearances = AppearancesCore::new(
-        Arc::new(InMemoryTransactions::new()),
-        kept.clone(),
+        AppearanceStores {
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: kept.clone(),
+        },
         kept_access.clone(),
         Arc::new(kept_access),
         Arc::new(FixedClock::new(clock::at(1_700_000_000))),

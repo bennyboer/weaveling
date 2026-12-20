@@ -8,7 +8,9 @@ use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::{BroadcastChangesListener, Broadcaster};
 use members_catalog::InMemoryMembershipCatalog;
 use members_contract::EVERY_MEMBERS;
-use members_core::{MembersAuthorizer, MembersCore, MembersEvent, MembershipCatalog};
+use members_core::{
+    MembersAuthorizer, MembersCore, MembersEvent, MembersStores, MembershipCatalog,
+};
 use members_messaging::{
     CatalogueMembersListener, DisbandMembersOfDeletedProjectListener,
     FoundMembersOfStartedProjectListener, JoinByAcceptedInvitationListener,
@@ -33,9 +35,11 @@ pub struct Ports {
 
 pub fn core(ports: &Ports, context: &Context) -> MembersCore {
     MembersCore::new(
-        ports.events.clone(),
-        ports.transactions.clone(),
-        ports.catalog.clone(),
+        MembersStores {
+            store: ports.events.clone(),
+            transactions: ports.transactions.clone(),
+            catalog: ports.catalog.clone(),
+        },
         ports.authorizer.clone(),
         context.clock.clone(),
     )
@@ -279,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn the_feature_founds_the_members_of_a_started_project_lets_the_invited_join_remembers_who_signed_up_disbands_a_deleted_project_s_lists_every_change_tells_it_and_forgets_old_hearings()
+    fn the_feature_founds_the_members_of_a_started_project_lets_the_invited_join_remembers_who_signed_up_disbands_those_of_a_deleted_project_lists_every_change_tells_it_and_forgets_old_hearings()
      {
         // given: a context
         let context = a_context();

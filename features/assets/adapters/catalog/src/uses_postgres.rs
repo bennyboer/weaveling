@@ -8,7 +8,7 @@ use eventsourcing::Version;
 use sqlx::Row;
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
+use transacting::postgres;
 
 const HOLD: &str = "
     INSERT INTO asset_use_holders (purpose, holder_kind, holder, version, gone_at)
@@ -85,7 +85,7 @@ impl AssetUses for PostgresAssetUses {
             .bind(&holder)
             .bind(crate::kept::to_size_column(version.count())?)
             .bind(assets.is_empty().then_some(at))
-            .fetch_optional(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_optional(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         if stored.is_none() {
@@ -96,7 +96,7 @@ impl AssetUses for PostgresAssetUses {
             .bind(purpose)
             .bind(holder_kind)
             .bind(&holder)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(USE)
@@ -104,7 +104,7 @@ impl AssetUses for PostgresAssetUses {
             .bind(holder_kind)
             .bind(&holder)
             .bind(assets.iter().map(ToString::to_string).collect::<Vec<_>>())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -118,7 +118,7 @@ impl AssetUses for PostgresAssetUses {
     ) -> Result<Vec<(AssetId, AssetUse)>, CatalogError> {
         let rows = sqlx::query(USES_OF)
             .bind(assets.iter().map(ToString::to_string).collect::<Vec<_>>())
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -156,7 +156,7 @@ impl AssetUses for PostgresAssetUses {
             ))
             .bind(crate::kept::uses::to_holder_columns(&Holder::ReadingCopy(copy.clone())).0)
             .bind(crate::kept::to_size_column(LAST_VERSION.count())?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -170,7 +170,7 @@ impl AssetUses for PostgresAssetUses {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_READING_COPY)
             .bind(copy.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -184,7 +184,7 @@ impl AssetUses for PostgresAssetUses {
     ) -> Result<HashMap<ReadingCopyLink, Option<OffsetDateTime>>, CatalogError> {
         let rows = sqlx::query(OPEN_UNTIL_OF)
             .bind(copies.iter().map(ToString::to_string).collect::<Vec<_>>())
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -207,7 +207,7 @@ impl AssetUses for PostgresAssetUses {
         Ok(sqlx::query(FORGET_OLD)
             .bind(before)
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

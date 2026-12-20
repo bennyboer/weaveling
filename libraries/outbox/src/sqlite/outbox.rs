@@ -69,7 +69,7 @@ impl SqliteOutbox {
     async fn mark_published(&self, entry: i64) -> Result<(), OutboxError> {
         sqlx::query(MARK_PUBLISHED)
             .bind(entry)
-            .bind(text::written(self.clock.now()))
+            .bind(text::to_text(self.clock.now()))
             .execute(&self.pool)
             .await
             .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
@@ -103,8 +103,8 @@ impl Outbox for SqliteOutbox {
     async fn deliver(&self, at_most: i64) -> Result<Delivered, OutboxError> {
         let now = self.clock.now();
         let claimed = sqlx::query(CLAIM)
-            .bind(text::written(now))
-            .bind(text::written(now + CLAIM_FOR))
+            .bind(text::to_text(now))
+            .bind(text::to_text(now + CLAIM_FOR))
             .bind(at_most)
             .fetch_all(&self.pool)
             .await
@@ -143,7 +143,7 @@ impl Outbox for SqliteOutbox {
         at_most: i64,
     ) -> Result<u64, OutboxError> {
         let gone = sqlx::query(DELETE_PUBLISHED)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .bind(at_most)
             .execute(&self.pool)
             .await

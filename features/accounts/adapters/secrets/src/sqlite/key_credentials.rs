@@ -3,6 +3,7 @@ use async_trait::async_trait;
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 use transacting::Transaction;
+use transacting::sqlite;
 
 use super::SqliteSecrets;
 
@@ -50,7 +51,7 @@ impl KeyCredentials for SqliteSecrets {
             .bind(key.to_string())
             .bind(credential.id.as_slice())
             .bind(credential.written.as_str())
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -82,7 +83,7 @@ impl KeyCredentials for SqliteSecrets {
             .bind(account.to_string())
             .bind(key.to_string())
             .bind(written)
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -98,7 +99,7 @@ impl KeyCredentials for SqliteSecrets {
         sqlx::query(FORGET_CREDENTIAL)
             .bind(account.to_string())
             .bind(key.to_string())
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 

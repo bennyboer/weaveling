@@ -8,8 +8,8 @@ use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    About, AddressKey, NoticeCatalog, NotificationsCore, Person, ProjectLink, ProjectName,
-    Recipient, Role,
+    About, AddressKey, NoticeCatalog, NotificationStores, NotificationsCore, Person, ProjectLink,
+    ProjectName, Recipient, Role,
 };
 use notifications_messaging::{
     RememberLanguagesListener, RememberProjectNamesListener, RememberWhoSignedUpListener,
@@ -31,10 +31,12 @@ struct Naming {
 fn a_workbench() -> Naming {
     let catalog = Arc::new(InMemoryNoticeCatalog::new());
     let notifications = NotificationsCore::new(
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryTransactions::new()),
-        catalog.clone(),
+        NotificationStores {
+            notice_store: Arc::new(InMemoryEventStore::new()),
+            settings_store: Arc::new(InMemoryEventStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: catalog.clone(),
+        },
         Arc::new(InMemoryKeptBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         AddressKey::drawn(),

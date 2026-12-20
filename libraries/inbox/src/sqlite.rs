@@ -6,6 +6,7 @@ use messaging::{ListenerName, MessageId};
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
 use transacting::Transaction;
+use transacting::sqlite;
 
 use crate::{Inbox, InboxError};
 
@@ -60,8 +61,8 @@ impl Inbox for SqliteInbox {
         let heard = sqlx::query(HEAR)
             .bind(listener.as_str())
             .bind(message.as_uuid().hyphenated().to_string())
-            .bind(text::written(self.clock.now()))
-            .execute(transacting::sqlite::connection(transaction)?)
+            .bind(text::to_text(self.clock.now()))
+            .execute(sqlite::connection(transaction)?)
             .await
             .map_err(unreachable)?;
 
@@ -77,7 +78,7 @@ impl Inbox for SqliteInbox {
         sqlx::query_scalar(WAS_HEARD)
             .bind(listener.as_str())
             .bind(message.as_uuid().hyphenated().to_string())
-            .fetch_one(transacting::sqlite::connection(transaction)?)
+            .fetch_one(sqlite::connection(transaction)?)
             .await
             .map_err(unreachable)
     }
@@ -89,9 +90,9 @@ impl Inbox for SqliteInbox {
         at_most: u64,
     ) -> Result<u64, InboxError> {
         let forgotten = sqlx::query(FORGET)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(transacting::sqlite::connection(transaction)?)
+            .execute(sqlite::connection(transaction)?)
             .await
             .map_err(unreachable)?;
 

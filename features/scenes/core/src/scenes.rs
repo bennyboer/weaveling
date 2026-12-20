@@ -23,6 +23,20 @@ pub enum Access {
     Stranger,
 }
 
+/// What scenes keeps of its own: its scenes, its list, its restyling tasks, and the transactions they are written in.
+pub struct SceneStores {
+    pub store: Arc<dyn SceneStore>,
+    pub transactions: Arc<dyn Transactions>,
+    pub catalog: Arc<dyn SceneCatalog>,
+    pub tasks: Arc<dyn QuotationRestylingTasks>,
+}
+
+/// What scenes keeps from other features' messages: what the scenes belong to, and access.
+pub struct Remembered {
+    pub belongings: Arc<dyn Belongings>,
+    pub access: KeptAccess,
+}
+
 #[derive(Clone)]
 pub struct ScenesCore {
     service: SceneService,
@@ -39,17 +53,20 @@ const IDEA: &str = "idea";
 const PROJECT: &str = "project";
 
 impl ScenesCore {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
-        store: Arc<dyn SceneStore>,
-        transactions: Arc<dyn Transactions>,
-        catalog: Arc<dyn SceneCatalog>,
-        tasks: Arc<dyn QuotationRestylingTasks>,
-        belongings: Arc<dyn Belongings>,
-        access: KeptAccess,
+        stores: SceneStores,
+        remembered: Remembered,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
+        let SceneStores {
+            store,
+            transactions,
+            catalog,
+            tasks,
+        } = stores;
+        let Remembered { belongings, access } = remembered;
+
         Self {
             service: SceneService::new(store, clock.clone()),
             transactions,

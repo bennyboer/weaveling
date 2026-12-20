@@ -20,10 +20,10 @@ use ideas_core::IdeaEvent;
 use messaging::Message;
 
 pub fn message_for(happened: &Recorded<IdeaEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, body)
+    eventpublishing::message_for(happened, to_event_dto)
 }
 
-fn body(event: &IdeaEvent) -> Option<IdeaEventDTO> {
+fn to_event_dto(event: &IdeaEvent) -> Option<IdeaEventDTO> {
     Some(match event {
         IdeaEvent::Captured { project, title } => IdeaEventDTO::Captured {
             project: project.to_string(),

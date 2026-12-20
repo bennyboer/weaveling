@@ -8,7 +8,7 @@ use guests_core::{
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 use crate::kept;
 
@@ -102,7 +102,7 @@ impl KnownProjectGuestCatalog for SqliteKnownProjectGuestCatalog {
             .bind(summary.with_guests)
             .bind(summary.reachable)
             .bind(summary.last_contacted_at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -115,7 +115,7 @@ impl KnownProjectGuestCatalog for SqliteKnownProjectGuestCatalog {
         known: &KnownProjectGuestId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        let connection = connection(transaction).map_err(CatalogError::backend)?;
+        let connection = sqlite::connection(transaction).map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(known.to_string())
             .execute(&mut *connection)
@@ -140,7 +140,7 @@ impl KnownProjectGuestCatalog for SqliteKnownProjectGuestCatalog {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

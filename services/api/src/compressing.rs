@@ -27,7 +27,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_answer_but_a_socket_s_handshake_may_be_compressed() {
+    fn every_answer_but_the_handshake_of_a_socket_may_be_compressed() {
         // expect: an answer, a refusal and a redirect may be compressed
         assert!(not_a_handshake(StatusCode::OK));
         assert!(not_a_handshake(StatusCode::NOT_FOUND));

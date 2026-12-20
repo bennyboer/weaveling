@@ -124,6 +124,40 @@ pub async fn the_drafts_waiting_on_a_copy_are_found_oldest_first_and_forgotten_o
     assert_eq!(waiting_on(catalog, "copy_new").await, [later]);
 }
 
+pub async fn a_draft_kept_is_found_by_its_id_until_it_is_forgotten(
+    catalog: &Committing<'_, impl PendingDraftCatalog>,
+) {
+    // given: a draft kept
+    let draft = a_draft_on("copy_new", 10);
+    kept(catalog, &[&draft]).await;
+
+    // expect: it is found by its id
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .found(&draft.id)
+            .await
+            .expect("asking should succeed"),
+        Some(draft.clone())
+    );
+
+    // when: it is forgotten
+    catalog
+        .forget_pending(&draft.id)
+        .await
+        .expect("forgetting should succeed");
+
+    // then: it is found no more
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .found(&draft.id)
+            .await
+            .expect("asking should succeed"),
+        None
+    );
+}
+
 pub async fn the_drafts_begun_before_a_time_are_found_oldest_first_and_no_more_than_asked(
     catalog: &Committing<'_, impl PendingDraftCatalog>,
 ) {
@@ -167,6 +201,10 @@ macro_rules! pending_drafts_conformance_tests {
         $crate::pending_drafts_suite::pending_drafts_conformance_case!(
             $workbench,
             the_drafts_waiting_on_a_copy_are_found_oldest_first_and_forgotten_once
+        );
+        $crate::pending_drafts_suite::pending_drafts_conformance_case!(
+            $workbench,
+            a_draft_kept_is_found_by_its_id_until_it_is_forgotten
         );
         $crate::pending_drafts_suite::pending_drafts_conformance_case!(
             $workbench,

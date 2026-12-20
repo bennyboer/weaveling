@@ -78,7 +78,7 @@ pub async fn a_project_goes_by_the_name_told_at_its_newest_version<W: Workbench>
     );
 }
 
-pub async fn a_deleted_project_s_name_is_forgotten_and_a_late_one_brings_it_not_back<
+pub async fn the_name_of_a_deleted_project_is_forgotten_and_a_late_one_brings_it_not_back<
     W: Workbench,
 >(
     bench: &W,
@@ -147,7 +147,7 @@ macro_rules! project_names_conformance_tests {
         );
         $crate::project_names_suite::project_names_conformance_case!(
             $workbench,
-            a_deleted_project_s_name_is_forgotten_and_a_late_one_brings_it_not_back
+            the_name_of_a_deleted_project_is_forgotten_and_a_late_one_brings_it_not_back
         );
         $crate::project_names_suite::project_names_conformance_case!(
             $workbench,

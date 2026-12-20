@@ -37,7 +37,7 @@ pub(crate) fn frames_of(uploaded: &[u8]) -> Result<Option<Vec<Frame>>, ImageRefu
 /// The original and every variant are GIFs of all frames, each shown as long as it was.
 pub(crate) fn prepared(frames: Vec<Frame>) -> Result<Prepared, ImageRefused> {
     let (width, height) = frames[0].buffer().dimensions();
-    let original = written(frames.iter().cloned())?;
+    let original = to_bytes(frames.iter().cloned())?;
     let widths = assets_core::widths_for(width);
 
     let mut variants = Vec::with_capacity(widths.len());
@@ -49,7 +49,7 @@ pub(crate) fn prepared(frames: Vec<Frame>) -> Result<Prepared, ImageRefused> {
                 .map(|frame| narrowed_to(frame, each, crate::height_at(each, width, height)))
                 .collect();
         }
-        variants.push((each, written(narrowed.iter().cloned())?));
+        variants.push((each, to_bytes(narrowed.iter().cloned())?));
     }
     variants.reverse();
 
@@ -74,7 +74,7 @@ fn narrowed_to(frame: Frame, width: u32, height: u32) -> Frame {
     Frame::from_parts(narrowed, 0, 0, delay)
 }
 
-fn written(frames: impl IntoIterator<Item = Frame>) -> Result<Vec<u8>, ImageRefused> {
+fn to_bytes(frames: impl IntoIterator<Item = Frame>) -> Result<Vec<u8>, ImageRefused> {
     let mut written = Vec::new();
     {
         let mut encoder = GifEncoder::new_with_speed(&mut written, COLOUR_SEARCH);

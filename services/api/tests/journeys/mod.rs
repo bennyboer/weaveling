@@ -898,7 +898,9 @@ pub async fn whoever_starts_a_project_owns_it<B: Backend>() {
     journey.end().await;
 }
 
-pub async fn an_idea_s_appearances_are_there_only_for_whoever_may_read_its_project<B: Backend>() {
+pub async fn the_appearances_of_an_idea_are_there_only_for_whoever_may_read_its_project<
+    B: Backend,
+>() {
     // given: a project its owner may read
     let journey = Journey::<B>::signed_in("appearing").await;
     let project = journey.project("Appearing").await;
@@ -930,7 +932,7 @@ pub async fn an_idea_s_appearances_are_there_only_for_whoever_may_read_its_proje
     journey.end().await;
 }
 
-pub async fn a_project_s_board_is_there_only_for_whoever_may_read_its_project<B: Backend>() {
+pub async fn the_board_of_a_project_is_there_only_for_whoever_may_read_its_project<B: Backend>() {
     // given: a project its owner may read
     let journey = Journey::<B>::signed_in("pinning").await;
     let project = journey.project("Pinned").await;
@@ -962,7 +964,7 @@ pub async fn a_project_s_board_is_there_only_for_whoever_may_read_its_project<B:
     journey.end().await;
 }
 
-pub async fn a_project_s_outline_is_there_only_for_whoever_may_read_its_project<B: Backend>() {
+pub async fn the_outline_of_a_project_is_there_only_for_whoever_may_read_its_project<B: Backend>() {
     // given: a project its owner may read
     let journey = Journey::<B>::signed_in("outlining").await;
     let project = journey.project("Outlined").await;
@@ -991,7 +993,7 @@ pub async fn a_project_s_outline_is_there_only_for_whoever_may_read_its_project<
     journey.end().await;
 }
 
-pub async fn a_project_s_scenes_are_there_only_for_whoever_may_read_its_project<B: Backend>() {
+pub async fn the_scenes_of_a_project_are_there_only_for_whoever_may_read_its_project<B: Backend>() {
     // given: a project its owner may read
     let journey = Journey::<B>::signed_in("writing").await;
     let project = journey.project("Written").await;
@@ -1023,7 +1025,7 @@ pub async fn a_project_s_scenes_are_there_only_for_whoever_may_read_its_project<
     journey.end().await;
 }
 
-pub async fn a_project_s_members_are_listed_for_whoever_may_read_it<B: Backend>() {
+pub async fn the_members_of_a_project_are_listed_for_whoever_may_read_it<B: Backend>() {
     // given: a project its owner may list the members of
     let journey = Journey::<B>::signed_in("members").await;
     let project = journey.project("Shared").await;
@@ -1118,7 +1120,9 @@ pub async fn an_account_invited_into_a_project_joins_it_by_taking_the_invitation
     journey.end().await;
 }
 
-pub async fn a_deleted_project_s_owner_neither_lists_its_members_nor_invites_into_it<B: Backend>() {
+pub async fn the_owner_of_a_deleted_project_neither_lists_its_members_nor_invites_into_it<
+    B: Backend,
+>() {
     // given: a project its owner may list the members of
     let journey = Journey::<B>::signed_in("disbanding").await;
     let project = journey.project("Gone").await;
@@ -2731,13 +2735,13 @@ macro_rules! journeys {
             linking_an_idea_is_announced_and_relayed,
             an_idea_appears_wherever_it_was_noted_or_linked_until_discarded,
             whoever_starts_a_project_owns_it,
-            an_idea_s_appearances_are_there_only_for_whoever_may_read_its_project,
-            a_project_s_board_is_there_only_for_whoever_may_read_its_project,
-            a_project_s_outline_is_there_only_for_whoever_may_read_its_project,
-            a_project_s_scenes_are_there_only_for_whoever_may_read_its_project,
-            a_project_s_members_are_listed_for_whoever_may_read_it,
+            the_appearances_of_an_idea_are_there_only_for_whoever_may_read_its_project,
+            the_board_of_a_project_is_there_only_for_whoever_may_read_its_project,
+            the_outline_of_a_project_is_there_only_for_whoever_may_read_its_project,
+            the_scenes_of_a_project_are_there_only_for_whoever_may_read_its_project,
+            the_members_of_a_project_are_listed_for_whoever_may_read_it,
             an_account_invited_into_a_project_joins_it_by_taking_the_invitation_up,
-            a_deleted_project_s_owner_neither_lists_its_members_nor_invites_into_it,
+            the_owner_of_a_deleted_project_neither_lists_its_members_nor_invites_into_it,
             an_account_is_told_in_the_application_what_it_is_invited_into_and_joins_there,
             an_account_turns_down_in_the_application_what_it_is_invited_into,
             an_account_signed_out_turns_down_by_the_link_what_it_is_invited_into,

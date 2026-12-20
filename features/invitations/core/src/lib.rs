@@ -24,7 +24,7 @@ pub use id::InvitationId;
 pub use invitation::{
     DeclineReason, Invitation, InvitationCommand, InvitationError, InvitationEvent, KIND, Outcome,
 };
-pub use invitations::InvitationsCore;
+pub use invitations::{Guards, InvitationStores, InvitationsCore, Remembered};
 pub use inviting_people::{MOST_INVITED_AT_ONCE, WorkedWith};
 pub use scope::{ProjectLink, Role, Scope};
 pub use service::INVITATIONS_EACH_HOUR;

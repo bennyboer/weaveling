@@ -172,7 +172,7 @@ async fn without_accounts_nobody_has_uploads_of_their_own() {
 }
 
 #[tokio::test]
-async fn the_route_lists_an_account_s_uploads_and_goes_on_from_its_cursor() {
+async fn the_route_lists_the_uploads_of_an_account_and_goes_on_from_its_cursor() {
     // given: Ada's uploads, Ada reading the loom and no more, the route for her
     let (wired, into_the_loom, _) = ada_having_uploaded().await;
     ada_only_reads_the_loom(&wired).await;

@@ -10,7 +10,7 @@ use eventsourcing::{AccountId, Agent};
 use live::Broadcaster;
 use live::testing::Subscriber;
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::ScenesCore;
+use scenes_core::{Remembered, SceneStores, ScenesCore};
 use scenes_store::InMemorySceneStore;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -31,12 +31,16 @@ struct Wired {
 async fn a_workbench() -> Wired {
     let kept = Kept::default();
     let scenes = ScenesCore::new(
-        Arc::new(InMemorySceneStore::new()),
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemorySceneCatalog::new()),
-        Arc::new(InMemoryQuotationRestylingTasks::new()),
-        Arc::new(InMemoryBelongings::new()),
-        kept.access.clone(),
+        SceneStores {
+            store: Arc::new(InMemorySceneStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new()),
+            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: kept.access.clone(),
+        },
         kept.authorizer(),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
     );
@@ -130,7 +134,7 @@ async fn following(account: &TestServer) -> Subscriber {
 }
 
 #[tokio::test]
-async fn a_project_s_scenes_are_not_there_for_whoever_may_not_read_it() {
+async fn the_scenes_of_a_project_are_not_there_for_whoever_may_not_read_it() {
     // given: a project with a scene, and an account with no role in it
     let wired = a_workbench().await;
 

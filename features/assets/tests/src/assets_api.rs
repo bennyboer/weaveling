@@ -146,7 +146,7 @@ async fn an_upload_past_its_limit_is_refused_before_it_is_read_naming_the_limit(
 }
 
 #[tokio::test]
-async fn an_upload_past_what_a_project_may_keep_names_the_project_s_limit_and_what_it_holds() {
+async fn an_upload_past_what_a_project_may_keep_names_the_limit_of_the_project_and_what_it_holds() {
     // given: a project that may keep a hundred bytes, holding one image already
     let wired = wiring::a_workbench_limited(Limits {
         each_project: Some(100),
@@ -234,7 +234,7 @@ async fn an_upload_is_taken_up_to_its_limit_however_far_past_what_a_request_take
 }
 
 #[tokio::test]
-async fn an_upload_into_no_project_is_the_account_s_own_and_refused_without_one() {
+async fn an_upload_into_no_project_is_owned_by_the_account_and_refused_without_one() {
     // given: Ada, and the instance without accounts
     let wired = wiring::a_workbench().await;
 
@@ -298,7 +298,7 @@ async fn an_account_is_told_what_its_uploads_take_wherever_they_went_and_the_mos
 }
 
 #[tokio::test]
-async fn a_project_s_assets_are_listed_the_newest_first_to_its_readers_alone() {
+async fn the_assets_of_a_project_are_listed_the_newest_first_to_its_readers_alone() {
     // given: two images Ada uploaded into the loom, one after the other
     let wired = wiring::a_workbench().await;
     let ada = serving(&wired, wiring::ada());
@@ -332,7 +332,7 @@ async fn a_project_s_assets_are_listed_the_newest_first_to_its_readers_alone() {
 }
 
 #[tokio::test]
-async fn an_image_copied_into_another_project_is_that_project_s_own() {
+async fn an_image_copied_into_another_project_is_owned_by_that_project() {
     // given: an image of the loom, and Ada an owner of the weft too
     let wired = wiring::a_workbench().await;
     wired.ada_owns_the_weft().await;
@@ -417,7 +417,7 @@ async fn no_limit_on_an_upload_is_told_as_none() {
 }
 
 #[tokio::test]
-async fn without_an_account_there_is_no_usage_of_one_s_own() {
+async fn without_an_account_there_is_no_usage_of_ones_own() {
     // given: nobody signed in, as without accounts
     let wired = wiring::a_workbench().await;
 

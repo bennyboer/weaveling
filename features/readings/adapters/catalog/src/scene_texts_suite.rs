@@ -251,7 +251,7 @@ pub async fn a_text_arriving_after_its_scene_was_forgotten_does_not_bring_it_bac
     assert!(texts_of(catalog, &["scene_harbour"]).await.is_empty());
 }
 
-pub async fn a_scene_s_tombstone_is_laid_once_when_it_first_went(
+pub async fn the_tombstone_of_a_scene_is_laid_once_when_it_first_went(
     catalog: &Committing<'_, impl SceneTextCatalog>,
 ) {
     // given: a scene forgotten, and forgotten again later
@@ -362,7 +362,7 @@ macro_rules! scene_texts_conformance_tests {
         );
         $crate::scene_texts_suite::scene_texts_conformance_case!(
             $workbench,
-            a_scene_s_tombstone_is_laid_once_when_it_first_went
+            the_tombstone_of_a_scene_is_laid_once_when_it_first_went
         );
         $crate::scene_texts_suite::scene_texts_conformance_case!(
             $workbench,

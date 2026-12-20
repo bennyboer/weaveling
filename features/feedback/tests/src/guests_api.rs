@@ -300,7 +300,7 @@ async fn what_the_authors_do_with_feedback_does_not_admit_a_guest() {
 }
 
 #[tokio::test]
-async fn the_authors_find_a_guest_s_feedback_under_the_name_they_go_by_and_among_the_givers() {
+async fn the_authors_find_the_feedback_of_a_guest_under_the_name_they_go_by_and_among_the_givers() {
     // given: priya's feedback given on the loom's copy
     let feedback = priya_joined().await;
     let priya = support::as_guest(&feedback, "guest_priya");
@@ -617,7 +617,7 @@ async fn ids_on_the_copy(server: &axum_test::TestServer) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn a_guest_s_drafts_on_their_copy_are_dropped_and_what_they_gave_stays() {
+async fn the_drafts_of_a_guest_on_their_copy_are_dropped_and_what_they_gave_stays() {
     // given: priya gave a comment on the loom's copy and left a draft there, and jonas, another guest, left one too
     let feedback = priya_joined().await;
     feedback

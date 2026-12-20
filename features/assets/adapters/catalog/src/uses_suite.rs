@@ -41,7 +41,7 @@ fn picture_of(id: &str) -> AssetUse {
     }
 }
 
-fn ada_s_picture() -> AssetUse {
+fn picture_of_ada() -> AssetUse {
     picture_of("account_ada")
 }
 
@@ -161,7 +161,7 @@ pub async fn nothing_is_used_where_nothing_was_told<W: Workbench>(bench: &W) {
     assert!(uses(bench, &[]).await.is_empty());
 }
 
-pub async fn a_use_is_found_by_its_asset_and_another_s_by_its_own<W: Workbench>(bench: &W) {
+pub async fn a_use_is_found_by_its_asset_and_another_by_its_own<W: Workbench>(bench: &W) {
     // given: Ada's picture is one asset, Bo's another, and a third is used by nobody
     let (hers, his, nobody_s) = (an_asset(1), an_asset(2), an_asset(3));
     used(bench, &hers, "account_ada", 2).await;
@@ -173,7 +173,7 @@ pub async fn a_use_is_found_by_its_asset_and_another_s_by_its_own<W: Workbench>(
     // then: each used one is found with its use, and the third not at all
     assert_eq!(
         found,
-        HashSet::from([(hers, ada_s_picture()), (his, picture_of("account_bo")),])
+        HashSet::from([(hers, picture_of_ada()), (his, picture_of("account_bo")),])
     );
 }
 
@@ -193,7 +193,7 @@ pub async fn a_newer_use_replaces_the_older_and_an_older_heard_late_changes_noth
     // then: only the second is used
     assert_eq!(
         uses(bench, &[first, second]).await,
-        HashSet::from([(second, ada_s_picture())])
+        HashSet::from([(second, picture_of_ada())])
     );
 }
 
@@ -214,7 +214,7 @@ pub async fn a_use_stopped_is_found_no_more_and_not_brought_back_late<W: Workben
     // then: it is used again
     assert_eq!(
         uses(bench, &[picture]).await,
-        HashSet::from([(picture, ada_s_picture())])
+        HashSet::from([(picture, picture_of_ada())])
     );
 }
 
@@ -240,7 +240,7 @@ pub async fn tombstones_laid_long_ago_are_let_go_and_recent_ones_still_guard<W: 
     assert_eq!(
         uses(bench, &[hers, his, grace_s]).await,
         HashSet::from([
-            (hers, ada_s_picture()),
+            (hers, picture_of_ada()),
             (grace_s, picture_of("account_grace")),
         ])
     );
@@ -302,7 +302,7 @@ pub async fn one_asset_used_by_several_holders_is_told_for_each<W: Workbench>(be
         HashSet::from([
             (image, image_in("scene_dawn")),
             (image, image_in("scene_dusk")),
-            (image, ada_s_picture()),
+            (image, picture_of_ada()),
         ])
     );
     // when: one scene lets go of it
@@ -310,7 +310,7 @@ pub async fn one_asset_used_by_several_holders_is_told_for_each<W: Workbench>(be
     // then: the other uses stay
     assert_eq!(
         uses(bench, &[image]).await,
-        HashSet::from([(image, image_in("scene_dusk")), (image, ada_s_picture())])
+        HashSet::from([(image, image_in("scene_dusk")), (image, picture_of_ada())])
     );
 }
 
@@ -573,7 +573,7 @@ macro_rules! uses_conformance_tests {
         $crate::uses_conformance_case!($workbench, nothing_is_used_where_nothing_was_told);
         $crate::uses_conformance_case!(
             $workbench,
-            a_use_is_found_by_its_asset_and_another_s_by_its_own
+            a_use_is_found_by_its_asset_and_another_by_its_own
         );
         $crate::uses_conformance_case!(
             $workbench,

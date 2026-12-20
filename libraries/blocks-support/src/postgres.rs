@@ -4,7 +4,7 @@ use sqlx::PgPool;
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
+use transacting::postgres;
 
 use crate::columns;
 use crate::{Block, BlockLink, KeptBlocks, KeptBlocksError};
@@ -90,7 +90,7 @@ impl PostgresKeptBlocks {
             .bind(block.map(|block| columns::to_from_column(block.from)))
             .bind(active)
             .bind(i64::try_from(version.count()).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(KeptBlocksError::backend)?)
+            .execute(postgres::connection(transaction).map_err(KeptBlocksError::backend)?)
             .await
             .map_err(KeptBlocksError::backend)?;
 
@@ -129,12 +129,12 @@ impl KeptBlocks for PostgresKeptBlocks {
         sqlx::query(LAY_TOMBSTONE)
             .bind(id.as_str())
             .bind(at)
-            .execute(connection(transaction).map_err(KeptBlocksError::backend)?)
+            .execute(postgres::connection(transaction).map_err(KeptBlocksError::backend)?)
             .await
             .map_err(KeptBlocksError::backend)?;
         sqlx::query(FORGET)
             .bind(id.as_str())
-            .execute(connection(transaction).map_err(KeptBlocksError::backend)?)
+            .execute(postgres::connection(transaction).map_err(KeptBlocksError::backend)?)
             .await
             .map_err(KeptBlocksError::backend)?;
 
@@ -150,7 +150,7 @@ impl KeptBlocks for PostgresKeptBlocks {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(KeptBlocksError::backend)?)
+            .execute(postgres::connection(transaction).map_err(KeptBlocksError::backend)?)
             .await
             .map_err(KeptBlocksError::backend)?
             .rows_affected())

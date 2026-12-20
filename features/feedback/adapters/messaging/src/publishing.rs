@@ -11,10 +11,10 @@ use messaging::Message;
 
 /// The message an event of an account's watches goes out as; a snapshot goes out as none.
 pub fn watches_message_for(happened: &Recorded<WatchesEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, watches_body)
+    eventpublishing::message_for(happened, to_watches_event_dto)
 }
 
-fn watches_body(event: &WatchesEvent) -> Option<WatchesEventDTO> {
+fn to_watches_event_dto(event: &WatchesEvent) -> Option<WatchesEventDTO> {
     Some(match event {
         WatchesEvent::Watched { subject } => WatchesEventDTO::Watched {
             subject: crate::publishing::to_subject_name(subject),
@@ -37,7 +37,7 @@ fn to_subject_name(subject: &Subject) -> String {
 
 /// The message a piece of feedback's event goes out as; a snapshot goes out as none.
 pub fn message_for(happened: &Recorded<FeedbackEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, body)
+    eventpublishing::message_for(happened, to_event_dto)
 }
 
 fn to_quote_dto(quote: &Quote) -> QuoteDTO {
@@ -57,7 +57,7 @@ fn to_quote_dto(quote: &Quote) -> QuoteDTO {
     }
 }
 
-fn body(event: &FeedbackEvent) -> Option<FeedbackEventDTO> {
+fn to_event_dto(event: &FeedbackEvent) -> Option<FeedbackEventDTO> {
     Some(match event {
         FeedbackEvent::Drafted { about, .. } => FeedbackEventDTO::Drafted {
             about: to_about_dto(about),

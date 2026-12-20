@@ -3,7 +3,7 @@ use std::sync::Arc;
 use access::{InMemoryAccess, KeptAccess};
 use authorizing::AllowingEverything;
 use clock::FixedClock;
-use statistics_core::{StatisticsCore, WordCountCatalog};
+use statistics_core::{StatisticsCore, StatisticsStores, WordCountCatalog};
 use transacting::Transactions;
 
 /// Builds the core as it runs without accounts, where everyone may do everything.
@@ -13,8 +13,10 @@ pub fn everyone(
     catalog: Arc<dyn WordCountCatalog>,
 ) -> StatisticsCore {
     StatisticsCore::new(
-        transactions,
-        catalog,
+        StatisticsStores {
+            transactions,
+            catalog,
+        },
         KeptAccess::new(Arc::new(InMemoryAccess::new())),
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(clock::at(1_700_000_000))),

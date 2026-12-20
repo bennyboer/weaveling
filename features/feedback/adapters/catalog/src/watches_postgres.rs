@@ -3,6 +3,7 @@ use eventsourcing::AccountId;
 use feedback_core::{CatalogError, Subject, WatchCatalog};
 use sqlx::{PgPool, Row};
 use transacting::Transaction;
+use transacting::postgres;
 
 use crate::kept;
 
@@ -33,19 +34,16 @@ impl WatchCatalog for PostgresWatchCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_WATCHED)
             .bind(account.as_str())
-            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         for subject in watched {
-            let (kind, id) = kept::subjects::written(subject);
+            let (kind, id) = kept::subjects::to_columns(subject);
             sqlx::query(WATCHED)
                 .bind(account.as_str())
                 .bind(kind)
                 .bind(id)
-                .execute(
-                    transacting::postgres::connection(transaction)
-                        .map_err(CatalogError::backend)?,
-                )
+                .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
                 .await
                 .map_err(CatalogError::backend)?;
         }
@@ -54,7 +52,7 @@ impl WatchCatalog for PostgresWatchCatalog {
     }
 
     async fn watchers_of(&self, subject: &Subject) -> Result<Vec<AccountId>, CatalogError> {
-        let (kind, id) = kept::subjects::written(subject);
+        let (kind, id) = kept::subjects::to_columns(subject);
 
         sqlx::query(WATCHERS_OF)
             .bind(kind)

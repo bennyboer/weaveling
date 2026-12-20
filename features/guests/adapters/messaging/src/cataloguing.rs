@@ -137,7 +137,6 @@ impl KeptHandler for CatalogueKnownProjectGuestListener {
 
 #[cfg(test)]
 mod tests {
-    use guests_core::GuestsCorePorts;
     use std::sync::Arc;
 
     use access::{InMemoryAccess, KeptAccess};
@@ -162,6 +161,8 @@ mod tests {
 
     use super::*;
 
+    use guests_core::{Guards, GuestStores, Remembered};
+
     #[tokio::test]
     async fn a_guest_who_joined_is_listed_and_found_by_their_access_token() {
         // given: the listener keeping the list of guests, and priya, who joined
@@ -171,28 +172,34 @@ mod tests {
         let listed = Arc::new(InMemoryGuestCatalog::new());
         let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
         let listener = Inboxed::new(
-            CatalogueGuestListener::new(GuestsCore::new(GuestsCorePorts {
-                invitation_store: Arc::new(InMemoryEventStore::new()),
-                guest_store: guest_store.clone(),
-                known_project_guest_store: Arc::new(InMemoryEventStore::new()),
-                invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
-                subjects: Arc::new(InMemorySubjectCatalog::new()),
-                names: Arc::new(InMemoryAccountNames::new()),
-                project_names: Arc::new(InMemoryProjectNameCatalog::new()),
-                guests: listed.clone(),
-                known_project_guests: Arc::new(
-                    guests_catalog::InMemoryKnownProjectGuestCatalog::new(),
-                ),
-                sessions: Arc::new(InMemoryGuestSessions::new()),
-                transactions: transactions.clone(),
-                access: access.clone(),
-                authorizer: Arc::new(access),
-                throttles: Arc::new(InMemoryThrottles::default()),
-                kept_blocks: Arc::new(guests_catalog::InMemoryKeptBlocks::new()),
-                pending: Arc::new(guests_catalog::InMemoryPendingGuestInvitations::new()),
-                clock: clock.clone(),
-                address_key: AddressKey::drawn(),
-            })),
+            CatalogueGuestListener::new(GuestsCore::new(
+                GuestStores {
+                    invitation_store: Arc::new(InMemoryEventStore::new()),
+                    guest_store: guest_store.clone(),
+                    known_project_guest_store: Arc::new(InMemoryEventStore::new()),
+                    invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
+                    subjects: Arc::new(InMemorySubjectCatalog::new()),
+                    guests: listed.clone(),
+                    known_project_guests: Arc::new(
+                        guests_catalog::InMemoryKnownProjectGuestCatalog::new(),
+                    ),
+                    pending: Arc::new(guests_catalog::InMemoryPendingGuestInvitations::new()),
+                    sessions: Arc::new(InMemoryGuestSessions::new()),
+                    transactions: transactions.clone(),
+                },
+                Remembered {
+                    names: Arc::new(InMemoryAccountNames::new()),
+                    project_names: Arc::new(InMemoryProjectNameCatalog::new()),
+                    access: access.clone(),
+                    kept_blocks: Arc::new(guests_catalog::InMemoryKeptBlocks::new()),
+                },
+                Guards {
+                    authorizer: Arc::new(access),
+                    throttles: Arc::new(InMemoryThrottles::default()),
+                    address_key: AddressKey::drawn(),
+                },
+                clock.clone(),
+            )),
             transactions.clone(),
             Arc::new(InMemoryInbox::new(clock.clone())),
         );

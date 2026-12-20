@@ -5,7 +5,7 @@ use feedback_core::{CatalogError, FeedbackId, ReadingCopyLink, Subject};
 use crate::kept::NoLongerReadable;
 
 /// A subject as two columns keep it: its kind and its id, named as feedback is asked for by them.
-pub(crate) fn written(subject: &Subject) -> (String, String) {
+pub(crate) fn to_columns(subject: &Subject) -> (String, String) {
     match subject {
         Subject::ReadingCopy(copy) => ("reading_copy".to_owned(), copy.to_string()),
         Subject::Feedback(piece) => ("feedback".to_owned(), piece.to_string()),

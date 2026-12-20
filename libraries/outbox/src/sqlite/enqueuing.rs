@@ -81,7 +81,7 @@ pub async fn enqueue(
         )
         .bind(message.routing.to_string())
         .bind(message.payload.to_string())
-        .bind(text::written(message.occurred_at))
+        .bind(text::to_text(message.occurred_at))
         .execute(transacting::sqlite::connection(transaction)?)
         .await
         .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;

@@ -22,6 +22,27 @@ use crate::scope::{ProjectLink, Role, Scope};
 use crate::service::InvitationService;
 use crate::token::{InvitationToken, TokenKeys};
 
+/// What invitations keeps of its own: its events, its list, the key its links are made with,
+/// and the transactions they are written in.
+pub struct InvitationStores {
+    pub store: Arc<dyn EventStore<InvitationEvent>>,
+    pub transactions: Arc<dyn Transactions>,
+    pub catalog: Arc<dyn InvitationCatalog>,
+    pub keys: Arc<dyn TokenKeys>,
+}
+
+/// What invitations keeps from other features' messages: the blocks, and access.
+pub struct Remembered {
+    pub kept_blocks: Arc<dyn KeptBlocks>,
+    pub access: KeptAccess,
+}
+
+/// What decides who may do what, and how often: the authorizer and the throttles.
+pub struct Guards {
+    pub authorizer: Arc<dyn Authorizer>,
+    pub throttles: Arc<dyn Throttles>,
+}
+
 #[derive(Clone)]
 pub struct InvitationsCore {
     service: InvitationService,
@@ -36,18 +57,27 @@ pub struct InvitationsCore {
 }
 
 impl InvitationsCore {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
-        store: Arc<dyn EventStore<InvitationEvent>>,
-        transactions: Arc<dyn Transactions>,
-        keys: Arc<dyn TokenKeys>,
-        throttles: Arc<dyn Throttles>,
-        catalog: Arc<dyn InvitationCatalog>,
-        kept_blocks: Arc<dyn KeptBlocks>,
-        access: KeptAccess,
-        authorizer: Arc<dyn Authorizer>,
+        stores: InvitationStores,
+        remembered: Remembered,
+        guards: Guards,
         clock: Arc<dyn Clock>,
     ) -> Self {
+        let InvitationStores {
+            store,
+            transactions,
+            catalog,
+            keys,
+        } = stores;
+        let Remembered {
+            kept_blocks,
+            access,
+        } = remembered;
+        let Guards {
+            authorizer,
+            throttles,
+        } = guards;
+
         Self {
             service: InvitationService::new(store, throttles, clock.clone()),
             transactions,

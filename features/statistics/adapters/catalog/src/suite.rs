@@ -340,7 +340,7 @@ pub async fn a_forgotten_tombstone_keeps_nothing_out_and_a_later_one_still_does(
     );
 }
 
-pub async fn a_scene_s_tombstone_is_laid_once_when_it_first_went(
+pub async fn the_tombstone_of_a_scene_is_laid_once_when_it_first_went(
     catalog: &Committing<'_, impl WordCountCatalog>,
 ) {
     // given: a scene forgotten
@@ -468,7 +468,7 @@ macro_rules! conformance_tests {
         );
         $crate::suite::conformance_case!(
             $workbench,
-            a_scene_s_tombstone_is_laid_once_when_it_first_went
+            the_tombstone_of_a_scene_is_laid_once_when_it_first_went
         );
         $crate::suite::conformance_case!(
             $workbench,

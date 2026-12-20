@@ -8,7 +8,7 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 const IDEA: &str = "idea";
 const ASSET: &str = "asset";
@@ -180,7 +180,7 @@ impl SqliteAppearanceCatalog {
             .bind(place_id)
             .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
             .bind(present)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -268,7 +268,7 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
             .bind(place_type)
             .bind(place_id)
             .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected()
@@ -280,7 +280,7 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
             .bind(ASSET)
             .bind(place_type)
             .bind(place_id)
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         let told: Vec<Subject> = assets.iter().cloned().map(Subject::Asset).collect();
@@ -310,14 +310,14 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
         sqlx::query(LAY_SUBJECT_TOMBSTONE)
             .bind(subject_type)
             .bind(subject_id)
-            .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(clock::text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_SUBJECT)
             .bind(subject_type)
             .bind(subject_id)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -335,26 +335,26 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
         sqlx::query(LAY_PLACE_TOMBSTONE)
             .bind(place_type)
             .bind(place_id)
-            .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(clock::text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         let forgotten = sqlx::query(FORGET_PLACE)
             .bind(place_type)
             .bind(place_id)
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_ASSETS_TOLD)
             .bind(place_type)
             .bind(place_id)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PLACE_PROJECT)
             .bind(place_type)
             .bind(place_id)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -373,21 +373,21 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
-        let before = clock::text::written(before);
+        let before = clock::text::to_text(before);
         let at_most = i64::try_from(at_most).unwrap_or(i64::MAX);
         let mut forgotten = 0;
 
         sqlx::query(FORGET_PROJECTS_OF_OLD_TOMBSTONES)
             .bind(&before)
             .bind(at_most)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         for long_gone in [FORGET_OLD_SUBJECT_TOMBSTONES, FORGET_OLD_PLACE_TOMBSTONES] {
             forgotten += sqlx::query(long_gone)
                 .bind(&before)
                 .bind(at_most)
-                .execute(connection(transaction).map_err(CatalogError::backend)?)
+                .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
                 .await
                 .map_err(CatalogError::backend)?
                 .rows_affected();
@@ -422,7 +422,7 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
             .bind(subject_type)
             .bind(subject_id)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -450,23 +450,23 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
     ) -> Result<Vec<Subject>, CatalogError> {
         sqlx::query(LAY_TOMBSTONES_OF_PROJECT)
             .bind(project.as_str())
-            .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(clock::text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         let forgotten = sqlx::query(FORGET_APPEARANCES_OF_PROJECT)
             .bind(project.as_str())
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_ASSETS_TOLD_OF_PROJECT)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PLACE_PROJECTS_OF_PROJECT)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -492,7 +492,7 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
             .bind(place_type)
             .bind(place_id)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 

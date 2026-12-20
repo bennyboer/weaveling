@@ -41,24 +41,28 @@ impl ReadingsCore {
     /// Deletes a copy as the system, with what it holds; whether it was there to delete.
     async fn delete_by_the_system(&self, copy: &ReadingCopyId) -> Result<bool, ReadingsError> {
         let deleted = transacting::retrying!(&*self.transactions, |transaction| {
-            self.events
-                .execute(
+            let Some(_) = self
+                .events
+                .execute_if_any(
                     transaction,
                     &AggregateId::from(copy),
                     ReadingCopyCommand::Delete,
                     &Agent::System,
                 )
-                .await?;
+                .await?
+            else {
+                return Ok(false);
+            };
             self.reading_copy_contents.forget(transaction, copy).await?;
 
-            Ok::<_, ReadingsError>(())
+            Ok::<_, ReadingsError>(true)
         });
 
         match deleted {
-            Ok(()) => Ok(true),
-            Err(ReadingsError::Events(ServiceError::Refused(ReadingCopyError::Deleted)))
-            | Err(ReadingsError::Events(ServiceError::NotFound { .. })) => Ok(false),
-            Err(failed) => Err(failed),
+            Err(ReadingsError::Events(ServiceError::Refused(ReadingCopyError::Deleted))) => {
+                Ok(false)
+            }
+            carried_out => carried_out,
         }
     }
 }

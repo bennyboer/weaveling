@@ -268,7 +268,7 @@ async fn a_guest_reads_the_authors_remarks_on_their_copy_beside_their_own_feedba
 }
 
 #[tokio::test]
-async fn in_a_remark_s_thread_a_guest_sees_their_own_replies_and_those_naming_them_and_members_see_all()
+async fn in_the_thread_of_a_remark_a_guest_sees_their_own_replies_and_those_naming_them_and_members_see_all()
  {
     // given: priya reading the loom's copy, and otto's remark given on it
     let feedback = priya_reading().await;

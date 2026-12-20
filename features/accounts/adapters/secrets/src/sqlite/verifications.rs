@@ -7,6 +7,7 @@ use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 use time::OffsetDateTime;
 use transacting::Transaction;
+use transacting::sqlite;
 
 use super::SqliteSecrets;
 
@@ -68,9 +69,9 @@ impl Verifications for SqliteSecrets {
             .bind(account.to_string())
             .bind(purpose.as_str())
             .bind(pending.digest.as_str())
-            .bind(text::written(pending.until))
+            .bind(text::to_text(pending.until))
             .bind(i64::from(pending.tried))
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -88,9 +89,7 @@ impl Verifications for SqliteSecrets {
             .bind(account.to_string())
             .bind(purpose.as_str())
             .bind(i64::from(within))
-            .fetch_optional(
-                transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?,
-            )
+            .fetch_optional(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
         if let Some(counted) = counted {
@@ -100,7 +99,7 @@ impl Verifications for SqliteSecrets {
         let issued: i64 = sqlx::query_scalar(ISSUED)
             .bind(account.to_string())
             .bind(purpose.as_str())
-            .fetch_one(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .fetch_one(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -121,7 +120,7 @@ impl Verifications for SqliteSecrets {
             .bind(account.to_string())
             .bind(purpose.as_str())
             .bind(digest.as_str())
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -141,7 +140,7 @@ impl Verifications for SqliteSecrets {
         at_most: u64,
     ) -> Result<u64, SecretsError> {
         Ok(sqlx::query(FORGET_CODES_RUN_OUT)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .bind(i64::try_from(at_most).map_err(SecretsError::backend)?)
             .execute(&self.pool)
             .await

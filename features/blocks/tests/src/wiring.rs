@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownAccounts, InMemoryKnownProjects};
-use blocks_core::{AddressKey, BlockEvent, BlocksCore, KnownProjects, ProjectLink};
+use blocks_core::{
+    AddressKey, BlockEvent, BlockStores, BlocksCore, Guards, KnownProjects, ProjectLink, Remembered,
+};
 use clock::{Clock, FixedClock};
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use inbox::{InMemoryInbox, Inboxed, KeptHandler};
@@ -34,15 +36,21 @@ pub async fn a_workbench() -> Wired {
     let throttles = Arc::new(InMemoryThrottles::default());
     let events = Arc::new(InMemoryEventStore::new());
     let blocks = BlocksCore::new(
-        events.clone(),
-        transactions.clone(),
-        Arc::new(InMemoryRegistry::new()),
-        Arc::new(InMemoryBlockCatalog::new()),
-        projects.clone(),
-        Arc::new(InMemoryKnownAccounts::new()),
-        throttles.clone(),
+        BlockStores {
+            store: events.clone(),
+            transactions: transactions.clone(),
+            registry: Arc::new(InMemoryRegistry::new()),
+            catalog: Arc::new(InMemoryBlockCatalog::new()),
+        },
+        Remembered {
+            projects: projects.clone(),
+            accounts: Arc::new(InMemoryKnownAccounts::new()),
+        },
+        Guards {
+            throttles: throttles.clone(),
+            address_key: address_key.clone(),
+        },
         clock.clone(),
-        address_key.clone(),
     );
     let published = Arc::new(FakePublisher::default());
     let wired = Wired {

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
 use ideas_catalog::InMemoryIdeaCatalog;
-use ideas_core::{IdeaCatalog, IdeaEvent, IdeasCore};
+use ideas_core::{IdeaCatalog, IdeaEvent, IdeaStores, IdeasCore};
 use ideas_messaging::{
     BroadcastIdeaChangesListener, CatalogueIdeasListener, DiscardOnProjectDeletedListener,
     RememberRolesListener, RememberStandingListener,
@@ -23,9 +23,11 @@ pub struct Ports {
 
 pub fn core(ports: &Ports, context: &Context) -> IdeasCore {
     IdeasCore::new(
-        ports.events.clone(),
-        ports.transactions.clone(),
-        ports.catalog.clone(),
+        IdeaStores {
+            store: ports.events.clone(),
+            transactions: ports.transactions.clone(),
+            catalog: ports.catalog.clone(),
+        },
         ports.heard.access.clone(),
         ports.heard.authorizer(context),
         context.clock.clone(),

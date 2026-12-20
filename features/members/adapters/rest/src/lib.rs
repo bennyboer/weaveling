@@ -264,11 +264,15 @@ mod tests {
 
     use super::*;
 
+    use members_core::MembersStores;
+
     fn served(broadcaster: &Broadcaster<MembershipChanges>, agent: Agent) -> TestServer {
         let members = MembersCore::new(
-            Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryTransactions::new()),
-            Arc::new(InMemoryMembershipCatalog::new()),
+            MembersStores {
+                store: Arc::new(InMemoryEventStore::new()),
+                transactions: Arc::new(InMemoryTransactions::new()),
+                catalog: Arc::new(InMemoryMembershipCatalog::new()),
+            },
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         );
@@ -356,7 +360,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn asking_for_neither_one_s_own_nor_a_project_s_members_finds_nothing_there() {
+    async fn asking_for_neither_ones_own_nor_the_members_of_a_project_finds_nothing_there() {
         // given: a server
         let broadcaster = Broadcaster::new();
         let server = served(&broadcaster, ada());

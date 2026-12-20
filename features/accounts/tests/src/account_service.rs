@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use accounts_core::{
-    AccountEvent, AccountId, AccountsCore, AccountsError, Attempt, CodePurpose, EmailAddress,
-    EmailAddresses, KIND, Passwords, PendingVerification, SecretStores, Verifications,
+    AccountEvent, AccountId, AccountStores, AccountsCore, AccountsError, Attempt, CodePurpose,
+    EmailAddress, EmailAddresses, KIND, Passwords, PendingVerification, SecretStores,
+    Verifications,
 };
 use async_trait::async_trait;
 use eventsourcing::{AggregateId, AggregateType, EventStore, Recorded, StoreError, Version};
@@ -566,11 +567,13 @@ async fn a_sign_up_whose_account_cannot_be_kept_frees_its_address_again() {
     // given: an instance whose accounts cannot be kept
     let wired = wiring::a_workbench();
     let accounts = AccountsCore::new(
-        Arc::new(Refusing),
-        Arc::new(InMemoryTransactions::new()),
-        SecretStores::kept_by(wired.secrets.clone(), wired.throttles.clone()),
-        wired.catalog.clone(),
-        wired.trash.clone(),
+        AccountStores {
+            store: Arc::new(Refusing),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            secrets: SecretStores::kept_by(wired.secrets.clone(), wired.throttles.clone()),
+            catalog: wired.catalog.clone(),
+            trash: wired.trash.clone(),
+        },
         wired.mailbox.clone(),
         wired.clock.clone(),
     );

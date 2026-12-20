@@ -119,6 +119,8 @@ mod tests {
 
     use super::*;
 
+    use blocks_core::{BlockStores, Guards, Remembered};
+
     struct Wired {
         blocks: BlocksCore,
         address_key: AddressKey,
@@ -132,15 +134,21 @@ mod tests {
         let transactions = Arc::new(InMemoryTransactions::new());
         let address_key = AddressKey::drawn();
         let blocks = BlocksCore::new(
-            Arc::new(InMemoryEventStore::new()),
-            transactions.clone(),
-            Arc::new(InMemoryRegistry::new()),
-            Arc::new(InMemoryBlockCatalog::new()),
-            Arc::new(InMemoryKnownProjects::new()),
-            Arc::new(InMemoryKnownAccounts::new()),
-            Arc::new(InMemoryThrottles::default()),
+            BlockStores {
+                store: Arc::new(InMemoryEventStore::new()),
+                transactions: transactions.clone(),
+                registry: Arc::new(InMemoryRegistry::new()),
+                catalog: Arc::new(InMemoryBlockCatalog::new()),
+            },
+            Remembered {
+                projects: Arc::new(InMemoryKnownProjects::new()),
+                accounts: Arc::new(InMemoryKnownAccounts::new()),
+            },
+            Guards {
+                throttles: Arc::new(InMemoryThrottles::default()),
+                address_key: address_key.clone(),
+            },
             clock.clone(),
-            address_key.clone(),
         );
         blocks
             .remember_project_name(

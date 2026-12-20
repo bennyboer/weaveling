@@ -8,12 +8,12 @@ use crate::readings::sharing::{KeptFor, OpenFor};
 use crate::shared::browser::moment;
 use crate::speech;
 
-fn day_written(day: Date) -> String {
+fn to_day_text(day: Date) -> String {
     day.format(format_description!("[year]-[month]-[day]"))
         .expect("a day is always written as a date")
 }
 
-fn day_read(written: &str) -> Option<Date> {
+fn to_day(written: &str) -> Option<Date> {
     Date::parse(written, format_description!("[year]-[month]-[day]")).ok()
 }
 
@@ -50,9 +50,9 @@ pub(crate) fn date_field(
                 html::span().child(speech::said(label)),
                 html::input()
                     .r#type("date")
-                    .prop("value", day_written(day))
+                    .prop("value", to_day_text(day))
                     .on(ev::change, move |event| {
-                        if let Some(day) = day_read(&event_target_value(&event)) {
+                        if let Some(day) = to_day(&event_target_value(&event)) {
                             chosen(day);
                         }
                     }),

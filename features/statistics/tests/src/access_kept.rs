@@ -11,7 +11,7 @@ use messaging::{Listener, Message, RoutingKey};
 use projects_contract::{RESTORED, TRASHED};
 use serde_json::{Value, json};
 use statistics_catalog::InMemoryWordCountCatalog;
-use statistics_core::{StatisticsCore, StatisticsError};
+use statistics_core::{StatisticsCore, StatisticsError, StatisticsStores};
 use statistics_messaging::{RememberRolesListener, RememberStandingListener};
 use transacting::InMemoryTransactions;
 
@@ -37,8 +37,10 @@ fn inboxed<H: KeptHandler>(handler: H) -> Inboxed<H> {
 fn heard() -> Heard {
     let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
     let statistics = StatisticsCore::new(
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemoryWordCountCatalog::new()),
+        StatisticsStores {
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemoryWordCountCatalog::new()),
+        },
         access.clone(),
         Arc::new(access),
         Arc::new(clock::FixedClock::new(clock::at(1_700_000_000))),
@@ -170,7 +172,7 @@ async fn the_listeners_hear_who_is_a_member_in_which_role_and_what_is_in_the_tra
 }
 
 #[tokio::test]
-async fn a_project_s_counts_are_told_to_its_members_alone() {
+async fn the_counts_of_a_project_are_told_to_its_members_alone() {
     // given: Ada founding the loom and Bo joining it, as the members told the statistics
     let heard = heard();
     hear(&heard.roles, founded("account_ada")).await;

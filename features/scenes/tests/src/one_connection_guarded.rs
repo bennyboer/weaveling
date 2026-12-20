@@ -13,7 +13,7 @@ use ending::{Ending, SessionEnd};
 use eventsourcing::{AccountId, Agent};
 use live_contract::{SERVER_CLOSING, SESSION_ENDED};
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::{FRAGMENT, ScenesCore};
+use scenes_core::{FRAGMENT, Remembered, SceneStores, ScenesCore};
 use scenes_store::InMemorySceneStore;
 use scenes_sync::awareness::Said;
 use scenes_sync::{Connection, Envelope, LARGEST_SENT, LiveScenes, Message};
@@ -42,12 +42,16 @@ struct Guarded {
 async fn a_guarded_scene() -> Guarded {
     let kept = Kept::default();
     let service = ScenesCore::new(
-        Arc::new(InMemorySceneStore::new()),
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemorySceneCatalog::new()),
-        Arc::new(InMemoryQuotationRestylingTasks::new()),
-        Arc::new(InMemoryBelongings::new()),
-        kept.access.clone(),
+        SceneStores {
+            store: Arc::new(InMemorySceneStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new()),
+            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: kept.access.clone(),
+        },
         kept.authorizer(),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
     );
@@ -231,7 +235,7 @@ async fn when_who_may_join_cannot_be_asked_the_scene_is_refused() {
 }
 
 #[tokio::test]
-async fn a_reader_joins_asks_what_is_there_and_hears_an_author_s_edits() {
+async fn a_reader_joins_asks_what_is_there_and_hears_the_edits_of_an_author() {
     // given: a scene in a project with members
     let guarded = a_guarded_scene().await;
 

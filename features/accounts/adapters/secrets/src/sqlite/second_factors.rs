@@ -6,6 +6,7 @@ use async_trait::async_trait;
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 use transacting::Transaction;
+use transacting::sqlite;
 
 use super::SqliteSecrets;
 
@@ -90,7 +91,7 @@ impl SecondFactors for SqliteSecrets {
         sqlx::query(BEGIN_SETTING_UP)
             .bind(account.to_string())
             .bind(secret.as_bytes())
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -121,7 +122,7 @@ impl SecondFactors for SqliteSecrets {
             .bind(account.to_string())
             .bind(being_set_up.as_bytes())
             .bind(written_step(accepted)?)
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -147,7 +148,7 @@ impl SecondFactors for SqliteSecrets {
         let done = sqlx::query(ACCEPT_STEP)
             .bind(account.to_string())
             .bind(written_step(step)?)
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -162,16 +163,14 @@ impl SecondFactors for SqliteSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(FORGET_RECOVERY_CODES)
             .bind(account.to_string())
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
         for code in codes {
             sqlx::query(KEEP_RECOVERY_CODE)
                 .bind(account.to_string())
                 .bind(code.as_str())
-                .execute(
-                    transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?,
-                )
+                .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
                 .await
                 .map_err(SecretsError::backend)?;
         }
@@ -188,7 +187,7 @@ impl SecondFactors for SqliteSecrets {
         sqlx::query(NOTE_ANSWERED_BY)
             .bind(account.to_string())
             .bind(written_way(way))
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -230,7 +229,7 @@ impl SecondFactors for SqliteSecrets {
         let done = sqlx::query(USE_RECOVERY_CODE)
             .bind(account.to_string())
             .bind(code.as_str())
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -244,7 +243,7 @@ impl SecondFactors for SqliteSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(FORGET_TOTP)
             .bind(account.to_string())
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -258,7 +257,7 @@ impl SecondFactors for SqliteSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(FORGET_RECOVERY_CODES)
             .bind(account.to_string())
-            .execute(transacting::sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 

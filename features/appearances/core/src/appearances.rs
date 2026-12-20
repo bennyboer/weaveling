@@ -12,6 +12,12 @@ use crate::catalog::AppearanceCatalog;
 use crate::error::AppearancesError;
 use crate::link::{AssetLink, IdeaLink, ProjectLink};
 
+/// What appearances keeps of its own: its list, and the transactions it is written in.
+pub struct AppearanceStores {
+    pub transactions: Arc<dyn Transactions>,
+    pub catalog: Arc<dyn AppearanceCatalog>,
+}
+
 #[derive(Clone)]
 pub struct AppearancesCore {
     transactions: Arc<dyn Transactions>,
@@ -23,12 +29,16 @@ pub struct AppearancesCore {
 
 impl AppearancesCore {
     pub fn new(
-        transactions: Arc<dyn Transactions>,
-        catalog: Arc<dyn AppearanceCatalog>,
+        stores: AppearanceStores,
         access: KeptAccess,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
+        let AppearanceStores {
+            transactions,
+            catalog,
+        } = stores;
+
         Self {
             transactions,
             catalog,

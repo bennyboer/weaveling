@@ -73,18 +73,18 @@ impl MembersService {
     ) -> Result<(), MembersCoreError> {
         let id = AggregateId::from(project);
 
-        match self
+        if self
             .events
-            .execute(&mut *transaction, &id, MembersCommand::Disband, agent)
-            .await
+            .execute_if_any(&mut *transaction, &id, MembersCommand::Disband, agent)
+            .await?
+            .is_none()
         {
-            Err(ServiceError::NotFound { .. }) => Ok(self
-                .events
+            self.events
                 .begin(transaction, &id, MembersCommand::Disband, agent)
-                .await
-                .map(|_| ())?),
-            carried_out => Ok(carried_out.map(|_| ())?),
+                .await?;
         }
+
+        Ok(())
     }
 
     pub async fn latest(
@@ -120,7 +120,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_project_s_members_are_founded_once_however_often_it_is_asked() {
+    async fn the_members_of_a_project_are_founded_once_however_often_it_is_asked() {
         // given: a project without members
         let store: Arc<InMemoryEventStore<MembersEvent>> = Arc::new(InMemoryEventStore::new());
         let members = MembersService::new(

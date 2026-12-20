@@ -7,7 +7,7 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 const REMEMBER: &str = "
     INSERT INTO project_summaries (project, version, name, created_at, updated_at, trashed_until)
@@ -108,10 +108,10 @@ impl ProjectCatalog for SqliteProjectCatalog {
             .bind(summary.id.to_string())
             .bind(summary.version.count() as i64)
             .bind(summary.name.as_str())
-            .bind(text::written(summary.created_at))
-            .bind(text::written(summary.updated_at))
-            .bind(summary.trashed_until.map(text::written))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(text::to_text(summary.created_at))
+            .bind(text::to_text(summary.updated_at))
+            .bind(summary.trashed_until.map(text::to_text))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -126,13 +126,13 @@ impl ProjectCatalog for SqliteProjectCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_TOMBSTONE)
             .bind(id.to_string())
-            .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(clock::text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(id.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -146,9 +146,9 @@ impl ProjectCatalog for SqliteProjectCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_SUMMARY_TOMBSTONES)
-            .bind(clock::text::written(before))
+            .bind(clock::text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

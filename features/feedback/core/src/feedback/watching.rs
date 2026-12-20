@@ -429,18 +429,14 @@ impl FeedbackCore {
         let key = AggregateId::from(account.to_string());
         if self
             .watches
-            .latest_within_if_any(transaction, &key)
+            .execute_if_any(transaction, &key, command.clone(), agent)
             .await?
             .is_none()
         {
             self.watches
                 .begin(transaction, &key, command, agent)
                 .await?;
-            return Ok(());
         }
-        self.watches
-            .execute(transaction, &key, command, agent)
-            .await?;
 
         Ok(())
     }

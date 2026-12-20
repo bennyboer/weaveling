@@ -30,6 +30,26 @@ mod texts;
 
 pub use outlines::ToldSection;
 
+/// What readings keeps of its own: the reading copies' events, their list and their contents,
+/// the followers it tells of changes, and the transactions they are written in.
+pub struct ReadingStores {
+    pub events: Arc<dyn EventStore<ReadingCopyEvent>>,
+    pub copies: Arc<dyn ReadingCopyCatalog>,
+    pub reading_copy_contents: Arc<dyn ReadingCopyContents>,
+    pub followers: Arc<dyn BookFollowers>,
+    pub transactions: Arc<dyn Transactions>,
+}
+
+/// What readings keeps from other features' messages: the outlines, the scenes' texts, the names of accounts,
+/// the guests let in, and access.
+pub struct Remembered {
+    pub outlines: Arc<dyn OutlineCatalog>,
+    pub texts: Arc<dyn SceneTextCatalog>,
+    pub names: Arc<dyn AccountNameCatalog>,
+    pub guest_access: Arc<dyn GuestAccessCatalog>,
+    pub access: KeptAccess,
+}
+
 #[derive(Clone)]
 pub struct ReadingsCore {
     outlines: Arc<dyn OutlineCatalog>,
@@ -47,21 +67,27 @@ pub struct ReadingsCore {
 }
 
 impl ReadingsCore {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
-        outlines: Arc<dyn OutlineCatalog>,
-        texts: Arc<dyn SceneTextCatalog>,
-        copies: Arc<dyn ReadingCopyCatalog>,
-        names: Arc<dyn AccountNameCatalog>,
-        guest_access: Arc<dyn GuestAccessCatalog>,
-        reading_copy_contents: Arc<dyn ReadingCopyContents>,
-        events: Arc<dyn EventStore<ReadingCopyEvent>>,
-        followers: Arc<dyn BookFollowers>,
-        transactions: Arc<dyn Transactions>,
-        access: KeptAccess,
+        stores: ReadingStores,
+        remembered: Remembered,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
+        let ReadingStores {
+            events,
+            copies,
+            reading_copy_contents,
+            followers,
+            transactions,
+        } = stores;
+        let Remembered {
+            outlines,
+            texts,
+            names,
+            guest_access,
+            access,
+        } = remembered;
+
         Self {
             outlines,
             texts,

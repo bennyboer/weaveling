@@ -5,7 +5,8 @@ use std::sync::Arc;
 use crate::forgetting::ForgetOldLiftedBlocks;
 use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownAccounts, InMemoryKnownProjects};
 use blocks_core::{
-    AddressLinkMailing, BlockCatalog, BlockEvent, BlocksCore, KnownAccounts, KnownProjects,
+    AddressLinkMailing, BlockCatalog, BlockEvent, BlockStores, BlocksCore, Guards, KnownAccounts,
+    KnownProjects, Remembered,
 };
 use blocks_messaging::{
     BlockProjectsForAddressesListener, ForgetBlocksOfTheGoneListener,
@@ -36,15 +37,21 @@ pub struct Ports {
 
 pub fn core(ports: &Ports, context: &Context) -> BlocksCore {
     let blocks = BlocksCore::new(
-        ports.events.clone(),
-        ports.transactions.clone(),
-        ports.registry.clone(),
-        ports.catalog.clone(),
-        ports.projects.clone(),
-        ports.accounts.clone(),
-        ports.throttles.clone(),
+        BlockStores {
+            store: ports.events.clone(),
+            transactions: ports.transactions.clone(),
+            registry: ports.registry.clone(),
+            catalog: ports.catalog.clone(),
+        },
+        Remembered {
+            projects: ports.projects.clone(),
+            accounts: ports.accounts.clone(),
+        },
+        Guards {
+            throttles: ports.throttles.clone(),
+            address_key: context.secrets.address_key.clone(),
+        },
         context.clock.clone(),
-        context.secrets.address_key.clone(),
     );
     match &ports.mailing {
         Some(mailing) => blocks.mailing_address_links(mailing.clone()),

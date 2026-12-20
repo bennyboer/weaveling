@@ -9,7 +9,8 @@ use eventsourcing::{AccountId, Agent, InMemoryEventStore, ServiceError};
 use projects_catalog::InMemoryProjectCatalog;
 use projects_contract::{TrashedProjectDTO, refused};
 use projects_core::{
-    KEPT_IN_THE_TRASH_FOR, ProjectError, ProjectSummary, ProjectsCore, ProjectsError, RawDetails,
+    KEPT_IN_THE_TRASH_FOR, ProjectError, ProjectStores, ProjectSummary, ProjectsCore,
+    ProjectsError, RawDetails,
 };
 use serde_json::Value;
 use time::{Duration, OffsetDateTime};
@@ -179,10 +180,12 @@ async fn a_trashing_that_does_not_commit_leaves_neither_the_event_nor_the_entry(
     let trash = Arc::new(InMemoryTrash::new());
     let core_on = |transactions: InMemoryTransactions| {
         ProjectsCore::new(
-            store.clone(),
-            Arc::new(transactions),
-            Arc::new(InMemoryProjectCatalog::new()),
-            trash.clone(),
+            ProjectStores {
+                store: store.clone(),
+                transactions: Arc::new(transactions),
+                catalog: Arc::new(InMemoryProjectCatalog::new()),
+                trash: trash.clone(),
+            },
             KeptAccess::new(Arc::new(InMemoryAccess::new())),
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(clock::at(1_000))),
@@ -408,6 +411,45 @@ async fn only_an_owner_trashes_restores_and_sees_the_trash() {
         .restore(&id, &an_account(ADA))
         .await
         .expect("an owner restores");
+}
+
+#[tokio::test]
+async fn a_change_asked_at_a_version_from_before_the_trashing_hears_the_project_is_in_the_trash() {
+    // given: a project started at a version, then trashed
+    let bench = bench();
+    let (id, started) = bench
+        .wired
+        .projects
+        .start("Tapestry", &RawDetails::default(), &local())
+        .await
+        .expect("starting should succeed");
+    let id = id.to_string();
+    bench.trashed(&id).await;
+
+    // when: it is renamed, and its details changed, at the version it was started at
+    let renamed = bench
+        .wired
+        .projects
+        .rename(&id, "Renamed", Some(started.version), &local())
+        .await;
+    let changed = bench
+        .wired
+        .projects
+        .change_details(&id, &RawDetails::default(), Some(started.version), &local())
+        .await;
+
+    // then: both are refused as in the trash, not as out of date
+    for refused in [renamed.map(|_| ()), changed.map(|_| ())] {
+        assert!(
+            matches!(
+                refused,
+                Err(ProjectsError::Events(ServiceError::Refused(
+                    ProjectError::Trashed
+                )))
+            ),
+            "where nobody signs in, the trash is told before the version, as with accounts"
+        );
+    }
 }
 
 #[tokio::test]

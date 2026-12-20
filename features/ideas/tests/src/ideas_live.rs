@@ -116,7 +116,7 @@ async fn whoever_follows_a_project_is_told_each_change_to_its_ideas_by_the_idea_
 }
 
 #[tokio::test]
-async fn another_project_s_ideas_are_not_told() {
+async fn the_ideas_of_another_project_are_not_told() {
     // given: a follower of a project
     let (wired, server) = served();
     let mut socket = a_follower_of(&server, "project_1").await;

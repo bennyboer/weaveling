@@ -74,6 +74,8 @@ mod tests {
 
     use super::*;
 
+    use members_core::MembersStores;
+
     struct Bench {
         store: Arc<InMemoryEventStore<MembersEvent>>,
         members: MembersCore,
@@ -83,9 +85,11 @@ mod tests {
     async fn a_founded_project() -> Bench {
         let store = Arc::new(InMemoryEventStore::new());
         let members = MembersCore::new(
-            store.clone(),
-            Arc::new(InMemoryTransactions::new()),
-            Arc::new(InMemoryMembershipCatalog::new()),
+            MembersStores {
+                store: store.clone(),
+                transactions: Arc::new(InMemoryTransactions::new()),
+                catalog: Arc::new(InMemoryMembershipCatalog::new()),
+            },
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         );

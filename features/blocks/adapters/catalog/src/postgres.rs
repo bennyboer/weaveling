@@ -11,7 +11,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
+use transacting::postgres;
 
 use crate::columns;
 
@@ -179,7 +179,7 @@ impl BlockCatalog for PostgresBlockCatalog {
             .bind(subject_kind)
             .bind(subject)
             .bind(columns::from(summary.from))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -193,7 +193,7 @@ impl BlockCatalog for PostgresBlockCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET)
             .bind(block.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -209,7 +209,7 @@ impl BlockCatalog for PostgresBlockCatalog {
         sqlx::query(REMEMBER_LIFTED)
             .bind(block.to_string())
             .bind(at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -223,7 +223,7 @@ impl BlockCatalog for PostgresBlockCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_LIFTED)
             .bind(block.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -289,7 +289,7 @@ impl KnownProjects for PostgresKnownProjects {
             .bind(project.as_str())
             .bind(name)
             .bind(i64::try_from(version.count()).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -305,12 +305,12 @@ impl KnownProjects for PostgresKnownProjects {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.as_str())
             .bind(at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PROJECT)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -326,7 +326,7 @@ impl KnownProjects for PostgresKnownProjects {
         Ok(sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())
@@ -385,7 +385,7 @@ impl KnownAccounts for PostgresKnownAccounts {
         sqlx::query(REMEMBER_ACCOUNT)
             .bind(account.as_str())
             .bind(address.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -400,13 +400,13 @@ impl KnownAccounts for PostgresKnownAccounts {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_ACCOUNT)
             .bind(account.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(LAY_ACCOUNT_TOMBSTONE)
             .bind(account.as_str())
             .bind(at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -422,7 +422,7 @@ impl KnownAccounts for PostgresKnownAccounts {
         Ok(sqlx::query(FORGET_OLD_ACCOUNT_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

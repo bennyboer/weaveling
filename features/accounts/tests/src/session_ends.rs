@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use accounts_core::{
-    AccountId, AccountsCore, SecretStores, SecretsError, Session, SessionToken, Sessions, SignedIn,
-    TokenDigest,
+    AccountId, AccountStores, AccountsCore, SecretStores, SecretsError, Session, SessionToken,
+    Sessions, SignedIn, TokenDigest,
 };
 use accounts_secrets::InMemorySecrets;
 use async_trait::async_trait;
@@ -73,7 +73,7 @@ pub(crate) async fn still_running(waiting: &mut JoinHandle<()>) -> bool {
 }
 
 #[tokio::test]
-async fn signing_out_reaches_the_session_s_end_at_once() {
+async fn signing_out_reaches_the_end_of_the_session_at_once() {
     // given: a session
     let wired = wiring::a_workbench();
     let (token, end) = ada_signed_in(&wired).await;
@@ -116,7 +116,7 @@ async fn signing_out_elsewhere_leaves_this_session_running() {
 }
 
 #[tokio::test]
-async fn a_session_s_end_is_reached_at_its_last_moment() {
+async fn the_end_of_a_session_is_reached_at_its_last_moment() {
     // given: a session with its last moment soon
     let wired = wiring::a_workbench();
     let (token, signed_in) = ada_signed_in_until(&wired).await;
@@ -248,14 +248,16 @@ async fn a_session_that_cannot_be_asked_about_is_not_taken_for_ended() {
         down: AtomicBool::new(false),
     });
     let accounts = AccountsCore::new(
-        wired.store.clone(),
-        Arc::new(InMemoryTransactions::new()),
-        SecretStores {
-            sessions: sessions.clone(),
-            ..SecretStores::kept_by(wired.secrets.clone(), wired.throttles.clone())
+        AccountStores {
+            store: wired.store.clone(),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            secrets: SecretStores {
+                sessions: sessions.clone(),
+                ..SecretStores::kept_by(wired.secrets.clone(), wired.throttles.clone())
+            },
+            catalog: wired.catalog.clone(),
+            trash: wired.trash.clone(),
         },
-        wired.catalog.clone(),
-        wired.trash.clone(),
         wired.mailbox.clone(),
         wired.clock.clone(),
     );

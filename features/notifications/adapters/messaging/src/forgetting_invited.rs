@@ -66,6 +66,8 @@ mod tests {
 
     use super::*;
 
+    use notifications_core::NotificationStores;
+
     struct Bench {
         notifications: NotificationsCore,
         listener: Inboxed<ForgetNoticesOfEndedInvitationListener>,
@@ -75,10 +77,12 @@ mod tests {
         let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
         let transactions = Arc::new(InMemoryTransactions::new());
         let notifications = NotificationsCore::new(
-            Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryEventStore::new()),
-            transactions.clone(),
-            Arc::new(InMemoryNoticeCatalog::new()),
+            NotificationStores {
+                notice_store: Arc::new(InMemoryEventStore::new()),
+                settings_store: Arc::new(InMemoryEventStore::new()),
+                transactions: transactions.clone(),
+                catalog: Arc::new(InMemoryNoticeCatalog::new()),
+            },
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
             AddressKey::drawn(),

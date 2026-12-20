@@ -169,7 +169,7 @@ mod tests {
     }
 
     #[test]
-    fn a_state_naming_the_peer_s_own_account_is_passed_on() {
+    fn a_state_naming_the_own_account_of_the_peer_is_passed_on() {
         // given: the speakers of a scene
         let speakers = Speakers::default();
 

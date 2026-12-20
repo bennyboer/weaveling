@@ -608,7 +608,7 @@ pub async fn a_forgotten_idea_comes_back_nowhere(catalog: &Committing<'_, impl A
     );
 }
 
-pub async fn an_idea_s_project_is_kept_and_none_known_is_none(
+pub async fn the_project_of_an_idea_is_kept_and_none_known_is_none(
     catalog: &Committing<'_, impl AppearanceCatalog>,
 ) {
     // when: two ideas have their projects remembered
@@ -638,7 +638,7 @@ pub async fn an_idea_s_project_is_kept_and_none_known_is_none(
     }
 }
 
-pub async fn a_discarded_idea_s_project_outlives_it_as_its_tombstone_does(
+pub async fn the_project_of_a_discarded_idea_outlives_it_as_its_tombstone_does(
     catalog: &Committing<'_, impl AppearanceCatalog>,
 ) {
     // given: an idea of a project
@@ -665,7 +665,7 @@ pub async fn a_discarded_idea_s_project_outlives_it_as_its_tombstone_does(
     );
 }
 
-pub async fn remembering_an_idea_s_project_again_keeps_one_the_last(
+pub async fn remembering_the_project_of_an_idea_again_keeps_one_the_last(
     catalog: &Committing<'_, impl AppearanceCatalog>,
 ) {
     // when: an idea's project is remembered again and then as another
@@ -773,7 +773,7 @@ pub async fn a_tombstone_is_laid_once_when_what_it_marks_first_went(
     );
 }
 
-pub async fn a_long_gone_idea_s_project_is_forgotten_with_its_tombstone(
+pub async fn the_project_of_a_long_gone_idea_is_forgotten_with_its_tombstone(
     catalog: &Committing<'_, impl AppearanceCatalog>,
 ) {
     // given: three ideas of a project
@@ -1339,15 +1339,15 @@ macro_rules! conformance_tests {
         );
         $crate::suite::conformance_case!(
             $workbench,
-            an_idea_s_project_is_kept_and_none_known_is_none
+            the_project_of_an_idea_is_kept_and_none_known_is_none
         );
         $crate::suite::conformance_case!(
             $workbench,
-            remembering_an_idea_s_project_again_keeps_one_the_last
+            remembering_the_project_of_an_idea_again_keeps_one_the_last
         );
         $crate::suite::conformance_case!(
             $workbench,
-            a_discarded_idea_s_project_outlives_it_as_its_tombstone_does
+            the_project_of_a_discarded_idea_outlives_it_as_its_tombstone_does
         );
         $crate::suite::conformance_case!($workbench, an_idea_appears_wherever_it_was_remembered);
         $crate::suite::conformance_case!(
@@ -1393,7 +1393,7 @@ macro_rules! conformance_tests {
         );
         $crate::suite::conformance_case!(
             $workbench,
-            a_long_gone_idea_s_project_is_forgotten_with_its_tombstone
+            the_project_of_a_long_gone_idea_is_forgotten_with_its_tombstone
         );
         $crate::suite::conformance_case!(
             $workbench,

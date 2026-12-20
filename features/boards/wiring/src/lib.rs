@@ -3,7 +3,7 @@ use std::sync::Arc;
 use belonging::{Belongings, InMemoryBelongings};
 use boards_catalog::InMemoryBoardCatalog;
 use boards_contract::EVERY_BOARD;
-use boards_core::{BoardCatalog, BoardEvent, BoardsCore};
+use boards_core::{BoardCatalog, BoardEvent, BoardStores, BoardsCore, Remembered};
 use boards_messaging::{
     CatalogueBoardsListener, DiscardBoardsOnProjectDeletedListener, LetGoOfDiscardedIdeaListener,
     LetGoOfGoneIdeasListener, ProjectPinnedIdeasListener, RememberDeletedProjectsListener,
@@ -32,12 +32,16 @@ pub struct Ports {
 
 pub fn core(ports: &Ports, context: &Context) -> BoardsCore {
     BoardsCore::new(
-        ports.events.clone(),
-        ports.transactions.clone(),
-        ports.catalog.clone(),
-        ports.registry.clone(),
-        ports.belongings.clone(),
-        ports.heard.access.clone(),
+        BoardStores {
+            store: ports.events.clone(),
+            transactions: ports.transactions.clone(),
+            catalog: ports.catalog.clone(),
+            registry: ports.registry.clone(),
+        },
+        Remembered {
+            belongings: ports.belongings.clone(),
+            access: ports.heard.access.clone(),
+        },
         ports.heard.authorizer(context),
         context.clock.clone(),
     )

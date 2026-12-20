@@ -5,7 +5,7 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 use crate::kept;
 
@@ -74,9 +74,9 @@ impl GuestSessions for SqliteGuestSessions {
         sqlx::query(OPEN)
             .bind(digest.as_str())
             .bind(session.guest.to_string())
-            .bind(text::written(session.begun))
-            .bind(text::written(session.until))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(text::to_text(session.begun))
+            .bind(text::to_text(session.until))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -105,8 +105,8 @@ impl GuestSessions for SqliteGuestSessions {
     ) -> Result<(), CatalogError> {
         sqlx::query(EXTEND)
             .bind(digest.as_str())
-            .bind(text::written(until))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(text::to_text(until))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -120,7 +120,7 @@ impl GuestSessions for SqliteGuestSessions {
     ) -> Result<(), CatalogError> {
         sqlx::query(END)
             .bind(digest.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -136,7 +136,7 @@ impl GuestSessions for SqliteGuestSessions {
         sqlx::query(END_THOSE_OF)
             .bind(guest.to_string())
             .bind(keeping.map(GuestSessionDigest::as_str))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -150,9 +150,9 @@ impl GuestSessions for SqliteGuestSessions {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_RUN_OUT)
-            .bind(text::written(before))
+            .bind(text::to_text(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

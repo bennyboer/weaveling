@@ -2,6 +2,7 @@ use accounts_core::{AccountId, EmailAddress, EmailAddresses, SecretsError};
 use async_trait::async_trait;
 use time::OffsetDateTime;
 use transacting::Transaction;
+use transacting::postgres;
 
 use super::PostgresSecrets;
 
@@ -34,7 +35,7 @@ impl EmailAddresses for PostgresSecrets {
             .bind(email.as_str())
             .bind(account.to_string())
             .bind(at)
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -59,7 +60,7 @@ impl EmailAddresses for PostgresSecrets {
             .bind(to.to_string())
             .bind(claimed_before)
             .bind(at)
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
@@ -86,7 +87,7 @@ impl EmailAddresses for PostgresSecrets {
         sqlx::query(RELEASE)
             .bind(email.as_str())
             .bind(account.to_string())
-            .execute(transacting::postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 

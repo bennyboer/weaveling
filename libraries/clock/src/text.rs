@@ -1,7 +1,7 @@
 use time::format_description::well_known::Rfc3339;
 use time::{OffsetDateTime, UtcOffset};
 
-pub fn written(at: OffsetDateTime) -> String {
+pub fn to_text(at: OffsetDateTime) -> String {
     let at = at.to_offset(UtcOffset::UTC);
 
     format!(
@@ -41,7 +41,7 @@ mod tests {
         let then = at(1_759_000_000, 123_456_789);
 
         // then: it reads back the same once written
-        assert_eq!(read(&written(then)), Some(then));
+        assert_eq!(read(&to_text(then)), Some(then));
     }
 
     #[test]
@@ -50,14 +50,14 @@ mod tests {
         let then = at(1_000, 0).to_offset(UtcOffset::from_hms(2, 0, 0).expect("a valid offset"));
 
         // then: it is written in utc
-        assert_eq!(written(then), "1970-01-01T00:16:40.000000000Z");
+        assert_eq!(to_text(then), "1970-01-01T00:16:40.000000000Z");
     }
 
     #[test]
     fn written_instants_sort_as_text_the_way_they_sort_in_time() {
         // given: two instants a split second apart, written
-        let earlier = written(at(1_000, 5));
-        let later = written(at(1_000, 40_000_000));
+        let earlier = to_text(at(1_000, 5));
+        let later = to_text(at(1_000, 40_000_000));
 
         // then: the earlier one sorts first as text
         assert!(

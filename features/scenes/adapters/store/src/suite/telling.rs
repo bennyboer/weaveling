@@ -66,7 +66,7 @@ pub async fn unlinking_enqueues_only_for_a_link_that_was_there(bench: &impl Work
     );
 }
 
-pub async fn every_change_to_a_scene_s_title_or_links_counts_up(bench: &impl Workbench) {
+pub async fn every_change_to_the_title_or_links_of_a_scene_counts_up(bench: &impl Workbench) {
     // given: two scenes
     let store = &bench.committing();
     let id = super::an_id(1_000);
@@ -127,7 +127,9 @@ pub async fn every_change_to_a_scene_s_title_or_links_counts_up(bench: &impl Wor
     );
 }
 
-pub async fn announcing_a_word_count_enqueues_it_with_the_scene_s_project(bench: &impl Workbench) {
+pub async fn announcing_a_word_count_enqueues_it_with_the_project_of_the_scene(
+    bench: &impl Workbench,
+) {
     // given: a scene
     let store = &bench.committing();
     let id = super::an_id(1_000);
@@ -347,7 +349,9 @@ pub async fn a_retitle_is_announced_with_its_title_and_version(bench: &impl Work
     );
 }
 
-pub async fn announcing_an_opening_enqueues_it_with_the_scene_s_project(bench: &impl Workbench) {
+pub async fn announcing_an_opening_enqueues_it_with_the_project_of_the_scene(
+    bench: &impl Workbench,
+) {
     // given: a scene
     let store = &bench.committing();
     let id = super::an_id(1_000);
@@ -373,7 +377,7 @@ pub async fn announcing_an_opening_enqueues_it_with_the_scene_s_project(bench: &
     );
 }
 
-pub async fn announcing_the_images_enqueues_them_with_the_scene_s_project_and_version(
+pub async fn announcing_the_images_enqueues_them_with_the_project_and_version_of_the_scene(
     bench: &impl Workbench,
 ) {
     // given: a scene
@@ -425,7 +429,7 @@ pub async fn announcing_the_images_of_a_missing_scene_is_not_found(
     );
 }
 
-pub async fn announcing_the_text_enqueues_it_with_the_scene_s_project_and_version(
+pub async fn announcing_the_text_enqueues_it_with_the_project_and_version_of_the_scene(
     bench: &impl Workbench,
 ) {
     // given: a scene

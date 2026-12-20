@@ -4,7 +4,7 @@ use outline_contract::{AttachmentDTO, OutlineEventDTO};
 use outline_core::{Attachment, OutlineEvent};
 
 pub fn message_for(happened: &Recorded<OutlineEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, body)
+    eventpublishing::message_for(happened, to_event_dto)
 }
 
 pub(crate) fn to_dto(attachment: &Attachment) -> AttachmentDTO {
@@ -18,7 +18,7 @@ pub(crate) fn to_dto(attachment: &Attachment) -> AttachmentDTO {
     }
 }
 
-fn body(event: &OutlineEvent) -> Option<OutlineEventDTO> {
+fn to_event_dto(event: &OutlineEvent) -> Option<OutlineEventDTO> {
     Some(match event {
         OutlineEvent::Started { project } => OutlineEventDTO::Started {
             project: project.to_string(),
@@ -385,7 +385,7 @@ mod notes {
     #[test]
     fn a_note_goes_on_the_wire_tagged_as_an_idea() {
         // when: an idea attached to a section is published
-        let told = body(&OutlineEvent::Attached {
+        let told = to_event_dto(&OutlineEvent::Attached {
             attachment: Attachment::idea("idea_1"),
             to: SectionId::generate(time::OffsetDateTime::UNIX_EPOCH),
             after: None,
@@ -412,7 +412,7 @@ mod notes {
         let left = SectionId::generate(time::OffsetDateTime::UNIX_EPOCH);
 
         // when: an idea taken from it is published
-        let told = body(&OutlineEvent::Detached {
+        let told = to_event_dto(&OutlineEvent::Detached {
             attachment: Attachment::idea("idea_1"),
             from: left,
         })

@@ -6,7 +6,7 @@ use sqlx::migrate::Migrator;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 use crate::{AccountNameCatalog, AccountNameError};
 
@@ -67,7 +67,7 @@ impl AccountNameCatalog for SqliteAccountNames {
         sqlx::query(REMEMBER)
             .bind(account.as_str())
             .bind(name)
-            .execute(connection(transaction).map_err(AccountNameError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(AccountNameError::backend)?)
             .await
             .map_err(AccountNameError::backend)?;
 
@@ -80,7 +80,7 @@ impl AccountNameCatalog for SqliteAccountNames {
         account: &AccountId,
         at: OffsetDateTime,
     ) -> Result<(), AccountNameError> {
-        let connection = connection(transaction).map_err(AccountNameError::backend)?;
+        let connection = sqlite::connection(transaction).map_err(AccountNameError::backend)?;
         sqlx::query(LAY_TOMBSTONE)
             .bind(account.as_str())
             .bind(crate::in_microseconds(at))
@@ -105,7 +105,7 @@ impl AccountNameCatalog for SqliteAccountNames {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(crate::in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(AccountNameError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(AccountNameError::backend)?)
             .await
             .map_err(AccountNameError::backend)?
             .rows_affected())

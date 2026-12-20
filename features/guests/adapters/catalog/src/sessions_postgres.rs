@@ -4,7 +4,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
+use transacting::postgres;
 
 use crate::kept;
 
@@ -74,7 +74,7 @@ impl GuestSessions for PostgresGuestSessions {
             .bind(session.guest.to_string())
             .bind(session.begun)
             .bind(session.until)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -104,7 +104,7 @@ impl GuestSessions for PostgresGuestSessions {
         sqlx::query(EXTEND)
             .bind(digest.as_str())
             .bind(until)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -118,7 +118,7 @@ impl GuestSessions for PostgresGuestSessions {
     ) -> Result<(), CatalogError> {
         sqlx::query(END)
             .bind(digest.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -134,7 +134,7 @@ impl GuestSessions for PostgresGuestSessions {
         sqlx::query(END_THOSE_OF)
             .bind(guest.to_string())
             .bind(keeping.map(GuestSessionDigest::as_str))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -150,7 +150,7 @@ impl GuestSessions for PostgresGuestSessions {
         Ok(sqlx::query(FORGET_RUN_OUT)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

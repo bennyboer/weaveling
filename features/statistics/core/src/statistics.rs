@@ -12,6 +12,12 @@ use crate::error::StatisticsError;
 use crate::link::{ProjectLink, SceneLink};
 use crate::word_count::WordCount;
 
+/// What statistics keeps of its own: its list of word counts, and the transactions it is written in.
+pub struct StatisticsStores {
+    pub transactions: Arc<dyn Transactions>,
+    pub catalog: Arc<dyn WordCountCatalog>,
+}
+
 #[derive(Clone)]
 pub struct StatisticsCore {
     transactions: Arc<dyn Transactions>,
@@ -23,12 +29,16 @@ pub struct StatisticsCore {
 
 impl StatisticsCore {
     pub fn new(
-        transactions: Arc<dyn Transactions>,
-        catalog: Arc<dyn WordCountCatalog>,
+        stores: StatisticsStores,
         access: KeptAccess,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
+        let StatisticsStores {
+            transactions,
+            catalog,
+        } = stores;
+
         Self {
             transactions,
             catalog,

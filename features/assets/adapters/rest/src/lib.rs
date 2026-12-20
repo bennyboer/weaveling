@@ -104,7 +104,7 @@ impl Paging {
                 ));
             }
         };
-        Ok((sorted, cursor_of(self.after.as_deref(), held_mark_read)?))
+        Ok((sorted, cursor_of(self.after.as_deref(), to_held_mark)?))
     }
 }
 
@@ -130,14 +130,14 @@ impl UploadsPaging {
         };
         Ok((
             sorted,
-            type_read(self.of_type.as_deref())?,
-            cursor_of(self.after.as_deref(), mark_read)?,
+            to_asset_type(self.of_type.as_deref())?,
+            cursor_of(self.after.as_deref(), to_mark)?,
         ))
     }
 }
 
 /// Reads the type a listing is asked for. None asks for every type, an unknown one is refused.
-fn type_read(asked: Option<&str>) -> Result<Option<AssetType>, Problem> {
+fn to_asset_type(asked: Option<&str>) -> Result<Option<AssetType>, Problem> {
     match asked {
         None => Ok(None),
         Some(asset_type::IMAGE) => Ok(Some(AssetType::Image)),
@@ -165,7 +165,7 @@ fn cursor_of<Mark>(
 
 /// Reads, from a page's cursor, the account or project that a page of the storage overview continues after.
 /// The cursor holds its total and its id.
-fn held_mark_read(cursor: &str) -> Option<HeldMark> {
+fn to_held_mark(cursor: &str) -> Option<HeldMark> {
     let (total, id) = cursor.split_once('.')?;
 
     Some(HeldMark {
@@ -177,7 +177,7 @@ fn held_mark_read(cursor: &str) -> Option<HeldMark> {
 
 /// Reads, from a page's cursor, the upload that the page continues after.
 /// The cursor holds the upload's size, when it was uploaded in nanoseconds, and its id.
-fn mark_read(cursor: &str) -> Option<UploadMark> {
+fn to_mark(cursor: &str) -> Option<UploadMark> {
     let mut parts = cursor.splitn(3, '.');
     let total_size = parts.next()?.parse().ok()?;
     let uploaded_at =
@@ -191,7 +191,7 @@ fn mark_read(cursor: &str) -> Option<UploadMark> {
     })
 }
 
-fn mark_written(mark: &UploadMark) -> String {
+fn to_mark_text(mark: &UploadMark) -> String {
     format!(
         "{}.{}.{}",
         mark.total_size,
@@ -283,15 +283,15 @@ async fn assets_in(
     Path(project): Path<String>,
     Query(paging): Query<AssetsPaging>,
 ) -> Result<Json<ProjectAssetsDTO>, Problem> {
-    let of_type = type_read(paging.of_type.as_deref())?;
-    let after = cursor_of(paging.after.as_deref(), mark_read)?;
+    let of_type = to_asset_type(paging.of_type.as_deref())?;
+    let after = cursor_of(paging.after.as_deref(), to_mark)?;
     let listed = assets
         .assets_in(&project, of_type, after.as_ref(), A_PAGE, &acting)
         .await
         .map_err(problem_of)?;
 
     Ok(Json(ProjectAssetsDTO {
-        next: listed.next.as_ref().map(mark_written),
+        next: listed.next.as_ref().map(to_mark_text),
         assets: listed
             .listed
             .into_iter()
@@ -471,7 +471,7 @@ async fn uploads(
         .map_err(problem_of)?;
 
     Ok(Json(UploadsDTO {
-        next: listed.next.as_ref().map(mark_written),
+        next: listed.next.as_ref().map(to_mark_text),
         uploads: listed
             .listed
             .into_iter()

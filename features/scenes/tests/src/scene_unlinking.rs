@@ -8,7 +8,7 @@ use ideas_contract::{CAPTURED, DISCARDED};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey, Subscription};
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::{IdeaLink, SceneId, ScenesCore, ScenesError};
+use scenes_core::{IdeaLink, Remembered, SceneId, SceneStores, ScenesCore, ScenesError};
 use scenes_messaging::{RememberProjectsOfIdeasListener, UnlinkOnDiscardListener};
 use scenes_store::InMemorySceneStore;
 use serde_json::json;
@@ -26,12 +26,16 @@ fn a_workbench() -> Wired {
     let transactions = Arc::new(InMemoryTransactions::new());
     let clock = Arc::new(FixedClock::new(clock::at(1_000)));
     let scenes = ScenesCore::new(
-        Arc::new(InMemorySceneStore::new()),
-        transactions.clone(),
-        Arc::new(InMemorySceneCatalog::new()),
-        Arc::new(InMemoryQuotationRestylingTasks::new()),
-        Arc::new(InMemoryBelongings::new()),
-        crate::kept::heard_of_nobody(),
+        SceneStores {
+            store: Arc::new(InMemorySceneStore::new()),
+            transactions: transactions.clone(),
+            catalog: Arc::new(InMemorySceneCatalog::new()),
+            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: crate::kept::heard_of_nobody(),
+        },
         Arc::new(AllowingEverything),
         clock.clone(),
     );
@@ -239,7 +243,7 @@ async fn an_idea_of_another_project_is_not_there_for_a_scene() {
 }
 
 #[tokio::test]
-async fn an_idea_of_the_scene_s_project_or_not_heard_of_yet_is_linked() {
+async fn an_idea_of_the_project_of_the_scene_or_not_heard_of_yet_is_linked() {
     // given: a scene of one project
     let wired = a_workbench();
     let scene = wired.a_scene().await;
@@ -260,7 +264,7 @@ async fn an_idea_of_the_scene_s_project_or_not_heard_of_yet_is_linked() {
 }
 
 #[tokio::test]
-async fn a_discarded_idea_s_project_is_forgotten() {
+async fn the_project_of_a_discarded_idea_is_forgotten() {
     // given: a scene of one project
     let wired = a_workbench();
     let scene = wired.a_scene().await;

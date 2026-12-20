@@ -28,6 +28,6 @@ pub use quotation_restyling_tasks::{
 pub use readable::{Block, FigureSize, Marks, Run};
 pub use restyler::SceneRestyler;
 pub use scene::{Scene, SceneError};
-pub use scenes::{Access, ScenesCore};
+pub use scenes::{Access, Remembered, SceneStores, ScenesCore};
 pub use store::{SceneStore, StoreError};
 pub use title::{InvalidSceneTitle, SceneTitle};

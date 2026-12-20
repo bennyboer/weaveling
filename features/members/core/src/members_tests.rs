@@ -66,7 +66,7 @@ fn deciding(members: &Members, command: MembersCommand) -> Result<Vec<MembersEve
 }
 
 #[test]
-fn whoever_founds_a_project_s_members_is_its_only_owner() {
+fn whoever_founds_the_members_of_a_project_is_its_only_owner() {
     // expect: founding names its owner
     assert_eq!(
         Members::begin(MembersCommand::Found { owner: ada() }, &an_owner()),
@@ -208,7 +208,7 @@ fn members_are_listed_in_the_order_they_joined_whoever_leaves_between() {
 }
 
 #[test]
-fn a_member_s_role_changes_and_changing_it_to_what_it_is_changes_nothing() {
+fn the_role_of_a_member_changes_and_changing_it_to_what_it_is_changes_nothing() {
     // given: an author
     let members = members_with(&[(grace(), Role::Author)]);
 
@@ -249,7 +249,7 @@ fn a_member_s_role_changes_and_changing_it_to_what_it_is_changes_nothing() {
 }
 
 #[test]
-fn only_a_member_s_role_changes() {
+fn only_the_role_of_a_member_changes() {
     // expect: changing the role of someone not a member is refused
     assert_eq!(
         deciding(
@@ -464,7 +464,7 @@ fn every_event_is_named_and_only_the_snapshot_is_one() {
 }
 
 #[test]
-fn a_project_s_members_are_kept_under_the_project_s_own_id() {
+fn the_members_of_a_project_are_kept_under_the_own_id_of_the_project() {
     // expect: a project's members are kept under its id
     assert_eq!(
         AggregateId::from(&ProjectLink::from("project_1")),
@@ -473,7 +473,7 @@ fn a_project_s_members_are_kept_under_the_project_s_own_id() {
 }
 
 #[test]
-fn a_project_s_members_are_in_its_context_and_stay_so_through_a_snapshot() {
+fn the_members_of_a_project_are_in_its_context_and_stay_so_through_a_snapshot() {
     // given: a project's members
     let members = members_with(&[(grace(), Role::Author)]);
 
@@ -489,7 +489,7 @@ fn a_project_s_members_are_in_its_context_and_stay_so_through_a_snapshot() {
 }
 
 #[test]
-fn a_deleted_project_s_members_are_disbanded_all_at_once_and_once() {
+fn the_members_of_a_deleted_project_are_disbanded_all_at_once_and_once() {
     // given: three members
     let members = members_with(&[(grace(), Role::Author), (hedy(), Role::Reader)]);
 

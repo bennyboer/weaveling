@@ -256,7 +256,7 @@ pub async fn the_pieces_asked_for_are_found_together_each_once_and_one_not_kept_
     assert_eq!(found, [draft, given]);
 }
 
-pub async fn drafts_are_their_writer_s_alone_where_asked_oldest_first(
+pub async fn drafts_belong_to_their_writer_alone_where_asked_oldest_first(
     catalog: &Committing<'_, impl FeedbackCatalog>,
 ) {
     // given: two drafts of ada written in the opposite order they are kept, one in another copy, bea's draft, and ada's feedback submitted
@@ -761,7 +761,7 @@ pub async fn what_a_writer_gave_is_found_in_batches_in_every_project_replies_and
     assert!(given_by(rest.last().copied(), 2).await.is_empty());
 }
 
-pub async fn a_subject_s_pieces_are_found_in_batches_drafts_and_all(
+pub async fn the_pieces_on_a_subject_are_found_in_batches_drafts_and_all(
     catalog: &Committing<'_, impl FeedbackCatalog>,
 ) {
     // given: in the loom copy a draft and two pieces given, and in the weft copy one more
@@ -818,7 +818,7 @@ pub async fn a_subject_s_pieces_are_found_in_batches_drafts_and_all(
     );
 }
 
-pub async fn a_subject_s_drafts_by_anyone_are_found_and_nothing_given(
+pub async fn the_drafts_on_a_subject_by_anyone_are_found_and_nothing_given(
     catalog: &Committing<'_, impl FeedbackCatalog>,
 ) {
     // given: in the loom copy ada's and bea's drafts and a piece given, and in the weft copy a draft
@@ -859,7 +859,7 @@ pub async fn a_subject_s_drafts_by_anyone_are_found_and_nothing_given(
     );
 }
 
-pub async fn each_subject_counts_what_is_submitted_what_is_not_done_and_the_asker_s_drafts_in_the_order_asked(
+pub async fn each_subject_counts_what_is_submitted_what_is_not_done_and_the_drafts_of_the_asker_in_the_order_asked(
     catalog: &Committing<'_, impl FeedbackCatalog>,
 ) {
     // given: in the loom copy two pieces not done, one done, a draft of ada and one of bea; in the weft copy one draft of ada
@@ -1008,7 +1008,7 @@ fn on_the_piece(piece: &CataloguedFeedback) -> Subject {
     Subject::Feedback(piece.id)
 }
 
-pub async fn a_piece_s_replies_are_asked_for_on_it_in_the_order_sent_paged_and_counted(
+pub async fn the_replies_to_a_piece_are_asked_for_on_it_in_the_order_sent_paged_and_counted(
     catalog: &Committing<'_, impl FeedbackCatalog>,
 ) {
     // given: three comments given, three replies on the first and one on the second
@@ -1191,7 +1191,7 @@ macro_rules! feedback_conformance_tests {
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
-            drafts_are_their_writer_s_alone_where_asked_oldest_first
+            drafts_belong_to_their_writer_alone_where_asked_oldest_first
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
@@ -1231,19 +1231,19 @@ macro_rules! feedback_conformance_tests {
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
-            a_subject_s_pieces_are_found_in_batches_drafts_and_all
+            the_pieces_on_a_subject_are_found_in_batches_drafts_and_all
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
-            a_subject_s_drafts_by_anyone_are_found_and_nothing_given
+            the_drafts_on_a_subject_by_anyone_are_found_and_nothing_given
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
-            each_subject_counts_what_is_submitted_what_is_not_done_and_the_asker_s_drafts_in_the_order_asked
+            each_subject_counts_what_is_submitted_what_is_not_done_and_the_drafts_of_the_asker_in_the_order_asked
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
-            a_piece_s_replies_are_asked_for_on_it_in_the_order_sent_paged_and_counted
+            the_replies_to_a_piece_are_asked_for_on_it_in_the_order_sent_paged_and_counted
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,

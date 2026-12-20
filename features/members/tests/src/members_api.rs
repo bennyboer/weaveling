@@ -14,7 +14,7 @@ use members_catalog::InMemoryMembershipCatalog;
 use members_contract::{ChangeRoleRequest, MemberDTO, MembershipDTO, refused, role};
 use members_core::{
     KIND, MembersAuthorizer, MembersCore, MembersCoreError, MembersError, MembersEvent,
-    MembershipCatalog, Person, ProjectLink, Role,
+    MembersStores, MembershipCatalog, Person, ProjectLink, Role,
 };
 use members_messaging::{LetGoOfDeletedAccountListener, RememberPicturesListener};
 use messaging::{Listener, Message};
@@ -60,9 +60,11 @@ async fn a_project_of_three() -> Members {
     let store = Arc::new(InMemoryEventStore::new());
     let catalog = Arc::new(InMemoryMembershipCatalog::new());
     let core = MembersCore::new(
-        store.clone(),
-        Arc::new(InMemoryTransactions::new()),
-        catalog.clone(),
+        MembersStores {
+            store: store.clone(),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: catalog.clone(),
+        },
         Arc::new(MembersAuthorizer::new(catalog.clone())),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
     );
@@ -174,7 +176,7 @@ async fn whoever_may_read_the_project_lists_its_members_and_nobody_else_finds_it
 }
 
 #[tokio::test]
-async fn one_s_own_memberships_are_listed_with_one_s_role_and_nobody_else_s() {
+async fn ones_own_memberships_are_listed_with_ones_role_and_nobody_elses() {
     // given: a project of three
     let members = a_project_of_three().await;
 
@@ -238,7 +240,7 @@ async fn an_owner_sees_the_members_addresses_and_whoever_never_signed_up_is_list
 }
 
 #[tokio::test]
-async fn an_owner_changes_a_member_s_role_and_is_answered_with_the_members_as_they_are() {
+async fn an_owner_changes_the_role_of_a_member_and_is_answered_with_the_members_as_they_are() {
     // given: a project of three
     let members = a_project_of_three().await;
     let ada = members.as_account("account_ada");
@@ -429,9 +431,11 @@ async fn leaving_asks_whether_one_is_a_member_not_whether_one_may_read() {
     // given: a project, with everyone allowed to read everything
     let store = Arc::new(InMemoryEventStore::new());
     let core = MembersCore::new(
-        store,
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemoryMembershipCatalog::new()),
+        MembersStores {
+            store,
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemoryMembershipCatalog::new()),
+        },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
     );
@@ -470,7 +474,7 @@ async fn the_system_is_no_member_and_has_nothing_to_leave() {
 }
 
 #[tokio::test]
-async fn joining_is_the_system_s_carrying_out_what_an_invitation_decided() {
+async fn joining_is_the_system_carrying_out_what_an_invitation_decided() {
     // given: a project of three, two who joined
     let members = a_project_of_three().await;
 
@@ -797,7 +801,8 @@ fn grace_changed_her_picture(version: u64, picture: &str) -> Message {
 }
 
 #[tokio::test]
-async fn members_are_listed_with_their_picture_and_a_deleted_account_s_picture_never_comes_back() {
+async fn members_are_listed_with_their_picture_and_the_picture_of_a_deleted_account_never_comes_back()
+ {
     // given: a project of three
     let members = a_project_of_three().await;
     let pictures = hearing(RememberPicturesListener::new(members.core.clone()));

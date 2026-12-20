@@ -7,6 +7,7 @@ use feedback_core::{
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
+use transacting::sqlite;
 
 use crate::kept;
 
@@ -69,9 +70,9 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
         let kept = sqlx::query(KEEP)
             .bind(copy.as_str())
             .bind(known.project.as_str())
-            .bind(known.open_until.map(kept::moments::written))
+            .bind(known.open_until.map(kept::moments::to_column))
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -86,13 +87,13 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_TOMBSTONE)
             .bind(copy.as_str())
-            .bind(kept::moments::written(at))
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .bind(kept::moments::to_column(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(copy.as_str())
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -106,9 +107,9 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(kept::moments::written(before))
+            .bind(kept::moments::to_column(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())
@@ -120,7 +121,7 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
         at_most: usize,
     ) -> Result<Vec<ReadingCopyLink>, CatalogError> {
         sqlx::query(CLOSED_WITH_DRAFTS_LEFT)
-            .bind(kept::moments::written(by))
+            .bind(kept::moments::to_column(by))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
@@ -141,7 +142,7 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(DRAFTS_DROPPED)
             .bind(copy.as_str())
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -155,9 +156,7 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
     ) -> Result<bool, CatalogError> {
         let laid = sqlx::query(IS_DELETED)
             .bind(copy.as_str())
-            .fetch_optional(
-                transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?,
-            )
+            .fetch_optional(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 

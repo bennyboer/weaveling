@@ -9,7 +9,9 @@ use eventsourcing::Agent;
 use live::Broadcaster;
 use live::testing::Subscriber;
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::{ProjectLink, SceneCatalog, SceneId, SceneTitle, ScenesCore};
+use scenes_core::{
+    ProjectLink, Remembered, SceneCatalog, SceneId, SceneStores, SceneTitle, ScenesCore,
+};
 use scenes_rest::TellingScenes;
 use scenes_store::InMemorySceneStore;
 use serde_json::{Value, json};
@@ -28,12 +30,16 @@ async fn scenes_followed(project: &str) -> ScenesFollowed {
     let broadcaster = Broadcaster::new();
     let catalog = TellingScenes::around(Arc::new(InMemorySceneCatalog::new()), broadcaster.clone());
     let scenes = ScenesCore::new(
-        Arc::new(InMemorySceneStore::new()),
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemorySceneCatalog::new()),
-        Arc::new(InMemoryQuotationRestylingTasks::new()),
-        Arc::new(InMemoryBelongings::new()),
-        crate::kept::heard_of_nobody(),
+        SceneStores {
+            store: Arc::new(InMemorySceneStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new()),
+            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: crate::kept::heard_of_nobody(),
+        },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
     );
@@ -77,7 +83,7 @@ async fn retitled(catalog: &TellingScenes, id: SceneId, title: &str, version: u6
 }
 
 #[tokio::test]
-async fn whoever_follows_a_project_s_scenes_is_told_each_scene_as_it_is_kept() {
+async fn whoever_follows_the_scenes_of_a_project_is_told_each_scene_as_it_is_kept() {
     // given: a project's scenes followed
     let mut followed = scenes_followed("project_1").await;
     let id = a_scene(1_000);
@@ -135,7 +141,7 @@ async fn a_late_retitle_is_told_as_the_title_that_is_kept() {
 }
 
 #[tokio::test]
-async fn a_forgotten_scene_and_another_project_s_tell_nothing() {
+async fn a_forgotten_scene_and_one_of_another_project_tell_nothing() {
     // given: a project's scenes followed
     let mut followed = scenes_followed("project_1").await;
     // and: a forgotten scene of it

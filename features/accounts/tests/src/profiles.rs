@@ -4,7 +4,8 @@ use crate::projects_to_hand_over::{a_verified_account, ada_alone_owning_a_projec
 use crate::wiring;
 
 #[tokio::test]
-async fn someone_s_profile_is_seen_by_themselves_and_whoever_shares_a_project_and_by_nobody_else() {
+async fn the_profile_of_someone_is_seen_by_themselves_and_whoever_shares_a_project_and_by_nobody_else()
+ {
     // given: ada and grace in a project, and zed in none of theirs
     let wired = wiring::a_workbench();
     let (ada, grace, _) = ada_alone_owning_a_project_grace_is_in(&wired).await;

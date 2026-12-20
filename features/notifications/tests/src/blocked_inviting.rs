@@ -7,8 +7,8 @@ use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
     About, AddressKey, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject,
     GuestInvitationLink, InvitationLink, InvitedInto, KeptBlocks, NoticeCatalog, NoticeId,
-    NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
-    Undelivered,
+    NotificationStores, NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role,
+    Sharable, Shared, Undelivered,
 };
 use speech::Language;
 use time::OffsetDateTime;
@@ -31,10 +31,12 @@ async fn a_workbench() -> Bench {
     let blocks = Arc::new(InMemoryKeptBlocks::new());
     let address_key = AddressKey::drawn();
     let notifications = NotificationsCore::new(
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryEventStore::new()),
-        transactions.clone(),
-        catalog.clone(),
+        NotificationStores {
+            notice_store: Arc::new(InMemoryEventStore::new()),
+            settings_store: Arc::new(InMemoryEventStore::new()),
+            transactions: transactions.clone(),
+            catalog: catalog.clone(),
+        },
         blocks.clone(),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         address_key.clone(),

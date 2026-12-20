@@ -57,6 +57,8 @@ mod tests {
 
     use super::*;
 
+    use members_core::MembersStores;
+
     struct Bench {
         events: EventSourcingService<Members>,
         catalog: Arc<InMemoryMembershipCatalog>,
@@ -81,9 +83,11 @@ mod tests {
             events: EventSourcingService::new(store.clone(), clock.clone()),
             listener: Inboxed::new(
                 CatalogueMembersListener::new(MembersCore::new(
-                    store,
-                    transactions.clone(),
-                    catalog.clone(),
+                    MembersStores {
+                        store,
+                        transactions: transactions.clone(),
+                        catalog: catalog.clone(),
+                    },
                     Arc::new(AllowingEverything),
                     clock.clone(),
                 )),
@@ -111,7 +115,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn whatever_message_comes_the_list_takes_the_project_s_members_as_they_stand_now() {
+    async fn whatever_message_comes_the_list_takes_the_members_of_the_project_as_they_stand_now() {
         // given: a project's members founded
         let bench = bench();
         let id = AggregateId::from(&project());

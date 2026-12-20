@@ -34,6 +34,29 @@ pub use deleting::SWEPT_AT_ONCE;
 pub use own_uploads::OwnUsage;
 pub use reading::Content;
 
+/// What assets keeps of its own: its events, its list, the files' contents and the images made of them,
+/// and the transactions they are written in.
+pub struct AssetStores {
+    pub store: Arc<dyn EventStore<AssetEvent>>,
+    pub transactions: Arc<dyn Transactions>,
+    pub catalog: Arc<dyn AssetCatalog>,
+    pub contents: Arc<dyn Contents>,
+    pub images: Arc<dyn Images>,
+}
+
+/// What assets keeps from other features' messages: access, what uses each asset, and the guests let in.
+pub struct Remembered {
+    pub access: KeptAccess,
+    pub uses: Arc<dyn AssetUses>,
+    pub guest_access: Arc<dyn GuestAccessCatalog>,
+}
+
+/// What decides who may do what with assets, and how much: the authorizer and the limits given to accounts.
+pub struct Guards {
+    pub authorizer: Arc<dyn Authorizer>,
+    pub account_limits: Arc<dyn AccountLimits>,
+}
+
 /// The assets feature's only way in.
 /// Its methods are grouped by job in the modules beside this one:
 /// uploading, reading, deleting, operating, own uploads, what the feature heard, and what holds an asset in use.
@@ -54,20 +77,29 @@ pub struct AssetsCore {
 }
 
 impl AssetsCore {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
-        store: Arc<dyn EventStore<AssetEvent>>,
-        transactions: Arc<dyn Transactions>,
-        catalog: Arc<dyn AssetCatalog>,
-        access: KeptAccess,
-        account_limits: Arc<dyn AccountLimits>,
-        contents: Arc<dyn Contents>,
-        images: Arc<dyn Images>,
-        authorizer: Arc<dyn Authorizer>,
-        uses: Arc<dyn AssetUses>,
-        guest_access: Arc<dyn GuestAccessCatalog>,
+        stores: AssetStores,
+        remembered: Remembered,
+        guards: Guards,
         clock: Arc<dyn Clock>,
     ) -> Self {
+        let AssetStores {
+            store,
+            transactions,
+            catalog,
+            contents,
+            images,
+        } = stores;
+        let Remembered {
+            access,
+            uses,
+            guest_access,
+        } = remembered;
+        let Guards {
+            authorizer,
+            account_limits,
+        } = guards;
+
         Self {
             events: Arc::new(EventSourcingService::new(store, clock.clone())),
             transactions,

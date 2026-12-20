@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use sqlx::migrate::Migrator;
 use sqlx::{Row, SqlitePool};
 use transacting::Transaction;
+use transacting::sqlite;
 
 use crate::{Registry, RegistryError};
 
@@ -52,7 +53,7 @@ impl Registry for SqliteRegistry {
             .bind(kind)
             .bind(key)
             .bind(id)
-            .fetch_one(transacting::sqlite::connection(transaction).map_err(unreachable)?)
+            .fetch_one(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
 
@@ -79,7 +80,7 @@ impl Registry for SqliteRegistry {
             .bind(kind)
             .bind(key)
             .bind(id)
-            .execute(transacting::sqlite::connection(transaction).map_err(unreachable)?)
+            .execute(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
 

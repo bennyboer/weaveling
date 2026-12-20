@@ -4,7 +4,7 @@ use chores::ForgetOldTombstones;
 use live::Broadcaster;
 use outbox::Outbox;
 use statistics_catalog::InMemoryWordCountCatalog;
-use statistics_core::{StatisticsCore, WordCountCatalog};
+use statistics_core::{StatisticsCore, StatisticsStores, WordCountCatalog};
 use statistics_messaging::{
     ProjectWordCountsListener, RememberRolesListener, RememberStandingListener,
 };
@@ -26,8 +26,10 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     ));
 
     let statistics = StatisticsCore::new(
-        ports.transactions.clone(),
-        telling,
+        StatisticsStores {
+            transactions: ports.transactions.clone(),
+            catalog: telling,
+        },
         ports.heard.access.clone(),
         ports.heard.authorizer(context),
         context.clock.clone(),

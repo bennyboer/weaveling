@@ -6,8 +6,8 @@ use clock::FixedClock;
 use eventsourcing::{Agent, FailsAppending, InMemoryEventStore, ServiceError, StoreError, Version};
 use projects_catalog::InMemoryProjectCatalog;
 use projects_core::{
-    InvalidProjectName, ProjectError, ProjectEvent, ProjectId, ProjectSummary, ProjectsCore,
-    ProjectsError, RawDetails,
+    InvalidProjectName, ProjectError, ProjectEvent, ProjectId, ProjectStores, ProjectSummary,
+    ProjectsCore, ProjectsError, RawDetails,
 };
 use transacting::InMemoryTransactions;
 use trash::InMemoryTrash;
@@ -401,10 +401,12 @@ async fn renaming_a_project_while(
     let store = Arc::new(InMemoryEventStore::new());
     let core_over = |store| {
         ProjectsCore::new(
-            store,
-            Arc::new(InMemoryTransactions::new()),
-            Arc::new(InMemoryProjectCatalog::new()),
-            Arc::new(InMemoryTrash::new()),
+            ProjectStores {
+                store,
+                transactions: Arc::new(InMemoryTransactions::new()),
+                catalog: Arc::new(InMemoryProjectCatalog::new()),
+                trash: Arc::new(InMemoryTrash::new()),
+            },
             KeptAccess::new(Arc::new(InMemoryAccess::new())),
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(clock::at(1_000))),

@@ -50,7 +50,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_guest_s_name_says_something_on_one_short_line() {
+    fn the_name_of_a_guest_says_something_on_one_short_line() {
         // expect: trimmed
         assert_eq!(
             GuestName::new("  Priya ").map(|name| name.as_str().to_owned()),

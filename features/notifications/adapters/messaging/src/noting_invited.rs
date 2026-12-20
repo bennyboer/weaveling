@@ -129,6 +129,8 @@ mod tests {
 
     use super::*;
 
+    use notifications_core::NotificationStores;
+
     struct Bench {
         told: Arc<InMemoryOutbox>,
         heard: Arc<FakePublisher>,
@@ -147,10 +149,12 @@ mod tests {
             crate::message_for,
         ));
         let notifications = NotificationsCore::new(
-            notices.clone(),
-            Arc::new(InMemoryEventStore::new()),
-            transactions.clone(),
-            Arc::new(InMemoryNoticeCatalog::new()),
+            NotificationStores {
+                notice_store: notices.clone(),
+                settings_store: Arc::new(InMemoryEventStore::new()),
+                transactions: transactions.clone(),
+                catalog: Arc::new(InMemoryNoticeCatalog::new()),
+            },
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
             AddressKey::drawn(),

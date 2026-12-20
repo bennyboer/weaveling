@@ -104,6 +104,31 @@ impl OutlineService {
         Ok(self.events.latest(&AggregateId::from(outline)).await?)
     }
 
+    pub async fn latest_if_any(
+        &self,
+        outline: &OutlineId,
+    ) -> Result<Option<Standing<Outline>>, OutlinesError> {
+        Ok(self
+            .events
+            .latest_if_any(&AggregateId::from(outline))
+            .await?)
+    }
+
+    /// Carries the command out on the outline, or does nothing where there never was one.
+    pub async fn carry_out_if_any(
+        &self,
+        transaction: &mut Transaction,
+        outline: &OutlineId,
+        command: OutlineCommand,
+        agent: &Agent,
+    ) -> Result<(), OutlinesError> {
+        self.events
+            .execute_if_any(transaction, &AggregateId::from(outline), command, agent)
+            .await?;
+
+        Ok(())
+    }
+
     pub fn new_section(&self) -> SectionId {
         SectionId::generate(self.clock.now())
     }

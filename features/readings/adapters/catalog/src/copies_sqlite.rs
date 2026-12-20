@@ -6,7 +6,7 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 use crate::kept;
 use crate::kept::copies::KeptReadingCopySummary;
@@ -86,20 +86,20 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
         transaction: &mut Transaction,
         summary: &ReadingCopySummary,
     ) -> Result<(), CatalogError> {
-        let (made_by_kind, made_by) = kept::copies::maker_written(&summary.made_by);
-        let (extent, extent_count) = kept::copies::extent_written(summary.extent);
+        let (made_by_kind, made_by) = kept::copies::to_maker_columns(&summary.made_by);
+        let (extent, extent_count) = kept::copies::to_extent_columns(summary.extent);
         sqlx::query(REMEMBER)
             .bind(summary.copy.to_string())
             .bind(summary.project.as_str())
             .bind(summary.name.to_string())
             .bind(made_by_kind)
             .bind(made_by)
-            .bind(clock::text::written(summary.made_at))
+            .bind(clock::text::to_text(summary.made_at))
             .bind(extent)
             .bind(extent_count)
-            .bind(summary.times.open_until.map(clock::text::written))
-            .bind(summary.times.deleted_on.map(clock::text::written))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .bind(summary.times.open_until.map(clock::text::to_text))
+            .bind(summary.times.deleted_on.map(clock::text::to_text))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -113,7 +113,7 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET)
             .bind(copy.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -140,7 +140,7 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
         at_most: u64,
     ) -> Result<Vec<ReadingCopyId>, CatalogError> {
         sqlx::query(DUE_FOR_DELETION)
-            .bind(clock::text::written(at))
+            .bind(clock::text::to_text(at))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await

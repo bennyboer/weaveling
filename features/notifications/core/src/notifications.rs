@@ -41,6 +41,15 @@ pub const UNDISMISSED_KEPT_FOR: Duration = Duration::days(90);
 /// How many of an account's open notices are listed at most, the newest first.
 pub const OPEN_LISTED_AT_MOST: u64 = 50;
 
+/// What notifications keeps of its own: the events of notices and of settings, the list of notices,
+/// and the transactions they are written in.
+pub struct NotificationStores {
+    pub notice_store: Arc<dyn EventStore<NoticeEvent>>,
+    pub settings_store: Arc<dyn EventStore<SettingsEvent>>,
+    pub transactions: Arc<dyn Transactions>,
+    pub catalog: Arc<dyn NoticeCatalog>,
+}
+
 #[derive(Clone)]
 pub struct NotificationsCore {
     notice_store: Arc<dyn EventStore<NoticeEvent>>,
@@ -56,16 +65,19 @@ pub struct NotificationsCore {
 }
 
 impl NotificationsCore {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
-        notice_store: Arc<dyn EventStore<NoticeEvent>>,
-        settings_store: Arc<dyn EventStore<SettingsEvent>>,
-        transactions: Arc<dyn Transactions>,
-        catalog: Arc<dyn NoticeCatalog>,
+        stores: NotificationStores,
         kept_blocks: Arc<dyn KeptBlocks>,
         clock: Arc<dyn Clock>,
         address_key: AddressKey,
     ) -> Self {
+        let NotificationStores {
+            notice_store,
+            settings_store,
+            transactions,
+            catalog,
+        } = stores;
+
         Self {
             address_key,
             notice_events: Arc::new(EventSourcingService::new(
@@ -741,18 +753,14 @@ impl NotificationsCore {
                 };
                 if self
                     .settings_events
-                    .latest_within_if_any(transaction, &key)
+                    .execute_if_any(transaction, &key, choosing.clone(), agent)
                     .await?
                     .is_none()
                 {
                     self.settings_events
                         .begin(transaction, &key, choosing, agent)
                         .await?;
-                    return Ok(());
-                };
-                self.settings_events
-                    .execute(transaction, &key, choosing, agent)
-                    .await?;
+                }
 
                 Ok(())
             }

@@ -10,7 +10,7 @@ use sqlx::AssertSqlSafe;
 use sqlx::{Row, SqliteConnection};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
+use transacting::sqlite;
 
 use crate::kept::{ACCOUNT, INSTANCE, PROJECT};
 
@@ -166,7 +166,7 @@ impl AssetCatalog for SqliteAssetCatalog {
         transaction: &mut Transaction,
         summary: &AssetSummary,
     ) -> Result<(), CatalogError> {
-        let connection = connection(transaction).map_err(CatalogError::backend)?;
+        let connection = sqlite::connection(transaction).map_err(CatalogError::backend)?;
         take_off_totals(connection, &summary.id).await?;
         let (owner_kind, owner) = crate::kept::summaries::to_owner_columns(&summary.owner);
         let uploader = summary.uploader.as_ref().map(ToString::to_string);
@@ -181,7 +181,7 @@ impl AssetCatalog for SqliteAssetCatalog {
             .bind(i64::from(summary.height))
             .bind(crate::kept::to_size_column(summary.original_size)?)
             .bind(total_size)
-            .bind(clock::text::written(summary.uploaded_at))
+            .bind(clock::text::to_text(summary.uploaded_at))
             .execute(&mut *connection)
             .await
             .map_err(CatalogError::backend)?;
@@ -202,7 +202,7 @@ impl AssetCatalog for SqliteAssetCatalog {
         transaction: &mut Transaction,
         id: &AssetId,
     ) -> Result<(), CatalogError> {
-        let connection = connection(transaction).map_err(CatalogError::backend)?;
+        let connection = sqlite::connection(transaction).map_err(CatalogError::backend)?;
         take_off_totals(connection, id).await?;
         sqlx::query(FORGET)
             .bind(id.to_string())
@@ -225,7 +225,7 @@ impl AssetCatalog for SqliteAssetCatalog {
             .bind(uploader.map(ToString::to_string))
             .bind(PROJECT)
             .bind(project.map(ToString::to_string))
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -270,7 +270,7 @@ impl AssetCatalog for SqliteAssetCatalog {
             asking = asking.bind(crate::kept::names::to_pattern(term));
         }
         let rows = asking
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -307,7 +307,7 @@ impl AssetCatalog for SqliteAssetCatalog {
             asking = asking.bind(id.to_string());
         }
         let rows = asking
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -330,7 +330,7 @@ impl AssetCatalog for SqliteAssetCatalog {
             .bind(owner_kind)
             .bind(owner)
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -366,12 +366,12 @@ impl AssetCatalog for SqliteAssetCatalog {
                 UploadsSorted::Largest => {
                     asking.bind(crate::kept::to_size_column(last.total_size)?)
                 }
-                UploadsSorted::Newest => asking.bind(clock::text::written(last.uploaded_at)),
+                UploadsSorted::Newest => asking.bind(clock::text::to_text(last.uploaded_at)),
             };
             asking = asking.bind(last.id.to_string());
         }
         let rows = asking
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -423,7 +423,7 @@ impl AssetCatalog for SqliteAssetCatalog {
             asking = asking.bind(account.to_string());
         }
         let rows = asking
-            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -455,7 +455,7 @@ impl AssetCatalog for SqliteAssetCatalog {
                 &person.email,
             ))
             .bind(None::<OffsetDateTime>)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -476,7 +476,7 @@ impl AssetCatalog for SqliteAssetCatalog {
             .bind(None::<String>)
             .bind(None::<String>)
             .bind(Some(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -496,7 +496,7 @@ impl AssetCatalog for SqliteAssetCatalog {
             .bind(name)
             .bind(crate::kept::names::to_project_search_text(name))
             .bind(None::<OffsetDateTime>)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -516,7 +516,7 @@ impl AssetCatalog for SqliteAssetCatalog {
             .bind(None::<String>)
             .bind(None::<String>)
             .bind(Some(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -535,7 +535,7 @@ impl AssetCatalog for SqliteAssetCatalog {
             forgotten += sqlx::query(forgetting)
                 .bind(before)
                 .bind(at_most)
-                .execute(connection(transaction).map_err(CatalogError::backend)?)
+                .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
                 .await
                 .map_err(CatalogError::backend)?
                 .rows_affected();

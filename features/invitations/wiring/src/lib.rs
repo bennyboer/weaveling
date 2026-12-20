@@ -7,8 +7,8 @@ use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
 use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKeptBlocks, InMemoryTokenKeys};
 use invitations_core::{
-    INVITATIONS_EACH_HOUR, InvitationCatalog, InvitationEvent, InvitationsCore, KeptBlocks,
-    TokenKeys,
+    Guards, INVITATIONS_EACH_HOUR, InvitationCatalog, InvitationEvent, InvitationStores,
+    InvitationsCore, KeptBlocks, Remembered, TokenKeys,
 };
 use invitations_messaging::{
     AcceptTakenUpInvitationListener, CatalogueInvitationsListener, DeclineInvitationListener,
@@ -48,14 +48,20 @@ fn authorizer(ports: &Ports, context: &Context) -> Arc<dyn Authorizer> {
 
 pub fn core(ports: &Ports, context: &Context) -> InvitationsCore {
     let invitations = InvitationsCore::new(
-        ports.events.clone(),
-        ports.transactions.clone(),
-        ports.keys.clone(),
-        ports.throttles.clone(),
-        ports.catalog.clone(),
-        ports.kept_blocks.clone(),
-        ports.heard.access.clone(),
-        crate::authorizer(ports, context),
+        InvitationStores {
+            store: ports.events.clone(),
+            transactions: ports.transactions.clone(),
+            catalog: ports.catalog.clone(),
+            keys: ports.keys.clone(),
+        },
+        Remembered {
+            kept_blocks: ports.kept_blocks.clone(),
+            access: ports.heard.access.clone(),
+        },
+        Guards {
+            authorizer: crate::authorizer(ports, context),
+            throttles: ports.throttles.clone(),
+        },
         context.clock.clone(),
     );
 
@@ -215,17 +221,23 @@ impl Feature for InvitationFeature {
         let hearing = ports.heard.hearing(ports.transactions.clone());
         let broadcaster = Broadcaster::new();
         let invitations = InvitationsCore::new(
-            ports.events.clone(),
-            ports.transactions.clone(),
-            ports.keys.clone(),
-            ports.throttles.clone(),
-            Arc::new(TellingInvitations::around(
-                ports.catalog.clone(),
-                broadcaster.clone(),
-            )),
-            ports.kept_blocks.clone(),
-            ports.heard.access.clone(),
-            crate::authorizer(ports, context),
+            InvitationStores {
+                store: ports.events.clone(),
+                transactions: ports.transactions.clone(),
+                catalog: Arc::new(TellingInvitations::around(
+                    ports.catalog.clone(),
+                    broadcaster.clone(),
+                )),
+                keys: ports.keys.clone(),
+            },
+            Remembered {
+                kept_blocks: ports.kept_blocks.clone(),
+                access: ports.heard.access.clone(),
+            },
+            Guards {
+                authorizer: crate::authorizer(ports, context),
+                throttles: ports.throttles.clone(),
+            },
             context.clock.clone(),
         );
         let invitations = crate::limited(invitations, ports);

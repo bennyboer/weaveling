@@ -95,7 +95,7 @@ async fn whoever_follows_the_projects_is_told_each_change_to_any_of_them_by_the_
 }
 
 #[tokio::test]
-async fn a_project_s_frame_says_when_it_changed() {
+async fn the_frame_of_a_project_says_when_it_changed() {
     // given: someone following the projects
     let (wired, server) = served();
     let mut socket = following(&server).await;

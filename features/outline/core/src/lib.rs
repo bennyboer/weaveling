@@ -16,6 +16,6 @@ pub use outline::{
     Attachment, IdeaLink, KIND, Outline, OutlineCommand, OutlineError, OutlineEvent, PlacedSection,
     ProjectLink, SceneLink,
 };
-pub use outlines::OutlinesCore;
+pub use outlines::{OutlineStores, OutlinesCore, Remembered};
 pub use service::{Added, Changed, Open};
 pub use title::{InvalidSectionTitle, SectionTitle};

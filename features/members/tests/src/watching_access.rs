@@ -5,7 +5,7 @@ use authorizing::{AccessWatch, Act, Authorizer};
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore};
 use members_catalog::InMemoryMembershipCatalog;
-use members_core::{MembersAuthorizer, MembersCore, ProjectLink, Role};
+use members_core::{MembersAuthorizer, MembersCore, MembersStores, ProjectLink, Role};
 use time::OffsetDateTime;
 use transacting::InMemoryTransactions;
 
@@ -27,9 +27,11 @@ async fn a_change_to_the_members_is_told_once_the_list_shows_it() {
     let catalog = Arc::new(InMemoryMembershipCatalog::new());
     let authorizer = Arc::new(MembersAuthorizer::new(catalog.clone()));
     let members = MembersCore::new(
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryTransactions::new()),
-        catalog,
+        MembersStores {
+            store: Arc::new(InMemoryEventStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog,
+        },
         authorizer.clone(),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
     );

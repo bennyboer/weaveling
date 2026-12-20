@@ -136,7 +136,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     assert_eq!(contents_of(catalog, &dropped).await, None);
 }
 
-pub async fn a_copy_s_contents_read_back_as_they_were_kept(
+pub async fn the_contents_of_a_copy_read_back_as_they_were_kept(
     catalog: &Committing<'_, impl ReadingCopyContents>,
 ) {
     // given: two copies, each of a different work
@@ -152,7 +152,7 @@ pub async fn a_copy_s_contents_read_back_as_they_were_kept(
     assert_eq!(contents_of(catalog, &a_copy(30)).await, None);
 }
 
-pub async fn a_copy_s_contents_never_change_once_kept(
+pub async fn the_contents_of_a_copy_never_change_once_kept(
     catalog: &Committing<'_, impl ReadingCopyContents>,
 ) {
     // given: a copy's contents kept
@@ -166,7 +166,7 @@ pub async fn a_copy_s_contents_never_change_once_kept(
     assert_eq!(contents_of(catalog, &copy).await, Some(the_loom()));
 }
 
-pub async fn a_copy_s_contents_forgotten_are_gone(
+pub async fn the_contents_of_a_copy_forgotten_are_gone(
     catalog: &Committing<'_, impl ReadingCopyContents>,
 ) {
     // given: two copies' contents kept
@@ -188,7 +188,7 @@ pub async fn a_copy_s_contents_forgotten_are_gone(
     assert_eq!(contents_of(catalog, &staying).await, Some(the_loom()));
 }
 
-pub async fn a_project_s_copies_are_those_holding_its_work(
+pub async fn the_copies_of_a_project_are_those_holding_its_work(
     catalog: &Committing<'_, impl ReadingCopyContents>,
 ) {
     // given: two copies of the loom, one of another work, and a copy of the loom forgotten
@@ -243,19 +243,19 @@ macro_rules! contents_conformance_tests {
         );
         $crate::contents_suite::contents_conformance_case!(
             $workbench,
-            a_copy_s_contents_read_back_as_they_were_kept
+            the_contents_of_a_copy_read_back_as_they_were_kept
         );
         $crate::contents_suite::contents_conformance_case!(
             $workbench,
-            a_copy_s_contents_never_change_once_kept
+            the_contents_of_a_copy_never_change_once_kept
         );
         $crate::contents_suite::contents_conformance_case!(
             $workbench,
-            a_copy_s_contents_forgotten_are_gone
+            the_contents_of_a_copy_forgotten_are_gone
         );
         $crate::contents_suite::contents_conformance_case!(
             $workbench,
-            a_project_s_copies_are_those_holding_its_work
+            the_copies_of_a_project_are_those_holding_its_work
         );
     };
 }

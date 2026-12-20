@@ -269,7 +269,7 @@ fn a_project_started_without_details_is_only_started() {
 }
 
 #[test]
-fn changing_a_project_s_details_moves_when_it_was_updated() {
+fn changing_the_details_of_a_project_moves_when_it_was_updated() {
     // given: a started project
     let mut project = a_started_project();
 
@@ -289,7 +289,7 @@ fn changing_a_project_s_details_moves_when_it_was_updated() {
 }
 
 #[test]
-fn changing_a_project_s_details_to_what_they_are_records_nothing() {
+fn changing_the_details_of_a_project_to_what_they_are_records_nothing() {
     // given: a project with details
     let mut project = a_started_project();
     project.apply(
@@ -394,7 +394,7 @@ fn details_that_leave_the_marks_as_they_look_do_not_restyle_the_book() {
 }
 
 #[test]
-fn a_deleted_project_s_details_cannot_change() {
+fn the_details_of_a_deleted_project_cannot_change() {
     // given: a deleted project
     let mut project = a_started_project();
     project.apply(&ProjectEvent::Deleted, &stamped(2, clock::at(2_000)));
@@ -410,7 +410,7 @@ fn a_deleted_project_s_details_cannot_change() {
 }
 
 #[test]
-fn a_project_s_details_survive_its_snapshot() {
+fn the_details_of_a_project_survive_its_snapshot() {
     // given: a project with details
     let mut project = a_started_project();
     project.apply(

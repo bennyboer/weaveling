@@ -414,7 +414,7 @@ fn what_lies_within_a_section_is_itself_and_everything_inside_it_in_reading_orde
 }
 
 #[test]
-fn a_section_s_siblings_are_those_under_the_same_parent_itself_among_them() {
+fn the_siblings_of_a_section_are_those_under_the_same_parent_itself_among_them() {
     // given: a book
     let book = a_book();
 

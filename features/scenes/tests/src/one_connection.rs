@@ -6,7 +6,7 @@ use belonging::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::Agent;
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::{FRAGMENT, ScenesCore};
+use scenes_core::{FRAGMENT, Remembered, SceneStores, ScenesCore};
 use scenes_store::InMemorySceneStore;
 use scenes_sync::{Connection, Envelope, LiveScenes, Message};
 use time::{Duration, OffsetDateTime};
@@ -18,12 +18,16 @@ const A_PROJECT: &str = "project_1";
 
 fn a_workbench() -> (ScenesCore, LiveScenes) {
     let service = ScenesCore::new(
-        Arc::new(InMemorySceneStore::new()),
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemorySceneCatalog::new()),
-        Arc::new(InMemoryQuotationRestylingTasks::new()),
-        Arc::new(InMemoryBelongings::new()),
-        crate::kept::heard_of_nobody(),
+        SceneStores {
+            store: Arc::new(InMemorySceneStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new()),
+            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+        },
+        Remembered {
+            belongings: Arc::new(InMemoryBelongings::new()),
+            access: crate::kept::heard_of_nobody(),
+        },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(
             OffsetDateTime::UNIX_EPOCH + Duration::seconds(1_000),
@@ -110,7 +114,7 @@ fn carried(envelope: &Envelope) -> (String, Message) {
 }
 
 #[tokio::test]
-async fn joining_a_scene_greets_the_client_under_that_scene_s_name() {
+async fn joining_a_scene_greets_the_client_under_the_name_of_that_scene() {
     // given: a scene and a connection
     let (service, live) = a_workbench();
     let scene = a_scene(&service).await;

@@ -6,6 +6,7 @@ use feedback_core::{CatalogError, KnownProjectGuestCatalog, KnownProjectGuestLin
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
+use transacting::postgres;
 
 use crate::kept;
 
@@ -83,8 +84,8 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
         sqlx::query(JOINED)
             .bind(guest.as_str())
             .bind(known.as_str())
-            .bind(kept::moments::written(at))
-            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .bind(kept::moments::to_column(at))
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -102,9 +103,9 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
         sqlx::query(CONSENTS)
             .bind(known.as_str())
             .bind(consents)
-            .bind(kept::moments::written(at))
+            .bind(kept::moments::to_column(at))
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -120,7 +121,7 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
         sqlx::query(LEFT)
             .bind(guest.as_str())
             .bind(known.as_str())
-            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -135,17 +136,14 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_TOMBSTONE)
             .bind(known.as_str())
-            .bind(kept::moments::written(at))
-            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .bind(kept::moments::to_column(at))
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         for forgetting in [FORGET_GUESTS, FORGET_CONSENTS] {
             sqlx::query(forgetting)
                 .bind(known.as_str())
-                .execute(
-                    transacting::postgres::connection(transaction)
-                        .map_err(CatalogError::backend)?,
-                )
+                .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
                 .await
                 .map_err(CatalogError::backend)?;
         }
@@ -160,9 +158,9 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(kept::moments::written(before))
+            .bind(kept::moments::to_column(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

@@ -106,7 +106,7 @@ async fn changes_by(guarded: &Guarded, account: &TestServer) -> [TestResponse; 4
 }
 
 #[tokio::test]
-async fn a_project_s_outline_is_not_there_for_whoever_may_not_read_it() {
+async fn the_outline_of_a_project_is_not_there_for_whoever_may_not_read_it() {
     // given: an outline of a project grace may not read
     let guarded = an_outline_ada_owns().await;
 

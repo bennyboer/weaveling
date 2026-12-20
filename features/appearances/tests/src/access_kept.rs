@@ -3,7 +3,8 @@ use std::sync::Arc;
 use access::{InMemoryAccess, KeptAccess};
 use appearances_catalog::InMemoryAppearanceCatalog;
 use appearances_core::{
-    AppearancesCore, AppearancesError, IdeaLink, Place, ProjectLink, SceneLink, Subject,
+    AppearanceStores, AppearancesCore, AppearancesError, IdeaLink, Place, ProjectLink, SceneLink,
+    Subject,
 };
 use appearances_messaging::{RememberRolesListener, RememberStandingListener};
 use eventsourcing::{AccountId, Agent};
@@ -56,8 +57,10 @@ async fn heard() -> Heard {
         .expect("remembering should succeed");
     let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
     let appearances = AppearancesCore::new(
-        Arc::new(InMemoryTransactions::new()),
-        catalog,
+        AppearanceStores {
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog,
+        },
         access.clone(),
         Arc::new(access),
         Arc::new(clock::FixedClock::new(clock::at(1_700_000_000))),

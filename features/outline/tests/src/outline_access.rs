@@ -126,7 +126,7 @@ async fn the_members_heard(wired: &Wired) {
     hear(wired, founded(THE_WEFT, "account_grace")).await;
 }
 
-async fn the_loom_s_outline(wired: &Wired) -> String {
+async fn outline_of_the_loom(wired: &Wired) -> String {
     wired
         .outlines
         .open(THE_LOOM, &Agent::System)
@@ -191,7 +191,7 @@ async fn a_role_the_members_tell_is_honored_in_its_project_alone() {
     // given: Ada and Bo in the loom, Grace in the weft, as the members told the outline
     let wired = a_workbench();
     the_members_heard(&wired).await;
-    let outline = the_loom_s_outline(&wired).await;
+    let outline = outline_of_the_loom(&wired).await;
 
     // expect: Ada and Bo read the loom's outline, and Grace and nobody do not
     assert!(reads(&wired, &outline, "account_ada").await);
@@ -219,7 +219,7 @@ async fn one_who_left_or_whose_project_was_disbanded_reads_the_outline_no_more()
     // given: Ada and Bo in the loom, and its outline
     let wired = a_workbench();
     the_members_heard(&wired).await;
-    let outline = the_loom_s_outline(&wired).await;
+    let outline = outline_of_the_loom(&wired).await;
 
     // when: Bo leaves the loom
     hear(&wired, left(THE_LOOM, 3, "account_bo")).await;
@@ -238,7 +238,7 @@ async fn a_joining_heard_after_the_leaving_that_followed_it_lets_nobody_in() {
     // given: Ada in the loom, and its outline
     let wired = a_workbench();
     the_members_heard(&wired).await;
-    let outline = the_loom_s_outline(&wired).await;
+    let outline = outline_of_the_loom(&wired).await;
 
     // when: Grace's leaving of the loom is heard before her joining
     hear(&wired, left(THE_LOOM, 4, "account_grace")).await;
@@ -253,7 +253,7 @@ async fn a_project_in_the_trash_is_read_by_nobody_until_restored() {
     // given: Ada and Bo in the loom, and its outline
     let wired = a_workbench();
     the_members_heard(&wired).await;
-    let outline = the_loom_s_outline(&wired).await;
+    let outline = outline_of_the_loom(&wired).await;
 
     // when: the loom is put in the trash
     hear_of_the_trash(&wired, trashed(THE_LOOM, 4)).await;

@@ -448,7 +448,7 @@ pub async fn a_forgotten_book_is_not_there_and_nothing_late_brings_it_back(
     assert_eq!(outline_of(catalog, "project_loom").await, None);
 }
 
-pub async fn a_book_s_tombstone_is_laid_once_when_it_first_went(
+pub async fn the_tombstone_of_a_book_is_laid_once_when_it_first_went(
     catalog: &Committing<'_, impl OutlineCatalog>,
 ) {
     // given: a book forgotten, and forgotten again later
@@ -563,7 +563,7 @@ macro_rules! outline_conformance_tests {
         );
         $crate::outline_suite::outline_conformance_case!(
             $workbench,
-            a_book_s_tombstone_is_laid_once_when_it_first_went
+            the_tombstone_of_a_book_is_laid_once_when_it_first_went
         );
         $crate::outline_suite::outline_conformance_case!(
             $workbench,

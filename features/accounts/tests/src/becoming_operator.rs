@@ -2,8 +2,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use accounts_core::{
-    AccountId, AccountsCore, AccountsError, Dismissal, EmailAddress, EmailAddresses, Operators,
-    SecretStores, SecretsError, TokenDigest,
+    AccountId, AccountStores, AccountsCore, AccountsError, Dismissal, EmailAddress, EmailAddresses,
+    Operators, SecretStores, SecretsError, TokenDigest,
 };
 use accounts_secrets::InMemorySecrets;
 use async_trait::async_trait;
@@ -277,17 +277,19 @@ async fn an_appointment_that_fails_records_nothing_and_leaves_the_code_to_be_use
     let ada = signed_up(&wired, "ada@example.com", true).await;
     // and: an instance whose first appointment fails
     let accounts = AccountsCore::new(
-        wired.store.clone(),
-        Arc::new(InMemoryTransactions::new()),
-        SecretStores {
-            operators: Arc::new(FailingToAppointOnce {
-                kept: wired.secrets.clone(),
-                armed: AtomicBool::new(true),
-            }),
-            ..SecretStores::kept_by(wired.secrets.clone(), wired.throttles.clone())
+        AccountStores {
+            store: wired.store.clone(),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            secrets: SecretStores {
+                operators: Arc::new(FailingToAppointOnce {
+                    kept: wired.secrets.clone(),
+                    armed: AtomicBool::new(true),
+                }),
+                ..SecretStores::kept_by(wired.secrets.clone(), wired.throttles.clone())
+            },
+            catalog: wired.catalog.clone(),
+            trash: wired.trash.clone(),
         },
-        wired.catalog.clone(),
-        wired.trash.clone(),
         wired.mailbox.clone(),
         wired.clock.clone(),
     );
