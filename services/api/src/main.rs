@@ -64,12 +64,6 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
     if let Some(ceremonies) = key_ceremonies {
         adapters = adapters.holding_key_ceremonies(ceremonies);
     }
-    if or_stop(settings.sign_in_over_plain_http()) {
-        tracing::warn!(
-            "sign-in over plain http is on: session cookies go out without Secure, so whoever listens on the network can take them and act as whoever they belong to; only ever on a network you trust"
-        );
-        adapters = adapters.signing_in_over_plain_http();
-    }
     if let Some(flakiness) = or_stop(settings.flakiness()) {
         tracing::warn!("flakiness is set: listeners refuse messages on purpose");
         adapters = adapters.refusing_on_purpose(flakiness);
@@ -103,6 +97,14 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
         settings.public_url().as_deref(),
         settings.client().and_then(|client| client.changes_told_at),
     );
+    let routes = if or_stop(settings.sign_in_over_plain_http()) {
+        tracing::warn!(
+            "sign-in over plain http is on: session cookies go out without Secure, so whoever listens on the network can take them and act as whoever they belong to; only ever on a network you trust"
+        );
+        weaveling_service_api::signing_in_over_plain_http(routes)
+    } else {
+        routes
+    };
 
     (
         routes,

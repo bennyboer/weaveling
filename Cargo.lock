@@ -8503,6 +8503,7 @@ dependencies = [
  "weaveling-ending",
  "weaveling-eventsourcing",
  "weaveling-feedback-wiring",
+ "weaveling-guests-contract",
  "weaveling-guests-core",
  "weaveling-guests-wiring",
  "weaveling-ideas-wiring",

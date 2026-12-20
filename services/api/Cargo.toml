@@ -42,6 +42,7 @@ outbox = { version = "0.1.0", path = "../../libraries/outbox", package = "weavel
 ################
 
 accounts-contract = { version = "0.1.0", path = "../../features/accounts/contract", package = "weaveling-accounts-contract" }
+guests-contract = { version = "0.1.0", path = "../../features/guests/contract", package = "weaveling-guests-contract" }
 blocks-wiring = { version = "0.1.0", path = "../../features/blocks/wiring", package = "weaveling-blocks-wiring" }
 accounts-core = { version = "0.1.0", path = "../../features/accounts/core", package = "weaveling-accounts-core" }
 guests-core = { version = "0.1.0", path = "../../features/guests/core", package = "weaveling-guests-core" }

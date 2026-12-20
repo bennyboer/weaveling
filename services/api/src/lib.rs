@@ -5,6 +5,7 @@ mod compressing;
 mod flaky;
 mod its_own;
 mod mail;
+mod plain_http;
 mod refusals;
 mod relays;
 mod settings;
@@ -55,6 +56,7 @@ pub use client::{ServedClient, serving_the_client};
 pub use flaky::{Flakiness, Unflaky, WEAVELING_FLAKY};
 pub use its_own::answering_only_its_own;
 pub use mail::{Mailing, Unmailable, WEAVELING_MAIL_DROP, WEAVELING_MAIL_LOG};
+pub use plain_http::signing_in_over_plain_http;
 pub use relays::Relays;
 pub use settings::{
     AssetSettings, MailCaps, POOL_PER_FEATURE, Sending, Setting, Settings, Through, UnfitSize,
@@ -279,11 +281,6 @@ impl Adapters {
                 .map(|accounts| accounts.holding_key_ceremonies(ceremonies)),
             ..self
         }
-    }
-
-    pub fn signing_in_over_plain_http(self) -> Self {
-        // TODO: hand out the session cookies of accounts and guests without Secure and __Host-
-        self
     }
 
     pub fn refusing_on_purpose(self, flakiness: Flakiness) -> Self {
