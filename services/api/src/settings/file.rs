@@ -26,6 +26,7 @@ struct FiledServer {
     listen: Option<toml::Value>,
     public_url: Option<toml::Value>,
     hosts: Option<toml::Value>,
+    sign_in_over_plain_http: Option<toml::Value>,
     client_dir: Option<toml::Value>,
 }
 
@@ -100,6 +101,10 @@ impl Settings {
             listen: setting(key("server.listen"), filed.server.listen),
             public_url: setting(key("server.public_url"), filed.server.public_url),
             hosts: setting(key("server.hosts"), filed.server.hosts),
+            sign_in_over_plain_http: setting(
+                key("server.sign_in_over_plain_http"),
+                filed.server.sign_in_over_plain_http,
+            ),
             client_dir: setting(key("server.client_dir"), filed.server.client_dir),
             reload_port: None,
             database_url: setting(key("storage.database_url"), filed.storage.database_url),

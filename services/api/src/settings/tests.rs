@@ -287,6 +287,60 @@ listen = \"3000\"
 }
 
 #[test]
+fn sign_in_over_plain_http_is_off_unless_turned_on() {
+    // given: no settings
+    let folder = a_folder();
+
+    // when: the settings are read
+    let settings = Settings::read(no_arguments(), variables(&[]), &folder)
+        .expect("nothing to read is no failure");
+
+    // then: sign-in over plain http is off
+    assert_eq!(settings.sign_in_over_plain_http(), Ok(false));
+    // when: a file turns it on
+    a_file(
+        &folder,
+        BESIDE,
+        "[server]\nsign_in_over_plain_http = true\n",
+    );
+    let settings =
+        Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
+    // then: it is on
+    assert_eq!(settings.sign_in_over_plain_http(), Ok(true));
+    // when: a variable turns it off again
+    let settings = Settings::read(
+        no_arguments(),
+        variables(&[(WEAVELING_SIGN_IN_OVER_PLAIN_HTTP, "off")]),
+        &folder,
+    )
+    .expect("all are read");
+    // then: the variable's holds
+    assert_eq!(settings.sign_in_over_plain_http(), Ok(false));
+}
+
+#[test]
+fn sign_in_over_plain_http_neither_on_nor_off_says_where_it_was_written() {
+    // given: a variable that is neither on nor off
+    let folder = a_folder();
+    let settings = Settings::read(
+        no_arguments(),
+        variables(&[(WEAVELING_SIGN_IN_OVER_PLAIN_HTTP, "yes")]),
+        &folder,
+    )
+    .expect("the variable itself is read");
+
+    // when: whether sign-in over plain http is on is asked
+    let refused = settings.sign_in_over_plain_http();
+
+    // then: it is refused, naming the variable and what would do
+    let refusal = refused.expect_err("yes is neither on nor off").to_string();
+    assert!(
+        refusal.contains(WEAVELING_SIGN_IN_OVER_PLAIN_HTTP) && refusal.contains("on or off"),
+        "{refusal}"
+    );
+}
+
+#[test]
 fn the_example_names_only_keys_the_server_knows() {
     // given: the example settings file with every key it shows written in
     let folder = a_folder();

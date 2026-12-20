@@ -29,6 +29,14 @@
 # WEAVELING_PUBLIC_URL
 # public_url = "https://weaveling.example.com"
 #
+# Whether people may sign in over plain http, at an address on a home network,
+# say. Browsers keep a session cookie only over https or at localhost, unless
+# it goes out without the mark that asks for https, which this does. Then
+# whoever listens on the network can take a session and act as its account or
+# guest, so only ever on a network you trust; the server warns at start.
+# WEAVELING_SIGN_IN_OVER_PLAIN_HTTP
+# sign_in_over_plain_http = false
+#
 # The built client the server hands out beside /api, the folder
 # `cargo leptos build --release --split` makes. Left out, the server hands out no
 # client, unless cargo-leptos started it, which names the folder it built.

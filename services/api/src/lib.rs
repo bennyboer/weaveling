@@ -281,6 +281,11 @@ impl Adapters {
         }
     }
 
+    pub fn signing_in_over_plain_http(self) -> Self {
+        // TODO: hand out the session cookies of accounts and guests without Secure and __Host-
+        self
+    }
+
     pub fn refusing_on_purpose(self, flakiness: Flakiness) -> Self {
         Self {
             flakiness: Some(flakiness),

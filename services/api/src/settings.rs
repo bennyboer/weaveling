@@ -4,6 +4,7 @@ mod file;
 mod hosts;
 mod listen;
 mod mail_caps;
+mod plain_http;
 mod pool;
 mod public_url;
 mod secrets;
@@ -38,6 +39,7 @@ pub use mail_caps::{
     MailCaps, UnreadableMailCap, WEAVELING_MAIL_ANYONE_EACH_HOUR,
     WEAVELING_MAIL_GUEST_LINKS_EACH_HOUR, WEAVELING_MAIL_INVITATIONS_EACH_HOUR,
 };
+pub use plain_http::{UnreadableSignInOverPlainHttp, WEAVELING_SIGN_IN_OVER_PLAIN_HTTP};
 pub use pool::{POOL_PER_FEATURE, UnreadablePool, WEAVELING_POOL_PER_FEATURE};
 pub use public_url::{UnreadablePublicUrl, WEAVELING_PUBLIC_URL};
 pub use secrets::{UnsetSecrets, WEAVELING_ADDRESS_KEY, WEAVELING_ADDRESS_KEY_FILE};
@@ -79,6 +81,8 @@ pub enum Unsettled {
     #[error(transparent)]
     Hosts(#[from] UnreadableHosts),
     #[error(transparent)]
+    SignInOverPlainHttp(#[from] UnreadableSignInOverPlainHttp),
+    #[error(transparent)]
     MailCap(#[from] UnreadableMailCap),
     #[error(transparent)]
     Assets(#[from] UnreadableAssets),
@@ -94,6 +98,7 @@ pub struct Settings {
     listen: Option<Setting>,
     public_url: Option<Setting>,
     hosts: Option<Setting>,
+    sign_in_over_plain_http: Option<Setting>,
     client_dir: Option<Setting>,
     reload_port: Option<u16>,
     database_url: Option<Setting>,
@@ -203,6 +208,10 @@ impl Settings {
             (WEAVELING_LISTEN, &mut self.listen),
             (WEAVELING_PUBLIC_URL, &mut self.public_url),
             (WEAVELING_HOSTS, &mut self.hosts),
+            (
+                WEAVELING_SIGN_IN_OVER_PLAIN_HTTP,
+                &mut self.sign_in_over_plain_http,
+            ),
             (WEAVELING_CLIENT_DIR, &mut self.client_dir),
             (WEAVELING_DATABASE_URL, &mut self.database_url),
             (WEAVELING_POOL_PER_FEATURE, &mut self.pool_per_feature),
