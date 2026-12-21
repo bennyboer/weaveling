@@ -112,6 +112,43 @@ async fn an_enqueued_message_wakes_the_relay() {
     bench.cleanup().await;
 }
 
+#[tokio::test]
+async fn a_message_enqueued_wakes_only_the_relay_of_its_own_database() {
+    // given: two outboxes on sqlite, each in a database of its own and each listened to
+    let bench = Bench::<OnSqlite>::setup().await;
+    let other = Bench::<OnSqlite>::setup().await;
+    let mut own = bench
+        .workbench
+        .outbox
+        .notifications()
+        .await
+        .expect("asking for notifications is not a failure");
+    let mut elsewhere = other
+        .workbench
+        .outbox
+        .notifications()
+        .await
+        .expect("asking for notifications is not a failure");
+
+    // when: a message is enqueued in the first
+    bench.waiting(1).await;
+
+    // then: its own relay is woken
+    let woken = tokio::time::timeout(std::time::Duration::from_secs(1), own.wait()).await;
+    assert!(woken.is_ok());
+    // and: the other relay is not
+    let bothered =
+        tokio::time::timeout(std::time::Duration::from_millis(200), elsewhere.wait()).await;
+    assert!(
+        bothered.is_err(),
+        "every relay woken by every write claims in its own file for nothing, \
+         and under load those writes held up what was waiting to be handed on"
+    );
+
+    bench.cleanup().await;
+    other.cleanup().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_relay_woken_before_the_write_commits_still_finds_the_message() {
     // given: a message enqueued in a write not yet committed

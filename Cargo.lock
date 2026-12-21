@@ -8295,10 +8295,32 @@ dependencies = [
  "async-trait",
  "thiserror 2.0.21",
  "time",
+ "weaveling-access",
+ "weaveling-authorizing",
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-ids",
  "weaveling-messaging",
+ "weaveling-transacting",
+]
+
+[[package]]
+name = "weaveling-refusals-messaging"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde_json",
+ "time",
+ "tokio",
+ "weaveling-access",
+ "weaveling-accounts-contract",
+ "weaveling-clock",
+ "weaveling-eventpublishing",
+ "weaveling-eventsourcing",
+ "weaveling-inbox",
+ "weaveling-messaging",
+ "weaveling-outbox",
+ "weaveling-refusals-core",
  "weaveling-transacting",
 ]
 
@@ -8313,14 +8335,18 @@ dependencies = [
  "serde_json",
  "time",
  "tokio",
+ "weaveling-access",
  "weaveling-admitting",
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-live",
+ "weaveling-live-contract",
  "weaveling-messaging",
+ "weaveling-outbox",
  "weaveling-refusals-catalog",
  "weaveling-refusals-contract",
  "weaveling-refusals-core",
+ "weaveling-refusals-messaging",
  "weaveling-serving",
  "weaveling-transacting",
 ]
@@ -8334,6 +8360,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-refusals-catalog",
  "weaveling-refusals-core",
+ "weaveling-refusals-messaging",
  "weaveling-refusals-rest",
  "weaveling-transacting",
  "weaveling-wiring",

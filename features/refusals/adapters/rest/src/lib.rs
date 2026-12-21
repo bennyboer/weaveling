@@ -19,7 +19,7 @@ use eventsourcing::Agent;
 use live::{About, Broadcaster, Refused, Subscribed, Topic};
 use messaging::ListenerName;
 use refusals_contract::{RefusalsFilterDTO, RefusalsFoundDTO, RefusalsSummaryDTO, refused};
-use refusals_core::{RefusalFilter, RefusalId, RefusalsCore};
+use refusals_core::{RefusalFilter, RefusalId, RefusalsCore, RefusalsError};
 use serde::Deserialize;
 use serving::Problem;
 
@@ -57,7 +57,7 @@ struct Refusals {
     clock: Arc<dyn Clock>,
 }
 
-/// The refusals, followed live; whoever may see them may follow them.
+/// The refusals, followed live; only whoever may see them may follow them.
 pub fn topic(refusals: RefusalsCore, broadcaster: Broadcaster<RefusalChanges>) -> Arc<dyn Topic> {
     Arc::new(RefusalsTopic {
         refusals,
@@ -113,7 +113,7 @@ async fn found(
             &agent,
         )
         .await
-        .map_err(Problem::unexpected)?;
+        .map_err(crate::problem_of)?;
 
     Ok(Json(crate::transformer::to_found_dto(found, clock.now())))
 }
@@ -122,10 +122,7 @@ async fn summary(
     State(Refusals { refusals, .. }): State<Refusals>,
     Extension(agent): Extension<Agent>,
 ) -> Result<Json<RefusalsSummaryDTO>, Problem> {
-    let summary = refusals
-        .summary(&agent)
-        .await
-        .map_err(Problem::unexpected)?;
+    let summary = refusals.summary(&agent).await.map_err(crate::problem_of)?;
 
     Ok(Json(crate::transformer::to_summary_dto(summary)))
 }
@@ -139,7 +136,7 @@ async fn try_again_all(
     refusals
         .try_again_all(&filter, &agent)
         .await
-        .map_err(Problem::unexpected)?;
+        .map_err(crate::problem_of)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -152,7 +149,7 @@ async fn try_again(
     refusals
         .try_again(crate::to_refusal_id(&refusal)?, &agent)
         .await
-        .map_err(Problem::unexpected)?;
+        .map_err(crate::problem_of)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -165,9 +162,19 @@ async fn acknowledge(
     refusals
         .acknowledge(crate::to_refusal_id(&refusal)?, &agent)
         .await
-        .map_err(Problem::unexpected)?;
+        .map_err(crate::problem_of)?;
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+fn problem_of(refusal: RefusalsError) -> Problem {
+    match refusal {
+        RefusalsError::NotAnOperator => Problem::forbidden(refused::NOT_AN_OPERATOR, refusal),
+        RefusalsError::TooLateToTryAgain => {
+            Problem::refused(refused::TOO_LATE_TO_TRY_AGAIN, refusal)
+        }
+        beyond_reach => Problem::unexpected(beyond_reach),
+    }
 }
 
 fn to_filter(listener: Option<&str>, acknowledged_too: bool) -> Result<RefusalFilter, Problem> {

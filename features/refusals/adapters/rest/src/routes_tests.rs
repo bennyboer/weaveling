@@ -1,18 +1,22 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
+use access::{HearsOperators, InMemoryAccess, KeptAccess};
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use clock::FixedClock;
-use eventsourcing::Agent;
+use eventsourcing::{AccountId, Agent, Version};
 use live::Broadcaster;
 use live::testing::Subscriber;
-use messaging::{ListenerName, Message, RoutingKey};
+use live_contract::ended;
+use messaging::{FakePublisher, ListenerName, Message, RoutingKey};
+use outbox::{InMemoryOutbox, Outbox};
 use refusals_catalog::InMemoryRefusalCatalog;
 use refusals_contract::{RefusalDTO, RefusalsFoundDTO, RefusalsSummaryDTO, refused};
 use refusals_core::{
     GivenUp, RETRIABLE_FOR, RefusalCatalog, RefusalId, RefusalsCore, RefusalsStores,
 };
+use refusals_messaging::OutboxRedelivering;
 use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
 use transacting::{InMemoryTransactions, Transactions};
@@ -29,16 +33,37 @@ const CATALOGUING: &str = "catalogue-idea";
 
 const UNWIRED: &str = "a-listener-taken-out-since";
 
+const ADA: &str = "account_ada";
+
 struct Refused {
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn RefusalCatalog>,
+    outbox: Arc<InMemoryOutbox>,
+    heard: Arc<FakePublisher>,
+    refusals: RefusalsCore,
     kept: AtomicI64,
     server: TestServer,
     live: TestServer,
 }
 
 impl Refused {
+    /// Where there are no accounts, so everyone may see the refusals.
     fn nothing_yet() -> Self {
+        Self::seen_by(
+            KeptAccess::new(Arc::new(InMemoryAccess::new())).without_accounts(),
+            Agent::Local,
+        )
+    }
+
+    /// Where there are accounts, seen by ada, who is no operator until she is told to be one.
+    fn with_accounts() -> Self {
+        Self::seen_by(
+            KeptAccess::new(Arc::new(InMemoryAccess::new())),
+            Agent::Account(AccountId::from(ADA)),
+        )
+    }
+
+    fn seen_by(access: KeptAccess, agent: Agent) -> Self {
         let broadcaster = Broadcaster::new();
         let transactions: Arc<dyn Transactions> = Arc::new(InMemoryTransactions::new());
         let catalog: Arc<dyn RefusalCatalog> = Arc::new(TellingRefusals::around(
@@ -46,24 +71,35 @@ impl Refused {
             broadcaster.clone(),
         ));
         let clock = Arc::new(FixedClock::new(ASKED));
+        let heard = Arc::new(FakePublisher::default());
+        let outbox = Arc::new(InMemoryOutbox::new(heard.clone(), clock.clone()));
         let refusals = RefusalsCore::new(
             RefusalsStores {
                 transactions: transactions.clone(),
                 catalog: catalog.clone(),
             },
+            Arc::new(OutboxRedelivering::new(outbox.clone())),
+            access.clone(),
+            Arc::new(access),
             clock.clone(),
         );
         let server = TestServer::builder()
             .http_transport()
-            .build(crate::router(refusals.clone(), clock).served_as(Agent::Local));
+            .build(crate::router(refusals.clone(), clock).served_as(agent.clone()));
         let live = TestServer::builder().http_transport().build(
-            live::live_socket(live::Topics::of(vec![crate::topic(refusals, broadcaster)]))
-                .served_as(Agent::Local),
+            live::live_socket(live::Topics::of(vec![crate::topic(
+                refusals.clone(),
+                broadcaster,
+            )]))
+            .served_as(agent),
         );
 
         Self {
             transactions,
             catalog,
+            outbox,
+            heard,
+            refusals,
             kept: AtomicI64::new(0),
             server,
             live,
@@ -146,6 +182,33 @@ impl Refused {
         response.assert_status_ok();
 
         response.json()
+    }
+
+    /// What was handed on again, each as the listener it is for and the routing of what it carries.
+    async fn handed_back(&self) -> Vec<(String, String)> {
+        self.outbox
+            .deliver(100)
+            .await
+            .expect("delivering should succeed");
+
+        self.heard
+            .heard()
+            .iter()
+            .map(|message| {
+                let (listener, carried) = message
+                    .redelivered()
+                    .expect("only redeliveries are handed on")
+                    .expect("a redelivery can be read");
+                (listener.to_string(), carried.routing.to_string())
+            })
+            .collect()
+    }
+
+    fn routings_listed(listed: &[RefusalDTO]) -> Vec<&str> {
+        listed
+            .iter()
+            .map(|refusal| refusal.routing.as_str())
+            .collect()
     }
 
     async fn acknowledged(&self, id: &str) {
@@ -465,4 +528,214 @@ async fn finding_and_summing_up_tell_nothing() {
         socket.silent().await,
         "only a change is worth asking again for"
     );
+}
+
+#[tokio::test]
+async fn trying_again_hands_the_message_back_to_its_listener_alone_and_forgets_it() {
+    // given: two refused messages
+    let refused = Refused::nothing_yet();
+    refused.given_up_on("idea.captured").await;
+    refused.given_up_on("idea.retitled").await;
+    let listed = refused.listed().await;
+    // and: someone following the refusals
+    let mut socket = refused.followed().await;
+
+    // when: the first is tried again
+    let response = refused
+        .server
+        .post(&format!("/refusals/{}/retry", listed[0].id))
+        .await;
+
+    // then: it is handed back to the listener that refused it
+    response.assert_status(StatusCode::NO_CONTENT);
+    assert_eq!(
+        refused.handed_back().await,
+        vec![(CATALOGUING.to_owned(), "idea.captured".to_owned())]
+    );
+    // and: only the other stays listed
+    assert_eq!(
+        Refused::routings_listed(&refused.listed().await),
+        vec!["idea.retitled"]
+    );
+    // and: whoever follows is told
+    assert_eq!(told(&mut socket).await["event"]["name"], "REFUSALS_CHANGED");
+}
+
+#[tokio::test]
+async fn trying_again_what_is_gone_is_harmless() {
+    // given: nothing refused
+    let refused = Refused::nothing_yet();
+
+    // when: a refusal that is gone is tried again
+    let response = refused
+        .server
+        .post(&format!(
+            "/refusals/{}/retry",
+            RefusalId::generate(GIVEN_UP)
+        ))
+        .await;
+
+    // then: it is done, and nothing is handed on
+    response.assert_status(StatusCode::NO_CONTENT);
+    assert!(refused.handed_back().await.is_empty());
+}
+
+#[tokio::test]
+async fn trying_all_again_hands_back_what_the_filter_matches_oldest_first() {
+    // given: two messages refused by one listener and one by another
+    let refused = Refused::nothing_yet();
+    refused.given_up_on("idea.captured").await;
+    refused.given_up_by(UNWIRED, "idea.retitled").await;
+    refused.given_up_on("idea.dropped").await;
+    // and: someone following the refusals
+    let mut socket = refused.followed().await;
+
+    // when: all of the first listener are tried again
+    let response = refused
+        .server
+        .post("/refusals/retry")
+        .json(&serde_json::json!({ "listener": CATALOGUING, "acknowledged_too": false }))
+        .await;
+
+    // then: both are handed back to it, the oldest first
+    response.assert_status(StatusCode::NO_CONTENT);
+    assert_eq!(
+        refused.handed_back().await,
+        vec![
+            (CATALOGUING.to_owned(), "idea.captured".to_owned()),
+            (CATALOGUING.to_owned(), "idea.dropped".to_owned()),
+        ],
+        "what was refused first is handled first, as it was meant to be"
+    );
+    // and: only the other listener's stays
+    assert_eq!(
+        Refused::routings_listed(&refused.listed().await),
+        vec!["idea.retitled"]
+    );
+    // and: whoever follows is told
+    assert_eq!(told(&mut socket).await["event"]["name"], "REFUSALS_CHANGED");
+}
+
+#[tokio::test]
+async fn trying_all_again_leaves_what_is_too_old() {
+    // given: a change refused long ago and one lately
+    let refused = Refused::nothing_yet();
+    refused
+        .given_up_on_what_happened(
+            CATALOGUING,
+            "idea.captured",
+            ASKED - RETRIABLE_FOR - Duration::seconds(1),
+        )
+        .await;
+    refused.given_up_on("idea.retitled").await;
+
+    // when: all are tried again
+    refused
+        .server
+        .post("/refusals/retry")
+        .json(&serde_json::json!({ "listener": null, "acknowledged_too": false }))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: only the recent one is handed back
+    assert_eq!(
+        refused.handed_back().await,
+        vec![(CATALOGUING.to_owned(), "idea.retitled".to_owned())]
+    );
+    // and: the old one stays, to be acknowledged
+    assert_eq!(
+        Refused::routings_listed(&refused.listed().await),
+        vec!["idea.captured"]
+    );
+}
+
+#[tokio::test]
+async fn a_change_is_tried_again_for_thirty_days_after_it_happened_and_not_after() {
+    // given: a change refused thirty days after it happened
+    let refused = Refused::nothing_yet();
+    refused
+        .given_up_on_what_happened(CATALOGUING, "idea.captured", ASKED - RETRIABLE_FOR)
+        .await;
+    // and: one refused a moment later than that
+    refused
+        .given_up_on_what_happened(
+            CATALOGUING,
+            "idea.retitled",
+            ASKED - RETRIABLE_FOR - Duration::seconds(1),
+        )
+        .await;
+    let listed = refused.listed().await;
+
+    // when: the second is tried again
+    let response = refused
+        .server
+        .post(&format!("/refusals/{}/retry", listed[1].id))
+        .await;
+
+    // then: it is refused as too late, and nothing is handed on
+    response.assert_status(StatusCode::CONFLICT);
+    assert_eq!(
+        response.json::<serde_json::Value>()["type"],
+        refused::TOO_LATE_TO_TRY_AGAIN
+    );
+    assert!(refused.handed_back().await.is_empty());
+    // and: it stays listed
+    assert_eq!(
+        refused.listed().await.len(),
+        2,
+        "a change refused for being too old stays listed, to be acknowledged"
+    );
+    // and: the first may still be tried again
+    refused
+        .server
+        .post(&format!("/refusals/{}/retry", listed[0].id))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn with_accounts_only_an_operator_sees_and_acts_on_the_refusals() {
+    // given: a refused message, where there are accounts, and ada no operator
+    let refused = Refused::with_accounts();
+    refused.given_up_on("idea.captured").await;
+
+    // when: she asks for the refusals and tries them all again
+    let found = refused.server.get("/refusals").await;
+    let tried = refused
+        .server
+        .post("/refusals/retry")
+        .json(&serde_json::json!({ "listener": null, "acknowledged_too": false }))
+        .await;
+
+    // then: she is refused as no operator, and nothing is handed on
+    found.assert_status(StatusCode::FORBIDDEN);
+    assert_eq!(
+        found.json::<serde_json::Value>()["type"],
+        refused::NOT_AN_OPERATOR
+    );
+    tried.assert_status(StatusCode::FORBIDDEN);
+    assert!(refused.handed_back().await.is_empty());
+
+    // when: the accounts tell that she became an operator
+    refused
+        .refusals
+        .remember_operator(None, &AccountId::from(ADA), Version::of(2), true)
+        .await
+        .expect("remembering should succeed");
+
+    // then: she sees the refusals
+    assert_eq!(refused.found("/refusals").await.matching, 1);
+}
+
+#[tokio::test]
+async fn with_accounts_only_an_operator_may_follow_the_refusals() {
+    // given: the refusals where there are accounts, and ada no operator
+    let refused = Refused::with_accounts();
+
+    // when: she follows the refusals
+    let mut socket = Subscriber::on(&refused.live).await;
+    socket.subscribe("refusals", "refusals", &[]).await;
+
+    // then: she is not let in
+    assert_eq!(socket.ended().await, ended::NOT_THERE);
 }

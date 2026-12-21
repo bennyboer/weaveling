@@ -24,6 +24,10 @@ refusals-core = { version = "0.1.0", path = "../../core", package = "weaveling-r
 [dev-dependencies]
 axum-test = { workspace = true, features = ["ws"] }
 live = { version = "0.1.0", path = "../../../../libraries/live", package = "weaveling-live", features = ["testing"] }
+live-contract = { version = "0.1.0", path = "../../../../libraries/live-contract", package = "weaveling-live-contract" }
 time = { workspace = true, features = ["macros"] }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
 refusals-catalog = { version = "0.1.0", path = "../catalog", package = "weaveling-refusals-catalog" }
+refusals-messaging = { version = "0.1.0", path = "../messaging", package = "weaveling-refusals-messaging" }
+access = { version = "0.1.0", path = "../../../../libraries/access", package = "weaveling-access" }
+outbox = { version = "0.1.0", path = "../../../../libraries/outbox", package = "weaveling-outbox" }

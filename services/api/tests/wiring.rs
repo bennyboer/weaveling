@@ -1816,7 +1816,6 @@ async fn on_a_server_an_account_follows_its_notifications_on_the_one_socket() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "TODO B4a3: the refusals feature lets only an operator in"]
 async fn with_accounts_on_only_an_operator_reaches_the_refusals() {
     // given: an operator signed in on a server
     let signed_in = an_operator_signed_in_on_a_server("refusals").await;

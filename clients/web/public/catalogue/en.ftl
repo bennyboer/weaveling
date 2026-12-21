@@ -843,6 +843,7 @@ refusal-by-appearances-remember-roles = A change to a project's members did not 
 refusal-by-appearances-remember-standing = The appearances feature did not learn that a project was started, put in the trash, restored or deleted. Where its ideas appear may be shown while it is in the trash, or not shown after it was restored.
 refusal-by-assets-let-guests-see = A guest who joined did not reach the assets feature. They cannot see the images of the reading copy they joined.
 refusal-by-assets-remember-operators = A change to who is an operator of this Weaveling instance did not reach the assets feature. Someone who is no longer an operator may still set storage limits. Or a new operator may not be able to set them.
+refusal-by-refusals-remember-operators = A change to who is an operator of this Weaveling instance did not reach the part for refused changes. Someone who is no longer an operator may still see them. Or a new operator may not see them.
 refusal-by-assets-remember-people = An account's sign-up or deletion did not reach the assets feature. The storage overview may not show the account's name and address, or may still show a deleted account.
 refusal-by-assets-remember-pictures = An account's new picture, or its removal, did not reach the assets feature. The image may still be protected from deletion, or not be deleted although that was asked for.
 refusal-by-assets-remember-project-names = A project's new name or its deletion did not reach the assets feature. The storage overview may show an old name, or still show a deleted project.

@@ -49,6 +49,7 @@ pub struct RefusalsFilterDTO {
 pub mod refused {
     pub const TOO_LATE_TO_TRY_AGAIN: &str = "too-late-to-try-again";
     pub const LISTENER_INVALID: &str = "listener-invalid";
+    pub const NOT_AN_OPERATOR: &str = "not-an-operator";
 
-    pub const EVERY: [&str; 2] = [TOO_LATE_TO_TRY_AGAIN, LISTENER_INVALID];
+    pub const EVERY: [&str; 3] = [TOO_LATE_TO_TRY_AGAIN, LISTENER_INVALID, NOT_AN_OPERATOR];
 }

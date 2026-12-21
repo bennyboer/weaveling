@@ -13,8 +13,9 @@ wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "wea
 
 refusals-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-refusals-catalog" }
 refusals-core = { version = "0.1.0", path = "../core", package = "weaveling-refusals-core" }
+refusals-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-refusals-messaging" }
 refusals-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-refusals-rest" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "refusals-catalog/postgres", "transacting/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "refusals-catalog/sqlite", "transacting/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "refusals-catalog/postgres", "transacting/postgres", "outbox/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "refusals-catalog/sqlite", "transacting/sqlite", "outbox/sqlite"]

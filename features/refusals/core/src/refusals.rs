@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use access::KeptAccess;
+use authorizing::Authorizer;
 use clock::Clock;
 use eventsourcing::Agent;
 use transacting::Transactions;
@@ -7,6 +9,7 @@ use transacting::Transactions;
 use crate::catalog::RefusalCatalog;
 use crate::error::RefusalsError;
 use crate::id::RefusalId;
+use crate::redelivering::Redelivering;
 use crate::refusal::{RefusalFilter, RefusalsFound, RefusalsSummary};
 
 /// What the refusals keep of their own: the refusals, and the transactions they are written in.
@@ -17,13 +20,22 @@ pub struct RefusalsStores {
 
 #[derive(Clone)]
 pub struct RefusalsCore {
-    transactions: Arc<dyn Transactions>,
+    pub(crate) transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn RefusalCatalog>,
-    clock: Arc<dyn Clock>,
+    redelivering: Arc<dyn Redelivering>,
+    pub(crate) access: KeptAccess,
+    authorizer: Arc<dyn Authorizer>,
+    pub(crate) clock: Arc<dyn Clock>,
 }
 
 impl RefusalsCore {
-    pub fn new(stores: RefusalsStores, clock: Arc<dyn Clock>) -> Self {
+    pub fn new(
+        stores: RefusalsStores,
+        redelivering: Arc<dyn Redelivering>,
+        access: KeptAccess,
+        authorizer: Arc<dyn Authorizer>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
         let RefusalsStores {
             transactions,
             catalog,
@@ -32,6 +44,9 @@ impl RefusalsCore {
         Self {
             transactions,
             catalog,
+            redelivering,
+            access,
+            authorizer,
             clock,
         }
     }
@@ -73,38 +88,59 @@ impl RefusalsCore {
         })
     }
 
-    /// Hands one refusal back to its listener; one that is gone is no failure.
-    pub async fn try_again(&self, _refusal: RefusalId, agent: &Agent) -> Result<(), RefusalsError> {
+    /// Hands one refusal back to the listener that refused it, and forgets it.
+    /// One that is gone is no failure; one too old to try again is refused and kept.
+    pub async fn try_again(&self, refusal: RefusalId, agent: &Agent) -> Result<(), RefusalsError> {
         self.assert_operator(agent).await?;
+        let now = self.clock.now();
 
-        // TODO B4a3: take it back and publish it on redeliver.<listener>, unless it is too old
-        Ok(())
+        transacting::retrying!(&*self.transactions, |transaction| {
+            let Some(taken) = self.catalog.take_back(transaction, refusal).await? else {
+                return Ok(());
+            };
+            if !taken.may_be_tried_again(now) {
+                return Err(RefusalsError::TooLateToTryAgain);
+            }
+            self.redelivering
+                .redeliver(transaction, &taken, now)
+                .await?;
+
+            Ok::<_, RefusalsError>(())
+        })
     }
 
-    /// Hands every refusal the filter matches back to its listener, the oldest first,
-    /// leaving those too old to try again.
+    /// Hands every refusal the filter matches back to the listener that refused it, the oldest first,
+    /// and forgets them. Those too old to try again are kept.
     pub async fn try_again_all(
         &self,
-        _filter: &RefusalFilter,
+        filter: &RefusalFilter,
         agent: &Agent,
     ) -> Result<(), RefusalsError> {
         self.assert_operator(agent).await?;
+        let now = self.clock.now();
 
-        // TODO B4a3: take them back and publish each on redeliver.<listener>
-        Ok(())
+        transacting::retrying!(&*self.transactions, |transaction| {
+            for taken in self.catalog.take_back_all(transaction, filter, now).await? {
+                self.redelivering
+                    .redeliver(transaction, &taken, now)
+                    .await?;
+            }
+
+            Ok::<_, RefusalsError>(())
+        })
     }
 
-    /// Whether the agent may follow the refusals live.
-    pub async fn may_follow(&self, _agent: &Agent) -> Result<bool, RefusalsError> {
-        // TODO B4a3: only an operator, when there are accounts
-        Ok(true)
+    /// Whether the agent may see the refusals: an operator, or anyone where there are no accounts.
+    pub async fn may_follow(&self, agent: &Agent) -> Result<bool, RefusalsError> {
+        Ok(self.authorizer.operates(agent).await?)
     }
 
     /// Refuses unless the agent may see and act on the refusals.
     async fn assert_operator(&self, agent: &Agent) -> Result<(), RefusalsError> {
-        self.may_follow(agent).await?;
+        if !self.may_follow(agent).await? {
+            return Err(RefusalsError::NotAnOperator);
+        }
 
-        // TODO B4a3: refuse anyone but an operator, when there are accounts
         Ok(())
     }
 }
