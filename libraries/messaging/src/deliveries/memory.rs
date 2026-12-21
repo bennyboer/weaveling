@@ -179,12 +179,16 @@ impl Deliveries for InMemoryDeliveries {
         queued: &Queued,
         why: &str,
         at: OffsetDateTime,
+        announced: &[(ListenerName, Message)],
     ) -> Result<(), DeliveryError> {
         let mut queues = self.queues();
 
         let Some(nth) = queues.held_by(queued) else {
             return Ok(());
         };
+        for (listener, message) in announced {
+            queues.queue(listener.clone(), message.clone(), message.occurred_at);
+        }
         let gone = queues.deliveries.remove(nth);
         queues.last_dead_letter += 1;
         let id = queues.last_dead_letter;
@@ -198,6 +202,11 @@ impl Deliveries for InMemoryDeliveries {
             given_up_at: at,
             acknowledged_at: None,
         });
+        drop(queues);
+
+        for listener in crate::delivering::waiting_listeners(announced) {
+            let _ = self.waking.send(Woken::For(listener.clone()));
+        }
 
         Ok(())
     }

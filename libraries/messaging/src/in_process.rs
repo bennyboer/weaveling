@@ -78,12 +78,16 @@ impl InProcessDispatcher {
             Some(redelivered) => redelivered
                 .map(|addressed| vec![addressed])
                 .map_err(|why| Undelivered::because(message.routing.clone(), why)),
-            None => Ok(self
-                .interested_in(message)
-                .into_iter()
-                .map(|listener| (listener.named(), message.clone()))
-                .collect()),
+            None => Ok(self.handed_to_who_hears(message)),
         }
+    }
+
+    /// Each listener that hears the message, with the message as it is.
+    pub(crate) fn handed_to_who_hears(&self, message: &Message) -> Vec<(ListenerName, Message)> {
+        self.interested_in(message)
+            .into_iter()
+            .map(|listener| (listener.named(), message.clone()))
+            .collect()
     }
 }
 

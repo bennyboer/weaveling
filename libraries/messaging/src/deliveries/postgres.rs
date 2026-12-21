@@ -259,35 +259,69 @@ impl PostgresDeliveries {
         deliveries: &[(ListenerName, Message)],
     ) -> Result<(), sqlx::Error> {
         let mut transaction = self.pool.begin().await?;
-        sqlx::query(ENQUEUE_ALL)
-            .bind(column(deliveries, |(listener, _)| {
-                listener.as_str().to_owned()
-            }))
-            .bind(column(deliveries, |(_, message)| message.id.as_uuid()))
-            .bind(column(deliveries, |(_, message)| {
-                message.conversation.as_message_id().as_uuid()
-            }))
-            .bind(column(deliveries, |(_, message)| {
-                message.caused_by.map(|caused| caused.as_uuid())
-            }))
-            .bind(column(deliveries, |(_, message)| {
-                message.routing.to_string()
-            }))
-            .bind(column(deliveries, |(_, message)| message.payload.clone()))
-            .bind(column(deliveries, |(_, message)| message.occurred_at))
-            .execute(&mut *transaction)
-            .await?;
-        let waiting: Vec<String> = crate::delivering::waiting_listeners(deliveries)
-            .into_iter()
-            .map(|listener| listener.as_str().to_owned())
-            .collect();
-        sqlx::query(NOTIFY_EACH)
-            .bind(waiting)
-            .execute(&mut *transaction)
-            .await?;
+        crate::deliveries::postgres::enqueued_within(&mut transaction, deliveries).await?;
 
         transaction.commit().await
     }
+
+    async fn gave_up_together(
+        &self,
+        queued: &Queued,
+        why: &str,
+        at: OffsetDateTime,
+        announced: &[(ListenerName, Message)],
+    ) -> Result<(), sqlx::Error> {
+        let mut transaction = self.pool.begin().await?;
+        let gone = sqlx::query(GIVE_UP)
+            .bind(queued.id)
+            .bind(why)
+            .bind(at)
+            .bind(queued.claim.as_uuid())
+            .execute(&mut *transaction)
+            .await?;
+        if gone.rows_affected() == 0 {
+            return Ok(());
+        }
+        if !announced.is_empty() {
+            crate::deliveries::postgres::enqueued_within(&mut transaction, announced).await?;
+        }
+
+        transaction.commit().await
+    }
+}
+
+async fn enqueued_within(
+    transaction: &mut sqlx::PgConnection,
+    deliveries: &[(ListenerName, Message)],
+) -> Result<(), sqlx::Error> {
+    sqlx::query(ENQUEUE_ALL)
+        .bind(column(deliveries, |(listener, _)| {
+            listener.as_str().to_owned()
+        }))
+        .bind(column(deliveries, |(_, message)| message.id.as_uuid()))
+        .bind(column(deliveries, |(_, message)| {
+            message.conversation.as_message_id().as_uuid()
+        }))
+        .bind(column(deliveries, |(_, message)| {
+            message.caused_by.map(|caused| caused.as_uuid())
+        }))
+        .bind(column(deliveries, |(_, message)| {
+            message.routing.to_string()
+        }))
+        .bind(column(deliveries, |(_, message)| message.payload.clone()))
+        .bind(column(deliveries, |(_, message)| message.occurred_at))
+        .execute(&mut *transaction)
+        .await?;
+    let waiting: Vec<String> = crate::delivering::waiting_listeners(deliveries)
+        .into_iter()
+        .map(|listener| listener.as_str().to_owned())
+        .collect();
+    sqlx::query(NOTIFY_EACH)
+        .bind(waiting)
+        .execute(&mut *transaction)
+        .await?;
+
+    Ok(())
 }
 
 /// One field of every delivery in a batch, as one array the batch is inserted from.
@@ -399,19 +433,11 @@ impl Deliveries for PostgresDeliveries {
         queued: &Queued,
         why: &str,
         at: OffsetDateTime,
+        announced: &[(ListenerName, Message)],
     ) -> Result<(), DeliveryError> {
-        transacting::postgres::retried(|| {
-            sqlx::query(GIVE_UP)
-                .bind(queued.id)
-                .bind(why)
-                .bind(at)
-                .bind(queued.claim.as_uuid())
-                .execute(&self.pool)
-        })
-        .await
-        .map_err(unreachable)?;
-
-        Ok(())
+        transacting::postgres::retried(|| self.gave_up_together(queued, why, at, announced))
+            .await
+            .map_err(unreachable)
     }
 
     async fn dead_letters(&self) -> Result<Vec<DeadLetter>, DeliveryError> {

@@ -1,4 +1,3 @@
-#[cfg(any(feature = "sqlite", feature = "postgres"))]
 use std::collections::HashSet;
 
 use async_trait::async_trait;
@@ -114,7 +113,6 @@ pub struct DeadLettersSummary {
 }
 
 /// The listeners a batch of deliveries waits for, each once.
-#[cfg(any(feature = "sqlite", feature = "postgres"))]
 pub(crate) fn waiting_listeners(deliveries: &[(ListenerName, Message)]) -> HashSet<&ListenerName> {
     deliveries.iter().map(|(listener, _)| listener).collect()
 }
@@ -168,11 +166,15 @@ pub trait Deliveries: Send + Sync {
         again_at: OffsetDateTime,
     ) -> Result<(), DeliveryError>;
 
+    /// Takes the delivery away for good and, in the same go, enqueues what announces it,
+    /// so the announcement goes out exactly when the delivery is gone.
+    /// A delivery no longer held by this claim is left alone, and nothing is announced.
     async fn give_up(
         &self,
         queued: &Queued,
         why: &str,
         at: OffsetDateTime,
+        announced: &[(ListenerName, Message)],
     ) -> Result<(), DeliveryError>;
 
     async fn dead_letters(&self) -> Result<Vec<DeadLetter>, DeliveryError>;

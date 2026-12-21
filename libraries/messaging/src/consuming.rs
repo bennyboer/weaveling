@@ -8,9 +8,10 @@ use tokio::sync::{Notify, Semaphore, watch};
 use tokio::task::JoinSet;
 
 use crate::delivering;
-use crate::delivering::{ATTEMPTS, Deliveries};
+use crate::delivering::{ATTEMPTS, Deliveries, Queued};
 use crate::in_process::InProcessDispatcher;
 use crate::listening::{Delivery, Listener, ListenerName, NotHandled, Woken};
+use crate::message::Message;
 use time::OffsetDateTime;
 
 /// How often each consumer looks without being woken: for a claim that ran out, or a wake-up missed.
@@ -279,7 +280,8 @@ impl DeliveryConsumer {
                 continue;
             }
 
-            let spent = queued.attempts + 1 >= self.attempts;
+            let spent =
+                queued.attempts + 1 >= self.attempts && !queued.message.tells_of_giving_up();
             let why = down_to_the_cause(&refused);
 
             if spent {
@@ -291,9 +293,15 @@ impl DeliveryConsumer {
                     error = %why,
                     "a listener refused a message until the attempts ran out"
                 );
+                let now = self.clock.now();
                 self.settled(
                     self.deliveries
-                        .give_up(&queued, &why, self.clock.now())
+                        .give_up(
+                            &queued,
+                            &why,
+                            now,
+                            &self.giving_up_told_to_who_hears(&queued, &why, now),
+                        )
                         .await,
                 );
             } else {
@@ -318,6 +326,22 @@ impl DeliveryConsumer {
         Drained { taken, next_retry }
     }
 
+    /// Each listener that hears that a delivery was given up on, with the message telling it.
+    fn giving_up_told_to_who_hears(
+        &self,
+        queued: &Queued,
+        why: &str,
+        now: OffsetDateTime,
+    ) -> Vec<(ListenerName, Message)> {
+        self.dispatcher.handed_to_who_hears(&Message::giving_up(
+            &queued.listener,
+            &queued.message,
+            queued.attempts + 1,
+            why,
+            now,
+        ))
+    }
+
     fn settled<E: std::fmt::Display>(&self, written: Result<(), E>) {
         if let Err(why) = written {
             tracing::error!(error = %why, "a delivery could not be settled, so it will be offered again when its claim expires");
@@ -338,7 +362,7 @@ mod tests {
     use super::*;
     use crate::concurrency_limit::ConcurrencyLimit;
     use crate::deliveries::InMemoryDeliveries;
-    use crate::delivering::DeadLetter;
+    use crate::delivering::{CLAIM_FOR, DeadLetter};
     use crate::listening::{Listener, ListenerName, NotHandled, Publisher};
     use crate::message::Message;
     use crate::routing::{RoutingKey, Subscription};
@@ -409,6 +433,40 @@ mod tests {
 
         fn how_many(&self) -> usize {
             self.heard.lock().expect("lock poisoned").len()
+        }
+    }
+
+    struct Keeping {
+        told: Mutex<Vec<crate::GaveUp>>,
+    }
+
+    #[async_trait::async_trait]
+    impl Listener for Keeping {
+        fn named(&self) -> ListenerName {
+            ListenerName::parse("keep-refusals").expect("a plain name is fine")
+        }
+
+        fn listens_to(&self) -> Vec<Subscription> {
+            vec![Subscription::parse(crate::GIVEN_UP).expect("a plain pattern is fine")]
+        }
+
+        async fn handle(&self, message: &Message) -> Result<(), NotHandled> {
+            let told = message.given_up().expect("only announcements are heard");
+            self.told.lock().expect("lock poisoned").push(told);
+
+            Ok(())
+        }
+    }
+
+    impl Keeping {
+        fn new() -> Arc<Self> {
+            Arc::new(Self {
+                told: Mutex::new(Vec::new()),
+            })
+        }
+
+        fn told(&self) -> Vec<crate::GaveUp> {
+            self.told.lock().expect("lock poisoned").clone()
         }
     }
 
@@ -872,10 +930,23 @@ mod tests {
             now = now + delivering::again_after(attempt) + Duration::seconds(1);
         }
 
-        // then: nothing waits any more
+        // then: what waits is no longer the message, only the announcement that it gave up,
+        // as the listener hears everything
+        let waiting = wired
+            .deliveries
+            .claim_due(
+                &ListenerName::parse("catalogue-idea").expect("plain"),
+                now,
+                16,
+            )
+            .await
+            .expect("claiming should succeed");
         assert_eq!(
-            wired.waiting().await,
-            0,
+            waiting
+                .iter()
+                .map(|queued| queued.message.routing.to_string())
+                .collect::<Vec<_>>(),
+            vec![crate::GIVEN_UP],
             "a message nobody can handle must not sit in the queue for ever"
         );
         // and: one dead letter says how often, for whom and why
@@ -888,6 +959,89 @@ mod tests {
             "a dead letter has to say why, or nobody can act on it: {}",
             dead[0].why
         );
+    }
+
+    #[tokio::test]
+    async fn a_listener_that_gives_up_tells_who_listens_for_it_how_often_it_tried_and_why() {
+        // given: a listener that always refuses, and one that keeps what is given up
+        let wired = a_workbench();
+        wired
+            .dispatcher
+            .listen(Fussy::refusing("catalogue-idea", 100));
+        let keeping = Keeping::new();
+        wired.dispatcher.listen(keeping.clone());
+        // and: a message for the first
+        wired.publish("idea.captured").await;
+
+        // when: every attempt is made, and then what is due once more
+        let mut now = clock::at(1_000);
+        for attempt in 1..=ATTEMPTS {
+            wired.clock.set(now);
+            wired.consumer().drain(16).await;
+            now = now + delivering::again_after(attempt) + Duration::seconds(1);
+        }
+        wired.consumer().drain(16).await;
+
+        // then: the keeper heard once who gave up on what, how often it tried, why and when
+        let told = keeping.told();
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0].listener.as_str(), "catalogue-idea");
+        assert_eq!(told[0].refused.routing.to_string(), "idea.captured");
+        assert_eq!(told[0].attempts, ATTEMPTS);
+        assert!(told[0].why.contains("had not landed"), "{}", told[0].why);
+        assert_eq!(told[0].at, wired.clock.now());
+    }
+
+    #[tokio::test]
+    async fn a_message_telling_that_a_listener_gave_up_is_never_given_up_on() {
+        // given: a listener that hears everything and refuses twice as often as others may
+        let wired = a_workbench();
+        let stubborn = Fussy::refusing("keep-refusals", 2 * ATTEMPTS as usize);
+        wired.dispatcher.listen(stubborn.clone());
+        // and: a message telling that someone gave up
+        let telling = Message::giving_up(
+            &ListenerName::parse("index-ideas").expect("plain"),
+            &a_message("idea.captured"),
+            ATTEMPTS,
+            "gone",
+            clock::at(1_000),
+        );
+        wired
+            .dispatcher
+            .publish(telling.clone())
+            .await
+            .expect("handing a message over should succeed");
+
+        // when: it is tried past the attempts any other message gets
+        let mut now = clock::at(1_000);
+        for attempt in 1..=2 * ATTEMPTS {
+            wired.clock.set(now);
+            wired.consumer().drain(16).await;
+            now = now + delivering::again_after(attempt) + Duration::seconds(1);
+        }
+
+        // then: it still waits, every attempt counted, as giving up on it would lose the only word of a refusal
+        let waiting = wired
+            .deliveries
+            .claim_due(&stubborn.named(), now, 16)
+            .await
+            .expect("claiming should succeed");
+        assert_eq!(
+            waiting
+                .iter()
+                .map(|queued| (queued.message.id, queued.attempts))
+                .collect::<Vec<_>>(),
+            vec![(telling.id, 2 * ATTEMPTS)]
+        );
+        assert!(wired.dead().await.is_empty());
+
+        // when: the listener copes once that claim ran out
+        wired.clock.set(now + CLAIM_FOR + Duration::seconds(1));
+        wired.consumer().drain(16).await;
+
+        // then: it is handled at last
+        assert_eq!(stubborn.how_many(), 1);
+        assert_eq!(wired.waiting().await, 0);
     }
 
     #[tokio::test]

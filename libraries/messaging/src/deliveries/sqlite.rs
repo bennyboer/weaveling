@@ -191,6 +191,33 @@ impl SqliteDeliveries {
             writing: Mutex::new(()),
         }
     }
+
+    fn wake(&self, deliveries: &[(ListenerName, Message)]) {
+        for listener in crate::delivering::waiting_listeners(deliveries) {
+            let _ = self.waking.send(Woken::For(listener.clone()));
+        }
+    }
+}
+
+async fn enqueued_within(
+    transaction: &mut sqlx::SqliteConnection,
+    deliveries: &[(ListenerName, Message)],
+) -> Result<(), DeliveryError> {
+    for (listener, message) in deliveries {
+        sqlx::query(ENQUEUE)
+            .bind(listener.as_str())
+            .bind(written_uuid(&message.id))
+            .bind(written_uuid(&message.conversation.as_message_id()))
+            .bind(message.caused_by.as_ref().map(written_uuid))
+            .bind(message.routing.to_string())
+            .bind(message.payload.to_string())
+            .bind(text::to_text(message.occurred_at))
+            .execute(&mut *transaction)
+            .await
+            .map_err(unreachable)?;
+    }
+
+    Ok(())
 }
 
 fn unreachable(failure: impl std::error::Error) -> DeliveryError {
@@ -295,24 +322,9 @@ impl Deliveries for SqliteDeliveries {
         }
         let _writing = self.writing.lock().await;
         let mut transaction = self.pool.begin().await.map_err(unreachable)?;
-        for (listener, message) in deliveries {
-            sqlx::query(ENQUEUE)
-                .bind(listener.as_str())
-                .bind(written_uuid(&message.id))
-                .bind(written_uuid(&message.conversation.as_message_id()))
-                .bind(message.caused_by.as_ref().map(written_uuid))
-                .bind(message.routing.to_string())
-                .bind(message.payload.to_string())
-                .bind(text::to_text(message.occurred_at))
-                .execute(&mut *transaction)
-                .await
-                .map_err(unreachable)?;
-        }
+        crate::deliveries::sqlite::enqueued_within(&mut transaction, deliveries).await?;
         transaction.commit().await.map_err(unreachable)?;
-
-        for listener in crate::delivering::waiting_listeners(deliveries) {
-            let _ = self.waking.send(Woken::For(listener.clone()));
-        }
+        self.wake(deliveries);
 
         Ok(())
     }
@@ -391,6 +403,7 @@ impl Deliveries for SqliteDeliveries {
         queued: &Queued,
         why: &str,
         at: OffsetDateTime,
+        announced: &[(ListenerName, Message)],
     ) -> Result<(), DeliveryError> {
         let _writing = self.writing.lock().await;
         let mut transaction = self.pool.begin().await.map_err(unreachable)?;
@@ -403,14 +416,20 @@ impl Deliveries for SqliteDeliveries {
             .execute(&mut *transaction)
             .await
             .map_err(unreachable)?;
-        sqlx::query(HANDLED)
+        let gone = sqlx::query(HANDLED)
             .bind(queued.id)
             .bind(written_claim(&queued.claim))
             .execute(&mut *transaction)
             .await
             .map_err(unreachable)?;
+        if gone.rows_affected() == 0 {
+            return Ok(());
+        }
+        crate::deliveries::sqlite::enqueued_within(&mut transaction, announced).await?;
+        transaction.commit().await.map_err(unreachable)?;
+        self.wake(announced);
 
-        transaction.commit().await.map_err(unreachable)
+        Ok(())
     }
 
     async fn dead_letters(&self) -> Result<Vec<DeadLetter>, DeliveryError> {

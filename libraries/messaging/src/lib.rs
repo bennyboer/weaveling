@@ -3,6 +3,7 @@ mod consuming;
 mod deliveries;
 mod delivering;
 mod fake;
+mod giving_up;
 mod in_process;
 mod listening;
 mod message;
@@ -28,6 +29,7 @@ pub use delivering::{
     retriable_since,
 };
 pub use fake::FakePublisher;
+pub use giving_up::{GIVEN_UP, GaveUp, Unannounced};
 pub use in_process::InProcessDispatcher;
 pub use listening::{
     Delivery, Failure, Handler, InvalidListenerName, Listener, ListenerName, NotHandled,

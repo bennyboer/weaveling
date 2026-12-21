@@ -97,7 +97,7 @@ async fn giving_up_moves_a_delivery_rather_than_copying_it() {
     // when: it is given up on
     bench
         .store()
-        .give_up(&claimed[0], "it refused five times", clock::at(1_001))
+        .give_up(&claimed[0], "it refused five times", clock::at(1_001), &[])
         .await
         .expect("giving up should succeed");
 

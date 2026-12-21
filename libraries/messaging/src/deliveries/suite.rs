@@ -210,7 +210,7 @@ pub async fn a_delivery_given_up_on_becomes_a_dead_letter(deliveries: &impl Deli
 
     // when: it is given up on
     deliveries
-        .give_up(&claimed[0], "it refused five times", clock::at(1_001))
+        .give_up(&claimed[0], "it refused five times", clock::at(1_001), &[])
         .await
         .expect("dead-lettering should succeed");
 
@@ -232,6 +232,56 @@ pub async fn a_delivery_given_up_on_becomes_a_dead_letter(deliveries: &impl Deli
     assert_eq!(dead[0].acknowledged_at, None);
 }
 
+pub async fn giving_up_hands_its_announcement_to_whoever_hears_it_in_the_same_go(
+    deliveries: &impl Deliveries,
+) {
+    // given: a claimed delivery
+    deliveries
+        .enqueue(&a_listener("catalogue-idea"), &a_message("idea.captured"))
+        .await
+        .expect("enqueuing should succeed");
+    let claimed = deliveries
+        .claim_due(&a_listener("catalogue-idea"), clock::at(1_000), 16)
+        .await
+        .expect("claiming should succeed");
+    // and: someone waiting to be woken
+    let mut wakes = deliveries
+        .wakes()
+        .await
+        .expect("asking for wake-ups is not a failure");
+
+    // when: it is given up on, announced to the listener that keeps refusals
+    let announcement = a_message(crate::GIVEN_UP);
+    deliveries
+        .give_up(
+            &claimed[0],
+            "it refused five times",
+            clock::at(1_001),
+            &[(a_listener("keep-refusals"), announcement.clone())],
+        )
+        .await
+        .expect("giving up should succeed");
+
+    // then: what waits is the announcement, for that listener alone
+    let handed = deliveries
+        .claim_due(&a_listener("keep-refusals"), clock::at(1_002), 16)
+        .await
+        .expect("claiming should succeed");
+    assert_eq!(
+        handed
+            .iter()
+            .map(|queued| &queued.message)
+            .collect::<Vec<_>>(),
+        vec![&announcement]
+    );
+    assert_eq!(deliveries.waiting().await.expect("counting"), 1);
+    // and: that listener is woken for it
+    let woken = tokio::time::timeout(std::time::Duration::from_secs(1), wakes.woken())
+        .await
+        .expect("an announcement wakes whoever waits");
+    assert_eq!(woken, Woken::For(a_listener("keep-refusals")));
+}
+
 async fn a_dead_letter(deliveries: &impl Deliveries, routing: &str) -> DeadLetter {
     deliveries
         .enqueue(&a_listener("catalogue-idea"), &a_message(routing))
@@ -242,7 +292,7 @@ async fn a_dead_letter(deliveries: &impl Deliveries, routing: &str) -> DeadLette
         .await
         .expect("claiming should succeed");
     deliveries
-        .give_up(&claimed[0], "it refused five times", clock::at(1_001))
+        .give_up(&claimed[0], "it refused five times", clock::at(1_001), &[])
         .await
         .expect("dead-lettering should succeed");
 
@@ -544,7 +594,7 @@ pub async fn a_dead_letter_too_old_to_try_again_is_forgotten_whole_once_acknowle
         .expect("claiming should succeed");
     for queued in &claimed {
         deliveries
-            .give_up(queued, "it refused five times", clock::at(6_001))
+            .give_up(queued, "it refused five times", clock::at(6_001), &[])
             .await
             .expect("dead-lettering should succeed");
     }
@@ -713,7 +763,12 @@ pub async fn handling_something_already_gone_is_harmless(deliveries: &impl Deliv
         .await
         .expect("nacking an unknown delivery should not fail");
     deliveries
-        .give_up(&a_delivery_never_claimed(), "nothing", clock::at(1_000))
+        .give_up(
+            &a_delivery_never_claimed(),
+            "nothing",
+            clock::at(1_000),
+            &[],
+        )
         .await
         .expect("dead-lettering an unknown delivery should not fail");
     deliveries
@@ -804,7 +859,12 @@ pub async fn a_holder_whose_claim_ran_out_settles_nothing(deliveries: &impl Deli
         .await
         .expect("a stale refusal is no failure");
     deliveries
-        .give_up(&stale[0], "the first holder gave up", clock::at(1_000))
+        .give_up(
+            &stale[0],
+            "the first holder gave up",
+            clock::at(1_000),
+            &[(a_listener("keep-refusals"), a_message(crate::GIVEN_UP))],
+        )
         .await
         .expect("a stale giving up is no failure");
     deliveries
@@ -832,7 +892,7 @@ pub async fn a_holder_whose_claim_ran_out_settles_nothing(deliveries: &impl Deli
                 .len(),
         ),
         (1, 0, 0),
-        "whoever lost the claim neither acks, refuses nor buries what another now handles"
+        "whoever lost the claim neither acks, refuses, buries nor announces what another now handles"
     );
     // when: the second holder handles it
     deliveries
@@ -922,6 +982,7 @@ async fn refused_by(
             &claimed[0],
             "it refused five times",
             clock::at(occurred + 1),
+            &[],
         )
         .await
         .expect("dead-lettering should succeed");
@@ -1279,6 +1340,10 @@ macro_rules! conformance_tests {
         $crate::delivery_conformance_case!(
             $workbench,
             a_delivery_given_up_on_becomes_a_dead_letter
+        );
+        $crate::delivery_conformance_case!(
+            $workbench,
+            giving_up_hands_its_announcement_to_whoever_hears_it_in_the_same_go
         );
         $crate::delivery_conformance_case!($workbench, a_retried_dead_letter_is_delivered_afresh);
         $crate::delivery_conformance_case!(

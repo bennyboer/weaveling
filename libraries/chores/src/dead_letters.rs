@@ -84,7 +84,7 @@ mod tests {
             .await
             .expect("claiming should succeed");
         deliveries
-            .give_up(&claimed[0], "it refused five times", NOW)
+            .give_up(&claimed[0], "it refused five times", NOW, &[])
             .await
             .expect("dead-lettering should succeed");
     }
