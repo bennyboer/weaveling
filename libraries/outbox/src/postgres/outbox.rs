@@ -29,7 +29,7 @@ const CLAIM: &str = "
     RETURNING entry, message_id, conversation, caused_by, routing_key, payload, occurred_at
 ";
 
-const MARK_PUBLISHED: &str = "UPDATE outbox SET published_at = $2 WHERE entry = $1";
+const MARK_PUBLISHED: &str = "UPDATE outbox SET published_at = $2 WHERE entry = ANY($1)";
 
 const RELEASE: &str =
     "UPDATE outbox SET claimed_until = NULL WHERE entry = ANY($1) AND published_at IS NULL";
@@ -60,10 +60,13 @@ impl PostgresOutbox {
         }
     }
 
-    async fn mark_published(&self, entry: i64) -> Result<(), OutboxError> {
+    async fn mark_published(&self, entries: &[i64]) -> Result<(), OutboxError> {
+        if entries.is_empty() {
+            return Ok(());
+        }
         transacting::postgres::retried(|| {
             sqlx::query(MARK_PUBLISHED)
-                .bind(entry)
+                .bind(entries)
                 .bind(self.clock.now())
                 .execute(&self.pool)
         })
@@ -74,6 +77,9 @@ impl PostgresOutbox {
     }
 
     async fn release(&self, entries: &[i64]) {
+        if entries.is_empty() {
+            return;
+        }
         let released = transacting::postgres::retried(|| {
             sqlx::query(RELEASE).bind(entries).execute(&self.pool)
         })
@@ -111,28 +117,21 @@ impl Outbox for PostgresOutbox {
         let mut waiting = claimed.iter().map(waiting).collect::<Result<Vec<_>, _>>()?;
         waiting.sort_by_key(|(entry, _)| *entry);
 
-        let mut delivered = Delivered {
-            published: 0,
-            refused: 0,
-        };
-
-        for (at, (entry, message)) in waiting.iter().cloned().enumerate() {
-            match self.publisher.publish(message).await {
-                Ok(()) => {
-                    self.mark_published(entry).await?;
-                    delivered.published += 1;
-                }
-                Err(undelivered) => {
-                    tracing::warn!(entry, error = %undelivered, "an outbox entry could not be published");
-                    delivered.refused += 1;
-                    let left: Vec<i64> = waiting[at..].iter().map(|(entry, _)| *entry).collect();
-                    self.release(&left).await;
-                    break;
-                }
+        let (entries, messages): (Vec<i64>, Vec<Message>) = waiting.into_iter().unzip();
+        let handed = match self.publisher.publish_all(messages).await {
+            Ok(()) => entries.len(),
+            Err(stopped) => {
+                tracing::warn!(entry = entries[stopped.at], error = %stopped.why, "an outbox entry could not be published");
+                stopped.at
             }
-        }
+        };
+        self.mark_published(&entries[..handed]).await?;
+        self.release(&entries[handed..]).await;
 
-        Ok(delivered)
+        Ok(Delivered {
+            published: handed,
+            refused: usize::from(handed < entries.len()),
+        })
     }
 
     async fn delete_published(

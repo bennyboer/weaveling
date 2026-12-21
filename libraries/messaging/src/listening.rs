@@ -114,9 +114,30 @@ impl<H: Handler> Listener for H {
     }
 }
 
+/// Where a batch stopped: the messages before `at` were handed over, the one at `at` was refused.
+#[derive(Debug, Error)]
+#[error("the batch stopped at its message {at}")]
+pub struct StoppedAt {
+    pub at: usize,
+    #[source]
+    pub why: Undelivered,
+}
+
 #[async_trait]
 pub trait Publisher: Send + Sync {
     async fn publish(&self, message: Message) -> Result<(), Undelivered>;
+
+    /// Hands the messages over in order and stops at the first one refused.
+    /// A publisher that can take them all at once does, so a batch costs one write.
+    async fn publish_all(&self, messages: Vec<Message>) -> Result<(), StoppedAt> {
+        for (at, message) in messages.into_iter().enumerate() {
+            self.publish(message)
+                .await
+                .map_err(|why| StoppedAt { at, why })?;
+        }
+
+        Ok(())
+    }
 }
 
 impl ListenerName {

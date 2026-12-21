@@ -1,6 +1,6 @@
 use std::future;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard};
 
 use async_trait::async_trait;
 
@@ -11,12 +11,25 @@ use crate::message::Message;
 pub struct FakePublisher {
     heard: Mutex<Vec<Message>>,
     refusing: AtomicBool,
+    taken_before_refusing: Mutex<Option<usize>>,
     holding: AtomicBool,
 }
 
 impl FakePublisher {
     pub fn refusing(&self, refusing: bool) {
         self.refusing.store(refusing, Ordering::SeqCst);
+        *self.countdown() = None;
+    }
+
+    /// Takes `taken` more messages, then refuses every one after them.
+    pub fn refusing_after(&self, taken: usize) {
+        *self.countdown() = Some(taken);
+    }
+
+    fn countdown(&self) -> MutexGuard<'_, Option<usize>> {
+        self.taken_before_refusing
+            .lock()
+            .expect("the countdown is never poisoned")
     }
 
     /// While holding, never answers a publish.
@@ -41,6 +54,12 @@ impl Publisher for FakePublisher {
         }
         if self.refusing.load(Ordering::SeqCst) {
             return Err(Undelivered::because(message.routing, Refused));
+        }
+        if let Some(left) = self.countdown().as_mut() {
+            if *left == 0 {
+                return Err(Undelivered::because(message.routing, Refused));
+            }
+            *left -= 1;
         }
         self.heard
             .lock()

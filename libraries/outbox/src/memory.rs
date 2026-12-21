@@ -131,9 +131,11 @@ impl InMemoryOutbox {
         }
     }
 
-    fn mark_published(&self, entry: i64, now: OffsetDateTime) {
-        if let Some(found) = self.held().held.iter_mut().find(|held| held.entry == entry) {
-            found.published_at = Some(now);
+    fn mark_published(&self, entries: &[i64], now: OffsetDateTime) {
+        for held in self.held().held.iter_mut() {
+            if entries.contains(&held.entry) {
+                held.published_at = Some(now);
+            }
         }
     }
 }
@@ -183,28 +185,21 @@ impl Outbox for InMemoryOutbox {
     async fn deliver(&self, at_most: i64) -> Result<Delivered, OutboxError> {
         let claimed = self.claim(at_most, self.clock.now());
 
-        let mut delivered = Delivered {
-            published: 0,
-            refused: 0,
-        };
-
-        for (at, (entry, message)) in claimed.iter().cloned().enumerate() {
-            match self.publisher.publish(message).await {
-                Ok(()) => {
-                    self.mark_published(entry, self.clock.now());
-                    delivered.published += 1;
-                }
-                Err(undelivered) => {
-                    tracing::warn!(entry, error = %undelivered, "an outbox entry could not be published");
-                    delivered.refused += 1;
-                    let left: Vec<i64> = claimed[at..].iter().map(|(entry, _)| *entry).collect();
-                    self.release(&left);
-                    break;
-                }
+        let (entries, messages): (Vec<i64>, Vec<Message>) = claimed.into_iter().unzip();
+        let handed = match self.publisher.publish_all(messages).await {
+            Ok(()) => entries.len(),
+            Err(stopped) => {
+                tracing::warn!(entry = entries[stopped.at], error = %stopped.why, "an outbox entry could not be published");
+                stopped.at
             }
-        }
+        };
+        self.mark_published(&entries[..handed], self.clock.now());
+        self.release(&entries[handed..]);
 
-        Ok(delivered)
+        Ok(Delivered {
+            published: handed,
+            refused: usize::from(handed < entries.len()),
+        })
     }
 
     async fn delete_published(

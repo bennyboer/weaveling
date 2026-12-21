@@ -5,7 +5,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 
 use crate::Unprepared;
 
@@ -55,6 +55,7 @@ pub async fn connect(directory: &Path, feature: &str) -> Result<SqlitePool, Unpr
                 .filename(&file)
                 .create_if_missing(true)
                 .journal_mode(SqliteJournalMode::Wal)
+                .synchronous(SqliteSynchronous::Full)
                 .foreign_keys(true)
                 .busy_timeout(BUSY_FOR),
         )
@@ -142,6 +143,26 @@ mod tests {
 
         // then: it is written ahead
         assert_eq!(mode, "wal");
+        tidy(pool, &directory).await;
+    }
+
+    #[tokio::test]
+    async fn a_commit_is_on_the_disk_before_it_counts_as_done() {
+        // given: a feature's database
+        let directory = a_directory("synchronous");
+        let pool = connect(&directory, "ideas").await.expect("should connect");
+
+        // when: how it syncs is asked for
+        let synchronous: i64 = sqlx::query_scalar("PRAGMA synchronous")
+            .fetch_one(&pool)
+            .await
+            .expect("should ask");
+
+        // then: every commit is synced, so a power cut loses nothing that counted as done
+        assert_eq!(
+            synchronous, 2,
+            "a commit lost to a power cut can leave the features and the messaging out of step for good"
+        );
         tidy(pool, &directory).await;
     }
 

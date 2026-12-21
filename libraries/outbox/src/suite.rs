@@ -187,6 +187,39 @@ pub async fn a_message_the_broker_refuses_stays_waiting<W: Workbench>() {
     bench.cleanup().await;
 }
 
+pub async fn a_batch_refused_part_way_is_published_up_to_the_refusal<W: Workbench>() {
+    // given: three messages waiting
+    let bench = Bench::<W>::setup().await;
+    let written = bench.waiting(3).await;
+    // and: a broker that takes one and refuses the next
+    bench.publisher.refusing_after(1);
+
+    // when: the relay runs
+    let tried = bench.deliver(10).await;
+
+    // then: it counts the one taken and the one refused
+    assert_eq!(tried, delivered(1, 1));
+    // and: only the one taken is marked published
+    assert_eq!(
+        bench.unpublished().await,
+        2,
+        "the refused message and the one behind it were never handed over"
+    );
+
+    // when: the broker takes everything again
+    bench.publisher.refusing(false);
+    let retried = bench.deliver(10).await;
+
+    // then: the other two follow, each heard once and in order
+    assert_eq!(retried, delivered(2, 0));
+    assert_eq!(
+        bench.ids_heard(),
+        written,
+        "a message marked before it was handed over would be lost"
+    );
+    bench.cleanup().await;
+}
+
 pub async fn a_retried_message_keeps_the_id_it_was_written_with<W: Workbench>() {
     // given: a message the broker refused
     let bench = Bench::<W>::setup().await;
@@ -516,6 +549,7 @@ macro_rules! outbox_conformance_tests {
             the_relay_publishes_what_is_waiting_and_marks_it,
             the_relay_leaves_nothing_to_do_the_second_time,
             a_message_the_broker_refuses_stays_waiting,
+            a_batch_refused_part_way_is_published_up_to_the_refusal,
             a_retried_message_keeps_the_id_it_was_written_with,
             a_claimed_message_is_left_alone_until_the_claim_runs_out,
             the_relay_takes_no_more_than_it_was_asked_for,
