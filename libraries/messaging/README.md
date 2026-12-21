@@ -71,7 +71,7 @@ Both ignore an id that is already gone, because a double click is not an error.
 
 A message older than **`RETRIABLE_FOR`** (30 days) must not be retried. `DeadLetter::may_be_tried_again(now)` reports this, and the service refuses it as `too-late-to-try-again`. The reason: features delete their tombstones after the same time. So the thing such a message is about may be gone for good.
 
-The service serves the dead letters at `/api/service/refusals`, with the shape from the [refusals contract](../../features/refusals/contract). So the author can act on what was refused.
+The [refusals feature](../../features/refusals) serves the refusals at `/api/refusals`. So the author can act on what was refused.
 
 **A dead letter that is too old to retry is deleted.** `Deliveries::forget_old_dead_letters(before, at_most)` handles the dead letters whose message happened before `before`:
 
@@ -80,7 +80,7 @@ The service serves the dead letters at `/api/service/refusals`, with the shape f
 
 The chore `forget-old-dead-letters` in [`chores`](../chores/README.md) does this every hour, for dead letters older than `RETRIABLE_FOR`. The service runs this chore. So a name or address that a message carried is not kept forever with it. (*9d-6, decided by the user on 2026-11-10.*)
 
-**A listener states what its refusal costs the author.** `WHEN_REFUSED` has no default. So a listener cannot be written without a plain sentence, such as "A change to an idea did not reach the list of ideas." The sentence sits next to the code it describes, not in a separate list that goes stale. The dispatcher returns it by listener name, and `/api/service/refusals` sends it along. A dead letter whose listener is no longer wired gets no sentence, and the client shows a general text instead.
+**What a refusal costs the author is said by the client.** Its catalogue holds `refusal-by-<listener>` for each listener, in every language, so the server need not know a listener to word its refusal. A refusal whose listener is no longer wired has no such entry, and the client shows a general text instead.
 
 **`FakePublisher` replaces a transport in tests.** It keeps what it receives. Once told to, it refuses everything. So a test can read what was published, or make a relay retry. It is plain `pub` for the same reason as `clock::FixedClock`: `cfg(test)` does not cross crate boundaries, and tests in seven crates had each written their own.
 

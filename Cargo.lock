@@ -8295,9 +8295,48 @@ dependencies = [
  "async-trait",
  "thiserror 2.0.21",
  "time",
+ "weaveling-clock",
+ "weaveling-eventsourcing",
  "weaveling-ids",
  "weaveling-messaging",
  "weaveling-transacting",
+]
+
+[[package]]
+name = "weaveling-refusals-rest"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "axum-test",
+ "serde",
+ "serde_json",
+ "time",
+ "tokio",
+ "weaveling-admitting",
+ "weaveling-clock",
+ "weaveling-eventsourcing",
+ "weaveling-live",
+ "weaveling-messaging",
+ "weaveling-refusals-catalog",
+ "weaveling-refusals-contract",
+ "weaveling-refusals-core",
+ "weaveling-serving",
+ "weaveling-transacting",
+]
+
+[[package]]
+name = "weaveling-refusals-wiring"
+version = "0.1.0"
+dependencies = [
+ "sqlx",
+ "weaveling-live",
+ "weaveling-outbox",
+ "weaveling-refusals-catalog",
+ "weaveling-refusals-core",
+ "weaveling-refusals-rest",
+ "weaveling-transacting",
+ "weaveling-wiring",
 ]
 
 [[package]]
@@ -8548,7 +8587,7 @@ dependencies = [
  "weaveling-outline-wiring",
  "weaveling-projects-wiring",
  "weaveling-readings-wiring",
- "weaveling-refusals-contract",
+ "weaveling-refusals-wiring",
  "weaveling-scenes-wiring",
  "weaveling-serving",
  "weaveling-statistics-wiring",

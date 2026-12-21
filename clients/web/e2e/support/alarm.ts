@@ -19,11 +19,11 @@ export async function seeingTheAlarm(page: Page) {
   await routingLive(page, { withheld: ["refusals"] });
 }
 
-export const REFUSALS = "**/api/service/refusals";
+export const REFUSALS = "**/api/refusals";
 
-const FOUND = /\/api\/service\/refusals(\?.*)?$/;
+const FOUND = /\/api\/refusals(\?.*)?$/;
 
-const SUMMARY = "**/api/service/refusals/summary";
+const SUMMARY = "**/api/refusals/summary";
 
 export type Refused = ReturnType<typeof refused>;
 

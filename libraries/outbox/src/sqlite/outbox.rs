@@ -153,7 +153,9 @@ impl Outbox for SqliteOutbox {
     }
 
     async fn notifications(&self) -> Result<Box<dyn Notifications>, OutboxError> {
-        Ok(Box::new(Enqueued(enqueuing::hearing_enqueued())))
+        Ok(Box::new(Enqueued(enqueuing::hearing_enqueued(
+            self.pool.connect_options().get_filename(),
+        ))))
     }
 }
 

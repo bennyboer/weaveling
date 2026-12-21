@@ -11,7 +11,7 @@ use crate::refusals::model::{
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
 
-const REFUSALS: &str = "/api/service/refusals";
+const REFUSALS: &str = "/api/refusals";
 const SUBJECT: &str = "refusal";
 
 pub async fn summary() -> Result<RefusalsSummary, ApiError> {
@@ -127,12 +127,12 @@ mod tests {
         // then: the address says so
         assert_eq!(
             asked,
-            "/api/service/refusals?at_most=40&acknowledged_too=true&listener=catalogue-idea"
+            "/api/refusals?at_most=40&acknowledged_too=true&listener=catalogue-idea"
         );
         // and: without a listener, only those not acknowledged are asked for
         assert_eq!(
             super::asked(&RefusalsFilter::default(), 20),
-            "/api/service/refusals?at_most=20&acknowledged_too=false"
+            "/api/refusals?at_most=20&acknowledged_too=false"
         );
     }
 }

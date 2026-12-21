@@ -364,7 +364,7 @@ A feature's `adapters/catalog` crate that holds one port names its files for the
 
 ## HTTP
 
-- A feature owns `/api/{its noun}`, in the plural: `/api/ideas`, `/api/boards`. Anything the service serves about itself, such as its health or the messages it refused, lives under `/api/service/`. So no feature may be called `service`. A path says whose endpoint it is.
+- A feature owns `/api/{its noun}`, in the plural: `/api/ideas`, `/api/boards`. Anything the service serves about itself, such as its health, lives under `/api/service/`. So no feature may be called `service`. A path says whose endpoint it is.
 
 ## Manifests
 

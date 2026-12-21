@@ -52,9 +52,9 @@
 # database_url = "postgres://weaveling:weaveling@127.0.0.1:5432/weaveling"
 #
 # How many connections each feature holds to its PostgreSQL database at most.
-# There are 17 of these databases, and each feature holds at most one connection more
+# There are 18 of these databases, and each feature holds at most one connection more
 # to hear what wakes its relay. So PostgreSQL's max_connections must be at least
-# 17 * (pool_per_feature + 1), 102 unless set, plus what else connects to it,
+# 18 * (pool_per_feature + 1), 108 unless set, plus what else connects to it,
 # such as psql or backups. PostgreSQL allows 100 unless told otherwise,
 # so raise its max_connections or lower this.
 # WEAVELING_POOL_PER_FEATURE

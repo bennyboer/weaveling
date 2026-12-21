@@ -1,0 +1,29 @@
+[package]
+name = "weaveling-refusals-rest"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+admitting = { version = "0.1.0", path = "../../../../libraries/admitting", package = "weaveling-admitting" }
+async-trait = { workspace = true }
+axum = { workspace = true, features = ["ws"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true }
+
+clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
+eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+live = { version = "0.1.0", path = "../../../../libraries/live", package = "weaveling-live" }
+messaging = { version = "0.1.0", path = "../../../../libraries/messaging", package = "weaveling-messaging" }
+serving = { version = "0.1.0", path = "../../../../libraries/serving", package = "weaveling-serving" }
+transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
+
+refusals-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-refusals-contract" }
+refusals-core = { version = "0.1.0", path = "../../core", package = "weaveling-refusals-core" }
+
+[dev-dependencies]
+axum-test = { workspace = true, features = ["ws"] }
+live = { version = "0.1.0", path = "../../../../libraries/live", package = "weaveling-live", features = ["testing"] }
+time = { workspace = true, features = ["macros"] }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+refusals-catalog = { version = "0.1.0", path = "../catalog", package = "weaveling-refusals-catalog" }

@@ -20,6 +20,7 @@ static WRITERS: LazyLock<Mutex<HashMap<PathBuf, Arc<Queue<()>>>>> =
 #[derive(Clone)]
 pub struct SqliteTransactions {
     pool: SqlitePool,
+    file: PathBuf,
     writing: Arc<Queue<()>>,
 }
 
@@ -29,11 +30,15 @@ impl SqliteTransactions {
         let writing = WRITERS
             .lock()
             .expect("nothing panics holding the writers")
-            .entry(file)
+            .entry(file.clone())
             .or_default()
             .clone();
 
-        Self { pool, writing }
+        Self {
+            pool,
+            file,
+            writing,
+        }
     }
 }
 
@@ -47,12 +52,17 @@ impl Transactions for SqliteTransactions {
             .await
             .map_err(|failure| Failure::Backend(Box::new(failure)))?;
 
-        Ok(Transaction::of(SqliteUnit { begun, _turn: turn }))
+        Ok(Transaction::of(SqliteUnit {
+            begun,
+            file: self.file.clone(),
+            _turn: turn,
+        }))
     }
 }
 
 struct SqliteUnit {
     begun: sqlx::Transaction<'static, Sqlite>,
+    file: PathBuf,
     _turn: OwnedMutexGuard<()>,
 }
 
@@ -72,6 +82,11 @@ impl Unit for SqliteUnit {
 
 pub fn connection(transaction: &mut Transaction) -> Result<&mut SqliteConnection, Failure> {
     Ok(&mut *transaction.backend::<SqliteUnit>()?.begun)
+}
+
+/// The database file a transaction writes to.
+pub fn file(transaction: &mut Transaction) -> Result<PathBuf, Failure> {
+    Ok(transaction.backend::<SqliteUnit>()?.file.clone())
 }
 
 /// Where an adapter reads: on the connection of the transaction given, or on its pool where there is none.

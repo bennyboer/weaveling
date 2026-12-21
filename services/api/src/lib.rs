@@ -6,7 +6,6 @@ mod flaky;
 mod its_own;
 mod mail;
 mod plain_http;
-mod refusals;
 mod relays;
 mod settings;
 mod shielding;
@@ -34,19 +33,19 @@ use eventsourcing::Agent;
 use feedback_wiring::FeedbackFeature;
 use guests_wiring::RecognisingGuests;
 use ideas_wiring::IdeaFeature;
-use live::{Broadcaster, Topics};
+use live::Topics;
 use mailing::{LoggingMailer, Mailer};
 use messaging::{ConcurrencyLimit, Deliveries, InMemoryDeliveries, InProcessDispatcher, Listener};
 use outline_wiring::OutlineFeature;
 use projects_wiring::ProjectFeature;
 use readings_wiring::ReadingsFeature;
+use refusals_wiring::RefusalFeature;
 use scenes_wiring::SceneFeature;
 use statistics_wiring::StatisticsFeature;
 use tower_http::trace::TraceLayer;
 use wiring::{Assembled, Context};
 
 use crate::flaky::FlakyListener;
-use crate::refusals::{RefusalChanges, TellingDeliveries};
 
 pub use accounts::{Accounts, UnreadableAccounts, WEAVELING_ACCOUNTS};
 pub use backend::{Backend, Unchosen, WEAVELING_DATA, WEAVELING_DATABASE_URL};
@@ -85,7 +84,6 @@ pub struct Adapters {
     clock: Arc<dyn Clock>,
     dispatcher: Arc<InProcessDispatcher>,
     deliveries: Arc<dyn Deliveries>,
-    refusals: Broadcaster<RefusalChanges>,
     features: Vec<Assembled>,
     accounts: Option<AssembledAccounts>,
     recognising_guests: Option<RecognisingGuests>,
@@ -131,11 +129,7 @@ impl Adapters {
         secrets: Secrets,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, Unprepared> {
-        let refusals = Broadcaster::new();
-        let deliveries: Arc<dyn Deliveries> = Arc::new(TellingDeliveries::around(
-            deliveries(&storage).await?,
-            refusals.clone(),
-        ));
+        let deliveries = deliveries(&storage).await?;
         let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
         let members = match accounts {
             Accounts::On => Some(
@@ -166,6 +160,7 @@ impl Adapters {
             wiring::assemble::<StatisticsFeature>(&storage, &context).await?,
             wiring::assemble::<ReadingsFeature>(&storage, &context).await?,
             wiring::assemble::<FeedbackFeature>(&storage, &context).await?,
+            wiring::assemble::<RefusalFeature>(&storage, &context).await?,
             assets_wiring::assembled_assets(&storage, &context, assets).await?,
         ];
         if let Some(members) = members {
@@ -224,7 +219,6 @@ impl Adapters {
             clock,
             dispatcher,
             deliveries,
-            refusals,
             features,
             accounts,
             recognising_guests,
@@ -375,15 +369,7 @@ pub fn app(adapters: Adapters) -> Router {
     };
     let service = Routes::new()
         .route("/health", routing::get(health), &[Anyone])
-        .route("/mode", routing::get(move || mode(told.clone())), &[Anyone])
-        .merge(refusals::router(
-            adapters.deliveries.clone(),
-            adapters.clock.clone(),
-            adapters
-                .accounts
-                .as_ref()
-                .map(|accounts| accounts.core.clone()),
-        ));
+        .route("/mode", routing::get(move || mode(told.clone())), &[Anyone]);
     let mut routes = Routes::new().nest("/service", service);
 
     let limiting_concurrency = |listeners: Vec<Arc<dyn Listener>>| match adapters.pool_each_feature
@@ -403,13 +389,7 @@ pub fn app(adapters: Adapters) -> Router {
         .flat_map(|accounts| limiting_concurrency(accounts.listeners.clone()))
         .collect();
     let mut listeners = Vec::new();
-    let mut topics: Vec<Arc<dyn live::Topic>> = vec![Arc::new(refusals::RefusalsTopic {
-        broadcaster: adapters.refusals.clone(),
-        operators: adapters
-            .accounts
-            .as_ref()
-            .map(|accounts| accounts.core.clone()),
-    })];
+    let mut topics: Vec<Arc<dyn live::Topic>> = Vec::new();
     for feature in adapters.features {
         routes = routes.merge(feature.routes);
         topics.extend(feature.topics);
@@ -495,7 +475,5 @@ async fn mode(told: ServiceModeDTO) -> Json<ServiceModeDTO> {
 
 #[cfg(test)]
 mod flaky_tests;
-#[cfg(test)]
-mod refusals_tests;
 #[cfg(test)]
 mod worded_tests;
