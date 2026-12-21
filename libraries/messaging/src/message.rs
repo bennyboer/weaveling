@@ -142,13 +142,25 @@ impl Message {
         }
     }
 
+    /// A message that follows up on this one, under `routing` with `payload`.
+    /// Its id is derived from this message's id, its routing key and its payload.
+    /// So a handler that hears this message again and follows up the same way
+    /// publishes the very same message, and whoever takes it takes it once.
+    /// A sweep handed its page again therefore carries on once, and does not fork into two chains.
     pub fn follow_up(&self, routing: &str, payload: &impl Serialize, now: OffsetDateTime) -> Self {
-        self.answering(
-            RoutingKey::parse(routing).expect("a follow-up's routing key holds no wildcards"),
-            serde_json::to_value(payload)
-                .expect("a follow-up is plain data and cannot fail to serialize"),
-            now,
-        )
+        let routing =
+            RoutingKey::parse(routing).expect("a follow-up's routing key holds no wildcards");
+        let payload = serde_json::to_value(payload)
+            .expect("a follow-up is plain data and cannot fail to serialize");
+        let id = MessageId::of(Uuid::new_v5(
+            &self.id.as_uuid(),
+            format!("{routing}\n{payload}").as_bytes(),
+        ));
+
+        Self {
+            id,
+            ..self.answering(routing, payload, now)
+        }
     }
 }
 
@@ -225,6 +237,46 @@ mod tests {
         assert_eq!(followed.routing, a_key("follow-up.board.sweep"));
         assert_eq!(followed.payload, json!(["idea_1"]));
         assert_eq!(followed.occurred_at, clock::at(1_001));
+    }
+
+    #[test]
+    fn following_up_the_same_way_again_is_the_same_message() {
+        // given: an opening message
+        let asked = an_opening_message();
+
+        // when: it is followed up the same way twice, at different moments
+        let first = asked.follow_up("idea.sweep-more", &["idea_1"], clock::at(1_001));
+        let again = asked.follow_up("idea.sweep-more", &["idea_1"], clock::at(1_002));
+
+        // then: both are the same message, so a sweep handed its page again does not fork
+        assert_eq!(first.id, again.id);
+    }
+
+    #[test]
+    fn a_follow_up_of_another_key_data_or_message_is_another_message() {
+        // given: an opening message and its follow-up
+        let asked = an_opening_message();
+        let followed = asked.follow_up("idea.sweep-more", &["idea_1"], clock::at(1_001));
+
+        // expect: following up with other data, another key, or on another message differs
+        assert_ne!(
+            followed.id,
+            asked
+                .follow_up("idea.sweep-more", &["idea_2"], clock::at(1_001))
+                .id
+        );
+        assert_ne!(
+            followed.id,
+            asked
+                .follow_up("scene.sweep-more", &["idea_1"], clock::at(1_001))
+                .id
+        );
+        assert_ne!(
+            followed.id,
+            an_opening_message()
+                .follow_up("idea.sweep-more", &["idea_1"], clock::at(1_001))
+                .id
+        );
     }
 
     #[test]

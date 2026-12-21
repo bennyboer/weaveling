@@ -306,6 +306,27 @@ async fn a_continuation_starts_after_the_idea_it_names() {
 }
 
 #[tokio::test]
+async fn a_deletion_heard_twice_carries_on_as_one_chain() {
+    // given: a project holding two batches of ideas
+    let wired = a_workbench(2);
+    wired.holding(4).await;
+    // and: its deletion
+    let asked = a_deletion();
+
+    // when: the deletion is heard twice, as a redelivery would hand it over again
+    wired.sweep.handle(&asked).await.expect("sweeping succeeds");
+    wired.sweep.handle(&asked).await.expect("sweeping succeeds");
+
+    // then: both continuations are the very same message
+    let carried = wired.carried_on();
+    assert_eq!(carried.len(), 2);
+    assert_eq!(
+        carried[0].id, carried[1].id,
+        "a sweep carried on twice under two ids would run as two chains over the same project"
+    );
+}
+
+#[tokio::test]
 async fn a_sweep_of_a_project_holding_nothing_carries_nothing_on() {
     // given: a project holding nothing
     let wired = a_workbench(2);
