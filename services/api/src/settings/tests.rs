@@ -310,6 +310,40 @@ fn each_listener_has_one_consumer_unless_told_otherwise() {
 }
 
 #[test]
+fn sixteen_messages_are_handled_at_once_unless_told_otherwise() {
+    // given: no settings
+    let folder = a_folder();
+
+    // when: the settings are read
+    let settings = Settings::read(no_arguments(), variables(&[]), &folder)
+        .expect("nothing to read is no failure");
+
+    // then: sixteen messages are handled at once
+    assert_eq!(settings.messages_handled_at_once(), Ok(16));
+    // when: a file asks for four and a variable for none
+    a_file(&folder, BESIDE, "[messaging]\nhandled_at_once = 4\n");
+    let settings =
+        Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
+    let refused = Settings::read(
+        no_arguments(),
+        variables(&[(WEAVELING_MESSAGES_HANDLED_AT_ONCE, "0")]),
+        &folder,
+    )
+    .expect("all are read")
+    .messages_handled_at_once();
+    // then: the file's four holds
+    assert_eq!(settings.messages_handled_at_once(), Ok(4));
+    // and: none is refused, naming the variable
+    let refusal = refused
+        .expect_err("handling none hears nothing")
+        .to_string();
+    assert!(
+        refusal.contains(WEAVELING_MESSAGES_HANDLED_AT_ONCE) && refusal.contains("such as 16"),
+        "{refusal}"
+    );
+}
+
+#[test]
 fn consumers_for_each_listener_fewer_than_one_say_where_they_were_written() {
     // given: a variable asking for none
     let folder = a_folder();

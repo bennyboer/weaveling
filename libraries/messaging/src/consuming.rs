@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use clock::Clock;
 
-use tokio::sync::{Notify, watch};
+use tokio::sync::{Notify, Semaphore, watch};
 use tokio::task::JoinSet;
 
 use crate::delivering;
@@ -20,6 +20,8 @@ pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
 pub const AT_MOST: i64 = 128;
 
 pub const CONSUMERS_FOR_EACH_LISTENER: usize = 1;
+
+pub const HANDLED_AT_ONCE: usize = 16;
 
 fn down_to_the_cause(refused: &NotHandled) -> String {
     let mut saying = refused.to_string();
@@ -49,6 +51,7 @@ pub struct DeliveryConsumer {
     look_every: std::time::Duration,
     at_most: i64,
     for_each_listener: usize,
+    handling: Arc<Semaphore>,
 }
 
 impl DeliveryConsumer {
@@ -65,6 +68,7 @@ impl DeliveryConsumer {
             look_every: LOOK_EVERY,
             at_most: AT_MOST,
             for_each_listener: CONSUMERS_FOR_EACH_LISTENER,
+            handling: Arc::new(Semaphore::new(HANDLED_AT_ONCE)),
         }
     }
 
@@ -72,6 +76,13 @@ impl DeliveryConsumer {
     /// With more than one, a listener may handle its messages out of the order they came in.
     pub fn with_consumers_for_each_listener(mut self, consumers: usize) -> Self {
         self.for_each_listener = consumers.max(1);
+        self
+    }
+
+    /// How many messages all consumers together handle at once, at least one.
+    /// A listener held up keeps one of them, so as many held up at once hold up every other.
+    pub fn handling_at_most_at_once(mut self, messages: usize) -> Self {
+        self.handling = Arc::new(Semaphore::new(messages.max(1)));
         self
     }
 
@@ -235,6 +246,11 @@ impl DeliveryConsumer {
         let mut next_retry: Option<OffsetDateTime> = None;
 
         for queued in claimed {
+            let _handling = self
+                .handling
+                .acquire()
+                .await
+                .expect("the consumer never closes its limit");
             let refused = match listener.handle(&queued.message).await {
                 Ok(()) => {
                     self.settled(self.deliveries.mark_as_handled(&queued).await);
@@ -600,6 +616,33 @@ mod tests {
         );
         stopping.send(true).expect("the consumer still runs");
         running.await.expect("the consumer stops");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn no_more_messages_are_handled_at_once_than_allowed() {
+        // given: a listener held up by whatever it is given, and one that copes
+        let wired = a_workbench();
+        wired.dispatcher.listen(Arc::new(HeldUp));
+        let coping = Fussy::refusing("catalogue-idea", 0);
+        wired.dispatcher.listen(coping.clone());
+        // and: a consumer handling one message at a time
+        let (stopping, stopped) = watch::channel(false);
+        let running = tokio::spawn(wired.consumer().handling_at_most_at_once(1).run(stopped));
+        // and: a message both hear, which the held-up one keeps the one place with
+        wired.publish("outline.step").await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+        // when: a second message is published
+        wired.publish("idea.captured").await;
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
+        // then: the coping one does not hear the second
+        assert!(
+            coping.how_many() < 2,
+            "both hear the first message, and once the held-up listener took the one place, nothing else is handled"
+        );
+        stopping.send(true).expect("the consumer still runs");
+        running.abort();
     }
 
     #[tokio::test]

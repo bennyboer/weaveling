@@ -88,6 +88,7 @@ struct FiledSecrets {
 #[serde(default, deny_unknown_fields)]
 struct FiledMessaging {
     consumers_for_each_listener: Option<toml::Value>,
+    handled_at_once: Option<toml::Value>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -123,6 +124,10 @@ impl Settings {
             consumers_for_each_listener: setting(
                 key("messaging.consumers_for_each_listener"),
                 filed.messaging.consumers_for_each_listener,
+            ),
+            messages_handled_at_once: setting(
+                key("messaging.handled_at_once"),
+                filed.messaging.handled_at_once,
             ),
             accounts: setting(key("accounts.enabled"), filed.accounts.enabled),
             sign_up: setting(key("accounts.sign_up"), filed.accounts.sign_up),

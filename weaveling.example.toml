@@ -203,6 +203,12 @@
 # in.
 # WEAVELING_CONSUMERS_FOR_EACH_LISTENER
 # consumers_for_each_listener = 1
+#
+# How many messages all listeners together handle at once, at least 1. A
+# listener held up keeps one of them, so as many held up at once hold up every
+# other.
+# WEAVELING_MESSAGES_HANDLED_AT_ONCE
+# handled_at_once = 16
 
 [testing]
 # The share of messages every listener refuses on purpose, from 0 to 1, so the

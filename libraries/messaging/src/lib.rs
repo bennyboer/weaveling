@@ -15,7 +15,7 @@ pub mod postgres;
 #[cfg(feature = "sqlite")]
 pub mod sqlite;
 
-pub use consuming::{CONSUMERS_FOR_EACH_LISTENER, DeliveryConsumer};
+pub use consuming::{CONSUMERS_FOR_EACH_LISTENER, DeliveryConsumer, HANDLED_AT_ONCE};
 pub use deliveries::InMemoryDeliveries;
 pub use delivering::{
     ATTEMPTS, BACKOFF, CLAIM_FOR, Claim, DeadLetter, Deliveries, DeliveryError, Queued,
