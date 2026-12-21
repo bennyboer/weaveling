@@ -476,4 +476,6 @@ async fn mode(told: ServiceModeDTO) -> Json<ServiceModeDTO> {
 #[cfg(test)]
 mod flaky_tests;
 #[cfg(test)]
+mod given_up_tests;
+#[cfg(test)]
 mod worded_tests;

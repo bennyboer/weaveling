@@ -843,6 +843,7 @@ refusal-by-appearances-remember-roles = Un cambio en los miembros de un proyecto
 refusal-by-appearances-remember-standing = La función de apariciones no supo que un proyecto se creó, se movió a la papelera, se restauró o se eliminó. Puede que se muestre dónde aparecen sus ideas mientras está en la papelera, o que no se muestre después de restaurarlo.
 refusal-by-assets-let-guests-see = Un invitado que se unió no llegó a la función de imágenes. No puede ver las imágenes de la copia de lectura a la que se unió.
 refusal-by-assets-remember-operators = Un cambio en quién opera esta instancia de Weaveling no llegó a la función de imágenes. Puede que alguien que ya no es operador aún fije límites de almacenamiento. O que un operador nuevo no pueda fijarlos.
+refusal-by-keep-refusals = Un cambio rechazado no se pudo guardar aquí. Se vuelve a intentar hasta que se guarde.
 refusal-by-refusals-remember-operators = Un cambio en quién opera esta instancia de Weaveling no llegó a la parte de cambios rechazados. Puede que alguien que ya no es operador aún los vea. O que un operador nuevo no los vea.
 refusal-by-assets-remember-people = El registro o la eliminación de una cuenta no llegó a la función de imágenes. Puede que el resumen de almacenamiento no muestre el nombre y la dirección de la cuenta, o que aún muestre una cuenta eliminada.
 refusal-by-assets-remember-pictures = La nueva foto de una cuenta, o que la quitó, no llegó a la función de imágenes. Puede que la imagen siga protegida contra el borrado, o que no se borre aunque se pidió.

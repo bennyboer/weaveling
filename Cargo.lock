@@ -8320,6 +8320,7 @@ dependencies = [
  "weaveling-inbox",
  "weaveling-messaging",
  "weaveling-outbox",
+ "weaveling-refusals-catalog",
  "weaveling-refusals-core",
  "weaveling-transacting",
 ]

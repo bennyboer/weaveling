@@ -25,3 +25,4 @@ accounts-contract = { version = "0.1.0", path = "../../../accounts/contract", pa
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
 serde_json = { workspace = true }
+refusals-catalog = { version = "0.1.0", path = "../catalog", package = "weaveling-refusals-catalog" }

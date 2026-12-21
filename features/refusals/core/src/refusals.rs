@@ -10,7 +10,7 @@ use crate::catalog::RefusalCatalog;
 use crate::error::RefusalsError;
 use crate::id::RefusalId;
 use crate::redelivering::Redelivering;
-use crate::refusal::{RefusalFilter, RefusalsFound, RefusalsSummary};
+use crate::refusal::{GivenUp, RefusalFilter, RefusalsFound, RefusalsSummary};
 
 /// What the refusals keep of their own: the refusals, and the transactions they are written in.
 pub struct RefusalsStores {
@@ -70,6 +70,16 @@ impl RefusalsCore {
         self.assert_operator(agent).await?;
 
         Ok(self.catalog.summary().await?)
+    }
+
+    /// Keeps a listener giving up on a message as the refusal `refusal`.
+    /// Hearing the same one twice keeps it once, so it needs no inbox.
+    pub async fn keep(&self, refusal: RefusalId, given_up: &GivenUp) -> Result<(), RefusalsError> {
+        transacting::retrying!(&*self.transactions, |transaction| {
+            self.catalog.keep(transaction, refusal, given_up).await?;
+
+            Ok::<_, RefusalsError>(())
+        })
     }
 
     /// Marks a refusal as seen; one that is gone is no failure.

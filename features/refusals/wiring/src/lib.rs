@@ -4,7 +4,7 @@ use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};
 use refusals_catalog::InMemoryRefusalCatalog;
 use refusals_core::{RefusalCatalog, RefusalsCore, RefusalsStores};
-use refusals_messaging::{OutboxRedelivering, RememberOperatorsListener};
+use refusals_messaging::{KeepRefusalsListener, OutboxRedelivering, RememberOperatorsListener};
 use transacting::{InMemoryTransactions, Transactions};
 use wiring::{Context, Feature, Heard, Wired};
 
@@ -39,9 +39,10 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         context.clock.clone(),
     ))
     .followed_live(vec![refusals_rest::topic(refusals.clone(), broadcaster)])
-    .listening(vec![Arc::new(
-        hearing.inboxed(RememberOperatorsListener::new(refusals)),
-    )])
+    .listening(vec![
+        Arc::new(KeepRefusalsListener::new(refusals.clone())),
+        Arc::new(hearing.inboxed(RememberOperatorsListener::new(refusals))),
+    ])
     .doing_chores(vec![Arc::new(
         hearing.forgetting("forget-old-refusals-hearings", context.clock.clone()),
     )])
