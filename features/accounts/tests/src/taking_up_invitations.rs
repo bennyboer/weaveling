@@ -40,7 +40,7 @@ async fn an_account(wired: &Wired, address: &str) -> AccountId {
 
     wired
         .secrets
-        .holder(&EmailAddress::new(address).expect("a plain address"))
+        .holder(None, &EmailAddress::new(address).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .expect("the address is held")
@@ -57,7 +57,7 @@ async fn still_there(wired: &Wired) -> Option<InvitationTicket> {
 async fn invitations_taken_up_by(wired: &Wired, account: &AccountId) -> Vec<String> {
     wired
         .store
-        .read_from(&AggregateId::from(account), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(account), KIND, Version::of(1))
         .await
         .expect("reading should succeed")
         .into_iter()
@@ -316,7 +316,7 @@ async fn by_its_id_an_invitation_run_out_is_told_so() {
 async fn invitations_turned_down_by(wired: &Wired, account: &AccountId) -> Vec<String> {
     wired
         .store
-        .read_from(&AggregateId::from(account), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(account), KIND, Version::of(1))
         .await
         .expect("reading should succeed")
         .into_iter()

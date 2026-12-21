@@ -73,7 +73,7 @@ impl OutlinesCore {
 
     pub async fn open(&self, project: &str, agent: &Agent) -> Result<Open, OutlinesError> {
         let project = ProjectLink::from(project);
-        self.assert_may(agent, Act::Read, &project, || {
+        self.assert_may(None, agent, Act::Read, &project, || {
             OutlinesError::ProjectNotThere
         })
         .await?;
@@ -85,7 +85,7 @@ impl OutlinesCore {
 
         Ok(Open {
             id,
-            standing: self.service.latest(&id).await?,
+            standing: self.service.latest(None, &id).await?,
         })
     }
 
@@ -95,8 +95,8 @@ impl OutlinesCore {
         agent: &Agent,
     ) -> Result<Standing<Outline>, OutlinesError> {
         let outline: OutlineId = outline.parse()?;
-        let standing = self.service.latest(&outline).await?;
-        self.assert_may(agent, Act::Read, standing.state.project(), || {
+        let standing = self.service.latest(None, &outline).await?;
+        self.assert_may(None, agent, Act::Read, standing.state.project(), || {
             service::not_found(&outline)
         })
         .await?;
@@ -104,15 +104,19 @@ impl OutlinesCore {
         Ok(standing)
     }
 
-    /// The outline as it stands now, without asking who wants to know.
+    /// The outline as it stands now, read in the transaction given, without asking who wants to know.
     /// Only the system reads this, to tell other features the outline's shape.
-    pub async fn standing(&self, outline: &OutlineId) -> Result<Standing<Outline>, OutlinesError> {
-        self.service.latest(outline).await
+    pub async fn standing(
+        &self,
+        transaction: &mut Transaction,
+        outline: &OutlineId,
+    ) -> Result<Standing<Outline>, OutlinesError> {
+        self.service.latest(Some(&mut *transaction), outline).await
     }
 
     pub async fn watch_access(&self, outline: &str) -> Result<AccessWatch, OutlinesError> {
         let outline: OutlineId = outline.parse()?;
-        let standing = self.service.latest(&outline).await?;
+        let standing = self.service.latest(None, &outline).await?;
 
         Ok(self
             .authorizer
@@ -238,9 +242,17 @@ impl OutlinesCore {
         agent: &Agent,
     ) -> Result<Changed, OutlinesError> {
         let outline: OutlineId = outline.parse()?;
-        let project = self.service.latest(&outline).await?.state.project().clone();
-        self.assert_may(agent, Act::Write, &project, || service::not_found(&outline))
-            .await?;
+        let project = self
+            .service
+            .latest(None, &outline)
+            .await?
+            .state
+            .project()
+            .clone();
+        self.assert_may(None, agent, Act::Write, &project, || {
+            service::not_found(&outline)
+        })
+        .await?;
         self.assert_not_of_another_project(&attachment, &project)
             .await?;
 
@@ -278,9 +290,11 @@ impl OutlinesCore {
         within: Option<&mut Transaction>,
         outline: &OutlineId,
     ) -> Result<(), OutlinesError> {
-        let standing = self.service.latest(outline).await?;
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let standing = self
+                .service
+                .latest(Some(&mut *transaction), outline)
+                .await?;
             if standing.state.is_discarded() {
                 self.catalog
                     .forget(transaction, outline, self.clock.now())
@@ -300,14 +314,16 @@ impl OutlinesCore {
         within: Option<&mut Transaction>,
         outline: &OutlineId,
     ) -> Result<(), OutlinesError> {
-        let standing = self.service.latest(outline).await?;
-        let holding = if standing.state.is_discarded() {
-            Vec::new()
-        } else {
-            standing.state.attachments()
-        };
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let standing = self
+                .service
+                .latest(Some(&mut *transaction), outline)
+                .await?;
+            let holding = if standing.state.is_discarded() {
+                Vec::new()
+            } else {
+                standing.state.attachments()
+            };
             self.catalog
                 .holds(transaction, *outline, standing.version.count(), &holding)
                 .await?;
@@ -360,7 +376,7 @@ impl OutlinesCore {
         gone: &Attachment,
     ) -> Result<(), OutlinesError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            for outline in self.catalog.outlines_holding(gone).await? {
+            for outline in self.catalog.outlines_holding(transaction, gone).await? {
                 self.let_go(transaction, outline, gone).await?;
             }
 
@@ -373,18 +389,22 @@ impl OutlinesCore {
         within: Option<&mut Transaction>,
         outline: &OutlineId,
     ) -> Result<(), OutlinesError> {
-        let still_attached = self.service.latest(outline).await?.state.attachments();
-        let Some(gone) = self
-            .catalog
-            .held_though_tombstoned(*outline)
-            .await?
-            .into_iter()
-            .find(|attachment| still_attached.contains(attachment))
-        else {
-            return Ok(());
-        };
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let still_attached = self
+                .service
+                .latest(Some(&mut *transaction), outline)
+                .await?
+                .state
+                .attachments();
+            let Some(gone) = self
+                .catalog
+                .held_though_tombstoned(transaction, *outline)
+                .await?
+                .into_iter()
+                .find(|attachment| still_attached.contains(attachment))
+            else {
+                return Ok(());
+            };
             self.let_go(transaction, *outline, &gone).await?;
 
             Ok(())
@@ -403,9 +423,13 @@ impl OutlinesCore {
         let Some(standing) = self.service.latest_if_any(outline).await? else {
             return Ok(());
         };
-        self.assert_may(&Agent::System, Act::Write, standing.state.project(), || {
-            service::not_found(outline)
-        })
+        self.assert_may(
+            None,
+            &Agent::System,
+            Act::Write,
+            standing.state.project(),
+            || service::not_found(outline),
+        )
         .await?;
         let discarded = transacting::retrying!(&*self.transactions, |transaction| {
             self.service
@@ -468,7 +492,18 @@ impl OutlinesCore {
         outline: OutlineId,
         gone: &Attachment,
     ) -> Result<(), OutlinesError> {
-        self.assert_may_write(&outline, &Agent::System).await?;
+        let standing = self
+            .service
+            .latest(Some(&mut *transaction), &outline)
+            .await?;
+        self.assert_may(
+            Some(&mut *transaction),
+            &Agent::System,
+            Act::Write,
+            standing.state.project(),
+            || service::not_found(&outline),
+        )
+        .await?;
         match self
             .service
             .carry_out(
@@ -528,7 +563,7 @@ impl OutlinesCore {
             ),
             version: landed.version,
             attachments_changed_in: service::attachments_changed_in(&landed),
-            standing: self.service.latest(outline).await?,
+            standing: self.service.latest(None, outline).await?,
         })
     }
 
@@ -539,9 +574,9 @@ impl OutlinesCore {
         outline: &OutlineId,
         agent: &Agent,
     ) -> Result<(), OutlinesError> {
-        let standing = self.service.latest(outline).await?;
+        let standing = self.service.latest(None, outline).await?;
 
-        self.assert_may(agent, Act::Write, standing.state.project(), || {
+        self.assert_may(None, agent, Act::Write, standing.state.project(), || {
             service::not_found(outline)
         })
         .await
@@ -555,7 +590,7 @@ impl OutlinesCore {
     ) -> Result<(), OutlinesError> {
         if self
             .catalog
-            .has_project_tombstone_within(transaction, project)
+            .has_project_tombstone(Some(&mut *transaction), project)
             .await?
         {
             return Err(OutlinesError::ProjectNotThere);
@@ -586,6 +621,7 @@ impl OutlinesCore {
     /// and anyone else is refused as `otherwise` says.
     async fn assert_may(
         &self,
+        within: Option<&mut Transaction>,
         agent: &Agent,
         act: Act,
         project: &ProjectLink,
@@ -593,7 +629,7 @@ impl OutlinesCore {
     ) -> Result<(), OutlinesError> {
         match self
             .authorizer
-            .verdict(agent, act, project.as_str())
+            .verdict(within, agent, act, project.as_str())
             .await?
         {
             Verdict::Allowed => Ok(()),

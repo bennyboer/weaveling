@@ -848,7 +848,7 @@ async fn buried(catalog: &Committing<'_, impl SceneCatalog>, project: &str, seco
 
 async fn has_tombstone(catalog: &Committing<'_, impl SceneCatalog>, project: &str) -> bool {
     catalog
-        .has_project_tombstone(&a_project(project))
+        .has_project_tombstone(None, &a_project(project))
         .await
         .expect("asking for a project's tombstone should succeed")
 }

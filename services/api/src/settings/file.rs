@@ -89,6 +89,7 @@ struct FiledSecrets {
 struct FiledMessaging {
     consumers_for_each_listener: Option<toml::Value>,
     handled_at_once: Option<toml::Value>,
+    listeners_share_of_pool: Option<toml::Value>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -128,6 +129,10 @@ impl Settings {
             messages_handled_at_once: setting(
                 key("messaging.handled_at_once"),
                 filed.messaging.handled_at_once,
+            ),
+            listeners_share_of_pool: setting(
+                key("messaging.listeners_share_of_pool"),
+                filed.messaging.listeners_share_of_pool,
             ),
             accounts: setting(key("accounts.enabled"), filed.accounts.enabled),
             sign_up: setting(key("accounts.sign_up"), filed.accounts.sign_up),

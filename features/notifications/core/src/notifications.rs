@@ -125,18 +125,10 @@ impl NotificationsCore {
         about: About,
         id: NoticeId,
     ) -> Result<Option<NoticeId>, NotificationsError> {
-        let noted = match within.as_deref_mut() {
-            Some(transaction) => {
-                self.notice_events
-                    .latest_within_if_any(transaction, &AggregateId::from(&id))
-                    .await?
-            }
-            None => {
-                self.notice_events
-                    .latest_if_any(&AggregateId::from(&id))
-                    .await?
-            }
-        };
+        let noted = self
+            .notice_events
+            .latest_if_any(within.as_deref_mut(), &AggregateId::from(&id))
+            .await?;
         if noted.is_some() {
             return Ok(None);
         }
@@ -151,26 +143,37 @@ impl NotificationsCore {
         about: About,
         id: NoticeId,
     ) -> Result<Option<NoticeId>, NotificationsError> {
-        if self.is_blocked_from_inviting(&recipient, &about).await? {
-            return Box::pin(self.not_delivered_instead(within, &recipient, about)).await;
-        }
-        let channels = match (&recipient, about.kind()) {
-            (Recipient::Account(account), Some(kind)) => {
-                self.settings_for(account).await?.channels_for(kind)
-            }
-            (Recipient::Account(_), None) => Channels::from([Channel::Bell]),
-            (Recipient::Address { .. }, _) => Channels::from([Channel::Mail]),
-        };
-        if channels.is_empty() {
-            return Ok(None);
-        }
-        if let Some(project) = about.project()
-            && self.catalog.has_project_tombstone(project).await?
-        {
-            return Ok(None);
-        }
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            if self
+                .is_blocked_from_inviting(transaction, &recipient, &about)
+                .await?
+            {
+                return Box::pin(self.not_delivered_instead(
+                    transaction,
+                    &recipient,
+                    about.clone(),
+                ))
+                .await;
+            }
+            let channels = match (&recipient, about.kind()) {
+                (Recipient::Account(account), Some(kind)) => self
+                    .settings_for(Some(&mut *transaction), account)
+                    .await?
+                    .channels_for(kind),
+                (Recipient::Account(_), None) => Channels::from([Channel::Bell]),
+                (Recipient::Address { .. }, _) => Channels::from([Channel::Mail]),
+            };
+            if channels.is_empty() {
+                return Ok(None);
+            }
+            if let Some(project) = about.project()
+                && self
+                    .catalog
+                    .has_project_tombstone(Some(&mut *transaction), project)
+                    .await?
+            {
+                return Ok(None);
+            }
             self.notice_events
                 .begin(
                     transaction,
@@ -194,7 +197,10 @@ impl NotificationsCore {
         agent: &Agent,
     ) -> Result<Standing<Notice>, NotificationsError> {
         let id: NoticeId = notice.parse()?;
-        let standing = self.notice_events.latest(&AggregateId::from(&id)).await?;
+        let standing = self
+            .notice_events
+            .latest(None, &AggregateId::from(&id))
+            .await?;
         self.assert_meant_for(agent, &id, &standing.state)?;
 
         Ok(standing)
@@ -290,7 +296,7 @@ impl NotificationsCore {
             return Err(not_found(id));
         }
         if let Some(project) = notice.about().project()
-            && self.catalog.has_project_tombstone(project).await?
+            && self.catalog.has_project_tombstone(None, project).await?
         {
             return Err(not_found(id));
         }
@@ -323,7 +329,7 @@ impl NotificationsCore {
         Ok(Names {
             people: self
                 .catalog
-                .people(&accounts)
+                .people(None, &accounts)
                 .await?
                 .into_iter()
                 .map(|person| (person.account, person.name))
@@ -350,7 +356,7 @@ impl NotificationsCore {
         notice: &NoticeId,
     ) -> Result<Option<NoticeId>, NotificationsError> {
         let key = AggregateId::from(notice);
-        let Some(standing) = self.notice_events.latest_if_any(&key).await? else {
+        let Some(standing) = self.notice_events.latest_if_any(None, &key).await? else {
             return Ok(None);
         };
         if !standing.state.awaits_delivery(Channel::Mail) {
@@ -359,8 +365,11 @@ impl NotificationsCore {
         let about = standing.state.about();
         let (to, language) = match standing.state.recipient() {
             Recipient::Account(account) => (
-                self.address_of(account).await?,
-                self.catalog.language_of(account).await?.unwrap_or_default(),
+                self.address_of(None, account).await?,
+                self.catalog
+                    .language_of(None, account)
+                    .await?
+                    .unwrap_or_default(),
             ),
             Recipient::Address { email, language } => (Some(email.clone()), *language),
         };
@@ -435,6 +444,7 @@ impl NotificationsCore {
     /// an account by its own block or by its address's, a bare address by its digest.
     async fn is_blocked_from_inviting(
         &self,
+        transaction: &mut Transaction,
         recipient: &Recipient,
         about: &About,
     ) -> Result<bool, NotificationsError> {
@@ -443,10 +453,14 @@ impl NotificationsCore {
                 let Some(block) = about.blocked_as(BlockedBy::Account(account.clone())) else {
                     return Ok(false);
                 };
-                if self.kept_blocks.is_blocked(&block).await? {
+                if self
+                    .kept_blocks
+                    .is_blocked(Some(&mut *transaction), &block)
+                    .await?
+                {
                     return Ok(true);
                 }
-                let Some(address) = self.address_of(account).await? else {
+                let Some(address) = self.address_of(Some(&mut *transaction), account).await? else {
                     return Ok(false);
                 };
                 address
@@ -458,12 +472,15 @@ impl NotificationsCore {
             return Ok(false);
         };
 
-        Ok(self.kept_blocks.is_blocked(&block).await?)
+        Ok(self
+            .kept_blocks
+            .is_blocked(Some(&mut *transaction), &block)
+            .await?)
     }
 
     async fn not_delivered_instead(
         &self,
-        within: Option<&mut Transaction>,
+        transaction: &mut Transaction,
         recipient: &Recipient,
         about: About,
     ) -> Result<Option<NoticeId>, NotificationsError> {
@@ -475,7 +492,9 @@ impl NotificationsCore {
                 if about.is_for_an_account_picked() {
                     Some(Undelivered::Account(account.clone()))
                 } else {
-                    self.address_of(account).await?.map(Undelivered::Address)
+                    self.address_of(Some(&mut *transaction), account)
+                        .await?
+                        .map(Undelivered::Address)
                 }
             }
             Recipient::Address { email, .. } => Some(Undelivered::Address(email.clone())),
@@ -485,7 +504,7 @@ impl NotificationsCore {
         };
 
         self.note(
-            within,
+            Some(transaction),
             Recipient::Account(by),
             About::not_delivered(to, about),
         )
@@ -494,23 +513,25 @@ impl NotificationsCore {
 
     async fn address_of(
         &self,
+        within: Option<&mut Transaction>,
         account: &AccountId,
     ) -> Result<Option<EmailAddress>, NotificationsError> {
         Ok(self
             .catalog
-            .people(slice::from_ref(account))
+            .people(within, slice::from_ref(account))
             .await?
             .into_iter()
             .next()
             .map(|person| person.email))
     }
 
-    /// The account remembered with an address, if there is one.
+    /// The account remembered with an address, if there is one, read in the transaction it is heard of in.
     pub async fn account_at(
         &self,
+        transaction: &mut Transaction,
         email: &EmailAddress,
     ) -> Result<Option<AccountId>, NotificationsError> {
-        Ok(self.catalog.account_at(email).await?)
+        Ok(self.catalog.account_at(transaction, email).await?)
     }
 
     pub async fn remember_person(
@@ -525,12 +546,16 @@ impl NotificationsCore {
         })
     }
 
-    /// The language an account speaks, if it is known.
+    /// The language an account speaks, if it is known, read in the transaction it is heard of in.
     pub async fn language_of(
         &self,
+        transaction: &mut Transaction,
         account: &AccountId,
     ) -> Result<Option<Language>, NotificationsError> {
-        Ok(self.catalog.language_of(account).await?)
+        Ok(self
+            .catalog
+            .language_of(Some(&mut *transaction), account)
+            .await?)
     }
 
     /// Remembers the language an account speaks, so its mails go out in it.
@@ -603,10 +628,10 @@ impl NotificationsCore {
         within: Option<&mut Transaction>,
         account: &AccountId,
     ) -> Result<(), NotificationsError> {
-        let notices = self.catalog.notices_of(account).await?;
         let now = self.clock.now();
 
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let notices = self.catalog.notices_of(transaction, account).await?;
             for notice in &notices {
                 self.forget_notice(transaction, notice, now).await?;
             }
@@ -631,10 +656,10 @@ impl NotificationsCore {
         within: Option<&mut Transaction>,
         subject: &Subject,
     ) -> Result<(), NotificationsError> {
-        let notices = self.catalog.notices_about(subject).await?;
         let now = self.clock.now();
 
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let notices = self.catalog.notices_about(transaction, subject).await?;
             for notice in &notices {
                 self.forget_notice(transaction, notice, now).await?;
             }
@@ -650,10 +675,10 @@ impl NotificationsCore {
         within: Option<&mut Transaction>,
         guest: &GuestLink,
     ) -> Result<(), NotificationsError> {
-        let notices = self.catalog.notices_of_guest(guest).await?;
         let now = self.clock.now();
 
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let notices = self.catalog.notices_of_guest(transaction, guest).await?;
             for notice in &notices {
                 self.forget_notice(transaction, notice, now).await?;
             }
@@ -690,15 +715,14 @@ impl NotificationsCore {
         within: Option<&mut Transaction>,
         notice: &NoticeId,
     ) -> Result<(), NotificationsError> {
-        let Some(standing) = self
-            .notice_events
-            .latest_if_any(&AggregateId::from(notice))
-            .await?
-        else {
-            return Ok(());
-        };
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let Some(standing) = self
+                .notice_events
+                .latest_if_any(Some(&mut *transaction), &AggregateId::from(notice))
+                .await?
+            else {
+                return Ok(());
+            };
             self.catalog
                 .remember(
                     transaction,
@@ -718,18 +742,19 @@ impl NotificationsCore {
         &self,
         agent: &Agent,
     ) -> Result<NotificationSettings, NotificationsError> {
-        self.settings_for(&account_of(agent)?).await
+        self.settings_for(None, &account_of(agent)?).await
     }
 
     async fn settings_for(
         &self,
+        within: Option<&mut Transaction>,
         account: &AccountId,
     ) -> Result<NotificationSettings, NotificationsError> {
         let key = AggregateId::from(account.to_string());
 
         Ok(self
             .settings_events
-            .latest_if_any(&key)
+            .latest_if_any(within, &key)
             .await?
             .map_or_else(NotificationSettings::starting, |standing| standing.state))
     }
@@ -785,7 +810,7 @@ impl NotificationsCore {
         if let Recipient::Account(account) = recipient
             && self
                 .kept_blocks
-                .is_blocked(&no_mail(BlockedBy::Account(account.clone())))
+                .is_blocked(None, &no_mail(BlockedBy::Account(account.clone())))
                 .await?
         {
             return Ok(None);
@@ -793,7 +818,7 @@ impl NotificationsCore {
         let digest = AddressDigest::of(address, &self.address_key);
         if self
             .kept_blocks
-            .is_blocked(&no_mail(BlockedBy::Address(digest)))
+            .is_blocked(None, &no_mail(BlockedBy::Address(digest)))
             .await?
         {
             return Ok(None);

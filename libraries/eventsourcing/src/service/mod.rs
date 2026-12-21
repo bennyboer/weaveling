@@ -94,41 +94,27 @@ where
         }
     }
 
+    /// Gives the aggregate as it stands now.
+    /// A caller that holds a transaction passes it, so the read sees what it wrote
+    /// and needs no second connection; without one, it reads on the pool.
     pub async fn latest(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
     ) -> Result<Standing<A>, ServiceError<A::Error>> {
-        self.standing(aggregate, None)
-            .await?
-            .ok_or_else(|| self.nothing_there(aggregate))
-    }
-
-    pub async fn latest_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-    ) -> Result<Standing<A>, ServiceError<A::Error>> {
-        self.standing_within(transaction, aggregate)
+        self.standing(within, aggregate)
             .await?
             .ok_or_else(|| self.nothing_there(aggregate))
     }
 
     /// Gives the aggregate as it stands now, or none if nothing was ever recorded for it.
+    /// A caller that holds a transaction passes it, as for `latest`.
     pub async fn latest_if_any(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
     ) -> Result<Option<Standing<A>>, ServiceError<A::Error>> {
-        self.standing(aggregate, None).await
-    }
-
-    /// Gives the aggregate as it stands within the transaction, or none if nothing was ever
-    /// recorded for it.
-    pub async fn latest_within_if_any(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-    ) -> Result<Option<Standing<A>>, ServiceError<A::Error>> {
-        self.standing_within(transaction, aggregate).await
+        self.standing(within, aggregate).await
     }
 
     pub async fn as_of(
@@ -136,7 +122,7 @@ where
         aggregate: &AggregateId,
         version: Version,
     ) -> Result<Standing<A>, ServiceError<A::Error>> {
-        self.standing(aggregate, Some(version))
+        self.standing_through(aggregate, version)
             .await?
             .ok_or_else(|| self.nothing_there(aggregate))
     }
@@ -172,7 +158,7 @@ where
         command: A::Command,
         agent: &Agent,
     ) -> Result<Option<Appended<A::Event>>, ServiceError<A::Error>> {
-        let Some(standing) = self.standing_within(transaction, aggregate).await? else {
+        let Some(standing) = self.standing(Some(&mut *transaction), aggregate).await? else {
             return Ok(None);
         };
         let reached = standing.version;
@@ -197,7 +183,7 @@ where
         agent: &Agent,
     ) -> Outcome<A> {
         let standing = self
-            .standing_within(transaction, aggregate)
+            .standing(Some(&mut *transaction), aggregate)
             .await?
             .ok_or_else(|| self.nothing_there(aggregate))?;
         if let Some(expected) = expected
@@ -316,7 +302,7 @@ where
         agent: &Agent,
     ) -> Reached<A> {
         let standing = self
-            .standing_within(transaction, aggregate)
+            .standing(Some(&mut *transaction), aggregate)
             .await?
             .ok_or_else(|| self.nothing_there(aggregate))?;
 
@@ -340,45 +326,37 @@ where
 
     async fn standing(
         &self,
-        aggregate: &AggregateId,
-        through: Option<Version>,
-    ) -> Result<Option<Standing<A>>, ServiceError<A::Error>> {
-        let resume = match through {
-            Some(version) => {
-                self.store
-                    .snapshot_at_or_before(aggregate, A::KIND, version)
-                    .await?
-            }
-            None => self.store.latest_snapshot(aggregate, A::KIND).await?,
-        }
-        .map(|snapshot| snapshot.metadata.version)
-        .unwrap_or(Version::ZERO);
-
-        let stream = match through {
-            Some(version) => {
-                self.store
-                    .read_through(aggregate, A::KIND, resume, version)
-                    .await?
-            }
-            None => self.store.read_from(aggregate, A::KIND, resume).await?,
-        };
-        self.grown_from(aggregate, stream)
-    }
-
-    async fn standing_within(
-        &self,
-        transaction: &mut Transaction,
+        mut within: Option<&mut Transaction>,
         aggregate: &AggregateId,
     ) -> Result<Option<Standing<A>>, ServiceError<A::Error>> {
         let resume = self
             .store
-            .latest_snapshot_within(transaction, aggregate, A::KIND)
+            .latest_snapshot(within.as_deref_mut(), aggregate, A::KIND)
             .await?
             .map(|snapshot| snapshot.metadata.version)
             .unwrap_or(Version::ZERO);
         let stream = self
             .store
-            .read_from_within(transaction, aggregate, A::KIND, resume)
+            .read_from(within, aggregate, A::KIND, resume)
+            .await?;
+
+        self.grown_from(aggregate, stream)
+    }
+
+    async fn standing_through(
+        &self,
+        aggregate: &AggregateId,
+        through: Version,
+    ) -> Result<Option<Standing<A>>, ServiceError<A::Error>> {
+        let resume = self
+            .store
+            .snapshot_at_or_before(aggregate, A::KIND, through)
+            .await?
+            .map(|snapshot| snapshot.metadata.version)
+            .unwrap_or(Version::ZERO);
+        let stream = self
+            .store
+            .read_through(aggregate, A::KIND, resume, through)
             .await?;
 
         self.grown_from(aggregate, stream)
@@ -460,7 +438,7 @@ where
 
         let since = self
             .store
-            .latest_snapshot_within(transaction, aggregate, A::KIND)
+            .latest_snapshot(Some(&mut *transaction), aggregate, A::KIND)
             .await?
             .map(|snapshot| snapshot.metadata.version)
             .unwrap_or(Version::ZERO);

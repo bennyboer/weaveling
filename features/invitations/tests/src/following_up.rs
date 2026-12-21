@@ -104,7 +104,7 @@ impl Listening {
         let told = self
             .wired
             .store
-            .read_from(&AggregateId::from(id), KIND, Version::of(1))
+            .read_from(None, &AggregateId::from(id), KIND, Version::of(1))
             .await
             .expect("reading should succeed");
         let last = told.last().expect("an invitation has its issue at least");

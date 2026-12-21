@@ -189,6 +189,7 @@ impl GuestInvitationCatalog for PostgresGuestInvitationCatalog {
 
     async fn invitations_on(
         &self,
+        within: Option<&mut Transaction>,
         subject: &Subject,
     ) -> Result<Vec<GuestInvitationSummary>, CatalogError> {
         let (kind, id) = kept::subjects::to_subject_columns(subject);
@@ -196,7 +197,7 @@ impl GuestInvitationCatalog for PostgresGuestInvitationCatalog {
         sqlx::query(INVITATIONS_ON)
             .bind(kind)
             .bind(id)
-            .fetch_all(&self.pool)
+            .fetch_all(postgres::reader(within, &self.pool).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .iter()

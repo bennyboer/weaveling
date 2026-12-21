@@ -133,7 +133,11 @@ impl KeptBlocks for InMemoryKeptBlocks {
         Ok(old.len() as u64)
     }
 
-    async fn is_blocked(&self, block: &Block) -> Result<bool, KeptBlocksError> {
+    async fn is_blocked(
+        &self,
+        _within: Option<&mut Transaction>,
+        block: &Block,
+    ) -> Result<bool, KeptBlocksError> {
         Ok(self
             .kept
             .read()

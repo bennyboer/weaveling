@@ -231,7 +231,7 @@ async fn an_invitation_into_a_project_keeps_its_ticket_even_for_an_address_with_
         .expect("signing up should succeed");
     let holder = wired
         .secrets
-        .holder(&EmailAddress::new(ADA).expect("a plain address"))
+        .holder(None, &EmailAddress::new(ADA).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .expect("the address is held");
@@ -268,7 +268,7 @@ async fn an_invitation_into_a_project_keeps_its_ticket_even_for_an_address_with_
     assert!(
         !wired
             .store
-            .read_from(&AggregateId::from(&holder), KIND, Version::of(1))
+            .read_from(None, &AggregateId::from(&holder), KIND, Version::of(1))
             .await
             .expect("reading should succeed")
             .iter()
@@ -288,7 +288,7 @@ async fn an_issue_to_an_address_with_an_account_already_is_declined_by_that_acco
         .expect("signing up should succeed");
     let holder = wired
         .secrets
-        .holder(&EmailAddress::new(ADA).expect("a plain address"))
+        .holder(None, &EmailAddress::new(ADA).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .expect("the address is held");
@@ -306,7 +306,7 @@ async fn an_issue_to_an_address_with_an_account_already_is_declined_by_that_acco
     // and: the account declines the invitation once
     let declined: Vec<AccountEvent> = wired
         .store
-        .read_from(&AggregateId::from(&holder), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(&holder), KIND, Version::of(1))
         .await
         .expect("reading should succeed")
         .into_iter()
@@ -341,14 +341,14 @@ async fn an_issue_told_again_after_its_ticket_signed_the_address_up_declines_not
     // then: the account declines nothing
     let holder = wired
         .secrets
-        .holder(&EmailAddress::new(ADA).expect("a plain address"))
+        .holder(None, &EmailAddress::new(ADA).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .expect("the address is held");
     assert!(
         !wired
             .store
-            .read_from(&AggregateId::from(&holder), KIND, Version::of(1))
+            .read_from(None, &AggregateId::from(&holder), KIND, Version::of(1))
             .await
             .expect("reading should succeed")
             .iter()
@@ -409,7 +409,7 @@ async fn an_issue_to_an_address_with_an_account_whose_decline_failed_is_declined
         .expect("signing up should succeed");
     let holder = wired
         .secrets
-        .holder(&EmailAddress::new(ADA).expect("a plain address"))
+        .holder(None, &EmailAddress::new(ADA).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .expect("the address is held");
@@ -428,7 +428,7 @@ async fn an_issue_to_an_address_with_an_account_whose_decline_failed_is_declined
     // and: the account declines the invitation once
     let declined: Vec<AccountEvent> = wired
         .store
-        .read_from(&AggregateId::from(&holder), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(&holder), KIND, Version::of(1))
         .await
         .expect("reading should succeed")
         .into_iter()

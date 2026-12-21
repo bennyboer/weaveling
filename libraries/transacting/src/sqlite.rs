@@ -4,7 +4,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use async_trait::async_trait;
-use sqlx::{Sqlite, SqliteConnection, SqlitePool};
+use futures_util::future::BoxFuture;
+use futures_util::stream::BoxStream;
+use sqlx::sqlite::{SqliteQueryResult, SqliteRow, SqliteStatement, SqliteTypeInfo};
+use sqlx::{Describe, Either, Execute, Executor, SqlStr, Sqlite, SqliteConnection, SqlitePool};
 use tokio::sync::{Mutex as Queue, OwnedMutexGuard};
 
 use crate::{Failure, Transaction, Transactions, Unit};
@@ -69,4 +72,79 @@ impl Unit for SqliteUnit {
 
 pub fn connection(transaction: &mut Transaction) -> Result<&mut SqliteConnection, Failure> {
     Ok(&mut *transaction.backend::<SqliteUnit>()?.begun)
+}
+
+/// Where an adapter reads: on the connection of the transaction given, or on its pool where there is none.
+/// A caller that holds a transaction passes it, so the read needs no second connection and sees what the transaction wrote.
+pub fn reader<'c>(
+    within: Option<&'c mut Transaction>,
+    pool: &'c SqlitePool,
+) -> Result<Reader<'c>, Failure> {
+    Ok(match within {
+        Some(transaction) => Reader::Within(connection(transaction)?),
+        None => Reader::Pool(pool),
+    })
+}
+
+/// A read on a transaction's connection or on the pool, as `reader` picks it.
+#[derive(Debug)]
+pub enum Reader<'c> {
+    Within(&'c mut SqliteConnection),
+    Pool(&'c SqlitePool),
+}
+
+impl<'c> Executor<'c> for Reader<'c> {
+    type Database = Sqlite;
+
+    fn fetch_many<'e, 'q: 'e, E>(
+        self,
+        query: E,
+    ) -> BoxStream<'e, Result<Either<SqliteQueryResult, SqliteRow>, sqlx::Error>>
+    where
+        'c: 'e,
+        E: 'q + Execute<'q, Sqlite>,
+    {
+        match self {
+            Reader::Within(connection) => connection.fetch_many(query),
+            Reader::Pool(pool) => pool.fetch_many(query),
+        }
+    }
+
+    fn fetch_optional<'e, 'q: 'e, E>(
+        self,
+        query: E,
+    ) -> BoxFuture<'e, Result<Option<SqliteRow>, sqlx::Error>>
+    where
+        'c: 'e,
+        E: 'q + Execute<'q, Sqlite>,
+    {
+        match self {
+            Reader::Within(connection) => connection.fetch_optional(query),
+            Reader::Pool(pool) => pool.fetch_optional(query),
+        }
+    }
+
+    fn prepare_with<'e>(
+        self,
+        sql: SqlStr,
+        parameters: &'e [SqliteTypeInfo],
+    ) -> BoxFuture<'e, Result<SqliteStatement, sqlx::Error>>
+    where
+        'c: 'e,
+    {
+        match self {
+            Reader::Within(connection) => connection.prepare_with(sql, parameters),
+            Reader::Pool(pool) => pool.prepare_with(sql, parameters),
+        }
+    }
+
+    fn describe<'e>(self, sql: SqlStr) -> BoxFuture<'e, Result<Describe<Sqlite>, sqlx::Error>>
+    where
+        'c: 'e,
+    {
+        match self {
+            Reader::Within(connection) => connection.describe(sql),
+            Reader::Pool(pool) => pool.describe(sql),
+        }
+    }
 }

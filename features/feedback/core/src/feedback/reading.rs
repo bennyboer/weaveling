@@ -29,7 +29,7 @@ impl FeedbackCore {
         let id = FeedbackId::from_str(piece).map_err(|_| FeedbackError::FeedbackNotThere)?;
         let standing = self
             .service
-            .latest_if_any(&id)
+            .latest_if_any(None, &id)
             .await?
             .ok_or(FeedbackError::FeedbackNotThere)?;
         let found = CataloguedFeedback::of(id, &standing.state)
@@ -269,7 +269,7 @@ impl FeedbackCore {
             Subject::ReadingCopy(copy) => Some(copy.clone()),
             Subject::Feedback(root) => self
                 .feedback
-                .piece(root)
+                .piece(None, root)
                 .await?
                 .and_then(|root| crate::feedback::reading_copy_of(&root.about)),
         })
@@ -320,7 +320,7 @@ impl FeedbackCore {
         };
         let open = self
             .reading_copies
-            .known(std::slice::from_ref(&copy))
+            .known(None, std::slice::from_ref(&copy))
             .await?
             .remove(&copy)
             .is_some_and(|known| &known.project == project && known.is_open_at(self.clock.now()));

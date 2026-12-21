@@ -60,7 +60,7 @@ pub async fn an_empty_stream_is_at_version_zero(
 
     // when: its stream is read
     let found = store
-        .read_from(&aggregate, SAMPLE, Version::ZERO)
+        .read_from(None, &aggregate, SAMPLE, Version::ZERO)
         .await
         .expect("reading an unknown stream should not fail");
 
@@ -89,7 +89,7 @@ pub async fn appended_events_read_back_in_order(
 
     // when: it is read
     let found = store
-        .read_from(&aggregate, SAMPLE, Version::ZERO)
+        .read_from(None, &aggregate, SAMPLE, Version::ZERO)
         .await
         .expect("reading should succeed");
 
@@ -153,7 +153,7 @@ pub async fn a_refused_append_leaves_the_stream_untouched(
 
     // then: the stream still holds its one event
     let found = store
-        .read_from(&aggregate, SAMPLE, Version::ZERO)
+        .read_from(None, &aggregate, SAMPLE, Version::ZERO)
         .await
         .expect("reading should succeed");
 
@@ -200,7 +200,7 @@ pub async fn a_pruned_stream_cannot_be_started_over(
 
     // and: only the snapshot is left
     let found = store
-        .read_from(&aggregate, SAMPLE, Version::ZERO)
+        .read_from(None, &aggregate, SAMPLE, Version::ZERO)
         .await
         .expect("reading should succeed");
 
@@ -239,7 +239,7 @@ pub async fn a_forgotten_stream_is_gone_whole_and_the_others_stay(
     // then: none of its events are left
     assert!(
         store
-            .read_from(&forgotten, SAMPLE, Version::ZERO)
+            .read_from(None, &forgotten, SAMPLE, Version::ZERO)
             .await
             .expect("reading should succeed")
             .is_empty()
@@ -247,7 +247,7 @@ pub async fn a_forgotten_stream_is_gone_whole_and_the_others_stay(
     // and: nor its snapshot
     assert!(
         store
-            .latest_snapshot(&forgotten, SAMPLE)
+            .latest_snapshot(None, &forgotten, SAMPLE)
             .await
             .expect("reading should succeed")
             .is_none(),
@@ -256,7 +256,7 @@ pub async fn a_forgotten_stream_is_gone_whole_and_the_others_stay(
     // and: the other stream stays
     assert_eq!(
         store
-            .read_from(&kept, SAMPLE, Version::ZERO)
+            .read_from(None, &kept, SAMPLE, Version::ZERO)
             .await
             .expect("reading should succeed")
             .len(),
@@ -299,7 +299,7 @@ pub async fn one_append_may_carry_several_events(
 
     // then: both are stored
     let found = store
-        .read_from(&aggregate, SAMPLE, Version::ZERO)
+        .read_from(None, &aggregate, SAMPLE, Version::ZERO)
         .await
         .expect("reading should succeed");
 
@@ -322,11 +322,11 @@ pub async fn streams_of_different_aggregates_do_not_mix(
 
     // when: each is read
     let first = store
-        .read_from(&one, SAMPLE, Version::ZERO)
+        .read_from(None, &one, SAMPLE, Version::ZERO)
         .await
         .expect("reading should succeed");
     let second = store
-        .read_from(&other, SAMPLE, Version::ZERO)
+        .read_from(None, &other, SAMPLE, Version::ZERO)
         .await
         .expect("reading should succeed");
 
@@ -353,7 +353,7 @@ pub async fn reading_from_a_version_skips_what_came_before(
 
     // when: it is read from version two
     let found = store
-        .read_from(&aggregate, SAMPLE, Version::of(2))
+        .read_from(None, &aggregate, SAMPLE, Version::of(2))
         .await
         .expect("reading should succeed");
 
@@ -402,7 +402,7 @@ pub async fn a_stream_without_snapshots_has_none(
 
     // when: its latest snapshot is looked for
     let found = store
-        .latest_snapshot(&aggregate, SAMPLE)
+        .latest_snapshot(None, &aggregate, SAMPLE)
         .await
         .expect("looking for a snapshot should not fail");
 
@@ -429,7 +429,7 @@ pub async fn the_latest_snapshot_is_the_newest_one(
 
     // when: its latest snapshot is looked for
     let found = store
-        .latest_snapshot(&aggregate, SAMPLE)
+        .latest_snapshot(None, &aggregate, SAMPLE)
         .await
         .expect("looking for a snapshot should not fail")
         .expect("this stream has snapshots");
@@ -494,7 +494,7 @@ pub async fn pruning_discards_events_a_snapshot_replaced(
 
     // then: only the snapshot is left
     let found = store
-        .read_from(&aggregate, SAMPLE, Version::ZERO)
+        .read_from(None, &aggregate, SAMPLE, Version::ZERO)
         .await
         .expect("reading should succeed");
 
@@ -533,7 +533,7 @@ pub async fn appending_after_pruning_continues_the_version_count(
 
     // then: it is at version three
     let found = store
-        .read_from(&aggregate, SAMPLE, Version::ZERO)
+        .read_from(None, &aggregate, SAMPLE, Version::ZERO)
         .await
         .expect("reading should succeed");
 
@@ -552,7 +552,7 @@ async fn titles_in(
     aggregate: &AggregateId,
 ) -> Vec<String> {
     store
-        .read_from(aggregate, SAMPLE, Version::ZERO)
+        .read_from(None, aggregate, SAMPLE, Version::ZERO)
         .await
         .expect("reading should succeed")
         .into_iter()
@@ -586,12 +586,12 @@ pub async fn a_read_within_a_transaction_sees_what_it_appended(bench: &impl Work
     // when: the stream and its latest snapshot are read within it
     let read = bench
         .store()
-        .read_from_within(&mut transaction, &aggregate, SAMPLE, Version::ZERO)
+        .read_from(Some(&mut transaction), &aggregate, SAMPLE, Version::ZERO)
         .await
         .expect("reading within should succeed");
     let snapshot = bench
         .store()
-        .latest_snapshot_within(&mut transaction, &aggregate, SAMPLE)
+        .latest_snapshot(Some(&mut transaction), &aggregate, SAMPLE)
         .await
         .expect("reading within should succeed");
     // and: the transaction is dropped
@@ -612,7 +612,7 @@ pub async fn a_read_within_a_transaction_sees_what_it_appended(bench: &impl Work
     assert!(
         bench
             .store()
-            .read_from(&aggregate, SAMPLE, Version::ZERO)
+            .read_from(None, &aggregate, SAMPLE, Version::ZERO)
             .await
             .expect("reading should succeed")
             .is_empty(),
@@ -786,7 +786,7 @@ pub async fn a_dropped_append_leaves_neither_its_events_nor_their_messages(bench
     assert!(
         bench
             .store()
-            .read_from(&aggregate, SAMPLE, Version::ZERO)
+            .read_from(None, &aggregate, SAMPLE, Version::ZERO)
             .await
             .expect("reading should succeed")
             .is_empty(),
@@ -827,7 +827,7 @@ pub async fn a_dropped_append_onto_a_stream_leaves_the_stream_as_it_was(bench: &
     assert_eq!(
         bench
             .store()
-            .read_from(&aggregate, SAMPLE, Version::ZERO)
+            .read_from(None, &aggregate, SAMPLE, Version::ZERO)
             .await
             .expect("reading should succeed")
             .len(),
@@ -877,7 +877,7 @@ pub async fn a_dropped_prune_keeps_what_it_would_have_discarded(bench: &impl Wor
     assert_eq!(
         bench
             .store()
-            .read_from(&aggregate, SAMPLE, Version::ZERO)
+            .read_from(None, &aggregate, SAMPLE, Version::ZERO)
             .await
             .expect("reading should succeed")
             .len(),
@@ -913,7 +913,7 @@ pub async fn a_dropped_forget_keeps_the_stream(bench: &impl Workbench) {
     assert_eq!(
         bench
             .store()
-            .read_from(&aggregate, SAMPLE, Version::ZERO)
+            .read_from(None, &aggregate, SAMPLE, Version::ZERO)
             .await
             .expect("reading should succeed")
             .len(),
@@ -1011,7 +1011,7 @@ pub async fn a_backend_that_cannot_be_reached_says_so(bench: &impl Tables) {
     // when: it is read and appended to
     let reading = bench
         .store()
-        .read_from(&aggregate, SAMPLE, Version::ZERO)
+        .read_from(None, &aggregate, SAMPLE, Version::ZERO)
         .await;
     let appending = bench
         .committing()
@@ -1046,7 +1046,7 @@ pub async fn an_event_written_in_a_shape_nothing_can_read_is_a_backend_failure(
     // when: the stream is read
     let found = bench
         .store()
-        .read_from(&aggregate, SAMPLE, Version::ZERO)
+        .read_from(None, &aggregate, SAMPLE, Version::ZERO)
         .await;
     // then: it fails as the backend's failure
     assert!(
@@ -1104,7 +1104,7 @@ pub async fn a_codec_is_all_a_second_kind_of_event_needs(bench: &impl Tables) {
 
     // then: it reads back through that codec
     let found = store
-        .read_from(&aggregate, SAMPLE, Version::ZERO)
+        .read_from(None, &aggregate, SAMPLE, Version::ZERO)
         .await
         .expect("reading should succeed");
     assert_eq!(
@@ -1136,7 +1136,10 @@ pub async fn a_version_below_zero_is_a_backend_failure_not_a_huge_version(bench:
     bench.push_versions_below_zero(&aggregate).await;
 
     // when: its latest snapshot is looked for
-    let found = bench.committing().latest_snapshot(&aggregate, SAMPLE).await;
+    let found = bench
+        .committing()
+        .latest_snapshot(None, &aggregate, SAMPLE)
+        .await;
     // then: it fails as the backend's failure
     assert!(
         matches!(found, Err(StoreError::Backend { .. })),
@@ -1172,11 +1175,11 @@ pub async fn the_context_of_an_event_is_read_back_as_it_was_written(
 
     // then: each reads back in the context it was written in
     let found = store
-        .read_from(&aggregate, SAMPLE, Version::ZERO)
+        .read_from(None, &aggregate, SAMPLE, Version::ZERO)
         .await
         .expect("reading should succeed");
     let latest = store
-        .latest_snapshot(&aggregate, SAMPLE)
+        .latest_snapshot(None, &aggregate, SAMPLE)
         .await
         .expect("reading should succeed")
         .expect("the snapshot is there");

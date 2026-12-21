@@ -55,7 +55,7 @@ mod tests {
     };
     use serde_json::{Value, json};
     use time::OffsetDateTime;
-    use transacting::InMemoryTransactions;
+    use transacting::{InMemoryTransactions, Transactions};
 
     use super::*;
 
@@ -166,6 +166,7 @@ mod tests {
         async fn settings_events_of(&self, account: &str) -> usize {
             self.settings
                 .read_from(
+                    None,
                     &AggregateId::from(account.to_owned()),
                     SETTINGS_KIND,
                     Version::ZERO,
@@ -175,9 +176,21 @@ mod tests {
                 .len()
         }
 
+        async fn notices_of(&self, account: &str) -> Vec<NoticeId> {
+            let mut transaction = InMemoryTransactions::new()
+                .begin()
+                .await
+                .expect("beginning should succeed");
+
+            self.catalog
+                .notices_of(&mut transaction, &AccountId::from(account))
+                .await
+                .expect("asking should succeed")
+        }
+
         async fn events_of(&self, notice: &NoticeId) -> usize {
             self.store
-                .read_from(&AggregateId::from(notice), KIND, Version::ZERO)
+                .read_from(None, &AggregateId::from(notice), KIND, Version::ZERO)
                 .await
                 .expect("reading should succeed")
                 .len()
@@ -236,34 +249,23 @@ mod tests {
             ),
             (0, 0)
         );
-        assert!(
-            bench
-                .catalog
-                .notices_of(&AccountId::from("account_bo"))
-                .await
-                .expect("asking should succeed")
-                .is_empty()
-        );
+        assert!(bench.notices_of("account_bo").await.is_empty());
         // and: a late word of one does not list it again
         bench
             .notifications
             .catalogue(None, &open)
             .await
             .expect("cataloguing what is gone is no failure");
-        assert!(
-            bench
-                .catalog
-                .notices_of(&AccountId::from("account_bo"))
-                .await
-                .expect("asking should succeed")
-                .is_empty()
-        );
+        assert!(bench.notices_of("account_bo").await.is_empty());
         // and: cy's notice and name stand, bo's name is gone
         assert_eq!(bench.events_of(&cy_s).await, 2);
         assert_eq!(
             bench
                 .catalog
-                .people(&[AccountId::from("account_bo"), AccountId::from("account_cy")])
+                .people(
+                    None,
+                    &[AccountId::from("account_bo"), AccountId::from("account_cy")]
+                )
                 .await
                 .expect("asking should succeed"),
             vec![Person {

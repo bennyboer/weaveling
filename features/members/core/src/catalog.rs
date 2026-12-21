@@ -78,13 +78,20 @@ pub trait MembershipCatalog: Send + Sync {
         members: &ProjectMembers,
     ) -> Result<(), CatalogError>;
 
+    /// A caller holding a transaction passes it, so the read sees what it wrote
+    /// and needs no second connection.
     async fn role_of(
         &self,
+        within: Option<&mut Transaction>,
         project: &ProjectLink,
         account: &AccountId,
     ) -> Result<Option<Role>, CatalogError>;
 
-    async fn memberships_of(&self, account: &AccountId) -> Result<Vec<Membership>, CatalogError>;
+    async fn memberships_of(
+        &self,
+        within: Option<&mut Transaction>,
+        account: &AccountId,
+    ) -> Result<Vec<Membership>, CatalogError>;
 
     async fn remember_person(
         &self,
@@ -115,7 +122,13 @@ pub trait MembershipCatalog: Send + Sync {
         project: &ProjectLink,
     ) -> Result<(), CatalogError>;
 
-    async fn is_in_the_trash(&self, project: &ProjectLink) -> Result<bool, CatalogError>;
+    /// A caller holding a transaction passes it, so the read sees what it wrote
+    /// and needs no second connection.
+    async fn is_in_the_trash(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError>;
 
     /// Stores until when an account is leaving.
     /// `until` is none if the account is kept after all, or is already gone.

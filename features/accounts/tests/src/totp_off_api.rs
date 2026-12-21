@@ -63,7 +63,7 @@ impl Served {
         let grace = self
             .wired
             .secrets
-            .holder(&EmailAddress::new(GRACE).expect("a plain address"))
+            .holder(None, &EmailAddress::new(GRACE).expect("a plain address"))
             .await
             .expect("reading should succeed")
             .expect("the address should be held");
@@ -219,7 +219,7 @@ async fn the_operator_turns_a_second_factor_off_and_its_sessions_end() {
     let told = served
         .wired
         .store
-        .read_from(&AggregateId::from(&served.ada), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(&served.ada), KIND, Version::of(1))
         .await
         .expect("reading should succeed");
     let removed = told

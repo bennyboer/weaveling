@@ -257,7 +257,7 @@ async fn role(
     account: &AccountId,
 ) -> Option<Role> {
     catalog
-        .role_of(&a_project(project), account)
+        .role_of(None, &a_project(project), account)
         .await
         .expect("asking for a role should succeed")
 }
@@ -267,7 +267,7 @@ async fn memberships(
     account: &AccountId,
 ) -> Vec<Membership> {
     catalog
-        .memberships_of(account)
+        .memberships_of(None, account)
         .await
         .expect("listing memberships should succeed")
 }
@@ -526,6 +526,62 @@ pub async fn older_members_arriving_late_change_nothing(
     assert_eq!(role(catalog, "project_1", &hedy()).await, None);
 }
 
+pub async fn a_transaction_reads_the_memberships_it_remembered_before_it_commits(
+    catalog: &Committing<'_, impl MembershipCatalog>,
+) {
+    // given: a transaction that remembers Ada as an author of a project
+    let mut transaction = catalog.begun().await;
+    catalog
+        .uncommitted()
+        .remember(
+            &mut transaction,
+            &members_of("project_1", 1, &[(ada(), Role::Author)]),
+        )
+        .await
+        .expect("remembering should succeed");
+
+    // when: the same transaction lists her memberships before it commits
+    let memberships = catalog
+        .uncommitted()
+        .memberships_of(Some(&mut transaction), &ada())
+        .await
+        .expect("listing memberships should succeed");
+
+    // then: it sees the membership it remembered
+    assert_eq!(
+        memberships,
+        vec![Membership {
+            project: a_project("project_1"),
+            role: Role::Author,
+        }],
+        "a listener reads in its own transaction, so it must see its own writes"
+    );
+    // when: it puts the project in the trash and asks for her role and the trash
+    catalog
+        .uncommitted()
+        .remember_trash(
+            &mut transaction,
+            &a_project("project_1"),
+            Version::of(1),
+            true,
+        )
+        .await
+        .expect("remembering the trash should succeed");
+    let role = catalog
+        .uncommitted()
+        .role_of(Some(&mut transaction), &a_project("project_1"), &ada())
+        .await
+        .expect("asking for a role should succeed");
+    let trashed = catalog
+        .uncommitted()
+        .is_in_the_trash(Some(&mut transaction), &a_project("project_1"))
+        .await
+        .expect("asking should succeed");
+    // then: it sees her role and the trash it told
+    assert_eq!(role, Some(Role::Author));
+    assert!(trashed);
+}
+
 pub async fn what_was_remembered_in_a_transaction_that_is_dropped_is_gone(
     catalog: &Committing<'_, impl MembershipCatalog>,
 ) {
@@ -567,7 +623,7 @@ pub async fn what_was_remembered_in_a_transaction_that_is_dropped_is_gone(
     // then: the newer member has no role
     assert_eq!(
         catalog
-            .role_of(&a_project("project_1"), &grace())
+            .role_of(None, &a_project("project_1"), &grace())
             .await
             .expect("asking should succeed"),
         None
@@ -584,7 +640,7 @@ pub async fn what_was_remembered_in_a_transaction_that_is_dropped_is_gone(
 
 async fn in_the_trash(catalog: &impl MembershipCatalog, project: &str) -> bool {
     catalog
-        .is_in_the_trash(&ProjectLink::from(project))
+        .is_in_the_trash(None, &ProjectLink::from(project))
         .await
         .expect("asking should succeed")
 }
@@ -1085,6 +1141,10 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             what_was_remembered_in_a_transaction_that_is_dropped_is_gone
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_transaction_reads_the_memberships_it_remembered_before_it_commits
         );
         $crate::catalog_conformance_case!($workbench, an_empty_catalog_knows_nobody_in_any_project);
         $crate::catalog_conformance_case!(

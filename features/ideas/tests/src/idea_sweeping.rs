@@ -13,7 +13,7 @@ use ideas_messaging::{AT_MOST, DiscardOnProjectDeletedListener};
 use messaging::{FakePublisher, Listener, Message, RoutingKey};
 use projects_contract::DELETED;
 use serde_json::json;
-use transacting::InMemoryTransactions;
+use transacting::{InMemoryTransactions, Transaction};
 
 use crate::wiring;
 
@@ -26,7 +26,13 @@ struct TheSystemOnly {
 
 #[async_trait]
 impl Authorizer for TheSystemOnly {
-    async fn may(&self, agent: &Agent, _act: Act, _project: &str) -> Result<bool, AuthorizerError> {
+    async fn may(
+        &self,
+        _within: Option<&mut Transaction>,
+        agent: &Agent,
+        _act: Act,
+        _project: &str,
+    ) -> Result<bool, AuthorizerError> {
         if self.down.load(Ordering::Acquire) {
             return Err(AuthorizerError::Unreachable("the list is down".into()));
         }

@@ -287,22 +287,14 @@ impl SceneCatalog for PostgresSceneCatalog {
         Ok(())
     }
 
-    async fn has_project_tombstone(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
-        sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
-            .bind(project.to_string())
-            .fetch_one(&self.pool)
-            .await
-            .map_err(CatalogError::backend)
-    }
-
-    async fn has_project_tombstone_within(
+    async fn has_project_tombstone(
         &self,
-        transaction: &mut Transaction,
+        within: Option<&mut Transaction>,
         project: &ProjectLink,
     ) -> Result<bool, CatalogError> {
         sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
             .bind(project.to_string())
-            .fetch_one(postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_one(postgres::reader(within, &self.pool).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)
     }

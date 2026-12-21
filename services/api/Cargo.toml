@@ -119,3 +119,4 @@ axum-test = { workspace = true, features = ["ws"] }
 time = { workspace = true, features = ["macros"] }
 sqlx = { workspace = true }
 test-harness = { version = "0.1.0", path = "../../libraries/test-harness", package = "weaveling-test-harness" }
+transacting = { version = "0.1.0", path = "../../libraries/transacting", package = "weaveling-transacting", features = ["postgres"] }

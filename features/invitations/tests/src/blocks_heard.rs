@@ -56,7 +56,7 @@ async fn heard(wired: &Wired, message: &Message) {
 async fn is_blocked(wired: &Wired) -> bool {
     wired
         .blocks
-        .is_blocked(&crate::blocks_heard::adas_block())
+        .is_blocked(None, &crate::blocks_heard::adas_block())
         .await
         .expect("asking should succeed")
 }

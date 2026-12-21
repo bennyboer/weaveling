@@ -112,7 +112,7 @@ impl<A: KnownAccounts> Accounting<'_, A> {
 
     pub async fn at(&self, address: &str) -> Option<String> {
         self.accounts
-            .account_at(&AddressDigest::kept(address.to_owned()))
+            .account_at(None, &AddressDigest::kept(address.to_owned()))
             .await
             .expect("asking should succeed")
             .map(|account| account.as_str().to_owned())
@@ -228,6 +228,48 @@ pub async fn an_account_remembered_in_a_transaction_that_is_dropped_is_not_known
     assert_eq!(known.at("digest_ada").await, None);
 }
 
+pub async fn an_account_remembered_in_a_transaction_is_known_to_it_before_it_commits(
+    known: &Accounting<'_, impl KnownAccounts>,
+) {
+    // given: ada's address remembered in a transaction not yet finished
+    let mut transaction = known
+        .transactions
+        .begin()
+        .await
+        .expect("beginning should succeed");
+    known
+        .accounts
+        .remember(
+            &mut transaction,
+            &AccountId::from("account_ada"),
+            &AddressDigest::kept("digest_ada".to_owned()),
+        )
+        .await
+        .expect("remembering should succeed");
+
+    // when: the same transaction asks whose the addresses are
+    let ada = known
+        .accounts
+        .account_at(
+            Some(&mut transaction),
+            &AddressDigest::kept("digest_ada".to_owned()),
+        )
+        .await
+        .expect("asking should succeed");
+    let nobody = known
+        .accounts
+        .account_at(
+            Some(&mut transaction),
+            &AddressDigest::kept("digest_bo".to_owned()),
+        )
+        .await
+        .expect("asking should succeed");
+
+    // then: hers names her, as a listener holding the transaction must see, and another nobody
+    assert_eq!(ada, Some(AccountId::from("account_ada")));
+    assert_eq!(nobody, None);
+}
+
 impl<C: BlockCatalog, P: KnownProjects> Committing<'_, C, P> {
     pub async fn begun(&self) -> Transaction {
         self.transactions
@@ -337,14 +379,14 @@ impl<C: BlockCatalog, P: KnownProjects> Committing<'_, C, P> {
 
     pub async fn named(&self, project: &str) -> Option<String> {
         self.projects
-            .named(&ProjectLink::from(project))
+            .named(None, &ProjectLink::from(project))
             .await
             .expect("the name is read")
     }
 
     pub async fn of(&self, by: &BlockedBy) -> Vec<BlockId> {
         self.catalog
-            .of(by)
+            .of(None, by)
             .await
             .expect("listing should succeed")
             .into_iter()
@@ -398,7 +440,7 @@ pub async fn the_blocks_remembered_are_listed_for_their_blocker_each_whole_oldes
     assert_eq!(
         catalog
             .catalog
-            .of(&ada())
+            .of(None, &ada())
             .await
             .expect("listing should succeed"),
         vec![earlier, later]
@@ -427,7 +469,7 @@ pub async fn mail_from_the_instance_blocked_is_listed_whole_beside_the_projects(
     assert_eq!(
         catalog
             .catalog
-            .of(&lena())
+            .of(None, &lena())
             .await
             .expect("listing should succeed"),
         vec![the_loom, no_mail]
@@ -688,6 +730,54 @@ pub async fn a_name_remembered_in_a_transaction_that_is_dropped_is_gone(
     );
 }
 
+pub async fn a_transaction_reads_the_blocks_and_names_it_wrote_before_it_commits(
+    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+) {
+    // given: ada keeping the loom out, and the loom named, in a transaction not yet finished
+    let kept = a_block(1_000, ada(), project("project_loom"));
+    let mut transaction = catalog.begun().await;
+    catalog
+        .catalog
+        .remember(&mut transaction, &kept)
+        .await
+        .expect("remembering should succeed");
+    catalog
+        .projects
+        .remember(
+            &mut transaction,
+            &ProjectLink::from("project_loom"),
+            "The Loom",
+            Version::of(1),
+        )
+        .await
+        .expect("the name is remembered");
+
+    // when: the same transaction reads them back
+    let blocks = catalog
+        .catalog
+        .of(Some(&mut transaction), &ada())
+        .await
+        .expect("reading should succeed");
+    let name = catalog
+        .projects
+        .named(Some(&mut transaction), &ProjectLink::from("project_loom"))
+        .await
+        .expect("reading should succeed");
+
+    // then: it sees what it wrote, as a listener holding the transaction must
+    assert_eq!(blocks, vec![kept]);
+    assert_eq!(name.as_deref(), Some("The Loom"));
+    // and: a project it never named has no name
+    assert_eq!(
+        catalog
+            .projects
+            .named(Some(&mut transaction), &ProjectLink::from("project_shed"))
+            .await
+            .expect("reading should succeed"),
+        None
+    );
+}
+
 #[doc(hidden)]
 #[macro_export]
 macro_rules! accounts_conformance_case {
@@ -792,6 +882,14 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             a_name_remembered_in_a_transaction_that_is_dropped_is_gone
+        );
+        $crate::accounts_conformance_case!(
+            $workbench,
+            an_account_remembered_in_a_transaction_is_known_to_it_before_it_commits
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_transaction_reads_the_blocks_and_names_it_wrote_before_it_commits
         );
     };
 }

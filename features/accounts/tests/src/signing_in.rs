@@ -19,7 +19,7 @@ async fn an_unverified_account(wired: &Wired, email: &str, password: &str) -> Ac
 
     wired
         .secrets
-        .holder(&EmailAddress::new(email).expect("a plain address"))
+        .holder(None, &EmailAddress::new(email).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .expect("the address should be held")

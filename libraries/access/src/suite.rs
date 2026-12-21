@@ -121,7 +121,7 @@ async fn tombstones_forgotten<W: Workbench>(bench: &W, before: i64, at_most: u64
 async fn role<W: Workbench>(bench: &W, project: &str, account: &AccountId) -> Option<Role> {
     bench
         .store()
-        .role_of(project, account)
+        .role_of(None, project, account)
         .await
         .expect("asking should succeed")
 }
@@ -148,7 +148,7 @@ async fn share<W: Workbench>(bench: &W, one: &AccountId, other: &AccountId) -> b
 async fn trashed<W: Workbench>(bench: &W, project: &str) -> bool {
     bench
         .store()
-        .is_in_the_trash(project)
+        .is_in_the_trash(None, project)
         .await
         .expect("asking should succeed")
 }
@@ -156,7 +156,7 @@ async fn trashed<W: Workbench>(bench: &W, project: &str) -> bool {
 async fn heard_of<W: Workbench>(bench: &W, project: &str) -> bool {
     bench
         .store()
-        .is_heard_of(project)
+        .is_heard_of(None, project)
         .await
         .expect("asking should succeed")
 }
@@ -454,6 +454,51 @@ pub async fn what_is_told_in_a_transaction_that_is_dropped_is_not_kept<W: Workbe
     assert!(!operates(bench, &ada()).await);
 }
 
+pub async fn a_transaction_reads_what_it_told_before_it_commits<W: Workbench>(bench: &W) {
+    // given: a transaction that told Ada owns the loom and the loom went in the trash
+    let mut transaction = begun(bench).await;
+    tell(
+        &mut transaction,
+        bench,
+        Word::Role(THE_LOOM, ada(), 1, Some(Role::Owner), 1_000),
+    )
+    .await;
+    tell(&mut transaction, bench, Word::Trash(THE_LOOM, 2, true)).await;
+
+    // when: the same transaction reads them back before it commits
+    let store = bench.store();
+    let role = store
+        .role_of(Some(&mut transaction), THE_LOOM, &ada())
+        .await
+        .expect("asking should succeed");
+    let trashed = store
+        .is_in_the_trash(Some(&mut transaction), THE_LOOM)
+        .await
+        .expect("asking should succeed");
+    let heard_of = store
+        .is_heard_of(Some(&mut transaction), THE_LOOM)
+        .await
+        .expect("asking should succeed");
+
+    // then: it sees what it told, as a listener holding the transaction must
+    assert_eq!(role, Some(Role::Owner));
+    assert!(trashed);
+    assert!(heard_of);
+    // and: a project it never told of is neither in the trash nor heard of
+    assert!(
+        !store
+            .is_in_the_trash(Some(&mut transaction), THE_WEFT)
+            .await
+            .expect("asking should succeed")
+    );
+    assert!(
+        !store
+            .is_heard_of(Some(&mut transaction), THE_WEFT)
+            .await
+            .expect("asking should succeed")
+    );
+}
+
 pub async fn the_owners_of_a_project_are_its_members_holding_it_and_nobody_once_disbanded<
     W: Workbench,
 >(
@@ -592,6 +637,10 @@ macro_rules! conformance_tests {
         $crate::conformance_case!(
             $workbench,
             what_is_told_in_a_transaction_that_is_dropped_is_not_kept
+        );
+        $crate::conformance_case!(
+            $workbench,
+            a_transaction_reads_what_it_told_before_it_commits
         );
     };
 }

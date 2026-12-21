@@ -148,7 +148,7 @@ impl BlocksCore {
         crate::blocks::assert_blockable(&subject, from)?;
         let listed_subject = match &subject {
             BlockedSubject::Project(project) => {
-                let Some(name) = self.projects.named(project).await? else {
+                let Some(name) = self.projects.named(None, project).await? else {
                     return Err(BlocksError::ProjectNotThere);
                 };
                 ListedSubject::Project {
@@ -193,7 +193,7 @@ impl BlocksCore {
     /// The active blocks of the address a link's token stands for, each named where it is known.
     /// A link run out, cut short, or made with another key leads nowhere.
     pub async fn blocks_of_address(&self, token: &str) -> Result<Vec<ListedBlock>, BlocksError> {
-        let by = self.blocker_at(&self.address_behind(token)?).await?;
+        let by = self.blocker_at(None, &self.address_behind(token)?).await?;
 
         self.listed_blocks_of(&by).await
     }
@@ -201,7 +201,7 @@ impl BlocksCore {
     /// Lifts a block of the address a link's token stands for, as the system does for an address;
     /// anyone else's is not there for it, and a link run out leads nowhere.
     pub async fn lift_for_address(&self, token: &str, block: &str) -> Result<(), BlocksError> {
-        let by = self.blocker_at(&self.address_behind(token)?).await?;
+        let by = self.blocker_at(None, &self.address_behind(token)?).await?;
 
         self.lift_block_of(block, &by, &Agent::System).await
     }
@@ -209,9 +209,10 @@ impl BlocksCore {
     /// Who blocks for an address: the account it is the address of, or else the address itself, by its digest.
     pub(crate) async fn blocker_at(
         &self,
+        within: Option<&mut Transaction>,
         address: &AddressDigest,
     ) -> Result<BlockedBy, BlocksError> {
-        Ok(match self.accounts.account_at(address).await? {
+        Ok(match self.accounts.account_at(within, address).await? {
             Some(account) => BlockedBy::Account(account),
             None => BlockedBy::Address(address.clone()),
         })
@@ -237,7 +238,7 @@ impl BlocksCore {
             let aggregate = AggregateId::from(&id);
             let standing = self
                 .events
-                .latest_within_if_any(transaction, &aggregate)
+                .latest_if_any(Some(&mut *transaction), &aggregate)
                 .await?
                 .ok_or(BlocksError::BlockNotThere)?;
             self.assert_blocked_by(&standing.state, by)?;
@@ -277,7 +278,7 @@ impl BlocksCore {
                 let aggregate = AggregateId::from(block);
                 let still_lifted = self
                     .events
-                    .latest_within_if_any(transaction, &aggregate)
+                    .latest_if_any(Some(&mut *transaction), &aggregate)
                     .await?
                     .is_some_and(|standing| standing.state.state() == BlockState::Lifted);
                 if still_lifted {
@@ -308,17 +309,18 @@ impl BlocksCore {
         from: BlockedFrom,
     ) -> Result<(), BlocksError> {
         crate::blocks::assert_blockable(&subject, from)?;
-        match &subject {
-            BlockedSubject::Project(project) => {
-                if self.projects.named(project).await?.is_none() {
-                    return Ok(());
-                }
-            }
-            BlockedSubject::Instance => {}
-        }
-        let by = self.blocker_at(address).await?;
 
         transacting::joining!(&*self.transactions, within, |transaction| {
+            if let BlockedSubject::Project(project) = &subject
+                && self
+                    .projects
+                    .named(Some(&mut *transaction), project)
+                    .await?
+                    .is_none()
+            {
+                return Ok(());
+            }
+            let by = self.blocker_at(Some(&mut *transaction), address).await?;
             self.activate(transaction, &by, &subject, from, &Agent::System)
                 .await?;
 
@@ -336,13 +338,16 @@ impl BlocksCore {
         account: &AccountId,
         address: &AddressDigest,
     ) -> Result<(), BlocksError> {
-        let handed = self
-            .catalog
-            .of(&BlockedBy::Address(address.clone()))
-            .await?;
         let to = BlockedBy::Account(account.clone());
 
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let handed = self
+                .catalog
+                .of(
+                    Some(&mut *transaction),
+                    &BlockedBy::Address(address.clone()),
+                )
+                .await?;
             self.accounts
                 .remember(transaction, account, address)
                 .await?;
@@ -379,7 +384,7 @@ impl BlocksCore {
     }
 
     async fn listed_blocks_of(&self, by: &BlockedBy) -> Result<Vec<ListedBlock>, BlocksError> {
-        let summaries = self.catalog.of(by).await?;
+        let summaries = self.catalog.of(None, by).await?;
         let projects: Vec<ProjectLink> = summaries
             .iter()
             .filter_map(|summary| match &summary.subject {
@@ -526,7 +531,7 @@ impl BlocksCore {
         }
         let forgotten = self
             .events
-            .latest_within(transaction, &aggregate)
+            .latest(Some(&mut *transaction), &aggregate)
             .await?
             .state;
         self.registry
@@ -573,7 +578,7 @@ impl BlocksCore {
         } else {
             if self
                 .events
-                .latest_within(transaction, &aggregate)
+                .latest(Some(&mut *transaction), &aggregate)
                 .await?
                 .state
                 .is_active()

@@ -117,8 +117,10 @@ pub trait ReadingCopyCatalog: Send + Sync {
     ) -> Result<bool, CatalogError>;
 
     /// The copies asked for that are kept; one never heard of or deleted is left out.
+    /// A caller holding a transaction passes it, so the read sees what it wrote and needs no second connection.
     async fn known(
         &self,
+        within: Option<&mut Transaction>,
         reading_copies: &[ReadingCopyLink],
     ) -> Result<HashMap<ReadingCopyLink, KnownReadingCopy>, CatalogError>;
 }
@@ -171,9 +173,10 @@ pub trait PendingDraftCatalog: Send + Sync {
     /// The draft kept under an id, if one waits on its copy.
     async fn found(&self, draft: &FeedbackId) -> Result<Option<PendingDraft>, CatalogError>;
 
-    /// The drafts waiting on a copy, oldest first.
+    /// The drafts waiting on a copy, oldest first, read in the transaction the copy is heard of in.
     async fn waiting_on(
         &self,
+        transaction: &mut Transaction,
         reading_copy: &ReadingCopyLink,
     ) -> Result<Vec<PendingDraft>, CatalogError>;
 
@@ -372,7 +375,12 @@ pub trait FeedbackCatalog: Send + Sync {
     ) -> Result<Option<Subject>, CatalogError>;
 
     /// One piece, drafted or submitted, if it is kept.
-    async fn piece(&self, piece: &FeedbackId) -> Result<Option<CataloguedFeedback>, CatalogError>;
+    /// A caller holding a transaction passes it, so the read sees what it wrote and needs no second connection.
+    async fn piece(
+        &self,
+        within: Option<&mut Transaction>,
+        piece: &FeedbackId,
+    ) -> Result<Option<CataloguedFeedback>, CatalogError>;
 
     /// The pieces asked for that are kept, drafted or submitted, each once, in no order; one not kept is left out.
     async fn pieces(&self, pieces: &[FeedbackId]) -> Result<Vec<CataloguedFeedback>, CatalogError>;

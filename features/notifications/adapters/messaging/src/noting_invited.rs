@@ -62,7 +62,7 @@ impl KeptHandler for NoteInvitedListener {
         let picked = for_account.as_deref().map(AccountId::from);
         let account = match &picked {
             Some(picked) => Some(picked.clone()),
-            None => self.notifications.account_at(&email).await?,
+            None => self.notifications.account_at(transaction, &email).await?,
         };
         let by = (told.agent.kind == AN_ACCOUNT)
             .then_some(told.agent.id)
@@ -86,7 +86,7 @@ impl KeptHandler for NoteInvitedListener {
                 language: match &by {
                     Some(by) => self
                         .notifications
-                        .language_of(by)
+                        .language_of(transaction, by)
                         .await?
                         .unwrap_or_default(),
                     None => Language::English,
@@ -355,7 +355,7 @@ mod tests {
         let (notice, _) = noted(&bench).await.remove(0);
         let recorded = bench
             .notices
-            .read_from(&AggregateId::from(notice), KIND, Version::of(1))
+            .read_from(None, &AggregateId::from(notice), KIND, Version::of(1))
             .await
             .expect("reading should succeed");
         let NoticeEvent::Noted { recipient, .. } = &recorded[0].event else {

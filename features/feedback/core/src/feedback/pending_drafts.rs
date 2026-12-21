@@ -50,7 +50,7 @@ impl FeedbackCore {
         })?;
         if let Some(known) = self
             .reading_copies
-            .known(std::slice::from_ref(&copy))
+            .known(None, std::slice::from_ref(&copy))
             .await?
             .remove(&copy)
         {
@@ -90,7 +90,7 @@ impl FeedbackCore {
         copy: &ReadingCopyLink,
         known: &KnownReadingCopy,
     ) -> Result<(), FeedbackError> {
-        for draft in self.pending_drafts.waiting_on(copy).await? {
+        for draft in self.pending_drafts.waiting_on(transaction, copy).await? {
             self.settle_within(transaction, &draft, Some(known)).await?;
         }
 
@@ -103,7 +103,7 @@ impl FeedbackCore {
         transaction: &mut Transaction,
         copy: &ReadingCopyLink,
     ) -> Result<(), FeedbackError> {
-        for draft in self.pending_drafts.waiting_on(copy).await? {
+        for draft in self.pending_drafts.waiting_on(transaction, copy).await? {
             self.pending_drafts.forget(transaction, &draft.id).await?;
         }
 
@@ -125,7 +125,7 @@ impl FeedbackCore {
             let known = match draft.reading_copy() {
                 Some(copy) => self
                     .reading_copies
-                    .known(std::slice::from_ref(&copy))
+                    .known(None, std::slice::from_ref(&copy))
                     .await?
                     .remove(&copy),
                 None => None,

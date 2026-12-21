@@ -45,6 +45,14 @@ impl Databases for SchemaEach {
                 why: "the fixture made no schema for it".to_owned(),
             })
     }
+
+    fn connections_each(&self) -> u32 {
+        self.pools
+            .values()
+            .map(|pool| pool.options().get_max_connections())
+            .min()
+            .unwrap_or(1)
+    }
 }
 
 #[async_trait]
@@ -69,17 +77,19 @@ impl Backend for OnPostgres {
     }
 
     async fn read(&self, database: &str, query: &'static str) -> Vec<String> {
-        sqlx::query_scalar(query)
-            .fetch_all(self.schemas.of(database))
-            .await
-            .expect("reading should succeed")
+        transacting::postgres::retried(|| {
+            sqlx::query_scalar(query).fetch_all(self.schemas.of(database))
+        })
+        .await
+        .expect("reading should succeed, a race lost to the server being tried again")
     }
 
     async fn count(&self, database: &str, query: &'static str) -> i64 {
-        sqlx::query_scalar(query)
-            .fetch_one(self.schemas.of(database))
-            .await
-            .expect("counting should succeed")
+        transacting::postgres::retried(|| {
+            sqlx::query_scalar(query).fetch_one(self.schemas.of(database))
+        })
+        .await
+        .expect("counting should succeed, a race lost to the server being tried again")
     }
 
     async fn cleanup(self) {

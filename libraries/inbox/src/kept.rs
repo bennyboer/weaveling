@@ -152,6 +152,10 @@ impl<H: EffectHandler> Listener for InboxedEffect<H> {
         H::WHEN_REFUSED
     }
 
+    fn holds_a_connection_while_handling(&self) -> bool {
+        false
+    }
+
     async fn handle(&self, message: &Message) -> Result<(), NotHandled> {
         let listener = self.named();
 

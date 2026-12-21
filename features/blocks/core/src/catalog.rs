@@ -54,7 +54,11 @@ pub trait BlockCatalog: Send + Sync {
     ) -> Result<(), CatalogError>;
 
     /// The active blocks of whoever blocks, the oldest first.
-    async fn of(&self, by: &BlockedBy) -> Result<Vec<BlockSummary>, CatalogError>;
+    async fn of(
+        &self,
+        within: Option<&mut Transaction>,
+        by: &BlockedBy,
+    ) -> Result<Vec<BlockSummary>, CatalogError>;
 
     /// At most `at_most` active blocks of whoever blocks, by their ids, after the one given.
     async fn of_after(
@@ -128,7 +132,11 @@ pub trait KnownProjects: Send + Sync {
     ) -> Result<u64, CatalogError>;
 
     /// The project's name, while it is known and not deleted.
-    async fn named(&self, project: &ProjectLink) -> Result<Option<String>, CatalogError>;
+    async fn named(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<Option<String>, CatalogError>;
 
     /// The names of those projects that are known and not deleted, asked for all at once.
     async fn names_of(
@@ -172,5 +180,9 @@ pub trait KnownAccounts: Send + Sync {
     ) -> Result<u64, CatalogError>;
 
     /// The account whose address the digest is, if any.
-    async fn account_at(&self, address: &AddressDigest) -> Result<Option<AccountId>, CatalogError>;
+    async fn account_at(
+        &self,
+        within: Option<&mut Transaction>,
+        address: &AddressDigest,
+    ) -> Result<Option<AccountId>, CatalogError>;
 }

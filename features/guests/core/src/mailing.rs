@@ -107,7 +107,7 @@ impl GuestsCore {
             subject: BlockedSubject::Instance,
             from: BlockedFrom::Mailing,
         };
-        match self.kept_blocks.is_blocked(&blocking_mail).await {
+        match self.kept_blocks.is_blocked(None, &blocking_mail).await {
             Ok(false) => {}
             Ok(true) => {
                 tracing::info!(

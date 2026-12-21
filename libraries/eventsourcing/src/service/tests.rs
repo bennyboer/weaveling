@@ -150,7 +150,7 @@ async fn creating_lands_the_first_version() {
     // and: reads as created
     assert_eq!(
         service
-            .latest(&id)
+            .latest(None, &id)
             .await
             .expect("it exists now")
             .state
@@ -175,7 +175,12 @@ async fn a_further_command_lands_the_next_version() {
     assert_eq!(landed.version, Version::of(2));
     // and: it reads retitled
     assert_eq!(
-        service.latest(&id).await.expect("it exists").state.title,
+        service
+            .latest(None, &id)
+            .await
+            .expect("it exists")
+            .state
+            .title,
         "The Silent Loom"
     );
 }
@@ -188,7 +193,7 @@ async fn asking_for_what_was_never_created_is_not_found() {
 
     // when: it is asked for
     let absent = service
-        .latest(&missing)
+        .latest(None, &missing)
         .await
         .expect_err("nothing is there");
 
@@ -207,7 +212,7 @@ async fn asking_if_any_for_what_was_never_created_gives_none() {
 
     // when: it is asked for if there is any
     let absent = service
-        .latest_if_any(&missing)
+        .latest_if_any(None, &missing)
         .await
         .expect("asking should succeed");
 
@@ -223,7 +228,7 @@ async fn asking_if_any_for_what_was_created_gives_it() {
 
     // when: it is asked for if there is any
     let found = service
-        .latest_if_any(&id)
+        .latest_if_any(None, &id)
         .await
         .expect("asking should succeed");
 
@@ -261,7 +266,7 @@ async fn a_command_if_any_on_what_was_never_created_gives_none() {
     // and: it is still not there
     assert!(
         service
-            .latest_if_any(&missing)
+            .latest_if_any(None, &missing)
             .await
             .expect("asking should succeed")
             .is_none(),
@@ -298,7 +303,12 @@ async fn a_command_if_any_on_what_was_created_lands_like_any_other() {
     assert_eq!(landed.expect("it exists").version, Version::of(2));
     // and: it reads retitled
     assert_eq!(
-        service.latest(&id).await.expect("it exists").state.title,
+        service
+            .latest(None, &id)
+            .await
+            .expect("it exists")
+            .state
+            .title,
         "The Silent Loom"
     );
 }
@@ -423,7 +433,12 @@ async fn a_command_at_a_stale_version_is_refused() {
     ));
     // and: the sample is unchanged
     assert_eq!(
-        service.latest(&id).await.expect("it exists").state.title,
+        service
+            .latest(None, &id)
+            .await
+            .expect("it exists")
+            .state
+            .title,
         "Second",
         "a refused command must not change the aggregate"
     );
@@ -490,7 +505,7 @@ async fn something_begun_within_a_transaction_lands_when_its_owner_finishes_it()
     // and: it reads as created
     assert_eq!(
         service
-            .latest(&sample::a_sample())
+            .latest(None, &sample::a_sample())
             .await
             .expect("it was begun")
             .state
@@ -511,7 +526,7 @@ async fn something_begun_within_a_transaction_that_is_dropped_was_never_begun() 
 
     // then: it is not found
     assert!(matches!(
-        service.latest(&sample::a_sample()).await,
+        service.latest(None, &sample::a_sample()).await,
         Err(ServiceError::NotFound { .. })
     ));
     // and: it can be begun again
@@ -593,7 +608,7 @@ async fn an_older_version_can_still_be_read() {
         .as_of(&id, Version::of(1))
         .await
         .expect("version 1 existed");
-    let now = service.latest(&id).await.expect("it exists");
+    let now = service.latest(None, &id).await.expect("it exists");
 
     // then: the first reads as it was
     assert_eq!(then.state.title, "The Loom");
@@ -625,12 +640,22 @@ async fn many_aggregates_do_not_interfere() {
 
     // then: the other keeps its title
     assert_eq!(
-        service.latest(&one).await.expect("exists").state.title,
+        service
+            .latest(None, &one)
+            .await
+            .expect("exists")
+            .state
+            .title,
         "The Loom"
     );
     // and: the retitled one has its new title
     assert_eq!(
-        service.latest(&other).await.expect("exists").state.title,
+        service
+            .latest(None, &other)
+            .await
+            .expect("exists")
+            .state
+            .title,
         "Apart"
     );
 }
@@ -661,7 +686,7 @@ async fn one_command_may_land_several_events_at_once() {
         "two events land two versions"
     );
     // and: it reads rewritten
-    let state = service.latest(&id).await.expect("exists").state;
+    let state = service.latest(None, &id).await.expect("exists").state;
     assert_eq!(state.title, "The Silent Loom");
     assert_eq!(state.description, "It remembers.");
 }
@@ -774,7 +799,7 @@ async fn a_snapshot_is_taken_once_the_threshold_is_reached() {
     // then: it has no snapshot yet
     assert!(
         store
-            .latest_snapshot(&id, Sample::KIND)
+            .latest_snapshot(None, &id, Sample::KIND)
             .await
             .expect("looking should succeed")
             .is_none(),
@@ -796,7 +821,7 @@ async fn a_snapshot_is_taken_once_the_threshold_is_reached() {
     // and: is stored
     assert_eq!(
         store
-            .latest_snapshot(&id, Sample::KIND)
+            .latest_snapshot(None, &id, Sample::KIND)
             .await
             .expect("looking should succeed")
             .expect("a snapshot was due")
@@ -806,7 +831,7 @@ async fn a_snapshot_is_taken_once_the_threshold_is_reached() {
     );
     // and: the sample reads the same
     assert_eq!(
-        service.latest(&id).await.expect("exists").state.title,
+        service.latest(None, &id).await.expect("exists").state.title,
         "Title 100",
         "a snapshot must not change what the aggregate says"
     );
@@ -833,14 +858,14 @@ async fn collapsing_leaves_only_a_snapshot_behind() {
     assert_eq!(taken, Version::of(3));
     // and: it alone is left of the stream
     let stream = store
-        .read_from(&id, Sample::KIND, Version::ZERO)
+        .read_from(None, &id, Sample::KIND, Version::ZERO)
         .await
         .expect("reading should succeed");
     assert_eq!(stream.len(), 1, "everything the snapshot replaced is gone");
     assert!(stream[0].metadata.is_snapshot);
     // and: the sample reads the same
     assert_eq!(
-        service.latest(&id).await.expect("exists").state.title,
+        service.latest(None, &id).await.expect("exists").state.title,
         "The Silent Loom",
         "a collapsed stream must still describe the same aggregate"
     );
@@ -866,7 +891,7 @@ async fn a_collapsed_aggregate_carries_on_from_the_snapshot() {
     assert_eq!(landed.version, Version::of(3));
     // and: it reads retitled
     assert_eq!(
-        service.latest(&id).await.expect("exists").state.title,
+        service.latest(None, &id).await.expect("exists").state.title,
         "After the compact"
     );
 }
@@ -880,7 +905,7 @@ async fn who_acted_and_when_is_recorded() {
 
     // then: its event records who acted, when, on what kind and which aggregate
     let stream = store
-        .read_from(&id, Sample::KIND, Version::ZERO)
+        .read_from(None, &id, Sample::KIND, Version::ZERO)
         .await
         .expect("reading should succeed");
 
@@ -956,7 +981,7 @@ async fn an_event_stored_at_an_older_version_is_upgraded_before_the_aggregate_se
 
     // when: its aggregate is rebuilt
     let standing = service
-        .latest(&id)
+        .latest(None, &id)
         .await
         .expect("a stream written before kinds existed must still rebuild");
 
@@ -1052,7 +1077,7 @@ async fn an_old_event_still_reads_back_after_a_snapshot_replaces_it() {
     // then: it reads with the kind the patch supplied
     assert_eq!(
         service
-            .latest(&id)
+            .latest(None, &id)
             .await
             .expect("it still exists")
             .state
@@ -1095,7 +1120,7 @@ async fn an_event_two_versions_old_climbs_the_whole_chain() {
 
     // when: its aggregate is rebuilt
     let standing = service
-        .latest(&id)
+        .latest(None, &id)
         .await
         .expect("two patches in a row must carry it all the way to the current shape");
 
@@ -1176,23 +1201,12 @@ impl EventStore<SampleEvent> for BalksOnce {
 
     async fn read_from(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
         from: Version,
     ) -> Result<Vec<Recorded<SampleEvent>>, StoreError> {
-        self.inner.read_from(aggregate, kind, from).await
-    }
-
-    async fn read_from_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-        from: Version,
-    ) -> Result<Vec<Recorded<SampleEvent>>, StoreError> {
-        self.inner
-            .read_from_within(transaction, aggregate, kind, from)
-            .await
+        self.inner.read_from(within, aggregate, kind, from).await
     }
 
     async fn read_through(
@@ -1209,21 +1223,11 @@ impl EventStore<SampleEvent> for BalksOnce {
 
     async fn latest_snapshot(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
     ) -> Result<Option<Recorded<SampleEvent>>, StoreError> {
-        self.inner.latest_snapshot(aggregate, kind).await
-    }
-
-    async fn latest_snapshot_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-    ) -> Result<Option<Recorded<SampleEvent>>, StoreError> {
-        self.inner
-            .latest_snapshot_within(transaction, aggregate, kind)
-            .await
+        self.inner.latest_snapshot(within, aggregate, kind).await
     }
 
     async fn snapshot_at_or_before(
@@ -1324,23 +1328,12 @@ impl EventStore<SampleEvent> for RefusesSnapshots {
 
     async fn read_from(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
         from: Version,
     ) -> Result<Vec<Recorded<SampleEvent>>, StoreError> {
-        self.inner.read_from(aggregate, kind, from).await
-    }
-
-    async fn read_from_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-        from: Version,
-    ) -> Result<Vec<Recorded<SampleEvent>>, StoreError> {
-        self.inner
-            .read_from_within(transaction, aggregate, kind, from)
-            .await
+        self.inner.read_from(within, aggregate, kind, from).await
     }
 
     async fn read_through(
@@ -1357,21 +1350,11 @@ impl EventStore<SampleEvent> for RefusesSnapshots {
 
     async fn latest_snapshot(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
     ) -> Result<Option<Recorded<SampleEvent>>, StoreError> {
-        self.inner.latest_snapshot(aggregate, kind).await
-    }
-
-    async fn latest_snapshot_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-    ) -> Result<Option<Recorded<SampleEvent>>, StoreError> {
-        self.inner
-            .latest_snapshot_within(transaction, aggregate, kind)
-            .await
+        self.inner.latest_snapshot(within, aggregate, kind).await
     }
 
     async fn snapshot_at_or_before(
@@ -1477,7 +1460,7 @@ async fn a_command_whose_snapshot_fails_lands_neither() {
     assert_eq!(
         titled_100(
             store
-                .read_from(&id, Sample::KIND, Version::ZERO)
+                .read_from(None, &id, Sample::KIND, Version::ZERO)
                 .await
                 .expect("reading should succeed")
         ),
@@ -1509,7 +1492,7 @@ async fn a_command_whose_snapshot_lost_a_race_is_tried_again_whole() {
     assert_eq!(
         titled_100(
             store
-                .read_from(&id, Sample::KIND, Version::ZERO)
+                .read_from(None, &id, Sample::KIND, Version::ZERO)
                 .await
                 .expect("reading should succeed")
         ),
@@ -1556,7 +1539,7 @@ async fn a_command_executed_within_a_transaction_takes_its_snapshot_in_it() {
     // and: the snapshot is stored
     assert_eq!(
         store
-            .latest_snapshot(&id, Sample::KIND)
+            .latest_snapshot(None, &id, Sample::KIND)
             .await
             .expect("looking should succeed")
             .expect("a snapshot was due")
@@ -1593,7 +1576,7 @@ async fn a_snapshot_taken_within_a_transaction_that_is_dropped_was_never_taken()
     // then: no snapshot is stored
     assert!(
         store
-            .latest_snapshot(&id, Sample::KIND)
+            .latest_snapshot(None, &id, Sample::KIND)
             .await
             .expect("looking should succeed")
             .is_none()
@@ -1622,7 +1605,7 @@ async fn a_command_aimed_at_a_version_takes_the_snapshot_it_makes_due() {
     // and: the snapshot is stored
     assert_eq!(
         store
-            .latest_snapshot(&id, Sample::KIND)
+            .latest_snapshot(None, &id, Sample::KIND)
             .await
             .expect("looking should succeed")
             .expect("a snapshot was due")
@@ -1681,7 +1664,7 @@ async fn a_command_executed_within_a_transaction_lands_when_its_owner_finishes_i
     // and: it reads retitled
     assert_eq!(
         service
-            .latest(&sample::a_sample())
+            .latest(None, &sample::a_sample())
             .await
             .expect("it was begun")
             .state
@@ -1703,7 +1686,7 @@ async fn a_command_executed_within_a_transaction_that_is_dropped_never_landed() 
 
     // then: it reads as it was
     let standing = service
-        .latest(&sample::a_sample())
+        .latest(None, &sample::a_sample())
         .await
         .expect("it was begun");
     assert_eq!(
@@ -1891,27 +1874,12 @@ impl EventStore<SampleEvent> for Yielding {
 
     async fn read_from(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
         from: Version,
     ) -> Result<Vec<Recorded<SampleEvent>>, StoreError> {
-        let read = self.inner.read_from(aggregate, kind, from).await;
-        tokio::task::yield_now().await;
-
-        read
-    }
-
-    async fn read_from_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-        from: Version,
-    ) -> Result<Vec<Recorded<SampleEvent>>, StoreError> {
-        let read = self
-            .inner
-            .read_from_within(transaction, aggregate, kind, from)
-            .await;
+        let read = self.inner.read_from(within, aggregate, kind, from).await;
         tokio::task::yield_now().await;
 
         read
@@ -1931,21 +1899,11 @@ impl EventStore<SampleEvent> for Yielding {
 
     async fn latest_snapshot(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
     ) -> Result<Option<Recorded<SampleEvent>>, StoreError> {
-        self.inner.latest_snapshot(aggregate, kind).await
-    }
-
-    async fn latest_snapshot_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-    ) -> Result<Option<Recorded<SampleEvent>>, StoreError> {
-        self.inner
-            .latest_snapshot_within(transaction, aggregate, kind)
-            .await
+        self.inner.latest_snapshot(within, aggregate, kind).await
     }
 
     async fn snapshot_at_or_before(
@@ -2085,7 +2043,7 @@ async fn the_events_of_a_command_carry_the_context_the_command_left_the_aggregat
     );
     // and: they are stored so
     let stored = store
-        .read_from(&sample::a_sample(), sample::SAMPLE, Version::ZERO)
+        .read_from(None, &sample::a_sample(), sample::SAMPLE, Version::ZERO)
         .await
         .expect("reading should succeed");
     assert_eq!(shelves_in(&stored), [None, Some("shelf_1".to_owned())]);
@@ -2125,7 +2083,7 @@ async fn a_snapshot_carries_the_context_of_what_it_holds_and_what_follows_it_kee
 
     // then: the snapshot is in the shelf's context
     let snapshot = store
-        .latest_snapshot(&sample::a_sample(), sample::SAMPLE)
+        .latest_snapshot(None, &sample::a_sample(), sample::SAMPLE)
         .await
         .expect("reading should succeed")
         .expect("the snapshot is there");

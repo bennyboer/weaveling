@@ -80,7 +80,11 @@ impl PendingDraftCatalog for InMemoryPendingDraftCatalog {
         Ok(self.read().iter().find(|kept| &kept.id == draft).cloned())
     }
 
-    async fn waiting_on(&self, copy: &ReadingCopyLink) -> Result<Vec<PendingDraft>, CatalogError> {
+    async fn waiting_on(
+        &self,
+        _transaction: &mut Transaction,
+        copy: &ReadingCopyLink,
+    ) -> Result<Vec<PendingDraft>, CatalogError> {
         Ok(self.oldest_first(|draft| draft.reading_copy().as_ref() == Some(copy)))
     }
 

@@ -192,7 +192,7 @@ impl ProjectsCore {
         for trashed in self.catalog.in_the_trash().await? {
             if self
                 .authorizer
-                .may(agent, Act::Restore, &trashed.id.to_string())
+                .may(None, agent, Act::Restore, &trashed.id.to_string())
                 .await?
             {
                 theirs.push(trashed);
@@ -250,8 +250,11 @@ impl ProjectsCore {
     }
 
     pub async fn may_hear_of(&self, project: &str, agent: &Agent) -> Result<bool, ProjectsError> {
-        Ok(self.authorizer.may(agent, Act::Read, project).await?
-            || self.authorizer.may(agent, Act::Restore, project).await?)
+        Ok(self.authorizer.may(None, agent, Act::Read, project).await?
+            || self
+                .authorizer
+                .may(None, agent, Act::Restore, project)
+                .await?)
     }
 
     pub fn watch_access(&self, project: &str) -> AccessWatch {
@@ -282,9 +285,11 @@ impl ProjectsCore {
         within: Option<&mut Transaction>,
         id: &ProjectId,
     ) -> Result<(), ProjectsError> {
-        let standing = self.service.latest_even_deleted(id).await?;
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let standing = self
+                .service
+                .latest_even_deleted(Some(&mut *transaction), id)
+                .await?;
             if standing.state.is_deleted() {
                 self.catalog
                     .forget(transaction, id, self.clock.now())
@@ -306,7 +311,7 @@ impl ProjectsCore {
     /// a version from before the trashing is otherwise refused as out of date, and the project then
     /// read again is not found. Where accounts decide, [`Self::assert_may`] refuses it first.
     async fn assert_not_in_the_trash(&self, id: &ProjectId) -> Result<(), ProjectsError> {
-        let project = self.service.latest_even_deleted(id).await?.state;
+        let project = self.service.latest_even_deleted(None, id).await?.state;
         if project.is_trashed() && !project.is_deleted() {
             return Err(ProjectsError::Events(ServiceError::Refused(
                 ProjectError::Trashed,
@@ -325,11 +330,16 @@ impl ProjectsCore {
         project: &ProjectId,
     ) -> Result<(), ProjectsError> {
         let named = project.to_string();
-        match self.authorizer.verdict(agent, act, &named).await? {
+        match self.authorizer.verdict(None, agent, act, &named).await? {
             Verdict::Allowed => Ok(()),
             Verdict::ReadOnly => Err(ProjectsError::NotAnOwner),
             Verdict::NotThere => {
-                if act != Act::Read && self.authorizer.may(agent, Act::Restore, &named).await? {
+                if act != Act::Read
+                    && self
+                        .authorizer
+                        .may(None, agent, Act::Restore, &named)
+                        .await?
+                {
                     return Err(ProjectsError::Events(ServiceError::Refused(
                         ProjectError::Trashed,
                     )));

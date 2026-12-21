@@ -30,7 +30,7 @@ impl GuestsCore {
 
         Ok(self
             .known_project_guest_events
-            .latest_if_any(&key)
+            .latest_if_any(None, &key)
             .await?
             .map(|standing| standing.state.consents().clone())
             .unwrap_or_default())
@@ -74,11 +74,21 @@ impl GuestsCore {
     /// where it knows them not, as a guest who left no address, they consent to nothing.
     pub(crate) async fn does_not_consent_to(
         &self,
+        transaction: &mut Transaction,
         consent: Consent,
         project: &ProjectLink,
         joiner: &Joiner,
     ) -> Result<bool, GuestsError> {
-        Ok(!self.consents_of(project, joiner).await?.contains(&consent))
+        let Some(who) = crate::known_project_guests::known_as(joiner) else {
+            return Ok(true);
+        };
+        let key = AggregateId::from(&KnownProjectGuestId::of(project, &who));
+
+        Ok(!self
+            .known_project_guest_events
+            .latest_if_any(Some(&mut *transaction), &key)
+            .await?
+            .is_some_and(|standing| standing.state.consents().contains(&consent)))
     }
 
     /// Makes the guest who joined known to the project, within the transaction, with what they consent to,
@@ -133,22 +143,21 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         invitation: &GuestInvitationId,
     ) -> Result<(), GuestsError> {
-        let Some(standing) = self
-            .invitation_events
-            .latest_if_any(&AggregateId::from(invitation))
-            .await?
-        else {
-            return Ok(());
-        };
-        let issued = standing.state.issued().clone();
-        let who = match issued.meant {
-            Meant::ForAddress(email) => KnownAs::Address(email),
-            Meant::ForAccount(account) => KnownAs::Account(account),
-            Meant::ForAnyone { .. } => return Ok(()),
-        };
-        let key = AggregateId::from(&KnownProjectGuestId::of(&issued.project, &who));
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let Some(standing) = self
+                .invitation_events
+                .latest_if_any(Some(&mut *transaction), &AggregateId::from(invitation))
+                .await?
+            else {
+                return Ok(());
+            };
+            let issued = standing.state.issued().clone();
+            let who = match issued.meant {
+                Meant::ForAddress(email) => KnownAs::Address(email),
+                Meant::ForAccount(account) => KnownAs::Account(account),
+                Meant::ForAnyone { .. } => return Ok(()),
+            };
+            let key = AggregateId::from(&KnownProjectGuestId::of(&issued.project, &who));
             self.known_project_guest_events
                 .execute_if_any(
                     transaction,
@@ -170,27 +179,26 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         guest: &GuestId,
     ) -> Result<(), GuestsError> {
-        let Some(standing) = self
-            .guest_events
-            .latest_if_any(&AggregateId::from(guest))
-            .await?
-            .map(|standing| standing.state)
-        else {
-            return Ok(());
-        };
-        let joined = standing.joined();
-        let (Some(name), Some(who)) = (
-            joined.who.name(),
-            crate::known_project_guests::known_as(&joined.who),
-        ) else {
-            return Ok(());
-        };
-        let key = AggregateId::from(&KnownProjectGuestId::of(&joined.project, &who));
-        let renaming = KnownProjectGuestCommand::Rename(name.clone());
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let Some(standing) = self
+                .guest_events
+                .latest_if_any(Some(&mut *transaction), &AggregateId::from(guest))
+                .await?
+                .map(|standing| standing.state)
+            else {
+                return Ok(());
+            };
+            let joined = standing.joined();
+            let (Some(name), Some(who)) = (
+                joined.who.name(),
+                crate::known_project_guests::known_as(&joined.who),
+            ) else {
+                return Ok(());
+            };
+            let key = AggregateId::from(&KnownProjectGuestId::of(&joined.project, &who));
+            let renaming = KnownProjectGuestCommand::Rename(name.clone());
             self.known_project_guest_events
-                .execute_if_any(transaction, &key, renaming.clone(), &guest.acting())
+                .execute_if_any(transaction, &key, renaming, &guest.acting())
                 .await?;
 
             Ok(())
@@ -285,13 +293,13 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         id: &KnownProjectGuestId,
     ) -> Result<(), GuestsError> {
-        let standing = self
-            .known_project_guest_events
-            .latest_if_any(&AggregateId::from(id))
-            .await?;
         let now = self.clock.now();
 
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let standing = self
+                .known_project_guest_events
+                .latest_if_any(Some(&mut *transaction), &AggregateId::from(id))
+                .await?;
             match &standing {
                 Some(standing) => {
                     self.known_project_guests

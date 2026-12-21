@@ -165,23 +165,28 @@ impl MembershipCatalog for PostgresMembershipCatalog {
 
     async fn role_of(
         &self,
+        within: Option<&mut Transaction>,
         project: &ProjectLink,
         account: &AccountId,
     ) -> Result<Option<Role>, CatalogError> {
         let kept: Option<String> = sqlx::query_scalar(ROLE_OF)
             .bind(project.as_str())
             .bind(account.as_str())
-            .fetch_optional(&self.pool)
+            .fetch_optional(postgres::reader(within, &self.pool).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
         kept.as_deref().map(role::read).transpose()
     }
 
-    async fn memberships_of(&self, account: &AccountId) -> Result<Vec<Membership>, CatalogError> {
+    async fn memberships_of(
+        &self,
+        within: Option<&mut Transaction>,
+        account: &AccountId,
+    ) -> Result<Vec<Membership>, CatalogError> {
         let found = sqlx::query(MEMBERSHIPS_OF)
             .bind(account.as_str())
-            .fetch_all(&self.pool)
+            .fetch_all(postgres::reader(within, &self.pool).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -272,10 +277,14 @@ impl MembershipCatalog for PostgresMembershipCatalog {
         Ok(())
     }
 
-    async fn is_in_the_trash(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
+    async fn is_in_the_trash(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError> {
         let kept: Option<bool> = sqlx::query_scalar(IN_THE_TRASH)
             .bind(project.as_str())
-            .fetch_optional(&self.pool)
+            .fetch_optional(postgres::reader(within, &self.pool).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 

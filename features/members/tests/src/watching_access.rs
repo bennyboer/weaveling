@@ -79,7 +79,7 @@ async fn a_change_to_the_members_is_told_once_the_list_shows_it() {
     // and: the author may no longer read the project
     assert!(
         !authorizer
-            .may(&grace(), Act::Read, PROJECT)
+            .may(None, &grace(), Act::Read, PROJECT)
             .await
             .expect("asking should succeed"),
         "whoever asks again on hearing it is answered by the list as it is now"

@@ -86,7 +86,7 @@ impl GuestsCore {
     /// The guest a session was begun for; one forgotten since leaves no session.
     async fn guest_of_session(&self, session: &GuestSession) -> Result<Guest, GuestsError> {
         self.guest_events
-            .latest_if_any(&AggregateId::from(&session.guest))
+            .latest_if_any(None, &AggregateId::from(&session.guest))
             .await?
             .map(|standing| standing.state)
             .ok_or(GuestsError::NoSession)
@@ -94,7 +94,11 @@ impl GuestsCore {
 
     /// The name of what a guest reads, as last heard; empty while it was never named.
     pub async fn subject_name(&self, subject: &Subject) -> Result<String, GuestsError> {
-        Ok(self.subjects.name_of(subject).await?.unwrap_or_default())
+        Ok(self
+            .subjects
+            .name_of(None, subject)
+            .await?
+            .unwrap_or_default())
     }
 
     /// Ends the session the token holds, the guest's others left as they are; the token lets nobody act any more.

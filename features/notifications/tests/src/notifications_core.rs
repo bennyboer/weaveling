@@ -64,7 +64,7 @@ async fn a_notice_for_bo(kept: &Kept) -> NoticeId {
 
 async fn events_of(kept: &Kept, notice: &NoticeId) -> Vec<NoticeEvent> {
     kept.store
-        .read_from(&AggregateId::from(notice), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(notice), KIND, Version::of(1))
         .await
         .expect("reading should succeed")
         .into_iter()

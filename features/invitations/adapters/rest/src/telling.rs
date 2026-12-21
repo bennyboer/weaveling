@@ -162,8 +162,12 @@ impl InvitationCatalog for TellingInvitations {
             .await
     }
 
-    async fn has_project_tombstone(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
-        self.kept.has_project_tombstone(project).await
+    async fn has_project_tombstone(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError> {
+        self.kept.has_project_tombstone(within, project).await
     }
 
     async fn forget_project_tombstones_laid_before(

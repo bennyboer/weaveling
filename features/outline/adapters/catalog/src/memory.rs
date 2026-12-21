@@ -207,6 +207,7 @@ impl OutlineCatalog for InMemoryOutlineCatalog {
 
     async fn outlines_holding(
         &self,
+        _transaction: &mut Transaction,
         attachment: &Attachment,
     ) -> Result<Vec<OutlineId>, CatalogError> {
         Ok(self
@@ -303,6 +304,7 @@ impl OutlineCatalog for InMemoryOutlineCatalog {
 
     async fn held_though_tombstoned(
         &self,
+        _transaction: &mut Transaction,
         outline: OutlineId,
     ) -> Result<Vec<Attachment>, CatalogError> {
         let attached = self.read_attachments();
@@ -335,20 +337,16 @@ impl OutlineCatalog for InMemoryOutlineCatalog {
         Ok(())
     }
 
-    async fn has_project_tombstone(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
+    async fn has_project_tombstone(
+        &self,
+        _within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError> {
         Ok(self
             .projects_gone
             .read()
             .expect("outline catalog lock poisoned")
             .contains_key(project))
-    }
-
-    async fn has_project_tombstone_within(
-        &self,
-        _transaction: &mut Transaction,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError> {
-        self.has_project_tombstone(project).await
     }
 }
 

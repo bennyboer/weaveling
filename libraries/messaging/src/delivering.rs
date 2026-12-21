@@ -1,3 +1,4 @@
+#[cfg(any(feature = "sqlite", feature = "postgres"))]
 use std::collections::HashSet;
 
 use async_trait::async_trait;
@@ -69,6 +70,12 @@ impl DeadLetter {
     }
 }
 
+/// The listeners a batch of deliveries waits for, each once.
+#[cfg(any(feature = "sqlite", feature = "postgres"))]
+pub(crate) fn waiting_listeners(deliveries: &[(ListenerName, Message)]) -> HashSet<&ListenerName> {
+    deliveries.iter().map(|(listener, _)| listener).collect()
+}
+
 /// Personal data: whatever the features put in the messages they publish.
 /// `deliveries` keeps each message until its listener handled it.
 /// `dead_letters` keeps the messages a listener gave up on, and why.
@@ -80,11 +87,6 @@ impl DeadLetter {
 /// An unacknowledged one only loses its message's payload.
 /// The rest of it stays until someone acknowledges it.
 // TODO D5: forget a dead letter 90 days after it died, acknowledged or not
-/// The listeners a batch of deliveries waits for, each once.
-pub(crate) fn waiting_listeners(deliveries: &[(ListenerName, Message)]) -> HashSet<&ListenerName> {
-    deliveries.iter().map(|(listener, _)| listener).collect()
-}
-
 #[async_trait]
 pub trait Deliveries: Send + Sync {
     async fn enqueue(

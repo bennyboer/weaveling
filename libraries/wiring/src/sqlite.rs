@@ -15,6 +15,11 @@ const BUSY_FOR: Duration = Duration::from_secs(5);
 #[async_trait]
 pub trait Files: Send + Sync {
     async fn ready(&self, feature: &str) -> Result<SqlitePool, Unprepared>;
+
+    /// How many connections each feature's pool holds.
+    fn connections_each(&self) -> u32 {
+        POOLED
+    }
 }
 
 pub struct DataDirectory {

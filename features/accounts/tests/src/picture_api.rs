@@ -37,7 +37,7 @@ impl Served {
     async fn told_last(&self) -> AccountEvent {
         self.wired
             .store
-            .read_from(&AggregateId::from(&self.ada), KIND, Version::of(1))
+            .read_from(None, &AggregateId::from(&self.ada), KIND, Version::of(1))
             .await
             .expect("reading should succeed")
             .last()

@@ -73,8 +73,10 @@ impl BoardsCore {
 
     pub async fn open(&self, project: &str, agent: &Agent) -> Result<Open, BoardsError> {
         let project = ProjectLink::from(project);
-        self.assert_may(agent, Act::Read, &project, || BoardsError::ProjectNotThere)
-            .await?;
+        self.assert_may(None, agent, Act::Read, &project, || {
+            BoardsError::ProjectNotThere
+        })
+        .await?;
         let id = transacting::retrying!(&*self.transactions, |transaction| {
             self.assert_project_still_there(transaction, &project)
                 .await?;
@@ -83,14 +85,14 @@ impl BoardsCore {
 
         Ok(Open {
             id,
-            standing: self.service.latest(&id).await?,
+            standing: self.service.latest(None, &id).await?,
         })
     }
 
     pub async fn read(&self, board: &str, agent: &Agent) -> Result<Standing<Board>, BoardsError> {
         let board: BoardId = board.parse()?;
-        let standing = self.service.latest(&board).await?;
-        self.assert_may(agent, Act::Read, standing.state.project(), || {
+        let standing = self.service.latest(None, &board).await?;
+        self.assert_may(None, agent, Act::Read, standing.state.project(), || {
             service::not_found(&board)
         })
         .await?;
@@ -100,7 +102,7 @@ impl BoardsCore {
 
     pub async fn watch_access(&self, board: &str) -> Result<AccessWatch, BoardsError> {
         let board: BoardId = board.parse()?;
-        let standing = self.service.latest(&board).await?;
+        let standing = self.service.latest(None, &board).await?;
 
         Ok(self
             .authorizer
@@ -164,9 +166,8 @@ impl BoardsCore {
         within: Option<&mut Transaction>,
         board: &BoardId,
     ) -> Result<(), BoardsError> {
-        let standing = self.service.latest(board).await?;
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let standing = self.service.latest(Some(&mut *transaction), board).await?;
             if standing.state.is_discarded() {
                 self.catalog
                     .forget(transaction, board, self.clock.now())
@@ -186,14 +187,13 @@ impl BoardsCore {
         within: Option<&mut Transaction>,
         board: &BoardId,
     ) -> Result<(), BoardsError> {
-        let standing = self.service.latest(board).await?;
-        let holding: Vec<IdeaLink> = if standing.state.is_discarded() {
-            Vec::new()
-        } else {
-            pinned(&standing.state)
-        };
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let standing = self.service.latest(Some(&mut *transaction), board).await?;
+            let holding: Vec<IdeaLink> = if standing.state.is_discarded() {
+                Vec::new()
+            } else {
+                pinned(&standing.state)
+            };
             self.catalog.holds(transaction, *board, &holding).await?;
 
             Ok(())
@@ -240,7 +240,7 @@ impl BoardsCore {
         let gone = IdeaLink::from(idea);
 
         transacting::joining!(&*self.transactions, within, |transaction| {
-            for board in self.catalog.boards_holding(&gone).await? {
+            for board in self.catalog.boards_holding(transaction, &gone).await? {
                 self.let_go(transaction, board, &gone).await?;
             }
 
@@ -253,18 +253,23 @@ impl BoardsCore {
         within: Option<&mut Transaction>,
         board: &BoardId,
     ) -> Result<(), BoardsError> {
-        let still_pinned = pinned(&self.service.latest(board).await?.state);
-        let Some(gone) = self
-            .catalog
-            .held_though_tombstoned(*board)
-            .await?
-            .into_iter()
-            .find(|idea| still_pinned.contains(idea))
-        else {
-            return Ok(());
-        };
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let still_pinned = pinned(
+                &self
+                    .service
+                    .latest(Some(&mut *transaction), board)
+                    .await?
+                    .state,
+            );
+            let Some(gone) = self
+                .catalog
+                .held_though_tombstoned(transaction, *board)
+                .await?
+                .into_iter()
+                .find(|idea| still_pinned.contains(idea))
+            else {
+                return Ok(());
+            };
             self.let_go(transaction, *board, &gone).await?;
 
             Ok(())
@@ -283,9 +288,13 @@ impl BoardsCore {
         let Some(standing) = self.service.latest_if_any(board).await? else {
             return Ok(());
         };
-        self.assert_may(&Agent::System, Act::Write, standing.state.project(), || {
-            service::not_found(board)
-        })
+        self.assert_may(
+            None,
+            &Agent::System,
+            Act::Write,
+            standing.state.project(),
+            || service::not_found(board),
+        )
         .await?;
         let discarded = transacting::retrying!(&*self.transactions, |transaction| {
             self.service
@@ -343,7 +352,15 @@ impl BoardsCore {
         board: BoardId,
         gone: &IdeaLink,
     ) -> Result<(), BoardsError> {
-        self.assert_may_write(&board, &Agent::System).await?;
+        let standing = self.service.latest(Some(&mut *transaction), &board).await?;
+        self.assert_may(
+            Some(&mut *transaction),
+            &Agent::System,
+            Act::Write,
+            standing.state.project(),
+            || service::not_found(&board),
+        )
+        .await?;
         match self
             .service
             .carry_out(
@@ -393,7 +410,7 @@ impl BoardsCore {
             }
         )?;
 
-        self.service.latest(board).await
+        self.service.latest(None, board).await
     }
 
     /// Refuses a project that has a tombstone, as it was deleted.
@@ -404,7 +421,7 @@ impl BoardsCore {
     ) -> Result<(), BoardsError> {
         if self
             .catalog
-            .has_project_tombstone_within(transaction, project)
+            .has_project_tombstone(Some(&mut *transaction), project)
             .await?
         {
             return Err(BoardsError::ProjectNotThere);
@@ -444,11 +461,13 @@ impl BoardsCore {
         board: &BoardId,
         agent: &Agent,
     ) -> Result<ProjectLink, BoardsError> {
-        let standing = self.service.latest(board).await?;
+        let standing = self.service.latest(None, board).await?;
         let project = standing.state.project().clone();
 
-        self.assert_may(agent, Act::Write, &project, || service::not_found(board))
-            .await?;
+        self.assert_may(None, agent, Act::Write, &project, || {
+            service::not_found(board)
+        })
+        .await?;
 
         Ok(project)
     }
@@ -457,6 +476,7 @@ impl BoardsCore {
     /// and to anyone else it is refused as `otherwise` says.
     async fn assert_may(
         &self,
+        within: Option<&mut Transaction>,
         agent: &Agent,
         act: Act,
         project: &ProjectLink,
@@ -464,7 +484,7 @@ impl BoardsCore {
     ) -> Result<(), BoardsError> {
         match self
             .authorizer
-            .verdict(agent, act, project.as_str())
+            .verdict(within, agent, act, project.as_str())
             .await?
         {
             Verdict::Allowed => Ok(()),

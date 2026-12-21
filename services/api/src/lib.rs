@@ -36,7 +36,7 @@ use guests_wiring::RecognisingGuests;
 use ideas_wiring::IdeaFeature;
 use live::{Broadcaster, Topics};
 use mailing::{LoggingMailer, Mailer};
-use messaging::{Deliveries, InMemoryDeliveries, InProcessDispatcher};
+use messaging::{ConcurrencyLimit, Deliveries, InMemoryDeliveries, InProcessDispatcher, Listener};
 use outline_wiring::OutlineFeature;
 use projects_wiring::ProjectFeature;
 use readings_wiring::ReadingsFeature;
@@ -61,16 +61,18 @@ pub use relays::Relays;
 pub use settings::{
     AssetSettings, MailCaps, POOL_PER_FEATURE, Sending, Setting, Settings, Through, UnfitSize,
     Unlistenable, UnreadableAssets, UnreadableConsumers, UnreadableHosts, UnreadableMailCap,
-    UnreadablePool, UnreadablePublicUrl, UnreadableSending, UnreadableTotpKey, UnsetSecrets,
-    Unsettled, WEAVELING_ADDRESS_KEY, WEAVELING_ADDRESS_KEY_FILE, WEAVELING_ASSETS_FOLDER,
-    WEAVELING_ASSETS_MOST_EACH_ACCOUNT, WEAVELING_ASSETS_MOST_EACH_PROJECT,
-    WEAVELING_ASSETS_MOST_EACH_UPLOAD, WEAVELING_ASSETS_MOST_KEPT, WEAVELING_CLIENT_DIR,
-    WEAVELING_CONFIG, WEAVELING_CONSUMERS_FOR_EACH_LISTENER, WEAVELING_HOSTS, WEAVELING_LISTEN,
-    WEAVELING_MAIL_ANYONE_EACH_HOUR, WEAVELING_MAIL_FROM, WEAVELING_MAIL_INVITATIONS_EACH_HOUR,
-    WEAVELING_MAIL_RESEND_KEY, WEAVELING_MAIL_RESEND_KEY_FILE, WEAVELING_MAIL_SMTP_HOST,
-    WEAVELING_MAIL_SMTP_PASSWORD, WEAVELING_MAIL_SMTP_PASSWORD_FILE, WEAVELING_MAIL_SMTP_PORT,
-    WEAVELING_MAIL_SMTP_SECURITY, WEAVELING_MAIL_SMTP_USER, WEAVELING_MESSAGES_HANDLED_AT_ONCE,
-    WEAVELING_POOL_PER_FEATURE, WEAVELING_PUBLIC_URL, WEAVELING_TOTP_KEY, WEAVELING_TOTP_KEY_FILE,
+    UnreadablePool, UnreadablePublicUrl, UnreadableSending, UnreadableShare, UnreadableTotpKey,
+    UnsetSecrets, Unsettled, WEAVELING_ADDRESS_KEY, WEAVELING_ADDRESS_KEY_FILE,
+    WEAVELING_ASSETS_FOLDER, WEAVELING_ASSETS_MOST_EACH_ACCOUNT,
+    WEAVELING_ASSETS_MOST_EACH_PROJECT, WEAVELING_ASSETS_MOST_EACH_UPLOAD,
+    WEAVELING_ASSETS_MOST_KEPT, WEAVELING_CLIENT_DIR, WEAVELING_CONFIG,
+    WEAVELING_CONSUMERS_FOR_EACH_LISTENER, WEAVELING_HOSTS, WEAVELING_LISTEN,
+    WEAVELING_LISTENERS_SHARE_OF_POOL, WEAVELING_MAIL_ANYONE_EACH_HOUR, WEAVELING_MAIL_FROM,
+    WEAVELING_MAIL_INVITATIONS_EACH_HOUR, WEAVELING_MAIL_RESEND_KEY,
+    WEAVELING_MAIL_RESEND_KEY_FILE, WEAVELING_MAIL_SMTP_HOST, WEAVELING_MAIL_SMTP_PASSWORD,
+    WEAVELING_MAIL_SMTP_PASSWORD_FILE, WEAVELING_MAIL_SMTP_PORT, WEAVELING_MAIL_SMTP_SECURITY,
+    WEAVELING_MAIL_SMTP_USER, WEAVELING_MESSAGES_HANDLED_AT_ONCE, WEAVELING_POOL_PER_FEATURE,
+    WEAVELING_PUBLIC_URL, WEAVELING_TOTP_KEY, WEAVELING_TOTP_KEY_FILE,
 };
 pub use shielding::shielded;
 pub use sign_up::{SignUp, UnreadableSignUp, WEAVELING_SIGN_UP};
@@ -89,6 +91,8 @@ pub struct Adapters {
     recognising_guests: Option<RecognisingGuests>,
     authorizer: Arc<dyn Authorizer>,
     flakiness: Option<Flakiness>,
+    pool_each_feature: Option<u32>,
+    listeners_share_of_pool: u8,
     sign_up: SignUp,
 }
 
@@ -226,6 +230,8 @@ impl Adapters {
             recognising_guests,
             authorizer,
             flakiness: None,
+            pool_each_feature: storage.pool_each_feature(),
+            listeners_share_of_pool: messaging::LISTENERS_SHARE_OF_POOL,
             sign_up: SignUp::Open,
         })
     }
@@ -279,6 +285,15 @@ impl Adapters {
             accounts: self
                 .accounts
                 .map(|accounts| accounts.holding_key_ceremonies(ceremonies)),
+            ..self
+        }
+    }
+
+    /// Lets each feature's listeners use the given percentage of its pool,
+    /// leaving the rest to requests and whatever else reads or writes.
+    pub fn sharing_the_pool_with_listeners(self, percent: u8) -> Self {
+        Self {
+            listeners_share_of_pool: percent,
             ..self
         }
     }
@@ -372,10 +387,22 @@ pub fn app(adapters: Adapters) -> Router {
         ));
     let mut routes = Routes::new().nest("/service", service);
 
-    let accounts_listeners = adapters
+    let limiting_concurrency = |listeners: Vec<Arc<dyn Listener>>| match adapters.pool_each_feature
+    {
+        Some(pooled) => {
+            let limit = ConcurrencyLimit::share_of(pooled, adapters.listeners_share_of_pool);
+            listeners
+                .into_iter()
+                .map(|listener| limit.applied_to(listener))
+                .collect()
+        }
+        None => listeners,
+    };
+    let accounts_listeners: Vec<Arc<dyn Listener>> = adapters
         .accounts
         .iter()
-        .flat_map(|accounts| accounts.listeners.clone());
+        .flat_map(|accounts| limiting_concurrency(accounts.listeners.clone()))
+        .collect();
     let mut listeners = Vec::new();
     let mut topics: Vec<Arc<dyn live::Topic>> = vec![Arc::new(refusals::RefusalsTopic {
         broadcaster: adapters.refusals.clone(),
@@ -387,7 +414,7 @@ pub fn app(adapters: Adapters) -> Router {
     for feature in adapters.features {
         routes = routes.merge(feature.routes);
         topics.extend(feature.topics);
-        listeners.extend(feature.listeners);
+        listeners.extend(limiting_concurrency(feature.listeners));
     }
     for listener in listeners.into_iter().chain(accounts_listeners) {
         adapters.dispatcher.listen(match adapters.flakiness {

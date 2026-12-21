@@ -58,7 +58,7 @@ impl KeptHandler for TellStateListener {
         let heard = eventpublishing::published_in::<IgnoredAny>(message)?
             .aggregate
             .version;
-        let standing = self.outlines.standing(&outline).await?;
+        let standing = self.outlines.standing(transaction, &outline).await?;
         if standing.version.count() > heard {
             return Ok(());
         }

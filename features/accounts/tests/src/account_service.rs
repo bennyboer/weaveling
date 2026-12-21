@@ -23,7 +23,7 @@ async fn ada_signed_up(wired: &Wired) -> AccountId {
 
     wired
         .secrets
-        .holder(&EmailAddress::new(ADA).expect("a plain address"))
+        .holder(None, &EmailAddress::new(ADA).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .expect("the address should be held")
@@ -82,7 +82,7 @@ async fn an_account_signs_itself_up() {
     // then: the account itself is the agent of its sign up
     let recorded = wired
         .store
-        .read_from(&AggregateId::from(&id), KIND, Version::ZERO)
+        .read_from(None, &AggregateId::from(&id), KIND, Version::ZERO)
         .await
         .expect("reading should succeed");
     assert_eq!(recorded[0].metadata.agent, id.acting());
@@ -383,7 +383,7 @@ async fn signing_up_with_an_address_already_taken_makes_no_account_and_tells_its
     assert_eq!(
         wired
             .secrets
-            .holder(&EmailAddress::new(ADA).expect("a plain address"))
+            .holder(None, &EmailAddress::new(ADA).expect("a plain address"))
             .await
             .expect("reading should succeed"),
         Some(id)
@@ -450,7 +450,7 @@ async fn what_is_given_is_checked_before_anything_is_kept() {
     assert_eq!(
         wired
             .secrets
-            .holder(&EmailAddress::new(ADA).expect("a plain address"))
+            .holder(None, &EmailAddress::new(ADA).expect("a plain address"))
             .await
             .expect("reading should succeed"),
         None
@@ -480,16 +480,7 @@ impl EventStore<AccountEvent> for Refusing {
 
     async fn read_from(
         &self,
-        _aggregate: &AggregateId,
-        _kind: AggregateType,
-        _from: Version,
-    ) -> Result<Vec<Recorded<AccountEvent>>, StoreError> {
-        Ok(Vec::new())
-    }
-
-    async fn read_from_within(
-        &self,
-        _transaction: &mut Transaction,
+        _within: Option<&mut Transaction>,
         _aggregate: &AggregateId,
         _kind: AggregateType,
         _from: Version,
@@ -509,15 +500,7 @@ impl EventStore<AccountEvent> for Refusing {
 
     async fn latest_snapshot(
         &self,
-        _aggregate: &AggregateId,
-        _kind: AggregateType,
-    ) -> Result<Option<Recorded<AccountEvent>>, StoreError> {
-        Ok(None)
-    }
-
-    async fn latest_snapshot_within(
-        &self,
-        _transaction: &mut Transaction,
+        _within: Option<&mut Transaction>,
         _aggregate: &AggregateId,
         _kind: AggregateType,
     ) -> Result<Option<Recorded<AccountEvent>>, StoreError> {
@@ -590,7 +573,7 @@ async fn a_sign_up_whose_account_cannot_be_kept_frees_its_address_again() {
     assert_eq!(
         wired
             .secrets
-            .holder(&EmailAddress::new(ADA).expect("a plain address"))
+            .holder(None, &EmailAddress::new(ADA).expect("a plain address"))
             .await
             .expect("reading should succeed"),
         None,

@@ -59,7 +59,11 @@ pub trait BoardCatalog: Send + Sync {
         ideas: &[IdeaLink],
     ) -> Result<(), CatalogError>;
 
-    async fn boards_holding(&self, idea: &IdeaLink) -> Result<Vec<BoardId>, CatalogError>;
+    async fn boards_holding(
+        &self,
+        transaction: &mut Transaction,
+        idea: &IdeaLink,
+    ) -> Result<Vec<BoardId>, CatalogError>;
 
     async fn lay_tombstone(
         &self,
@@ -75,7 +79,11 @@ pub trait BoardCatalog: Send + Sync {
         at_most: u64,
     ) -> Result<u64, CatalogError>;
 
-    async fn held_though_tombstoned(&self, board: BoardId) -> Result<Vec<IdeaLink>, CatalogError>;
+    async fn held_though_tombstoned(
+        &self,
+        transaction: &mut Transaction,
+        board: BoardId,
+    ) -> Result<Vec<IdeaLink>, CatalogError>;
 
     async fn lay_project_tombstone(
         &self,
@@ -84,11 +92,9 @@ pub trait BoardCatalog: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
-    async fn has_project_tombstone(&self, project: &ProjectLink) -> Result<bool, CatalogError>;
-
-    async fn has_project_tombstone_within(
+    async fn has_project_tombstone(
         &self,
-        transaction: &mut Transaction,
+        within: Option<&mut Transaction>,
         project: &ProjectLink,
     ) -> Result<bool, CatalogError>;
 }

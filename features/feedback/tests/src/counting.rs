@@ -87,20 +87,29 @@ impl AccessCatalog for CountedAccess {
 
     async fn role_of(
         &self,
+        within: Option<&mut Transaction>,
         project: &str,
         account: &AccountId,
     ) -> Result<Option<Role>, AccessError> {
         self.roles_asked.fetch_add(1, Ordering::SeqCst);
 
-        self.kept.role_of(project, account).await
+        self.kept.role_of(within, project, account).await
     }
 
-    async fn is_in_the_trash(&self, project: &str) -> Result<bool, AccessError> {
-        self.kept.is_in_the_trash(project).await
+    async fn is_in_the_trash(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+    ) -> Result<bool, AccessError> {
+        self.kept.is_in_the_trash(within, project).await
     }
 
-    async fn is_heard_of(&self, project: &str) -> Result<bool, AccessError> {
-        self.kept.is_heard_of(project).await
+    async fn is_heard_of(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+    ) -> Result<bool, AccessError> {
+        self.kept.is_heard_of(within, project).await
     }
 
     async fn projects_of(&self, account: &AccountId) -> Result<Vec<String>, AccessError> {

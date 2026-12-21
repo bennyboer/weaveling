@@ -277,12 +277,16 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
         Ok(Some(subject))
     }
 
-    async fn piece(&self, piece: &FeedbackId) -> Result<Option<CataloguedFeedback>, CatalogError> {
+    async fn piece(
+        &self,
+        within: Option<&mut Transaction>,
+        piece: &FeedbackId,
+    ) -> Result<Option<CataloguedFeedback>, CatalogError> {
         sqlx::query(AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM feedback WHERE feedback = $1"
         )))
         .bind(piece.to_string())
-        .fetch_optional(&self.pool)
+        .fetch_optional(postgres::reader(within, &self.pool).map_err(CatalogError::backend)?)
         .await
         .map_err(CatalogError::backend)?
         .as_ref()

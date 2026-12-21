@@ -161,6 +161,7 @@ impl Guests {
     pub async fn shared_as(&self, invitation: &str) -> Vec<SharedAs> {
         self.invitation_events
             .read_from(
+                None,
                 &AggregateId::from(invitation.to_owned()),
                 KIND,
                 Version::of(1),
@@ -180,6 +181,7 @@ impl Guests {
     pub async fn languages_told(&self, invitation: &str) -> Vec<Option<Language>> {
         self.invitation_events
             .read_from(
+                None,
                 &AggregateId::from(invitation.to_owned()),
                 KIND,
                 Version::of(1),
@@ -199,6 +201,7 @@ impl Guests {
     pub async fn forget_token_of(&self, invitation: &str) -> String {
         self.invitation_events
             .read_from(
+                None,
                 &AggregateId::from(invitation.to_owned()),
                 KIND,
                 Version::of(1),

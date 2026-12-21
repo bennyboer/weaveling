@@ -34,7 +34,7 @@ async fn catalogued(wired: &Wired, id: &InvitationId) {
 async fn events_of(wired: &Wired, id: &InvitationId) -> Vec<(InvitationEvent, Agent)> {
     wired
         .store
-        .read_from(&AggregateId::from(id), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(id), KIND, Version::of(1))
         .await
         .expect("reading should succeed")
         .into_iter()

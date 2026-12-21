@@ -80,12 +80,13 @@ impl ReadingCopyCatalog for LateHeardCopies {
 
     async fn known(
         &self,
+        within: Option<&mut Transaction>,
         copies: &[ReadingCopyLink],
     ) -> Result<HashMap<ReadingCopyLink, KnownReadingCopy>, CatalogError> {
         if self.missing_once.swap(false, Ordering::SeqCst) {
             return Ok(HashMap::new());
         }
 
-        self.kept.known(copies).await
+        self.kept.known(within, copies).await
     }
 }

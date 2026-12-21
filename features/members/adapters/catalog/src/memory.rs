@@ -120,6 +120,7 @@ impl MembershipCatalog for InMemoryMembershipCatalog {
 
     async fn role_of(
         &self,
+        _within: Option<&mut Transaction>,
         project: &ProjectLink,
         account: &AccountId,
     ) -> Result<Option<Role>, CatalogError> {
@@ -129,7 +130,11 @@ impl MembershipCatalog for InMemoryMembershipCatalog {
             .and_then(|members| role_in(members, account)))
     }
 
-    async fn memberships_of(&self, account: &AccountId) -> Result<Vec<Membership>, CatalogError> {
+    async fn memberships_of(
+        &self,
+        _within: Option<&mut Transaction>,
+        account: &AccountId,
+    ) -> Result<Vec<Membership>, CatalogError> {
         Ok(self
             .read()
             .values()
@@ -219,7 +224,11 @@ impl MembershipCatalog for InMemoryMembershipCatalog {
         Ok(())
     }
 
-    async fn is_in_the_trash(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
+    async fn is_in_the_trash(
+        &self,
+        _within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError> {
         Ok(self
             .trash
             .read()

@@ -209,7 +209,7 @@ async fn people_typed_and_picked_are_invited_together_an_account_picked_listed_b
     let id: InvitationId = made[1].id.parse().expect("an invitation's id");
     let issued = wired
         .store
-        .read_from(&AggregateId::from(&id), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(&id), KIND, Version::of(1))
         .await
         .expect("reading should succeed");
     assert!(matches!(

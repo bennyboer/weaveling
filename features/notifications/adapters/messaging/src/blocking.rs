@@ -190,7 +190,7 @@ mod tests {
     async fn is_blocked(bench: &Bench, block: &Block) -> bool {
         bench
             .blocks
-            .is_blocked(block)
+            .is_blocked(None, block)
             .await
             .expect("asking should succeed")
     }

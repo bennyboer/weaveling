@@ -88,7 +88,7 @@ impl InvitationsCore {
         &self,
         project: &ProjectLink,
     ) -> Result<(), InvitationsError> {
-        if self.catalog.has_project_tombstone(project).await? {
+        if self.catalog.has_project_tombstone(None, project).await? {
             return Err(InvitationsError::ProjectNotThere);
         }
 

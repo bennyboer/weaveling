@@ -302,7 +302,7 @@ async fn an_idea_is_snapshotted_once_the_threshold_is_reached() {
     // then: it has no snapshot yet
     assert!(
         store
-            .latest_snapshot(&AggregateId::from(&id), KIND)
+            .latest_snapshot(None, &AggregateId::from(&id), KIND)
             .await
             .expect("looking should succeed")
             .is_none(),
@@ -364,7 +364,7 @@ async fn an_idea_survives_on_its_snapshot_alone() {
     // and: everything before its snapshot pruned
     let key = AggregateId::from(&id);
     let snapshot = store
-        .latest_snapshot(&key, KIND)
+        .latest_snapshot(None, &key, KIND)
         .await
         .expect("looking should succeed")
         .expect("a hundred events should have earned a snapshot");
@@ -393,7 +393,7 @@ async fn an_idea_survives_on_its_snapshot_alone() {
     // and: only the snapshot left
     assert_eq!(
         store
-            .read_from(&key, KIND, Version::ZERO)
+            .read_from(None, &key, KIND, Version::ZERO)
             .await
             .expect("reading should succeed")
             .len(),

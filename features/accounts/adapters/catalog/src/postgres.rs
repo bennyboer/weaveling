@@ -387,10 +387,14 @@ impl AccountCatalog for PostgresAccountCatalog {
         Ok(())
     }
 
-    async fn is_in_the_trash(&self, project: &str) -> Result<bool, CatalogError> {
+    async fn is_in_the_trash(
+        &self,
+        transaction: &mut Transaction,
+        project: &str,
+    ) -> Result<bool, CatalogError> {
         let kept: Option<bool> = sqlx::query_scalar(IN_THE_TRASH)
             .bind(project)
-            .fetch_optional(&self.pool)
+            .fetch_optional(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 

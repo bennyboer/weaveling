@@ -132,7 +132,7 @@ impl AccountsCore {
             self.end_session_by_digest(&digest).await?;
             return Ok(None);
         }
-        let account = self.get(&session.account).await?.state;
+        let account = self.get(None, &session.account).await?.state;
         let gone_meanwhile =
             session.stage == Stage::SignedIn && account.pending_deletion().is_some();
         if account.is_locked_by_the_operator()
@@ -157,7 +157,7 @@ impl AccountsCore {
         &self,
         email: &EmailAddress,
     ) -> Result<Option<(AccountId, Account, PasswordHash)>, AccountsError> {
-        let Some((id, account)) = self.whose(email).await? else {
+        let Some((id, account)) = self.whose(None, email).await? else {
             return Ok(None);
         };
         let Some(kept) = self.passwords.of(&id).await? else {

@@ -86,9 +86,11 @@ impl ReadingsCore {
         within: Option<&mut Transaction>,
         copy: &ReadingCopyId,
     ) -> Result<(), ReadingsError> {
-        let standing = self.events.latest(&AggregateId::from(copy)).await?;
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let standing = self
+                .events
+                .latest(Some(&mut *transaction), &AggregateId::from(copy))
+                .await?;
             if standing.state.is_deleted() {
                 self.copies.forget(transaction, copy).await?;
                 self.guest_access
@@ -210,7 +212,7 @@ impl ReadingsCore {
     ) -> Result<Option<ReadingCopySummary>, ReadingsError> {
         let standing = self
             .events
-            .latest_within(transaction, &AggregateId::from(copy))
+            .latest(Some(&mut *transaction), &AggregateId::from(copy))
             .await?;
 
         Ok((!standing.state.is_deleted()).then(|| ReadingCopySummary::of(*copy, &standing.state)))
@@ -228,7 +230,7 @@ impl ReadingsCore {
             .map_err(|_| ReadingsError::ReadingCopyNotThere)?;
         let standing = self
             .events
-            .latest_if_any(&AggregateId::from(&id))
+            .latest_if_any(None, &AggregateId::from(&id))
             .await?
             .ok_or(ReadingsError::ReadingCopyNotThere)?
             .state;
@@ -319,7 +321,7 @@ impl ReadingsCore {
         };
         let owner = self
             .authorizer
-            .may(agent, Act::Manage, project.as_str())
+            .may(None, agent, Act::Manage, project.as_str())
             .await?;
         for copy in listed {
             copy.may_change = owner || &copy.made_by == agent;

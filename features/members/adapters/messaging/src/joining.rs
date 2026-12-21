@@ -136,6 +136,7 @@ mod tests {
         bench
             .store
             .read_from(
+                None,
                 &AggregateId::from(&ProjectLink::from("project_1")),
                 KIND,
                 Version::of(2),

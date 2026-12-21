@@ -173,7 +173,11 @@ impl BoardCatalog for InMemoryBoardCatalog {
         Ok(())
     }
 
-    async fn boards_holding(&self, idea: &IdeaLink) -> Result<Vec<BoardId>, CatalogError> {
+    async fn boards_holding(
+        &self,
+        _transaction: &mut Transaction,
+        idea: &IdeaLink,
+    ) -> Result<Vec<BoardId>, CatalogError> {
         Ok(self
             .read_pins()
             .by_idea
@@ -266,7 +270,11 @@ impl BoardCatalog for InMemoryBoardCatalog {
         Ok(pieces + summaries + projects)
     }
 
-    async fn held_though_tombstoned(&self, board: BoardId) -> Result<Vec<IdeaLink>, CatalogError> {
+    async fn held_though_tombstoned(
+        &self,
+        _transaction: &mut Transaction,
+        board: BoardId,
+    ) -> Result<Vec<IdeaLink>, CatalogError> {
         let pins = self.read_pins();
         let mut found: Vec<IdeaLink> = pins
             .by_board
@@ -297,20 +305,16 @@ impl BoardCatalog for InMemoryBoardCatalog {
         Ok(())
     }
 
-    async fn has_project_tombstone(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
+    async fn has_project_tombstone(
+        &self,
+        _within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError> {
         Ok(self
             .projects_gone
             .read()
             .expect("board catalog lock poisoned")
             .contains_key(project))
-    }
-
-    async fn has_project_tombstone_within(
-        &self,
-        _transaction: &mut Transaction,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError> {
-        self.has_project_tombstone(project).await
     }
 }
 

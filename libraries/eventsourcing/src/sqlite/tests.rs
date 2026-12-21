@@ -204,7 +204,7 @@ async fn a_started_stream(bench: &OnSqlite, aggregate: &AggregateId) {
 
 async fn titles_in(store: &SqliteEventStore<SampleEvent>, aggregate: &AggregateId) -> Vec<String> {
     store
-        .read_from(aggregate, SAMPLE, Version::ZERO)
+        .read_from(None, aggregate, SAMPLE, Version::ZERO)
         .await
         .expect("reading should succeed")
         .into_iter()
@@ -235,7 +235,7 @@ async fn an_event_keeps_the_instant_it_happened_to_the_nanosecond() {
         .expect("appending should succeed");
     let found = bench
         .store()
-        .read_from(&aggregate, SAMPLE, Version::ZERO)
+        .read_from(None, &aggregate, SAMPLE, Version::ZERO)
         .await
         .expect("reading should succeed");
 
@@ -443,7 +443,7 @@ async fn commands_on_one_sample_in_one_transaction_need_no_other_connection() {
     // then: the sample has the last title
     assert_eq!(
         service
-            .latest(&aggregate)
+            .latest(None, &aggregate)
             .await
             .expect("the sample should be there")
             .state

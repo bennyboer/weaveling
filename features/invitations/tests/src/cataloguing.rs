@@ -250,7 +250,7 @@ async fn a_retired_invitation_is_collapsed_to_a_snapshot_that_keeps_no_address()
     let stream = listing
         .wired
         .store
-        .read_from(&AggregateId::from(&id), KIND, Version::ZERO)
+        .read_from(None, &AggregateId::from(&id), KIND, Version::ZERO)
         .await
         .expect("reading should succeed");
     assert_eq!(stream.len(), 1, "every event before the snapshot is gone");

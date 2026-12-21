@@ -67,6 +67,7 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
 
     async fn invitations_on(
         &self,
+        _within: Option<&mut Transaction>,
         subject: &Subject,
     ) -> Result<Vec<GuestInvitationSummary>, CatalogError> {
         let mut on: Vec<GuestInvitationSummary> = self

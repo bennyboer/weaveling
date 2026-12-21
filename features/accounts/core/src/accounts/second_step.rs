@@ -180,7 +180,7 @@ impl AccountsCore {
         &self,
         account: &AccountId,
     ) -> Result<Vec<(KeyId, KeyCredential)>, AccountsError> {
-        let holder = self.get(account).await?.state;
+        let holder = self.get(None, account).await?.state;
 
         Ok(self
             .key_credentials
@@ -258,7 +258,7 @@ impl AccountsCore {
         self.sessions.end(transaction, &owing.digest()).await?;
         let holder = self
             .events
-            .latest_within(transaction, &AggregateId::from(account))
+            .latest(Some(&mut *transaction), &AggregateId::from(account))
             .await?
             .state;
 

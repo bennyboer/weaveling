@@ -65,7 +65,7 @@ fn made_an_author() -> About {
 async fn hearing(listed: &Listed, notice: &NoticeId, version: u64) {
     let recorded = listed
         .store
-        .read_from(&AggregateId::from(notice), KIND, Version::of(version))
+        .read_from(None, &AggregateId::from(notice), KIND, Version::of(version))
         .await
         .expect("reading should succeed")
         .into_iter()

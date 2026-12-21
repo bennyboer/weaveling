@@ -99,16 +99,18 @@ impl KeptHandler for NoteSharedWithYouListener {
         let for_account = matches!(meant_for, Meant::Account(_));
         let recipient = match meant_for {
             Meant::Account(account) => Recipient::Account(account),
-            Meant::Address(email) => match self.notifications.account_at(&email).await? {
-                Some(account) => Recipient::Account(account),
-                None => Recipient::Address {
-                    email,
-                    language: language
-                        .as_deref()
-                        .and_then(Language::told)
-                        .unwrap_or_default(),
-                },
-            },
+            Meant::Address(email) => {
+                match self.notifications.account_at(transaction, &email).await? {
+                    Some(account) => Recipient::Account(account),
+                    None => Recipient::Address {
+                        email,
+                        language: language
+                            .as_deref()
+                            .and_then(Language::told)
+                            .unwrap_or_default(),
+                    },
+                }
+            }
         };
         let by = (told.agent.kind == AN_ACCOUNT)
             .then_some(told.agent.id)

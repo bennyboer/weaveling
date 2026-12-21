@@ -176,6 +176,7 @@ pub trait GuestInvitationCatalog: Send + Sync {
     /// The invitations to a subject not deleted, the newest first, those withdrawn after all that still work.
     async fn invitations_on(
         &self,
+        within: Option<&mut Transaction>,
         subject: &Subject,
     ) -> Result<Vec<GuestInvitationSummary>, CatalogError>;
 
@@ -336,7 +337,11 @@ pub trait SubjectCatalog: Send + Sync {
     ) -> Result<(), CatalogError>;
 
     /// The name a subject was last given; none if it was never heard of, or is gone.
-    async fn name_of(&self, subject: &Subject) -> Result<Option<String>, CatalogError>;
+    async fn name_of(
+        &self,
+        within: Option<&mut Transaction>,
+        subject: &Subject,
+    ) -> Result<Option<String>, CatalogError>;
 
     /// The subjects known to have closed before a time, so the invitations to them have ended.
     async fn closed_before(&self, before: OffsetDateTime) -> Result<Vec<Subject>, CatalogError>;

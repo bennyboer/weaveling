@@ -29,6 +29,19 @@ async fn a_workbench() -> Wired {
     wired
 }
 
+async fn boards_holding(wired: &Wired, idea: &str) -> Vec<BoardId> {
+    let mut transaction = InMemoryTransactions::new()
+        .begin()
+        .await
+        .expect("beginning should succeed");
+
+    wired
+        .catalog
+        .boards_holding(&mut transaction, &an_idea(idea))
+        .await
+        .expect("looking should succeed")
+}
+
 fn an_idea(named: &str) -> IdeaLink {
     IdeaLink::from(named)
 }
@@ -156,11 +169,7 @@ async fn pinning_an_idea_puts_it_in_the_index() {
 
     // then: the index says the board holds it
     assert_eq!(
-        wired
-            .catalog
-            .boards_holding(&an_idea("idea_1"))
-            .await
-            .expect("looking should succeed"),
+        boards_holding(&wired, "idea_1").await,
         vec![board],
         "the board answers which of its own ideas it holds, from its own events"
     );
@@ -186,14 +195,7 @@ async fn unpinning_an_idea_takes_it_out_of_the_index() {
     wired.settle().await;
 
     // then: the index no longer says any board holds it
-    assert!(
-        wired
-            .catalog
-            .boards_holding(&an_idea("idea_1"))
-            .await
-            .expect("looking should succeed")
-            .is_empty()
-    );
+    assert!(boards_holding(&wired, "idea_1").await.is_empty());
 }
 
 #[tokio::test]
@@ -258,7 +260,7 @@ async fn discarding_an_idea_nobody_pinned_is_harmless() {
 async fn pinned_as_published(wired: &Wired, board: &BoardId) -> Message {
     let recorded = wired
         .store
-        .read_from(&AggregateId::from(board), KIND, Version::ZERO)
+        .read_from(None, &AggregateId::from(board), KIND, Version::ZERO)
         .await
         .expect("reading should succeed")
         .into_iter()
@@ -285,7 +287,7 @@ async fn a_discarded_idea_is_let_go_of_in_the_name_of_the_system() {
     // then: it is let go of in the system's name
     let recorded = wired
         .store
-        .read_from(&AggregateId::from(&board), KIND, Version::ZERO)
+        .read_from(None, &AggregateId::from(&board), KIND, Version::ZERO)
         .await
         .expect("reading should succeed");
     assert_eq!(
@@ -324,12 +326,7 @@ async fn letting_go_in_the_name_of_the_system_does_not_wait_on_knowing_whom_to_l
 
     // then: the index finds no board holding it
     assert!(
-        wired
-            .catalog
-            .boards_holding(&an_idea("idea_1"))
-            .await
-            .expect("looking should succeed")
-            .is_empty(),
+        boards_holding(&wired, "idea_1").await.is_empty(),
         "a discarded idea left pinned for good would wait on a list it never needed"
     );
 }
@@ -356,12 +353,7 @@ async fn a_late_pin_does_not_bring_back_the_ideas_of_a_discarded_board() {
 
     // then: the index does not say any board holds it
     assert!(
-        wired
-            .catalog
-            .boards_holding(&an_idea("idea_1"))
-            .await
-            .expect("looking should succeed")
-            .is_empty(),
+        boards_holding(&wired, "idea_1").await.is_empty(),
         "a discarded board still lists its ideas, so reading it back must not put them in the index again"
     );
 }

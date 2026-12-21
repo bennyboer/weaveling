@@ -10,6 +10,9 @@ const DUPLICATE_DATABASE: &str = "42P04";
 #[async_trait]
 pub trait Databases: Send + Sync {
     async fn ready(&self, feature: &str) -> Result<PgPool, Unprepared>;
+
+    /// How many connections each feature's pool holds.
+    fn connections_each(&self) -> u32;
 }
 
 /// Each feature's database on one PostgreSQL server, each with a pool of its own.
@@ -34,6 +37,10 @@ impl Databases for ServerDatabases {
         ensure(&self.server, feature).await?;
 
         connect(&self.server, feature, self.pool_per_feature).await
+    }
+
+    fn connections_each(&self) -> u32 {
+        self.pool_per_feature
     }
 }
 

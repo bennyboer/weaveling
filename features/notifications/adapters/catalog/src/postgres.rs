@@ -299,34 +299,29 @@ impl NoticeCatalog for PostgresNoticeCatalog {
         Ok(())
     }
 
-    async fn people(&self, accounts: &[AccountId]) -> Result<Vec<Person>, CatalogError> {
+    async fn people(
+        &self,
+        within: Option<&mut Transaction>,
+        accounts: &[AccountId],
+    ) -> Result<Vec<Person>, CatalogError> {
         sqlx::query(PEOPLE)
             .bind(accounts.iter().map(ToString::to_string).collect::<Vec<_>>())
-            .fetch_all(&self.pool)
+            .fetch_all(postgres::reader(within, &self.pool).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .iter()
-            .map(|row: &PgRow| {
-                Ok(Person {
-                    account: AccountId::from(
-                        row.try_get::<String, _>("account")
-                            .map_err(CatalogError::backend)?,
-                    ),
-                    name: row.try_get("name").map_err(CatalogError::backend)?,
-                    email: EmailAddress::new(
-                        &row.try_get::<String, _>("email")
-                            .map_err(CatalogError::backend)?,
-                    )
-                    .map_err(CatalogError::backend)?,
-                })
-            })
+            .map(to_person)
             .collect()
     }
 
-    async fn account_at(&self, email: &EmailAddress) -> Result<Option<AccountId>, CatalogError> {
+    async fn account_at(
+        &self,
+        transaction: &mut Transaction,
+        email: &EmailAddress,
+    ) -> Result<Option<AccountId>, CatalogError> {
         Ok(sqlx::query_scalar::<_, String>(ACCOUNT_AT)
             .bind(email.as_str())
-            .fetch_optional(&self.pool)
+            .fetch_optional(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .map(AccountId::from))
@@ -367,10 +362,14 @@ impl NoticeCatalog for PostgresNoticeCatalog {
         Ok(())
     }
 
-    async fn language_of(&self, account: &AccountId) -> Result<Option<Language>, CatalogError> {
+    async fn language_of(
+        &self,
+        within: Option<&mut Transaction>,
+        account: &AccountId,
+    ) -> Result<Option<Language>, CatalogError> {
         sqlx::query_scalar::<_, String>(LANGUAGE_OF)
             .bind(account.to_string())
-            .fetch_optional(&self.pool)
+            .fetch_optional(postgres::reader(within, &self.pool).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .map(|tag| {
@@ -380,10 +379,14 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .transpose()
     }
 
-    async fn notices_of(&self, account: &AccountId) -> Result<Vec<NoticeId>, CatalogError> {
+    async fn notices_of(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+    ) -> Result<Vec<NoticeId>, CatalogError> {
         sqlx::query_scalar::<_, String>(NOTICES_OF)
             .bind(account.to_string())
-            .fetch_all(&self.pool)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .into_iter()
@@ -394,12 +397,16 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .collect()
     }
 
-    async fn notices_about(&self, subject: &Subject) -> Result<Vec<NoticeId>, CatalogError> {
+    async fn notices_about(
+        &self,
+        transaction: &mut Transaction,
+        subject: &Subject,
+    ) -> Result<Vec<NoticeId>, CatalogError> {
         let (kind, id) = kept::subject_columns(subject);
         sqlx::query_scalar::<_, String>(NOTICES_ABOUT)
             .bind(kind)
             .bind(id)
-            .fetch_all(&self.pool)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .into_iter()
@@ -410,10 +417,14 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .collect()
     }
 
-    async fn notices_of_guest(&self, guest: &GuestLink) -> Result<Vec<NoticeId>, CatalogError> {
+    async fn notices_of_guest(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestLink,
+    ) -> Result<Vec<NoticeId>, CatalogError> {
         sqlx::query_scalar::<_, String>(NOTICES_OF_GUEST)
             .bind(guest.as_str())
-            .fetch_all(&self.pool)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .into_iter()
@@ -487,21 +498,26 @@ impl NoticeCatalog for PostgresNoticeCatalog {
         Ok(())
     }
 
-    async fn has_project_tombstone(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
+    async fn has_project_tombstone(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError> {
         sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
             .bind(project.to_string())
-            .fetch_one(&self.pool)
+            .fetch_one(postgres::reader(within, &self.pool).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)
     }
 
     async fn accounts_noticed_about(
         &self,
+        transaction: &mut Transaction,
         project: &ProjectLink,
     ) -> Result<Vec<AccountId>, CatalogError> {
         Ok(sqlx::query_scalar::<_, String>(ACCOUNTS_NOTICED_ABOUT)
             .bind(project.to_string())
-            .fetch_all(&self.pool)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .into_iter()
@@ -580,4 +596,19 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .map_err(CatalogError::backend)?
             .rows_affected())
     }
+}
+
+fn to_person(row: &PgRow) -> Result<Person, CatalogError> {
+    Ok(Person {
+        account: AccountId::from(
+            row.try_get::<String, _>("account")
+                .map_err(CatalogError::backend)?,
+        ),
+        name: row.try_get("name").map_err(CatalogError::backend)?,
+        email: EmailAddress::new(
+            &row.try_get::<String, _>("email")
+                .map_err(CatalogError::backend)?,
+        )
+        .map_err(CatalogError::backend)?,
+    })
 }

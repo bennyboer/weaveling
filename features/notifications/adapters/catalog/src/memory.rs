@@ -181,7 +181,11 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         Ok(())
     }
 
-    async fn people(&self, accounts: &[AccountId]) -> Result<Vec<Person>, CatalogError> {
+    async fn people(
+        &self,
+        _within: Option<&mut Transaction>,
+        accounts: &[AccountId],
+    ) -> Result<Vec<Person>, CatalogError> {
         let known = self.people.read().expect("notice catalog lock poisoned");
 
         Ok(accounts
@@ -190,7 +194,11 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
             .collect())
     }
 
-    async fn account_at(&self, email: &EmailAddress) -> Result<Option<AccountId>, CatalogError> {
+    async fn account_at(
+        &self,
+        _transaction: &mut Transaction,
+        email: &EmailAddress,
+    ) -> Result<Option<AccountId>, CatalogError> {
         Ok(self
             .people
             .read()
@@ -220,7 +228,11 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         Ok(())
     }
 
-    async fn language_of(&self, account: &AccountId) -> Result<Option<Language>, CatalogError> {
+    async fn language_of(
+        &self,
+        _within: Option<&mut Transaction>,
+        account: &AccountId,
+    ) -> Result<Option<Language>, CatalogError> {
         Ok(self
             .languages
             .read()
@@ -247,7 +259,11 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         Ok(())
     }
 
-    async fn notices_of(&self, account: &AccountId) -> Result<Vec<NoticeId>, CatalogError> {
+    async fn notices_of(
+        &self,
+        _transaction: &mut Transaction,
+        account: &AccountId,
+    ) -> Result<Vec<NoticeId>, CatalogError> {
         let mut theirs: Vec<NoticeId> = self
             .read()
             .values()
@@ -259,7 +275,11 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         Ok(theirs)
     }
 
-    async fn notices_about(&self, subject: &Subject) -> Result<Vec<NoticeId>, CatalogError> {
+    async fn notices_about(
+        &self,
+        _transaction: &mut Transaction,
+        subject: &Subject,
+    ) -> Result<Vec<NoticeId>, CatalogError> {
         let mut about: Vec<NoticeId> = self
             .read()
             .values()
@@ -271,7 +291,11 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         Ok(about)
     }
 
-    async fn notices_of_guest(&self, guest: &GuestLink) -> Result<Vec<NoticeId>, CatalogError> {
+    async fn notices_of_guest(
+        &self,
+        _transaction: &mut Transaction,
+        guest: &GuestLink,
+    ) -> Result<Vec<NoticeId>, CatalogError> {
         let mut of: Vec<NoticeId> = self
             .read()
             .values()
@@ -341,12 +365,17 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         Ok(())
     }
 
-    async fn has_project_tombstone(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
+    async fn has_project_tombstone(
+        &self,
+        _within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError> {
         Ok(self.buried(project))
     }
 
     async fn accounts_noticed_about(
         &self,
+        _transaction: &mut Transaction,
         project: &ProjectLink,
     ) -> Result<Vec<AccountId>, CatalogError> {
         let mut noticed: Vec<AccountId> = self

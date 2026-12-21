@@ -165,7 +165,7 @@ mod tests {
         assert_eq!(
             bench
                 .catalog
-                .role_of(&project(), &grace())
+                .role_of(None, &project(), &grace())
                 .await
                 .expect("asked"),
             Some(Role::Reader),
@@ -175,7 +175,7 @@ mod tests {
         assert_eq!(
             bench
                 .catalog
-                .role_of(&project(), &ada())
+                .role_of(None, &project(), &ada())
                 .await
                 .expect("asked"),
             Some(Role::Owner)
@@ -209,7 +209,7 @@ mod tests {
         assert_eq!(
             bench
                 .catalog
-                .role_of(&project(), &grace())
+                .role_of(None, &project(), &grace())
                 .await
                 .expect("asked"),
             None,

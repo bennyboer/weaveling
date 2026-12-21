@@ -47,7 +47,7 @@ impl GuestsCore {
         self.assert_owner_or_author_of_project(agent, &project, GuestsError::SubjectNotThere)
             .await?;
 
-        let invitations = self.invitations.invitations_on(subject).await?;
+        let invitations = self.invitations.invitations_on(None, subject).await?;
         let mut found = Vec::new();
         for known in self.known_project_guests.reachable_in(&project).await? {
             let in_subject = crate::known_guests::standing_in(&known, subject, &invitations);
@@ -143,7 +143,7 @@ impl GuestsCore {
     ) -> Result<Option<KnownProjectGuest>, GuestsError> {
         Ok(self
             .known_project_guest_events
-            .latest_if_any(&AggregateId::from(id))
+            .latest_if_any(None, &AggregateId::from(id))
             .await?
             .map(|standing| standing.state))
     }

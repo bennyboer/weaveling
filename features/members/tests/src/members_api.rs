@@ -482,6 +482,7 @@ async fn joining_is_the_system_carrying_out_what_an_invitation_decided() {
     let recorded = members
         .store
         .read_from(
+            None,
             &AggregateId::from(&ProjectLink::from(PROJECT)),
             KIND,
             Version::of(1),

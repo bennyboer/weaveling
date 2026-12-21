@@ -219,18 +219,12 @@ impl SceneCatalog for TellingScenes {
             .await
     }
 
-    async fn has_project_tombstone(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
-        self.kept.has_project_tombstone(project).await
-    }
-
-    async fn has_project_tombstone_within(
+    async fn has_project_tombstone(
         &self,
-        transaction: &mut Transaction,
+        within: Option<&mut Transaction>,
         project: &ProjectLink,
     ) -> Result<bool, CatalogError> {
-        self.kept
-            .has_project_tombstone_within(transaction, project)
-            .await
+        self.kept.has_project_tombstone(within, project).await
     }
 }
 

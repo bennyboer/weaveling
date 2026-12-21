@@ -29,23 +29,12 @@ impl<E: Send + Sync> EventStore<E> for RefusesAppending<E> {
 
     async fn read_from(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
         from: Version,
     ) -> Result<Vec<Recorded<E>>, StoreError> {
-        self.0.read_from(aggregate, kind, from).await
-    }
-
-    async fn read_from_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-        from: Version,
-    ) -> Result<Vec<Recorded<E>>, StoreError> {
-        self.0
-            .read_from_within(transaction, aggregate, kind, from)
-            .await
+        self.0.read_from(within, aggregate, kind, from).await
     }
 
     async fn read_through(
@@ -60,21 +49,11 @@ impl<E: Send + Sync> EventStore<E> for RefusesAppending<E> {
 
     async fn latest_snapshot(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
     ) -> Result<Option<Recorded<E>>, StoreError> {
-        self.0.latest_snapshot(aggregate, kind).await
-    }
-
-    async fn latest_snapshot_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-    ) -> Result<Option<Recorded<E>>, StoreError> {
-        self.0
-            .latest_snapshot_within(transaction, aggregate, kind)
-            .await
+        self.0.latest_snapshot(within, aggregate, kind).await
     }
 
     async fn snapshot_at_or_before(
@@ -174,23 +153,12 @@ impl<E: Send + Sync> EventStore<E> for FailsAppending<E> {
 
     async fn read_from(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
         from: Version,
     ) -> Result<Vec<Recorded<E>>, StoreError> {
-        self.store.read_from(aggregate, kind, from).await
-    }
-
-    async fn read_from_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-        from: Version,
-    ) -> Result<Vec<Recorded<E>>, StoreError> {
-        self.store
-            .read_from_within(transaction, aggregate, kind, from)
-            .await
+        self.store.read_from(within, aggregate, kind, from).await
     }
 
     async fn read_through(
@@ -207,21 +175,11 @@ impl<E: Send + Sync> EventStore<E> for FailsAppending<E> {
 
     async fn latest_snapshot(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
     ) -> Result<Option<Recorded<E>>, StoreError> {
-        self.store.latest_snapshot(aggregate, kind).await
-    }
-
-    async fn latest_snapshot_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-    ) -> Result<Option<Recorded<E>>, StoreError> {
-        self.store
-            .latest_snapshot_within(transaction, aggregate, kind)
-            .await
+        self.store.latest_snapshot(within, aggregate, kind).await
     }
 
     async fn snapshot_at_or_before(

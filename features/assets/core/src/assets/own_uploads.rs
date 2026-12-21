@@ -64,7 +64,7 @@ impl AssetsCore {
                     None => {
                         let may = self
                             .authorizer
-                            .may(agent, Act::Write, project.as_str())
+                            .may(None, agent, Act::Write, project.as_str())
                             .await?;
                         writable.insert(project.clone(), may);
                         may

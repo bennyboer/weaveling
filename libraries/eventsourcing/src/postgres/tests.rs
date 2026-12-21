@@ -293,7 +293,7 @@ async fn commands_on_one_sample_in_one_transaction_need_no_other_connection() {
     // then: the sample has the last title
     assert_eq!(
         service
-            .latest(&aggregate)
+            .latest(None, &aggregate)
             .await
             .expect("the sample should be there")
             .state
@@ -379,7 +379,7 @@ async fn a_stream_forgotten_while_an_append_is_under_way_is_gone_either_way() {
     assert!(
         bench
             .store
-            .read_from(&aggregate, SAMPLE, Version::of(1))
+            .read_from(None, &aggregate, SAMPLE, Version::of(1))
             .await
             .expect("reading should succeed")
             .is_empty(),

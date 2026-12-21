@@ -117,10 +117,14 @@ impl PendingDraftCatalog for PostgresPendingDraftCatalog {
             .transpose()
     }
 
-    async fn waiting_on(&self, copy: &ReadingCopyLink) -> Result<Vec<PendingDraft>, CatalogError> {
+    async fn waiting_on(
+        &self,
+        transaction: &mut Transaction,
+        copy: &ReadingCopyLink,
+    ) -> Result<Vec<PendingDraft>, CatalogError> {
         sqlx::query(WAITING_ON)
             .bind(copy.as_str())
-            .fetch_all(&self.pool)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .iter()

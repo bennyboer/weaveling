@@ -17,7 +17,10 @@ use time::OffsetDateTime;
 /// New deliveries wake their listener's consumers, and a refused one is looked for again when it is due.
 pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
 
-pub const AT_MOST: i64 = 128;
+/// How many deliveries a consumer claims at once.
+/// It keeps its feature's room while it handles them, so a small batch lets the feature's
+/// other listeners take their turn soon, and each is handled long before its claim runs out.
+pub const AT_MOST: i64 = 16;
 
 pub const CONSUMERS_FOR_EACH_LISTENER: usize = 1;
 
@@ -220,6 +223,16 @@ impl DeliveryConsumer {
     }
 
     async fn drain_for(&self, listener: &Arc<dyn Listener>, at_most: i64) -> Drained {
+        let limit = listener.concurrency_limit();
+        let _room = match &limit {
+            Some(limit) => Some(limit.room().await),
+            None => None,
+        };
+        let _handling = self
+            .handling
+            .acquire()
+            .await
+            .expect("the consumer never closes its limit");
         let now = self.clock.now();
 
         let claimed = match self
@@ -246,11 +259,6 @@ impl DeliveryConsumer {
         let mut next_retry: Option<OffsetDateTime> = None;
 
         for queued in claimed {
-            let _handling = self
-                .handling
-                .acquire()
-                .await
-                .expect("the consumer never closes its limit");
             let refused = match listener.handle(&queued.message).await {
                 Ok(()) => {
                     self.settled(self.deliveries.mark_as_handled(&queued).await);
@@ -328,6 +336,7 @@ mod tests {
     use time::Duration;
 
     use super::*;
+    use crate::concurrency_limit::ConcurrencyLimit;
     use crate::deliveries::InMemoryDeliveries;
     use crate::delivering::DeadLetter;
     use crate::listening::{Listener, ListenerName, NotHandled, Publisher};
@@ -425,6 +434,43 @@ mod tests {
 
         async fn handle(&self, _message: &Message) -> Result<(), NotHandled> {
             tokio::time::sleep(std::time::Duration::from_secs(60 * 60)).await;
+
+            Ok(())
+        }
+    }
+
+    #[derive(Default)]
+    struct Crowded {
+        now: AtomicUsize,
+        most: AtomicUsize,
+        heard: AtomicUsize,
+    }
+
+    struct Crowding {
+        name: &'static str,
+        crowd: Arc<Crowded>,
+    }
+
+    #[async_trait::async_trait]
+    impl Listener for Crowding {
+        fn named(&self) -> ListenerName {
+            ListenerName::parse(self.name).expect("a plain name is fine")
+        }
+
+        fn listens_to(&self) -> Vec<Subscription> {
+            vec![Subscription::parse("#").expect("a plain pattern is fine")]
+        }
+
+        fn when_refused(&self) -> &'static str {
+            "Nothing an author would miss."
+        }
+
+        async fn handle(&self, _message: &Message) -> Result<(), NotHandled> {
+            let now = self.crowd.now.fetch_add(1, Ordering::SeqCst) + 1;
+            self.crowd.most.fetch_max(now, Ordering::SeqCst);
+            tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+            self.crowd.now.fetch_sub(1, Ordering::SeqCst);
+            self.crowd.heard.fetch_add(1, Ordering::SeqCst);
 
             Ok(())
         }
@@ -640,6 +686,120 @@ mod tests {
         assert!(
             coping.how_many() < 2,
             "both hear the first message, and once the held-up listener took the one place, nothing else is handled"
+        );
+        stopping.send(true).expect("the consumer still runs");
+        running.abort();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_features_listeners_handle_no_more_at_once_than_its_limit() {
+        // given: three listeners of one feature sharing a limit of two
+        let wired = a_workbench();
+        let crowd = Arc::new(Crowded::default());
+        let limit = ConcurrencyLimit::of(2);
+        for name in ["catalogue-idea", "pin-idea", "index-pins"] {
+            wired.dispatcher.listen(limit.applied_to(Arc::new(Crowding {
+                name,
+                crowd: crowd.clone(),
+            })));
+        }
+        // and: four messages each of them hears
+        for _ in 0..4 {
+            wired.publish("idea.captured").await;
+        }
+
+        // when: a consumer runs
+        let (stopping, stopped) = watch::channel(false);
+        let running = tokio::spawn(wired.consumer().run(stopped));
+
+        // then: all twelve are handled
+        for _ in 0..400 {
+            if crowd.heard.load(Ordering::SeqCst) == 12 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(crowd.heard.load(Ordering::SeqCst), 12);
+        // and: never more than two at once
+        assert_eq!(
+            crowd.most.load(Ordering::SeqCst),
+            2,
+            "a third at once would take a connection the feature keeps for its requests"
+        );
+        stopping.send(true).expect("the consumer still runs");
+        running.await.expect("the consumer stops");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_listener_waiting_for_its_features_room_holds_up_no_other_feature() {
+        // given: a listener of a feature whose one room is taken
+        let wired = a_workbench();
+        let limit = ConcurrencyLimit::of(1);
+        let _taken = limit.room().await;
+        let waiting = Fussy::refusing("pin-idea", 0);
+        wired.dispatcher.listen(limit.applied_to(waiting.clone()));
+        // and: a listener of another feature
+        let other = Fussy::refusing("catalogue-idea", 0);
+        wired.dispatcher.listen(other.clone());
+        // and: a consumer handling one message at a time in all
+        let (stopping, stopped) = watch::channel(false);
+        let running = tokio::spawn(wired.consumer().handling_at_most_at_once(1).run(stopped));
+
+        // when: two messages both hear are published
+        wired.publish("outline.step").await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        wired.publish("idea.captured").await;
+
+        // then: the other feature's listener hears both
+        let mut heard = 0;
+        for _ in 0..200 {
+            heard = other.how_many();
+            if heard == 2 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(
+            heard, 2,
+            "one waiting for its feature's room must not sit on a place every feature shares"
+        );
+        // and: the one waiting for its feature's room heard nothing yet
+        assert_eq!(waiting.how_many(), 0);
+        stopping.send(true).expect("the consumer still runs");
+        running.abort();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_delivery_waiting_for_its_features_room_is_not_claimed_yet() {
+        // given: a listener of a feature whose one room is taken
+        let wired = a_workbench();
+        let limit = ConcurrencyLimit::of(1);
+        let _taken = limit.room().await;
+        wired
+            .dispatcher
+            .listen(limit.applied_to(Fussy::refusing("pin-idea", 0)));
+        // and: a consumer running
+        let (stopping, stopped) = watch::channel(false);
+        let running = tokio::spawn(wired.consumer().run(stopped));
+
+        // when: a message for it is published
+        wired.publish("outline.step").await;
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+
+        // then: the waiting listener's delivery is still there to claim
+        let unclaimed = wired
+            .deliveries
+            .claim_due(
+                &ListenerName::parse("pin-idea").expect("a plain name is fine"),
+                wired.clock.now(),
+                AT_MOST,
+            )
+            .await
+            .expect("claiming should succeed");
+        assert_eq!(
+            unclaimed.len(),
+            1,
+            "a claim taken before waiting could run out, and another consumer would handle it twice"
         );
         stopping.send(true).expect("the consumer still runs");
         running.abort();

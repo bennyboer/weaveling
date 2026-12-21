@@ -89,9 +89,13 @@ impl MembersService {
 
     pub async fn latest(
         &self,
+        within: Option<&mut Transaction>,
         project: &ProjectLink,
     ) -> Result<Standing<Members>, MembersCoreError> {
-        Ok(self.events.latest(&AggregateId::from(project)).await?)
+        Ok(self
+            .events
+            .latest(within, &AggregateId::from(project))
+            .await?)
     }
 
     pub async fn latest_if_any(
@@ -100,7 +104,7 @@ impl MembersService {
     ) -> Result<Option<Standing<Members>>, MembersCoreError> {
         Ok(self
             .events
-            .latest_if_any(&AggregateId::from(project))
+            .latest_if_any(None, &AggregateId::from(project))
             .await?)
     }
 }
@@ -149,7 +153,12 @@ mod tests {
 
         // then: they were founded once, by the first
         let founded = store
-            .read_from(&AggregateId::from(&project), crate::KIND, Version::of(1))
+            .read_from(
+                None,
+                &AggregateId::from(&project),
+                crate::KIND,
+                Version::of(1),
+            )
             .await
             .expect("reading should succeed");
         assert_eq!(
@@ -186,16 +195,7 @@ mod tests {
 
         async fn read_from(
             &self,
-            aggregate: &AggregateId,
-            kind: AggregateType,
-            _from: Version,
-        ) -> Result<Vec<Recorded<MembersEvent>>, StoreError> {
-            Err(down(aggregate, kind))
-        }
-
-        async fn read_from_within(
-            &self,
-            _transaction: &mut Transaction,
+            _within: Option<&mut Transaction>,
             aggregate: &AggregateId,
             kind: AggregateType,
             _from: Version,
@@ -215,15 +215,7 @@ mod tests {
 
         async fn latest_snapshot(
             &self,
-            aggregate: &AggregateId,
-            kind: AggregateType,
-        ) -> Result<Option<Recorded<MembersEvent>>, StoreError> {
-            Err(down(aggregate, kind))
-        }
-
-        async fn latest_snapshot_within(
-            &self,
-            _transaction: &mut Transaction,
+            _within: Option<&mut Transaction>,
             aggregate: &AggregateId,
             kind: AggregateType,
         ) -> Result<Option<Recorded<MembersEvent>>, StoreError> {

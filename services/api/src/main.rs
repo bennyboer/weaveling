@@ -64,6 +64,8 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
     if let Some(ceremonies) = key_ceremonies {
         adapters = adapters.holding_key_ceremonies(ceremonies);
     }
+    adapters =
+        adapters.sharing_the_pool_with_listeners(or_stop(settings.listeners_share_of_pool()));
     if let Some(flakiness) = or_stop(settings.flakiness()) {
         tracing::warn!("flakiness is set: listeners refuse messages on purpose");
         adapters = adapters.refusing_on_purpose(flakiness);

@@ -97,9 +97,13 @@ impl InvitationService {
 
     pub async fn latest(
         &self,
+        within: Option<&mut Transaction>,
         invitation: &InvitationId,
     ) -> Result<Standing<Invitation>, InvitationsError> {
-        Ok(self.events.latest(&AggregateId::from(invitation)).await?)
+        Ok(self
+            .events
+            .latest(within, &AggregateId::from(invitation))
+            .await?)
     }
 
     pub async fn withdraw(

@@ -50,22 +50,12 @@ const FORGET: &str = "DELETE FROM events WHERE aggregate = ?1 AND kind = ?2";
 impl<E> SqliteEventStore<E> {
     pub(super) async fn since(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
         from: Version,
     ) -> Result<Vec<Recorded<E>>, StoreError> {
-        self.all(SINCE, aggregate, kind, &[from], None).await
-    }
-
-    pub(super) async fn since_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-        from: Version,
-    ) -> Result<Vec<Recorded<E>>, StoreError> {
-        self.all(SINCE, aggregate, kind, &[from], Some(transaction))
-            .await
+        self.all(SINCE, aggregate, kind, &[from], within).await
     }
 
     pub(super) async fn between(
@@ -81,20 +71,11 @@ impl<E> SqliteEventStore<E> {
 
     pub(super) async fn newest_snapshot(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
     ) -> Result<Option<Recorded<E>>, StoreError> {
-        self.one(NEWEST, aggregate, kind, &[], None).await
-    }
-
-    pub(super) async fn newest_snapshot_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-    ) -> Result<Option<Recorded<E>>, StoreError> {
-        self.one(NEWEST, aggregate, kind, &[], Some(transaction))
-            .await
+        self.one(NEWEST, aggregate, kind, &[], within).await
     }
 
     pub(super) async fn snapshot_up_to(
@@ -150,17 +131,12 @@ impl<E> SqliteEventStore<E> {
         within: Option<&mut Transaction>,
     ) -> Result<Vec<Recorded<E>>, StoreError> {
         let query = query_for(statement, aggregate, kind, versions);
-        let found =
-            match within {
-                Some(transaction) => {
-                    query
-                        .fetch_all(transacting::sqlite::connection(transaction).map_err(
-                            |failure| StoreError::backend(aggregate, kind, failure.to_string()),
-                        )?)
-                        .await
-                }
-                None => query.fetch_all(&self.pool).await,
-            }
+        let found = query
+            .fetch_all(
+                transacting::sqlite::reader(within, &self.pool)
+                    .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
+            )
+            .await
             .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?;
 
         found
@@ -178,17 +154,13 @@ impl<E> SqliteEventStore<E> {
         within: Option<&mut Transaction>,
     ) -> Result<Option<Recorded<E>>, StoreError> {
         let query = query_for(statement, aggregate, kind, versions);
-        let found = match within {
-            Some(transaction) => {
-                query
-                    .fetch_optional(transacting::sqlite::connection(transaction).map_err(
-                        |failure| StoreError::backend(aggregate, kind, failure.to_string()),
-                    )?)
-                    .await
-            }
-            None => query.fetch_optional(&self.pool).await,
-        }
-        .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?;
+        let found = query
+            .fetch_optional(
+                transacting::sqlite::reader(within, &self.pool)
+                    .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
+            )
+            .await
+            .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?;
 
         found
             .map(|row| self.recorded(&row, aggregate, kind))

@@ -66,6 +66,7 @@ pub trait OutlineCatalog: Send + Sync {
 
     async fn outlines_holding(
         &self,
+        transaction: &mut Transaction,
         attachment: &Attachment,
     ) -> Result<Vec<OutlineId>, CatalogError>;
 
@@ -85,6 +86,7 @@ pub trait OutlineCatalog: Send + Sync {
 
     async fn held_though_tombstoned(
         &self,
+        transaction: &mut Transaction,
         outline: OutlineId,
     ) -> Result<Vec<Attachment>, CatalogError>;
 
@@ -95,11 +97,9 @@ pub trait OutlineCatalog: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
-    async fn has_project_tombstone(&self, project: &ProjectLink) -> Result<bool, CatalogError>;
-
-    async fn has_project_tombstone_within(
+    async fn has_project_tombstone(
         &self,
-        transaction: &mut Transaction,
+        within: Option<&mut Transaction>,
         project: &ProjectLink,
     ) -> Result<bool, CatalogError>;
 }

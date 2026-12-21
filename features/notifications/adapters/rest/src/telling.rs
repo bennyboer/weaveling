@@ -72,12 +72,20 @@ impl NoticeCatalog for TellingNotices {
         self.kept.remember_person(transaction, person).await
     }
 
-    async fn people(&self, accounts: &[AccountId]) -> Result<Vec<Person>, CatalogError> {
-        self.kept.people(accounts).await
+    async fn people(
+        &self,
+        within: Option<&mut Transaction>,
+        accounts: &[AccountId],
+    ) -> Result<Vec<Person>, CatalogError> {
+        self.kept.people(within, accounts).await
     }
 
-    async fn account_at(&self, email: &EmailAddress) -> Result<Option<AccountId>, CatalogError> {
-        self.kept.account_at(email).await
+    async fn account_at(
+        &self,
+        transaction: &mut Transaction,
+        email: &EmailAddress,
+    ) -> Result<Option<AccountId>, CatalogError> {
+        self.kept.account_at(transaction, email).await
     }
 
     async fn remember_language(
@@ -88,8 +96,12 @@ impl NoticeCatalog for TellingNotices {
         self.kept.remember_language(transaction, spoken).await
     }
 
-    async fn language_of(&self, account: &AccountId) -> Result<Option<Language>, CatalogError> {
-        self.kept.language_of(account).await
+    async fn language_of(
+        &self,
+        within: Option<&mut Transaction>,
+        account: &AccountId,
+    ) -> Result<Option<Language>, CatalogError> {
+        self.kept.language_of(within, account).await
     }
 
     async fn forget_person(
@@ -100,16 +112,28 @@ impl NoticeCatalog for TellingNotices {
         self.kept.forget_person(transaction, account).await
     }
 
-    async fn notices_of(&self, account: &AccountId) -> Result<Vec<NoticeId>, CatalogError> {
-        self.kept.notices_of(account).await
+    async fn notices_of(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+    ) -> Result<Vec<NoticeId>, CatalogError> {
+        self.kept.notices_of(transaction, account).await
     }
 
-    async fn notices_about(&self, subject: &Subject) -> Result<Vec<NoticeId>, CatalogError> {
-        self.kept.notices_about(subject).await
+    async fn notices_about(
+        &self,
+        transaction: &mut Transaction,
+        subject: &Subject,
+    ) -> Result<Vec<NoticeId>, CatalogError> {
+        self.kept.notices_about(transaction, subject).await
     }
 
-    async fn notices_of_guest(&self, guest: &GuestLink) -> Result<Vec<NoticeId>, CatalogError> {
-        self.kept.notices_of_guest(guest).await
+    async fn notices_of_guest(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestLink,
+    ) -> Result<Vec<NoticeId>, CatalogError> {
+        self.kept.notices_of_guest(transaction, guest).await
     }
 
     async fn remember_project_name(
@@ -138,7 +162,9 @@ impl NoticeCatalog for TellingNotices {
             .await?;
         let (teller, accounts, of) = (
             self.teller.clone(),
-            self.kept.accounts_noticed_about(project).await?,
+            self.kept
+                .accounts_noticed_about(transaction, project)
+                .await?,
             project.to_string(),
         );
         transaction.after_commit(async move {
@@ -150,15 +176,20 @@ impl NoticeCatalog for TellingNotices {
         Ok(())
     }
 
-    async fn has_project_tombstone(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
-        self.kept.has_project_tombstone(project).await
+    async fn has_project_tombstone(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError> {
+        self.kept.has_project_tombstone(within, project).await
     }
 
     async fn accounts_noticed_about(
         &self,
+        transaction: &mut Transaction,
         project: &ProjectLink,
     ) -> Result<Vec<AccountId>, CatalogError> {
-        self.kept.accounts_noticed_about(project).await
+        self.kept.accounts_noticed_about(transaction, project).await
     }
 
     async fn due_for_forgetting(

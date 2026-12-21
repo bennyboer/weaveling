@@ -60,7 +60,7 @@ async fn a_board_is_discarded_in_the_name_of_the_system() {
     // then: it is discarded in the system's name
     let recorded = wired
         .store
-        .read_from(&AggregateId::from(&opened), KIND, Version::ZERO)
+        .read_from(None, &AggregateId::from(&opened), KIND, Version::ZERO)
         .await
         .expect("reading should succeed");
     assert_eq!(
@@ -238,7 +238,7 @@ fn remembering(
 async fn buried(wired: &Wired, project: &str) -> bool {
     wired
         .catalog
-        .has_project_tombstone(&ProjectLink::from(project))
+        .has_project_tombstone(None, &ProjectLink::from(project))
         .await
         .expect("asking should succeed")
 }

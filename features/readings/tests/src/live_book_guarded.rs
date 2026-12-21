@@ -100,21 +100,30 @@ impl AccessCatalog for Reachable {
 
     async fn role_of(
         &self,
+        within: Option<&mut Transaction>,
         project: &str,
         account: &AccountId,
     ) -> Result<Option<Role>, AccessError> {
         self.reached()?;
-        self.heard.role_of(project, account).await
+        self.heard.role_of(within, project, account).await
     }
 
-    async fn is_in_the_trash(&self, project: &str) -> Result<bool, AccessError> {
+    async fn is_in_the_trash(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+    ) -> Result<bool, AccessError> {
         self.reached()?;
-        self.heard.is_in_the_trash(project).await
+        self.heard.is_in_the_trash(within, project).await
     }
 
-    async fn is_heard_of(&self, project: &str) -> Result<bool, AccessError> {
+    async fn is_heard_of(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+    ) -> Result<bool, AccessError> {
         self.reached()?;
-        self.heard.is_heard_of(project).await
+        self.heard.is_heard_of(within, project).await
     }
 
     async fn projects_of(&self, account: &AccountId) -> Result<Vec<String>, AccessError> {

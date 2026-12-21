@@ -38,7 +38,7 @@ async fn signs_up(wired: &Wired, token: &str) -> Result<(), AccountsError> {
 async fn holder(wired: &Wired, address: &str) -> Option<AccountId> {
     wired
         .secrets
-        .holder(&EmailAddress::new(address).expect("a plain address"))
+        .holder(None, &EmailAddress::new(address).expect("a plain address"))
         .await
         .expect("reading should succeed")
 }
@@ -87,7 +87,7 @@ async fn an_invitation_signs_its_address_up_confirmed_and_ready_to_sign_in() {
     // and: the account tells it signed up by the invitation and took it up itself
     let told = wired
         .store
-        .read_from(&AggregateId::from(&id), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(&id), KIND, Version::of(1))
         .await
         .expect("reading should succeed");
     assert!(matches!(
@@ -343,7 +343,7 @@ async fn where_anyone_may_sign_up_an_invitation_into_a_project_signs_its_address
     let id = holder(&wired, ADA).await.expect("the address is held");
     let told = wired
         .store
-        .read_from(&AggregateId::from(&id), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(&id), KIND, Version::of(1))
         .await
         .expect("reading should succeed");
     assert!(

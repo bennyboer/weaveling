@@ -60,7 +60,10 @@ impl GuestsCore {
         let mut guests = BTreeSet::new();
         for guest in self.guests.joined_through(&invitation).await? {
             guests.insert(guest);
-            if let Ok(standing) = self.guest_events.latest(&AggregateId::from(&guest)).await
+            if let Ok(standing) = self
+                .guest_events
+                .latest(None, &AggregateId::from(&guest))
+                .await
                 && let Some(who) =
                     crate::known_project_guests::known_as(&standing.state.joined().who)
             {
@@ -123,7 +126,7 @@ impl GuestsCore {
         for guest in guests {
             let Some(standing) = self
                 .guest_events
-                .latest_if_any(&AggregateId::from(guest))
+                .latest_if_any(None, &AggregateId::from(guest))
                 .await?
             else {
                 continue;
@@ -153,7 +156,7 @@ impl GuestsCore {
         invitation: &GuestInvitationId,
     ) -> Result<Issuing, GuestsError> {
         self.invitation_events
-            .latest_if_any(&AggregateId::from(invitation))
+            .latest_if_any(None, &AggregateId::from(invitation))
             .await?
             .map(|standing| standing.state.issued().clone())
             .ok_or(GuestsError::InvitationNotThere)

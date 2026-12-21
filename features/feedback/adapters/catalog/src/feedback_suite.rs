@@ -180,6 +180,36 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     );
 }
 
+pub async fn a_piece_kept_in_a_transaction_is_found_there_before_it_commits(
+    catalog: &Committing<'_, impl FeedbackCatalog>,
+) {
+    // given: a piece kept in a transaction not finished yet
+    let draft = a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 10);
+    let never_kept = a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 20);
+    let mut transaction = catalog.begun().await;
+    catalog
+        .uncommitted()
+        .keep(&mut transaction, &draft)
+        .await
+        .expect("keeping should succeed");
+
+    // when: the same transaction asks for it, and for one never kept
+    let found = catalog
+        .uncommitted()
+        .piece(Some(&mut transaction), &draft.id)
+        .await
+        .expect("asking should succeed");
+    let not_found = catalog
+        .uncommitted()
+        .piece(Some(&mut transaction), &never_kept.id)
+        .await
+        .expect("asking should succeed");
+
+    // then: it finds the piece it kept, and not the other
+    assert_eq!(found, Some(draft));
+    assert_eq!(not_found, None);
+}
+
 pub async fn a_piece_kept_again_stands_as_kept_last_and_a_forgotten_one_is_gone(
     catalog: &Committing<'_, impl FeedbackCatalog>,
 ) {
@@ -197,7 +227,7 @@ pub async fn a_piece_kept_again_stands_as_kept_last_and_a_forgotten_one_is_gone(
     assert_eq!(
         catalog
             .uncommitted()
-            .piece(&draft.id)
+            .piece(None, &draft.id)
             .await
             .expect("asking should succeed"),
         Some(reworded)
@@ -217,7 +247,7 @@ pub async fn a_piece_kept_again_stands_as_kept_last_and_a_forgotten_one_is_gone(
     assert_eq!(
         catalog
             .uncommitted()
-            .piece(&other.id)
+            .piece(None, &other.id)
             .await
             .expect("asking should succeed"),
         None
@@ -480,7 +510,7 @@ pub async fn a_remark_is_kept_as_one_and_counted_as_given_but_never_as_not_done(
     // when: the remark is read back, and the copy counted
     let found = catalog
         .uncommitted()
-        .piece(&remark.id)
+        .piece(None, &remark.id)
         .await
         .expect("finding should succeed");
     let counted = catalog
@@ -683,7 +713,7 @@ pub async fn a_piece_erased_keeps_its_place_without_its_words_and_is_among_no_gi
     assert_eq!(
         catalog
             .uncommitted()
-            .piece(&adas.id)
+            .piece(None, &adas.id)
             .await
             .expect("asking should succeed"),
         Some(erased.clone())
@@ -1176,6 +1206,10 @@ macro_rules! feedback_conformance_tests {
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
             what_was_written_in_a_transaction_that_is_dropped_is_gone
+        );
+        $crate::feedback_suite::feedback_conformance_case!(
+            $workbench,
+            a_piece_kept_in_a_transaction_is_found_there_before_it_commits
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,

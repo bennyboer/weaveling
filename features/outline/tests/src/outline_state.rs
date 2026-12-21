@@ -9,7 +9,7 @@ use outline_contract::{AttachmentDTO, SECTION_ADDED, SectionStateDTO};
 use outline_core::{Attachment, OutlineId, SectionId, SectionTitle};
 use outline_messaging::TellStateListener;
 use serde_json::json;
-use transacting::InMemoryTransactions;
+use transacting::{InMemoryTransactions, Transactions};
 
 use crate::wiring;
 use crate::wiring::Wired;
@@ -65,9 +65,14 @@ async fn attached(wired: &Wired, outline: &OutlineId, scene: &str, to: SectionId
 }
 
 async fn version_of(wired: &Wired, outline: &OutlineId) -> u64 {
+    let mut transaction = InMemoryTransactions::new()
+        .begin()
+        .await
+        .expect("beginning should succeed");
+
     wired
         .outlines
-        .standing(outline)
+        .standing(&mut transaction, outline)
         .await
         .expect("the outline should stand")
         .version

@@ -38,14 +38,18 @@ impl AssetsCore {
         dropping: Option<&str>,
     ) -> Result<(), AssetsError> {
         let own = Owner::Account(account.clone());
-        let shown: BTreeSet<AssetId> = self.image_of(&own, picture).await?.into_iter().collect();
-        let dropped = match dropping {
-            Some(previous) => self.image_of(&own, previous).await?,
-            None => None,
-        };
         let holder = Holder::Account(account.clone());
 
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let shown: BTreeSet<AssetId> = self
+                .image_of(transaction, &own, picture)
+                .await?
+                .into_iter()
+                .collect();
+            let dropped = match dropping {
+                Some(previous) => self.image_of(transaction, &own, previous).await?,
+                None => None,
+            };
             self.uses
                 .keep_uses(
                     transaction,
@@ -74,16 +78,16 @@ impl AssetsCore {
         version: Version,
         dropping: Option<&str>,
     ) -> Result<(), AssetsError> {
-        let dropped = match dropping {
-            Some(picture) => {
-                self.image_of(&Owner::Account(account.clone()), picture)
-                    .await?
-            }
-            None => None,
-        };
         let holder = Holder::Account(account.clone());
 
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let dropped = match dropping {
+                Some(picture) => {
+                    self.image_of(transaction, &Owner::Account(account.clone()), picture)
+                        .await?
+                }
+                None => None,
+            };
             self.uses
                 .keep_uses(
                     transaction,
@@ -115,14 +119,14 @@ impl AssetsCore {
         version: Version,
     ) -> Result<(), AssetsError> {
         let owner = Owner::Project(project.clone());
-        let mut held = BTreeSet::new();
-        for asset in assets {
-            if let Some(image) = self.image_of(&owner, asset).await? {
-                held.insert(image);
-            }
-        }
 
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let mut held = BTreeSet::new();
+            for asset in assets {
+                if let Some(image) = self.image_of(transaction, &owner, asset).await? {
+                    held.insert(image);
+                }
+            }
             self.uses
                 .keep_uses(
                     transaction,
@@ -170,14 +174,14 @@ impl AssetsCore {
         made: ReadingCopyMade<'_>,
     ) -> Result<(), AssetsError> {
         let owner = Owner::Project(made.project.clone());
-        let mut shown = BTreeSet::new();
-        for asset in made.assets {
-            if let Some(image) = self.image_of(&owner, asset).await? {
-                shown.insert(image);
-            }
-        }
 
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let mut shown = BTreeSet::new();
+            for asset in made.assets {
+                if let Some(image) = self.image_of(transaction, &owner, asset).await? {
+                    shown.insert(image);
+                }
+            }
             self.uses
                 .keep_uses(
                     transaction,
@@ -242,11 +246,20 @@ impl AssetsCore {
     }
 
     /// Returns the asset with this id if it is an image of this owner that is not deleted.
-    async fn image_of(&self, owner: &Owner, id: &str) -> Result<Option<AssetId>, AssetsError> {
+    async fn image_of(
+        &self,
+        transaction: &mut Transaction,
+        owner: &Owner,
+        id: &str,
+    ) -> Result<Option<AssetId>, AssetsError> {
         let Ok(id) = id.parse::<AssetId>() else {
             return Ok(None);
         };
-        let Some(standing) = self.events.latest_if_any(&AggregateId::from(&id)).await? else {
+        let Some(standing) = self
+            .events
+            .latest_if_any(Some(&mut *transaction), &AggregateId::from(&id))
+            .await?
+        else {
             return Ok(None);
         };
 

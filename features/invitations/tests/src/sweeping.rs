@@ -36,7 +36,7 @@ async fn a_listed_invitation_into(wired: &Wired, project: &str, to: &str) -> Inv
 async fn last_of(wired: &Wired, id: &InvitationId) -> (InvitationEvent, Agent) {
     let told = wired
         .store
-        .read_from(&AggregateId::from(id), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(id), KIND, Version::of(1))
         .await
         .expect("reading should succeed");
     let last = told.last().expect("an invitation has its issue at least");
@@ -127,7 +127,7 @@ async fn an_invitation_taken_up_or_withdrawn_before_is_left_as_it_was_and_a_swee
     // and: the open one is withdrawn once
     let told = wired
         .store
-        .read_from(&AggregateId::from(&open), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(&open), KIND, Version::of(1))
         .await
         .expect("reading should succeed");
     assert_eq!(

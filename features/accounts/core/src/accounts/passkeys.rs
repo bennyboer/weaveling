@@ -28,7 +28,7 @@ impl AccountsCore {
             .named_by(answer)
             .map_err(|_| AccountsError::KeyRefused)?;
         let holder = self
-            .get(&account)
+            .get(None, &account)
             .await
             .map_err(|_| AccountsError::KeyRefused)?
             .state;

@@ -78,7 +78,7 @@ async fn withdrawing_while_losing_races(losses: u8) -> (Result<(), InvitationsEr
     .await;
     let told = wired
         .store
-        .read_from(&AggregateId::from(&issued.id), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(&issued.id), KIND, Version::of(1))
         .await
         .expect("reading should succeed")
         .len();

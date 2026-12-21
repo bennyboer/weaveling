@@ -209,7 +209,11 @@ impl KnownAccounts for InMemoryKnownAccounts {
         Ok(due.len() as u64)
     }
 
-    async fn account_at(&self, address: &AddressDigest) -> Result<Option<AccountId>, CatalogError> {
+    async fn account_at(
+        &self,
+        _within: Option<&mut Transaction>,
+        address: &AddressDigest,
+    ) -> Result<Option<AccountId>, CatalogError> {
         Ok(self
             .known
             .read()
@@ -268,7 +272,11 @@ impl BlockCatalog for InMemoryBlockCatalog {
         Ok(self.page(|held| &held.subject == subject, after, at_most))
     }
 
-    async fn of(&self, by: &BlockedBy) -> Result<Vec<BlockSummary>, CatalogError> {
+    async fn of(
+        &self,
+        _within: Option<&mut Transaction>,
+        by: &BlockedBy,
+    ) -> Result<Vec<BlockSummary>, CatalogError> {
         Ok(self.page(|held| &held.by == by, None, usize::MAX))
     }
 
@@ -407,7 +415,11 @@ impl KnownProjects for InMemoryKnownProjects {
             .collect())
     }
 
-    async fn named(&self, project: &ProjectLink) -> Result<Option<String>, CatalogError> {
+    async fn named(
+        &self,
+        _within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<Option<String>, CatalogError> {
         Ok(
             match self
                 .known

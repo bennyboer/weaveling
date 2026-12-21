@@ -137,7 +137,7 @@ impl GuestsCore {
             shared_by,
             subject_name: self
                 .subjects
-                .name_of(&invitation.subject)
+                .name_of(None, &invitation.subject)
                 .await?
                 .unwrap_or_default(),
             open_until: known_subject.open_until,
@@ -190,7 +190,7 @@ impl GuestsCore {
             .await?;
         let subject_name = self
             .subjects
-            .name_of(&issued.subject)
+            .name_of(None, &issued.subject)
             .await?
             .unwrap_or_default();
         let mailed = match &email {
@@ -241,10 +241,10 @@ impl GuestsCore {
         self.assert_not_member(account, &listed_invitation.project)
             .await?;
         let guest = guest_of_account(account, &listed_invitation.subject);
-        if self.has_joined(&guest).await? {
+        if self.has_joined(None, &guest).await? {
             crate::guests::assert_not_shut_out(&self.existing_guest(&guest).await?)?;
         }
-        if !self.has_joined(&guest).await? {
+        if !self.has_joined(None, &guest).await? {
             let (id, invitation) = self.joinable_invitation(token).await?;
             let issued = invitation.issued();
             if let Some(digest) = &issued.password {
@@ -260,7 +260,7 @@ impl GuestsCore {
             };
             let acting = Agent::Account(account.clone());
             transacting::retrying!(&*self.transactions, |transaction| {
-                if self.has_joined(&guest).await? {
+                if self.has_joined(Some(&mut *transaction), &guest).await? {
                     return Ok(());
                 }
 
@@ -277,7 +277,7 @@ impl GuestsCore {
         }
         let subject_name = self
             .subjects
-            .name_of(&listed_invitation.subject)
+            .name_of(None, &listed_invitation.subject)
             .await?
             .unwrap_or_default();
 
@@ -309,6 +309,7 @@ impl GuestsCore {
         Ok(self
             .authorizer
             .may(
+                None,
                 &Agent::Account(account.clone()),
                 Act::Read,
                 project.as_str(),
@@ -317,10 +318,14 @@ impl GuestsCore {
     }
 
     /// Whether the guest began, having joined.
-    async fn has_joined(&self, guest: &GuestId) -> Result<bool, GuestsError> {
+    async fn has_joined(
+        &self,
+        within: Option<&mut Transaction>,
+        guest: &GuestId,
+    ) -> Result<bool, GuestsError> {
         Ok(self
             .guest_events
-            .latest_if_any(&AggregateId::from(guest))
+            .latest_if_any(within, &AggregateId::from(guest))
             .await?
             .is_some())
     }

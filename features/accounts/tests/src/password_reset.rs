@@ -38,7 +38,7 @@ async fn ada_signed_up(wired: &Wired, confirmed: bool) -> AccountId {
 
     wired
         .secrets
-        .holder(&EmailAddress::new(ADA).expect("a plain address"))
+        .holder(None, &EmailAddress::new(ADA).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .expect("the address should be held")

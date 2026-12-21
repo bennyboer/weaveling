@@ -12,7 +12,7 @@ use projects_contract::{DELETED, RESTORED, TRASHED};
 use serde_json::json;
 use speech::Language;
 use time::Duration;
-use transacting::InMemoryTransactions;
+use transacting::{InMemoryTransactions, Transactions};
 
 use crate::wiring;
 use crate::wiring::{ADA, HER_PASSWORD, Wired};
@@ -52,7 +52,7 @@ async fn an_account(wired: &Wired) -> AccountId {
 
     wired
         .secrets
-        .holder(&EmailAddress::new(ADA).expect("a plain address"))
+        .holder(None, &EmailAddress::new(ADA).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .expect("the address is held")
@@ -100,9 +100,14 @@ async fn still_there(wired: &Wired) -> Option<InvitationTicket> {
 }
 
 async fn in_the_trash(wired: &Wired) -> bool {
+    let mut transaction = InMemoryTransactions::new()
+        .begin()
+        .await
+        .expect("beginning should succeed");
+
     wired
         .catalog
-        .is_in_the_trash(PROJECT)
+        .is_in_the_trash(&mut transaction, PROJECT)
         .await
         .expect("asking should succeed")
 }

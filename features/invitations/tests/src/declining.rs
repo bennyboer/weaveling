@@ -46,7 +46,7 @@ async fn an_open_invitation(wired: &Wired) -> InvitationId {
 async fn events_of(wired: &Wired, id: &InvitationId) -> Vec<InvitationEvent> {
     wired
         .store
-        .read_from(&AggregateId::from(id), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(id), KIND, Version::of(1))
         .await
         .expect("reading should succeed")
         .into_iter()
@@ -73,7 +73,7 @@ async fn an_invitation_is_declined_in_the_name_of_the_system() {
     // then: it is declined in the system's name
     let recorded = wired
         .store
-        .read_from(&AggregateId::from(&id), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(&id), KIND, Version::of(1))
         .await
         .expect("reading should succeed");
     assert_eq!(

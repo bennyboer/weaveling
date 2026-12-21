@@ -146,6 +146,81 @@ pub fn connection(transaction: &mut Transaction) -> Result<&mut Connection, Fail
     Ok(&mut transaction.backend::<PostgresUnit>()?.0)
 }
 
+/// Where an adapter reads: on the connection of the transaction given, or on its pool where there is none.
+/// A caller that holds a transaction passes it, so the read needs no second connection and sees what the transaction wrote.
+pub fn reader<'c>(
+    within: Option<&'c mut Transaction>,
+    pool: &'c PgPool,
+) -> Result<Reader<'c>, Failure> {
+    Ok(match within {
+        Some(transaction) => Reader::Within(connection(transaction)?),
+        None => Reader::Pool(pool),
+    })
+}
+
+/// A read on a transaction's connection or on the pool, as `reader` picks it.
+#[derive(Debug)]
+pub enum Reader<'c> {
+    Within(&'c mut Connection),
+    Pool(&'c PgPool),
+}
+
+impl<'c> Executor<'c> for Reader<'c> {
+    type Database = Postgres;
+
+    fn fetch_many<'e, 'q: 'e, E>(
+        self,
+        query: E,
+    ) -> BoxStream<'e, Result<Either<PgQueryResult, PgRow>, sqlx::Error>>
+    where
+        'c: 'e,
+        E: 'q + Execute<'q, Postgres>,
+    {
+        match self {
+            Reader::Within(connection) => connection.fetch_many(query),
+            Reader::Pool(pool) => pool.fetch_many(query),
+        }
+    }
+
+    fn fetch_optional<'e, 'q: 'e, E>(
+        self,
+        query: E,
+    ) -> BoxFuture<'e, Result<Option<PgRow>, sqlx::Error>>
+    where
+        'c: 'e,
+        E: 'q + Execute<'q, Postgres>,
+    {
+        match self {
+            Reader::Within(connection) => connection.fetch_optional(query),
+            Reader::Pool(pool) => pool.fetch_optional(query),
+        }
+    }
+
+    fn prepare_with<'e>(
+        self,
+        sql: SqlStr,
+        parameters: &'e [PgTypeInfo],
+    ) -> BoxFuture<'e, Result<PgStatement, sqlx::Error>>
+    where
+        'c: 'e,
+    {
+        match self {
+            Reader::Within(connection) => connection.prepare_with(sql, parameters),
+            Reader::Pool(pool) => pool.prepare_with(sql, parameters),
+        }
+    }
+
+    fn describe<'e>(self, sql: SqlStr) -> BoxFuture<'e, Result<Describe<Postgres>, sqlx::Error>>
+    where
+        'c: 'e,
+    {
+        match self {
+            Reader::Within(connection) => connection.describe(sql),
+            Reader::Pool(pool) => pool.describe(sql),
+        }
+    }
+}
+
 /// Runs a statement on the pool, outside any `Transaction`, and runs it again if it lost a race.
 /// This works like `retrying!` does for a transaction.
 /// A statement on its own is its own transaction, serializable like every other, so it can lose a race too.

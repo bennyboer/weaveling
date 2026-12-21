@@ -310,6 +310,52 @@ fn each_listener_has_one_consumer_unless_told_otherwise() {
 }
 
 #[test]
+fn listeners_use_half_of_each_pool_unless_told_otherwise() {
+    // given: no settings
+    let folder = a_folder();
+
+    // when: the settings are read
+    let settings = Settings::read(no_arguments(), variables(&[]), &folder)
+        .expect("nothing to read is no failure");
+
+    // then: listeners use half of each pool
+    assert_eq!(settings.listeners_share_of_pool(), Ok(50));
+    // when: a file asks for a fifth and a variable for all of it
+    a_file(
+        &folder,
+        BESIDE,
+        "[messaging]\nlisteners_share_of_pool = 20\n",
+    );
+    let filed = Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
+    let varied = Settings::read(
+        no_arguments(),
+        variables(&[(WEAVELING_LISTENERS_SHARE_OF_POOL, "100")]),
+        &folder,
+    )
+    .expect("all are read");
+    // then: the file's fifth holds where no variable says otherwise
+    assert_eq!(filed.listeners_share_of_pool(), Ok(20));
+    // and: the variable's whole pool holds over the file
+    assert_eq!(varied.listeners_share_of_pool(), Ok(100));
+    // and: none and more than all are refused, naming the variable
+    for unusable in ["0", "101", "half"] {
+        let refusal = Settings::read(
+            no_arguments(),
+            variables(&[(WEAVELING_LISTENERS_SHARE_OF_POOL, unusable)]),
+            &folder,
+        )
+        .expect("all are read")
+        .listeners_share_of_pool()
+        .expect_err("a share must be from 1 to 100")
+        .to_string();
+        assert!(
+            refusal.contains(WEAVELING_LISTENERS_SHARE_OF_POOL) && refusal.contains("such as 50"),
+            "{unusable}: {refusal}"
+        );
+    }
+}
+
+#[test]
 fn sixteen_messages_are_handled_at_once_unless_told_otherwise() {
     // given: no settings
     let folder = a_folder();
@@ -1135,14 +1181,14 @@ fn each_feature_holds_three_connections_unless_the_file_or_a_variable_says_other
     // when: the settings are read
     let unset = Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
 
-    // then: each feature holds three connections
+    // then: each feature holds five connections
     assert_eq!(
         unset.backend().expect("one place"),
         Backend::Postgres {
             server: "postgres://localhost/weaveling".to_owned(),
-            pool_per_feature: 3,
+            pool_per_feature: 5,
         },
-        "seventeen databases of three come to 51, well below the 100 PostgreSQL allows unless told"
+        "a feature takes one turn fewer than its pool holds, so five let four handlers work at once"
     );
     // when: the file names a pool
     a_file(

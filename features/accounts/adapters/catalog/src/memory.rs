@@ -240,7 +240,11 @@ impl AccountCatalog for InMemoryAccountCatalog {
         Ok(())
     }
 
-    async fn is_in_the_trash(&self, project: &str) -> Result<bool, CatalogError> {
+    async fn is_in_the_trash(
+        &self,
+        _transaction: &mut Transaction,
+        project: &str,
+    ) -> Result<bool, CatalogError> {
         Ok(self
             .trash
             .read()

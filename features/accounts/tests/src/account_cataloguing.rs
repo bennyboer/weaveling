@@ -18,7 +18,7 @@ async fn signed_up(wired: &Wired, email: &str) -> AccountId {
 
     wired
         .secrets
-        .holder(&EmailAddress::new(email).expect("a plain address"))
+        .holder(None, &EmailAddress::new(email).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .expect("the address should be held")

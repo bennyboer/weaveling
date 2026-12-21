@@ -38,7 +38,7 @@ impl GuestsCore {
                 work_name: self.project_names.name_of(&known.project).await?,
                 subject_name: self
                     .subjects
-                    .name_of(&joined.subject)
+                    .name_of(None, &joined.subject)
                     .await?
                     .unwrap_or_default(),
                 subject: joined.subject,
@@ -58,7 +58,7 @@ impl GuestsCore {
     ) -> Result<Option<AccountId>, GuestsError> {
         Ok(self
             .invitation_events
-            .latest_if_any(&AggregateId::from(&joined.invitation))
+            .latest_if_any(None, &AggregateId::from(&joined.invitation))
             .await?
             .and_then(|standing| standing.state.issued().issued_by.clone()))
     }

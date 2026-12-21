@@ -157,9 +157,11 @@ impl AccountsCore {
         within: Option<&mut Transaction>,
         id: &AccountId,
     ) -> Result<(), AccountsError> {
-        let standing = self.get(id).await?;
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let standing = self
+                .events
+                .latest(Some(&mut *transaction), &AggregateId::from(id))
+                .await?;
             if standing.state.is_gone() {
                 self.catalog.forget(transaction, id).await?;
             } else {
@@ -240,11 +242,20 @@ impl AccountsCore {
                 return Ok(true);
             }
         }
-        let Some(holder) = self.email_addresses.holder(email).await? else {
+        let Some(holder) = self
+            .email_addresses
+            .holder(Some(&mut *transaction), email)
+            .await?
+        else {
             return Ok(false);
         };
 
-        if self.get_if_any(&holder).await?.is_some() {
+        if self
+            .events
+            .latest_if_any(Some(&mut *transaction), &AggregateId::from(&holder))
+            .await?
+            .is_some()
+        {
             return Ok(false);
         }
 
@@ -263,12 +274,21 @@ impl AccountsCore {
 
     pub(super) async fn whose(
         &self,
+        mut within: Option<&mut Transaction>,
         email: &EmailAddress,
     ) -> Result<Option<(AccountId, Account)>, AccountsError> {
-        let Some(id) = self.email_addresses.holder(email).await? else {
+        let Some(id) = self
+            .email_addresses
+            .holder(within.as_deref_mut(), email)
+            .await?
+        else {
             return Ok(None);
         };
-        let Some(standing) = self.get_if_any(&id).await? else {
+        let Some(standing) = self
+            .events
+            .latest_if_any(within, &AggregateId::from(&id))
+            .await?
+        else {
             return Ok(None);
         };
         let account = standing.state;
@@ -276,14 +296,21 @@ impl AccountsCore {
         Ok((account.email() == email).then_some((id, account)))
     }
 
-    pub(super) async fn get(&self, id: &AccountId) -> Result<Standing<Account>, AccountsError> {
-        Ok(self.events.latest(&AggregateId::from(id)).await?)
+    pub(super) async fn get(
+        &self,
+        within: Option<&mut Transaction>,
+        id: &AccountId,
+    ) -> Result<Standing<Account>, AccountsError> {
+        Ok(self.events.latest(within, &AggregateId::from(id)).await?)
     }
 
     pub(super) async fn get_if_any(
         &self,
         id: &AccountId,
     ) -> Result<Option<Standing<Account>>, AccountsError> {
-        Ok(self.events.latest_if_any(&AggregateId::from(id)).await?)
+        Ok(self
+            .events
+            .latest_if_any(None, &AggregateId::from(id))
+            .await?)
     }
 }

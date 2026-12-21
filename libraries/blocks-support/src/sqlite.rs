@@ -156,7 +156,11 @@ impl KeptBlocks for SqliteKeptBlocks {
             .rows_affected())
     }
 
-    async fn is_blocked(&self, block: &Block) -> Result<bool, KeptBlocksError> {
+    async fn is_blocked(
+        &self,
+        within: Option<&mut Transaction>,
+        block: &Block,
+    ) -> Result<bool, KeptBlocksError> {
         let (blocker_kind, blocker) = columns::to_blocker_columns(&block.by);
         let (subject_kind, subject) = columns::to_subject_columns(&block.subject);
         sqlx::query_scalar(IS_BLOCKED)
@@ -165,7 +169,7 @@ impl KeptBlocks for SqliteKeptBlocks {
             .bind(subject_kind)
             .bind(subject)
             .bind(columns::to_from_column(block.from))
-            .fetch_one(&self.pool)
+            .fetch_one(sqlite::reader(within, &self.pool).map_err(KeptBlocksError::backend)?)
             .await
             .map_err(KeptBlocksError::backend)
     }

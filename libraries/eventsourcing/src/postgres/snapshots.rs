@@ -30,20 +30,11 @@ const FORGET: &str = "DELETE FROM events WHERE aggregate = $1 AND kind = $2";
 impl<E> PostgresEventStore<E> {
     pub(super) async fn newest_snapshot(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
     ) -> Result<Option<Recorded<E>>, StoreError> {
-        self.one(NEWEST, aggregate, kind, &[], None).await
-    }
-
-    pub(super) async fn newest_snapshot_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-    ) -> Result<Option<Recorded<E>>, StoreError> {
-        self.one(NEWEST, aggregate, kind, &[], Some(transaction))
-            .await
+        self.one(NEWEST, aggregate, kind, &[], within).await
     }
 
     pub(super) async fn snapshot_up_to(

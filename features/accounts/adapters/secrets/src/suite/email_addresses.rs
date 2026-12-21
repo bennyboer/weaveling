@@ -60,6 +60,43 @@ impl<S: Secrets> Committing<'_, S> {
     }
 }
 
+pub async fn a_transaction_reads_the_holder_it_claimed_for_before_it_commits<S: Secrets>(
+    secrets: &Committing<'_, S>,
+) {
+    // given: an address claimed in a transaction not yet finished
+    let account = AccountId::generate(clock::at(1_000));
+    let mut transaction = secrets.begun().await.expect("beginning should succeed");
+    secrets
+        .store
+        .claim(
+            &mut transaction,
+            &super::an_address("ada@example.com"),
+            &account,
+            clock::at(1_000),
+        )
+        .await
+        .expect("claiming should succeed");
+
+    // when: the same transaction asks who holds it, and another address
+    let held = secrets
+        .store
+        .holder(
+            Some(&mut transaction),
+            &super::an_address("ada@example.com"),
+        )
+        .await
+        .expect("reading should succeed");
+    let unheld = secrets
+        .store
+        .holder(Some(&mut transaction), &super::an_address("bo@example.com"))
+        .await
+        .expect("reading should succeed");
+
+    // then: it sees its own claim, as a listener holding the transaction must, and nobody else's
+    assert_eq!(held, Some(account));
+    assert_eq!(unheld, None);
+}
+
 pub async fn a_claimed_address_names_its_holder<S: Secrets>(secrets: &Committing<'_, S>) {
     // given: an address claimed by an account
     let account = AccountId::generate(clock::at(1_000));
@@ -75,7 +112,7 @@ pub async fn a_claimed_address_names_its_holder<S: Secrets>(secrets: &Committing
     // then: the address names that account
     assert_eq!(
         secrets
-            .holder(&super::an_address("ada@example.com"))
+            .holder(None, &super::an_address("ada@example.com"))
             .await
             .expect("reading should succeed"),
         Some(account)
@@ -86,7 +123,7 @@ pub async fn an_address_never_claimed_names_nobody<S: Secrets>(secrets: &Committ
     // expect: an address never claimed names nobody
     assert_eq!(
         secrets
-            .holder(&super::an_address("nobody@example.com"))
+            .holder(None, &super::an_address("nobody@example.com"))
             .await
             .expect("reading should succeed"),
         None
@@ -119,7 +156,7 @@ pub async fn an_address_is_held_by_one_account_only<S: Secrets>(secrets: &Commit
     // and: the first account still holds it
     assert_eq!(
         secrets
-            .holder(&super::an_address("ada@example.com"))
+            .holder(None, &super::an_address("ada@example.com"))
             .await
             .expect("reading should succeed"),
         Some(first),
@@ -142,7 +179,7 @@ pub async fn one_account_may_hold_two_addresses<S: Secrets>(secrets: &Committing
     for address in ["ada@example.com", "ada@example.org"] {
         assert_eq!(
             secrets
-                .holder(&super::an_address(address))
+                .holder(None, &super::an_address(address))
                 .await
                 .expect("reading should succeed"),
             Some(account),
@@ -171,7 +208,7 @@ pub async fn a_released_address_can_be_claimed_again<S: Secrets>(secrets: &Commi
     // then: nobody holds it
     assert_eq!(
         secrets
-            .holder(&super::an_address("ada@example.com"))
+            .holder(None, &super::an_address("ada@example.com"))
             .await
             .expect("reading should succeed"),
         None
@@ -214,7 +251,7 @@ pub async fn an_address_is_released_only_by_the_account_holding_it<S: Secrets>(
     // then: the first account still holds it
     assert_eq!(
         secrets
-            .holder(&super::an_address("ada@example.com"))
+            .holder(None, &super::an_address("ada@example.com"))
             .await
             .expect("reading should succeed"),
         Some(holder),
@@ -253,7 +290,7 @@ pub async fn a_claim_made_before_the_moment_given_is_taken_over_from_its_holder<
     // and: the one taking it over holds it
     assert_eq!(
         secrets
-            .holder(&super::an_address("ada@example.com"))
+            .holder(None, &super::an_address("ada@example.com"))
             .await
             .expect("reading should succeed"),
         Some(taking)
@@ -291,7 +328,7 @@ pub async fn a_claim_made_since_the_moment_given_is_kept<S: Secrets>(secrets: &C
     // and: its holder still holds it
     assert_eq!(
         secrets
-            .holder(&super::an_address("ada@example.com"))
+            .holder(None, &super::an_address("ada@example.com"))
             .await
             .expect("reading should succeed"),
         Some(recent)
@@ -341,7 +378,7 @@ pub async fn a_claim_is_taken_over_only_from_the_holder_named<S: Secrets>(
     // and: the holder still holds it
     assert_eq!(
         secrets
-            .holder(&super::an_address("ada@example.com"))
+            .holder(None, &super::an_address("ada@example.com"))
             .await
             .expect("reading should succeed"),
         Some(holder)
@@ -452,7 +489,7 @@ pub async fn an_address_claimed_or_taken_over_in_a_dropped_transaction_is_held_a
         .expect("claiming should succeed");
     drop(claiming);
     let unclaimed = secrets
-        .holder(&super::an_address("ada@example.com"))
+        .holder(None, &super::an_address("ada@example.com"))
         .await
         .expect("reading should succeed");
     // and: claimed for good
@@ -489,7 +526,7 @@ pub async fn an_address_claimed_or_taken_over_in_a_dropped_transaction_is_held_a
     // and: the address is held as before
     assert_eq!(
         secrets
-            .holder(&super::an_address("ada@example.com"))
+            .holder(None, &super::an_address("ada@example.com"))
             .await
             .expect("reading should succeed"),
         Some(ada),

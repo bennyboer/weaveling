@@ -55,7 +55,11 @@ impl EmailAddresses for InMemorySecrets {
         }
     }
 
-    async fn holder(&self, email: &EmailAddress) -> Result<Option<AccountId>, SecretsError> {
+    async fn holder(
+        &self,
+        _within: Option<&mut Transaction>,
+        email: &EmailAddress,
+    ) -> Result<Option<AccountId>, SecretsError> {
         Ok(self
             .kept()
             .email_addresses

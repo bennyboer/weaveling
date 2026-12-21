@@ -201,7 +201,7 @@ impl ScenesCore {
     }
 
     pub async fn may_follow(&self, project: &str, agent: &Agent) -> Result<bool, ScenesError> {
-        Ok(self.authorizer.may(agent, Act::Read, project).await?)
+        Ok(self.authorizer.may(None, agent, Act::Read, project).await?)
     }
 
     pub fn watch_access(&self, project: &str) -> AccessWatch {
@@ -211,7 +211,11 @@ impl ScenesCore {
     pub async fn access(&self, scene: &Scene, agent: &Agent) -> Result<Access, ScenesError> {
         let project = scene.project().as_str();
 
-        match self.authorizer.verdict(agent, Act::Write, project).await? {
+        match self
+            .authorizer
+            .verdict(None, agent, Act::Write, project)
+            .await?
+        {
             Verdict::Allowed => Ok(Access::Author),
             Verdict::ReadOnly => Ok(Access::Reader),
             Verdict::NotThere => Ok(Access::Stranger),
@@ -565,7 +569,7 @@ impl ScenesCore {
     ) -> Result<(), ScenesError> {
         if self
             .catalog
-            .has_project_tombstone_within(transaction, project)
+            .has_project_tombstone(Some(&mut *transaction), project)
             .await?
         {
             return Err(ScenesError::ProjectNotThere);
@@ -619,7 +623,7 @@ impl ScenesCore {
     ) -> Result<(), ScenesError> {
         match self
             .authorizer
-            .verdict(agent, act, project.as_str())
+            .verdict(None, agent, act, project.as_str())
             .await?
         {
             Verdict::Allowed => Ok(()),

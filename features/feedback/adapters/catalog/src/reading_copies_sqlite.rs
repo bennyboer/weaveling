@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use feedback_core::{
     CatalogError, KnownReadingCopy, ProjectLink, ReadingCopyCatalog, ReadingCopyLink,
 };
+use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -165,6 +166,7 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
 
     async fn known(
         &self,
+        within: Option<&mut Transaction>,
         copies: &[ReadingCopyLink],
     ) -> Result<HashMap<ReadingCopyLink, KnownReadingCopy>, CatalogError> {
         let asked: Vec<&str> = copies.iter().map(ReadingCopyLink::as_str).collect();
@@ -172,24 +174,25 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
 
         sqlx::query(KNOWN)
             .bind(asked)
-            .fetch_all(&self.pool)
+            .fetch_all(sqlite::reader(within, &self.pool).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .iter()
-            .map(|row| {
-                let copy: String = row.try_get("reading_copy").map_err(CatalogError::backend)?;
-                let project: String = row.try_get("project").map_err(CatalogError::backend)?;
-                let open_until: Option<i64> =
-                    row.try_get("open_until").map_err(CatalogError::backend)?;
-
-                Ok((
-                    ReadingCopyLink::from(copy),
-                    KnownReadingCopy {
-                        project: ProjectLink::from(project),
-                        open_until: open_until.map(kept::moments::read).transpose()?,
-                    },
-                ))
-            })
+            .map(to_known)
             .collect()
     }
+}
+
+fn to_known(row: &SqliteRow) -> Result<(ReadingCopyLink, KnownReadingCopy), CatalogError> {
+    let copy: String = row.try_get("reading_copy").map_err(CatalogError::backend)?;
+    let project: String = row.try_get("project").map_err(CatalogError::backend)?;
+    let open_until: Option<i64> = row.try_get("open_until").map_err(CatalogError::backend)?;
+
+    Ok((
+        ReadingCopyLink::from(copy),
+        KnownReadingCopy {
+            project: ProjectLink::from(project),
+            open_until: open_until.map(kept::moments::read).transpose()?,
+        },
+    ))
 }

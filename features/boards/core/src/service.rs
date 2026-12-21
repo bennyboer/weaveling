@@ -69,15 +69,25 @@ impl BoardService {
         Ok(id)
     }
 
-    pub async fn latest(&self, board: &BoardId) -> Result<Standing<Board>, BoardsError> {
-        Ok(self.events.latest(&AggregateId::from(board)).await?)
+    pub async fn latest(
+        &self,
+        within: Option<&mut Transaction>,
+        board: &BoardId,
+    ) -> Result<Standing<Board>, BoardsError> {
+        Ok(self
+            .events
+            .latest(within, &AggregateId::from(board))
+            .await?)
     }
 
     pub async fn latest_if_any(
         &self,
         board: &BoardId,
     ) -> Result<Option<Standing<Board>>, BoardsError> {
-        Ok(self.events.latest_if_any(&AggregateId::from(board)).await?)
+        Ok(self
+            .events
+            .latest_if_any(None, &AggregateId::from(board))
+            .await?)
     }
 
     /// Carries the command out on the board, or does nothing where there never was one.

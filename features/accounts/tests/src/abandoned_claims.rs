@@ -25,7 +25,7 @@ fn address() -> EmailAddress {
 async fn holder(wired: &Wired) -> Option<AccountId> {
     wired
         .secrets
-        .holder(&address())
+        .holder(None, &address())
         .await
         .expect("reading should succeed")
 }

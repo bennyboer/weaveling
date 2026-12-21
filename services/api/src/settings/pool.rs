@@ -5,7 +5,7 @@ use super::{Setting, Settings};
 pub const WEAVELING_POOL_PER_FEATURE: &str = "WEAVELING_POOL_PER_FEATURE";
 
 /// How many connections each feature holds to its PostgreSQL database, unless set.
-pub const POOL_PER_FEATURE: u32 = 3;
+pub const POOL_PER_FEATURE: u32 = 5;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 #[error(

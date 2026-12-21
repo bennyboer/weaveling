@@ -30,14 +30,14 @@ impl FeedbackCore {
         transacting::joining!(&*self.transactions, within, |transaction| {
             let Some(standing) = self
                 .service
-                .latest_within_if_any(transaction, piece)
+                .latest_if_any(Some(&mut *transaction), piece)
                 .await?
             else {
                 return Ok(Catalogued::Kept);
             };
             let orphaned = !standing.state.is_deleted()
                 && match standing.state.about() {
-                    Some(about) => self.what_it_is_about_is_gone(about).await?,
+                    Some(about) => self.what_it_is_about_is_gone(transaction, about).await?,
                     None => false,
                 };
             let Some(catalogued) = CataloguedFeedback::of(*piece, &standing.state)
@@ -61,7 +61,13 @@ impl FeedbackCore {
                     Catalogued::Kept
                 });
             };
-            if self.feedback.piece(piece).await?.as_ref() == Some(&catalogued) {
+            if self
+                .feedback
+                .piece(Some(&mut *transaction), piece)
+                .await?
+                .as_ref()
+                == Some(&catalogued)
+            {
                 return Ok(Catalogued::Kept);
             }
             self.feedback.keep(transaction, &catalogued).await?;
@@ -82,19 +88,20 @@ impl FeedbackCore {
     /// A piece heard of only after that was swept would be left behind, so it is erased once found so.
     pub(crate) async fn what_it_is_about_is_gone(
         &self,
+        transaction: &mut Transaction,
         about: &About,
     ) -> Result<bool, FeedbackError> {
         if let Some(copy) = feedback::reading_copy_of(about) {
             return Ok(!self
                 .reading_copies
-                .known(std::slice::from_ref(&copy))
+                .known(Some(&mut *transaction), std::slice::from_ref(&copy))
                 .await?
                 .contains_key(&copy));
         }
         match about.replying_to() {
             Some(root) => Ok(self
                 .service
-                .latest_if_any(root)
+                .latest_if_any(Some(&mut *transaction), root)
                 .await?
                 .is_none_or(|standing| standing.state.is_deleted())),
             None => Ok(false),

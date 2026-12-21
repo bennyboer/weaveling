@@ -49,6 +49,10 @@ impl<C: Channel> Listener for BroadcastIdeaChangesListener<C> {
         Delivery::Fleeting
     }
 
+    fn holds_a_connection_while_handling(&self) -> bool {
+        false
+    }
+
     async fn handle(&self, message: &Message) -> Result<(), NotHandled> {
         let Ok(published) = eventpublishing::published_in::<Value>(message) else {
             return Ok(());

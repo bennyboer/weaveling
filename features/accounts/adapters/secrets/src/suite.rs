@@ -174,7 +174,7 @@ pub async fn an_address_released_or_a_password_kept_in_a_dropped_transaction_is_
     // then: the address is held as before
     assert_eq!(
         secrets
-            .holder(&an_address("ada@example.com"))
+            .holder(None, &an_address("ada@example.com"))
             .await
             .expect("reading should succeed"),
         Some(ada)
@@ -433,6 +433,10 @@ macro_rules! conformance_tests {
         $crate::secrets_conformance_case!($workbench, someone_never_appointed_is_not_dismissed);
         $crate::secrets_conformance_case!($workbench, operators_dismissed_all_at_once_leave_one);
         $crate::secrets_conformance_case!($workbench, a_claimed_address_names_its_holder);
+        $crate::secrets_conformance_case!(
+            $workbench,
+            a_transaction_reads_the_holder_it_claimed_for_before_it_commits
+        );
         $crate::secrets_conformance_case!($workbench, an_address_never_claimed_names_nobody);
         $crate::secrets_conformance_case!($workbench, an_address_is_held_by_one_account_only);
         $crate::secrets_conformance_case!($workbench, one_account_may_hold_two_addresses);

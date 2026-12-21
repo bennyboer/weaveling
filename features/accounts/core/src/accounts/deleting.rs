@@ -125,7 +125,7 @@ impl AccountsCore {
                 .take_out(transaction, KIND.as_str(), &account.to_string())
                 .await?;
             self.sessions.end(transaction, &pending.digest()).await?;
-            let holder = self.get(&account).await?.state;
+            let holder = self.get(Some(&mut *transaction), &account).await?.state;
 
             self.open_session_within(
                 transaction,
@@ -277,7 +277,7 @@ impl AccountsCore {
             by: asked_by,
             delete_comments,
         } = asking;
-        if let Some(pending) = self.get(account).await?.state.pending_deletion() {
+        if let Some(pending) = self.get(None, account).await?.state.pending_deletion() {
             return Ok(pending);
         }
         if self.operators.dismiss(transaction, account).await? == Dismissal::LastOne {
@@ -310,7 +310,7 @@ impl AccountsCore {
             let aggregate = AggregateId::from(account);
             let email = self
                 .events
-                .latest_within(transaction, &aggregate)
+                .latest(Some(&mut *transaction), &aggregate)
                 .await?
                 .state
                 .email()

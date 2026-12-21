@@ -310,32 +310,41 @@ impl AccessCatalog for PostgresAccess {
 
     async fn role_of(
         &self,
+        within: Option<&mut Transaction>,
         project: &str,
         account: &AccountId,
     ) -> Result<Option<Role>, AccessError> {
         sqlx::query_scalar::<_, String>(ROLE_OF)
             .bind(project)
             .bind(account.to_string())
-            .fetch_optional(&self.pool)
+            .fetch_optional(postgres::reader(within, &self.pool).map_err(unreachable)?)
             .await
             .map_err(unreachable)?
             .map(|written| to_role(&written))
             .transpose()
     }
 
-    async fn is_in_the_trash(&self, project: &str) -> Result<bool, AccessError> {
+    async fn is_in_the_trash(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+    ) -> Result<bool, AccessError> {
         Ok(sqlx::query_scalar::<_, bool>(IN_THE_TRASH)
             .bind(project)
-            .fetch_optional(&self.pool)
+            .fetch_optional(postgres::reader(within, &self.pool).map_err(unreachable)?)
             .await
             .map_err(unreachable)?
             .unwrap_or(false))
     }
 
-    async fn is_heard_of(&self, project: &str) -> Result<bool, AccessError> {
+    async fn is_heard_of(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+    ) -> Result<bool, AccessError> {
         sqlx::query_scalar::<_, bool>(HEARD_OF)
             .bind(project)
-            .fetch_one(&self.pool)
+            .fetch_one(postgres::reader(within, &self.pool).map_err(unreachable)?)
             .await
             .map_err(unreachable)
     }

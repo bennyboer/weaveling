@@ -128,17 +128,27 @@ pub trait AccessCatalog: Send + Sync {
 
     /// The account's role in a project it is a member of, unless the project is disbanded.
     /// Whether the project is in the trash is checked separately.
+    /// Each read here is made in the transaction given, if any, so it sees what that transaction wrote.
     async fn role_of(
         &self,
+        within: Option<&mut Transaction>,
         project: &str,
         account: &AccountId,
     ) -> Result<Option<Role>, AccessError>;
 
-    async fn is_in_the_trash(&self, project: &str) -> Result<bool, AccessError>;
+    async fn is_in_the_trash(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+    ) -> Result<bool, AccessError>;
 
     /// Whether the project was heard of, as started or put in the trash, and is not disbanded since.
     /// Where there are no accounts, this alone says whether the project may be worked on.
-    async fn is_heard_of(&self, project: &str) -> Result<bool, AccessError>;
+    async fn is_heard_of(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+    ) -> Result<bool, AccessError>;
 
     /// The projects the account is a member of, neither disbanded nor in the trash.
     async fn projects_of(&self, account: &AccountId) -> Result<Vec<String>, AccessError>;

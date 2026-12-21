@@ -163,7 +163,9 @@ impl ReadingsCore {
         agent: &Agent,
     ) -> Result<bool, ReadingsError> {
         Ok(matches!(
-            self.authorizer.verdict(agent, Act::Read, project).await?,
+            self.authorizer
+                .verdict(None, agent, Act::Read, project)
+                .await?,
             Verdict::Allowed
         ))
     }

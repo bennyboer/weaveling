@@ -37,7 +37,7 @@ impl FeedbackCore {
         guest: &Agent,
     ) -> Result<bool, FeedbackError> {
         match subject {
-            Subject::Feedback(root) => match self.feedback.piece(root).await? {
+            Subject::Feedback(root) => match self.feedback.piece(None, root).await? {
                 Some(root) => Ok(self.own_on_the_subject_joined(&root, guest).await?
                     || self.remark_on_the_subject_joined(&root, guest).await?),
                 None => Ok(false),
@@ -137,7 +137,7 @@ impl FeedbackCore {
     ) -> Result<bool, FeedbackError> {
         let known = self
             .reading_copies
-            .known(std::slice::from_ref(copy))
+            .known(None, std::slice::from_ref(copy))
             .await?;
         let Some(known) = known.get(copy) else {
             return Ok(false);
@@ -191,7 +191,7 @@ impl FeedbackCore {
     ) -> Result<bool, FeedbackError> {
         match piece.about.replying_to() {
             Some(root) => {
-                let Some(root) = self.feedback.piece(root).await? else {
+                let Some(root) = self.feedback.piece(None, root).await? else {
                     return Ok(false);
                 };
                 if self.own_on_the_subject_joined(&root, guest).await? {

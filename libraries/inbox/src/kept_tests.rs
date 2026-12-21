@@ -241,6 +241,18 @@ async fn an_effect_is_carried_out_with_no_transaction_held_and_once_for_a_messag
     assert_eq!(sent(&listener), 1);
 }
 
+#[test]
+fn an_effect_holds_no_connection_while_it_is_carried_out() {
+    // given: an effect, such as a mail
+    let listener = mailing(Vec::new());
+
+    // then: it holds no connection while it runs, so the feature's limit leaves it be
+    assert!(
+        !listener.holds_a_connection_while_handling(),
+        "a slow mail server would otherwise keep the feature's connections from those needing them"
+    );
+}
+
 #[tokio::test]
 async fn an_effect_that_failed_is_carried_out_when_the_message_comes_again() {
     // given: an effect whose first try fails

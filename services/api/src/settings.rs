@@ -35,7 +35,8 @@ pub use assets::{
 };
 pub use client_dir::WEAVELING_CLIENT_DIR;
 pub use consumers::{
-    UnreadableConsumers, WEAVELING_CONSUMERS_FOR_EACH_LISTENER, WEAVELING_MESSAGES_HANDLED_AT_ONCE,
+    UnreadableConsumers, UnreadableShare, WEAVELING_CONSUMERS_FOR_EACH_LISTENER,
+    WEAVELING_LISTENERS_SHARE_OF_POOL, WEAVELING_MESSAGES_HANDLED_AT_ONCE,
 };
 pub use hosts::{UnreadableHosts, WEAVELING_HOSTS};
 pub use listen::{Unlistenable, WEAVELING_LISTEN};
@@ -110,6 +111,7 @@ pub struct Settings {
     data: Option<Setting>,
     consumers_for_each_listener: Option<Setting>,
     messages_handled_at_once: Option<Setting>,
+    listeners_share_of_pool: Option<Setting>,
     accounts: Option<Setting>,
     sign_up: Option<Setting>,
     mail_drop: Option<Setting>,
@@ -229,6 +231,10 @@ impl Settings {
             (
                 WEAVELING_MESSAGES_HANDLED_AT_ONCE,
                 &mut self.messages_handled_at_once,
+            ),
+            (
+                WEAVELING_LISTENERS_SHARE_OF_POOL,
+                &mut self.listeners_share_of_pool,
             ),
             (WEAVELING_ACCOUNTS, &mut self.accounts),
             (WEAVELING_SIGN_UP, &mut self.sign_up),

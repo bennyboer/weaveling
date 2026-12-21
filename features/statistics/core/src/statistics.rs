@@ -59,7 +59,7 @@ impl StatisticsCore {
     }
 
     pub async fn may_follow(&self, project: &str, agent: &Agent) -> Result<bool, StatisticsError> {
-        Ok(self.authorizer.may(agent, Act::Read, project).await?)
+        Ok(self.authorizer.may(None, agent, Act::Read, project).await?)
     }
 
     pub fn watch_access(&self, project: &str) -> AccessWatch {

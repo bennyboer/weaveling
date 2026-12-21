@@ -170,7 +170,7 @@ impl AssetsCore {
     }
 
     async fn standing(&self, id: &AssetId) -> Result<Standing<Asset>, AssetsError> {
-        Ok(self.events.latest(&AggregateId::from(id)).await?)
+        Ok(self.events.latest(None, &AggregateId::from(id)).await?)
     }
 
     /// Returns an asset as it stands, if it is not deleted and the agent may see it.
@@ -198,7 +198,7 @@ impl AssetsCore {
             (_, Agent::Guest(_)) => self.shown_to_guest(agent, id, owner).await,
             (Owner::Project(project), _) => Ok(self
                 .authorizer
-                .may(agent, Act::Read, project.as_str())
+                .may(None, agent, Act::Read, project.as_str())
                 .await?
                 || self.shown_to_guest(agent, id, owner).await?),
             (Owner::Account(account), Agent::Account(acting)) => {
@@ -301,7 +301,7 @@ impl AssetsCore {
     ) -> Result<(), AssetsError> {
         match self
             .authorizer
-            .verdict(agent, act, project.as_str())
+            .verdict(None, agent, act, project.as_str())
             .await?
         {
             Verdict::Allowed => Ok(()),

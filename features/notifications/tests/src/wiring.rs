@@ -169,7 +169,7 @@ impl Wired {
     pub async fn keeps_events_of(&self, notice: &NoticeId) -> bool {
         !self
             .store
-            .read_from(&AggregateId::from(notice), KIND, Version::ZERO)
+            .read_from(None, &AggregateId::from(notice), KIND, Version::ZERO)
             .await
             .expect("reading should succeed")
             .is_empty()

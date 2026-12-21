@@ -27,6 +27,19 @@ async fn a_workbench() -> Wired {
     wiring::a_workbench_where_the_author_owns(Arc::new(FixedClock::new(clock::at(1_000)))).await
 }
 
+async fn outlines_holding(wired: &Wired, attachment: Attachment) -> Vec<OutlineId> {
+    let mut transaction = InMemoryTransactions::new()
+        .begin()
+        .await
+        .expect("beginning should succeed");
+
+    wired
+        .catalog
+        .outlines_holding(&mut transaction, &attachment)
+        .await
+        .expect("looking should succeed")
+}
+
 fn a_scene(named: &str) -> Attachment {
     Attachment::scene(named)
 }
@@ -128,11 +141,7 @@ async fn attaching_a_scene_puts_it_in_the_index() {
 
     // then: the index finds the book by the scene
     assert_eq!(
-        wired
-            .catalog
-            .outlines_holding(&a_scene("scene_1"))
-            .await
-            .expect("looking should succeed"),
+        outlines_holding(&wired, a_scene("scene_1")).await,
         vec![outline]
     );
 }
@@ -158,11 +167,8 @@ async fn detaching_a_scene_takes_it_out_of_the_index() {
 
     // then: the index finds no book by it
     assert!(
-        wired
-            .catalog
-            .outlines_holding(&a_scene("scene_1"))
+        outlines_holding(&wired, a_scene("scene_1"))
             .await
-            .expect("looking should succeed")
             .is_empty()
     );
 }
@@ -188,11 +194,8 @@ async fn removing_a_section_takes_its_scenes_out_of_the_index() {
 
     // then: the index finds no book by the scene
     assert!(
-        wired
-            .catalog
-            .outlines_holding(&a_scene("scene_1"))
+        outlines_holding(&wired, a_scene("scene_1"))
             .await
-            .expect("looking should succeed")
             .is_empty(),
         "a removed section returns its scenes to the pool, and the index has to hear about it"
     );
@@ -270,11 +273,7 @@ async fn a_note_is_in_the_index_so_its_idea_can_find_it_again() {
     let (outline, _) = a_book_noting(&wired, "idea_1").await;
 
     // when: books holding the idea are looked for
-    let holding = wired
-        .catalog
-        .outlines_holding(&an_idea("idea_1"))
-        .await
-        .expect("looking should succeed");
+    let holding = outlines_holding(&wired, an_idea("idea_1")).await;
 
     // then: the book is found
     assert_eq!(
@@ -375,7 +374,7 @@ async fn discarding_an_idea_no_book_ever_noted_is_harmless() {
 async fn attached_as_published(wired: &Wired, outline: &OutlineId) -> Message {
     let recorded = wired
         .store
-        .read_from(&AggregateId::from(outline), KIND, Version::ZERO)
+        .read_from(None, &AggregateId::from(outline), KIND, Version::ZERO)
         .await
         .expect("reading should succeed")
         .into_iter()
@@ -402,7 +401,7 @@ async fn a_deleted_scene_is_let_go_of_in_the_name_of_the_system() {
     // then: the book lets go of it in the system's name
     let recorded = wired
         .store
-        .read_from(&AggregateId::from(&outline), KIND, Version::ZERO)
+        .read_from(None, &AggregateId::from(&outline), KIND, Version::ZERO)
         .await
         .expect("reading should succeed");
     assert_eq!(
@@ -435,11 +434,8 @@ async fn letting_go_in_the_name_of_the_system_does_not_wait_on_knowing_whom_to_l
 
     // then: the index finds no book by the scene
     assert!(
-        wired
-            .catalog
-            .outlines_holding(&a_scene("scene_1"))
+        outlines_holding(&wired, a_scene("scene_1"))
             .await
-            .expect("looking should succeed")
             .is_empty(),
         "a deleted scene left in the outline for good would wait on a list it never needed"
     );
@@ -469,11 +465,8 @@ async fn a_late_attachment_does_not_bring_back_what_a_discarded_book_held() {
 
     // then: the index finds no book by the scene
     assert!(
-        wired
-            .catalog
-            .outlines_holding(&a_scene("scene_1"))
+        outlines_holding(&wired, a_scene("scene_1"))
             .await
-            .expect("looking should succeed")
             .is_empty(),
         "a discarded book still lists what it held, so reading it back must not put that in the index again"
     );

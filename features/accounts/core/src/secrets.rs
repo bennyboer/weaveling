@@ -104,7 +104,11 @@ pub trait EmailAddresses: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<bool, SecretsError>;
 
-    async fn holder(&self, email: &EmailAddress) -> Result<Option<AccountId>, SecretsError>;
+    async fn holder(
+        &self,
+        within: Option<&mut Transaction>,
+        email: &EmailAddress,
+    ) -> Result<Option<AccountId>, SecretsError>;
 
     async fn release(
         &self,

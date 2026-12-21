@@ -296,7 +296,11 @@ impl InvitationCatalog for InMemoryInvitationCatalog {
         Ok(())
     }
 
-    async fn has_project_tombstone(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
+    async fn has_project_tombstone(
+        &self,
+        _within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError> {
         Ok(self
             .projects
             .read()

@@ -109,10 +109,21 @@ pub trait NoticeCatalog: Send + Sync {
         person: &Person,
     ) -> Result<(), CatalogError>;
 
-    async fn people(&self, accounts: &[AccountId]) -> Result<Vec<Person>, CatalogError>;
+    /// The people asked for, as far as they are remembered.
+    /// A caller holding a transaction passes it, so the read sees what it wrote and needs no second connection.
+    async fn people(
+        &self,
+        within: Option<&mut Transaction>,
+        accounts: &[AccountId],
+    ) -> Result<Vec<Person>, CatalogError>;
 
-    /// Returns the account remembered with an address, if there is one.
-    async fn account_at(&self, email: &EmailAddress) -> Result<Option<AccountId>, CatalogError>;
+    /// Returns the account remembered with an address, if there is one,
+    /// read in the transaction the address is heard of in.
+    async fn account_at(
+        &self,
+        transaction: &mut Transaction,
+        email: &EmailAddress,
+    ) -> Result<Option<AccountId>, CatalogError>;
 
     /// Remembers the language an account speaks, unless a newer one is remembered already.
     async fn remember_language(
@@ -122,7 +133,12 @@ pub trait NoticeCatalog: Send + Sync {
     ) -> Result<(), CatalogError>;
 
     /// Returns the language an account speaks, if one is remembered.
-    async fn language_of(&self, account: &AccountId) -> Result<Option<Language>, CatalogError>;
+    /// A caller holding a transaction passes it, so the read sees what it wrote and needs no second connection.
+    async fn language_of(
+        &self,
+        within: Option<&mut Transaction>,
+        account: &AccountId,
+    ) -> Result<Option<Language>, CatalogError>;
 
     /// Forgets an account's name, address and language, once its account is deleted.
     async fn forget_person(
@@ -131,14 +147,29 @@ pub trait NoticeCatalog: Send + Sync {
         account: &AccountId,
     ) -> Result<(), CatalogError>;
 
-    /// Returns every notice listed for an account, dismissed or not.
-    async fn notices_of(&self, account: &AccountId) -> Result<Vec<NoticeId>, CatalogError>;
+    /// Returns every notice listed for an account, dismissed or not,
+    /// read in the transaction they are forgotten in.
+    async fn notices_of(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+    ) -> Result<Vec<NoticeId>, CatalogError>;
 
-    /// Returns every notice listed about a subject, for whomever, dismissed or not.
-    async fn notices_about(&self, subject: &Subject) -> Result<Vec<NoticeId>, CatalogError>;
+    /// Returns every notice listed about a subject, for whomever, dismissed or not,
+    /// read in the transaction they are forgotten in.
+    async fn notices_about(
+        &self,
+        transaction: &mut Transaction,
+        subject: &Subject,
+    ) -> Result<Vec<NoticeId>, CatalogError>;
 
-    /// Returns every notice listed for a guest without an account, dismissed or not.
-    async fn notices_of_guest(&self, guest: &GuestLink) -> Result<Vec<NoticeId>, CatalogError>;
+    /// Returns every notice listed for a guest without an account, dismissed or not,
+    /// read in the transaction they are forgotten in.
+    async fn notices_of_guest(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestLink,
+    ) -> Result<Vec<NoticeId>, CatalogError>;
 
     async fn remember_project_name(
         &self,
@@ -158,10 +189,19 @@ pub trait NoticeCatalog: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
-    async fn has_project_tombstone(&self, project: &ProjectLink) -> Result<bool, CatalogError>;
+    /// Whether the project has a tombstone, as it was deleted.
+    /// A caller holding a transaction passes it, so the read sees what it wrote and needs no second connection.
+    async fn has_project_tombstone(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError>;
 
+    /// The accounts with a notice about the project not dismissed yet,
+    /// read in the transaction its tombstone is laid in.
     async fn accounts_noticed_about(
         &self,
+        transaction: &mut Transaction,
         project: &ProjectLink,
     ) -> Result<Vec<AccountId>, CatalogError>;
 

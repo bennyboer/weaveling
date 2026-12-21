@@ -3,7 +3,9 @@ use std::hash::{BuildHasher, Hasher};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use messaging::{Delivery, Listener, ListenerName, Message, NotHandled, Subscription};
+use messaging::{
+    ConcurrencyLimit, Delivery, Listener, ListenerName, Message, NotHandled, Subscription,
+};
 use thiserror::Error;
 
 use crate::settings::Setting;
@@ -74,6 +76,14 @@ impl Listener for FlakyListener {
 
     fn delivery(&self) -> Delivery {
         self.listener.delivery()
+    }
+
+    fn holds_a_connection_while_handling(&self) -> bool {
+        self.listener.holds_a_connection_while_handling()
+    }
+
+    fn concurrency_limit(&self) -> Option<ConcurrencyLimit> {
+        self.listener.concurrency_limit()
     }
 
     async fn handle(&self, message: &Message) -> Result<(), NotHandled> {

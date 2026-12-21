@@ -50,6 +50,44 @@ impl<C: NoticeCatalog> Committing<'_, C> {
         self.catalog
     }
 
+    pub async fn notices_of(&self, account: &AccountId) -> Result<Vec<NoticeId>, CatalogError> {
+        let mut transaction = self.begun().await;
+
+        self.catalog.notices_of(&mut transaction, account).await
+    }
+
+    pub async fn notices_about(&self, subject: &Subject) -> Result<Vec<NoticeId>, CatalogError> {
+        let mut transaction = self.begun().await;
+
+        self.catalog.notices_about(&mut transaction, subject).await
+    }
+
+    pub async fn notices_of_guest(&self, guest: &GuestLink) -> Result<Vec<NoticeId>, CatalogError> {
+        let mut transaction = self.begun().await;
+
+        self.catalog.notices_of_guest(&mut transaction, guest).await
+    }
+
+    pub async fn account_at(
+        &self,
+        email: &EmailAddress,
+    ) -> Result<Option<AccountId>, CatalogError> {
+        let mut transaction = self.begun().await;
+
+        self.catalog.account_at(&mut transaction, email).await
+    }
+
+    pub async fn accounts_noticed_about(
+        &self,
+        project: &ProjectLink,
+    ) -> Result<Vec<AccountId>, CatalogError> {
+        let mut transaction = self.begun().await;
+
+        self.catalog
+            .accounts_noticed_about(&mut transaction, project)
+            .await
+    }
+
     pub async fn remember(&self, summary: &NoticeSummary) -> Result<(), CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
             self.catalog
@@ -710,10 +748,13 @@ pub async fn a_person_is_named_as_last_told_and_nobody_unknown_is_named(
 
     // when: they and someone unknown are asked for
     let named = catalog
-        .people(&[
-            AccountId::from("account_ada"),
-            AccountId::from("account_nobody"),
-        ])
+        .people(
+            None,
+            &[
+                AccountId::from("account_ada"),
+                AccountId::from("account_nobody"),
+            ],
+        )
         .await
         .expect("asking should succeed");
 
@@ -743,10 +784,13 @@ pub async fn a_person_forgotten_is_named_no_more_and_nobody_else_with_them(
     // then: the other alone is named
     assert_eq!(
         catalog
-            .people(&[
-                AccountId::from("account_ada"),
-                AccountId::from("account_bo")
-            ])
+            .people(
+                None,
+                &[
+                    AccountId::from("account_ada"),
+                    AccountId::from("account_bo")
+                ]
+            )
             .await
             .expect("asking should succeed"),
         vec![a_person("account_bo", "Bo")]
@@ -823,7 +867,7 @@ pub async fn an_address_remembered_again_belongs_to_the_newer_account_alone(
     // and: the older account is forgotten
     assert!(
         catalog
-            .people(&[AccountId::from("account_ada")])
+            .people(None, &[AccountId::from("account_ada")])
             .await
             .expect("asking should succeed")
             .is_empty()
@@ -875,7 +919,7 @@ async fn language_of(
     account: &str,
 ) -> Option<Language> {
     catalog
-        .language_of(&AccountId::from(account))
+        .language_of(None, &AccountId::from(account))
         .await
         .expect("asking should succeed")
 }
@@ -1040,14 +1084,14 @@ pub async fn the_name_of_a_deleted_project_is_forgotten_and_one_heard_late_is_no
     // and: it has a tombstone
     assert!(
         catalog
-            .has_project_tombstone(&project)
+            .has_project_tombstone(None, &project)
             .await
             .expect("asking should succeed")
     );
     // and: another project has none
     assert!(
         !catalog
-            .has_project_tombstone(&ProjectLink::from("project_2"))
+            .has_project_tombstone(None, &ProjectLink::from("project_2"))
             .await
             .expect("asking should succeed")
     );
@@ -1191,11 +1235,11 @@ pub async fn old_project_tombstones_are_forgotten_oldest_first_and_no_more_than_
         .await
         .expect("forgetting should succeed");
     let oldest_gone_first = !catalog
-        .has_project_tombstone(&ProjectLink::from("project_a"))
+        .has_project_tombstone(None, &ProjectLink::from("project_a"))
         .await
         .expect("asking should succeed")
         && catalog
-            .has_project_tombstone(&ProjectLink::from("project_b"))
+            .has_project_tombstone(None, &ProjectLink::from("project_b"))
             .await
             .expect("asking should succeed");
     let rest = catalog
@@ -1215,7 +1259,7 @@ pub async fn old_project_tombstones_are_forgotten_oldest_first_and_no_more_than_
     ] {
         assert_eq!(
             catalog
-                .has_project_tombstone(&ProjectLink::from(project))
+                .has_project_tombstone(None, &ProjectLink::from(project))
                 .await
                 .expect("asking should succeed"),
             kept,
@@ -1290,6 +1334,125 @@ pub async fn notice_tombstones_are_forgotten_oldest_first_and_no_more_than_asked
     assert_eq!(open, forgotten_first, "the oldest tombstones went first");
 }
 
+pub async fn what_a_transaction_wrote_is_read_there_before_it_commits(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: a transaction not finished yet that lists a mention of lena and a notice for bo
+    let mention = NoticeSummary {
+        account: None,
+        about: About::GuestMentioned {
+            guest: GuestLink::from("guest_lena"),
+            project: ProjectLink::from("project_1"),
+            feedback: FeedbackLink::from("feedback_1"),
+            subject_name: "Chapters 1–3".to_owned(),
+            token: "guest_lena.secret".to_owned(),
+            by: Some(AccountId::from("account_ada")),
+            quote: None,
+        },
+        channels: Channels::from([Channel::Mail]),
+        ..a_summary("account_bo", 1_000, 1, false)
+    };
+    let for_bo = a_summary("account_bo", 2_000, 1, false);
+    let mut transaction = catalog.begun().await;
+    let uncommitted = catalog.uncommitted();
+    for summary in [&mention, &for_bo] {
+        uncommitted
+            .remember(&mut transaction, summary)
+            .await
+            .expect("remembering should succeed");
+    }
+    // and: names ada, tells her language, and lays a tombstone for another project
+    uncommitted
+        .remember_person(&mut transaction, &a_person("account_ada", "Ada"))
+        .await
+        .expect("remembering should succeed");
+    uncommitted
+        .remember_language(
+            &mut transaction,
+            &spoken("account_ada", 1, Language::German),
+        )
+        .await
+        .expect("remembering should succeed");
+    uncommitted
+        .lay_project_tombstone(
+            &mut transaction,
+            &ProjectLink::from("project_2"),
+            clock::at(3_000),
+        )
+        .await
+        .expect("laying a tombstone should succeed");
+
+    // expect: the same transaction names ada, finds her by her address and knows her language
+    let ada = AccountId::from("account_ada");
+    assert_eq!(
+        uncommitted
+            .people(Some(&mut transaction), slice::from_ref(&ada))
+            .await
+            .expect("naming should succeed"),
+        vec![a_person("account_ada", "Ada")]
+    );
+    assert_eq!(
+        uncommitted
+            .account_at(&mut transaction, &an_address("account_ada"))
+            .await
+            .expect("looking up should succeed"),
+        Some(ada.clone())
+    );
+    assert_eq!(
+        uncommitted
+            .language_of(Some(&mut transaction), &ada)
+            .await
+            .expect("asking should succeed"),
+        Some(Language::German)
+    );
+    // and: finds the notices it listed by account, subject and guest
+    assert_eq!(
+        uncommitted
+            .notices_of(&mut transaction, &AccountId::from("account_bo"))
+            .await
+            .expect("asking should succeed"),
+        vec![for_bo.id]
+    );
+    assert_eq!(
+        uncommitted
+            .notices_about(
+                &mut transaction,
+                &Subject::Feedback(FeedbackLink::from("feedback_1"))
+            )
+            .await
+            .expect("finding should succeed"),
+        vec![mention.id]
+    );
+    assert_eq!(
+        uncommitted
+            .notices_of_guest(&mut transaction, &GuestLink::from("guest_lena"))
+            .await
+            .expect("finding should succeed"),
+        vec![mention.id]
+    );
+    // and: names bo as noticed about the project
+    assert_eq!(
+        uncommitted
+            .accounts_noticed_about(&mut transaction, &ProjectLink::from("project_1"))
+            .await
+            .expect("asking should succeed"),
+        vec![AccountId::from("account_bo")]
+    );
+    // and: sees the tombstone it laid, and none for a project it did not bury
+    assert!(
+        uncommitted
+            .has_project_tombstone(Some(&mut transaction), &ProjectLink::from("project_2"))
+            .await
+            .expect("asking should succeed")
+    );
+    assert!(
+        !uncommitted
+            .has_project_tombstone(Some(&mut transaction), &ProjectLink::from("project_3"))
+            .await
+            .expect("asking should succeed")
+    );
+}
+
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
@@ -1337,7 +1500,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     // and: nobody is named
     assert!(
         catalog
-            .people(&[AccountId::from("account_ada")])
+            .people(None, &[AccountId::from("account_ada")])
             .await
             .expect("naming should succeed")
             .is_empty()
@@ -1401,6 +1564,10 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             what_was_written_in_a_transaction_that_is_dropped_is_gone
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            what_a_transaction_wrote_is_read_there_before_it_commits
         );
         $crate::catalog_conformance_case!(
             $workbench,

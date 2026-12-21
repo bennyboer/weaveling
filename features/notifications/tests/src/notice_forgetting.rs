@@ -89,7 +89,7 @@ impl Kept {
     async fn gone(&self, notice: &NoticeId) -> bool {
         let events = self
             .store
-            .read_from(&AggregateId::from(notice), KIND, Version::ZERO)
+            .read_from(None, &AggregateId::from(notice), KIND, Version::ZERO)
             .await
             .expect("reading should succeed");
         let read = self.notifications.read(&notice.to_string(), &bo()).await;

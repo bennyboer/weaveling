@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use messaging::{Listener, ListenerName, Message, NotHandled, RoutingKey, Subscription};
+use messaging::{
+    ConcurrencyLimit, Listener, ListenerName, Message, NotHandled, RoutingKey, Subscription,
+};
 use time::macros::datetime;
 
 use crate::flaky::{Flakiness, FlakyListener, WEAVELING_FLAKY};
@@ -21,6 +23,31 @@ impl Listener for Willing {
 
     fn when_refused(&self) -> &'static str {
         "Nothing an author would miss."
+    }
+
+    async fn handle(&self, _message: &Message) -> Result<(), NotHandled> {
+        Ok(())
+    }
+}
+
+struct Fleeting;
+
+#[async_trait]
+impl Listener for Fleeting {
+    fn named(&self) -> ListenerName {
+        ListenerName::parse("fleeting").expect("a plain name is fine")
+    }
+
+    fn listens_to(&self) -> Vec<Subscription> {
+        vec![Subscription::parse("#").expect("a plain pattern is fine")]
+    }
+
+    fn when_refused(&self) -> &'static str {
+        "Nothing an author would miss."
+    }
+
+    fn holds_a_connection_while_handling(&self) -> bool {
+        false
     }
 
     async fn handle(&self, _message: &Message) -> Result<(), NotHandled> {
@@ -88,6 +115,34 @@ async fn a_flaky_listener_is_still_the_listener_it_wraps() {
     // then: it is named and refuses in the words of the listener it wraps
     assert_eq!(flaky.named().as_str(), "willing");
     assert_eq!(flaky.when_refused(), "Nothing an author would miss.");
+}
+
+#[test]
+fn a_flaky_listener_keeps_the_limit_of_the_listener_it_wraps() {
+    // given: a limited listener made flaky
+    let flaky = FlakyListener::wrapping(
+        ConcurrencyLimit::of(1).applied_to(Arc::new(Willing)),
+        Flakiness::parse(Setting::new(WEAVELING_FLAKY, "1")).expect("a share from 0 to 1 is fine"),
+    );
+
+    // then: it still holds a connection and names the limit
+    assert!(flaky.holds_a_connection_while_handling());
+    assert!(
+        flaky.concurrency_limit().is_some(),
+        "a flaky listener waits for its feature's room as the one it wraps does"
+    );
+}
+
+#[test]
+fn a_flaky_listener_holding_no_connection_says_so() {
+    // given: a listener holding no connection made flaky
+    let flaky = FlakyListener::wrapping(
+        Arc::new(Fleeting),
+        Flakiness::parse(Setting::new(WEAVELING_FLAKY, "1")).expect("a share from 0 to 1 is fine"),
+    );
+
+    // then: it says so as the one it wraps does
+    assert!(!flaky.holds_a_connection_while_handling());
 }
 
 #[test]

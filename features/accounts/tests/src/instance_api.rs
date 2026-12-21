@@ -40,7 +40,7 @@ async fn a_verified_account(wired: &Wired, email: &str, name: &str) -> AccountId
 
     wired
         .secrets
-        .holder(&EmailAddress::new(email).expect("a plain address"))
+        .holder(None, &EmailAddress::new(email).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .expect("the address should be held")
@@ -545,7 +545,10 @@ async fn an_account_unconfirmed_locked_or_missing_is_not_made_an_operator() {
     let hedy = instance
         .wired
         .secrets
-        .holder(&EmailAddress::new("hedy@example.com").expect("a plain address"))
+        .holder(
+            None,
+            &EmailAddress::new("hedy@example.com").expect("a plain address"),
+        )
         .await
         .expect("reading should succeed")
         .expect("the address should be held")
@@ -620,7 +623,7 @@ impl Instance {
     async fn version_of_ada(&self) -> usize {
         self.wired
             .store
-            .read_from(&AggregateId::from(&self.ada), KIND, Version::of(1))
+            .read_from(None, &AggregateId::from(&self.ada), KIND, Version::of(1))
             .await
             .expect("reading should succeed")
             .len()

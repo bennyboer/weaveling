@@ -475,7 +475,7 @@ mod tests {
         // and: in the system's name
         let told = ports
             .events
-            .read_from(&AggregateId::from(&issued.id), KIND, Version::of(1))
+            .read_from(None, &AggregateId::from(&issued.id), KIND, Version::of(1))
             .await
             .expect("reading should succeed");
         assert!(matches!(

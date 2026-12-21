@@ -116,7 +116,7 @@ impl AccountsCore {
         self.assert_no_account_for(&found.to).await?;
         let hashed = password.hashed_aside().await;
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.assert_not_paused(&found.scope).await?;
+            self.assert_not_paused(transaction, &found.scope).await?;
             let ticket = self.take_invitation_ticket(transaction, &digest).await?;
             self.assert_not_expired(&ticket)?;
 
@@ -139,7 +139,7 @@ impl AccountsCore {
             self.passwords.keep(transaction, &id, &hashed).await?;
             let account = self
                 .events
-                .latest_within(transaction, &AggregateId::from(&id))
+                .latest(Some(&mut *transaction), &AggregateId::from(&id))
                 .await?
                 .state;
 
@@ -191,7 +191,7 @@ impl AccountsCore {
 
     /// Refuses an address that an account holds already.
     async fn assert_no_account_for(&self, email: &EmailAddress) -> Result<(), AccountsError> {
-        if self.whose(email).await?.is_some() {
+        if self.whose(None, email).await?.is_some() {
             return Err(AccountsError::EmailAddressHasAccount);
         }
 

@@ -76,6 +76,19 @@ async fn a_change_naming_no_idea_is_passed_over_rather_than_retried() {
         .expect("nobody follows what is not an idea, so there is nothing to retry");
 }
 
+#[test]
+fn a_broadcast_of_changes_to_ideas_holds_no_connection_while_it_tells() {
+    // given: a broadcast of changes to ideas
+    let wired = wiring::a_workbench(Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)));
+    let broadcast =
+        BroadcastIdeaChangesListener::new(wired.ideas.clone(), Broadcaster::new(), |project| {
+            project
+        });
+
+    // then: it holds no connection, so the feature's limit leaves it be
+    assert!(!broadcast.holds_a_connection_while_handling());
+}
+
 #[tokio::test]
 async fn whoever_follows_a_project_is_told_each_change_to_its_ideas_by_the_idea_and_its_version() {
     // given: a follower of a project

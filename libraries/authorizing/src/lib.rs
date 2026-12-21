@@ -6,6 +6,7 @@ use std::error::Error;
 use async_trait::async_trait;
 use eventsourcing::Agent;
 use thiserror::Error;
+use transacting::Transaction;
 
 pub use access::{AccessChanges, AccessWatch};
 
@@ -49,21 +50,32 @@ impl AuthorizerError {
 
 #[async_trait]
 pub trait Authorizer: Send + Sync {
-    async fn may(&self, agent: &Agent, act: Act, project: &str) -> Result<bool, AuthorizerError>;
+    /// Whether the agent may do the act in the project.
+    /// A caller that holds a transaction passes it, so the answer is read in it and needs no second connection.
+    /// An authorizer that keeps nothing in a store ignores it.
+    async fn may(
+        &self,
+        within: Option<&mut Transaction>,
+        agent: &Agent,
+        act: Act,
+        project: &str,
+    ) -> Result<bool, AuthorizerError>;
 
     async fn readable_by(&self, agent: &Agent) -> Result<Readable, AuthorizerError>;
 
     /// Whether the agent may do the act in the project, may only read it, or may not see it at all.
+    /// It is read in the transaction given, if any, as `may` reads it.
     async fn verdict(
         &self,
+        mut within: Option<&mut Transaction>,
         agent: &Agent,
         act: Act,
         project: &str,
     ) -> Result<Verdict, AuthorizerError> {
-        if self.may(agent, act, project).await? {
+        if self.may(within.as_deref_mut(), agent, act, project).await? {
             return Ok(Verdict::Allowed);
         }
-        if act != Act::Read && self.may(agent, Act::Read, project).await? {
+        if act != Act::Read && self.may(within, agent, Act::Read, project).await? {
             return Ok(Verdict::ReadOnly);
         }
 
@@ -90,6 +102,7 @@ pub struct AllowingEverything;
 impl Authorizer for AllowingEverything {
     async fn may(
         &self,
+        _within: Option<&mut Transaction>,
         _agent: &Agent,
         _act: Act,
         _project: &str,
@@ -110,6 +123,8 @@ impl Authorizer for AllowingEverything {
 mod tests {
     use super::*;
 
+    use transacting::{InMemoryTransactions, Transactions};
+
     #[tokio::test]
     async fn where_one_person_does_the_work_they_may_do_everything() {
         // expect: every agent may do every act, read everything and run the instance
@@ -121,7 +136,7 @@ mod tests {
             for act in [Act::Read, Act::Write, Act::Manage, Act::Restore] {
                 assert!(
                     AllowingEverything
-                        .may(&agent, act, "project_1")
+                        .may(None, &agent, act, "project_1")
                         .await
                         .expect("nothing to ask")
                 );
@@ -149,6 +164,7 @@ mod tests {
     impl Authorizer for ReadingOnly {
         async fn may(
             &self,
+            _within: Option<&mut Transaction>,
             _agent: &Agent,
             act: Act,
             project: &str,
@@ -169,7 +185,7 @@ mod tests {
         // expect: reading it is allowed
         assert_eq!(
             ReadingOnly
-                .verdict(&agent, Act::Read, "project_1")
+                .verdict(None, &agent, Act::Read, "project_1")
                 .await
                 .expect("nothing to ask"),
             Verdict::Allowed
@@ -177,7 +193,7 @@ mod tests {
         // and: writing in it is refused as read only
         assert_eq!(
             ReadingOnly
-                .verdict(&agent, Act::Write, "project_1")
+                .verdict(None, &agent, Act::Write, "project_1")
                 .await
                 .expect("nothing to ask"),
             Verdict::ReadOnly
@@ -185,17 +201,45 @@ mod tests {
         // and: any other project is not there, for reading and writing alike
         assert_eq!(
             ReadingOnly
-                .verdict(&agent, Act::Read, "project_2")
+                .verdict(None, &agent, Act::Read, "project_2")
                 .await
                 .expect("nothing to ask"),
             Verdict::NotThere
         );
         assert_eq!(
             ReadingOnly
-                .verdict(&agent, Act::Write, "project_2")
+                .verdict(None, &agent, Act::Write, "project_2")
                 .await
                 .expect("nothing to ask"),
             Verdict::NotThere
         );
+    }
+
+    #[tokio::test]
+    async fn a_verdict_read_in_a_transaction_tells_the_same_apart() {
+        // given: an agent who may only read one project
+        let agent = Agent::Account("account_ada".into());
+        // and: a transaction to read in
+        let mut transaction = InMemoryTransactions::new()
+            .begin()
+            .await
+            .expect("beginning should succeed");
+
+        // expect: reading it is allowed, writing in it read only, and any other project not there
+        for (act, project, verdict) in [
+            (Act::Read, "project_1", Verdict::Allowed),
+            (Act::Write, "project_1", Verdict::ReadOnly),
+            (Act::Read, "project_2", Verdict::NotThere),
+            (Act::Write, "project_2", Verdict::NotThere),
+        ] {
+            assert_eq!(
+                ReadingOnly
+                    .verdict(Some(&mut transaction), &agent, act, project)
+                    .await
+                    .expect("nothing to ask"),
+                verdict,
+                "{act:?} in {project}"
+            );
+        }
     }
 }

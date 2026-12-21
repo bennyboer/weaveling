@@ -66,7 +66,7 @@ impl MembersCore {
     ) -> Result<Standing<Vec<ListedMember>>, MembersCoreError> {
         let project = ProjectLink::from(project);
         self.assert_may(agent, Act::Read, &project).await?;
-        let standing = self.service.latest(&project).await?;
+        let standing = self.service.latest(None, &project).await?;
 
         self.to_listed_members(
             &project,
@@ -302,9 +302,11 @@ impl MembersCore {
         account: &AccountId,
         version: Version,
     ) -> Result<(), MembersCoreError> {
-        let memberships = self.catalog.memberships_of(account).await?;
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let memberships = self
+                .catalog
+                .memberships_of(Some(&mut *transaction), account)
+                .await?;
             for membership in &memberships {
                 match self
                     .service
@@ -344,9 +346,11 @@ impl MembersCore {
         within: Option<&mut Transaction>,
         project: &ProjectLink,
     ) -> Result<(), MembersCoreError> {
-        let standing = self.service.latest(project).await?;
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let standing = self
+                .service
+                .latest(Some(&mut *transaction), project)
+                .await?;
             self.catalog
                 .remember(
                     transaction,
@@ -394,13 +398,13 @@ impl MembersCore {
 
     pub async fn memberships(&self, agent: &Agent) -> Result<Vec<Membership>, MembersCoreError> {
         match agent {
-            Agent::Account(account) => Ok(self.catalog.memberships_of(account).await?),
+            Agent::Account(account) => Ok(self.catalog.memberships_of(None, account).await?),
             _ => Ok(Vec::new()),
         }
     }
 
     pub async fn may_follow(&self, agent: &Agent, project: &str) -> Result<bool, MembersCoreError> {
-        Ok(self.authorizer.may(agent, Act::Read, project).await?)
+        Ok(self.authorizer.may(None, agent, Act::Read, project).await?)
     }
 
     pub fn watch_access(&self, project: &str) -> AccessWatch {
@@ -427,7 +431,7 @@ impl MembersCore {
                     .await
             }
         )?;
-        let standing = self.service.latest(project).await?;
+        let standing = self.service.latest(None, project).await?;
 
         Ok(Standing {
             state: standing.state.members(),
@@ -454,7 +458,7 @@ impl MembersCore {
         let pictures = self.catalog.pictures(&accounts).await?;
         let owning = self
             .authorizer
-            .may(agent, Act::Manage, project.as_str())
+            .may(None, agent, Act::Manage, project.as_str())
             .await?;
 
         let state = members
@@ -494,7 +498,7 @@ impl MembersCore {
     ) -> Result<(), MembersCoreError> {
         match self
             .authorizer
-            .verdict(agent, act, project.as_str())
+            .verdict(None, agent, act, project.as_str())
             .await?
         {
             Verdict::Allowed => Ok(()),

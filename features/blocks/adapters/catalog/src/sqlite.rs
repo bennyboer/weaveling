@@ -131,6 +131,7 @@ impl SqliteBlockCatalog {
     /// by their ids, after the one given.
     async fn page(
         &self,
+        within: Option<&mut Transaction>,
         query: &'static str,
         (kind, id): (&str, String),
         after: Option<&BlockId>,
@@ -141,7 +142,7 @@ impl SqliteBlockCatalog {
             .bind(id)
             .bind(after.map(ToString::to_string))
             .bind(at_most.map_or(-1, |at_most| i64::try_from(at_most).unwrap_or(i64::MAX)))
-            .fetch_all(&self.pool)
+            .fetch_all(sqlite::reader(within, &self.pool).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -255,8 +256,13 @@ impl BlockCatalog for SqliteBlockCatalog {
             .collect()
     }
 
-    async fn of(&self, by: &BlockedBy) -> Result<Vec<BlockSummary>, CatalogError> {
-        self.page(OF, columns::blocker(by), None, None).await
+    async fn of(
+        &self,
+        within: Option<&mut Transaction>,
+        by: &BlockedBy,
+    ) -> Result<Vec<BlockSummary>, CatalogError> {
+        self.page(within, OF, columns::blocker(by), None, None)
+            .await
     }
 
     async fn of_after(
@@ -265,7 +271,7 @@ impl BlockCatalog for SqliteBlockCatalog {
         after: Option<&BlockId>,
         at_most: usize,
     ) -> Result<Vec<BlockSummary>, CatalogError> {
-        self.page(OF, columns::blocker(by), after, Some(at_most))
+        self.page(None, OF, columns::blocker(by), after, Some(at_most))
             .await
     }
 
@@ -275,8 +281,14 @@ impl BlockCatalog for SqliteBlockCatalog {
         after: Option<&BlockId>,
         at_most: usize,
     ) -> Result<Vec<BlockSummary>, CatalogError> {
-        self.page(AGAINST, columns::subject(subject), after, Some(at_most))
-            .await
+        self.page(
+            None,
+            AGAINST,
+            columns::subject(subject),
+            after,
+            Some(at_most),
+        )
+        .await
     }
 }
 
@@ -336,10 +348,14 @@ impl KnownProjects for SqliteKnownProjects {
             .rows_affected())
     }
 
-    async fn named(&self, project: &ProjectLink) -> Result<Option<String>, CatalogError> {
+    async fn named(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<Option<String>, CatalogError> {
         sqlx::query_scalar(NAMED)
             .bind(project.as_str())
-            .fetch_optional(&self.pool)
+            .fetch_optional(sqlite::reader(within, &self.pool).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)
     }
@@ -432,10 +448,14 @@ impl KnownAccounts for SqliteKnownAccounts {
             .rows_affected())
     }
 
-    async fn account_at(&self, address: &AddressDigest) -> Result<Option<AccountId>, CatalogError> {
+    async fn account_at(
+        &self,
+        within: Option<&mut Transaction>,
+        address: &AddressDigest,
+    ) -> Result<Option<AccountId>, CatalogError> {
         let found: Option<String> = sqlx::query_scalar(ACCOUNT_AT)
             .bind(address.as_str())
-            .fetch_optional(&self.pool)
+            .fetch_optional(sqlite::reader(within, &self.pool).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 

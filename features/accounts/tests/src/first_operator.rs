@@ -24,7 +24,7 @@ fn by_invitation(wired: &Wired) -> AccountsCore {
 async fn held(wired: &Wired, address: &str) -> bool {
     wired
         .secrets
-        .holder(&EmailAddress::new(address).expect("a plain address"))
+        .holder(None, &EmailAddress::new(address).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .is_some()

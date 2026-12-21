@@ -35,7 +35,7 @@ pub async fn served(accounts: impl Fn(&Wired) -> AccountsCore) -> Served {
         .expect("the code sent should verify");
     let ada = wired
         .secrets
-        .holder(&EmailAddress::new(ADA).expect("a plain address"))
+        .holder(None, &EmailAddress::new(ADA).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .expect("the address should be held");

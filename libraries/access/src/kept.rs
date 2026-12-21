@@ -45,17 +45,29 @@ impl KeptAccess {
     }
 
     /// Whether an act is open in a project for whoever's role permits it: anything while it is out of the trash, only restoring while in it.
-    async fn open_for(&self, act: Act, project: &str) -> Result<bool, AuthorizerError> {
+    async fn open_for(
+        &self,
+        within: Option<&mut Transaction>,
+        act: Act,
+        project: &str,
+    ) -> Result<bool, AuthorizerError> {
         Ok(act == Act::Restore
             || !self
                 .catalog
-                .is_in_the_trash(project)
+                .is_in_the_trash(within, project)
                 .await
                 .map_err(unreachable)?)
     }
 
-    async fn heard_of(&self, project: &str) -> Result<bool, AuthorizerError> {
-        self.catalog.is_heard_of(project).await.map_err(unreachable)
+    async fn heard_of(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+    ) -> Result<bool, AuthorizerError> {
+        self.catalog
+            .is_heard_of(within, project)
+            .await
+            .map_err(unreachable)
     }
 
     fn changed_once_committed(&self, transaction: &mut Transaction, project: &str) {
@@ -147,7 +159,7 @@ impl KeptAccess {
     /// The projects the account is a member of, neither disbanded nor in the trash.
     /// Whether the project lies in the trash, where nobody reads it, guests let in to its copies as much as its members.
     pub async fn lies_in_the_trash(&self, project: &str) -> Result<bool, AccessError> {
-        self.catalog.is_in_the_trash(project).await
+        self.catalog.is_in_the_trash(None, project).await
     }
 
     pub async fn projects_of(&self, account: &AccountId) -> Result<Vec<String>, AccessError> {
@@ -167,17 +179,25 @@ impl KeptAccess {
 
 #[async_trait]
 impl Authorizer for KeptAccess {
-    async fn may(&self, agent: &Agent, act: Act, project: &str) -> Result<bool, AuthorizerError> {
+    async fn may(
+        &self,
+        mut within: Option<&mut Transaction>,
+        agent: &Agent,
+        act: Act,
+        project: &str,
+    ) -> Result<bool, AuthorizerError> {
         let permitted = match agent {
             Agent::System => return Ok(true),
             Agent::Guest(_) => return Ok(false),
-            Agent::Local => self.without_accounts && self.heard_of(project).await?,
+            Agent::Local => {
+                self.without_accounts && self.heard_of(within.as_deref_mut(), project).await?
+            }
             Agent::Account(account) => {
                 if self.without_accounts {
-                    self.heard_of(project).await?
+                    self.heard_of(within.as_deref_mut(), project).await?
                 } else {
                     self.catalog
-                        .role_of(project, account)
+                        .role_of(within.as_deref_mut(), project, account)
                         .await
                         .map_err(unreachable)?
                         .is_some_and(|role| role.permits(act))
@@ -185,7 +205,7 @@ impl Authorizer for KeptAccess {
             }
         };
 
-        Ok(permitted && self.open_for(act, project).await?)
+        Ok(permitted && self.open_for(within, act, project).await?)
     }
 
     async fn readable_by(&self, agent: &Agent) -> Result<Readable, AuthorizerError> {
@@ -362,10 +382,23 @@ mod tests {
         }
 
         async fn may(&self, agent: &Agent, act: Act, project: &str) -> bool {
-            self.access
-                .may(agent, act, project)
+            let outside = self
+                .access
+                .may(None, agent, act, project)
                 .await
-                .expect("asking should succeed")
+                .expect("asking should succeed");
+            let mut transaction = self.begun().await;
+            let within = self
+                .access
+                .may(Some(&mut transaction), agent, act, project)
+                .await
+                .expect("asking should succeed");
+            assert_eq!(
+                outside, within,
+                "asked in a transaction or not, {agent:?} gets one answer on {act:?} in {project}"
+            );
+
+            outside
         }
     }
 

@@ -275,7 +275,7 @@ mod tests {
         assert_eq!(
             ports
                 .catalog
-                .role_of(&project, &ada)
+                .role_of(None, &project, &ada)
                 .await
                 .expect("asking should succeed"),
             Some(Role::Owner)

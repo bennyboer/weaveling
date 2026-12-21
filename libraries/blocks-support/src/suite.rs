@@ -86,7 +86,7 @@ impl<B: KeptBlocks> Committing<'_, B> {
 
     pub async fn is_blocked(&self, block: &Block) -> bool {
         self.blocks
-            .is_blocked(block)
+            .is_blocked(None, block)
             .await
             .expect("asking should succeed")
     }
@@ -286,6 +286,42 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     assert!(!kept.is_blocked(&block).await);
 }
 
+pub async fn a_transaction_reads_the_blocks_it_wrote_before_it_commits(
+    kept: &Committing<'_, impl KeptBlocks>,
+) {
+    // given: ada's block remembered in a transaction not yet committed
+    let block = crate::suite::by_account("account_ada", "project_loom");
+    let mut transaction = kept.begun().await;
+    kept.blocks
+        .remember_blocked(
+            &mut transaction,
+            &BlockLink::from("block_1"),
+            &block,
+            Version::of(1),
+        )
+        .await
+        .expect("remembering a block should succeed");
+
+    // when: the same transaction asks for it and for bo's
+    let blocked = kept
+        .blocks
+        .is_blocked(Some(&mut transaction), &block)
+        .await
+        .expect("asking should succeed");
+    let others_blocked = kept
+        .blocks
+        .is_blocked(
+            Some(&mut transaction),
+            &crate::suite::by_account("account_bo", "project_loom"),
+        )
+        .await
+        .expect("asking should succeed");
+
+    // then: it sees ada's block, as a listener holding the transaction must, and no other
+    assert!(blocked);
+    assert!(!others_blocked);
+}
+
 #[doc(hidden)]
 #[macro_export]
 macro_rules! conformance_case {
@@ -329,6 +365,10 @@ macro_rules! conformance_tests {
         $crate::conformance_case!(
             $workbench,
             what_was_written_in_a_transaction_that_is_dropped_is_gone
+        );
+        $crate::conformance_case!(
+            $workbench,
+            a_transaction_reads_the_blocks_it_wrote_before_it_commits
         );
     };
 }

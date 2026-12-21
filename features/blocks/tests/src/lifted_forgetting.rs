@@ -44,7 +44,7 @@ async fn lena_blocked_and_lifted_the_loom(wired: &Wired) -> BlockId {
 async fn events_of(wired: &Wired, block: &BlockId) -> usize {
     wired
         .events
-        .read_from(&AggregateId::from(block), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(block), KIND, Version::of(1))
         .await
         .expect("reading should succeed")
         .len()

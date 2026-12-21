@@ -59,21 +59,12 @@ where
 
     async fn read_from(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
         from: Version,
     ) -> Result<Vec<Recorded<E>>, StoreError> {
-        self.since(aggregate, kind, from).await
-    }
-
-    async fn read_from_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-        from: Version,
-    ) -> Result<Vec<Recorded<E>>, StoreError> {
-        self.since_within(transaction, aggregate, kind, from).await
+        self.since(within, aggregate, kind, from).await
     }
 
     async fn read_through(
@@ -88,20 +79,11 @@ where
 
     async fn latest_snapshot(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
     ) -> Result<Option<Recorded<E>>, StoreError> {
-        self.newest_snapshot(aggregate, kind).await
-    }
-
-    async fn latest_snapshot_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-    ) -> Result<Option<Recorded<E>>, StoreError> {
-        self.newest_snapshot_within(transaction, aggregate, kind)
-            .await
+        self.newest_snapshot(within, aggregate, kind).await
     }
 
     async fn snapshot_at_or_before(

@@ -78,12 +78,12 @@ impl IdeasCore {
                 .await
         })?;
 
-        Ok((id, self.service.latest(&id).await?))
+        Ok((id, self.service.latest(None, &id).await?))
     }
 
     pub async fn read(&self, id: &str, agent: &Agent) -> Result<Standing<Idea>, IdeasError> {
         let id: IdeaId = id.parse()?;
-        let standing = self.service.latest(&id).await?;
+        let standing = self.service.latest(None, &id).await?;
         self.assert_may(agent, Act::Read, standing.state.project(), || {
             not_found(&id)
         })
@@ -110,7 +110,7 @@ impl IdeasCore {
             }
         )?;
 
-        self.service.latest(&id).await
+        self.service.latest(None, &id).await
     }
 
     pub async fn discard(
@@ -133,7 +133,7 @@ impl IdeasCore {
     }
 
     pub async fn may_follow(&self, project: &str, agent: &Agent) -> Result<bool, IdeasError> {
-        Ok(self.authorizer.may(agent, Act::Read, project).await?)
+        Ok(self.authorizer.may(None, agent, Act::Read, project).await?)
     }
 
     pub fn watch_access(&self, project: &str) -> AccessWatch {
@@ -143,7 +143,13 @@ impl IdeasCore {
     pub async fn project_of(&self, id: &str) -> Result<ProjectLink, IdeasError> {
         let id: IdeaId = id.parse()?;
 
-        Ok(self.service.latest(&id).await?.state.project().clone())
+        Ok(self
+            .service
+            .latest(None, &id)
+            .await?
+            .state
+            .project()
+            .clone())
     }
 
     pub async fn forget_tombstones_laid_before(
@@ -170,9 +176,8 @@ impl IdeasCore {
         within: Option<&mut Transaction>,
         id: &IdeaId,
     ) -> Result<(), IdeasError> {
-        let standing = self.service.latest(id).await?;
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let standing = self.service.latest(Some(&mut *transaction), id).await?;
             if standing.state.is_discarded() {
                 self.catalog
                     .forget(transaction, id, self.clock.now())
@@ -256,7 +261,7 @@ impl IdeasCore {
     /// Returns the id of an idea the agent may write, refusing one they may not.
     async fn writable_idea(&self, id: &str, agent: &Agent) -> Result<IdeaId, IdeasError> {
         let id: IdeaId = id.parse()?;
-        let standing = self.service.latest(&id).await?;
+        let standing = self.service.latest(None, &id).await?;
         self.assert_may(agent, Act::Write, standing.state.project(), || {
             not_found(&id)
         })
@@ -276,7 +281,7 @@ impl IdeasCore {
     ) -> Result<(), IdeasError> {
         match self
             .authorizer
-            .verdict(agent, act, project.as_str())
+            .verdict(None, agent, act, project.as_str())
             .await?
         {
             Verdict::Allowed => Ok(()),

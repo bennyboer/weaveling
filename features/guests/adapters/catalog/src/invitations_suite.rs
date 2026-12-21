@@ -312,6 +312,59 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     );
 }
 
+pub async fn a_transaction_reads_the_invitations_and_names_it_wrote_before_it_commits(
+    catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
+) {
+    // given: an invitation to the loom and its name written in a transaction not yet finished
+    let loom = crate::suite::a_copy("copy_loom");
+    let invitation = an_invitation("copy_loom", 1_000, 1);
+    let mut transaction = catalog.begun().await;
+    catalog
+        .invitations
+        .remember(&mut transaction, &invitation)
+        .await
+        .expect("remembering should succeed");
+    catalog
+        .subjects
+        .keep_name(&mut transaction, &loom, "Chapters 1–3", 1)
+        .await
+        .expect("keeping a name should succeed");
+
+    // when: the same transaction reads them back
+    let on = catalog
+        .invitations
+        .invitations_on(Some(&mut transaction), &loom)
+        .await
+        .expect("listing should succeed");
+    let name = catalog
+        .subjects
+        .name_of(Some(&mut transaction), &loom)
+        .await
+        .expect("asking should succeed");
+
+    // then: it sees what it wrote, as a listener holding the transaction must
+    assert_eq!(on, vec![invitation]);
+    assert_eq!(name.as_deref(), Some("Chapters 1–3"));
+    // and: a subject it wrote nothing of has neither
+    let weft = crate::suite::a_copy("copy_weft");
+    assert!(
+        catalog
+            .invitations
+            .invitations_on(Some(&mut transaction), &weft)
+            .await
+            .expect("listing should succeed")
+            .is_empty()
+    );
+    assert_eq!(
+        catalog
+            .subjects
+            .name_of(Some(&mut transaction), &weft)
+            .await
+            .expect("asking should succeed"),
+        None
+    );
+}
+
 pub async fn an_invitation_is_found_by_the_token_its_link_ends_with_whatever_became_of_it(
     catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
 ) {

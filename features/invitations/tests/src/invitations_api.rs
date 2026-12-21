@@ -74,7 +74,7 @@ async fn an_operator_invites_and_the_link_is_made_from_the_page_it_was_sent_from
     let id: InvitationId = invited.id.parse().expect("the id told is an invitation's");
     let issued = wired
         .store
-        .read_from(&AggregateId::from(&id), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(&id), KIND, Version::of(1))
         .await
         .expect("reading should succeed");
     assert!(matches!(
@@ -226,7 +226,7 @@ async fn an_invitation_to_ada(wired: &Wired) -> InvitationId {
 async fn events_of(wired: &Wired, id: &InvitationId) -> Vec<InvitationEvent> {
     wired
         .store
-        .read_from(&AggregateId::from(id), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(id), KIND, Version::of(1))
         .await
         .expect("reading should succeed")
         .into_iter()

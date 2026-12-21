@@ -63,6 +63,10 @@ impl<C: Channel> Listener for BroadcastChangesListener<C> {
         Delivery::Fleeting
     }
 
+    fn holds_a_connection_while_handling(&self) -> bool {
+        false
+    }
+
     async fn handle(&self, message: &Message) -> Result<(), NotHandled> {
         if let Ok(published) = eventpublishing::published_in::<Value>(message) {
             let frame = frame_of(&published);
@@ -211,5 +215,7 @@ mod tests {
         assert!(broadcast.hears(&RoutingKey::parse("outline.section.moved").expect("a plain key")));
         assert!(!broadcast.hears(&RoutingKey::parse("board.piece.moved").expect("a plain key")));
         assert_eq!(broadcast.named().to_string(), "broadcast-outline-changes");
+        // and: it holds no connection, so no feature's limit holds it up
+        assert!(!broadcast.holds_a_connection_while_handling());
     }
 }

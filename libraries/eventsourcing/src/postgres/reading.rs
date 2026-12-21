@@ -23,22 +23,12 @@ const BETWEEN: &str = "
 impl<E> PostgresEventStore<E> {
     pub(super) async fn since(
         &self,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
         from: Version,
     ) -> Result<Vec<Recorded<E>>, StoreError> {
-        self.all(SINCE, aggregate, kind, &[from], None).await
-    }
-
-    pub(super) async fn since_within(
-        &self,
-        transaction: &mut Transaction,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-        from: Version,
-    ) -> Result<Vec<Recorded<E>>, StoreError> {
-        self.all(SINCE, aggregate, kind, &[from], Some(transaction))
-            .await
+        self.all(SINCE, aggregate, kind, &[from], within).await
     }
 
     pub(super) async fn between(

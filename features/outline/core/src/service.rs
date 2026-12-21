@@ -100,8 +100,15 @@ impl OutlineService {
         Ok(id)
     }
 
-    pub async fn latest(&self, outline: &OutlineId) -> Result<Standing<Outline>, OutlinesError> {
-        Ok(self.events.latest(&AggregateId::from(outline)).await?)
+    pub async fn latest(
+        &self,
+        within: Option<&mut Transaction>,
+        outline: &OutlineId,
+    ) -> Result<Standing<Outline>, OutlinesError> {
+        Ok(self
+            .events
+            .latest(within, &AggregateId::from(outline))
+            .await?)
     }
 
     pub async fn latest_if_any(
@@ -110,7 +117,7 @@ impl OutlineService {
     ) -> Result<Option<Standing<Outline>>, OutlinesError> {
         Ok(self
             .events
-            .latest_if_any(&AggregateId::from(outline))
+            .latest_if_any(None, &AggregateId::from(outline))
             .await?)
     }
 

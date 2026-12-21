@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use authorizing::{Act, Verdict};
 use eventsourcing::Agent;
+use transacting::Transaction;
 
 use crate::about::{About, Subject};
 use crate::catalog::{CataloguedFeedback, KnownReadingCopy};
@@ -29,7 +30,7 @@ impl FeedbackCore {
     ) -> Result<(), FeedbackError> {
         match self
             .authorizer
-            .verdict(agent, act, project.as_str())
+            .verdict(None, agent, act, project.as_str())
             .await?
         {
             Verdict::Allowed => Ok(()),
@@ -58,7 +59,7 @@ impl FeedbackCore {
     ) -> Result<(), FeedbackError> {
         if self
             .authorizer
-            .may(agent, Act::Write, project.as_str())
+            .may(None, agent, Act::Write, project.as_str())
             .await?
         {
             Ok(())
@@ -68,14 +69,16 @@ impl FeedbackCore {
     }
 
     /// Whether the agent may read the project, as its members and the instance decide.
+    /// A caller holding a transaction passes it, so the answer needs no second connection.
     pub(crate) async fn may_read(
         &self,
+        within: Option<&mut Transaction>,
         agent: &Agent,
         project: &ProjectLink,
     ) -> Result<bool, FeedbackError> {
         Ok(self
             .authorizer
-            .may(agent, Act::Read, project.as_str())
+            .may(within, agent, Act::Read, project.as_str())
             .await?)
     }
 
@@ -85,7 +88,7 @@ impl FeedbackCore {
         agent: &Agent,
         project: &ProjectLink,
     ) -> Result<bool, FeedbackError> {
-        Ok(!self.may_read(agent, project).await?)
+        Ok(!self.may_read(None, agent, project).await?)
     }
 
     /// Refuses unless the agent may read what was asked, and tells how they come to it:
@@ -130,7 +133,7 @@ impl FeedbackCore {
     ) -> Result<(), FeedbackError> {
         let projects: Vec<ProjectLink> = match (&asked.project, &asked.subjects) {
             (Some(project), _) => vec![ProjectLink::from(project.as_str())],
-            (None, Some(subjects)) => self.projects_of(subjects).await?,
+            (None, Some(subjects)) => self.projects_of(None, subjects).await?,
             (None, None) => return Err(FeedbackError::ProjectUnnamed),
         };
         for project in &projects {
@@ -169,8 +172,10 @@ impl FeedbackCore {
     }
 
     /// The projects the subjects lie in, as far as the feedback heard of them.
+    /// A caller holding a transaction passes it, so the read sees what it wrote.
     pub(crate) async fn projects_of(
         &self,
+        mut within: Option<&mut Transaction>,
         subjects: &[Subject],
     ) -> Result<Vec<ProjectLink>, FeedbackError> {
         let reading_copies: Vec<ReadingCopyLink> = subjects
@@ -182,14 +187,14 @@ impl FeedbackCore {
             .collect();
         let mut projects: Vec<ProjectLink> = self
             .reading_copies
-            .known(&reading_copies)
+            .known(within.as_deref_mut(), &reading_copies)
             .await?
             .into_values()
             .map(|reading_copy| reading_copy.project)
             .collect();
         for subject in subjects {
             if let Subject::Feedback(piece) = subject
-                && let Some(piece) = self.feedback.piece(piece).await?
+                && let Some(piece) = self.feedback.piece(within.as_deref_mut(), piece).await?
             {
                 projects.push(piece.project);
             }
@@ -207,7 +212,7 @@ impl FeedbackCore {
         reading_copies: &[ReadingCopyLink],
     ) -> Result<HashMap<ReadingCopyLink, KnownReadingCopy>, FeedbackError> {
         let now = self.clock.now();
-        let known = self.reading_copies.known(reading_copies).await?;
+        let known = self.reading_copies.known(None, reading_copies).await?;
         if reading_copies
             .iter()
             .any(|reading_copy| !known.contains_key(reading_copy))
@@ -243,7 +248,7 @@ impl FeedbackCore {
     ) -> Result<bool, FeedbackError> {
         Ok(self
             .reading_copies
-            .known(std::slice::from_ref(reading_copy))
+            .known(None, std::slice::from_ref(reading_copy))
             .await?
             .is_empty())
     }
@@ -268,10 +273,10 @@ impl FeedbackCore {
         let visible = match agent {
             Agent::Guest(_) => self.visible_to_guest(piece, agent).await?,
             Agent::Account(_) => {
-                self.may_read(agent, &piece.project).await?
+                self.may_read(None, agent, &piece.project).await?
                     || self.visible_to_guest(piece, agent).await?
             }
-            Agent::Local | Agent::System => self.may_read(agent, &piece.project).await?,
+            Agent::Local | Agent::System => self.may_read(None, agent, &piece.project).await?,
         };
         if !visible {
             return Err(FeedbackError::FeedbackNotThere);
@@ -300,7 +305,7 @@ impl FeedbackCore {
         for who in mentioned {
             let someone = Agent::from(&who);
             if let Mentioned::Account(_) = &who
-                && self.may_read(&someone, project).await?
+                && self.may_read(None, &someone, project).await?
             {
                 continue;
             }
@@ -385,7 +390,7 @@ impl FeedbackCore {
         subjects: &[Subject],
         agent: &Agent,
     ) -> Result<(), FeedbackError> {
-        for project in self.projects_of(subjects).await? {
+        for project in self.projects_of(None, subjects).await? {
             self.assert_may_read(agent, &project).await?;
         }
 

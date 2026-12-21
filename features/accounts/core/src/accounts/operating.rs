@@ -43,7 +43,7 @@ impl AccountsCore {
     /// Once the instance has an operator, every code is refused as wrong.
     /// So the refusal does not tell whether the instance has an operator.
     pub async fn become_operator(&self, id: &AccountId, code: &str) -> Result<(), AccountsError> {
-        self.assert_verified(&self.get(id).await?.state)?;
+        self.assert_verified(&self.get(None, id).await?.state)?;
         let digest = OperatorCode::presented(code).digest();
 
         transacting::retrying!(&*self.transactions, |transaction| {
@@ -103,7 +103,7 @@ impl AccountsCore {
             eventsourcing::tries_for(expected),
             |transaction| {
                 self.assert_still_operating(transaction, by).await?;
-                let standing = self.get(account).await?;
+                let standing = self.get(Some(&mut *transaction), account).await?;
                 self.forget_totp(transaction, account, &standing.state)
                     .await?;
                 self.carry_out_in(
@@ -127,7 +127,7 @@ impl AccountsCore {
         account: &AccountId,
     ) -> Result<WaysIn, AccountsError> {
         self.assert_operating(by).await?;
-        let standing = self.get(account).await?;
+        let standing = self.get(None, account).await?;
 
         Ok(WaysIn {
             version: standing.version,
@@ -155,7 +155,7 @@ impl AccountsCore {
             eventsourcing::tries_for(expected),
             |transaction| {
                 self.assert_still_operating(transaction, by).await?;
-                let standing = self.get(account).await?;
+                let standing = self.get(Some(&mut *transaction), account).await?;
                 self.assert_holds_key(&standing.state, key)?;
                 self.key_credentials
                     .forget_credential(transaction, account, key)
@@ -287,12 +287,12 @@ impl AccountsCore {
             return Ok(false);
         };
 
-        Ok(self.get(&account).await?.state.is_operator())
+        Ok(self.get(None, &account).await?.state.is_operator())
     }
 
     /// Refuses unless the account operates this instance.
     pub(super) async fn assert_operating(&self, by: &AccountId) -> Result<(), AccountsError> {
-        if self.get(by).await?.state.is_operator() {
+        if self.get(None, by).await?.state.is_operator() {
             Ok(())
         } else {
             Err(AccountsError::NotAnOperator)

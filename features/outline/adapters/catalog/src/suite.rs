@@ -95,6 +95,32 @@ impl<C: OutlineCatalog> Committing<'_, C> {
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
+    pub async fn outlines_holding(
+        &self,
+        attachment: &Attachment,
+    ) -> Result<Vec<OutlineId>, CatalogError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            self.catalog
+                .outlines_holding(transaction, attachment)
+                .await
+                .map_err(Tried::Refused)
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
+
+    pub async fn held_though_tombstoned(
+        &self,
+        outline: OutlineId,
+    ) -> Result<Vec<Attachment>, CatalogError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            self.catalog
+                .held_though_tombstoned(transaction, outline)
+                .await
+                .map_err(Tried::Refused)
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
+
     pub async fn lay_tombstone(
         &self,
         attachment: &Attachment,
@@ -904,6 +930,50 @@ pub async fn outline_tombstones_are_forgotten_oldest_first_and_at_most_so_many(
     );
 }
 
+pub async fn a_transaction_reads_what_it_wrote_before_it_commits(
+    catalog: &Committing<'_, impl OutlineCatalog>,
+) {
+    // given: a transaction that indexes an outline as holding a scene and marks the scene gone
+    let outline = OutlineId::generate(clock::at(1_000));
+    let mut transaction = catalog.begun().await;
+    let uncommitted = catalog.uncommitted();
+    uncommitted
+        .holds(
+            &mut transaction,
+            outline,
+            INDEXED.fetch_add(1, Ordering::Relaxed),
+            &[Attachment::scene("scene_1")],
+        )
+        .await
+        .expect("holding should succeed");
+    uncommitted
+        .lay_tombstone(
+            &mut transaction,
+            &Attachment::scene("scene_1"),
+            clock::at(2_000),
+        )
+        .await
+        .expect("laying a tombstone should succeed");
+
+    // when: the same transaction asks before it commits
+    let holding = uncommitted
+        .outlines_holding(&mut transaction, &Attachment::scene("scene_1"))
+        .await
+        .expect("asking should succeed");
+    let gone = uncommitted
+        .held_though_tombstoned(&mut transaction, outline)
+        .await
+        .expect("asking should succeed");
+
+    // then: it sees the outline holding the scene, and the scene gone
+    assert_eq!(
+        holding,
+        vec![outline],
+        "a listener reads in its own transaction, so it must see its own writes"
+    );
+    assert_eq!(gone, vec![Attachment::scene("scene_1")]);
+}
+
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     catalog: &Committing<'_, impl OutlineCatalog>,
 ) {
@@ -1023,7 +1093,7 @@ pub async fn a_project_has_no_tombstone_until_its_deletion_is_laid(
     );
     // when: whether the first has a tombstone is asked before and after its deletion is laid
     let had_one_before = catalog
-        .has_project_tombstone(&deleted)
+        .has_project_tombstone(None, &deleted)
         .await
         .expect("asking should succeed");
 
@@ -1037,14 +1107,14 @@ pub async fn a_project_has_no_tombstone_until_its_deletion_is_laid(
     // and: has one after
     assert!(
         catalog
-            .has_project_tombstone(&deleted)
+            .has_project_tombstone(None, &deleted)
             .await
             .expect("asking should succeed")
     );
     // and: the other has none
     assert!(
         !catalog
-            .has_project_tombstone(&kept)
+            .has_project_tombstone(None, &kept)
             .await
             .expect("asking should succeed"),
         "one project's deletion buries no other"
@@ -1078,7 +1148,7 @@ pub async fn project_tombstones_are_forgotten_oldest_first_and_at_most_so_many(
     for project in [&older, &newer, &latest] {
         standing.push(
             catalog
-                .has_project_tombstone(project)
+                .has_project_tombstone(None, project)
                 .await
                 .expect("asking should succeed"),
         );
@@ -1110,7 +1180,7 @@ pub async fn a_project_tombstone_laid_in_a_transaction_that_is_dropped_is_not_th
     // then: the project has no tombstone
     assert!(
         !catalog
-            .has_project_tombstone(&project)
+            .has_project_tombstone(None, &project)
             .await
             .expect("asking should succeed"),
         "a deletion heard in a hearing that did not commit was not heard"
@@ -1137,6 +1207,10 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             what_was_written_in_a_transaction_that_is_dropped_is_gone
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_transaction_reads_what_it_wrote_before_it_commits
         );
         $crate::catalog_conformance_case!(
             $workbench,

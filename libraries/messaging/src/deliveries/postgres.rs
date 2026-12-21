@@ -13,10 +13,14 @@ use crate::routing::RoutingKey;
 
 const LEDGER: &str = "_sqlx_migrations_deliveries";
 
-const ENQUEUE: &str = "
+const ENQUEUE_ALL: &str = "
     INSERT INTO deliveries
         (listener, message_id, conversation, caused_by, routing_key, payload, occurred_at, due_at)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+    SELECT listener, message_id, conversation, caused_by, routing_key, payload, occurred_at, occurred_at
+    FROM UNNEST($1::text[], $2::uuid[], $3::uuid[], $4::uuid[], $5::text[], $6::jsonb[], $7::timestamptz[])
+        WITH ORDINALITY
+        AS batch (listener, message_id, conversation, caused_by, routing_key, payload, occurred_at, place)
+    ORDER BY place
     ON CONFLICT (listener, message_id) DO NOTHING
 ";
 
@@ -114,6 +118,11 @@ const CHANNEL: &str = "deliveries_waiting_";
 
 const NOTIFY: &str = "SELECT pg_notify(left('deliveries_waiting_' || current_schema(), 63), $1)";
 
+const NOTIFY_EACH: &str = "
+    SELECT pg_notify(left('deliveries_waiting_' || current_schema(), 63), listener)
+    FROM UNNEST($1::text[]) AS listener
+";
+
 const FOR_EVERYONE: &str = "";
 
 struct Waking(crate::notifying::Listening);
@@ -187,27 +196,43 @@ impl PostgresDeliveries {
         deliveries: &[(ListenerName, Message)],
     ) -> Result<(), sqlx::Error> {
         let mut transaction = self.pool.begin().await?;
-        for (listener, message) in deliveries {
-            sqlx::query(ENQUEUE)
-                .bind(listener.as_str())
-                .bind(message.id.as_uuid())
-                .bind(message.conversation.as_message_id().as_uuid())
-                .bind(message.caused_by.map(|caused| caused.as_uuid()))
-                .bind(message.routing.to_string())
-                .bind(&message.payload)
-                .bind(message.occurred_at)
-                .execute(&mut *transaction)
-                .await?;
-        }
-        for listener in crate::delivering::waiting_listeners(deliveries) {
-            sqlx::query(NOTIFY)
-                .bind(listener.as_str())
-                .execute(&mut *transaction)
-                .await?;
-        }
+        sqlx::query(ENQUEUE_ALL)
+            .bind(column(deliveries, |(listener, _)| {
+                listener.as_str().to_owned()
+            }))
+            .bind(column(deliveries, |(_, message)| message.id.as_uuid()))
+            .bind(column(deliveries, |(_, message)| {
+                message.conversation.as_message_id().as_uuid()
+            }))
+            .bind(column(deliveries, |(_, message)| {
+                message.caused_by.map(|caused| caused.as_uuid())
+            }))
+            .bind(column(deliveries, |(_, message)| {
+                message.routing.to_string()
+            }))
+            .bind(column(deliveries, |(_, message)| message.payload.clone()))
+            .bind(column(deliveries, |(_, message)| message.occurred_at))
+            .execute(&mut *transaction)
+            .await?;
+        let waiting: Vec<String> = crate::delivering::waiting_listeners(deliveries)
+            .into_iter()
+            .map(|listener| listener.as_str().to_owned())
+            .collect();
+        sqlx::query(NOTIFY_EACH)
+            .bind(waiting)
+            .execute(&mut *transaction)
+            .await?;
 
         transaction.commit().await
     }
+}
+
+/// One field of every delivery in a batch, as one array the batch is inserted from.
+fn column<T>(
+    deliveries: &[(ListenerName, Message)],
+    field: impl Fn(&(ListenerName, Message)) -> T,
+) -> Vec<T> {
+    deliveries.iter().map(field).collect()
 }
 
 #[async_trait]

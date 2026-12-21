@@ -321,7 +321,7 @@ async fn a_create_that_found_no_tombstone_loses_to_one_laid_and_swept_before_it_
         .expect("beginning should succeed");
     assert!(
         !catalog
-            .has_project_tombstone_within(&mut creating, &project)
+            .has_project_tombstone(Some(&mut creating), &project)
             .await
             .expect("asking should succeed")
     );

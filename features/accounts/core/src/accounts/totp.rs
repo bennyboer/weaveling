@@ -41,7 +41,7 @@ impl AccountsCore {
     ) -> Result<SettingUpTotp, AccountsError> {
         let key = self.totp_key()?;
         self.assert_password_fits(account, password).await?;
-        let holder = self.get(account).await?.state;
+        let holder = self.get(None, account).await?.state;
         let secret = TotpSecret::drawn();
         let sealed = key.seal(&secret, account);
 
@@ -74,7 +74,7 @@ impl AccountsCore {
             .await?;
         let step = self.accepted_step(&secret, code, None)?;
         let (codes, hashes) = RecoveryCode::drawn_and_hashed().await;
-        let holder = self.get(account).await?.state;
+        let holder = self.get(None, account).await?.state;
 
         let (token, _) = transacting::retrying!(&*self.transactions, |transaction| {
             if !self
@@ -187,7 +187,7 @@ impl AccountsCore {
         self.assert_password_fits(account, password).await?;
 
         let (token, _) = transacting::retrying!(&*self.transactions, |transaction| {
-            let standing = self.get(account).await?;
+            let standing = self.get(Some(&mut *transaction), account).await?;
             self.assert_totp_set_up(&standing.state)?;
             self.forget_totp(transaction, account, &standing.state)
                 .await?;

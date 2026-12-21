@@ -82,7 +82,7 @@ impl AccountsCore {
             return Err(AccountsError::InvitationInvalid);
         };
         self.assert_not_expired(&found)?;
-        if found.to != *self.get(id).await?.state.email() {
+        if found.to != *self.get(None, id).await?.state.email() {
             return Err(AccountsError::InvitationForAnotherAddress);
         }
 
@@ -109,7 +109,7 @@ impl AccountsCore {
     ) -> Result<InvitationTicket, AccountsError> {
         self.assert_into_a_project(&found.scope)?;
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.assert_not_paused(&found.scope).await?;
+            self.assert_not_paused(transaction, &found.scope).await?;
             let ticket = self.take_invitation_ticket(transaction, digest).await?;
             self.events
                 .execute(
@@ -167,7 +167,7 @@ impl AccountsCore {
         transaction: &mut Transaction,
         ticket: &InvitationTicket,
     ) -> Result<(), AccountsError> {
-        let Some((id, _)) = self.whose(&ticket.to).await? else {
+        let Some((id, _)) = self.whose(Some(&mut *transaction), &ticket.to).await? else {
             return Ok(());
         };
 
@@ -213,12 +213,13 @@ impl AccountsCore {
     /// Refuses an invitation into a project that lies in the trash.
     pub(super) async fn assert_not_paused(
         &self,
+        transaction: &mut Transaction,
         scope: &InvitationScope,
     ) -> Result<(), AccountsError> {
         let InvitationScope::Project { project } = scope else {
             return Ok(());
         };
-        if self.catalog.is_in_the_trash(project).await? {
+        if self.catalog.is_in_the_trash(transaction, project).await? {
             return Err(AccountsError::InvitationPaused);
         }
 

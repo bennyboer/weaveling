@@ -316,7 +316,7 @@ impl AppearancesCore {
 
         Ok(Some(
             self.authorizer
-                .may(agent, Act::Read, project.as_str())
+                .may(None, agent, Act::Read, project.as_str())
                 .await?,
         ))
     }

@@ -64,16 +64,12 @@ pub trait EventStore<E>: Send + Sync {
         events: &[Recorded<E>],
     ) -> Result<(), StoreError>;
 
+    /// Reads the aggregate's events from the version given on.
+    /// A caller that holds a transaction passes it, so the read sees what it wrote
+    /// and needs no second connection; without one, it reads on the pool.
     async fn read_from(
         &self,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-        from: Version,
-    ) -> Result<Vec<Recorded<E>>, StoreError>;
-
-    async fn read_from_within(
-        &self,
-        transaction: &mut Transaction,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
         from: Version,
@@ -87,15 +83,12 @@ pub trait EventStore<E>: Send + Sync {
         through: Version,
     ) -> Result<Vec<Recorded<E>>, StoreError>;
 
+    /// The aggregate's newest snapshot, if it has one.
+    /// A caller that holds a transaction passes it, so the read sees what it wrote
+    /// and needs no second connection; without one, it reads on the pool.
     async fn latest_snapshot(
         &self,
-        aggregate: &AggregateId,
-        kind: AggregateType,
-    ) -> Result<Option<Recorded<E>>, StoreError>;
-
-    async fn latest_snapshot_within(
-        &self,
-        transaction: &mut Transaction,
+        within: Option<&mut Transaction>,
         aggregate: &AggregateId,
         kind: AggregateType,
     ) -> Result<Option<Recorded<E>>, StoreError>;

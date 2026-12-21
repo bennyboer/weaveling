@@ -21,7 +21,7 @@ impl AccountsCore {
     ) -> Result<(), AccountsError> {
         let email = EmailAddress::new(email)?;
         self.assert_may_mail(&email).await?;
-        let Some((id, account)) = self.whose(&email).await? else {
+        let Some((id, account)) = self.whose(None, &email).await? else {
             return Ok(());
         };
         if account.is_verified() {
@@ -41,7 +41,7 @@ impl AccountsCore {
         .await?;
         let id = self
             .email_addresses
-            .holder(&email)
+            .holder(None, &email)
             .await?
             .ok_or(AccountsError::CodeWrong)?;
         let code = self
@@ -71,7 +71,7 @@ impl AccountsCore {
     ) -> Result<(), AccountsError> {
         let email = EmailAddress::new(email)?;
         self.assert_may_mail(&email).await?;
-        let Some((id, _account)) = self.whose(&email).await? else {
+        let Some((id, _account)) = self.whose(None, &email).await? else {
             return Ok(());
         };
 
@@ -92,7 +92,10 @@ impl AccountsCore {
             email.as_str(),
         )
         .await?;
-        let (id, _account) = self.whose(&email).await?.ok_or(AccountsError::CodeWrong)?;
+        let (id, _account) = self
+            .whose(None, &email)
+            .await?
+            .ok_or(AccountsError::CodeWrong)?;
         let code = self
             .checked_code(&id, &email, CodePurpose::ResetPassword, code)
             .await?;

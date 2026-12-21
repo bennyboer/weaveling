@@ -136,7 +136,7 @@ impl AssetsCore {
             return Err(refused);
         }
 
-        Ok((id, self.events.latest(&AggregateId::from(&id)).await?))
+        Ok((id, self.events.latest(None, &AggregateId::from(&id)).await?))
     }
 
     /// Refuses an upload of more bytes than the limit on a single upload.

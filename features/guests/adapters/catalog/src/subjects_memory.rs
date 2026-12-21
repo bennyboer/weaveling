@@ -101,7 +101,11 @@ impl SubjectCatalog for InMemorySubjectCatalog {
         Ok(())
     }
 
-    async fn name_of(&self, subject: &Subject) -> Result<Option<String>, CatalogError> {
+    async fn name_of(
+        &self,
+        _within: Option<&mut Transaction>,
+        subject: &Subject,
+    ) -> Result<Option<String>, CatalogError> {
         Ok(self.held().names.get(subject).map(|(name, _)| name.clone()))
     }
 

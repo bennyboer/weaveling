@@ -86,7 +86,7 @@ async fn drafts_on_it(server: &TestServer) -> Vec<FeedbackDTO> {
 async fn begun(feedback: &Fed, piece: &str) -> bool {
     !feedback
         .events()
-        .read_from(&AggregateId::from(piece), KIND, Version::ZERO)
+        .read_from(None, &AggregateId::from(piece), KIND, Version::ZERO)
         .await
         .expect("reading the stream should succeed")
         .is_empty()

@@ -150,5 +150,10 @@ pub trait KeptBlocks: Send + Sync {
     ) -> Result<u64, KeptBlocksError>;
 
     /// Whether such a block is active now.
-    async fn is_blocked(&self, block: &Block) -> Result<bool, KeptBlocksError>;
+    /// It is read in the transaction given, if any, so it sees what that transaction wrote.
+    async fn is_blocked(
+        &self,
+        within: Option<&mut Transaction>,
+        block: &Block,
+    ) -> Result<bool, KeptBlocksError>;
 }

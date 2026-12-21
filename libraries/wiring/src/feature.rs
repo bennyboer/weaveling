@@ -59,6 +59,20 @@ pub enum Storage {
     Sqlite(Arc<dyn crate::sqlite::Files>),
 }
 
+impl Storage {
+    /// How many connections each feature's pool holds at most.
+    /// Kept in memory, there is no pool.
+    pub fn pool_each_feature(&self) -> Option<u32> {
+        match self {
+            Storage::InMemory => None,
+            #[cfg(feature = "postgres")]
+            Storage::Postgres(databases) => Some(databases.connections_each()),
+            #[cfg(feature = "sqlite")]
+            Storage::Sqlite(files) => Some(files.connections_each()),
+        }
+    }
+}
+
 pub struct Assembled {
     pub outbox: Option<Arc<dyn Outbox>>,
     /// The feature's routes, each admitting whom it says.
@@ -111,4 +125,28 @@ pub async fn ports<F: Feature>(
             F::on_sqlite(pool, context)?
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kept_in_memory_a_feature_has_no_pool() {
+        // given: storage kept in memory
+        let storage = Storage::InMemory;
+
+        // then: there is no pool to share out
+        assert_eq!(storage.pool_each_feature(), None);
+    }
+
+    #[cfg(feature = "sqlite")]
+    #[test]
+    fn in_files_each_features_pool_holds_five_connections() {
+        // given: storage in files
+        let storage = Storage::Sqlite(Arc::new(crate::sqlite::DataDirectory::at("unused")));
+
+        // then: each feature's pool holds five connections
+        assert_eq!(storage.pool_each_feature(), Some(5));
+    }
 }

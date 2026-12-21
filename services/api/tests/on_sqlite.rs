@@ -48,6 +48,14 @@ impl Files for FileEach {
                 why: "the fixture made no file for it".to_owned(),
             })
     }
+
+    fn connections_each(&self) -> u32 {
+        self.pools
+            .values()
+            .map(|pool| pool.options().get_max_connections())
+            .min()
+            .unwrap_or(1)
+    }
 }
 
 #[async_trait]

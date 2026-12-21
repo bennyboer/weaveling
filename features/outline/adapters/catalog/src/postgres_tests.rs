@@ -145,7 +145,7 @@ async fn an_open_that_found_no_tombstone_loses_to_one_laid_and_swept_before_it_c
     assert!(
         !bench
             .store
-            .has_project_tombstone_within(&mut opening, &project)
+            .has_project_tombstone(Some(&mut opening), &project)
             .await
             .expect("asking should succeed")
     );

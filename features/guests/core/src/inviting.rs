@@ -110,7 +110,7 @@ impl GuestsCore {
             }
         }
         crate::inviting::assert_may_be_invited_at_once(meant.len())?;
-        let listed = self.invitations.invitations_on(subject).await?;
+        let listed = self.invitations.invitations_on(None, subject).await?;
         let shared_as = SharedAs {
             name: self.subject_name(subject).await?,
             open_until: open.open_until,
@@ -206,7 +206,7 @@ impl GuestsCore {
         for guest in guests.iter().rev() {
             if let Some(standing) = self
                 .guest_events
-                .latest_if_any(&AggregateId::from(guest))
+                .latest_if_any(None, &AggregateId::from(guest))
                 .await?
                 && let Some(language) = standing.state.joined().language
             {
@@ -295,7 +295,7 @@ impl GuestsCore {
                     .await?;
                 let latest = self
                     .invitation_events
-                    .latest_within(transaction, &key)
+                    .latest(Some(&mut *transaction), &key)
                     .await?;
                 issued.push(GuestInvitationSummary::of(
                     *id,

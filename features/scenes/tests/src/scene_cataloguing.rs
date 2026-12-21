@@ -145,13 +145,9 @@ impl SceneCatalog for OutOfReach {
         Err(out_of_reach())
     }
 
-    async fn has_project_tombstone(&self, _project: &ProjectLink) -> Result<bool, CatalogError> {
-        Err(out_of_reach())
-    }
-
-    async fn has_project_tombstone_within(
+    async fn has_project_tombstone(
         &self,
-        _transaction: &mut Transaction,
+        _within: Option<&mut Transaction>,
         _project: &ProjectLink,
     ) -> Result<bool, CatalogError> {
         Err(out_of_reach())

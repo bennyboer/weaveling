@@ -54,10 +54,11 @@
 # How many connections each feature holds to its PostgreSQL database at most.
 # There are 17 of these databases, and each feature holds at most one connection more
 # to hear what wakes its relay. So PostgreSQL's max_connections must be at least
-# 17 * (pool_per_feature + 1), 68 unless set, plus what else connects to it,
-# such as psql or backups. PostgreSQL allows 100 unless told otherwise.
+# 17 * (pool_per_feature + 1), 102 unless set, plus what else connects to it,
+# such as psql or backups. PostgreSQL allows 100 unless told otherwise,
+# so raise its max_connections or lower this.
 # WEAVELING_POOL_PER_FEATURE
-# pool_per_feature = 3
+# pool_per_feature = 5
 #
 # Local mode: one SQLite file per feature in this folder, made if missing.
 # WEAVELING_DATA
@@ -209,6 +210,14 @@
 # other.
 # WEAVELING_MESSAGES_HANDLED_AT_ONCE
 # handled_at_once = 16
+#
+# The percentage of each feature's connections its listeners may use at once,
+# from 1 to 100, rounded down but at least one connection. The rest stays free
+# for requests and everything else, so a burst of messages never takes every
+# connection a request is waiting for. With pool_per_feature = 5, half leaves
+# the listeners 2 and everything else at least 3.
+# WEAVELING_LISTENERS_SHARE_OF_POOL
+# listeners_share_of_pool = 50
 
 [testing]
 # The share of messages every listener refuses on purpose, from 0 to 1, so the

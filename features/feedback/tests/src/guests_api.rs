@@ -910,7 +910,7 @@ async fn a_guest_forgotten_keeping_their_comments_and_an_account_forgotten_as_a_
 async fn named_in_submissions(feedback: &Fed, piece: &str) -> bool {
     feedback
         .events()
-        .read_from(&AggregateId::from(piece), KIND, Version::ZERO)
+        .read_from(None, &AggregateId::from(piece), KIND, Version::ZERO)
         .await
         .expect("reading the stream should succeed")
         .into_iter()

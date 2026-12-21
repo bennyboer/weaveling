@@ -224,16 +224,12 @@ impl SceneCatalog for InMemorySceneCatalog {
         Ok(())
     }
 
-    async fn has_project_tombstone(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
-        Ok(self.read().project_tombstones.contains_key(project))
-    }
-
-    async fn has_project_tombstone_within(
+    async fn has_project_tombstone(
         &self,
-        _transaction: &mut Transaction,
+        _within: Option<&mut Transaction>,
         project: &ProjectLink,
     ) -> Result<bool, CatalogError> {
-        self.has_project_tombstone(project).await
+        Ok(self.read().project_tombstones.contains_key(project))
     }
 }
 

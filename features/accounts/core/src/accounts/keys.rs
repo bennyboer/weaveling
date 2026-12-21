@@ -50,7 +50,7 @@ impl AccountsCore {
         &self,
         account: &AccountId,
     ) -> Result<BTreeMap<KeyId, Key>, AccountsError> {
-        Ok(self.get(account).await?.state.keys().clone())
+        Ok(self.get(None, account).await?.state.keys().clone())
     }
 
     /// Returns what the browser is asked, to make a key in the given role.
@@ -65,7 +65,7 @@ impl AccountsCore {
     ) -> Result<Value, AccountsError> {
         let ceremonies = self.key_ceremonies()?;
         self.assert_password_fits(account, password).await?;
-        let holder = self.get(account).await?.state;
+        let holder = self.get(None, account).await?.state;
         let held: Vec<_> = self
             .key_credentials
             .credentials_of(account)
@@ -102,7 +102,7 @@ impl AccountsCore {
         let (codes, hashes) = RecoveryCode::drawn_and_hashed().await;
 
         let (first, token) = transacting::retrying!(&*self.transactions, |transaction| {
-            let standing = self.get(account).await?;
+            let standing = self.get(Some(&mut *transaction), account).await?;
             let first = role == KeyRole::SecondFactor && standing.state.second_factor().is_none();
             self.keep_new_credential(transaction, account, &key, &credential)
                 .await?;
@@ -173,7 +173,7 @@ impl AccountsCore {
         self.assert_password_fits(account, password).await?;
 
         let token = transacting::retrying!(&*self.transactions, |transaction| {
-            let standing = self.get(account).await?;
+            let standing = self.get(Some(&mut *transaction), account).await?;
             self.assert_holds_key(&standing.state, key)?;
             self.key_credentials
                 .forget_credential(transaction, account, key)
@@ -216,7 +216,7 @@ impl AccountsCore {
             .await?;
 
         let token = transacting::retrying!(&*self.transactions, |transaction| {
-            let standing = self.get(account).await?;
+            let standing = self.get(Some(&mut *transaction), account).await?;
             self.assert_holds_key(&standing.state, replaced)?;
             self.replace_credential(transaction, account, &replacement)
                 .await?;
@@ -258,7 +258,7 @@ impl AccountsCore {
         let (codes, hashes) = RecoveryCode::drawn_and_hashed().await;
 
         let (first, token) = transacting::retrying!(&*self.transactions, |transaction| {
-            let standing = self.get(account).await?;
+            let standing = self.get(Some(&mut *transaction), account).await?;
             let Some(held) = standing.state.keys().get(key) else {
                 return Err(AccountsError::NoSuchKey);
             };
@@ -319,7 +319,7 @@ impl AccountsCore {
         account: &AccountId,
         key: &KeyId,
     ) -> Result<KeyName, AccountsError> {
-        match self.get(account).await?.state.keys().get(key) {
+        match self.get(None, account).await?.state.keys().get(key) {
             Some(held) => Ok(held.name.clone()),
             None => Err(AccountsError::NoSuchKey),
         }
@@ -484,7 +484,7 @@ impl AccountsCore {
         name: &KeyName,
     ) -> Result<(), AccountsError> {
         if self
-            .get(account)
+            .get(None, account)
             .await?
             .state
             .keys()

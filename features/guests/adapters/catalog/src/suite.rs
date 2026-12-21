@@ -122,7 +122,7 @@ impl<I: GuestInvitationCatalog, S: SubjectCatalog> Committing<'_, I, S> {
 
     pub(crate) async fn subject_name(&self, copy: &str) -> Option<String> {
         self.subjects
-            .name_of(&a_copy(copy))
+            .name_of(None, &a_copy(copy))
             .await
             .expect("asking should succeed")
     }
@@ -157,7 +157,7 @@ impl<I: GuestInvitationCatalog, S: SubjectCatalog> Committing<'_, I, S> {
 
     pub(crate) async fn on(&self, copy: &str) -> Vec<GuestInvitationSummary> {
         self.invitations
-            .invitations_on(&a_copy(copy))
+            .invitations_on(None, &a_copy(copy))
             .await
             .expect("listing should succeed")
     }
@@ -238,6 +238,11 @@ macro_rules! conformance_tests {
             $workbench,
             invitations_suite,
             no_two_invitations_are_kept_with_the_same_token
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            invitations_suite,
+            a_transaction_reads_the_invitations_and_names_it_wrote_before_it_commits
         );
         $crate::catalog_conformance_case!(
             $workbench,

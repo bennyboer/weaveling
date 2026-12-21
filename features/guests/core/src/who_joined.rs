@@ -1,5 +1,6 @@
 use eventsourcing::{Agent, AggregateId};
 use time::OffsetDateTime;
+use transacting::Transaction;
 
 use crate::error::GuestsError;
 use crate::guest::Through;
@@ -98,10 +99,14 @@ impl GuestsCore {
     }
 
     /// The name a guest without an account goes by; none for an account, or a guest never heard of.
-    pub async fn name_of_guest(&self, guest: &GuestId) -> Result<Option<String>, GuestsError> {
+    pub async fn name_of_guest(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+    ) -> Result<Option<String>, GuestsError> {
         Ok(self
             .guest_events
-            .latest_if_any(&AggregateId::from(guest))
+            .latest_if_any(Some(&mut *transaction), &AggregateId::from(guest))
             .await?
             .and_then(|standing| {
                 standing
@@ -116,7 +121,7 @@ impl GuestsCore {
     /// A guest as they stand; one never heard of is not there.
     pub(crate) async fn existing_guest(&self, guest: &GuestId) -> Result<Guest, GuestsError> {
         self.guest_events
-            .latest_if_any(&AggregateId::from(guest))
+            .latest_if_any(None, &AggregateId::from(guest))
             .await?
             .map(|standing| standing.state)
             .ok_or(GuestsError::GuestNotThere)

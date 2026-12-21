@@ -183,10 +183,14 @@ impl BoardCatalog for SqliteBoardCatalog {
         Ok(())
     }
 
-    async fn boards_holding(&self, idea: &IdeaLink) -> Result<Vec<BoardId>, CatalogError> {
+    async fn boards_holding(
+        &self,
+        transaction: &mut Transaction,
+        idea: &IdeaLink,
+    ) -> Result<Vec<BoardId>, CatalogError> {
         let found = sqlx::query(HOLDING)
             .bind(idea.to_string())
-            .fetch_all(&self.pool)
+            .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -248,10 +252,14 @@ impl BoardCatalog for SqliteBoardCatalog {
         Ok(pieces + summaries + projects)
     }
 
-    async fn held_though_tombstoned(&self, board: BoardId) -> Result<Vec<IdeaLink>, CatalogError> {
+    async fn held_though_tombstoned(
+        &self,
+        transaction: &mut Transaction,
+        board: BoardId,
+    ) -> Result<Vec<IdeaLink>, CatalogError> {
         let found = sqlx::query(HELD_THOUGH_TOMBSTONED)
             .bind(board.to_string())
-            .fetch_all(&self.pool)
+            .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -281,22 +289,14 @@ impl BoardCatalog for SqliteBoardCatalog {
         Ok(())
     }
 
-    async fn has_project_tombstone(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
-        sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
-            .bind(project.to_string())
-            .fetch_one(&self.pool)
-            .await
-            .map_err(CatalogError::backend)
-    }
-
-    async fn has_project_tombstone_within(
+    async fn has_project_tombstone(
         &self,
-        transaction: &mut Transaction,
+        within: Option<&mut Transaction>,
         project: &ProjectLink,
     ) -> Result<bool, CatalogError> {
         sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
             .bind(project.to_string())
-            .fetch_one(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_one(sqlite::reader(within, &self.pool).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)
     }

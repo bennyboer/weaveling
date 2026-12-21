@@ -37,14 +37,17 @@ impl HearsGuestAccess for ReadingsCore {
         let Ok(copy) = subject.id.parse::<ReadingCopyId>() else {
             return Ok(());
         };
-        let Some(standing) = self.events.latest_if_any(&AggregateId::from(&copy)).await? else {
-            return Ok(());
-        };
-        if standing.state.is_deleted() {
-            return Ok(());
-        }
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let Some(standing) = self
+                .events
+                .latest_if_any(Some(&mut *transaction), &AggregateId::from(&copy))
+                .await?
+            else {
+                return Ok(());
+            };
+            if standing.state.is_deleted() {
+                return Ok(());
+            }
             self.guest_access
                 .let_in(transaction, guest, subject, version, told_at)
                 .await?;

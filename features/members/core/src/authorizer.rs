@@ -4,6 +4,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use authorizing::{AccessChanges, AccessWatch, Act, Authorizer, AuthorizerError, Readable};
 use eventsourcing::Agent;
+use transacting::Transaction;
 
 use crate::catalog::MembershipCatalog;
 use crate::members::{ProjectLink, Role};
@@ -34,7 +35,13 @@ impl Role {
 
 #[async_trait]
 impl Authorizer for MembersAuthorizer {
-    async fn may(&self, agent: &Agent, act: Act, project: &str) -> Result<bool, AuthorizerError> {
+    async fn may(
+        &self,
+        mut within: Option<&mut Transaction>,
+        agent: &Agent,
+        act: Act,
+        project: &str,
+    ) -> Result<bool, AuthorizerError> {
         match agent {
             Agent::System => Ok(true),
             Agent::Local | Agent::Guest(_) => Ok(false),
@@ -42,7 +49,7 @@ impl Authorizer for MembersAuthorizer {
                 let project = ProjectLink::from(project);
                 let permitted = self
                     .catalog
-                    .role_of(&project, account)
+                    .role_of(within.as_deref_mut(), &project, account)
                     .await
                     .map_err(AuthorizerError::backend)?
                     .is_some_and(|role| role.permits(act));
@@ -52,7 +59,7 @@ impl Authorizer for MembersAuthorizer {
 
                 Ok(!self
                     .catalog
-                    .is_in_the_trash(&project)
+                    .is_in_the_trash(within, &project)
                     .await
                     .map_err(AuthorizerError::backend)?)
             }
@@ -67,13 +74,13 @@ impl Authorizer for MembersAuthorizer {
                 let mut readable = BTreeSet::new();
                 for membership in self
                     .catalog
-                    .memberships_of(account)
+                    .memberships_of(None, account)
                     .await
                     .map_err(AuthorizerError::backend)?
                 {
                     if !self
                         .catalog
-                        .is_in_the_trash(&membership.project)
+                        .is_in_the_trash(None, &membership.project)
                         .await
                         .map_err(AuthorizerError::backend)?
                     {
@@ -105,7 +112,7 @@ mod tests {
     use time::OffsetDateTime;
 
     use super::*;
-    use transacting::Transaction;
+    use transacting::{InMemoryTransactions, Transaction, Transactions};
 
     use crate::catalog::{Leaving, Membership, Person, Pictured, ProjectMembers};
 
@@ -113,6 +120,7 @@ mod tests {
         roles: Mutex<Vec<(String, AccountId, Role)>>,
         trashed: Mutex<Vec<String>>,
         down: bool,
+        asked_within: Mutex<Vec<&'static str>>,
     }
 
     #[async_trait]
@@ -211,7 +219,17 @@ mod tests {
             Ok(Vec::new())
         }
 
-        async fn is_in_the_trash(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
+        async fn is_in_the_trash(
+            &self,
+            within: Option<&mut Transaction>,
+            project: &ProjectLink,
+        ) -> Result<bool, CatalogError> {
+            if within.is_some() {
+                self.asked_within
+                    .lock()
+                    .expect("never poisoned")
+                    .push("trash");
+            }
             Ok(self
                 .trashed
                 .lock()
@@ -222,9 +240,16 @@ mod tests {
 
         async fn role_of(
             &self,
+            within: Option<&mut Transaction>,
             project: &ProjectLink,
             account: &AccountId,
         ) -> Result<Option<Role>, CatalogError> {
+            if within.is_some() {
+                self.asked_within
+                    .lock()
+                    .expect("never poisoned")
+                    .push("role");
+            }
             if self.down {
                 return Err(CatalogError::Backend("the list is down".into()));
             }
@@ -240,6 +265,7 @@ mod tests {
 
         async fn memberships_of(
             &self,
+            _within: Option<&mut Transaction>,
             account: &AccountId,
         ) -> Result<Vec<Membership>, CatalogError> {
             if self.down {
@@ -274,6 +300,7 @@ mod tests {
             ),
             trashed: Mutex::new(Vec::new()),
             down: false,
+            asked_within: Mutex::new(Vec::new()),
         }))
     }
 
@@ -295,6 +322,7 @@ mod tests {
                     .collect(),
             ),
             down: false,
+            asked_within: Mutex::new(Vec::new()),
         }))
     }
 
@@ -302,7 +330,7 @@ mod tests {
         let mut allowed = Vec::new();
         for act in [Act::Read, Act::Write, Act::Manage, Act::Restore] {
             if authorizer
-                .may(agent, act, project)
+                .may(None, agent, act, project)
                 .await
                 .expect("asking should succeed")
             {
@@ -430,18 +458,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn asked_in_a_transaction_it_reads_the_role_and_the_trash_there() {
+        // given: ada owning a project
+        let kept = Arc::new(Kept {
+            roles: Mutex::new(vec![("project_1".to_owned(), ada(), Role::Owner)]),
+            trashed: Mutex::new(Vec::new()),
+            down: false,
+            asked_within: Mutex::new(Vec::new()),
+        });
+        let authorizer = MembersAuthorizer::new(kept.clone());
+        // and: a transaction held by whoever asks
+        let mut transaction = InMemoryTransactions::new()
+            .begin()
+            .await
+            .expect("beginning should succeed");
+
+        // when: it asks whether she may write there
+        let may = authorizer
+            .may(
+                Some(&mut transaction),
+                &Agent::Account(ada()),
+                Act::Write,
+                "project_1",
+            )
+            .await
+            .expect("asking should succeed");
+
+        // then: she may, and both her role and the trash were read in the transaction
+        assert!(may);
+        assert_eq!(
+            *kept.asked_within.lock().expect("never poisoned"),
+            vec!["role", "trash"],
+            "a listener holding a transaction must not need a second connection to ask"
+        );
+    }
+
+    #[tokio::test]
     async fn a_list_that_cannot_be_asked_is_a_failure_not_a_no() {
         // given: a list of members that is down
         let authorizer = MembersAuthorizer::new(Arc::new(Kept {
             roles: Mutex::new(vec![]),
             trashed: Mutex::new(Vec::new()),
             down: true,
+            asked_within: Mutex::new(Vec::new()),
         }));
 
         // expect: asking what an account may do fails
         assert!(
             authorizer
-                .may(&Agent::Account(ada()), Act::Read, "project_1")
+                .may(None, &Agent::Account(ada()), Act::Read, "project_1")
                 .await
                 .is_err()
         );
@@ -499,6 +564,7 @@ mod tests {
             roles: Mutex::new(vec![]),
             trashed: Mutex::new(Vec::new()),
             down: true,
+            asked_within: Mutex::new(Vec::new()),
         }));
 
         // expect: asking what an account may read fails

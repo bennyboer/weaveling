@@ -1274,7 +1274,7 @@ async fn without_accounts_the_one_local_person_may_do_everything_in_any_project(
     for act in [Act::Read, Act::Write, Act::Manage] {
         assert!(
             authorizer
-                .may(&Agent::Local, act, "project_1")
+                .may(None, &Agent::Local, act, "project_1")
                 .await
                 .expect("nothing to ask")
         );
@@ -1306,7 +1306,7 @@ async fn on_a_server_whoever_starts_a_project_may_manage_it_and_nobody_else_may_
     for _ in 0..1_000 {
         managing = signed_in
             .authorizer
-            .may(&ada, Act::Manage, project)
+            .may(None, &ada, Act::Manage, project)
             .await
             .expect("asking should succeed");
         if managing {
@@ -1323,7 +1323,12 @@ async fn on_a_server_whoever_starts_a_project_may_manage_it_and_nobody_else_may_
     assert!(
         !signed_in
             .authorizer
-            .may(&Agent::Account("account_grace".into()), Act::Read, project)
+            .may(
+                None,
+                &Agent::Account("account_grace".into()),
+                Act::Read,
+                project
+            )
             .await
             .expect("asking should succeed")
     );

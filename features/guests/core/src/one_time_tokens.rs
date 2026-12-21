@@ -36,55 +36,61 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         guest: &GuestId,
     ) -> Result<Option<MentionMail>, GuestsError> {
-        let Some(standing) = self
-            .guest_events
-            .latest_if_any(&AggregateId::from(guest))
-            .await?
-            .map(|standing| standing.state)
-        else {
-            return Ok(None);
-        };
-        let joined = standing.joined();
-        let Joiner::Named {
-            email: Some(email), ..
-        } = &joined.who
-        else {
-            return Ok(None);
-        };
-        if standing.is_shut_out()
-            || self
-                .does_not_consent_to(Consent::MentionsByMail, &joined.project, &joined.who)
-                .await?
-        {
-            return Ok(None);
-        }
-        let subject_name = self
-            .subjects
-            .name_of(&joined.subject)
-            .await?
-            .unwrap_or_default();
-        let token = OneTimeToken::drawn(*guest);
-        let issuing = GuestCommand::IssueOneTimeToken(token.digest());
-
         transacting::joining!(&*self.transactions, within, |transaction| {
             let key = AggregateId::from(guest);
+            let Some(standing) = self
+                .guest_events
+                .latest_if_any(Some(&mut *transaction), &key)
+                .await?
+                .map(|standing| standing.state)
+            else {
+                return Ok(None);
+            };
+            let joined = standing.joined();
+            let Joiner::Named {
+                email: Some(email), ..
+            } = &joined.who
+            else {
+                return Ok(None);
+            };
+            if standing.is_shut_out()
+                || self
+                    .does_not_consent_to(
+                        transaction,
+                        Consent::MentionsByMail,
+                        &joined.project,
+                        &joined.who,
+                    )
+                    .await?
+            {
+                return Ok(None);
+            }
+            let subject_name = self
+                .subjects
+                .name_of(Some(&mut *transaction), &joined.subject)
+                .await?
+                .unwrap_or_default();
+            let token = OneTimeToken::drawn(*guest);
             self.guest_events
-                .execute_if_any(transaction, &key, issuing.clone(), &Agent::System)
+                .execute_if_any(
+                    transaction,
+                    &key,
+                    GuestCommand::IssueOneTimeToken(token.digest()),
+                    &Agent::System,
+                )
                 .await?
                 .ok_or(GuestsError::GuestNotThere)?;
 
-            Ok::<_, GuestsError>(())
-        })?;
-
-        Ok(Some(MentionMail {
-            guest: *guest,
-            email: email.clone(),
-            token,
-            project: joined.project.clone(),
-            subject: joined.subject.clone(),
-            subject_name,
-            language: joined.language.unwrap_or_default(),
-        }))
+            Ok::<_, GuestsError>(Some(MentionMail {
+                guest: *guest,
+                email: email.clone(),
+                token,
+                project: joined.project.clone(),
+                subject: joined.subject.clone(),
+                subject_name,
+                language: joined.language.unwrap_or_default(),
+            }))
+        })
     }
 
     /// The guest the one-time token names, signed in once, with a session begun in the same transaction
@@ -96,7 +102,7 @@ impl GuestsCore {
         let key = AggregateId::from(&guest);
 
         let (summary, session) = transacting::retrying!(&*self.transactions, |transaction| {
-            let standing = self.guest_within(transaction, &key).await?;
+            let standing = self.joined_guest(transaction, &key).await?;
             self.assert_one_time_token_valid(&standing.state, &digest)?;
             crate::guests::assert_not_shut_out(&standing.state)?;
             self.guest_events
@@ -116,7 +122,7 @@ impl GuestsCore {
         })?;
         let subject_name = self
             .subjects
-            .name_of(&summary.subject)
+            .name_of(None, &summary.subject)
             .await?
             .unwrap_or_default();
 
@@ -128,13 +134,13 @@ impl GuestsCore {
     }
 
     /// The guest as they stand within the transaction; one who never joined, or was forgotten, is not there.
-    async fn guest_within(
+    async fn joined_guest(
         &self,
         transaction: &mut Transaction,
         key: &AggregateId,
     ) -> Result<Standing<Guest>, GuestsError> {
         self.guest_events
-            .latest_within_if_any(transaction, key)
+            .latest_if_any(Some(&mut *transaction), key)
             .await?
             .ok_or(GuestsError::GuestNotThere)
     }

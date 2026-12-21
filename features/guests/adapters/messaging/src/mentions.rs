@@ -34,7 +34,11 @@ impl TellMentionedGuestsListener {
 
 impl TellMentionedGuestsListener {
     /// The quote told with the mention, each guest it mentions named as they joined.
-    async fn named(&self, quote: QuoteDTO) -> Result<MentionQuoteDTO, Failure> {
+    async fn named(
+        &self,
+        transaction: &mut Transaction,
+        quote: QuoteDTO,
+    ) -> Result<MentionQuoteDTO, Failure> {
         let mut said = Vec::with_capacity(quote.said.len());
         for stretch in quote.said {
             said.push(match stretch {
@@ -42,7 +46,7 @@ impl TellMentionedGuestsListener {
                 QuotedDTO::Account(account) => MentionQuotedDTO::Account(account),
                 QuotedDTO::Guest(guest) => {
                     MentionQuotedDTO::Guest(match guest.parse::<GuestId>() {
-                        Ok(guest) => self.guests.name_of_guest(&guest).await?,
+                        Ok(guest) => self.guests.name_of_guest(transaction, &guest).await?,
                         Err(_) => None,
                     })
                 }
@@ -72,7 +76,7 @@ impl KeptHandler for TellMentionedGuestsListener {
             return Err("this tells of no mention".into());
         };
         let quote = match quote {
-            Some(quote) => Some(self.named(quote).await?),
+            Some(quote) => Some(self.named(transaction, quote).await?),
             None => None,
         };
         let mentioned_by = (told.agent.kind == AN_ACCOUNT)

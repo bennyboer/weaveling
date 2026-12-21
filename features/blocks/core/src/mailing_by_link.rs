@@ -26,9 +26,9 @@ impl BlocksCore {
     /// An address that gets mail already is left as it is.
     pub async fn lift_mailing_block_by_link(&self, token: &str) -> Result<(), BlocksError> {
         let by = self
-            .blocker_at(&self.address_behind_unsubscribe_link(token)?)
+            .blocker_at(None, &self.address_behind_unsubscribe_link(token)?)
             .await?;
-        let Some(block) = self.catalog.of(&by).await?.into_iter().find(|block| {
+        let Some(block) = self.catalog.of(None, &by).await?.into_iter().find(|block| {
             block.subject == BlockedSubject::Instance && block.from == BlockedFrom::Mailing
         }) else {
             return Ok(());

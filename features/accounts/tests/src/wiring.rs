@@ -51,7 +51,7 @@ impl Wired {
         id: &AccountId,
     ) -> Result<Standing<Account>, ServiceError<AccountError>> {
         EventSourcingService::new(self.store.clone(), self.clock.clone())
-            .latest(&AggregateId::from(id))
+            .latest(None, &AggregateId::from(id))
             .await
     }
 }

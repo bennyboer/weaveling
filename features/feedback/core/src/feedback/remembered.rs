@@ -26,7 +26,7 @@ impl FeedbackCore {
         if let Some(answered) = remembered.readers.get(&asked) {
             return Ok(*answered);
         }
-        let answered = self.may_read(agent, project).await?;
+        let answered = self.may_read(None, agent, project).await?;
         remembered.readers.insert(asked, answered);
 
         Ok(answered)

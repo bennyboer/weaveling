@@ -43,8 +43,12 @@ impl IdeaService {
         Ok(id)
     }
 
-    pub async fn latest(&self, id: &IdeaId) -> Result<Standing<Idea>, IdeasError> {
-        Ok(self.events.latest(&AggregateId::from(id)).await?)
+    pub async fn latest(
+        &self,
+        within: Option<&mut Transaction>,
+        id: &IdeaId,
+    ) -> Result<Standing<Idea>, IdeasError> {
+        Ok(self.events.latest(within, &AggregateId::from(id)).await?)
     }
 
     pub async fn retitle(

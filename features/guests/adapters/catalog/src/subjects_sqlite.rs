@@ -167,13 +167,17 @@ impl SubjectCatalog for SqliteSubjectCatalog {
         Ok(())
     }
 
-    async fn name_of(&self, subject: &Subject) -> Result<Option<String>, CatalogError> {
+    async fn name_of(
+        &self,
+        within: Option<&mut Transaction>,
+        subject: &Subject,
+    ) -> Result<Option<String>, CatalogError> {
         let (kind, id) = kept::subjects::to_subject_columns(subject);
 
         sqlx::query_scalar::<_, String>(SUBJECT_NAME)
             .bind(kind)
             .bind(id)
-            .fetch_optional(&self.pool)
+            .fetch_optional(sqlite::reader(within, &self.pool).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)
     }

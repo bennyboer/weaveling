@@ -157,7 +157,7 @@ impl FeedbackCore {
 
     /// Whether the agent may follow a project's feedback live: whoever may read the project may.
     pub async fn may_follow(&self, project: &str, agent: &Agent) -> Result<bool, FeedbackError> {
-        Ok(self.authorizer.may(agent, Act::Read, project).await?)
+        Ok(self.authorizer.may(None, agent, Act::Read, project).await?)
     }
 
     pub fn watch_access(&self, project: &str) -> AccessWatch {

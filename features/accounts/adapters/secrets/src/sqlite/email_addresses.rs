@@ -68,10 +68,14 @@ impl EmailAddresses for SqliteSecrets {
         Ok(done.rows_affected() == 1)
     }
 
-    async fn holder(&self, email: &EmailAddress) -> Result<Option<AccountId>, SecretsError> {
+    async fn holder(
+        &self,
+        within: Option<&mut Transaction>,
+        email: &EmailAddress,
+    ) -> Result<Option<AccountId>, SecretsError> {
         let held: Option<String> = sqlx::query_scalar(HOLDER)
             .bind(email.as_str())
-            .fetch_optional(&self.pool)
+            .fetch_optional(sqlite::reader(within, &self.pool).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 

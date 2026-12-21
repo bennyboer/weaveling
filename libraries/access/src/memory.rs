@@ -222,6 +222,7 @@ impl AccessCatalog for InMemoryAccess {
 
     async fn role_of(
         &self,
+        _within: Option<&mut Transaction>,
         project: &str,
         account: &AccountId,
     ) -> Result<Option<Role>, AccessError> {
@@ -236,7 +237,11 @@ impl AccessCatalog for InMemoryAccess {
             .and_then(|(_, role, _)| *role))
     }
 
-    async fn is_in_the_trash(&self, project: &str) -> Result<bool, AccessError> {
+    async fn is_in_the_trash(
+        &self,
+        _within: Option<&mut Transaction>,
+        project: &str,
+    ) -> Result<bool, AccessError> {
         Ok(self
             .kept()
             .trash
@@ -244,7 +249,11 @@ impl AccessCatalog for InMemoryAccess {
             .is_some_and(|(_, trashed)| *trashed))
     }
 
-    async fn is_heard_of(&self, project: &str) -> Result<bool, AccessError> {
+    async fn is_heard_of(
+        &self,
+        _within: Option<&mut Transaction>,
+        project: &str,
+    ) -> Result<bool, AccessError> {
         let kept = self.kept();
 
         Ok(kept.trash.contains_key(project) && !kept.disbanded.contains_key(project))

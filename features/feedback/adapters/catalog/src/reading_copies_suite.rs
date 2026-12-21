@@ -110,7 +110,7 @@ async fn known(
 
     catalog
         .uncommitted()
-        .known(&asked)
+        .known(None, &asked)
         .await
         .expect("asking should succeed")
 }
@@ -162,6 +162,36 @@ pub async fn the_copies_asked_for_are_those_kept(
         known(catalog, &["copy_weft", "copy_shuttle"]).await,
         copies(&[("copy_weft", open_until(None))])
     );
+}
+
+pub async fn a_copy_kept_in_a_transaction_is_known_there_before_it_commits(
+    catalog: &Committing<'_, impl ReadingCopyCatalog>,
+) {
+    // given: a copy kept in a transaction not finished yet
+    let mut transaction = catalog.begun().await;
+    catalog
+        .uncommitted()
+        .keep(
+            &mut transaction,
+            &a_copy("copy_loom"),
+            &open_until(Some(100)),
+            1,
+        )
+        .await
+        .expect("keeping should succeed");
+
+    // when: the same transaction asks for it, and for a copy never heard of
+    let found = catalog
+        .uncommitted()
+        .known(
+            Some(&mut transaction),
+            &[a_copy("copy_loom"), a_copy("copy_weft")],
+        )
+        .await
+        .expect("asking should succeed");
+
+    // then: it knows the copy it kept, and leaves the other out
+    assert_eq!(found, copies(&[("copy_loom", open_until(Some(100)))]));
 }
 
 pub async fn a_newer_version_replaces_what_was_kept_and_an_older_one_does_not(
@@ -383,6 +413,10 @@ macro_rules! reading_copies_conformance_tests {
         $crate::reading_copies_suite::reading_copies_conformance_case!(
             $workbench,
             the_copies_closed_by_a_time_are_found_until_their_drafts_are_dropped
+        );
+        $crate::reading_copies_suite::reading_copies_conformance_case!(
+            $workbench,
+            a_copy_kept_in_a_transaction_is_known_there_before_it_commits
         );
     };
 }

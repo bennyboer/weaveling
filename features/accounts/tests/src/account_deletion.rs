@@ -36,7 +36,7 @@ async fn a_verified_account(wired: &Wired, email: &str) -> AccountId {
 
     wired
         .secrets
-        .holder(&EmailAddress::new(email).expect("a plain address"))
+        .holder(None, &EmailAddress::new(email).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .expect("the address should be held")
@@ -534,7 +534,7 @@ async fn an_account_swept_keeps_nothing_of_its_holder_and_is_listed_no_more() {
     // and: its history holds only the snapshot of it gone, nothing naming or reaching her
     let history = wired
         .store
-        .read_from(&AggregateId::from(&ada), KIND, Version::ZERO)
+        .read_from(None, &AggregateId::from(&ada), KIND, Version::ZERO)
         .await
         .expect("reading should succeed");
     assert_eq!(history.len(), 1);
@@ -624,7 +624,7 @@ async fn an_account_swept_holds_no_secret_and_its_address_may_sign_up_anew() {
         .await
         .expect("signing up should succeed");
     let anew = secrets
-        .holder(&EmailAddress::new(ADA).expect("a plain address"))
+        .holder(None, &EmailAddress::new(ADA).expect("a plain address"))
         .await
         .expect(read)
         .expect("the address should be held");

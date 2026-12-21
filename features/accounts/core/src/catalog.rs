@@ -130,7 +130,12 @@ pub trait AccountCatalog: Send + Sync {
         project: &str,
     ) -> Result<(), CatalogError>;
 
-    async fn is_in_the_trash(&self, project: &str) -> Result<bool, CatalogError>;
+    /// Whether the project is in the trash, read in the transaction given.
+    async fn is_in_the_trash(
+        &self,
+        transaction: &mut Transaction,
+        project: &str,
+    ) -> Result<bool, CatalogError>;
 
     /// The projects that the account is the last owner of, and that others are in.
     /// Projects in the trash are left out.

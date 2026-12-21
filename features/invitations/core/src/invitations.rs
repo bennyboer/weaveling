@@ -230,11 +230,14 @@ impl InvitationsCore {
 
         Ok(self
             .kept_blocks
-            .is_blocked(&Block {
-                by: BlockedBy::Account(account.clone()),
-                subject: BlockedSubject::Project(project.to_string()),
-                from: BlockedFrom::Inviting,
-            })
+            .is_blocked(
+                None,
+                &Block {
+                    by: BlockedBy::Account(account.clone()),
+                    subject: BlockedSubject::Project(project.to_string()),
+                    from: BlockedFrom::Inviting,
+                },
+            )
             .await?)
     }
 
@@ -324,7 +327,7 @@ impl InvitationsCore {
         by: &Acting,
         invitation: &InvitationId,
     ) -> Result<(), InvitationsError> {
-        match self.service.latest(invitation).await?.state.scope() {
+        match self.service.latest(None, invitation).await?.state.scope() {
             Scope::Instance => assert_operator(by),
             Scope::Project { project, .. } => {
                 self.assert_owner_of(by, project)
@@ -346,7 +349,7 @@ impl InvitationsCore {
     ) -> Result<(), InvitationsError> {
         match self
             .authorizer
-            .verdict(&by.agent, Act::Manage, project.as_str())
+            .verdict(None, &by.agent, Act::Manage, project.as_str())
             .await?
         {
             Verdict::Allowed => Ok(()),
@@ -521,9 +524,12 @@ impl InvitationsCore {
         within: Option<&mut Transaction>,
         invitation: &InvitationId,
     ) -> Result<Option<ProjectLink>, InvitationsError> {
-        let standing = self.service.latest(invitation).await?;
-        let summary = InvitationSummary::of(*invitation, standing.version, &standing.state);
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let standing = self
+                .service
+                .latest(Some(&mut *transaction), invitation)
+                .await?;
+            let summary = InvitationSummary::of(*invitation, standing.version, &standing.state);
             if standing.state.is_retired() {
                 self.catalog
                     .forget(transaction, invitation, self.clock.now())
@@ -543,7 +549,11 @@ impl InvitationsCore {
         project: &ProjectLink,
     ) -> Result<(), InvitationsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            if self.catalog.has_project_tombstone(project).await? {
+            if self
+                .catalog
+                .has_project_tombstone(Some(&mut *transaction), project)
+                .await?
+            {
                 settled(
                     self.service
                         .withdraw(transaction, invitation, None, &Agent::System)

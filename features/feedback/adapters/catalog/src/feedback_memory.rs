@@ -70,7 +70,11 @@ impl FeedbackCatalog for InMemoryFeedbackCatalog {
         Ok(forgotten)
     }
 
-    async fn piece(&self, piece: &FeedbackId) -> Result<Option<CataloguedFeedback>, CatalogError> {
+    async fn piece(
+        &self,
+        _within: Option<&mut Transaction>,
+        piece: &FeedbackId,
+    ) -> Result<Option<CataloguedFeedback>, CatalogError> {
         Ok(self.read().iter().find(|kept| &kept.id == piece).cloned())
     }
 

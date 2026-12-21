@@ -82,11 +82,12 @@ mod tests {
     impl Authorizer for Telling {
         async fn may(
             &self,
+            within: Option<&mut Transaction>,
             agent: &Agent,
             act: Act,
             project: &str,
         ) -> Result<bool, AuthorizerError> {
-            self.inner.may(agent, act, project).await
+            self.inner.may(within, agent, act, project).await
         }
 
         async fn readable_by(&self, agent: &Agent) -> Result<Readable, AuthorizerError> {
@@ -173,7 +174,7 @@ mod tests {
     impl Bench {
         async fn in_the_trash(&self) -> bool {
             self.catalog
-                .is_in_the_trash(&ProjectLink::from("project_1"))
+                .is_in_the_trash(None, &ProjectLink::from("project_1"))
                 .await
                 .expect("asking should succeed")
         }
@@ -338,14 +339,14 @@ mod tests {
         let authorizer = &bench.authorizer.inner;
         assert!(
             !authorizer
-                .may(&ada, Act::Read, "project_1")
+                .may(None, &ada, Act::Read, "project_1")
                 .await
                 .expect("asking")
         );
         // and: may not manage it
         assert!(
             !authorizer
-                .may(&ada, Act::Manage, "project_1")
+                .may(None, &ada, Act::Manage, "project_1")
                 .await
                 .expect("asking"),
             "an owner manages nothing in a project in the trash, its members and invitations as they were"
@@ -371,7 +372,7 @@ mod tests {
         // and: may restore it
         assert!(
             authorizer
-                .may(&ada, Act::Restore, "project_1")
+                .may(None, &ada, Act::Restore, "project_1")
                 .await
                 .expect("asking")
         );

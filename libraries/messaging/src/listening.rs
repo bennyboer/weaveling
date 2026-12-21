@@ -4,6 +4,7 @@ use std::fmt::{self, Display, Formatter};
 use async_trait::async_trait;
 use thiserror::Error;
 
+use crate::concurrency_limit::ConcurrencyLimit;
 use crate::message::Message;
 use crate::routing::{RoutingKey, Subscription};
 
@@ -61,6 +62,19 @@ pub trait Listener: Send + Sync {
 
     fn delivery(&self) -> Delivery {
         Delivery::Kept
+    }
+
+    /// Whether the listener holds a connection to its feature's store for as long as it handles a message.
+    /// Only such a listener is held to its feature's concurrency limit.
+    /// One that only reads or writes briefly around slower work, or never, says no.
+    fn holds_a_connection_while_handling(&self) -> bool {
+        true
+    }
+
+    /// The limit this listener's messages are handled under, shared with the other listeners of its feature.
+    /// A consumer waits for room under it before it claims anything, so nothing it claimed waits.
+    fn concurrency_limit(&self) -> Option<ConcurrencyLimit> {
+        None
     }
 
     async fn handle(&self, message: &Message) -> Result<(), NotHandled>;

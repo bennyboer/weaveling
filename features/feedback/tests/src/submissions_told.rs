@@ -27,7 +27,7 @@ fn watching_the_copy() -> String {
 /// The submission a piece was submitted in, as its events keep it.
 async fn submission_of(events: &Arc<InMemoryEventStore<FeedbackEvent>>, piece: &str) -> Submission {
     events
-        .read_from(&AggregateId::from(piece), KIND, Version::ZERO)
+        .read_from(None, &AggregateId::from(piece), KIND, Version::ZERO)
         .await
         .expect("reading the stream should succeed")
         .into_iter()

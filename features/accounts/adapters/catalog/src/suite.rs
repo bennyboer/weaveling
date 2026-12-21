@@ -665,32 +665,63 @@ pub async fn members_gone_long_ago_are_forgotten_no_more_than_asked_at_a_time(
     );
 }
 
-async fn in_the_trash(catalog: &impl AccountCatalog, project: &str) -> bool {
+async fn in_the_trash(catalog: &Committing<'_, impl AccountCatalog>, project: &str) -> bool {
+    let mut transaction = catalog.begun().await;
+
     catalog
-        .is_in_the_trash(project)
+        .uncommitted()
+        .is_in_the_trash(&mut transaction, project)
         .await
         .expect("asking should succeed")
+}
+
+pub async fn a_transaction_reads_the_trash_it_told_before_it_commits(
+    catalog: &Committing<'_, impl AccountCatalog>,
+) {
+    // given: the loom put in the trash in a transaction not yet finished
+    let mut transaction = catalog.begun().await;
+    catalog
+        .uncommitted()
+        .remember_trash(&mut transaction, "project_loom", Version::of(5), true)
+        .await
+        .expect("remembering should succeed");
+
+    // when: the same transaction asks what is in the trash
+    let loom = catalog
+        .uncommitted()
+        .is_in_the_trash(&mut transaction, "project_loom")
+        .await
+        .expect("asking should succeed");
+    let quilt = catalog
+        .uncommitted()
+        .is_in_the_trash(&mut transaction, "project_quilt")
+        .await
+        .expect("asking should succeed");
+
+    // then: it sees the loom it put there, as a listener holding the transaction must, and nothing else
+    assert!(loom);
+    assert!(!quilt);
 }
 
 pub async fn a_project_is_in_the_trash_once_told_so_and_out_once_restored(
     catalog: &Committing<'_, impl AccountCatalog>,
 ) {
     // expect: a project is not in the trash at first
-    assert!(!in_the_trash(catalog.uncommitted(), "project_loom").await);
+    assert!(!in_the_trash(catalog, "project_loom").await);
 
     // when: it is trashed
     catalog.trash("project_loom", 5, true).await;
-    let trashed = in_the_trash(catalog.uncommitted(), "project_loom").await;
+    let trashed = in_the_trash(catalog, "project_loom").await;
     // and: then restored
     catalog.trash("project_loom", 6, false).await;
 
     // then: it was in the trash in between
     assert!(trashed);
     // and: it is out of it now
-    assert!(!in_the_trash(catalog.uncommitted(), "project_loom").await);
+    assert!(!in_the_trash(catalog, "project_loom").await);
     // and: no other project is in the trash
     assert!(
-        !in_the_trash(catalog.uncommitted(), "project_quilt").await,
+        !in_the_trash(catalog, "project_quilt").await,
         "each project for itself"
     );
 }
@@ -705,7 +736,7 @@ pub async fn an_older_trashing_heard_after_a_newer_restoring_changes_nothing(
     catalog.trash("project_loom", 5, true).await;
 
     // then: it is not in the trash
-    assert!(!in_the_trash(catalog.uncommitted(), "project_loom").await);
+    assert!(!in_the_trash(catalog, "project_loom").await);
 }
 
 pub async fn the_trash_of_a_deleted_project_is_forgotten_whole(
@@ -719,17 +750,17 @@ pub async fn the_trash_of_a_deleted_project_is_forgotten_whole(
     catalog.forget_trash("project_loom").await;
 
     // then: it is not in the trash
-    assert!(!in_the_trash(catalog.uncommitted(), "project_loom").await);
+    assert!(!in_the_trash(catalog, "project_loom").await);
     // and: the other still is
     assert!(
-        in_the_trash(catalog.uncommitted(), "project_quilt").await,
+        in_the_trash(catalog, "project_quilt").await,
         "each project for itself"
     );
     // when: the forgotten one is trashed again from its first version
     catalog.trash("project_loom", 1, true).await;
     // then: it is in the trash
     assert!(
-        in_the_trash(catalog.uncommitted(), "project_loom").await,
+        in_the_trash(catalog, "project_loom").await,
         "nothing of it is left, not even the version it reached"
     );
 }
@@ -749,7 +780,7 @@ pub async fn a_trashing_in_a_dropped_transaction_leaves_nothing(
     drop(transaction);
 
     // then: it is not in the trash
-    assert!(!in_the_trash(catalog.uncommitted(), "project_loom").await);
+    assert!(!in_the_trash(catalog, "project_loom").await);
 }
 
 pub async fn a_project_in_the_trash_is_nothing_to_hand_over(
@@ -918,6 +949,10 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             a_project_is_in_the_trash_once_told_so_and_out_once_restored
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_transaction_reads_the_trash_it_told_before_it_commits
         );
         $crate::catalog_conformance_case!(
             $workbench,

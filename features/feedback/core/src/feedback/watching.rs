@@ -75,7 +75,9 @@ impl FeedbackCore {
         let Agent::Account(account) = agent else {
             return Err(FeedbackError::ProjectNotThere);
         };
-        let projects = self.projects_of(std::slice::from_ref(subject)).await?;
+        let projects = self
+            .projects_of(None, std::slice::from_ref(subject))
+            .await?;
         let Some(project) = projects.first() else {
             return Err(FeedbackError::ProjectNotThere);
         };
@@ -87,7 +89,7 @@ impl FeedbackCore {
     async fn watches_of(&self, account: &AccountId) -> Result<Watches, FeedbackError> {
         Ok(self
             .watches
-            .latest_if_any(&AggregateId::from(account.to_string()))
+            .latest_if_any(None, &AggregateId::from(account.to_string()))
             .await?
             .map(|standing| standing.state)
             .unwrap_or_default())
@@ -129,7 +131,7 @@ impl FeedbackCore {
         transacting::joining!(&*self.transactions, within, |transaction| {
             for subject in self.watched_within(transaction, account).await? {
                 if self
-                    .projects_of(std::slice::from_ref(&subject))
+                    .projects_of(Some(&mut *transaction), std::slice::from_ref(&subject))
                     .await?
                     .contains(project)
                 {
@@ -157,11 +159,13 @@ impl FeedbackCore {
             let Subject::Feedback(root) = &subject else {
                 continue;
             };
-            let Some(root) = self.feedback.piece(root).await? else {
+            let Some(root) = self.feedback.piece(Some(&mut *transaction), root).await? else {
                 continue;
             };
             if crate::feedback::reading_copy_of(&root.about).as_ref() != Some(copy)
-                || self.may_read(&as_agent, &root.project).await?
+                || self
+                    .may_read(Some(&mut *transaction), &as_agent, &root.project)
+                    .await?
             {
                 continue;
             }
@@ -181,7 +185,10 @@ impl FeedbackCore {
     ) -> Result<Vec<Subject>, FeedbackError> {
         Ok(self
             .watches
-            .latest_within_if_any(transaction, &AggregateId::from(account.to_string()))
+            .latest_if_any(
+                Some(&mut *transaction),
+                &AggregateId::from(account.to_string()),
+            )
             .await?
             .map(|standing| standing.state.watched().to_vec())
             .unwrap_or_default())
@@ -318,7 +325,7 @@ impl FeedbackCore {
         mentioned: &[AccountId],
     ) -> Result<Vec<Watcher>, FeedbackError> {
         let root = match subject {
-            Subject::Feedback(root) => self.feedback.piece(root).await?,
+            Subject::Feedback(root) => self.feedback.piece(None, root).await?,
             Subject::ReadingCopy(_) => None,
         };
         let mut watchers = Vec::new();
@@ -327,7 +334,7 @@ impl FeedbackCore {
             if as_agent == *agent || mentioned.contains(&watcher) {
                 continue;
             }
-            if self.may_read(&as_agent, project).await? {
+            if self.may_read(None, &as_agent, project).await? {
                 watchers.push(Watcher::Account(watcher));
                 continue;
             }
@@ -381,7 +388,7 @@ impl FeedbackCore {
     ) -> Result<bool, FeedbackError> {
         Ok(self
             .service
-            .latest_within_if_any(transaction, piece)
+            .latest_if_any(Some(&mut *transaction), piece)
             .await?
             .is_none_or(|standing| standing.state.is_deleted()))
     }

@@ -255,7 +255,7 @@ mod tests {
         assert_eq!(
             bench
                 .subjects
-                .name_of(&the_loom())
+                .name_of(None, &the_loom())
                 .await
                 .expect("the list answers")
                 .as_deref(),

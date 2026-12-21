@@ -338,3 +338,48 @@ async fn a_transaction_on_a_feature_pool_is_serializable() {
     drop(transaction);
     bench.cleanup().await;
 }
+
+#[tokio::test]
+async fn a_read_in_a_transaction_sees_what_it_wrote_and_one_on_the_pool_does_not_yet() {
+    // given: a word written in a transaction not yet committed
+    let bench = OnPostgres::setup().await;
+    let mut transaction = bench
+        .transactions()
+        .begin()
+        .await
+        .expect("beginning should succeed");
+    bench.write(&mut transaction, "warp").await;
+
+    // when: it is read in that transaction and on the pool
+    let within: Vec<String> = sqlx::query_scalar(WRITTEN)
+        .fetch_all(postgres::reader(Some(&mut transaction), &bench.pool).expect("PostgreSQL reads"))
+        .await
+        .expect("reading should succeed");
+    let outside: Vec<String> = sqlx::query_scalar(WRITTEN)
+        .fetch_all(postgres::reader(None, &bench.pool).expect("PostgreSQL reads"))
+        .await
+        .expect("reading should succeed");
+
+    // then: only the transaction sees it
+    assert_eq!(within, vec!["warp".to_owned()]);
+    assert!(outside.is_empty(), "nothing is committed yet");
+    drop(transaction);
+    bench.cleanup().await;
+}
+
+#[tokio::test]
+async fn a_transaction_begun_in_memory_gives_no_postgres_reader() {
+    // given: a transaction begun in memory
+    let bench = OnPostgres::setup().await;
+    let mut transaction = InMemoryTransactions::new()
+        .begin()
+        .await
+        .expect("beginning should succeed");
+
+    // then: no read on PostgreSQL goes through it
+    assert!(matches!(
+        postgres::reader(Some(&mut transaction), &bench.pool),
+        Err(Failure::BegunElsewhere)
+    ));
+    bench.cleanup().await;
+}

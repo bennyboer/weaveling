@@ -225,7 +225,7 @@ impl FeedbackCore {
                     continue;
                 }
                 if self
-                    .may_read(&Agent::Account(account), &piece.project)
+                    .may_read(None, &Agent::Account(account), &piece.project)
                     .await?
                 {
                     in_projects.insert(pair);

@@ -92,11 +92,9 @@ pub trait SceneCatalog: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
-    async fn has_project_tombstone(&self, project: &ProjectLink) -> Result<bool, CatalogError>;
-
-    async fn has_project_tombstone_within(
+    async fn has_project_tombstone(
         &self,
-        transaction: &mut Transaction,
+        within: Option<&mut Transaction>,
         project: &ProjectLink,
     ) -> Result<bool, CatalogError>;
 }

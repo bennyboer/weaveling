@@ -222,12 +222,13 @@ impl OutlineCatalog for PostgresOutlineCatalog {
 
     async fn outlines_holding(
         &self,
+        transaction: &mut Transaction,
         attachment: &Attachment,
     ) -> Result<Vec<OutlineId>, CatalogError> {
         let found = sqlx::query(HOLDING)
             .bind(rows::attachment_type_of(attachment))
             .bind(attachment.to_string())
-            .fetch_all(&self.pool)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -292,11 +293,12 @@ impl OutlineCatalog for PostgresOutlineCatalog {
 
     async fn held_though_tombstoned(
         &self,
+        transaction: &mut Transaction,
         outline: OutlineId,
     ) -> Result<Vec<Attachment>, CatalogError> {
         let found = sqlx::query(HELD_THOUGH_TOMBSTONED)
             .bind(outline.to_string())
-            .fetch_all(&self.pool)
+            .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -331,22 +333,14 @@ impl OutlineCatalog for PostgresOutlineCatalog {
         Ok(())
     }
 
-    async fn has_project_tombstone(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
-        sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
-            .bind(project.to_string())
-            .fetch_one(&self.pool)
-            .await
-            .map_err(CatalogError::backend)
-    }
-
-    async fn has_project_tombstone_within(
+    async fn has_project_tombstone(
         &self,
-        transaction: &mut Transaction,
+        within: Option<&mut Transaction>,
         project: &ProjectLink,
     ) -> Result<bool, CatalogError> {
         sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
             .bind(project.to_string())
-            .fetch_one(postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_one(postgres::reader(within, &self.pool).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)
     }

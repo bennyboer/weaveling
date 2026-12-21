@@ -71,7 +71,7 @@ async fn hearing(listener: &Inboxed<RememberProjectsListener>, messages: &[Messa
 async fn name_of_the_mill(wired: &Wired) -> Option<String> {
     wired
         .projects
-        .named(&ProjectLink::from(THE_MILL))
+        .named(None, &ProjectLink::from(THE_MILL))
         .await
         .expect("the name is read")
 }

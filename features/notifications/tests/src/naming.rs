@@ -120,7 +120,7 @@ fn a_language_chosen(version: u64, language: &str) -> Message {
 async fn language_spoken(naming: &Naming) -> Option<Language> {
     naming
         .catalog
-        .language_of(&AccountId::from("account_ada"))
+        .language_of(None, &AccountId::from("account_ada"))
         .await
         .expect("asking should succeed")
 }
@@ -128,7 +128,7 @@ async fn language_spoken(naming: &Naming) -> Option<Language> {
 async fn person_named(naming: &Naming) -> Vec<Person> {
     naming
         .catalog
-        .people(&[AccountId::from("account_ada")])
+        .people(None, &[AccountId::from("account_ada")])
         .await
         .expect("asking should succeed")
 }

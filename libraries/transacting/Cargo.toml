@@ -12,7 +12,7 @@ tokio = { workspace = true, features = ["sync", "time"] }
 
 [features]
 postgres = ["dep:sqlx", "dep:futures-util"]
-sqlite = ["dep:sqlx", "sqlx/sqlite"]
+sqlite = ["dep:sqlx", "dep:futures-util", "sqlx/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }

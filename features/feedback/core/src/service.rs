@@ -23,21 +23,14 @@ impl FeedbackService {
     }
 
     /// A piece as its events now leave it, or none if it was never begun.
+    /// A caller holding a transaction passes it, so the read sees what it wrote.
     pub(crate) async fn latest_if_any(
         &self,
-        piece: &FeedbackId,
-    ) -> Result<Option<Standing<Feedback>>, ServiceError<FeedbackRefused>> {
-        self.events.latest_if_any(&AggregateId::from(piece)).await
-    }
-
-    /// A piece as its events leave it within a transaction, or none if it was never begun.
-    pub(crate) async fn latest_within_if_any(
-        &self,
-        transaction: &mut Transaction,
+        within: Option<&mut Transaction>,
         piece: &FeedbackId,
     ) -> Result<Option<Standing<Feedback>>, ServiceError<FeedbackRefused>> {
         self.events
-            .latest_within_if_any(transaction, &AggregateId::from(piece))
+            .latest_if_any(within, &AggregateId::from(piece))
             .await
     }
 
@@ -48,7 +41,7 @@ impl FeedbackService {
         piece: FeedbackId,
     ) -> Result<Option<CataloguedFeedback>, FeedbackError> {
         let standing = self
-            .latest_within_if_any(transaction, &piece)
+            .latest_if_any(Some(transaction), &piece)
             .await?
             .ok_or(FeedbackError::FeedbackNotThere)?;
 

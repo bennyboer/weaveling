@@ -146,7 +146,12 @@ async fn a_piece_deleted_leaves_no_word_of_it_behind() {
 
     // then: its events collapsed into one snapshot, which holds neither the passage nor the comment
     let kept = events
-        .read_from(&AggregateId::from(boats.id.as_str()), KIND, Version::ZERO)
+        .read_from(
+            None,
+            &AggregateId::from(boats.id.as_str()),
+            KIND,
+            Version::ZERO,
+        )
         .await
         .expect("reading the stream should succeed");
     assert_eq!(
@@ -224,7 +229,12 @@ async fn a_deleted_reading_copy_takes_its_feedback_with_it_drafts_and_all() {
     // and: no word of either is kept
     for piece in [&boats.id, &draft.id] {
         let kept = events
-            .read_from(&AggregateId::from(piece.as_str()), KIND, Version::ZERO)
+            .read_from(
+                None,
+                &AggregateId::from(piece.as_str()),
+                KIND,
+                Version::ZERO,
+            )
             .await
             .expect("reading the stream should succeed");
         assert_eq!(
@@ -270,7 +280,12 @@ async fn a_reply_heard_of_only_once_its_comment_was_deleted_is_erased_all_the_sa
 
     // then: the reply is erased too, no word of it kept
     let kept = events
-        .read_from(&AggregateId::from(reply.id.as_str()), KIND, Version::ZERO)
+        .read_from(
+            None,
+            &AggregateId::from(reply.id.as_str()),
+            KIND,
+            Version::ZERO,
+        )
         .await
         .expect("reading the stream should succeed");
     assert_eq!(kept.len(), 1, "only the snapshot of the erased reply stays");

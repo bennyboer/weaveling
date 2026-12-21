@@ -540,7 +540,12 @@ async fn an_account_outside_the_project_is_told_apart_with_the_copy_it_reads_the
 
     // then: both are told of it, marta as a guest, reading it in the loom's copy
     let kept = events
-        .read_from(&AggregateId::from(piece.as_str()), KIND, Version::ZERO)
+        .read_from(
+            None,
+            &AggregateId::from(piece.as_str()),
+            KIND,
+            Version::ZERO,
+        )
         .await
         .expect("reading the stream should succeed");
     let Some(FeedbackEvent::Mentioned { readers, .. }) =

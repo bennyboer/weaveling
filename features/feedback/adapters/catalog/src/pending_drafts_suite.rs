@@ -70,11 +70,36 @@ async fn waiting_on(
     catalog: &Committing<'_, impl PendingDraftCatalog>,
     copy: &str,
 ) -> Vec<PendingDraft> {
+    let mut transaction = catalog.begun().await;
+
     catalog
         .uncommitted()
-        .waiting_on(&ReadingCopyLink::from(copy))
+        .waiting_on(&mut transaction, &ReadingCopyLink::from(copy))
         .await
         .expect("asking should succeed")
+}
+
+pub async fn a_draft_kept_in_a_transaction_waits_there_before_it_commits(
+    catalog: &Committing<'_, impl PendingDraftCatalog>,
+) {
+    // given: a draft kept in a transaction not finished yet
+    let draft = a_draft_on("copy_new", 10);
+    let mut transaction = catalog.begun().await;
+    catalog
+        .uncommitted()
+        .keep(&mut transaction, &draft)
+        .await
+        .expect("keeping should succeed");
+
+    // when: the same transaction asks what waits on the copy
+    let waiting = catalog
+        .uncommitted()
+        .waiting_on(&mut transaction, &ReadingCopyLink::from("copy_new"))
+        .await
+        .expect("asking should succeed");
+
+    // then: it finds the draft, as the copy heard of in that transaction settles it
+    assert_eq!(waiting, [draft]);
 }
 
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
@@ -209,6 +234,10 @@ macro_rules! pending_drafts_conformance_tests {
         $crate::pending_drafts_suite::pending_drafts_conformance_case!(
             $workbench,
             the_drafts_begun_before_a_time_are_found_oldest_first_and_no_more_than_asked
+        );
+        $crate::pending_drafts_suite::pending_drafts_conformance_case!(
+            $workbench,
+            a_draft_kept_in_a_transaction_waits_there_before_it_commits
         );
     };
 }

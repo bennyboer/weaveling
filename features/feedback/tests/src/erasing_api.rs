@@ -122,7 +122,12 @@ async fn what_was_erased_leaves_no_word_of_it_nor_its_writer_in_its_events() {
 
     // then: its events collapsed into one snapshot, keeping its place without its words or its writer
     let kept = events
-        .read_from(&AggregateId::from(adas.id.as_str()), KIND, Version::ZERO)
+        .read_from(
+            None,
+            &AggregateId::from(adas.id.as_str()),
+            KIND,
+            Version::ZERO,
+        )
         .await
         .expect("reading the stream should succeed");
     assert_eq!(kept.len(), 1, "only the snapshot of the erased piece stays");

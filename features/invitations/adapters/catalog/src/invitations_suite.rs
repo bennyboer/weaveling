@@ -917,7 +917,7 @@ pub async fn the_name_of_a_deleted_project_is_told_no_more_and_a_name_heard_late
 
 async fn has_tombstone(catalog: &Committing<'_, impl InvitationCatalog>, project: &str) -> bool {
     catalog
-        .has_project_tombstone(&ProjectLink::from(project))
+        .has_project_tombstone(None, &ProjectLink::from(project))
         .await
         .expect("asking for a tombstone should succeed")
 }
@@ -941,6 +941,39 @@ pub async fn a_project_has_a_tombstone_from_its_deletion_until_it_is_forgotten(
     forget_long_gone(catalog, 2_000, 10).await;
     // then: it has none
     assert!(!has_tombstone(catalog, "project_a").await);
+}
+
+pub async fn a_transaction_reads_the_tombstone_it_laid_before_it_commits(
+    catalog: &Committing<'_, impl InvitationCatalog>,
+) {
+    // given: a transaction that laid the loom's tombstone and has not finished
+    let mut transaction = catalog.begun().await;
+    let uncommitted = catalog.uncommitted();
+    uncommitted
+        .lay_project_tombstone(
+            &mut transaction,
+            &ProjectLink::from("project_loom"),
+            clock::at(1_000),
+        )
+        .await
+        .expect("laying a tombstone should succeed");
+
+    // when: the same transaction asks for tombstones
+    let laid = uncommitted
+        .has_project_tombstone(Some(&mut transaction), &ProjectLink::from("project_loom"))
+        .await
+        .expect("asking for a tombstone should succeed");
+    let not_laid = uncommitted
+        .has_project_tombstone(Some(&mut transaction), &ProjectLink::from("project_weft"))
+        .await
+        .expect("asking for a tombstone should succeed");
+
+    // then: it sees the one it laid, and no other
+    assert!(
+        laid,
+        "a listener holding the transaction must see what it laid"
+    );
+    assert!(!not_laid);
 }
 
 pub async fn the_tombstone_of_a_project_is_laid_once_and_forgotten_oldest_first_and_at_most_so_many(
@@ -1347,6 +1380,10 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             a_project_has_a_tombstone_from_its_deletion_until_it_is_forgotten
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_transaction_reads_the_tombstone_it_laid_before_it_commits
         );
     };
 }

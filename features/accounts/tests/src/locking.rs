@@ -25,7 +25,7 @@ async fn a_verified_account(wired: &Wired, email: &str) -> AccountId {
 
     wired
         .secrets
-        .holder(&EmailAddress::new(email).expect("a plain address"))
+        .holder(None, &EmailAddress::new(email).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .expect("the address should be held")
@@ -106,7 +106,7 @@ async fn a_lock_is_told_as_the_operators_doing() {
     // then: the lock is told as done by the operator
     let told = wired
         .store
-        .read_from(&AggregateId::from(&ada), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(&ada), KIND, Version::of(1))
         .await
         .expect("reading should succeed");
     let locked = told

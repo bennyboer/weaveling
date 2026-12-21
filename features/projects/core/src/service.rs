@@ -50,7 +50,7 @@ impl ProjectService {
 
     pub async fn latest(&self, id: &ProjectId) -> Result<Standing<Project>, ProjectsError> {
         let key = AggregateId::from(id);
-        let standing = self.events.latest(&key).await?;
+        let standing = self.events.latest(None, &key).await?;
         self.assert_neither_deleted_nor_trashed(id, &standing.state)?;
 
         Ok(standing)
@@ -71,9 +71,10 @@ impl ProjectService {
 
     pub async fn latest_even_deleted(
         &self,
+        within: Option<&mut Transaction>,
         id: &ProjectId,
     ) -> Result<Standing<Project>, ProjectsError> {
-        Ok(self.events.latest(&AggregateId::from(id)).await?)
+        Ok(self.events.latest(within, &AggregateId::from(id)).await?)
     }
 
     pub async fn rename(

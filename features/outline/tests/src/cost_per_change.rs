@@ -156,7 +156,7 @@ impl Bench {
                     .1,
             );
             snapshot_reading.push(
-                timed(self.events.latest_snapshot(&key, outline_core::KIND))
+                timed(self.events.latest_snapshot(None, &key, outline_core::KIND))
                     .await
                     .1,
             );

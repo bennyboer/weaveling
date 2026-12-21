@@ -186,7 +186,7 @@ impl GuestsCore {
         self.assert_owner_or_author_of_project(agent, &known.project, GuestsError::SubjectNotThere)
             .await?;
 
-        Ok(self.invitations.invitations_on(subject).await?)
+        Ok(self.invitations.invitations_on(None, subject).await?)
     }
 
     /// Issues an invitation to a subject that is still open, for an owner or an author of its project;
@@ -243,7 +243,7 @@ impl GuestsCore {
 
             Ok::<_, GuestsError>(
                 self.invitation_events
-                    .latest_within(transaction, &key)
+                    .latest(Some(&mut *transaction), &key)
                     .await?,
             )
         })?;
@@ -383,9 +383,11 @@ impl GuestsCore {
         subject: &Subject,
         at: OffsetDateTime,
     ) -> Result<(), GuestsError> {
-        let invitations = self.invitations.invitations_on(subject).await?;
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let invitations = self
+                .invitations
+                .invitations_on(Some(&mut *transaction), subject)
+                .await?;
             for invitation in &invitations {
                 self.invitation_events
                     .execute(
@@ -413,7 +415,7 @@ impl GuestsCore {
             }
             ended.extend(
                 self.invitations
-                    .invitations_on(&subject)
+                    .invitations_on(None, &subject)
                     .await?
                     .into_iter()
                     .map(|invitation| invitation.id),
@@ -556,7 +558,7 @@ impl GuestsCore {
         transacting::retrying!(&*self.transactions, |transaction| {
             let joined = self
                 .guest_events
-                .latest_within(transaction, &key)
+                .latest(Some(&mut *transaction), &key)
                 .await?
                 .state
                 .joined()
@@ -645,7 +647,7 @@ impl GuestsCore {
         &self,
         key: &AggregateId,
     ) -> Result<Standing<GuestInvitation>, GuestsError> {
-        let found = self.invitation_events.latest(key).await?;
+        let found = self.invitation_events.latest(None, key).await?;
         if found.state.is_deleted() {
             return Err(GuestsError::InvitationNotThere);
         }
@@ -674,7 +676,7 @@ impl GuestsCore {
     ) -> Result<(), GuestsError> {
         match self
             .authorizer
-            .verdict(agent, Act::Write, project.as_str())
+            .verdict(None, agent, Act::Write, project.as_str())
             .await?
         {
             Verdict::Allowed => Ok(()),
@@ -713,15 +715,14 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         id: &GuestInvitationId,
     ) -> Result<(), GuestsError> {
-        let Some(standing) = self
-            .invitation_events
-            .latest_if_any(&AggregateId::from(id))
-            .await?
-        else {
-            return Ok(());
-        };
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let Some(standing) = self
+                .invitation_events
+                .latest_if_any(Some(&mut *transaction), &AggregateId::from(id))
+                .await?
+            else {
+                return Ok(());
+            };
             self.invitations
                 .remember(
                     transaction,
@@ -740,15 +741,14 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         id: &GuestId,
     ) -> Result<(), GuestsError> {
-        let Some(standing) = self
-            .guest_events
-            .latest_if_any(&AggregateId::from(id))
-            .await?
-        else {
-            return Ok(());
-        };
-
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let Some(standing) = self
+                .guest_events
+                .latest_if_any(Some(&mut *transaction), &AggregateId::from(id))
+                .await?
+            else {
+                return Ok(());
+            };
             self.guests
                 .remember(
                     transaction,

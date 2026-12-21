@@ -96,14 +96,14 @@ fn refused_as(response: &TestResponse, status: StatusCode, kind: &str) -> Value 
 async fn taken_up_by(wired: &Wired, address: &str) -> bool {
     let holder = wired
         .secrets
-        .holder(&EmailAddress::new(address).expect("a plain address"))
+        .holder(None, &EmailAddress::new(address).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .expect("the address is held");
 
     wired
         .store
-        .read_from(&AggregateId::from(&holder), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(&holder), KIND, Version::of(1))
         .await
         .expect("reading should succeed")
         .iter()
@@ -257,14 +257,14 @@ async fn declines_by_id(
 async fn turned_down_by(wired: &Wired, address: &str) -> bool {
     let holder = wired
         .secrets
-        .holder(&EmailAddress::new(address).expect("a plain address"))
+        .holder(None, &EmailAddress::new(address).expect("a plain address"))
         .await
         .expect("reading should succeed")
         .expect("the address is held");
 
     wired
         .store
-        .read_from(&AggregateId::from(&holder), KIND, Version::of(1))
+        .read_from(None, &AggregateId::from(&holder), KIND, Version::of(1))
         .await
         .expect("reading should succeed")
         .iter()

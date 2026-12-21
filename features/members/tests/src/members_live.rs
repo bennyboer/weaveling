@@ -12,7 +12,7 @@ use members_core::{MembersAuthorizer, MembersCore, MembersStores, ProjectLink, R
 use members_rest::{MembersTopic, MembershipChanges};
 use serde_json::json;
 use time::OffsetDateTime;
-use transacting::InMemoryTransactions;
+use transacting::{InMemoryTransactions, Transaction};
 
 const PROJECT: &str = "project_1";
 
@@ -156,6 +156,7 @@ struct Unreachable;
 impl Authorizer for Unreachable {
     async fn may(
         &self,
+        _within: Option<&mut Transaction>,
         _agent: &Agent,
         _act: Act,
         _project: &str,

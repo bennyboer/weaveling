@@ -106,6 +106,7 @@ async fn an_idea_is_captured_by_whoever_the_request_says_acts() {
         .wired
         .store
         .read_from(
+            None,
             &AggregateId::from(captured.id.as_str()),
             KIND,
             Version::ZERO,

@@ -170,6 +170,7 @@ impl ReadingCopyCatalog for InMemoryReadingCopyCatalog {
 
     async fn known(
         &self,
+        _within: Option<&mut Transaction>,
         asked: &[ReadingCopyLink],
     ) -> Result<HashMap<ReadingCopyLink, KnownReadingCopy>, CatalogError> {
         let copies = self.read();

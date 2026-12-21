@@ -24,7 +24,7 @@ impl GuestsCore {
         crate::guests::assert_not_shut_out(&self.existing_guest(&guest.id).await?)?;
         let subject_name = self
             .subjects
-            .name_of(&guest.subject)
+            .name_of(None, &guest.subject)
             .await?
             .unwrap_or_default();
         let session = transacting::retrying!(&*self.transactions, |transaction| {
