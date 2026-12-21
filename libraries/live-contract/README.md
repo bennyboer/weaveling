@@ -43,4 +43,4 @@ match serde_json::from_str::<ToldDTO>(&heard)? {
 }
 ```
 
-**It is a crate of its own, so the client can depend on it** without depending on `live`. `live` brings in axum, tokio and the sockets. For the same reason every feature has a `contract`, and `messaging` has its [`messaging-contract`](../messaging-contract).
+**It is a crate of its own, so the client can depend on it** without depending on `live`. `live` brings in axum, tokio and the sockets. For the same reason every feature has a `contract`.

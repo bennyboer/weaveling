@@ -71,7 +71,7 @@ Both ignore an id that is already gone, because a double click is not an error.
 
 A message older than **`RETRIABLE_FOR`** (30 days) must not be retried. `DeadLetter::may_be_tried_again(now)` reports this, and the service refuses it as `too-late-to-try-again`. The reason: features delete their tombstones after the same time. So the thing such a message is about may be gone for good.
 
-The service serves the dead letters at `/api/service/refusals`, with the shape from `messaging-contract`. So the author can act on what was refused.
+The service serves the dead letters at `/api/service/refusals`, with the shape from the [refusals contract](../../features/refusals/contract). So the author can act on what was refused.
 
 **A dead letter that is too old to retry is deleted.** `Deliveries::forget_old_dead_letters(before, at_most)` handles the dead letters whose message happened before `before`:
 

@@ -27,9 +27,14 @@ const SUMMARY = "**/api/service/refusals/summary";
 
 export type Refused = ReturnType<typeof refused>;
 
+/** The id of the nth refusal; refusal ids sort as text in the order the refusals came. */
+export function refusalNumbered(nth: number) {
+  return `refusal_${String(nth).padStart(22, "0")}`;
+}
+
 /** A change refused by a listener, as the server lists it. The page words it by its listener's name. */
 export function refused(
-  id: number,
+  nth: number,
   {
     acknowledged = false,
     listener = "catalogue-idea",
@@ -37,7 +42,7 @@ export function refused(
   } = {},
 ) {
   return {
-    id,
+    id: refusalNumbered(nth),
     listener,
     routing: "idea.captured",
     attempts: 5,
@@ -57,7 +62,7 @@ export async function answeringRefusals(page: Page, held: () => Refused[]) {
     return route.fulfill({
       json: {
         any: all.length > 0,
-        newest_not_acknowledged: open.length ? Math.max(...open.map((refusal) => refusal.id)) : null,
+        newest_not_acknowledged: open.map((refusal) => refusal.id).sort().at(-1) ?? null,
       },
     });
   });
@@ -68,7 +73,7 @@ export async function answeringRefusals(page: Page, held: () => Refused[]) {
         (refusal) =>
           asked.get("acknowledged_too") === "true" || refusal.acknowledged_at === null,
       )
-      .sort((one, other) => other.id - one.id);
+      .sort((one, other) => (one.id < other.id ? 1 : -1));
     const listener = asked.get("listener");
     const matching = shown.filter((refusal) => !listener || refusal.listener === listener);
     const counted = new Map<string, number>();

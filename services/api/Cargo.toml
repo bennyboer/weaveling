@@ -34,7 +34,7 @@ live-contract = { version = "0.1.0", path = "../../libraries/live-contract", pac
 serde = { workspace = true }
 serde_json = { workspace = true }
 toml = { workspace = true }
-messaging-contract = { version = "0.1.0", path = "../../libraries/messaging-contract", package = "weaveling-messaging-contract" }
+refusals-contract = { version = "0.1.0", path = "../../features/refusals/contract", package = "weaveling-refusals-contract" }
 outbox = { version = "0.1.0", path = "../../libraries/outbox", package = "weaveling-outbox" }
 
 ################

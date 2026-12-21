@@ -326,7 +326,7 @@ fn plainly(listener: &str) -> String {
 }
 
 fn refused(refusal: Refusal, alarm: Alarm) -> impl IntoView {
-    let id = refusal.id;
+    let (retried, acknowledged) = (refusal.id.clone(), refusal.id.clone());
     let may_be_tried_again = refusal.may_be_tried_again;
 
     html::li()
@@ -361,13 +361,13 @@ fn refused(refusal: Refusal, alarm: Alarm) -> impl IntoView {
                 may_be_tried_again.then(|| {
                     html::button()
                         .r#type("button")
-                        .on(ev::click, move |_| alarm.retry(id))
+                        .on(ev::click, move |_| alarm.retry(retried.clone()))
                         .child(speech::said("refusal-retry"))
                 }),
                 (!refusal.acknowledged).then(|| {
                     html::button()
                         .r#type("button")
-                        .on(ev::click, move |_| alarm.acknowledge(id))
+                        .on(ev::click, move |_| alarm.acknowledge(acknowledged.clone()))
                         .child(speech::said("refusal-acknowledge"))
                 }),
             )),

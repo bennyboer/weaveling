@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct RefusalDTO {
-    pub id: i64,
+    pub id: String,
     pub listener: String,
     pub routing: String,
     pub attempts: i32,
@@ -35,7 +35,7 @@ pub struct RefusingListenerDTO {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct RefusalsSummaryDTO {
     pub any: bool,
-    pub newest_not_acknowledged: Option<i64>,
+    pub newest_not_acknowledged: Option<String>,
 }
 
 /// Which refusals to try again all at once: those of one listener or of all of them,

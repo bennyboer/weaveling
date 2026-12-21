@@ -3,6 +3,7 @@ import { test, expect, type Page } from "./support/test";
 import {
   answeringRefusals,
   REFUSALS,
+  refusalNumbered,
   refused,
   type Refused,
   seeingTheAlarm,
@@ -34,7 +35,7 @@ async function aServerAnswering(page: Page, answer: () => Refused[]) {
 
 async function aServerHolding(page: Page, start: Refused[]) {
   let held = start;
-  const actedOn = (url: string) => Number(url.split("/").at(-2));
+  const actedOn = (url: string) => url.split("/").at(-2);
 
   await aServerAnswering(page, () => held);
   await page.route(`${REFUSALS}/retry`, (route) => {
@@ -56,7 +57,7 @@ async function aServerHolding(page: Page, start: Refused[]) {
     const id = actedOn(route.request().url());
     held = held.map((refusal) =>
       refusal.id === id
-        ? { ...refusal, acknowledged_at: refused(id, { acknowledged: true }).acknowledged_at }
+        ? { ...refusal, acknowledged_at: refused(1, { acknowledged: true }).acknowledged_at }
         : refusal,
     );
     return route.fulfill({ status: 204 });
@@ -249,7 +250,7 @@ test("trying again sends the change on and takes it off the list", async ({
   // given: two refused changes listed
   await aServerHolding(page, [refused(1), refused(2)]);
   await lookingAtTheRefusals(page);
-  const retried = page.waitForRequest(`${REFUSALS}/2/retry`);
+  const retried = page.waitForRequest(`${REFUSALS}/${refusalNumbered(2)}/retry`);
 
   // when: the first listed, the newest, is tried again
   await entries(page)

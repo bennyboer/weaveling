@@ -224,7 +224,7 @@ fn every_refusal_the_server_names_is_worded() {
         .chain(ideas_contract::refused::EVERY)
         .chain(outline_contract::refused::EVERY)
         .chain(scenes_contract::refused::EVERY)
-        .chain(messaging_contract::refused::EVERY)
+        .chain(refusals_contract::refused::EVERY)
         .chain(assets_contract::refused::EVERY)
         .chain(blocks_contract::refused::EVERY)
         .chain(readings_contract::refused::EVERY)

@@ -1,5 +1,5 @@
 [package]
-name = "weaveling-messaging-contract"
+name = "weaveling-refusals-contract"
 version.workspace = true
 edition.workspace = true
 

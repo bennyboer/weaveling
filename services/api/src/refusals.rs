@@ -21,7 +21,7 @@ use messaging::{
     DeadLetter, DeadLetterFilter, DeadLettersFound, DeadLettersSummary, Deliveries, DeliveryError,
     ListenerName, Message, Queued, Wakes,
 };
-use messaging_contract::{
+use refusals_contract::{
     RefusalDTO, RefusalsFilterDTO, RefusalsFoundDTO, RefusalsSummaryDTO, RefusingListenerDTO,
     refused,
 };
@@ -310,7 +310,7 @@ async fn summary(State(refusals): State<Refusals>) -> Result<Json<RefusalsSummar
 
     Ok(Json(RefusalsSummaryDTO {
         any: summary.any,
-        newest_not_acknowledged: summary.newest_not_acknowledged,
+        newest_not_acknowledged: summary.newest_not_acknowledged.map(written),
     }))
 }
 
@@ -377,9 +377,14 @@ async fn acknowledge(
     Ok(StatusCode::NO_CONTENT)
 }
 
+// TODO B4a3: the refusals feature names its refusals by their own ids
+fn written(id: i64) -> String {
+    format!("{id:020}")
+}
+
 fn to_dto(dead: &DeadLetter, now: OffsetDateTime) -> RefusalDTO {
     RefusalDTO {
-        id: dead.id,
+        id: written(dead.id),
         listener: dead.listener.to_string(),
         routing: dead.message.routing.to_string(),
         attempts: dead.attempts,

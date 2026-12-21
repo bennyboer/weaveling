@@ -6619,13 +6619,13 @@ dependencies = [
  "weaveling-invitations-contract",
  "weaveling-live-contract",
  "weaveling-members-contract",
- "weaveling-messaging-contract",
  "weaveling-notifications-contract",
  "weaveling-outline-contract",
  "weaveling-outline-tree",
  "weaveling-projects-contract",
  "weaveling-quotation",
  "weaveling-readings-contract",
+ "weaveling-refusals-contract",
  "weaveling-scenes-contract",
  "weaveling-statistics-contract",
  "weaveling-words",
@@ -7593,13 +7593,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "weaveling-messaging-contract"
-version = "0.1.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
 name = "weaveling-notifications-catalog"
 version = "0.1.0"
 dependencies = [
@@ -8289,6 +8282,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-refusals-contract"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "weaveling-refusals-core"
 version = "0.1.0"
 dependencies = [
@@ -8543,12 +8543,12 @@ dependencies = [
  "weaveling-mailing",
  "weaveling-members-wiring",
  "weaveling-messaging",
- "weaveling-messaging-contract",
  "weaveling-notifications-wiring",
  "weaveling-outbox",
  "weaveling-outline-wiring",
  "weaveling-projects-wiring",
  "weaveling-readings-wiring",
+ "weaveling-refusals-contract",
  "weaveling-scenes-wiring",
  "weaveling-serving",
  "weaveling-statistics-wiring",

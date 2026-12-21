@@ -12,7 +12,7 @@ use messaging::{
     Deliveries, InMemoryDeliveries, Listener, ListenerName, Message, NotHandled, RoutingKey,
     Subscription,
 };
-use messaging_contract::{RefusalDTO, RefusalsFoundDTO, RefusalsSummaryDTO, refused};
+use refusals_contract::{RefusalDTO, RefusalsFoundDTO, RefusalsSummaryDTO, refused};
 use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
 
@@ -152,7 +152,7 @@ impl Refused {
         response.json()
     }
 
-    async fn acknowledged(&self, id: i64) {
+    async fn acknowledged(&self, id: &str) {
         self.server
             .post(&format!("/refusals/{id}/acknowledge"))
             .await
@@ -221,7 +221,7 @@ async fn the_acknowledged_are_found_only_when_asked_for() {
     let refused = Refused::nothing_yet();
     refused.given_up_on("idea.captured").await;
     refused.given_up_on("idea.retitled").await;
-    refused.acknowledged(refused.listed().await[0].id).await;
+    refused.acknowledged(&refused.listed().await[0].id).await;
 
     // when: the refusals are found
     let found = refused.found("/refusals").await;
@@ -298,14 +298,14 @@ async fn the_refusals_summary_tells_the_alarm_what_it_needs() {
     refused.given_up_on("idea.captured").await;
     refused.given_up_on("idea.retitled").await;
     let listed = refused.listed().await;
-    refused.acknowledged(listed[1].id).await;
+    refused.acknowledged(&listed[1].id).await;
 
     // expect: the older is the newest not acknowledged
     assert_eq!(
         refused.summary().await,
         RefusalsSummaryDTO {
             any: true,
-            newest_not_acknowledged: Some(listed[0].id),
+            newest_not_acknowledged: Some(listed[0].id.clone()),
         }
     );
 }
@@ -419,7 +419,7 @@ async fn trying_again_offers_the_message_afresh_from_now() {
     // given: a refused message
     let refused = Refused::nothing_yet();
     refused.given_up_on("idea.captured").await;
-    let id = refused.listed().await[0].id;
+    let id = refused.listed().await[0].id.clone();
 
     // when: it is tried again
     let response = refused.server.post(&format!("/refusals/{id}/retry")).await;
@@ -452,7 +452,7 @@ async fn acknowledging_keeps_the_message_but_marks_it_seen() {
     let refused = Refused::nothing_yet();
     refused.given_up_on("idea.captured").await;
     refused.given_up_on("idea.retitled").await;
-    let id = refused.listed().await[0].id;
+    let id = refused.listed().await[0].id.clone();
 
     // when: the first is acknowledged
     let response = refused
@@ -625,7 +625,7 @@ async fn a_change_is_tried_again_for_thirty_days_after_it_happened_and_not_after
         "the list says which may be tried again, so the page need not know the limit"
     );
     // when: the second is tried again
-    let too_old = listed[1].id;
+    let too_old = listed[1].id.clone();
     let response = refused
         .server
         .post(&format!("/refusals/{too_old}/retry"))

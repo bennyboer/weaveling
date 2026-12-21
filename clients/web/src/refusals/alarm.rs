@@ -17,7 +17,7 @@ use crate::speech;
 #[derive(Clone, Copy)]
 pub struct Alarm {
     summary: RwSignal<RefusalsSummary>,
-    heard_up_to: StoredValue<Option<i64>>,
+    heard_up_to: StoredValue<Option<String>>,
     told: RwSignal<u64>,
     pulsing: RwSignal<bool>,
     noting: RwSignal<bool>,
@@ -63,12 +63,12 @@ impl Alarm {
 
     fn arrived(self, summary: RefusalsSummary) {
         let heard_up_to = self.heard_up_to.get_value();
-        if crate::refusals::alarm::is_fresh(summary, heard_up_to) {
+        if crate::refusals::alarm::is_fresh(&summary, heard_up_to.as_deref()) {
             self.pulsing.set(true);
             self.noting.set(!self.looking.get_untracked());
         }
         self.heard_up_to
-            .set_value(heard_up_to.max(summary.newest_not_acknowledged));
+            .set_value(heard_up_to.max(summary.newest_not_acknowledged.clone()));
         self.summary.set(summary);
     }
 
@@ -115,17 +115,17 @@ impl Alarm {
         self.looking.set(false);
     }
 
-    pub fn retry(self, refusal: i64) {
+    pub fn retry(self, refusal: String) {
         task::spawn_local(async move {
-            if service::retry(refusal).await.is_ok() {
+            if service::retry(&refusal).await.is_ok() {
                 self.ask();
             }
         });
     }
 
-    pub fn acknowledge(self, refusal: i64) {
+    pub fn acknowledge(self, refusal: String) {
         task::spawn_local(async move {
-            if service::acknowledge(refusal).await.is_ok() {
+            if service::acknowledge(&refusal).await.is_ok() {
                 self.ask();
             }
         });
@@ -174,34 +174,34 @@ impl Alarm {
 }
 
 /// Whether a refusal not acknowledged came after the newest heard of before.
-/// Refusals are numbered as they come, and one refused again comes as a new one.
-fn is_fresh(summary: RefusalsSummary, heard_up_to: Option<i64>) -> bool {
-    summary.newest_not_acknowledged > heard_up_to
+/// Refusals are named in the order they come, and one refused again comes as a new one.
+fn is_fresh(summary: &RefusalsSummary, heard_up_to: Option<&str>) -> bool {
+    summary.newest_not_acknowledged.as_deref() > heard_up_to
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn newest(newest_not_acknowledged: Option<i64>) -> RefusalsSummary {
+    fn newest(newest_not_acknowledged: Option<&str>) -> RefusalsSummary {
         RefusalsSummary {
             any: true,
-            newest_not_acknowledged,
+            newest_not_acknowledged: newest_not_acknowledged.map(str::to_owned),
         }
     }
 
     #[test]
     fn only_a_refusal_not_acknowledged_after_the_newest_heard_is_fresh() {
         // given: refusals up to 3 heard of before
-        let heard_up_to = Some(3);
+        let heard_up_to = Some("refusal_3");
 
         // expect: none is fresh while the newest not acknowledged is one heard of
-        assert!(!is_fresh(newest(Some(3)), heard_up_to));
+        assert!(!is_fresh(&newest(Some("refusal_3")), heard_up_to));
         // and: none while all are acknowledged
-        assert!(!is_fresh(newest(None), heard_up_to));
+        assert!(!is_fresh(&newest(None), heard_up_to));
         // and: one after the newest heard of is
-        assert!(is_fresh(newest(Some(4)), heard_up_to));
+        assert!(is_fresh(&newest(Some("refusal_4")), heard_up_to));
         // and: the first one heard of at all is
-        assert!(is_fresh(newest(Some(1)), None));
+        assert!(is_fresh(&newest(Some("refusal_1")), None));
     }
 }

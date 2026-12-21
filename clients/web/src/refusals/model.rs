@@ -2,7 +2,7 @@ use time::OffsetDateTime;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal {
-    pub id: i64,
+    pub id: String,
     pub listener: String,
     pub routing: String,
     pub attempts: i32,
@@ -14,10 +14,10 @@ pub struct Refusal {
 
 /// What the alarm needs to know of the refusals: whether there are any,
 /// whether any is not acknowledged, and the newest of those, to tell a fresh one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RefusalsSummary {
     pub any: bool,
-    pub newest_not_acknowledged: Option<i64>,
+    pub newest_not_acknowledged: Option<String>,
 }
 
 /// Which refusals the dialog shows: those of one listener or of all of them,

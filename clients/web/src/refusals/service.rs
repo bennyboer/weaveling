@@ -1,5 +1,5 @@
 use gloo_net::http::Request;
-use messaging_contract::{
+use refusals_contract::{
     RefusalDTO, RefusalsFilterDTO, RefusalsFoundDTO, RefusalsSummaryDTO, RefusingListenerDTO,
 };
 use time::OffsetDateTime;
@@ -38,15 +38,15 @@ pub async fn retry_all(filter: &RefusalsFilter) -> Result<(), ApiError> {
     Ok(())
 }
 
-pub async fn retry(refusal: i64) -> Result<(), ApiError> {
+pub async fn retry(refusal: &str) -> Result<(), ApiError> {
     act_on(refusal, "retry").await
 }
 
-pub async fn acknowledge(refusal: i64) -> Result<(), ApiError> {
+pub async fn acknowledge(refusal: &str) -> Result<(), ApiError> {
     act_on(refusal, "acknowledge").await
 }
 
-async fn act_on(refusal: i64, deed: &str) -> Result<(), ApiError> {
+async fn act_on(refusal: &str, deed: &str) -> Result<(), ApiError> {
     let response = http::sent(Request::post(&format!("{REFUSALS}/{refusal}/{deed}"))).await?;
     http::checked(response, SUBJECT).await?;
 
