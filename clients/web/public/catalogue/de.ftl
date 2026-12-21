@@ -810,6 +810,30 @@ refusal-too-old = Diese Änderung ist älter als 30 Tage und wird nicht noch ein
 refusal-acknowledge = Bestätigen
 alarm-note = Einige Änderungen konnten nicht übernommen werden.
 alarm-show = Anzeigen
+refusals-refused-by = Abgewiesen von
+refusals-every-listener = Alle Empfänger · { $count }
+refusals-shown = Was gezeigt wird
+refusals-not-acknowledged = Nicht bestätigt
+refusals-all = Alle
+refusals-matching = { $count } abgewiesen, insgesamt.
+refusals-matching-by = { $count } abgewiesen von { $listener }.
+refusals-too-old = { $count ->
+        [one] Eine davon ist zu alt für einen neuen Versuch.
+       *[other] { $count } davon sind zu alt für einen neuen Versuch.
+    }
+refusals-try-all = Alle { $count } noch einmal versuchen
+refusals-showing = { $shown } von { $count } angezeigt
+refusals-more = 20 weitere anzeigen
+refusals-try-all-asked = { $count ->
+        [one] Eine Änderung noch einmal versuchen?
+       *[other] { $count } Änderungen noch einmal versuchen?
+    }
+refusals-try-all-by = Sie gehen zurück an { $listener }, die älteste zuerst. Weist er eine wieder ab, kommt sie nach fünf weiteren Versuchen hierher zurück.
+refusals-try-all-each = Jede geht zurück an den Empfänger, der sie abgewiesen hat, die älteste zuerst. Wird eine wieder abgewiesen, kommt sie nach fünf weiteren Versuchen hierher zurück.
+refusals-try-all-too-old = { $count ->
+        [one] Eine ist zu alt für einen neuen Versuch. Sie bleibt in der Liste, bis du sie bestätigst.
+       *[other] { $count } sind zu alt für einen neuen Versuch. Sie bleiben in der Liste, bis du sie bestätigst.
+    }
 missing = An dieser Adresse ist nichts gewoben.
 not-found-hint = Vielleicht wurde es gelöscht, oder die Adresse stimmt nicht.
 not-found-to-projects = Zu deinen Projekten
@@ -1298,6 +1322,7 @@ refused-invitation-id-invalid = Das ist keine gültige Einladungs-ID.
 refused-invitation-not-found = Diese Einladung gibt es nicht.
 refused-invitation-already-accepted = Diese Einladung wurde schon angenommen.
 refused-too-late-to-try-again = Diese Änderung ist zu alt, um sie noch einmal zu versuchen.
+refused-listener-invalid = Das ist kein gültiger Empfängername.
 
 members-link = Mitglieder
 members-link-of = Mitglieder: { $names }

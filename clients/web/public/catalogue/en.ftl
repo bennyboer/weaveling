@@ -813,6 +813,30 @@ refusal-too-old = This change is more than 30 days old and is not tried again, b
 refusal-acknowledge = Acknowledge
 alarm-note = Some changes could not be applied.
 alarm-show = Show
+refusals-refused-by = Refused by
+refusals-every-listener = All listeners · { $count }
+refusals-shown = Which to show
+refusals-not-acknowledged = Not acknowledged
+refusals-all = All
+refusals-matching = { $count } refused in all.
+refusals-matching-by = { $count } refused by { $listener }.
+refusals-too-old = { $count ->
+        [one] One of them is too old to try again.
+       *[other] { $count } of them are too old to try again.
+    }
+refusals-try-all = Try all { $count } again
+refusals-showing = Showing { $shown } of { $count }
+refusals-more = Show 20 more
+refusals-try-all-asked = { $count ->
+        [one] Try one change again?
+       *[other] Try { $count } changes again?
+    }
+refusals-try-all-by = They go back to { $listener }, oldest first. Any it refuses again comes back here after five more tries.
+refusals-try-all-each = Each goes back to the listener that refused it, oldest first. Any refused again comes back here after five more tries.
+refusals-try-all-too-old = { $count ->
+        [one] One is too old to try again. It stays in the list until you acknowledge it.
+       *[other] { $count } are too old to try again. They stay in the list until you acknowledge them.
+    }
 missing = There is nothing woven at this address.
 not-found-hint = It may have been deleted, or the address is not quite right.
 not-found-to-projects = To your projects
@@ -1301,6 +1325,7 @@ refused-invitation-id-invalid = That is not a valid invitation ID.
 refused-invitation-not-found = There is no such invitation.
 refused-invitation-already-accepted = This invitation has already been accepted.
 refused-too-late-to-try-again = This change is too old to be tried again.
+refused-listener-invalid = That is not a valid listener name.
 
 members-link = Members
 members-link-of = Members: { $names }

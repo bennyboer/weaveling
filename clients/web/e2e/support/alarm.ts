@@ -18,3 +18,74 @@ export async function seeingTheAlarm(page: Page) {
   });
   await routingLive(page, { withheld: ["refusals"] });
 }
+
+export const REFUSALS = "**/api/service/refusals";
+
+const FOUND = /\/api\/service\/refusals(\?.*)?$/;
+
+const SUMMARY = "**/api/service/refusals/summary";
+
+export type Refused = ReturnType<typeof refused>;
+
+/** A change refused by a listener, as the server lists it. */
+export function refused(
+  id: number,
+  {
+    acknowledged = false,
+    plainly = "A change to an idea did not reach the list of ideas." as string | null,
+    listener = "catalogue-idea",
+    mayBeTriedAgain = true,
+  } = {},
+) {
+  return {
+    id,
+    listener,
+    routing: "idea.captured",
+    attempts: 5,
+    why: "the projection had not landed",
+    plainly,
+    occurred_at: "2026-10-10T09:00:00Z",
+    given_up_at: "2026-10-10T09:01:00Z",
+    acknowledged_at: acknowledged ? "2026-10-10T09:02:00Z" : null,
+    may_be_tried_again: mayBeTriedAgain,
+  };
+}
+
+/** What the server says of the refusals it holds: summed up for the alarm, and found by a filter for the dialog, the newest first. */
+export async function answeringRefusals(page: Page, held: () => Refused[]) {
+  await page.route(SUMMARY, (route) => {
+    const all = held();
+    const open = all.filter((refusal) => refusal.acknowledged_at === null);
+    return route.fulfill({
+      json: {
+        any: all.length > 0,
+        newest_not_acknowledged: open.length ? Math.max(...open.map((refusal) => refusal.id)) : null,
+      },
+    });
+  });
+  await page.route(FOUND, (route) => {
+    const asked = new URL(route.request().url()).searchParams;
+    const shown = held()
+      .filter(
+        (refusal) =>
+          asked.get("acknowledged_too") === "true" || refusal.acknowledged_at === null,
+      )
+      .sort((one, other) => other.id - one.id);
+    const listener = asked.get("listener");
+    const matching = shown.filter((refusal) => !listener || refusal.listener === listener);
+    const counted = new Map<string, number>();
+    shown.forEach((refusal) =>
+      counted.set(refusal.listener, (counted.get(refusal.listener) ?? 0) + 1),
+    );
+    return route.fulfill({
+      json: {
+        refusals: matching.slice(0, Number(asked.get("at_most") ?? 20)),
+        matching: matching.length,
+        too_old: matching.filter((refusal) => !refusal.may_be_tried_again).length,
+        listeners: [...counted]
+          .sort(([one, many], [other, more]) => more - many || one.localeCompare(other))
+          .map(([listener, refused]) => ({ listener, refused })),
+      },
+    });
+  });
+}

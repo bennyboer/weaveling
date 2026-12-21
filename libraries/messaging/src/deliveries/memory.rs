@@ -1,10 +1,15 @@
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};
 
 use async_trait::async_trait;
 use serde_json::Value;
 use time::OffsetDateTime;
 
-use crate::delivering::{CLAIM_FOR, Claim, DeadLetter, Deliveries, DeliveryError, Queued};
+use crate::delivering::{
+    CLAIM_FOR, Claim, DeadLetter, DeadLetterFilter, DeadLettersFound, DeadLettersSummary,
+    Deliveries, DeliveryError, Queued,
+};
 use crate::listening::{ListenerName, Wakes, Woken};
 use crate::message::Message;
 use tokio::sync::broadcast;
@@ -199,6 +204,80 @@ impl Deliveries for InMemoryDeliveries {
 
     async fn dead_letters(&self) -> Result<Vec<DeadLetter>, DeliveryError> {
         Ok(self.queues().dead_letters.clone())
+    }
+
+    async fn dead_letters_found(
+        &self,
+        filter: &DeadLetterFilter,
+        now: OffsetDateTime,
+        at_most: i64,
+    ) -> Result<DeadLettersFound, DeliveryError> {
+        let queues = self.queues();
+        let shown = |dead: &&DeadLetter| filter.acknowledged_too || dead.acknowledged_at.is_none();
+
+        let mut counted = BTreeMap::<ListenerName, i64>::new();
+        for dead in queues.dead_letters.iter().filter(shown) {
+            *counted.entry(dead.listener.clone()).or_default() += 1;
+        }
+        let mut listeners: Vec<(ListenerName, i64)> = counted.into_iter().collect();
+        listeners.sort_by_key(|(_, refused)| Reverse(*refused));
+
+        let matching: Vec<&DeadLetter> = queues
+            .dead_letters
+            .iter()
+            .filter(|dead| filter.matches(dead))
+            .collect();
+
+        Ok(DeadLettersFound {
+            matching: matching.len() as i64,
+            too_old: matching
+                .iter()
+                .filter(|dead| !dead.may_be_tried_again(now))
+                .count() as i64,
+            letters: matching
+                .into_iter()
+                .rev()
+                .take(at_most.max(0) as usize)
+                .cloned()
+                .collect(),
+            listeners,
+        })
+    }
+
+    async fn dead_letters_summary(&self) -> Result<DeadLettersSummary, DeliveryError> {
+        let queues = self.queues();
+
+        Ok(DeadLettersSummary {
+            any: !queues.dead_letters.is_empty(),
+            newest_not_acknowledged: queues
+                .dead_letters
+                .iter()
+                .filter(|dead| dead.acknowledged_at.is_none())
+                .map(|dead| dead.id)
+                .max(),
+        })
+    }
+
+    async fn retry_all(
+        &self,
+        filter: &DeadLetterFilter,
+        at: OffsetDateTime,
+    ) -> Result<(), DeliveryError> {
+        let mut queues = self.queues();
+
+        let (revived, kept): (Vec<DeadLetter>, Vec<DeadLetter>) =
+            std::mem::take(&mut queues.dead_letters)
+                .into_iter()
+                .partition(|dead| filter.matches(dead) && dead.may_be_tried_again(at));
+        queues.dead_letters = kept;
+        for revived in revived {
+            queues.queue(revived.listener, revived.message, at);
+        }
+        drop(queues);
+
+        let _ = self.waking.send(Woken::Everyone);
+
+        Ok(())
     }
 
     async fn retry(&self, dead_letter: i64, at: OffsetDateTime) -> Result<(), DeliveryError> {

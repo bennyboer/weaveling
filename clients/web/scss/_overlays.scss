@@ -90,6 +90,72 @@
   max-height: 80vh;
   overflow-y: auto;
 
+  .refusal-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem;
+    margin-bottom: 0.9rem;
+
+    label {
+      display: flex;
+      flex: 1 1 14rem;
+      flex-direction: column;
+      gap: 0.3rem;
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 500;
+    }
+
+    select {
+      appearance: none;
+      padding: 0.5rem 2.25rem 0.5rem 0.7rem;
+      border: 1px solid var(--line);
+      border-radius: 0.5rem;
+      background: var(--paper) var(--chevron) no-repeat right 0.75rem center / 0.9rem;
+      color: var(--ink);
+      font: inherit;
+      font-size: 0.85rem;
+      cursor: pointer;
+
+      &:hover {
+        border-color: var(--muted);
+      }
+    }
+  }
+
+  .refusal-band {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: 0.6rem;
+    background: color-mix(in srgb, var(--line) 55%, var(--paper));
+
+    p {
+      margin: 0;
+      font-size: 0.85rem;
+      line-height: 1.4;
+    }
+
+    strong {
+      font-weight: 500;
+    }
+  }
+
+  .refusal-paging {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+
   .refused {
     margin: 0 0 1.5rem;
     padding: 0;

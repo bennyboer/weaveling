@@ -559,9 +559,12 @@ async fn the_refusals_are_mounted_under_the_service() {
     // when: the refusals are listed under the service
     let (status, body) = get("/api/service/refusals").await;
 
-    // then: an empty list is answered
+    // then: nothing found is answered
     assert_eq!(status, StatusCode::OK, "body was {body}");
-    assert_eq!(body, "[]");
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).expect("the refusals found are json")["matching"],
+        0
+    );
 }
 
 #[tokio::test]
@@ -1821,7 +1824,7 @@ async fn with_accounts_on_only_an_operator_reaches_the_refusals() {
     // expect: the operator is answered the refusals
     let listed = server.get("/api/service/refusals").await;
     listed.assert_status_ok();
-    assert_eq!(listed.text(), "[]");
+    assert_eq!(listed.json::<Value>()["matching"], 0);
     // and: nobody signed in is refused, for each of the refusals' routes
     for refused in [
         server
@@ -1836,6 +1839,17 @@ async fn with_accounts_on_only_an_operator_reaches_the_refusals() {
             .await,
         server
             .post("/api/service/refusals/1/retry")
+            .do_not_save_cookies()
+            .clear_cookies()
+            .await,
+        server
+            .get("/api/service/refusals/summary")
+            .do_not_save_cookies()
+            .clear_cookies()
+            .await,
+        server
+            .post("/api/service/refusals/retry")
+            .json(&json!({ "listener": null, "acknowledged_too": false }))
             .do_not_save_cookies()
             .clear_cookies()
             .await,
@@ -1880,6 +1894,15 @@ async fn with_accounts_on_only_an_operator_reaches_the_refusals() {
         .await;
     refused.assert_status(StatusCode::FORBIDDEN);
     assert_eq!(refused.json::<Value>()["type"], "not-an-operator");
+    // and: she is refused trying them all again too
+    let trying_all = server
+        .post("/api/service/refusals/retry")
+        .json(&json!({ "listener": null, "acknowledged_too": false }))
+        .do_not_save_cookies()
+        .clear_cookies()
+        .add_header("cookie", grace_cookie.clone())
+        .await;
+    trying_all.assert_status(StatusCode::FORBIDDEN);
 
     // when: each follows the refusals live
     let followed = |cookie: Option<String>| async move {

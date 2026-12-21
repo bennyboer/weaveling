@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./support/test";
 
-import { seeingTheAlarm } from "./support/alarm";
+import { answeringRefusals, refused as aRefusal, seeingTheAlarm } from "./support/alarm";
 import { aBookWithScenes } from "./support/book";
 import {
   aNewProject,
@@ -876,24 +876,7 @@ test.describe("a browser asking for German, about what went wrong", () => {
   test("the alarm and the changes it holds speak German", async ({ page }) => {
     // given: a change that was refused
     await seeingTheAlarm(page);
-    await page.route("**/api/service/refusals", (route) =>
-      route.fulfill({
-        json: [
-          {
-            id: 1,
-            listener: "catalogue-idea",
-            routing: "idea.captured",
-            attempts: 5,
-            why: "the projection had not landed",
-            plainly: null,
-            occurred_at: "2026-10-10T09:00:00Z",
-            given_up_at: "2026-10-10T09:01:00Z",
-            acknowledged_at: null,
-            may_be_tried_again: true,
-          },
-        ],
-      }),
-    );
+    await answeringRefusals(page, () => [aRefusal(1, { plainly: null })]);
 
     // when: the app opens in a browser asking for german
     await page.goto("/");

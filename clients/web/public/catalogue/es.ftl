@@ -813,6 +813,30 @@ refusal-too-old = Este cambio tiene más de 30 días y no se vuelve a intentar, 
 refusal-acknowledge = Confirmar
 alarm-note = Algunos cambios no se pudieron aplicar.
 alarm-show = Mostrar
+refusals-refused-by = Rechazados por
+refusals-every-listener = Todos los receptores · { $count }
+refusals-shown = Qué mostrar
+refusals-not-acknowledged = Sin confirmar
+refusals-all = Todos
+refusals-matching = { $count } rechazados en total.
+refusals-matching-by = { $count } rechazados por { $listener }.
+refusals-too-old = { $count ->
+        [one] Uno es demasiado antiguo para volver a intentarlo.
+       *[other] { $count } son demasiado antiguos para volver a intentarlo.
+    }
+refusals-try-all = Volver a intentar los { $count }
+refusals-showing = Se muestran { $shown } de { $count }
+refusals-more = Mostrar 20 más
+refusals-try-all-asked = { $count ->
+        [one] ¿Volver a intentar un cambio?
+       *[other] ¿Volver a intentar { $count } cambios?
+    }
+refusals-try-all-by = Vuelven a { $listener }, el más antiguo primero. Si rechaza alguno otra vez, vuelve aquí tras cinco intentos más.
+refusals-try-all-each = Cada uno vuelve al receptor que lo rechazó, el más antiguo primero. Si alguno se rechaza otra vez, vuelve aquí tras cinco intentos más.
+refusals-try-all-too-old = { $count ->
+        [one] Uno es demasiado antiguo para volver a intentarlo. Sigue en la lista hasta que lo confirmes.
+       *[other] { $count } son demasiado antiguos para volver a intentarlo. Siguen en la lista hasta que los confirmes.
+    }
 missing = No hay nada tejido en esta dirección.
 not-found-hint = Quizá se eliminó, o la dirección no es correcta.
 not-found-to-projects = A tus proyectos
@@ -1304,6 +1328,7 @@ refused-invitation-id-invalid = Ese no es un identificador de invitación válid
 refused-invitation-not-found = Esa invitación no existe.
 refused-invitation-already-accepted = Esta invitación ya fue aceptada.
 refused-too-late-to-try-again = Este cambio es demasiado antiguo para volver a intentarlo.
+refused-listener-invalid = Ese no es un nombre de receptor válido.
 
 members-link = Miembros
 members-link-of = Miembros: { $names }

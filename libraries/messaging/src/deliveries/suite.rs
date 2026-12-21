@@ -2,7 +2,10 @@ use serde_json::Value;
 use time::Duration;
 
 use crate::delivering;
-use crate::delivering::{ATTEMPTS, CLAIM_FOR, Claim, DeadLetter, Deliveries, Queued};
+use crate::delivering::{
+    ATTEMPTS, CLAIM_FOR, Claim, DeadLetter, DeadLetterFilter, DeadLettersSummary, Deliveries,
+    Queued,
+};
 use crate::listening::{ListenerName, Woken};
 use crate::message::Message;
 use crate::routing::RoutingKey;
@@ -379,6 +382,74 @@ pub async fn a_batch_becomes_one_delivery_per_listener_and_message(deliveries: &
             .map(|queued| queued.message.id)
             .collect::<Vec<_>>(),
         vec![captured.id]
+    );
+}
+
+pub async fn a_batch_whose_message_already_waits_adds_only_what_is_new_in_order(
+    deliveries: &impl Deliveries,
+) {
+    // given: a message already waiting for a listener, as when the relay hands it over again
+    let captured = a_message("idea.captured");
+    deliveries
+        .enqueue(&a_listener("catalogue-idea"), &captured)
+        .await
+        .expect("enqueuing should succeed");
+    let retitled = a_message("idea.retitled");
+
+    // when: a batch holding it again and a newer message is enqueued
+    deliveries
+        .enqueue_all(&[
+            (a_listener("catalogue-idea"), captured.clone()),
+            (a_listener("catalogue-idea"), retitled.clone()),
+        ])
+        .await
+        .expect("a message enqueued again is no failure");
+
+    // then: the listener claims each once, the waiting one first
+    let claimed = deliveries
+        .claim_due(&a_listener("catalogue-idea"), clock::at(1_000), 16)
+        .await
+        .expect("claiming should succeed");
+    assert_eq!(
+        claimed
+            .iter()
+            .map(|queued| queued.message.id)
+            .collect::<Vec<_>>(),
+        vec![captured.id, retitled.id],
+        "a batch relayed again must neither double a delivery nor let the new one overtake"
+    );
+}
+
+pub async fn a_batch_keeps_what_each_message_answers(deliveries: &impl Deliveries) {
+    // given: a message and one answering it
+    let captured = a_message("idea.captured");
+    let catalogued = captured.answering(
+        RoutingKey::parse("idea.catalogued").expect("a plain key is fine"),
+        serde_json::json!({ "catalogued": true }),
+        clock::at(2_000),
+    );
+
+    // when: both are enqueued as one batch
+    deliveries
+        .enqueue_all(&[
+            (a_listener("catalogue-idea"), captured.clone()),
+            (a_listener("catalogue-idea"), catalogued.clone()),
+        ])
+        .await
+        .expect("enqueuing should succeed");
+
+    // then: each is claimed as it was handed over, what it answers and its conversation kept
+    let claimed = deliveries
+        .claim_due(&a_listener("catalogue-idea"), clock::at(2_000), 16)
+        .await
+        .expect("claiming should succeed");
+    assert_eq!(
+        claimed
+            .into_iter()
+            .map(|queued| queued.message)
+            .collect::<Vec<_>>(),
+        vec![captured, catalogued],
+        "a listener tracing a conversation needs what each message answers"
     );
 }
 
@@ -827,6 +898,338 @@ pub async fn a_dead_letter_retried_while_its_message_waits_again_stays_one_deliv
     );
 }
 
+async fn refused_by(
+    deliveries: &impl Deliveries,
+    listener: &str,
+    routing: &str,
+    occurred: i64,
+) -> DeadLetter {
+    let message = Message::opening(
+        RoutingKey::parse(routing).expect("a plain key is fine"),
+        serde_json::json!({ "nothing": "much" }),
+        clock::at(occurred),
+    );
+    deliveries
+        .enqueue(&a_listener(listener), &message)
+        .await
+        .expect("enqueuing should succeed");
+    let claimed = deliveries
+        .claim_due(&a_listener(listener), clock::at(occurred), 16)
+        .await
+        .expect("claiming should succeed");
+    deliveries
+        .give_up(
+            &claimed[0],
+            "it refused five times",
+            clock::at(occurred + 1),
+        )
+        .await
+        .expect("dead-lettering should succeed");
+
+    deliveries
+        .dead_letters()
+        .await
+        .expect("reading the dead letters should succeed")
+        .into_iter()
+        .find(|dead| dead.message.id == message.id)
+        .expect("the message given up on is a dead letter")
+}
+
+fn of_every_listener() -> DeadLetterFilter {
+    DeadLetterFilter::default()
+}
+
+fn of(listener: &str) -> DeadLetterFilter {
+    DeadLetterFilter {
+        listener: Some(a_listener(listener)),
+        acknowledged_too: false,
+    }
+}
+
+fn ids(letters: &[DeadLetter]) -> Vec<i64> {
+    letters.iter().map(|dead| dead.id).collect()
+}
+
+pub async fn dead_letters_are_found_newest_first_as_many_as_asked_for(
+    deliveries: &impl Deliveries,
+) {
+    // given: three dead letters
+    refused_by(deliveries, "catalogue-idea", "idea.captured", 1_000).await;
+    let second = refused_by(deliveries, "catalogue-idea", "idea.retitled", 1_010).await;
+    let third = refused_by(deliveries, "catalogue-idea", "idea.dropped", 1_020).await;
+
+    // when: two are asked for
+    let found = deliveries
+        .dead_letters_found(&of_every_listener(), clock::at(2_000), 2)
+        .await
+        .expect("finding the dead letters should succeed");
+
+    // then: the two newest come, the newest first
+    assert_eq!(
+        ids(&found.letters),
+        vec![third.id, second.id],
+        "an operator looks at what failed last first"
+    );
+    assert_eq!(found.letters[0], third);
+    // and: all three are counted
+    assert_eq!(found.matching, 3);
+}
+
+pub async fn dead_letters_are_found_by_listener_with_every_listener_counted(
+    deliveries: &impl Deliveries,
+) {
+    // given: two dead letters of one listener and one of another
+    let idea = refused_by(deliveries, "catalogue-idea", "idea.captured", 1_000).await;
+    refused_by(deliveries, "note-feedback", "feedback.given", 1_010).await;
+    let retitled = refused_by(deliveries, "catalogue-idea", "idea.retitled", 1_020).await;
+
+    // when: those of the first listener are asked for
+    let found = deliveries
+        .dead_letters_found(&of("catalogue-idea"), clock::at(2_000), 20)
+        .await
+        .expect("finding the dead letters should succeed");
+
+    // then: only its own come and are counted
+    assert_eq!(ids(&found.letters), vec![retitled.id, idea.id]);
+    assert_eq!(found.matching, 2);
+    // and: every listener is counted, the most refused first, to pick another
+    assert_eq!(
+        found.listeners,
+        vec![
+            (a_listener("catalogue-idea"), 2),
+            (a_listener("note-feedback"), 1)
+        ]
+    );
+}
+
+pub async fn acknowledged_dead_letters_are_found_only_when_asked_for(deliveries: &impl Deliveries) {
+    // given: two dead letters, one of them acknowledged
+    let kept = refused_by(deliveries, "catalogue-idea", "idea.captured", 1_000).await;
+    let acknowledged = refused_by(deliveries, "note-feedback", "feedback.given", 1_010).await;
+    deliveries
+        .acknowledge(acknowledged.id, clock::at(1_500))
+        .await
+        .expect("acknowledging should succeed");
+
+    // when: the dead letters are found
+    let found = deliveries
+        .dead_letters_found(&of_every_listener(), clock::at(2_000), 20)
+        .await
+        .expect("finding the dead letters should succeed");
+
+    // then: the acknowledged one is neither shown nor counted
+    assert_eq!(ids(&found.letters), vec![kept.id]);
+    assert_eq!(found.matching, 1);
+    assert_eq!(found.listeners, vec![(a_listener("catalogue-idea"), 1)]);
+
+    // when: the acknowledged are asked for too
+    let all = deliveries
+        .dead_letters_found(
+            &DeadLetterFilter {
+                listener: None,
+                acknowledged_too: true,
+            },
+            clock::at(2_000),
+            20,
+        )
+        .await
+        .expect("finding the dead letters should succeed");
+
+    // then: both come and are counted
+    assert_eq!(ids(&all.letters), vec![acknowledged.id, kept.id]);
+    assert_eq!(all.matching, 2);
+    assert_eq!(all.listeners.len(), 2);
+}
+
+pub async fn dead_letters_found_count_those_too_old_to_try_again(deliveries: &impl Deliveries) {
+    // given: a dead letter whose message happened long ago and one whose message happened lately
+    refused_by(deliveries, "catalogue-idea", "idea.captured", 1_000).await;
+    refused_by(deliveries, "catalogue-idea", "idea.retitled", 20_000).await;
+
+    // when: they are found a month after the first
+    let found = deliveries
+        .dead_letters_found(
+            &of_every_listener(),
+            clock::at(10_000) + delivering::RETRIABLE_FOR,
+            20,
+        )
+        .await
+        .expect("finding the dead letters should succeed");
+
+    // then: both match and one of them is too old
+    assert_eq!(found.matching, 2);
+    assert_eq!(
+        found.too_old, 1,
+        "trying all again leaves what is too old, so the operator is told how many stay"
+    );
+}
+
+pub async fn the_dead_letters_summary_say_whether_any_and_the_newest_not_acknowledged(
+    deliveries: &impl Deliveries,
+) {
+    // given: no dead letters
+    // expect: the summary says there are none
+    assert_eq!(
+        deliveries
+            .dead_letters_summary()
+            .await
+            .expect("glancing should succeed"),
+        DeadLettersSummary {
+            any: false,
+            newest_not_acknowledged: None,
+        }
+    );
+
+    // given: two dead letters, the newer acknowledged
+    let older = refused_by(deliveries, "catalogue-idea", "idea.captured", 1_000).await;
+    let newer = refused_by(deliveries, "catalogue-idea", "idea.retitled", 1_010).await;
+    deliveries
+        .acknowledge(newer.id, clock::at(1_500))
+        .await
+        .expect("acknowledging should succeed");
+
+    // expect: the summary says there are some, the older the newest not acknowledged
+    assert_eq!(
+        deliveries
+            .dead_letters_summary()
+            .await
+            .expect("glancing should succeed"),
+        DeadLettersSummary {
+            any: true,
+            newest_not_acknowledged: Some(older.id),
+        }
+    );
+
+    // given: the older acknowledged too
+    deliveries
+        .acknowledge(older.id, clock::at(1_600))
+        .await
+        .expect("acknowledging should succeed");
+
+    // expect: the summary says there are some, but none to raise the alarm for
+    assert_eq!(
+        deliveries
+            .dead_letters_summary()
+            .await
+            .expect("glancing should succeed"),
+        DeadLettersSummary {
+            any: true,
+            newest_not_acknowledged: None,
+        }
+    );
+}
+
+pub async fn trying_all_again_delivers_what_the_filter_matches_oldest_first(
+    deliveries: &impl Deliveries,
+) {
+    // given: two dead letters of one listener and one of another
+    let captured = refused_by(deliveries, "catalogue-idea", "idea.captured", 1_000).await;
+    let other = refused_by(deliveries, "note-feedback", "feedback.given", 1_010).await;
+    let retitled = refused_by(deliveries, "catalogue-idea", "idea.retitled", 1_020).await;
+
+    // when: all of the first listener are tried again
+    deliveries
+        .retry_all(&of("catalogue-idea"), clock::at(2_000))
+        .await
+        .expect("trying all again should succeed");
+
+    // then: only the other listener's stays a dead letter
+    assert_eq!(
+        deliveries
+            .dead_letters()
+            .await
+            .expect("reading the dead letters should succeed"),
+        vec![other]
+    );
+    // and: the first listener is handed both afresh, the oldest first
+    let again = deliveries
+        .claim_due(&a_listener("catalogue-idea"), clock::at(2_000), 16)
+        .await
+        .expect("claiming should succeed");
+    assert_eq!(
+        again
+            .iter()
+            .map(|queued| queued.message.id)
+            .collect::<Vec<_>>(),
+        vec![captured.message.id, retitled.message.id],
+        "what was refused first is handled first, as it was meant to be"
+    );
+    assert!(again.iter().all(|queued| queued.attempts == 0));
+}
+
+pub async fn trying_all_again_leaves_what_is_too_old_and_the_acknowledged_unless_asked_for(
+    deliveries: &impl Deliveries,
+) {
+    // given: a dead letter too old to try again, an acknowledged one and one neither
+    let old = refused_by(deliveries, "catalogue-idea", "idea.captured", 1_000).await;
+    let acknowledged = refused_by(deliveries, "catalogue-idea", "idea.retitled", 20_000).await;
+    deliveries
+        .acknowledge(acknowledged.id, clock::at(20_500))
+        .await
+        .expect("acknowledging should succeed");
+    refused_by(deliveries, "catalogue-idea", "idea.dropped", 21_000).await;
+    let now = clock::at(10_000) + delivering::RETRIABLE_FOR;
+
+    // when: all are tried again
+    deliveries
+        .retry_all(&of_every_listener(), now)
+        .await
+        .expect("trying all again should succeed");
+
+    // then: the old and the acknowledged stay dead letters
+    assert_eq!(
+        ids(&deliveries
+            .dead_letters()
+            .await
+            .expect("reading the dead letters should succeed")),
+        vec![old.id, acknowledged.id]
+    );
+    assert_eq!(deliveries.waiting().await.expect("counting"), 1);
+
+    // when: all are tried again, the acknowledged too
+    deliveries
+        .retry_all(
+            &DeadLetterFilter {
+                listener: None,
+                acknowledged_too: true,
+            },
+            now,
+        )
+        .await
+        .expect("trying all again should succeed");
+
+    // then: only the old one stays
+    assert_eq!(
+        ids(&deliveries
+            .dead_letters()
+            .await
+            .expect("reading the dead letters should succeed")),
+        vec![old.id],
+        "a message this old may be about what is gone for good"
+    );
+    assert_eq!(deliveries.waiting().await.expect("counting"), 2);
+}
+
+pub async fn trying_all_again_wakes_whoever_is_waiting(deliveries: &impl Deliveries) {
+    // given: a dead letter
+    refused_by(deliveries, "catalogue-idea", "idea.captured", 1_000).await;
+    // and: someone waiting to be woken
+    let mut wakes = deliveries
+        .wakes()
+        .await
+        .expect("asking for wake-ups is not a failure");
+
+    // when: all are tried again
+    deliveries
+        .retry_all(&of_every_listener(), clock::at(2_000))
+        .await
+        .expect("trying all again should succeed");
+
+    // then: whoever waits is woken
+    let woken = tokio::time::timeout(std::time::Duration::from_secs(1), wakes.woken()).await;
+    assert!(woken.is_ok());
+}
+
 #[macro_export]
 macro_rules! delivery_conformance_case {
     ($workbench:ty, $case:ident) => {
@@ -862,6 +1265,11 @@ macro_rules! conformance_tests {
             a_batch_becomes_one_delivery_per_listener_and_message
         );
         $crate::delivery_conformance_case!($workbench, a_batch_wakes_each_of_its_listeners);
+        $crate::delivery_conformance_case!(
+            $workbench,
+            a_batch_whose_message_already_waits_adds_only_what_is_new_in_order
+        );
+        $crate::delivery_conformance_case!($workbench, a_batch_keeps_what_each_message_answers);
         $crate::delivery_conformance_case!($workbench, a_handled_delivery_is_gone);
         $crate::delivery_conformance_case!($workbench, a_claimed_delivery_is_not_handed_out_twice);
         $crate::delivery_conformance_case!(
@@ -909,5 +1317,34 @@ macro_rules! conformance_tests {
             $workbench,
             a_dead_letter_retried_while_its_message_waits_again_stays_one_delivery
         );
+        $crate::delivery_conformance_case!(
+            $workbench,
+            dead_letters_are_found_newest_first_as_many_as_asked_for
+        );
+        $crate::delivery_conformance_case!(
+            $workbench,
+            dead_letters_are_found_by_listener_with_every_listener_counted
+        );
+        $crate::delivery_conformance_case!(
+            $workbench,
+            acknowledged_dead_letters_are_found_only_when_asked_for
+        );
+        $crate::delivery_conformance_case!(
+            $workbench,
+            dead_letters_found_count_those_too_old_to_try_again
+        );
+        $crate::delivery_conformance_case!(
+            $workbench,
+            the_dead_letters_summary_say_whether_any_and_the_newest_not_acknowledged
+        );
+        $crate::delivery_conformance_case!(
+            $workbench,
+            trying_all_again_delivers_what_the_filter_matches_oldest_first
+        );
+        $crate::delivery_conformance_case!(
+            $workbench,
+            trying_all_again_leaves_what_is_too_old_and_the_acknowledged_unless_asked_for
+        );
+        $crate::delivery_conformance_case!($workbench, trying_all_again_wakes_whoever_is_waiting);
     };
 }

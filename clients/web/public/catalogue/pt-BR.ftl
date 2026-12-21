@@ -813,6 +813,30 @@ refusal-too-old = Esta alteração tem mais de 30 dias e não é tentada de novo
 refusal-acknowledge = Confirmar
 alarm-note = Algumas alterações não puderam ser aplicadas.
 alarm-show = Mostrar
+refusals-refused-by = Recusadas por
+refusals-every-listener = Todos os receptores · { $count }
+refusals-shown = O que mostrar
+refusals-not-acknowledged = Não confirmadas
+refusals-all = Todas
+refusals-matching = { $count } recusadas no total.
+refusals-matching-by = { $count } recusadas por { $listener }.
+refusals-too-old = { $count ->
+        [one] Uma delas é antiga demais para tentar de novo.
+       *[other] { $count } delas são antigas demais para tentar de novo.
+    }
+refusals-try-all = Tentar todas as { $count } de novo
+refusals-showing = Mostrando { $shown } de { $count }
+refusals-more = Mostrar mais 20
+refusals-try-all-asked = { $count ->
+        [one] Tentar uma alteração de novo?
+       *[other] Tentar { $count } alterações de novo?
+    }
+refusals-try-all-by = Elas voltam para { $listener }, a mais antiga primeiro. As que ele recusar de novo voltam aqui após mais cinco tentativas.
+refusals-try-all-each = Cada uma volta para o receptor que a recusou, a mais antiga primeiro. As recusadas de novo voltam aqui após mais cinco tentativas.
+refusals-try-all-too-old = { $count ->
+        [one] Uma é antiga demais para tentar de novo. Ela fica na lista até você confirmá-la.
+       *[other] { $count } são antigas demais para tentar de novo. Elas ficam na lista até você confirmá-las.
+    }
 missing = Não há nada tecido neste endereço.
 not-found-hint = Talvez tenha sido excluído, ou o endereço não esteja certo.
 not-found-to-projects = Para os seus projetos
@@ -1304,6 +1328,7 @@ refused-invitation-id-invalid = Esse não é um identificador de convite válido
 refused-invitation-not-found = Esse convite não existe.
 refused-invitation-already-accepted = Este convite já foi aceito.
 refused-too-late-to-try-again = Esta mudança é antiga demais para ser tentada de novo.
+refused-listener-invalid = Esse não é um nome de receptor válido.
 
 members-link = Membros
 members-link-of = Membros: { $names }

@@ -14,8 +14,42 @@ pub struct RefusalDTO {
     pub may_be_tried_again: bool,
 }
 
+/// The refusals a filter matches, the newest first and as many as were asked for,
+/// with how many it matches in all and how many of those are too old to try again.
+/// The listeners are those that refused what is shown, whichever listener is asked for,
+/// each with how many, the most first.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct RefusalsFoundDTO {
+    pub refusals: Vec<RefusalDTO>,
+    pub matching: i64,
+    pub too_old: i64,
+    pub listeners: Vec<RefusingListenerDTO>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct RefusingListenerDTO {
+    pub listener: String,
+    pub refused: i64,
+}
+
+/// Whether anything was refused, and the newest refusal not acknowledged, for the alarm.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct RefusalsSummaryDTO {
+    pub any: bool,
+    pub newest_not_acknowledged: Option<i64>,
+}
+
+/// Which refusals to try again all at once: those of one listener or of all of them,
+/// and the acknowledged too or not.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct RefusalsFilterDTO {
+    pub listener: Option<String>,
+    pub acknowledged_too: bool,
+}
+
 pub mod refused {
     pub const TOO_LATE_TO_TRY_AGAIN: &str = "too-late-to-try-again";
+    pub const LISTENER_INVALID: &str = "listener-invalid";
 
-    pub const EVERY: [&str; 1] = [TOO_LATE_TO_TRY_AGAIN];
+    pub const EVERY: [&str; 2] = [TOO_LATE_TO_TRY_AGAIN, LISTENER_INVALID];
 }

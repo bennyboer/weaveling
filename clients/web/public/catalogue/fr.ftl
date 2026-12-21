@@ -810,6 +810,30 @@ refusal-too-old = Cette modification date de plus de 30 jours et n’est plus r�
 refusal-acknowledge = Confirmer
 alarm-note = Certaines modifications n’ont pas pu être appliquées.
 alarm-show = Afficher
+refusals-refused-by = Refusées par
+refusals-every-listener = Tous les destinataires · { $count }
+refusals-shown = Quoi afficher
+refusals-not-acknowledged = Non confirmées
+refusals-all = Toutes
+refusals-matching = { $count } refusées en tout.
+refusals-matching-by = { $count } refusées par { $listener }.
+refusals-too-old = { $count ->
+        [one] L’une d’elles est trop ancienne pour être réessayée.
+       *[other] { $count } d’entre elles sont trop anciennes pour être réessayées.
+    }
+refusals-try-all = Réessayer les { $count }
+refusals-showing = { $shown } sur { $count } affichées
+refusals-more = Afficher 20 de plus
+refusals-try-all-asked = { $count ->
+        [one] Réessayer une modification ?
+       *[other] Réessayer { $count } modifications ?
+    }
+refusals-try-all-by = Elles retournent à { $listener }, la plus ancienne d’abord. Celles qu’il refuse encore reviennent ici après cinq essais de plus.
+refusals-try-all-each = Chacune retourne au destinataire qui l’a refusée, la plus ancienne d’abord. Celles refusées encore reviennent ici après cinq essais de plus.
+refusals-try-all-too-old = { $count ->
+        [one] L’une est trop ancienne pour être réessayée. Elle reste dans la liste jusqu’à ce que tu la confirmes.
+       *[other] { $count } sont trop anciennes pour être réessayées. Elles restent dans la liste jusqu’à ce que tu les confirmes.
+    }
 missing = Rien n’est tissé à cette adresse.
 not-found-hint = Il a peut-être été supprimé, ou l’adresse n’est pas la bonne.
 not-found-to-projects = Vers vos projets
@@ -1301,6 +1325,7 @@ refused-invitation-id-invalid = Ce n’est pas un identifiant d’invitation val
 refused-invitation-not-found = Cette invitation n’existe pas.
 refused-invitation-already-accepted = Cette invitation a déjà été acceptée.
 refused-too-late-to-try-again = Cette modification est trop ancienne pour être réessayée.
+refused-listener-invalid = Ce n’est pas un nom de destinataire valide.
 
 members-link = Membres
 members-link-of = Membres : { $names }

@@ -25,6 +25,8 @@ pub enum DeliveryError {
     Unreachable(String),
     #[error("delivery {delivery} holds something that is not a message: {why}")]
     Unreadable { delivery: i64, why: String },
+    #[error("a dead letter names no listener: {0}")]
+    Unnamed(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -66,8 +68,49 @@ pub struct DeadLetter {
 
 impl DeadLetter {
     pub fn may_be_tried_again(&self, now: OffsetDateTime) -> bool {
-        now - self.message.occurred_at <= RETRIABLE_FOR
+        self.message.occurred_at >= crate::delivering::retriable_since(now)
     }
+}
+
+/// The oldest a message may have happened and still be tried again.
+pub fn retriable_since(now: OffsetDateTime) -> OffsetDateTime {
+    now - RETRIABLE_FOR
+}
+
+/// Which dead letters to look at: those one listener refused or those all of them did,
+/// and only those not acknowledged unless the acknowledged are asked for too.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DeadLetterFilter {
+    pub listener: Option<ListenerName>,
+    pub acknowledged_too: bool,
+}
+
+impl DeadLetterFilter {
+    pub fn matches(&self, dead: &DeadLetter) -> bool {
+        self.listener
+            .as_ref()
+            .is_none_or(|listener| &dead.listener == listener)
+            && (self.acknowledged_too || dead.acknowledged_at.is_none())
+    }
+}
+
+/// The dead letters a filter matches, the newest first and at most as many as asked for,
+/// with how many it matches in all and how many of those are too old to be tried again.
+/// The listeners are those that refused what the filter shows, whichever listener it names,
+/// each with how many, the most first.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DeadLettersFound {
+    pub letters: Vec<DeadLetter>,
+    pub matching: i64,
+    pub too_old: i64,
+    pub listeners: Vec<(ListenerName, i64)>,
+}
+
+/// Whether there are any dead letters, and the newest of those not acknowledged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DeadLettersSummary {
+    pub any: bool,
+    pub newest_not_acknowledged: Option<i64>,
 }
 
 /// The listeners a batch of deliveries waits for, each once.
@@ -133,6 +176,24 @@ pub trait Deliveries: Send + Sync {
     ) -> Result<(), DeliveryError>;
 
     async fn dead_letters(&self) -> Result<Vec<DeadLetter>, DeliveryError>;
+
+    /// The dead letters the filter matches, the newest first, at most `at_most` of them.
+    async fn dead_letters_found(
+        &self,
+        filter: &DeadLetterFilter,
+        now: OffsetDateTime,
+        at_most: i64,
+    ) -> Result<DeadLettersFound, DeliveryError>;
+
+    async fn dead_letters_summary(&self) -> Result<DeadLettersSummary, DeliveryError>;
+
+    /// Retries every dead letter the filter matches that may still be tried again, in one go,
+    /// the oldest first, so its listener handles them in the order they were refused.
+    async fn retry_all(
+        &self,
+        filter: &DeadLetterFilter,
+        at: OffsetDateTime,
+    ) -> Result<(), DeliveryError>;
 
     async fn retry(&self, dead_letter: i64, at: OffsetDateTime) -> Result<(), DeliveryError>;
 

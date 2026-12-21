@@ -342,4 +342,73 @@ mod tests {
         assert_eq!(published.routing.to_string(), "follow-up.scene.sweep");
         assert_eq!(published.payload, serde_json::json!(["scene_1"]));
     }
+
+    #[cfg(feature = "postgres")]
+    mod through_the_dispatcher {
+        use std::sync::Arc;
+
+        use async_trait::async_trait;
+        use clock::FixedClock;
+        use messaging::{
+            Deliveries, Failure, Handler, InProcessDispatcher, Message, PostgresDeliveries,
+            RoutingKey, WithoutInbox,
+        };
+        use test_harness::PostgresFixture;
+
+        use super::InMemoryOutbox;
+        use crate::outbox::Outbox;
+        use crate::suite;
+
+        struct Catalogue;
+
+        #[async_trait]
+        impl Handler for Catalogue {
+            const NAME: &'static str = "catalogue-scene";
+            const LISTENS_TO: &'static [&'static str] = &["scene.#"];
+            const WHEN_REFUSED: &'static str = "Nothing an author would miss.";
+            const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Sweep;
+
+            async fn take_in(&self, _message: &Message) -> Result<(), Failure> {
+                Ok(())
+            }
+        }
+
+        #[tokio::test]
+        async fn a_batch_the_deliveries_refuse_stays_waiting_whole() {
+            // given: deliveries kept in PostgreSQL, behind the dispatcher the relay hands over to
+            let fixture = PostgresFixture::setup().await;
+            let pool = fixture.create_schema("messaging").await;
+            messaging::postgres::migrations()
+                .run(&pool)
+                .await
+                .expect("the schema should lay down");
+            let deliveries = Arc::new(PostgresDeliveries::new(pool));
+            let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
+            dispatcher.listen(Arc::new(Catalogue));
+            let outbox =
+                InMemoryOutbox::new(dispatcher, Arc::new(FixedClock::new(clock::at(3_000))));
+            // and: three messages waiting, the second holding what PostgreSQL cannot keep
+            outbox.enqueue(suite::a_link_message());
+            outbox.enqueue(Message::opening(
+                RoutingKey::parse("scene.idea.linked").expect("a plain key is fine"),
+                serde_json::json!({ "scene": "nul\u{0}" }),
+                clock::at(2_000),
+            ));
+            outbox.enqueue(suite::a_link_message());
+
+            // when: the relay runs
+            let delivered = outbox.deliver(10).await.expect("relaying should succeed");
+
+            // then: none of the batch is published, so all of it is handed over again
+            assert_eq!(delivered.published, 0);
+            assert_eq!(
+                outbox.waiting_to_be_published(),
+                3,
+                "a batch the deliveries kept none of must not be marked in part"
+            );
+            // and: none of it waits for the listener
+            assert_eq!(deliveries.waiting().await.expect("counting"), 0);
+            fixture.cleanup().await;
+        }
+    }
 }

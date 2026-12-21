@@ -12,7 +12,7 @@ use messaging::{
     Deliveries, InMemoryDeliveries, InProcessDispatcher, Listener, ListenerName, Message,
     NotHandled, RoutingKey, Subscription,
 };
-use messaging_contract::{RefusalDTO, refused};
+use messaging_contract::{RefusalDTO, RefusalsFoundDTO, RefusalsSummaryDTO, refused};
 use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
 
@@ -138,12 +138,259 @@ impl Refused {
             .expect("dead-lettering should succeed");
     }
 
+    /// Every refusal, the acknowledged too, the oldest first.
     async fn listed(&self) -> Vec<RefusalDTO> {
-        let response = self.server.get("/refusals").await;
+        let mut every = self
+            .found("/refusals?acknowledged_too=true&at_most=1000")
+            .await
+            .refusals;
+        every.reverse();
+
+        every
+    }
+
+    async fn found(&self, asked: &str) -> RefusalsFoundDTO {
+        let response = self.server.get(asked).await;
         response.assert_status_ok();
 
         response.json()
     }
+
+    async fn summary(&self) -> RefusalsSummaryDTO {
+        let response = self.server.get("/refusals/summary").await;
+        response.assert_status_ok();
+
+        response.json()
+    }
+
+    async fn acknowledged(&self, id: i64) {
+        self.server
+            .post(&format!("/refusals/{id}/acknowledge"))
+            .await
+            .assert_status(StatusCode::NO_CONTENT);
+    }
+}
+
+fn routings(found: &RefusalsFoundDTO) -> Vec<&str> {
+    found
+        .refusals
+        .iter()
+        .map(|refusal| refusal.routing.as_str())
+        .collect()
+}
+
+#[tokio::test]
+async fn the_refusals_found_are_the_newest_twenty_unless_more_are_asked_for() {
+    // given: twenty-two refused messages
+    let refused = Refused::nothing_yet();
+    for nth in 0..22 {
+        refused.given_up_on(&format!("idea.captured{nth}")).await;
+    }
+
+    // when: the refusals are found
+    let found = refused.found("/refusals").await;
+
+    // then: the newest twenty come, the newest first
+    assert_eq!(found.refusals.len(), 20);
+    assert_eq!(found.refusals[0].routing, "idea.captured21");
+    // and: all twenty-two are counted
+    assert_eq!(found.matching, 22);
+
+    // when: more are asked for
+    let more = refused.found("/refusals?at_most=40").await;
+
+    // then: all come
+    assert_eq!(more.refusals.len(), 22);
+}
+
+#[tokio::test]
+async fn the_refusals_are_found_by_listener_with_every_listener_counted() {
+    // given: two messages refused by one listener and one by another
+    let refused = Refused::nothing_yet();
+    refused.given_up_on("idea.captured").await;
+    refused.given_up_by(UNWIRED, "idea.retitled").await;
+    refused.given_up_on("idea.dropped").await;
+
+    // when: those of the first listener are found
+    let found = refused.found("/refusals?listener=catalogue-idea").await;
+
+    // then: only its own come
+    assert_eq!(routings(&found), vec!["idea.dropped", "idea.captured"]);
+    assert_eq!(found.matching, 2);
+    // and: every listener is counted, to pick another
+    let counted: Vec<(&str, i64)> = found
+        .listeners
+        .iter()
+        .map(|listener| (listener.listener.as_str(), listener.refused))
+        .collect();
+    assert_eq!(counted, vec![(CATALOGUING, 2), (UNWIRED, 1)]);
+}
+
+#[tokio::test]
+async fn the_acknowledged_are_found_only_when_asked_for() {
+    // given: two refused messages, the first acknowledged
+    let refused = Refused::nothing_yet();
+    refused.given_up_on("idea.captured").await;
+    refused.given_up_on("idea.retitled").await;
+    refused.acknowledged(refused.listed().await[0].id).await;
+
+    // when: the refusals are found
+    let found = refused.found("/refusals").await;
+
+    // then: only the one not acknowledged comes
+    assert_eq!(
+        routings(&found),
+        vec!["idea.retitled"],
+        "after an outage the operator looks at what is still open"
+    );
+
+    // when: the acknowledged are asked for too
+    let all = refused.found("/refusals?acknowledged_too=true").await;
+
+    // then: both come
+    assert_eq!(routings(&all), vec!["idea.retitled", "idea.captured"]);
+}
+
+#[tokio::test]
+async fn the_refusals_found_say_how_many_are_too_old_to_try_again() {
+    // given: a change refused long ago and one lately
+    let refused = Refused::nothing_yet();
+    refused
+        .given_up_on_what_happened(
+            CATALOGUING,
+            "idea.captured",
+            ASKED - RETRIABLE_FOR - Duration::seconds(1),
+        )
+        .await;
+    refused.given_up_on("idea.retitled").await;
+
+    // when: the refusals are found
+    let found = refused.found("/refusals").await;
+
+    // then: one of the two is too old
+    assert_eq!(found.matching, 2);
+    assert_eq!(found.too_old, 1);
+}
+
+#[tokio::test]
+async fn a_listener_that_is_no_listeners_name_is_a_bad_request() {
+    // given: nothing refused
+    let refused = Refused::nothing_yet();
+
+    // when: the refusals of a listener named wrongly are found
+    let response = refused
+        .server
+        .get("/refusals?listener=Not%20A%20Name")
+        .await;
+
+    // then: it is a bad request
+    response.assert_status(StatusCode::BAD_REQUEST);
+    assert_eq!(
+        response.json::<serde_json::Value>()["type"],
+        refused::LISTENER_INVALID
+    );
+}
+
+#[tokio::test]
+async fn the_refusals_summary_tells_the_alarm_what_it_needs() {
+    // given: nothing refused
+    let refused = Refused::nothing_yet();
+
+    // expect: the summary says there is nothing
+    assert_eq!(
+        refused.summary().await,
+        RefusalsSummaryDTO {
+            any: false,
+            newest_not_acknowledged: None,
+        }
+    );
+
+    // given: two refused messages, the newer acknowledged
+    refused.given_up_on("idea.captured").await;
+    refused.given_up_on("idea.retitled").await;
+    let listed = refused.listed().await;
+    refused.acknowledged(listed[1].id).await;
+
+    // expect: the older is the newest not acknowledged
+    assert_eq!(
+        refused.summary().await,
+        RefusalsSummaryDTO {
+            any: true,
+            newest_not_acknowledged: Some(listed[0].id),
+        }
+    );
+}
+
+#[tokio::test]
+async fn trying_all_again_sends_on_what_the_filter_matches_and_tells_whoever_follows() {
+    // given: two messages refused by one listener and one by another
+    let refused = Refused::nothing_yet();
+    refused.given_up_on("idea.captured").await;
+    refused.given_up_by(UNWIRED, "idea.retitled").await;
+    refused.given_up_on("idea.dropped").await;
+    // and: someone following the refusals
+    let mut socket = refused.followed().await;
+
+    // when: all of the first listener are tried again
+    let response = refused
+        .server
+        .post("/refusals/retry")
+        .json(&serde_json::json!({ "listener": CATALOGUING, "acknowledged_too": false }))
+        .await;
+
+    // then: only the other listener's stays
+    response.assert_status(StatusCode::NO_CONTENT);
+    let left: Vec<String> = refused
+        .listed()
+        .await
+        .into_iter()
+        .map(|refusal| refusal.routing)
+        .collect();
+    assert_eq!(left, vec!["idea.retitled".to_owned()]);
+    // and: the first listener is offered both from now, the oldest first
+    let again = refused
+        .deliveries
+        .claim_due(&Cataloguing.named(), ASKED, 16)
+        .await
+        .expect("claiming should succeed");
+    let offered: Vec<String> = again
+        .iter()
+        .map(|queued| queued.message.routing.to_string())
+        .collect();
+    assert_eq!(offered, vec!["idea.captured", "idea.dropped"]);
+    // and: whoever follows is told
+    assert_eq!(told(&mut socket).await["event"]["name"], "REFUSALS_CHANGED");
+}
+
+#[tokio::test]
+async fn trying_all_again_leaves_what_is_too_old() {
+    // given: a change refused long ago and one lately
+    let refused = Refused::nothing_yet();
+    refused
+        .given_up_on_what_happened(
+            CATALOGUING,
+            "idea.captured",
+            ASKED - RETRIABLE_FOR - Duration::seconds(1),
+        )
+        .await;
+    refused.given_up_on("idea.retitled").await;
+
+    // when: all are tried again
+    refused
+        .server
+        .post("/refusals/retry")
+        .json(&serde_json::json!({ "listener": null, "acknowledged_too": false }))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: the old one stays, to be acknowledged
+    let left: Vec<String> = refused
+        .listed()
+        .await
+        .into_iter()
+        .map(|refusal| refusal.routing)
+        .collect();
+    assert_eq!(left, vec!["idea.captured".to_owned()]);
 }
 
 #[tokio::test]

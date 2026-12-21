@@ -8,7 +8,7 @@ use crate::concurrency_limit::ConcurrencyLimit;
 use crate::message::Message;
 use crate::routing::{RoutingKey, Subscription};
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ListenerName(String);
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]

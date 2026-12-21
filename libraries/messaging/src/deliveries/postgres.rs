@@ -6,7 +6,10 @@ use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::delivering::{CLAIM_FOR, Claim, DeadLetter, Deliveries, DeliveryError, Queued};
+use crate::delivering::{
+    CLAIM_FOR, Claim, DeadLetter, DeadLetterFilter, DeadLettersFound, DeadLettersSummary,
+    Deliveries, DeliveryError, Queued,
+};
 use crate::listening::{ListenerName, Wakes, Woken};
 use crate::message::{Conversation, Message, MessageId};
 use crate::routing::RoutingKey;
@@ -69,6 +72,51 @@ const DEAD_LETTERS: &str = "
            occurred_at, attempts, why, given_up_at, acknowledged_at
     FROM dead_letters
     ORDER BY dead_letter
+";
+
+const DEAD_LETTERS_FOUND: &str = "
+    SELECT dead_letter, listener, message_id, conversation, caused_by, routing_key, payload,
+           occurred_at, attempts, why, given_up_at, acknowledged_at
+    FROM dead_letters
+    WHERE ($1::text IS NULL OR listener = $1) AND ($2 OR acknowledged_at IS NULL)
+    ORDER BY dead_letter DESC
+    LIMIT $3
+";
+
+const DEAD_LETTERS_COUNTED: &str = "
+    SELECT count(*) AS matching, count(*) FILTER (WHERE occurred_at < $3) AS too_old
+    FROM dead_letters
+    WHERE ($1::text IS NULL OR listener = $1) AND ($2 OR acknowledged_at IS NULL)
+";
+
+const REFUSING_LISTENERS: &str = "
+    SELECT listener, count(*) AS refused
+    FROM dead_letters
+    WHERE $1 OR acknowledged_at IS NULL
+    GROUP BY listener
+    ORDER BY refused DESC, listener
+";
+
+const DEAD_LETTERS_SUMMARY: &str = "
+    SELECT EXISTS (SELECT 1 FROM dead_letters) AS any,
+           (SELECT max(dead_letter) FROM dead_letters WHERE acknowledged_at IS NULL)
+               AS newest_not_acknowledged
+";
+
+const RETRY_ALL: &str = "
+    WITH revived AS (
+        DELETE FROM dead_letters
+        WHERE ($1::text IS NULL OR listener = $1) AND ($2 OR acknowledged_at IS NULL)
+          AND occurred_at >= $3
+        RETURNING dead_letter, listener, message_id, conversation, caused_by, routing_key,
+                  payload, occurred_at
+    )
+    INSERT INTO deliveries
+        (listener, message_id, conversation, caused_by, routing_key, payload, occurred_at, due_at)
+    SELECT listener, message_id, conversation, caused_by, routing_key, payload, occurred_at, $4
+    FROM revived
+    ORDER BY dead_letter
+    ON CONFLICT (listener, message_id) DO NOTHING
 ";
 
 const RETRY: &str = "
@@ -188,6 +236,21 @@ fn message_in(row: &PgRow, delivery: i64) -> Result<(ListenerName, Message, i32)
         },
         attempts,
     ))
+}
+
+fn dead_letter_in(row: &PgRow) -> Result<DeadLetter, DeliveryError> {
+    let id: i64 = row.try_get("dead_letter").map_err(unreachable)?;
+    let (listener, message, attempts) = message_in(row, id)?;
+
+    Ok(DeadLetter {
+        id,
+        listener,
+        message,
+        attempts,
+        why: row.try_get("why").map_err(unreachable)?,
+        given_up_at: row.try_get("given_up_at").map_err(unreachable)?,
+        acknowledged_at: row.try_get("acknowledged_at").map_err(unreachable)?,
+    })
 }
 
 impl PostgresDeliveries {
@@ -357,28 +420,97 @@ impl Deliveries for PostgresDeliveries {
             .await
             .map_err(unreachable)?;
 
-        found
-            .iter()
-            .map(|row| {
-                let id: i64 = row.try_get("dead_letter").map_err(unreachable)?;
-                let (listener, message, attempts) = message_in(row, id)?;
-                let why: String = row.try_get("why").map_err(unreachable)?;
-                let given_up_at: OffsetDateTime =
-                    row.try_get("given_up_at").map_err(unreachable)?;
-                let acknowledged_at: Option<OffsetDateTime> =
-                    row.try_get("acknowledged_at").map_err(unreachable)?;
+        found.iter().map(dead_letter_in).collect()
+    }
 
-                Ok(DeadLetter {
-                    id,
-                    listener,
-                    message,
-                    attempts,
-                    why,
-                    given_up_at,
-                    acknowledged_at,
+    async fn dead_letters_found(
+        &self,
+        filter: &DeadLetterFilter,
+        now: OffsetDateTime,
+        at_most: i64,
+    ) -> Result<DeadLettersFound, DeliveryError> {
+        let mut connection = self.pool.acquire().await.map_err(unreachable)?;
+        let listener = filter.listener.as_ref().map(ListenerName::as_str);
+
+        let letters = sqlx::query(DEAD_LETTERS_FOUND)
+            .bind(listener)
+            .bind(filter.acknowledged_too)
+            .bind(at_most)
+            .fetch_all(&mut *connection)
+            .await
+            .map_err(unreachable)?;
+        let counted = sqlx::query(DEAD_LETTERS_COUNTED)
+            .bind(listener)
+            .bind(filter.acknowledged_too)
+            .bind(crate::delivering::retriable_since(now))
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(unreachable)?;
+        let listeners = sqlx::query(REFUSING_LISTENERS)
+            .bind(filter.acknowledged_too)
+            .fetch_all(&mut *connection)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(DeadLettersFound {
+            letters: letters
+                .iter()
+                .map(dead_letter_in)
+                .collect::<Result<_, _>>()?,
+            matching: counted.try_get("matching").map_err(unreachable)?,
+            too_old: counted.try_get("too_old").map_err(unreachable)?,
+            listeners: listeners
+                .iter()
+                .map(|row| {
+                    let listener: String = row.try_get("listener").map_err(unreachable)?;
+                    Ok((
+                        ListenerName::parse(&listener)
+                            .map_err(|why| DeliveryError::Unnamed(why.to_string()))?,
+                        row.try_get("refused").map_err(unreachable)?,
+                    ))
                 })
-            })
-            .collect()
+                .collect::<Result<_, DeliveryError>>()?,
+        })
+    }
+
+    async fn dead_letters_summary(&self) -> Result<DeadLettersSummary, DeliveryError> {
+        let summary = sqlx::query(DEAD_LETTERS_SUMMARY)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(DeadLettersSummary {
+            any: summary.try_get("any").map_err(unreachable)?,
+            newest_not_acknowledged: summary
+                .try_get("newest_not_acknowledged")
+                .map_err(unreachable)?,
+        })
+    }
+
+    async fn retry_all(
+        &self,
+        filter: &DeadLetterFilter,
+        at: OffsetDateTime,
+    ) -> Result<(), DeliveryError> {
+        let listener = filter.listener.as_ref().map(ListenerName::as_str);
+        transacting::postgres::retried(|| {
+            sqlx::query(RETRY_ALL)
+                .bind(listener)
+                .bind(filter.acknowledged_too)
+                .bind(crate::delivering::retriable_since(at))
+                .bind(at)
+                .execute(&self.pool)
+        })
+        .await
+        .map_err(unreachable)?;
+
+        transacting::postgres::retried(|| {
+            sqlx::query(NOTIFY).bind(FOR_EVERYONE).execute(&self.pool)
+        })
+        .await
+        .map_err(unreachable)?;
+
+        Ok(())
     }
 
     async fn retry(&self, dead_letter: i64, at: OffsetDateTime) -> Result<(), DeliveryError> {

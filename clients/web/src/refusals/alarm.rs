@@ -1,12 +1,10 @@
-use std::collections::BTreeSet;
-
 use leptos::prelude::*;
 use leptos::task;
 use leptos::{IntoView, ev, html};
 
 use crate::accounts::{CurrentSession, SignInState};
 use crate::refusals::dialog;
-use crate::refusals::model::Refusal;
+use crate::refusals::model::RefusalsSummary;
 use crate::refusals::service;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
@@ -15,10 +13,12 @@ use crate::speech;
 
 /// The alarm in the masthead of an operator: the refusals given up on, followed live,
 /// pulsing and noting when a fresh one comes, and the dialog that lists them.
+/// Each time the refusals change, `told` counts up, so the dialog asks for them again.
 #[derive(Clone, Copy)]
 pub struct Alarm {
-    refusals: RwSignal<Vec<Refusal>>,
-    heard: StoredValue<BTreeSet<i64>>,
+    summary: RwSignal<RefusalsSummary>,
+    heard_up_to: StoredValue<Option<i64>>,
+    told: RwSignal<u64>,
     pulsing: RwSignal<bool>,
     noting: RwSignal<bool>,
     looking: RwSignal<bool>,
@@ -28,8 +28,9 @@ pub struct Alarm {
 impl Alarm {
     pub fn in_the_masthead() -> Self {
         let alarm = Self {
-            refusals: RwSignal::new(Vec::new()),
-            heard: StoredValue::new(BTreeSet::new()),
+            summary: RwSignal::new(RefusalsSummary::default()),
+            heard_up_to: StoredValue::new(None),
+            told: RwSignal::new(0),
             pulsing: RwSignal::new(false),
             noting: RwSignal::new(false),
             looking: RwSignal::new(false),
@@ -51,39 +52,38 @@ impl Alarm {
         alarm
     }
 
-    fn ask(self) {
+    pub fn ask(self) {
+        self.told.update(|told| *told += 1);
         task::spawn_local(async move {
-            if let Ok(found) = service::all().await {
-                self.arrived(found);
+            if let Ok(summary) = service::summary().await {
+                self.arrived(summary);
             }
         });
     }
 
-    fn arrived(self, found: Vec<Refusal>) {
-        let fresh = self
-            .heard
-            .with_value(|heard| crate::refusals::alarm::any_fresh(&found, heard));
-
-        self.heard
-            .update_value(|heard| heard.extend(found.iter().map(|refusal| refusal.id)));
-        if fresh {
+    fn arrived(self, summary: RefusalsSummary) {
+        let heard_up_to = self.heard_up_to.get_value();
+        if crate::refusals::alarm::is_fresh(summary, heard_up_to) {
             self.pulsing.set(true);
             self.noting.set(!self.looking.get_untracked());
         }
-        self.refusals.set(found);
+        self.heard_up_to
+            .set_value(heard_up_to.max(summary.newest_not_acknowledged));
+        self.summary.set(summary);
     }
 
-    pub fn refusals(self) -> Vec<Refusal> {
-        self.refusals.get()
+    /// Counts each time the refusals changed, for whoever shows them to ask again.
+    pub fn told(self) -> u64 {
+        self.told.get()
     }
 
     fn any(self) -> bool {
-        self.refusals.with(|refusals| !refusals.is_empty())
+        self.summary.with(|summary| summary.any)
     }
 
     fn raised(self) -> bool {
-        self.refusals
-            .with(|refusals| refusals.iter().any(|refusal| !refusal.acknowledged))
+        self.summary
+            .with(|summary| summary.newest_not_acknowledged.is_some())
     }
 
     fn is_pulsing(self) -> bool {
@@ -173,43 +173,35 @@ impl Alarm {
     }
 }
 
-/// Whether any refusal found is neither acknowledged nor heard of before.
-fn any_fresh(found: &[Refusal], heard: &BTreeSet<i64>) -> bool {
-    found
-        .iter()
-        .any(|refusal| !refusal.acknowledged && !heard.contains(&refusal.id))
+/// Whether a refusal not acknowledged came after the newest heard of before.
+/// Refusals are numbered as they come, and one refused again comes as a new one.
+fn is_fresh(summary: RefusalsSummary, heard_up_to: Option<i64>) -> bool {
+    summary.newest_not_acknowledged > heard_up_to
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
-    use time::macros::datetime;
-
     use super::*;
 
-    fn refusal(id: i64, acknowledged: bool) -> Refusal {
-        Refusal {
-            id,
-            listener: "listener".to_owned(),
-            routing: "routing".to_owned(),
-            attempts: 3,
-            why: "why".to_owned(),
-            plainly: None,
-            given_up_at: datetime!(2026-12-18 10:00 UTC),
-            acknowledged,
-            may_be_tried_again: true,
+    fn newest(newest_not_acknowledged: Option<i64>) -> RefusalsSummary {
+        RefusalsSummary {
+            any: true,
+            newest_not_acknowledged,
         }
     }
 
     #[test]
-    fn only_a_refusal_neither_acknowledged_nor_heard_before_is_fresh() {
-        // given: refusal 1 heard of before
-        let heard = BTreeSet::from([1]);
+    fn only_a_refusal_not_acknowledged_after_the_newest_heard_is_fresh() {
+        // given: refusals up to 3 heard of before
+        let heard_up_to = Some(3);
 
-        // expect: it is not fresh again, nor is one acknowledged
-        assert!(!any_fresh(&[refusal(1, false), refusal(2, true)], &heard));
-        // and: one not heard of before and not acknowledged is
-        assert!(any_fresh(&[refusal(1, false), refusal(3, false)], &heard));
+        // expect: none is fresh while the newest not acknowledged is one heard of
+        assert!(!is_fresh(newest(Some(3)), heard_up_to));
+        // and: none while all are acknowledged
+        assert!(!is_fresh(newest(None), heard_up_to));
+        // and: one after the newest heard of is
+        assert!(is_fresh(newest(Some(4)), heard_up_to));
+        // and: the first one heard of at all is
+        assert!(is_fresh(newest(Some(1)), None));
     }
 }

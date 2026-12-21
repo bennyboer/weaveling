@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./support/test";
 
-import { seeingTheAlarm } from "./support/alarm";
+import { answeringRefusals, refused, seeingTheAlarm } from "./support/alarm";
 import { aBookShaped, aBookWithScenes } from "./support/book";
 import { aLooseScene, aNewProject, API } from "./support/shell";
 import { aBookInTheWritingView, asked, beginning, flow, heading, holding, holdingWhatIsWritten, menuItem, openTheWritingView, projectsOutline, savedTitles, saveState, scene, sceneActions, sceneOnServer, statusNote, theBook, wordCount } from "./support/writing";
@@ -74,24 +74,7 @@ test("how the text looks while writing is set from the status note, and kept apa
 test("the status note makes room for the alarm beside it", async ({ page }) => {
   // given: a change that was refused
   await seeingTheAlarm(page);
-  await page.route("**/api/service/refusals", (route) =>
-    route.fulfill({
-      json: [
-        {
-          id: 1,
-          listener: "catalogue-idea",
-          routing: "idea.captured",
-          attempts: 5,
-          why: "the projection had not landed",
-          plainly: "A change to an idea did not reach the list of ideas.",
-          occurred_at: "2026-10-10T09:00:00Z",
-          given_up_at: "2026-10-10T09:01:00Z",
-          acknowledged_at: null,
-          may_be_tried_again: true,
-        },
-      ],
-    }),
-  );
+  await answeringRefusals(page, () => [refused(1)]);
   // and: a book open in the writing view, the alarm raised
   await aBookInTheWritingView(page, "Alarmed", { "Part One": 1 });
   const alarm = page.getByRole("button", {

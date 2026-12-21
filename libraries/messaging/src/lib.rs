@@ -20,8 +20,9 @@ pub use concurrency_limit::{ConcurrencyLimit, LISTENERS_SHARE_OF_POOL};
 pub use consuming::{CONSUMERS_FOR_EACH_LISTENER, DeliveryConsumer, HANDLED_AT_ONCE};
 pub use deliveries::InMemoryDeliveries;
 pub use delivering::{
-    ATTEMPTS, BACKOFF, CLAIM_FOR, Claim, DeadLetter, Deliveries, DeliveryError, Queued,
-    RETRIABLE_FOR, again_after,
+    ATTEMPTS, BACKOFF, CLAIM_FOR, Claim, DeadLetter, DeadLetterFilter, DeadLettersFound,
+    DeadLettersSummary, Deliveries, DeliveryError, Queued, RETRIABLE_FOR, again_after,
+    retriable_since,
 };
 pub use fake::FakePublisher;
 pub use in_process::InProcessDispatcher;

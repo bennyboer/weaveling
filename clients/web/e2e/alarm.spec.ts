@@ -1,17 +1,19 @@
 import { test, expect, type Page } from "./support/test";
 
-import { seeingTheAlarm } from "./support/alarm";
+import {
+  answeringRefusals,
+  REFUSALS,
+  refused,
+  type Refused,
+  seeingTheAlarm,
+} from "./support/alarm";
 import { routingLive } from "./support/live";
-
-const REFUSALS = "**/api/service/refusals";
 
 test.beforeEach(async ({ page }) => {
   await seeingTheAlarm(page);
 });
 
 const A_BEAT = 500;
-
-type Refused = ReturnType<typeof refused>;
 
 const alarm = (page: Page) =>
   page
@@ -26,26 +28,8 @@ const entries = (page: Page) =>
     .getByRole("list", { name: "Refused changes" })
     .getByRole("listitem");
 
-const refused = (
-  id: number,
-  acknowledged = false,
-  plainly:
-    string | null = "A change to an idea did not reach the list of ideas.",
-) => ({
-  id,
-  listener: "catalogue-idea",
-  routing: "idea.captured",
-  attempts: 5,
-  why: "the projection had not landed",
-  plainly,
-  occurred_at: "2026-10-10T09:00:00Z",
-  given_up_at: "2026-10-10T09:01:00Z",
-  acknowledged_at: acknowledged ? "2026-10-10T09:02:00Z" : null,
-  may_be_tried_again: true,
-});
-
 async function aServerAnswering(page: Page, answer: () => Refused[]) {
-  await page.route(REFUSALS, (route) => route.fulfill({ json: answer() }));
+  await answeringRefusals(page, answer);
 }
 
 async function aServerHolding(page: Page, start: Refused[]) {
@@ -53,6 +37,16 @@ async function aServerHolding(page: Page, start: Refused[]) {
   const actedOn = (url: string) => Number(url.split("/").at(-2));
 
   await aServerAnswering(page, () => held);
+  await page.route(`${REFUSALS}/retry`, (route) => {
+    const { listener, acknowledged_too } = route.request().postDataJSON();
+    held = held.filter(
+      (refusal) =>
+        !refusal.may_be_tried_again ||
+        (listener && refusal.listener !== listener) ||
+        (!acknowledged_too && refusal.acknowledged_at !== null),
+    );
+    return route.fulfill({ status: 204 });
+  });
   await page.route(`${REFUSALS}/*/retry`, (route) => {
     const id = actedOn(route.request().url());
     held = held.filter((refusal) => refusal.id !== id);
@@ -62,14 +56,14 @@ async function aServerHolding(page: Page, start: Refused[]) {
     const id = actedOn(route.request().url());
     held = held.map((refusal) =>
       refusal.id === id
-        ? { ...refusal, acknowledged_at: refused(id, true).acknowledged_at }
+        ? { ...refusal, acknowledged_at: refused(id, { acknowledged: true }).acknowledged_at }
         : refusal,
     );
     return route.fulfill({ status: 204 });
   });
 }
 
-const asked = (page: Page) => page.waitForResponse(REFUSALS);
+const asked = (page: Page) => page.waitForResponse(`${REFUSALS}/summary`);
 
 async function told(page: Page) {
   const live = await routingLive(page, { withheld: ["refusals"] });
@@ -128,7 +122,7 @@ test("refusals already acknowledged keep the alarm quiet but within reach", asyn
   page,
 }) => {
   // given: a refused change already acknowledged
-  await aServerAnswering(page, () => [refused(1, true)]);
+  await aServerAnswering(page, () => [refused(1, { acknowledged: true })]);
   const first = asked(page);
 
   // when: the app is opened
@@ -238,7 +232,7 @@ test("a refusal nobody has words for still says something", async ({
   page,
 }) => {
   // given: a refused change without plain words
-  await aServerHolding(page, [refused(1, false, null)]);
+  await aServerHolding(page, [refused(1, { plainly: null })]);
 
   // when: the alarm is opened
   await lookingAtTheRefusals(page);
@@ -255,9 +249,9 @@ test("trying again sends the change on and takes it off the list", async ({
   // given: two refused changes listed
   await aServerHolding(page, [refused(1), refused(2)]);
   await lookingAtTheRefusals(page);
-  const retried = page.waitForRequest(`${REFUSALS}/1/retry`);
+  const retried = page.waitForRequest(`${REFUSALS}/2/retry`);
 
-  // when: the first is tried again
+  // when: the first listed, the newest, is tried again
   await entries(page)
     .first()
     .getByRole("button", { name: "Try again" })
@@ -284,7 +278,7 @@ test("trying the last one again leaves nothing to look at, and no alarm", async 
   await expect(alarm(page)).toHaveCount(0);
 });
 
-test("acknowledging keeps the change listed, greyed, and quiets the alarm", async ({
+test("acknowledging takes the change off the list until all are shown, and quiets the alarm", async ({
   page,
 }) => {
   // given: a refused change listed
@@ -294,7 +288,15 @@ test("acknowledging keeps the change listed, greyed, and quiets the alarm", asyn
   // when: it is acknowledged
   await entries(page).getByRole("button", { name: "Acknowledge" }).click();
 
-  // then: it stays listed, greyed, and can still be tried again
+  // then: it leaves the list of those not acknowledged
+  await expect(dialog(page)).toContainText("Nothing is left to look at.");
+  // and: the alarm is quiet
+  await expect(alarm(page)).not.toHaveClass(/raised/);
+
+  // when: all are shown
+  await dialog(page).getByRole("button", { name: "All", exact: true }).click();
+
+  // then: it is listed, greyed, and can still be tried again
   await expect(entries(page)).toHaveClass(/acknowledged/);
   await expect(
     entries(page).getByRole("button", { name: "Acknowledge" }),
@@ -303,8 +305,6 @@ test("acknowledging keeps the change listed, greyed, and quiets the alarm", asyn
     entries(page).getByRole("button", { name: "Try again" }),
     "acknowledged is not given up on, so it can still be tried again",
   ).toBeVisible();
-  // and: the alarm is quiet
-  expect(await alarm(page).getAttribute("class")).not.toContain("raised");
 });
 
 test("a change too old to try again says so and offers only acknowledging", async ({
@@ -312,14 +312,14 @@ test("a change too old to try again says so and offers only acknowledging", asyn
 }) => {
   // given: a refused change and one too old to try again
   await aServerHolding(page, [
-    refused(1),
-    { ...refused(2), may_be_tried_again: false },
+    refused(1, { mayBeTriedAgain: false }),
+    refused(2),
   ]);
   // when: the alarm is opened
   await lookingAtTheRefusals(page);
   await expect(entries(page)).toHaveCount(2);
 
-  // then: the old one says so and offers only acknowledging
+  // then: the old one, listed last, says so and offers only acknowledging
   await expect(
     entries(page).nth(1).getByRole("button", { name: "Try again" }),
   ).toHaveCount(0);
@@ -333,7 +333,7 @@ test("a change too old to try again says so and offers only acknowledging", asyn
   await expect(
     entries(page).first().getByRole("button", { name: "Try again" }),
   ).toBeVisible();
-  await expect(entries(page).first()).not.toContainText("thirty days");
+  await expect(entries(page).first()).not.toContainText("30 days");
 });
 
 test("the dialog closes by its button, by Escape and by clicking outside", async ({
@@ -390,7 +390,7 @@ test("refusals arriving together bring a single note", async ({ page }) => {
 
 test("refusals already acknowledged bring no note", async ({ page }) => {
   // given: a refused change already acknowledged
-  await aServerAnswering(page, () => [refused(1, true)]);
+  await aServerAnswering(page, () => [refused(1, { acknowledged: true })]);
   const first = asked(page);
 
   // when: the app is opened
@@ -465,9 +465,10 @@ test("the alarm asks again when it is told the refusals changed, and not otherwi
 }) => {
   // given: nothing refused yet
   let asking = 0;
-  await page.route(REFUSALS, (route) => {
+  await aServerAnswering(page, () => (asking > 1 ? [refused(7)] : []));
+  await page.route(`${REFUSALS}/summary`, (route) => {
     asking += 1;
-    return route.fulfill({ json: asking > 1 ? [refused(7)] : [] });
+    return route.fallback();
   });
   const tell = await told(page);
 
@@ -484,4 +485,160 @@ test("the alarm asks again when it is told the refusals changed, and not otherwi
   // then: it asks again and raises the alarm
   await expect(alarm(page)).toBeVisible();
   expect(asking).toBe(2);
+});
+
+const refusedBy = (page: Page) =>
+  dialog(page).getByRole("combobox", { name: "Refused by" });
+
+const band = (page: Page) => dialog(page).locator(".refusal-band");
+
+const asking = (page: Page) =>
+  page.getByRole("dialog", { name: /^Try .* again\?$/ });
+
+test("the refusals are newest first and picked by the listener that refused them", async ({
+  page,
+}) => {
+  // given: two changes refused by one listener and one by another
+  await aServerHolding(page, [
+    refused(1),
+    refused(2, { listener: "note-feedback-given", plainly: "Feedback was not noted." }),
+    refused(3),
+  ]);
+
+  // when: the refusals are looked at
+  await lookingAtTheRefusals(page);
+
+  // then: all three are listed, the newest first
+  await expect(entries(page)).toHaveCount(3);
+  await expect(entries(page).nth(1)).toContainText("Feedback was not noted.");
+  // and: each listener is offered with how many it refused
+  await expect(refusedBy(page).locator("option")).toHaveText([
+    "All listeners · 3",
+    "catalogue-idea · 2",
+    "note-feedback-given · 1",
+  ]);
+
+  // when: one listener is picked
+  await refusedBy(page).selectOption("note-feedback-given");
+
+  // then: only what it refused is listed
+  await expect(entries(page)).toHaveCount(1);
+  await expect(entries(page)).toContainText("Feedback was not noted.");
+  await expect(band(page)).toContainText("1 refused by note-feedback-given.");
+});
+
+test("twenty refusals show at first and twenty more on asking", async ({ page }) => {
+  // given: twenty-five refused changes
+  await aServerHolding(
+    page,
+    Array.from({ length: 25 }, (_, nth) => refused(nth + 1)),
+  );
+
+  // when: the refusals are looked at
+  await lookingAtTheRefusals(page);
+
+  // then: twenty show, and it says so
+  await expect(entries(page)).toHaveCount(20);
+  await expect(dialog(page)).toContainText("Showing 20 of 25");
+
+  // when: more are asked for
+  await dialog(page).getByRole("button", { name: "Show 20 more" }).click();
+
+  // then: all show, and nothing more is offered
+  await expect(entries(page)).toHaveCount(25);
+  await expect(
+    dialog(page).getByRole("button", { name: "Show 20 more" }),
+  ).toHaveCount(0);
+});
+
+test("trying all again asks first, then sends on everything the filter matches", async ({
+  page,
+}) => {
+  // given: twenty-five changes refused by one listener and one by another
+  await aServerHolding(page, [
+    ...Array.from({ length: 25 }, (_, nth) => refused(nth + 1)),
+    refused(26, { listener: "note-feedback-given" }),
+  ]);
+  await lookingAtTheRefusals(page);
+  await refusedBy(page).selectOption("catalogue-idea");
+
+  // when: all are tried again
+  await band(page).getByRole("button", { name: "Try all 25 again" }).click();
+
+  // then: it asks first, saying where they go
+  await expect(asking(page)).toHaveAccessibleName("Try 25 changes again?");
+  await expect(asking(page)).toContainText(
+    "They go back to catalogue-idea, oldest first.",
+  );
+
+  // when: it is called off
+  await asking(page).getByRole("button", { name: "Cancel" }).click();
+
+  // then: nothing is sent and everything stays
+  await expect(asking(page)).toHaveCount(0);
+  await expect(dialog(page)).toContainText("Showing 20 of 25");
+
+  // when: all are tried again, and that confirmed
+  await band(page).getByRole("button", { name: "Try all 25 again" }).click();
+  const sent = page.waitForRequest(`${REFUSALS}/retry`);
+  await asking(page).getByRole("button", { name: "Try all 25 again" }).click();
+
+  // then: the filter is sent, not the twenty shown
+  expect((await sent).postDataJSON()).toEqual({
+    listener: "catalogue-idea",
+    acknowledged_too: false,
+  });
+  // and: the listener's are gone, the other's stay
+  await expect(asking(page)).toHaveCount(0);
+  await expect(dialog(page)).toContainText("Nothing is left to look at.");
+  await refusedBy(page).selectOption("");
+  await expect(entries(page)).toHaveCount(1);
+});
+
+test("what is too old is counted, and stays when all are tried again", async ({
+  page,
+}) => {
+  // given: three refused changes, one of them too old to try again
+  await aServerHolding(page, [
+    refused(1, { mayBeTriedAgain: false }),
+    refused(2),
+    refused(3),
+  ]);
+  await lookingAtTheRefusals(page);
+
+  // then: the band says how many are too old and offers to try the rest
+  await expect(band(page)).toContainText("3 refused in all.");
+  await expect(band(page)).toContainText("One of them is too old to try again.");
+
+  // when: all are tried again
+  await band(page).getByRole("button", { name: "Try all 2 again" }).click();
+
+  // then: it says the old one stays
+  await expect(asking(page)).toContainText(
+    "One is too old to try again. It stays in the list until you acknowledge it.",
+  );
+
+  // when: it is confirmed
+  await asking(page).getByRole("button", { name: "Try all 2 again" }).click();
+
+  // then: only the old one is left
+  await expect(entries(page)).toHaveCount(1);
+  await expect(band(page)).not.toContainText("Try all");
+});
+
+test("escape calls off trying all again and leaves the refusals open", async ({
+  page,
+}) => {
+  // given: asked whether to try all again
+  await aServerHolding(page, [refused(1), refused(2)]);
+  await lookingAtTheRefusals(page);
+  await band(page).getByRole("button", { name: "Try all 2 again" }).click();
+  await expect(asking(page)).toBeVisible();
+
+  // when: escape is pressed
+  await page.keyboard.press("Escape");
+
+  // then: only the question closes
+  await expect(asking(page)).toHaveCount(0);
+  await expect(dialog(page)).toBeVisible();
 });

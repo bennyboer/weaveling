@@ -1,50 +1,314 @@
 use leptos::prelude::*;
+use leptos::task;
 use leptos::{IntoView, ev, html};
 
 use crate::refusals::alarm::Alarm;
-use crate::refusals::model::Refusal;
+use crate::refusals::model::{Refusal, RefusalsFilter, RefusalsFound, RefusingListener, Shown};
+use crate::refusals::service;
 use crate::shared::browser::moment;
+use crate::shared::components::button_group;
 use crate::shared::components::dialog;
+use crate::shared::networking::act::Act;
+use crate::shared::networking::asking::Asking;
 use crate::speech;
 
+const PAGE: usize = 20;
+
 pub fn refusals_dialog(alarm: Alarm) -> impl IntoView {
-    dialog::modal(
-        Signal::derive(speech::said("refusals")),
-        "refusals",
-        move || alarm.stop_looking(),
-        (
-            html::p()
-                .class("tagline")
-                .child(speech::said("refusals-told")),
-            move || {
-                let refusals = alarm.refusals();
+    RefusalsDialog::opened(alarm).view()
+}
 
-                if refusals.is_empty() {
-                    return html::p()
-                        .class("empty")
-                        .child(speech::said("refusals-none"))
-                        .into_any();
+/// The refusals an operator looks into: filtered by the listener that refused them,
+/// only those not acknowledged unless all are asked for, newest first and twenty at a time.
+/// Each is tried again or acknowledged on its own, and all the filter matches are tried again at once.
+#[derive(Clone, Copy)]
+struct RefusalsDialog {
+    alarm: Alarm,
+    filter: RwSignal<RefusalsFilter>,
+    at_most: RwSignal<usize>,
+    found: RwSignal<Option<RefusalsFound>>,
+    confirming: RwSignal<bool>,
+}
+
+impl RefusalsDialog {
+    fn opened(alarm: Alarm) -> Self {
+        let dialog = Self {
+            alarm,
+            filter: RwSignal::new(RefusalsFilter::default()),
+            at_most: RwSignal::new(PAGE),
+            found: RwSignal::new(None),
+            confirming: RwSignal::new(false),
+        };
+        let asking = Asking::new();
+
+        Effect::new(move |_| {
+            alarm.told();
+            let filter = dialog.filter.get();
+            let at_most = dialog.at_most.get();
+            let asked = asking.next();
+            task::spawn_local(async move {
+                if let Ok(answer) = service::found(&filter, at_most).await
+                    && asking.is_latest(asked)
+                {
+                    _ = dialog.found.try_set(Some(answer));
                 }
+            });
+        });
 
+        dialog
+    }
+
+    fn view(self) -> impl IntoView {
+        let confirming = self.confirming;
+        let alarm = self.alarm;
+        let trying_all = Act::new(move |filter: RefusalsFilter, here| async move {
+            if service::retry_all(&filter).await.is_ok() && here.still() {
+                confirming.set(false);
+            }
+            alarm.ask();
+        });
+
+        (
+            dialog::modal(
+                Signal::derive(speech::said("refusals")),
+                "refusals",
+                move || {
+                    if !confirming.get_untracked() {
+                        alarm.stop_looking();
+                    }
+                },
+                (
+                    html::p()
+                        .class("tagline")
+                        .child(speech::said("refusals-told")),
+                    self.filters(),
+                    move || self.listed(),
+                    html::div().class("dialog-actions").child(
+                        html::button()
+                            .r#type("button")
+                            .on(ev::click, move |_| alarm.stop_looking())
+                            .child(speech::said("close")),
+                    ),
+                ),
+            ),
+            move || {
+                confirming
+                    .get()
+                    .then(|| self.found.get().map(|found| self.asked(found, trying_all)))
+                    .flatten()
+            },
+        )
+    }
+    fn filters(self) -> impl IntoView {
+        let shown =
+            move |shown: Shown| Signal::derive(move || self.filter.with(|f| f.shown == shown));
+        let show = move |shown: Shown| {
+            move || {
+                self.filter.update(|filter| filter.shown = shown);
+                self.at_most.set(PAGE);
+            }
+        };
+
+        html::div().class("refusal-filters").child((
+            html::label().child((
+                html::span().child(speech::said("refusals-refused-by")),
+                html::select()
+                    .on(ev::change, move |event| {
+                        let picked = event_target_value(&event);
+                        self.filter.update(|filter| {
+                            filter.listener = (!picked.is_empty()).then_some(picked)
+                        });
+                        self.at_most.set(PAGE);
+                    })
+                    .child(move || self.listener_options()),
+            )),
+            button_group::button_group(
+                speech::said("refusals-shown"),
+                (
+                    button_group::group_button(
+                        shown(Shown::NotAcknowledged),
+                        show(Shown::NotAcknowledged),
+                        speech::said("refusals-not-acknowledged"),
+                        None,
+                    ),
+                    button_group::group_button(
+                        shown(Shown::All),
+                        show(Shown::All),
+                        speech::said("refusals-all"),
+                        None,
+                    ),
+                ),
+            ),
+        ))
+    }
+
+    fn listener_options(self) -> impl IntoView {
+        let picked = self.filter.with(|filter| filter.listener.clone());
+        let mut listeners = self
+            .found
+            .with(|found| found.as_ref().map(|found| found.listeners.clone()))
+            .unwrap_or_default();
+        if let Some(picked) = &picked
+            && !listeners
+                .iter()
+                .any(|listener| &listener.listener == picked)
+        {
+            listeners.push(RefusingListener {
+                listener: picked.clone(),
+                refused: 0,
+            });
+        }
+        let in_all = listeners
+            .iter()
+            .map(|listener| listener.refused)
+            .sum::<usize>();
+
+        (
+            html::option()
+                .value("")
+                .selected(picked.is_none())
+                .child(speech::say_with(
+                    "refusals-every-listener",
+                    &[("count", in_all.into())],
+                )),
+            listeners
+                .into_iter()
+                .map(|listener| {
+                    let chosen = picked.as_ref() == Some(&listener.listener);
+                    html::option()
+                        .value(listener.listener.clone())
+                        .selected(chosen)
+                        .child(format!("{} · {}", listener.listener, listener.refused))
+                })
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    fn listed(self) -> impl IntoView {
+        let found = self.found.get()?;
+        if found.refusals.is_empty() {
+            return Some(
+                html::p()
+                    .class("empty")
+                    .child(speech::said("refusals-none"))
+                    .into_any(),
+            );
+        }
+        let listener = self.filter.with(|filter| filter.listener.clone());
+
+        Some(
+            (
+                self.band(&found, listener),
                 html::ul()
                     .class("refused")
                     .attr("aria-label", speech::said("refusals-list"))
                     .child(
-                        refusals
-                            .into_iter()
-                            .map(|refusal| refused(refusal, alarm))
+                        found
+                            .refusals
+                            .iter()
+                            .cloned()
+                            .map(|refusal| crate::refusals::dialog::refused(refusal, self.alarm))
                             .collect::<Vec<_>>(),
+                    ),
+                (found.matching > found.refusals.len()).then(|| self.paging(&found)),
+            )
+                .into_any(),
+        )
+    }
+
+    fn band(self, found: &RefusalsFound, listener: Option<String>) -> impl IntoView {
+        let matching = match listener {
+            Some(listener) => speech::say_with(
+                "refusals-matching-by",
+                &[
+                    ("count", found.matching.into()),
+                    ("listener", listener.into()),
+                ],
+            ),
+            None => speech::say_with("refusals-matching", &[("count", found.matching.into())]),
+        };
+        let to_try_again = found.to_try_again();
+
+        html::div().class("refusal-band").child((
+            html::p().child((
+                html::strong().child(matching),
+                (found.too_old > 0).then(|| {
+                    (
+                        html::br(),
+                        speech::say_with("refusals-too-old", &[("count", found.too_old.into())]),
                     )
-                    .into_any()
-            },
-            html::div().class("dialog-actions").child(
+                }),
+            )),
+            (to_try_again > 0).then(|| {
                 html::button()
                     .r#type("button")
-                    .on(ev::click, move |_| alarm.stop_looking())
-                    .child(speech::said("close")),
+                    .class("primary")
+                    .on(ev::click, move |_| self.confirming.set(true))
+                    .child(speech::say_with(
+                        "refusals-try-all",
+                        &[("count", to_try_again.into())],
+                    ))
+            }),
+        ))
+    }
+
+    fn paging(self, found: &RefusalsFound) -> impl IntoView {
+        html::div().class("refusal-paging").child((
+            html::span().child(speech::say_with(
+                "refusals-showing",
+                &[
+                    ("shown", found.refusals.len().into()),
+                    ("count", found.matching.into()),
+                ],
+            )),
+            html::button()
+                .r#type("button")
+                .on(ev::click, move |_| {
+                    self.at_most.update(|at_most| *at_most += PAGE)
+                })
+                .child(speech::said("refusals-more")),
+        ))
+    }
+
+    fn asked(self, found: RefusalsFound, trying_all: Act<RefusalsFilter>) -> impl IntoView {
+        let to_try_again = found.to_try_again();
+        let going_back = match self.filter.with(|filter| filter.listener.clone()) {
+            Some(listener) => {
+                speech::say_with("refusals-try-all-by", &[("listener", listener.into())])
+            }
+            None => speech::say("refusals-try-all-each"),
+        };
+        let cancel = move || self.confirming.set(false);
+
+        dialog::modal(
+            speech::say_with("refusals-try-all-asked", &[("count", to_try_again.into())]),
+            "trying-all",
+            cancel,
+            (
+                html::p().child(going_back),
+                (found.too_old > 0).then(|| {
+                    html::p().class("hint").child(speech::say_with(
+                        "refusals-try-all-too-old",
+                        &[("count", found.too_old.into())],
+                    ))
+                }),
+                dialog::actions(
+                    cancel,
+                    html::button()
+                        .r#type("button")
+                        .class("primary")
+                        .attr("aria-busy", move || trying_all.busy())
+                        .on(ev::click, move |_| {
+                            trying_all.start(self.filter.get_untracked())
+                        })
+                        .child(speech::say_with(
+                            "refusals-try-all",
+                            &[("count", to_try_again.into())],
+                        )),
+                ),
             ),
-        ),
-    )
+        )
+    }
 }
 
 fn refused(refusal: Refusal, alarm: Alarm) -> impl IntoView {
