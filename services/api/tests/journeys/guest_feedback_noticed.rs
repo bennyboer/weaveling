@@ -43,6 +43,12 @@ pub async fn feedback_a_guest_gives_is_told_a_member_watching_by_the_bell_and_by
     // and: priya, who joined it as a guest
     let token = journey.link_for_anyone(&copy).await;
     let priya = journey.joined_as_guest(&token, "Priya").await;
+    // and: the feedback heard her name, which a submission carries along
+    let named = "SELECT count(*) FROM guest_names WHERE name = 'Priya'";
+    assert!(
+        until(|| async { journey.backend.count("feedback", named).await == 1 }).await,
+        "a guest the feedback has not heard of yet gives feedback without a name"
+    );
 
     // when: priya gives a comment there
     let hers = journey

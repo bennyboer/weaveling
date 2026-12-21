@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use async_trait::async_trait;
 use thiserror::Error;
 use time::{Duration, OffsetDateTime};
@@ -78,6 +80,11 @@ impl DeadLetter {
 /// An unacknowledged one only loses its message's payload.
 /// The rest of it stays until someone acknowledges it.
 // TODO D5: forget a dead letter 90 days after it died, acknowledged or not
+/// The listeners a batch of deliveries waits for, each once.
+pub(crate) fn waiting_listeners(deliveries: &[(ListenerName, Message)]) -> HashSet<&ListenerName> {
+    deliveries.iter().map(|(listener, _)| listener).collect()
+}
+
 #[async_trait]
 pub trait Deliveries: Send + Sync {
     async fn enqueue(
@@ -85,6 +92,19 @@ pub trait Deliveries: Send + Sync {
         listener: &ListenerName,
         message: &Message,
     ) -> Result<(), DeliveryError>;
+
+    /// Enqueues each message for its listener, in the order given.
+    /// A store that can write them in one transaction does, so they are kept all or none.
+    async fn enqueue_all(
+        &self,
+        deliveries: &[(ListenerName, Message)],
+    ) -> Result<(), DeliveryError> {
+        for (listener, message) in deliveries {
+            self.enqueue(listener, message).await?;
+        }
+
+        Ok(())
+    }
 
     /// Claims the deliveries due for one listener, the oldest first, at most `at_most` of them.
     async fn claim_due(

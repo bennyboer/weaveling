@@ -209,20 +209,37 @@ impl Deliveries for SqliteDeliveries {
         listener: &ListenerName,
         message: &Message,
     ) -> Result<(), DeliveryError> {
-        let _writing = self.writing.lock().await;
-        sqlx::query(ENQUEUE)
-            .bind(listener.as_str())
-            .bind(written_uuid(&message.id))
-            .bind(written_uuid(&message.conversation.as_message_id()))
-            .bind(message.caused_by.as_ref().map(written_uuid))
-            .bind(message.routing.to_string())
-            .bind(message.payload.to_string())
-            .bind(text::to_text(message.occurred_at))
-            .execute(&self.pool)
+        self.enqueue_all(&[(listener.clone(), message.clone())])
             .await
-            .map_err(unreachable)?;
+    }
 
-        let _ = self.waking.send(Woken::For(listener.clone()));
+    async fn enqueue_all(
+        &self,
+        deliveries: &[(ListenerName, Message)],
+    ) -> Result<(), DeliveryError> {
+        if deliveries.is_empty() {
+            return Ok(());
+        }
+        let _writing = self.writing.lock().await;
+        let mut transaction = self.pool.begin().await.map_err(unreachable)?;
+        for (listener, message) in deliveries {
+            sqlx::query(ENQUEUE)
+                .bind(listener.as_str())
+                .bind(written_uuid(&message.id))
+                .bind(written_uuid(&message.conversation.as_message_id()))
+                .bind(message.caused_by.as_ref().map(written_uuid))
+                .bind(message.routing.to_string())
+                .bind(message.payload.to_string())
+                .bind(text::to_text(message.occurred_at))
+                .execute(&mut *transaction)
+                .await
+                .map_err(unreachable)?;
+        }
+        transaction.commit().await.map_err(unreachable)?;
+
+        for listener in crate::delivering::waiting_listeners(deliveries) {
+            let _ = self.waking.send(Woken::For(listener.clone()));
+        }
 
         Ok(())
     }

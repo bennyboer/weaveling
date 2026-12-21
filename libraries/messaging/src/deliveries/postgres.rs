@@ -181,14 +181,13 @@ fn message_in(row: &PgRow, delivery: i64) -> Result<(ListenerName, Message, i32)
     ))
 }
 
-#[async_trait]
-impl Deliveries for PostgresDeliveries {
-    async fn enqueue(
+impl PostgresDeliveries {
+    async fn enqueued_together(
         &self,
-        listener: &ListenerName,
-        message: &Message,
-    ) -> Result<(), DeliveryError> {
-        transacting::postgres::retried(|| {
+        deliveries: &[(ListenerName, Message)],
+    ) -> Result<(), sqlx::Error> {
+        let mut transaction = self.pool.begin().await?;
+        for (listener, message) in deliveries {
             sqlx::query(ENQUEUE)
                 .bind(listener.as_str())
                 .bind(message.id.as_uuid())
@@ -197,20 +196,42 @@ impl Deliveries for PostgresDeliveries {
                 .bind(message.routing.to_string())
                 .bind(&message.payload)
                 .bind(message.occurred_at)
-                .execute(&self.pool)
-        })
-        .await
-        .map_err(unreachable)?;
-
-        transacting::postgres::retried(|| {
+                .execute(&mut *transaction)
+                .await?;
+        }
+        for listener in crate::delivering::waiting_listeners(deliveries) {
             sqlx::query(NOTIFY)
                 .bind(listener.as_str())
-                .execute(&self.pool)
-        })
-        .await
-        .map_err(unreachable)?;
+                .execute(&mut *transaction)
+                .await?;
+        }
 
-        Ok(())
+        transaction.commit().await
+    }
+}
+
+#[async_trait]
+impl Deliveries for PostgresDeliveries {
+    async fn enqueue(
+        &self,
+        listener: &ListenerName,
+        message: &Message,
+    ) -> Result<(), DeliveryError> {
+        self.enqueue_all(&[(listener.clone(), message.clone())])
+            .await
+    }
+
+    async fn enqueue_all(
+        &self,
+        deliveries: &[(ListenerName, Message)],
+    ) -> Result<(), DeliveryError> {
+        if deliveries.is_empty() {
+            return Ok(());
+        }
+
+        transacting::postgres::retried(|| self.enqueued_together(deliveries))
+            .await
+            .map_err(unreachable)
     }
 
     async fn claim_due(

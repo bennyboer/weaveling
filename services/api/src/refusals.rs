@@ -153,6 +153,13 @@ impl Deliveries for TellingDeliveries {
         self.kept.enqueue(listener, message).await
     }
 
+    async fn enqueue_all(
+        &self,
+        deliveries: &[(ListenerName, Message)],
+    ) -> Result<(), DeliveryError> {
+        self.kept.enqueue_all(deliveries).await
+    }
+
     async fn claim_due(
         &self,
         listener: &ListenerName,

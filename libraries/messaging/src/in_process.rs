@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use tokio::sync::watch;
 
 use crate::delivering::Deliveries;
-use crate::listening::{Listener, ListenerName, Publisher, Undelivered};
+use crate::listening::{Listener, ListenerName, Publisher, StoppedAt, Undelivered};
 use crate::message::Message;
 
 pub struct InProcessDispatcher {
@@ -85,6 +85,28 @@ impl Publisher for InProcessDispatcher {
         }
 
         Ok(())
+    }
+
+    async fn publish_all(&self, messages: Vec<Message>) -> Result<(), StoppedAt> {
+        let Some(first) = messages.first() else {
+            return Ok(());
+        };
+        let deliveries: Vec<(ListenerName, Message)> = messages
+            .iter()
+            .flat_map(|message| {
+                self.interested_in(message)
+                    .into_iter()
+                    .map(move |listener| (listener.named(), message.clone()))
+            })
+            .collect();
+
+        self.deliveries
+            .enqueue_all(&deliveries)
+            .await
+            .map_err(|why| StoppedAt {
+                at: 0,
+                why: Undelivered::because(first.routing.clone(), why),
+            })
     }
 }
 
@@ -262,6 +284,31 @@ mod tests {
 
         // then: it hears it
         assert_eq!(listener.what_it_heard(), vec!["idea.captured"]);
+    }
+
+    #[tokio::test]
+    async fn a_batch_reaches_everyone_interested_in_each_of_its_messages() {
+        // given: two listeners on different keys
+        let dispatcher = a_workbench();
+        let captured = Overheard::named("captured", "idea.captured", Delivery::Kept, false);
+        let anything = Overheard::named("anything", "idea.*", Delivery::Kept, false);
+        dispatcher.listen(captured.clone());
+        dispatcher.listen(anything.clone());
+
+        // when: a batch of two messages is published
+        dispatcher
+            .dispatcher
+            .publish_all(vec![a_message("idea.captured"), a_message("idea.retitled")])
+            .await
+            .expect("publishing should succeed");
+        dispatcher.drain().await;
+
+        // then: each hears what it subscribed to, in order
+        assert_eq!(captured.what_it_heard(), vec!["idea.captured"]);
+        assert_eq!(
+            anything.what_it_heard(),
+            vec!["idea.captured", "idea.retitled"]
+        );
     }
 
     #[tokio::test]

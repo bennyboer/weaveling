@@ -1139,6 +1139,14 @@ pub async fn the_owner_of_a_deleted_project_neither_lists_its_members_nor_invite
         until(|| async { server.get(&at).await.status_code() == StatusCode::OK }).await,
         "its owner may list the members once they have heard of her"
     );
+    // and: the projects heard she owns it, so she may delete it
+    let owned = crate::journeys::a_query_of(format!(
+        "SELECT count(*) FROM access_roles WHERE project = '{project}'"
+    ));
+    assert!(
+        until(|| async { journey.backend.count("projects", owned).await == 1 }).await,
+        "the projects hear of her apart from the members"
+    );
 
     // when: it is deleted long ago and the trash purged
     journey

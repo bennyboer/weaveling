@@ -341,6 +341,79 @@ pub async fn an_enqueued_delivery_wakes_its_listener(deliveries: &impl Deliverie
     );
 }
 
+pub async fn a_batch_becomes_one_delivery_per_listener_and_message(deliveries: &impl Deliveries) {
+    // given: two messages, the first for two listeners, the second for one of them
+    let captured = a_message("idea.captured");
+    let retitled = a_message("idea.retitled");
+
+    // when: they are enqueued as one batch
+    deliveries
+        .enqueue_all(&[
+            (a_listener("catalogue-idea"), captured.clone()),
+            (a_listener("pin-idea"), captured.clone()),
+            (a_listener("catalogue-idea"), retitled.clone()),
+        ])
+        .await
+        .expect("enqueuing should succeed");
+
+    // then: each listener claims its own, in the order of the batch
+    let catalogued = deliveries
+        .claim_due(&a_listener("catalogue-idea"), clock::at(1_000), 16)
+        .await
+        .expect("claiming should succeed");
+    let pinned = deliveries
+        .claim_due(&a_listener("pin-idea"), clock::at(1_000), 16)
+        .await
+        .expect("claiming should succeed");
+    assert_eq!(
+        catalogued
+            .iter()
+            .map(|queued| queued.message.id)
+            .collect::<Vec<_>>(),
+        vec![captured.id, retitled.id],
+        "a batch written out of order would let a later message overtake"
+    );
+    assert_eq!(
+        pinned
+            .iter()
+            .map(|queued| queued.message.id)
+            .collect::<Vec<_>>(),
+        vec![captured.id]
+    );
+}
+
+pub async fn a_batch_wakes_each_of_its_listeners(deliveries: &impl Deliveries) {
+    // given: someone waiting to be woken
+    let mut wakes = deliveries
+        .wakes()
+        .await
+        .expect("asking for wake-ups is not a failure");
+
+    // when: a batch for two listeners is enqueued
+    deliveries
+        .enqueue_all(&[
+            (a_listener("catalogue-idea"), a_message("idea.captured")),
+            (a_listener("pin-idea"), a_message("idea.captured")),
+        ])
+        .await
+        .expect("enqueuing should succeed");
+
+    // then: whoever waits is woken for each of them
+    let mut woken = Vec::new();
+    for _ in 0..2 {
+        woken.push(
+            tokio::time::timeout(std::time::Duration::from_secs(1), wakes.woken())
+                .await
+                .expect("an enqueued batch wakes whoever waits"),
+        );
+    }
+    assert!(woken.contains(&Woken::For(a_listener("catalogue-idea"))));
+    assert!(
+        woken.contains(&Woken::For(a_listener("pin-idea"))),
+        "a listener left unwoken waits for the next look, seconds later"
+    );
+}
+
 pub async fn an_acknowledged_dead_letter_is_kept_and_marked(deliveries: &impl Deliveries) {
     // given: two dead letters
     let acknowledged = a_dead_letter(deliveries, "idea.captured").await;
@@ -784,6 +857,11 @@ macro_rules! conformance_tests {
             a_listener_claims_none_of_another_listeners_deliveries
         );
         $crate::delivery_conformance_case!($workbench, an_enqueued_delivery_wakes_its_listener);
+        $crate::delivery_conformance_case!(
+            $workbench,
+            a_batch_becomes_one_delivery_per_listener_and_message
+        );
+        $crate::delivery_conformance_case!($workbench, a_batch_wakes_each_of_its_listeners);
         $crate::delivery_conformance_case!($workbench, a_handled_delivery_is_gone);
         $crate::delivery_conformance_case!($workbench, a_claimed_delivery_is_not_handed_out_twice);
         $crate::delivery_conformance_case!(
