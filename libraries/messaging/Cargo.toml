@@ -9,9 +9,9 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-time = { workspace = true }
+time = { workspace = true, features = ["serde-well-known"] }
 tokio = { workspace = true, features = ["rt", "time", "sync", "macros"] }
-uuid = { workspace = true, features = ["v7"] }
+uuid = { workspace = true, features = ["v7", "serde"] }
 sqlx = { workspace = true, optional = true, features = ["uuid"] }
 
 clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }

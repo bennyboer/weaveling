@@ -69,12 +69,30 @@ impl InProcessDispatcher {
     }
 }
 
+/// The listeners a message is handed to, each with what it is handed:
+/// a redelivery hands the message it carries to the one listener it names, and nothing to anyone else;
+/// any other message is handed as it is to every listener that hears it.
+impl InProcessDispatcher {
+    fn addressed(&self, message: &Message) -> Result<Vec<(ListenerName, Message)>, Undelivered> {
+        match message.redelivered() {
+            Some(redelivered) => redelivered
+                .map(|addressed| vec![addressed])
+                .map_err(|why| Undelivered::because(message.routing.clone(), why)),
+            None => Ok(self
+                .interested_in(message)
+                .into_iter()
+                .map(|listener| (listener.named(), message.clone()))
+                .collect()),
+        }
+    }
+}
+
 #[async_trait]
 impl Publisher for InProcessDispatcher {
     async fn publish(&self, message: Message) -> Result<(), Undelivered> {
-        for listener in self.interested_in(&message) {
+        for (listener, handed) in self.addressed(&message)? {
             self.deliveries
-                .enqueue(&listener.named(), &message)
+                .enqueue(&listener, &handed)
                 .await
                 .map_err(|why| Undelivered::because(message.routing.clone(), why))?;
         }
@@ -82,18 +100,23 @@ impl Publisher for InProcessDispatcher {
         Ok(())
     }
 
+    /// Hands over the messages before the first that cannot be addressed, as one batch,
+    /// and stops at that one.
     async fn publish_all(&self, messages: Vec<Message>) -> Result<(), StoppedAt> {
         let Some(first) = messages.first() else {
             return Ok(());
         };
-        let deliveries: Vec<(ListenerName, Message)> = messages
-            .iter()
-            .flat_map(|message| {
-                self.interested_in(message)
-                    .into_iter()
-                    .map(move |listener| (listener.named(), message.clone()))
-            })
-            .collect();
+        let mut deliveries = Vec::new();
+        let mut unaddressed = None;
+        for (at, message) in messages.iter().enumerate() {
+            match self.addressed(message) {
+                Ok(addressed) => deliveries.extend(addressed),
+                Err(why) => {
+                    unaddressed = Some(StoppedAt { at, why });
+                    break;
+                }
+            }
+        }
 
         self.deliveries
             .enqueue_all(&deliveries)
@@ -101,7 +124,9 @@ impl Publisher for InProcessDispatcher {
             .map_err(|why| StoppedAt {
                 at: 0,
                 why: Undelivered::because(first.routing.clone(), why),
-            })
+            })?;
+
+        unaddressed.map_or(Ok(()), Err)
     }
 }
 

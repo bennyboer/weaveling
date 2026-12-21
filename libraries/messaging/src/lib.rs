@@ -6,6 +6,9 @@ mod fake;
 mod in_process;
 mod listening;
 mod message;
+mod redelivery;
+#[cfg(test)]
+mod redelivery_tests;
 mod routing;
 
 #[cfg(feature = "postgres")]
@@ -31,6 +34,7 @@ pub use listening::{
     Notifications, Publisher, StoppedAt, Undelivered, Wakes, WithoutInbox, Woken,
 };
 pub use message::{Conversation, Message, MessageId, Misshapen, Unshaped};
+pub use redelivery::{REDELIVER, Unredeliverable};
 pub use routing::{InvalidRoutingKey, RoutingKey, Subscription};
 
 #[cfg(feature = "postgres")]

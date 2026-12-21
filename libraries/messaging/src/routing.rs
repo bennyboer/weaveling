@@ -1,12 +1,14 @@
 use std::fmt::{self, Display, Formatter};
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 const SEPARATOR: char = '.';
 const ONE: &str = "*";
 const REST: &str = "#";
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
 pub struct RoutingKey(Vec<String>);
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -79,6 +81,20 @@ fn covers(pattern: &[String], key: &[String]) -> bool {
     match key.first() {
         Some(part) => (head == ONE || head == part) && covers(&pattern[1..], &key[1..]),
         None => false,
+    }
+}
+
+impl From<RoutingKey> for String {
+    fn from(key: RoutingKey) -> Self {
+        key.to_string()
+    }
+}
+
+impl TryFrom<String> for RoutingKey {
+    type Error = InvalidRoutingKey;
+
+    fn try_from(key: String) -> Result<Self, Self::Error> {
+        RoutingKey::parse(&key)
     }
 }
 
