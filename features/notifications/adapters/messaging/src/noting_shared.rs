@@ -455,7 +455,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_issued_link_the_listener_cannot_read_belongs_in_dead_letters() {
+    async fn an_issued_link_the_listener_cannot_read_belongs_among_the_refusals() {
         // given: the listener noting what is shared
         let bench = a_workbench().await;
 

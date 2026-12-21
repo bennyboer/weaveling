@@ -570,7 +570,7 @@ That pass needs no new machinery. The export already holds every aggregate's eve
 
 ### Who reads a refusal differs, the flow does not
 
-Every mode runs [one flow](./ROADMAP.md#milestone-11b--one-flow-in-every-mode). A refused message is retried with a growing backoff. When the attempts run out, it is set aside as a [dead letter](#messaging--the-seam-now-the-transport-later). What differs is who reads the dead letter. A server has someone who runs it. Local mode has no ops team, but the person who caused the failure is sitting right there. So the client shows the author what was refused. The author can try again or dismiss it.
+Every mode runs [one flow](./ROADMAP.md#milestone-11b--one-flow-in-every-mode). A refused message is retried with a growing backoff. When the attempts run out, it is given up and kept as a refusal by the [refusals feature](./features/refusals). What differs is who reads the refusal. A server has someone who runs it. Local mode has no ops team, but the person who caused the failure is sitting right there. So the client shows the author what was refused. The author can try again or dismiss it.
 
 Who reads it is a **deployment matter, never something a feature reads**. `Publisher` only returns the one error that a broker can truthfully report. The reason is that a feature must behave the same way in both modes. Publisher confirms only say that the *broker* accepted a message. Consumer acks go to the broker and do not come back to the publisher. Anything richer would be a guarantee that only works in-process. Having the local mode makes this rule stricter, not looser: the code has to work in both modes.
 

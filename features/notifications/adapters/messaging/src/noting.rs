@@ -233,7 +233,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_change_the_listener_cannot_read_belongs_in_dead_letters() {
+    async fn a_change_the_listener_cannot_read_belongs_among_the_refusals() {
         // given: the listener noting changed roles
         let bench = a_workbench();
 

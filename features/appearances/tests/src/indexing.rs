@@ -581,7 +581,7 @@ async fn a_message_no_listener_can_read_is_refused() {
             .handle(&nonsense(ideas_contract::DISCARDED))
             .await
             .is_err(),
-        "a message a listener cannot act on belongs in dead letters, not silently dropped"
+        "a message a listener cannot act on belongs among the refusals, not silently dropped"
     );
 }
 

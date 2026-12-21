@@ -142,7 +142,7 @@ async fn what_tells_no_project_abandoned_is_refused() {
             .handle(&abandoned(&id, "DISBANDED"))
             .await
             .is_err(),
-        "a message the listener cannot act on belongs in dead letters"
+        "a message the listener cannot act on belongs among the refusals"
     );
     // and: the project is still found
     assert!(wired.projects.read(&id, &Agent::Local).await.is_ok());

@@ -264,7 +264,7 @@ async fn a_start_naming_an_outline_that_was_never_stored_is_refused() {
             .handle(&told_of(&a_start(&never_written, "project_1")))
             .await
             .is_err(),
-        "a projector that cannot read the stream it was told about belongs in dead letters"
+        "a projector that cannot read the stream it was told about belongs among the refusals"
     );
 }
 

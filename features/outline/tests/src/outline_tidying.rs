@@ -511,7 +511,7 @@ async fn discarding_an_idea_still_indexed_in_a_discarded_book_is_harmless() {
         }))
         .await
         .expect(
-            "a discarded book has nothing left to detach, so this must not end in dead letters",
+            "a discarded book has nothing left to detach, so this must not end among the refusals",
         );
 }
 
@@ -528,7 +528,7 @@ async fn a_discard_that_is_not_a_published_event_is_refused() {
     // then: hearing it fails
     assert!(
         wired.on_idea_discarded.handle(&nonsense).await.is_err(),
-        "a message the listener cannot act on belongs in dead letters, not silently dropped"
+        "a message the listener cannot act on belongs among the refusals, not silently dropped"
     );
 }
 

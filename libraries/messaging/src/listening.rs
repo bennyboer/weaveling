@@ -208,7 +208,7 @@ pub trait Notifications: Send {
 pub enum Woken {
     /// A delivery waits for this listener.
     For(ListenerName),
-    /// A delivery may wait for any listener, as when a dead letter is tried again or wake-ups were missed.
+    /// A delivery may wait for any listener, as when a refusal is tried again or wake-ups were missed.
     Everyone,
 }
 

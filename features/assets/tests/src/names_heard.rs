@@ -304,7 +304,7 @@ async fn what_tells_no_name_nor_deletion_is_refused() {
             ))
             .await
             .is_err(),
-        "a message the listener cannot act on belongs in dead letters"
+        "a message the listener cannot act on belongs among the refusals"
     );
     assert!(
         inboxed(project_names(&wired))
@@ -317,6 +317,6 @@ async fn what_tells_no_name_nor_deletion_is_refused() {
             ))
             .await
             .is_err(),
-        "a message the listener cannot act on belongs in dead letters"
+        "a message the listener cannot act on belongs among the refusals"
     );
 }

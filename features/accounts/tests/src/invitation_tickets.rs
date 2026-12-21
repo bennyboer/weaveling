@@ -197,7 +197,7 @@ async fn an_issue_to_no_address_or_until_no_time_is_refused() {
     ] {
         assert!(
             tickets.handle(&unreadable).await.is_err(),
-            "a message the listener cannot act on belongs in dead letters"
+            "a message the listener cannot act on belongs among the refusals"
         );
     }
     // and: no ticket is kept

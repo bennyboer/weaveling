@@ -84,7 +84,7 @@ async fn what_is_no_sign_up_or_names_no_address_is_refused_and_teaches_nothing()
         // then: it is refused
         assert!(
             listener.handle(&unreadable).await.is_err(),
-            "a message the listener cannot act on belongs in dead letters"
+            "a message the listener cannot act on belongs among the refusals"
         );
     }
     // and: nobody is known
@@ -145,7 +145,7 @@ async fn what_tells_no_deletion_forgets_nobody() {
     // then: it is refused
     assert!(
         refused.is_err(),
-        "a message the listener cannot act on belongs in dead letters"
+        "a message the listener cannot act on belongs among the refusals"
     );
     // and: she is still known
     assert_eq!(known(&wired).await.len(), 1);

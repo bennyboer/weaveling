@@ -222,7 +222,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_acceptance_the_listener_cannot_act_on_belongs_in_dead_letters() {
+    async fn an_acceptance_the_listener_cannot_act_on_belongs_among_the_refusals() {
         // given: a founded project
         let bench = a_founded_project().await;
 

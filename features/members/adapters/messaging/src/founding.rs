@@ -213,7 +213,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_message_that_is_no_started_project_belongs_in_dead_letters() {
+    async fn a_message_that_is_no_started_project_belongs_among_the_refusals() {
         // given: the listener
         let listener = bench().listener;
 

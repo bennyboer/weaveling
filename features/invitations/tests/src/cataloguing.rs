@@ -209,7 +209,7 @@ async fn a_message_about_no_invitation_is_refused() {
             ))
             .await
             .is_err(),
-        "a message the listener cannot act on belongs in dead letters"
+        "a message the listener cannot act on belongs among the refusals"
     );
 }
 

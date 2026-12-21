@@ -395,7 +395,7 @@ async fn discarding_an_idea_still_indexed_on_a_discarded_board_is_harmless() {
         .handle(&asked_to_let_go_everywhere("idea_1"))
         .await
         .expect(
-            "a discarded board has nothing left to unpin, so this must not end in dead letters",
+            "a discarded board has nothing left to unpin, so this must not end among the refusals",
         );
 }
 
@@ -412,7 +412,7 @@ async fn a_discard_that_is_not_a_published_event_is_refused() {
     // then: hearing it is refused
     assert!(
         wired.on_idea_discarded.handle(&nonsense).await.is_err(),
-        "a message the listener cannot act on belongs in dead letters"
+        "a message the listener cannot act on belongs among the refusals"
     );
 }
 

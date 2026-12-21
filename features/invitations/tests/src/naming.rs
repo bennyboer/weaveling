@@ -211,7 +211,7 @@ async fn what_tells_no_name_nor_a_deletion_is_refused() {
         // then: it is refused
         assert!(
             listener.handle(&unreadable).await.is_err(),
-            "a message the listener cannot act on belongs in dead letters"
+            "a message the listener cannot act on belongs among the refusals"
         );
     }
     // and: nothing is named

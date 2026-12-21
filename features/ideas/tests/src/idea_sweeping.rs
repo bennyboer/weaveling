@@ -334,7 +334,7 @@ async fn a_continuation_nobody_can_read_is_refused() {
     // then: it is refused
     assert!(
         wired.sweep.handle(&nonsense).await.is_err(),
-        "a continuation the sweep cannot act on belongs in dead letters, not dropped"
+        "a continuation the sweep cannot act on belongs among the refusals, not dropped"
     );
 }
 

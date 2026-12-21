@@ -215,7 +215,7 @@ async fn an_account_is_known_by_the_newest_language_it_chose() {
 }
 
 #[tokio::test]
-async fn a_language_weaveling_does_not_speak_belongs_in_dead_letters() {
+async fn a_language_weaveling_does_not_speak_belongs_among_the_refusals() {
     // given: the listeners remembering names
     let naming = a_workbench();
 
@@ -229,7 +229,7 @@ async fn a_language_weaveling_does_not_speak_belongs_in_dead_letters() {
 }
 
 #[tokio::test]
-async fn what_tells_no_name_belongs_in_dead_letters() {
+async fn what_tells_no_name_belongs_among_the_refusals() {
     // given: the listeners remembering names
     let naming = a_workbench();
 

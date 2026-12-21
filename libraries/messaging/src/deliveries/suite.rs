@@ -447,7 +447,7 @@ pub async fn the_backoff_grows_with_each_attempt(deliveries: &impl Deliveries) {
     );
     assert!(
         delivering::again_after(ATTEMPTS) > Duration::minutes(1),
-        "the tail has to outlast a database blinking, or an outage dead-letters everything that \
+        "the tail has to outlast a database blinking, or an outage gives up everything that \
          was in flight"
     );
 }

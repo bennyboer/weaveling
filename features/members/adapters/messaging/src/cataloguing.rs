@@ -235,7 +235,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_message_about_members_never_founded_belongs_in_dead_letters() {
+    async fn a_message_about_members_never_founded_belongs_among_the_refusals() {
         // given: the listener
         let listener = bench().listener;
         // and: a joining of members never founded

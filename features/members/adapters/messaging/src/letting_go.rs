@@ -243,7 +243,7 @@ mod tests {
                 .handle(&deleted(json!({ "version": 9, "name": "EMAIL_VERIFIED" })))
                 .await
                 .is_err(),
-            "a message the listener cannot act on belongs in dead letters"
+            "a message the listener cannot act on belongs among the refusals"
         );
     }
 }

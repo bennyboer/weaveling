@@ -512,7 +512,7 @@ async fn a_style_nobody_knows_is_refused() {
             .handle(&restyled(A_PROJECT, "guillemets", 3))
             .await
             .is_err(),
-        "a message the listener cannot act on belongs in dead letters, not silently dropped"
+        "a message the listener cannot act on belongs among the refusals, not silently dropped"
     );
 }
 
@@ -754,7 +754,7 @@ async fn a_restyling_whose_page_keeps_failing_stays_unfinished_until_it_is_tried
         .restyle
         .handle(&asked)
         .await
-        .expect("the dead letter tried again succeeds");
+        .expect("the refusal tried again succeeds");
 
     // then: the whole book has the style
     assert_eq!(plain.texts_of(&book).await, vec!["“Ja.”"; 2]);

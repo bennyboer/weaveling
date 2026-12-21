@@ -221,7 +221,7 @@ mod tests {
                 ))
                 .await
                 .is_err(),
-            "a message the listener cannot act on belongs in dead letters"
+            "a message the listener cannot act on belongs among the refusals"
         );
         // and: nobody shows a picture
         assert!(pictures(&bench).await.is_empty());

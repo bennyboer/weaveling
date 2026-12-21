@@ -216,7 +216,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_guest_told_of_a_mention_the_listener_cannot_read_belongs_in_dead_letters() {
+    async fn a_guest_told_of_a_mention_the_listener_cannot_read_belongs_among_the_refusals() {
         // given: the listener noting guests' mentions
         let bench = a_workbench();
 

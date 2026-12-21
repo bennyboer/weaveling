@@ -213,7 +213,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn what_is_no_deletion_belongs_in_dead_letters() {
+    async fn what_is_no_deletion_belongs_among_the_refusals() {
         // given: bo mentioned in feedback 1
         let bench = a_workbench();
         let notice = bench.mentioned("account_bo", "feedback_1").await;

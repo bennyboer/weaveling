@@ -235,7 +235,7 @@ async fn a_decline_naming_no_invitation_or_no_reason_is_refused() {
         // then: it is refused
         assert!(
             listener.handle(&unreadable).await.is_err(),
-            "a message the listener cannot act on belongs in dead letters"
+            "a message the listener cannot act on belongs among the refusals"
         );
     }
     // and: the invitation stays open

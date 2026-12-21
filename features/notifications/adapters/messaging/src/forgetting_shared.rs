@@ -188,7 +188,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn what_tells_no_end_belongs_in_dead_letters() {
+    async fn what_tells_no_end_belongs_among_the_refusals() {
         // given: bo told of invitation 1
         let bench = a_workbench();
         let notice = bench.shared_with("account_bo", "guest_invitation_1").await;

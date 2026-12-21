@@ -539,6 +539,6 @@ async fn a_message_about_no_project_at_all_is_refused() {
     // then: hearing it fails
     assert!(
         wired.sweep.handle(&nonsense).await.is_err(),
-        "a message the listener cannot act on belongs in dead letters, not silently dropped"
+        "a message the listener cannot act on belongs among the refusals, not silently dropped"
     );
 }

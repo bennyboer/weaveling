@@ -221,7 +221,7 @@ async fn a_message_about_no_project_at_all_is_refused() {
     // then: it is refused
     assert!(
         refused.is_err(),
-        "a message the projector cannot act on belongs in dead letters, not silently dropped"
+        "a message the projector cannot act on belongs among the refusals, not silently dropped"
     );
 }
 
@@ -240,7 +240,7 @@ async fn a_message_about_a_project_that_was_never_stored_is_refused() {
     // then: it is refused
     assert!(
         refused.is_err(),
-        "a refusal reaches dead letters and can be retried, while acknowledging it would \
+        "a refusal is kept and can be tried again, while acknowledging it would \
          drop the project from the listing for good"
     );
 }
