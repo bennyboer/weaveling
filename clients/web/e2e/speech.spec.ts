@@ -916,7 +916,7 @@ test.describe("a browser asking for German, about what went wrong", () => {
     ]);
     await expect(entry.getByRole("button")).toHaveText([
       "Noch einmal versuchen",
-      "Bestätigen",
+      "Als gesehen markieren",
     ]);
     await expect(
       refused.getByRole("button", { name: "Schließen", exact: true }).last(),

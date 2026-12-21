@@ -793,7 +793,7 @@ find-an-idea = Idee suchen
 no-idea-matches = Keine Idee passt.
 
 refusals = Änderungen, die nicht übernommen werden konnten
-refusals-told = Diese Änderungen wurden gespeichert, aber nicht alle Teile von Weaveling haben sie erhalten. Behebe die Ursache und versuch es noch einmal, oder bestätige sie, um den Alarm abzuschalten.
+refusals-told = Diese Änderungen wurden gespeichert, aber nicht alle Teile von Weaveling haben sie erhalten. Behebe die Ursache und versuch es noch einmal, oder markiere sie als gesehen, um den Alarm abzuschalten.
 refusals-none = Hier gibt es nichts mehr zu sehen.
 refusals-list = Abgewiesene Änderungen
 close = Schließen
@@ -806,14 +806,14 @@ refusal-message = Nachricht
 refusal-attempts = Versuche
 refusal-reason = Grund
 refusal-retry = Noch einmal versuchen
-refusal-too-old = Diese Änderung ist älter als 30 Tage und wird nicht noch einmal versucht, weil es das, worum es ging, vielleicht nicht mehr gibt. Bestätige sie, um den Alarm abzuschalten.
-refusal-acknowledge = Bestätigen
+refusal-too-old = Diese Änderung ist älter als 30 Tage und wird nicht noch einmal versucht, weil es das, worum es ging, vielleicht nicht mehr gibt. Markiere sie als gesehen, um den Alarm abzuschalten.
+refusal-acknowledge = Als gesehen markieren
 alarm-note = Einige Änderungen konnten nicht übernommen werden.
 alarm-show = Anzeigen
 refusals-refused-by = Abgewiesen von
 refusals-every-listener = Alle Empfänger · { $count }
 refusals-shown = Was gezeigt wird
-refusals-not-acknowledged = Nicht bestätigt
+refusals-not-acknowledged = Noch nicht gesehen
 refusals-all = Alle
 refusals-matching = { $count } abgewiesen, insgesamt.
 refusals-matching-by = { $count } abgewiesen von { $listener }.
@@ -831,8 +831,8 @@ refusals-try-all-asked = { $count ->
 refusals-try-all-by = Sie gehen zurück an { $listener }, die älteste zuerst. Weist er eine wieder ab, kommt sie nach fünf weiteren Versuchen hierher zurück.
 refusals-try-all-each = Jede geht zurück an den Empfänger, der sie abgewiesen hat, die älteste zuerst. Wird eine wieder abgewiesen, kommt sie nach fünf weiteren Versuchen hierher zurück.
 refusals-try-all-too-old = { $count ->
-        [one] Eine ist zu alt für einen neuen Versuch. Sie bleibt in der Liste, bis du sie bestätigst.
-       *[other] { $count } sind zu alt für einen neuen Versuch. Sie bleiben in der Liste, bis du sie bestätigst.
+        [one] Eine ist zu alt für einen neuen Versuch. Sie bleibt in der Liste, bis du sie als gesehen markierst.
+       *[other] { $count } sind zu alt für einen neuen Versuch. Sie bleiben in der Liste, bis du sie als gesehen markierst.
     }
 refusal-by-accept-taken-up-invitation = Jemand hat eine Einladung angenommen, aber sie wird noch als offen angezeigt. Niemand wurde dem Projekt hinzugefügt, in das sie einlud.
 refusal-by-accounts-remember-trashed-projects = Der Teil für Konten hat nicht erfahren, dass ein Projekt in den Papierkorb verschoben, wiederhergestellt oder gelöscht wurde. Vielleicht nimmt jemand eine Einladung in das Projekt an, während es im Papierkorb liegt. Oder eine Einladung funktioniert nicht, nachdem das Projekt wiederhergestellt wurde.

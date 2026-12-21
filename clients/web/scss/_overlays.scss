@@ -157,13 +157,18 @@
   }
 
   .refused {
-    margin: 0 0 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin: 0.75rem 0 1.5rem;
     padding: 0;
     list-style: none;
 
     li {
-      padding: 0.9rem 0;
-      border-top: 1px solid var(--line);
+      padding: 0.85rem 1rem;
+      border: 1px solid var(--line);
+      border-radius: 0.6rem;
+      background: var(--raised);
     }
 
     li.acknowledged {
@@ -173,6 +178,13 @@
     .plainly {
       margin: 0 0 0.2rem;
       color: var(--ink);
+      font-weight: 500;
+    }
+
+    .dialog-actions {
+      margin: 0.75rem 0 0;
+      padding: 0;
+      border-top: none;
     }
 
     .when {
