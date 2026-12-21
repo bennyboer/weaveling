@@ -54,8 +54,6 @@ pub trait Listener: Send + Sync {
 
     fn listens_to(&self) -> Vec<Subscription>;
 
-    fn when_refused(&self) -> &'static str;
-
     fn hears(&self, routing: &RoutingKey) -> bool {
         self.listens_to().iter().any(|to| to.covers(routing))
     }
@@ -86,7 +84,6 @@ pub type Failure = Box<dyn Error + Send + Sync>;
 pub trait Handler: Send + Sync {
     const NAME: &'static str;
     const LISTENS_TO: &'static [&'static str];
-    const WHEN_REFUSED: &'static str;
     const WITHOUT_INBOX: WithoutInbox;
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure>;
@@ -106,10 +103,6 @@ impl<H: Handler> Listener for H {
                     .expect("a handler's patterns are written at compile time")
             })
             .collect()
-    }
-
-    fn when_refused(&self) -> &'static str {
-        H::WHEN_REFUSED
     }
 
     fn delivery(&self) -> Delivery {
@@ -276,7 +269,6 @@ mod tests {
     impl Handler for Refusing {
         const NAME: &'static str = "refuse-everything";
         const LISTENS_TO: &'static [&'static str] = &["idea.#", "project.deleted"];
-        const WHEN_REFUSED: &'static str = "Nothing was taken in.";
         const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Sweep;
 
         async fn take_in(&self, _message: &Message) -> Result<(), Failure> {
@@ -290,7 +282,6 @@ mod tests {
     impl Handler for Glancing {
         const NAME: &'static str = "glance-at-everything";
         const LISTENS_TO: &'static [&'static str] = &["#"];
-        const WHEN_REFUSED: &'static str = "Nothing was glanced at.";
         const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Fleeting;
 
         async fn take_in(&self, _message: &Message) -> Result<(), Failure> {
@@ -317,9 +308,8 @@ mod tests {
         // given: a handler
         let listener: &dyn Listener = &Refusing;
 
-        // then: it is named, refused, listens and is delivered as it declares
+        // then: it is named, listens and is delivered as it declares
         assert_eq!(listener.named().as_str(), "refuse-everything");
-        assert_eq!(listener.when_refused(), "Nothing was taken in.");
         assert!(listener.hears(&RoutingKey::parse("idea.captured").expect("a plain key")));
         assert!(listener.hears(&RoutingKey::parse("project.deleted").expect("a plain key")));
         assert!(!listener.hears(&RoutingKey::parse("project.started").expect("a plain key")));

@@ -231,8 +231,8 @@ test("the alarm opens what was refused, in plain words", async ({ page }) => {
 test("a refusal nobody has words for still says something", async ({
   page,
 }) => {
-  // given: a refused change without plain words
-  await aServerHolding(page, [refused(1, { plainly: null })]);
+  // given: a change refused by a listener taken out since, which the catalogue has no words for
+  await aServerHolding(page, [refused(1, { listener: "a-listener-taken-out-since" })]);
 
   // when: the alarm is opened
   await lookingAtTheRefusals(page);
@@ -501,7 +501,7 @@ test("the refusals are newest first and picked by the listener that refused them
   // given: two changes refused by one listener and one by another
   await aServerHolding(page, [
     refused(1),
-    refused(2, { listener: "note-feedback-given", plainly: "Feedback was not noted." }),
+    refused(2, { listener: "catalogue-feedback" }),
     refused(3),
   ]);
 
@@ -510,21 +510,21 @@ test("the refusals are newest first and picked by the listener that refused them
 
   // then: all three are listed, the newest first
   await expect(entries(page)).toHaveCount(3);
-  await expect(entries(page).nth(1)).toContainText("Feedback was not noted.");
+  await expect(entries(page).nth(1)).toContainText("A piece of feedback was written, changed, deleted or erased");
   // and: each listener is offered with how many it refused
   await expect(refusedBy(page).locator("option")).toHaveText([
     "All listeners · 3",
     "catalogue-idea · 2",
-    "note-feedback-given · 1",
+    "catalogue-feedback · 1",
   ]);
 
   // when: one listener is picked
-  await refusedBy(page).selectOption("note-feedback-given");
+  await refusedBy(page).selectOption("catalogue-feedback");
 
   // then: only what it refused is listed
   await expect(entries(page)).toHaveCount(1);
-  await expect(entries(page)).toContainText("Feedback was not noted.");
-  await expect(band(page)).toContainText("1 refused by note-feedback-given.");
+  await expect(entries(page)).toContainText("A piece of feedback was written, changed, deleted or erased");
+  await expect(band(page)).toContainText("1 refused by catalogue-feedback.");
 });
 
 test("twenty refusals show at first and twenty more on asking", async ({ page }) => {
@@ -557,7 +557,7 @@ test("trying all again asks first, then sends on everything the filter matches",
   // given: twenty-five changes refused by one listener and one by another
   await aServerHolding(page, [
     ...Array.from({ length: 25 }, (_, nth) => refused(nth + 1)),
-    refused(26, { listener: "note-feedback-given" }),
+    refused(26, { listener: "catalogue-feedback" }),
   ]);
   await lookingAtTheRefusals(page);
   await refusedBy(page).selectOption("catalogue-idea");

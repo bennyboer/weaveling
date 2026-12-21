@@ -23,7 +23,6 @@ impl ForgetNoticesOfDeletedFeedbackListener {
 impl KeptHandler for ForgetNoticesOfDeletedFeedbackListener {
     const NAME: &'static str = "forget-notices-of-deleted-feedback";
     const LISTENS_TO: &'static [&'static str] = &[DELETED, ERASED];
-    const WHEN_REFUSED: &'static str = "The notices about a deleted or erased comment were not deleted. They stay in the bell until they are dismissed or deleted for being old.";
 
     async fn take_in(
         &self,

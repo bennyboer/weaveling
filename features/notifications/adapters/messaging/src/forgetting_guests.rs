@@ -21,7 +21,6 @@ impl ForgetNoticesOfForgottenGuestListener {
 impl KeptHandler for ForgetNoticesOfForgottenGuestListener {
     const NAME: &'static str = "forget-notices-of-forgotten-guest";
     const LISTENS_TO: &'static [&'static str] = &[FORGOTTEN];
-    const WHEN_REFUSED: &'static str = "A guest asked to be forgotten, but the notices kept for them were not deleted. They are deleted once they are old.";
 
     async fn take_in(
         &self,

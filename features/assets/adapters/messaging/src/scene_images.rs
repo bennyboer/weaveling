@@ -24,7 +24,6 @@ impl RememberSceneImagesListener {
 impl KeptHandler for RememberSceneImagesListener {
     const NAME: &'static str = "assets-remember-scene-images";
     const LISTENS_TO: &'static [&'static str] = &[ASSETS_CHANGED, DELETED];
-    const WHEN_REFUSED: &'static str = "Which images a scene shows did not reach the assets feature. An image may still be protected from deletion although no scene shows it, or not be protected although a scene shows it.";
 
     async fn take_in(
         &self,

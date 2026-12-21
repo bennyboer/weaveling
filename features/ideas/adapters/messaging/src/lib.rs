@@ -29,7 +29,6 @@ impl CatalogueIdeasListener {
 impl KeptHandler for CatalogueIdeasListener {
     const NAME: &'static str = "catalogue-idea";
     const LISTENS_TO: &'static [&'static str] = &[CAPTURED, RETITLED, DISCARDED];
-    const WHEN_REFUSED: &'static str = "A change to an idea did not reach the list of ideas.";
 
     async fn take_in(
         &self,

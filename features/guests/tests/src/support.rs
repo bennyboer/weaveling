@@ -70,7 +70,6 @@ struct HeardGuestsForgotten {
 impl Handler for HeardGuestsForgotten {
     const NAME: &'static str = "tests-hear-guests-forgotten";
     const LISTENS_TO: &'static [&'static str] = &[FORGOTTEN];
-    const WHEN_REFUSED: &'static str = "A guest forgotten was not heard by the tests.";
     const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Fleeting;
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {
@@ -97,7 +96,6 @@ struct HeardInvitingAgainPrevented {
 impl Handler for HeardInvitingAgainPrevented {
     const NAME: &'static str = "tests-hear-inviting-again-prevented";
     const LISTENS_TO: &'static [&'static str] = &[INVITING_AGAIN_PREVENTED];
-    const WHEN_REFUSED: &'static str = "An inviting again prevented was not heard by the tests.";
     const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Fleeting;
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {

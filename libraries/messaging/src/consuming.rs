@@ -364,10 +364,6 @@ mod tests {
             vec![Subscription::parse("#").expect("a plain pattern is fine")]
         }
 
-        fn when_refused(&self) -> &'static str {
-            "Nothing an author would miss."
-        }
-
         fn delivery(&self) -> Delivery {
             self.delivery
         }
@@ -428,10 +424,6 @@ mod tests {
             vec![Subscription::parse("#").expect("a plain pattern is fine")]
         }
 
-        fn when_refused(&self) -> &'static str {
-            "Nothing an author would miss."
-        }
-
         async fn handle(&self, _message: &Message) -> Result<(), NotHandled> {
             tokio::time::sleep(std::time::Duration::from_secs(60 * 60)).await;
 
@@ -459,10 +451,6 @@ mod tests {
 
         fn listens_to(&self) -> Vec<Subscription> {
             vec![Subscription::parse("#").expect("a plain pattern is fine")]
-        }
-
-        fn when_refused(&self) -> &'static str {
-            "Nothing an author would miss."
         }
 
         async fn handle(&self, _message: &Message) -> Result<(), NotHandled> {

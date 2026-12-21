@@ -35,7 +35,6 @@ impl RememberProjectsListener {
 impl KeptHandler for RememberProjectsListener {
     const NAME: &'static str = "blocks-remember-projects";
     const LISTENS_TO: &'static [&'static str] = &[STARTED, RENAMED, DELETED];
-    const WHEN_REFUSED: &'static str = "A project's start, new name or deletion did not reach the blocks feature. The project may not be blocked yet, may show an old name among the blocks, or may still be blocked after it was deleted.";
 
     async fn take_in(
         &self,

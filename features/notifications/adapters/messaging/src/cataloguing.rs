@@ -19,7 +19,6 @@ impl CatalogueNoticeListener {
 impl KeptHandler for CatalogueNoticeListener {
     const NAME: &'static str = "catalogue-notice";
     const LISTENS_TO: &'static [&'static str] = &[NOTED, DISMISSED, DELIVERED, NOT_DELIVERED];
-    const WHEN_REFUSED: &'static str = "A notice noted, dismissed or tried by a channel did not reach the account's list of notices.";
 
     async fn take_in(
         &self,

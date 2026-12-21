@@ -67,10 +67,6 @@ impl Listener for ConcurrencyLimitedListener {
         self.listener.listens_to()
     }
 
-    fn when_refused(&self) -> &'static str {
-        self.listener.when_refused()
-    }
-
     fn hears(&self, routing: &RoutingKey) -> bool {
         self.listener.hears(routing)
     }
@@ -132,10 +128,6 @@ mod tests {
 
         fn listens_to(&self) -> Vec<Subscription> {
             vec![Subscription::parse("#").expect("everything is a subscription")]
-        }
-
-        fn when_refused(&self) -> &'static str {
-            "never refused"
         }
 
         fn delivery(&self) -> Delivery {

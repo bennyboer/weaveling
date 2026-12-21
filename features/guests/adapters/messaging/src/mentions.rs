@@ -64,7 +64,6 @@ impl TellMentionedGuestsListener {
 impl KeptHandler for TellMentionedGuestsListener {
     const NAME: &'static str = "guests-tell-mentioned-guests";
     const LISTENS_TO: &'static [&'static str] = &[MENTIONED];
-    const WHEN_REFUSED: &'static str = "A piece of feedback mentioned guests, but the guests feature did not hear it. They are mailed nothing about it.";
 
     async fn take_in(
         &self,

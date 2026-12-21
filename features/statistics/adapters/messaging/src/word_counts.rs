@@ -44,7 +44,6 @@ impl ProjectWordCountsListener {
 impl KeptHandler for ProjectWordCountsListener {
     const NAME: &'static str = "keep-word-counts";
     const LISTENS_TO: &'static [&'static str] = &[WORDS_COUNTED, DELETED];
-    const WHEN_REFUSED: &'static str = "A scene's word count was not updated.";
 
     async fn take_in(
         &self,

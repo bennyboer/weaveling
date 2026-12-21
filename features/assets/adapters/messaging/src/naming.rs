@@ -40,7 +40,6 @@ impl KeptHandler for RememberPeopleListener {
         SIGNED_UP_BY_INVITATION,
         accounts_contract::DELETED,
     ];
-    const WHEN_REFUSED: &'static str = "An account's sign-up or deletion did not reach the assets feature. The storage overview may not show the account's name and address, or may still show a deleted account.";
 
     async fn take_in(
         &self,
@@ -106,7 +105,6 @@ impl RememberProjectNamesListener {
 impl KeptHandler for RememberProjectNamesListener {
     const NAME: &'static str = "assets-remember-project-names";
     const LISTENS_TO: &'static [&'static str] = &[STARTED, RENAMED, projects_contract::DELETED];
-    const WHEN_REFUSED: &'static str = "A project's new name or its deletion did not reach the assets feature. The storage overview may show an old name, or still show a deleted project.";
 
     async fn take_in(
         &self,

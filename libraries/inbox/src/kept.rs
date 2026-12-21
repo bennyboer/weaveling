@@ -10,7 +10,6 @@ use crate::{Failed, Inbox};
 pub trait KeptHandler: Send + Sync {
     const NAME: &'static str;
     const LISTENS_TO: &'static [&'static str];
-    const WHEN_REFUSED: &'static str;
 
     async fn take_in(
         &self,
@@ -23,7 +22,6 @@ pub trait KeptHandler: Send + Sync {
 pub trait EffectHandler: Send + Sync {
     const NAME: &'static str;
     const LISTENS_TO: &'static [&'static str];
-    const WHEN_REFUSED: &'static str;
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure>;
 }
@@ -76,10 +74,6 @@ impl<H: KeptHandler> Listener for Inboxed<H> {
                     .expect("a handler's patterns are written at compile time")
             })
             .collect()
-    }
-
-    fn when_refused(&self) -> &'static str {
-        H::WHEN_REFUSED
     }
 
     async fn handle(&self, message: &Message) -> Result<(), NotHandled> {
@@ -146,10 +140,6 @@ impl<H: EffectHandler> Listener for InboxedEffect<H> {
                     .expect("a handler's patterns are written at compile time")
             })
             .collect()
-    }
-
-    fn when_refused(&self) -> &'static str {
-        H::WHEN_REFUSED
     }
 
     fn holds_a_connection_while_handling(&self) -> bool {

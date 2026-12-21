@@ -20,7 +20,6 @@ impl RememberAccountNamesListener {
 impl KeptHandler for RememberAccountNamesListener {
     const NAME: &'static str = "readings-remember-account-names";
     const LISTENS_TO: &'static [&'static str] = &[SIGNED_UP, SIGNED_UP_BY_INVITATION, DELETED];
-    const WHEN_REFUSED: &'static str = "An account's sign-up or deletion did not reach the readings feature. Its reading copies may name no maker, or still name a deleted account.";
 
     /// Keeps the name an account signed up with, or forgets it once the account is deleted.
     async fn take_in(

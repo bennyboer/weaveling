@@ -37,8 +37,6 @@ impl IndexAttachmentsListener {
 impl KeptHandler for IndexAttachmentsListener {
     const NAME: &'static str = "index-attachments";
     const LISTENS_TO: &'static [&'static str] = &[ATTACHED, DETACHED, SECTION_REMOVED];
-    const WHEN_REFUSED: &'static str =
-        "A change to an outline was not recorded in the list of what each outline holds.";
 
     async fn take_in(
         &self,
@@ -81,8 +79,6 @@ impl DetachGoneAttachmentsListener {
 impl KeptHandler for DetachGoneAttachmentsListener {
     const NAME: &'static str = "detach-gone-attachments";
     const LISTENS_TO: &'static [&'static str] = &[DETACH_THE_GONE];
-    const WHEN_REFUSED: &'static str =
-        "A discarded idea or a deleted scene could not be taken out of the outline.";
 
     async fn take_in(
         &self,

@@ -21,10 +21,6 @@ impl Listener for Willing {
         vec![Subscription::parse("#").expect("a plain pattern is fine")]
     }
 
-    fn when_refused(&self) -> &'static str {
-        "Nothing an author would miss."
-    }
-
     async fn handle(&self, _message: &Message) -> Result<(), NotHandled> {
         Ok(())
     }
@@ -40,10 +36,6 @@ impl Listener for Fleeting {
 
     fn listens_to(&self) -> Vec<Subscription> {
         vec![Subscription::parse("#").expect("a plain pattern is fine")]
-    }
-
-    fn when_refused(&self) -> &'static str {
-        "Nothing an author would miss."
     }
 
     fn holds_a_connection_while_handling(&self) -> bool {
@@ -112,9 +104,8 @@ async fn a_flaky_listener_is_still_the_listener_it_wraps() {
         Flakiness::parse(Setting::new(WEAVELING_FLAKY, "1")).expect("a share from 0 to 1 is fine"),
     );
 
-    // then: it is named and refuses in the words of the listener it wraps
+    // then: it is named as the listener it wraps
     assert_eq!(flaky.named().as_str(), "willing");
-    assert_eq!(flaky.when_refused(), "Nothing an author would miss.");
 }
 
 #[test]

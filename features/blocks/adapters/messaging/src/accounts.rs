@@ -33,7 +33,6 @@ impl ForgetDeletedAccountsListener {
 impl KeptHandler for ForgetDeletedAccountsListener {
     const NAME: &'static str = "blocks-forget-deleted-accounts";
     const LISTENS_TO: &'static [&'static str] = &[DELETED];
-    const WHEN_REFUSED: &'static str = "An account's deletion did not reach the blocks feature. Its blocks keep its id, and its address's digest stays known.";
 
     async fn take_in(
         &self,

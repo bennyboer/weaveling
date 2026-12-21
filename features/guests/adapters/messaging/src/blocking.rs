@@ -28,7 +28,6 @@ impl RememberMailBlocksListener {
 impl KeptHandler for RememberMailBlocksListener {
     const NAME: &'static str = "guests-remember-mail-blocks";
     const LISTENS_TO: &'static [&'static str] = &[BLOCKED, LIFTED, FORGOTTEN];
-    const WHEN_REFUSED: &'static str = "A block made, lifted or forgotten did not reach the guests feature. An address that blocks mail from the instance may be mailed a guest's own link on joining, or one that allows it again may not be.";
 
     async fn take_in(
         &self,

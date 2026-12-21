@@ -22,7 +22,6 @@ impl RememberPicturesListener {
 impl KeptHandler for RememberPicturesListener {
     const NAME: &'static str = "assets-remember-pictures";
     const LISTENS_TO: &'static [&'static str] = &[PICTURE_CHANGED, PICTURE_REMOVED];
-    const WHEN_REFUSED: &'static str = "An account's new picture, or its removal, did not reach the assets feature. The image may still be protected from deletion, or not be deleted although that was asked for.";
 
     async fn take_in(
         &self,

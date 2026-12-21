@@ -21,8 +21,6 @@ impl MailNoticeListener {
 impl EffectHandler for MailNoticeListener {
     const NAME: &'static str = "mail-notice";
     const LISTENS_TO: &'static [&'static str] = &[NOTED];
-    const WHEN_REFUSED: &'static str =
-        "A notice that comes by mail was neither mailed nor recorded as not mailed.";
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {
         self.notifications

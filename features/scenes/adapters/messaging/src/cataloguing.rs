@@ -69,7 +69,6 @@ impl CatalogueScenesListener {
 impl KeptHandler for CatalogueScenesListener {
     const NAME: &'static str = "catalogue-scene";
     const LISTENS_TO: &'static [&'static str] = &[CREATED, RETITLED, OPENING_CHANGED, DELETED];
-    const WHEN_REFUSED: &'static str = "A scene's name in the outline was not updated.";
 
     async fn take_in(
         &self,

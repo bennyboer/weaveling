@@ -23,7 +23,6 @@ fn a_section(id: String) -> Place {
 impl KeptHandler for ProjectOutlineAppearancesListener {
     const NAME: &'static str = "index-outline-appearances";
     const LISTENS_TO: &'static [&'static str] = &[ATTACHED, DETACHED, SECTION_REMOVED];
-    const WHEN_REFUSED: &'static str = "Where an idea appears in the outline was not updated.";
 
     async fn take_in(
         &self,

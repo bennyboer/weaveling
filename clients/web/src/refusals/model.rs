@@ -7,7 +7,6 @@ pub struct Refusal {
     pub routing: String,
     pub attempts: i32,
     pub why: String,
-    pub plainly: Option<String>,
     pub given_up_at: OffsetDateTime,
     pub acknowledged: bool,
     pub may_be_tried_again: bool,

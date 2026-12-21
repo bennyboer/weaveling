@@ -55,10 +55,6 @@ impl<C: Channel> Listener for BroadcastChangesListener<C> {
         vec![self.listens_to.clone()]
     }
 
-    fn when_refused(&self) -> &'static str {
-        "A change was not sent to the people who have it open."
-    }
-
     fn delivery(&self) -> Delivery {
         Delivery::Fleeting
     }

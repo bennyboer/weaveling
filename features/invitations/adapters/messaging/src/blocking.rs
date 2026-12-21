@@ -29,7 +29,6 @@ impl RememberBlocksListener {
 impl KeptHandler for RememberBlocksListener {
     const NAME: &'static str = "invitations-remember-blocks";
     const LISTENS_TO: &'static [&'static str] = &[BLOCKED, LIFTED, FORGOTTEN];
-    const WHEN_REFUSED: &'static str = "A block made, lifted or forgotten did not reach the invitations feature. An account may see an invitation from a project it blocked, or not see one from a project it let in again.";
 
     async fn take_in(
         &self,

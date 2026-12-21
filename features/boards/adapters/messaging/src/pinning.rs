@@ -37,7 +37,6 @@ impl ProjectPinnedIdeasListener {
 impl KeptHandler for ProjectPinnedIdeasListener {
     const NAME: &'static str = "index-pinned-ideas";
     const LISTENS_TO: &'static [&'static str] = &[IDEA_PINNED, IDEA_UNPINNED];
-    const WHEN_REFUSED: &'static str = "An idea was pinned to a board or unpinned from it, but this was not recorded in the list of which ideas each board holds.";
 
     async fn take_in(
         &self,
@@ -80,7 +79,6 @@ impl LetGoOfGoneIdeasListener {
 impl KeptHandler for LetGoOfGoneIdeasListener {
     const NAME: &'static str = "let-go-of-gone-ideas";
     const LISTENS_TO: &'static [&'static str] = &[LET_GO_OF_THE_GONE];
-    const WHEN_REFUSED: &'static str = "A discarded idea could not be taken off a board.";
 
     async fn take_in(
         &self,

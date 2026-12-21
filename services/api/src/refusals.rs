@@ -19,7 +19,7 @@ use eventsourcing::Agent;
 use live::{About, Broadcaster, Refused, Subscribed, Teller, Topic};
 use messaging::{
     DeadLetter, DeadLetterFilter, DeadLettersFound, DeadLettersSummary, Deliveries, DeliveryError,
-    InProcessDispatcher, ListenerName, Message, Queued, Wakes,
+    ListenerName, Message, Queued, Wakes,
 };
 use messaging_contract::{
     RefusalDTO, RefusalsFilterDTO, RefusalsFoundDTO, RefusalsSummaryDTO, RefusingListenerDTO,
@@ -42,7 +42,6 @@ pub struct RefusalChanges;
 #[derive(Clone)]
 struct Refusals {
     deliveries: Arc<dyn Deliveries>,
-    dispatcher: Arc<InProcessDispatcher>,
     clock: Arc<dyn Clock>,
 }
 
@@ -94,7 +93,6 @@ async fn operators_only(
 /// The refusals show what went wrong inside, and acknowledging or retrying them is the operator's job.
 pub fn router(
     deliveries: Arc<dyn Deliveries>,
-    dispatcher: Arc<InProcessDispatcher>,
     clock: Arc<dyn Clock>,
     operators: Option<AccountsCore>,
 ) -> Routes {
@@ -128,11 +126,7 @@ pub fn router(
             for_operators(routing::post(retry)),
             &[SignedIn],
         )
-        .with_state(Refusals {
-            deliveries,
-            dispatcher,
-            clock,
-        })
+        .with_state(Refusals { deliveries, clock })
 }
 
 pub struct TellingDeliveries {
@@ -292,7 +286,7 @@ async fn found(
         refusals: found
             .letters
             .iter()
-            .map(|letter| to_dto(letter, &refusals.dispatcher, now))
+            .map(|letter| to_dto(letter, now))
             .collect(),
         matching: found.matching,
         too_old: found.too_old,
@@ -383,14 +377,13 @@ async fn acknowledge(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn to_dto(dead: &DeadLetter, dispatcher: &InProcessDispatcher, now: OffsetDateTime) -> RefusalDTO {
+fn to_dto(dead: &DeadLetter, now: OffsetDateTime) -> RefusalDTO {
     RefusalDTO {
         id: dead.id,
         listener: dead.listener.to_string(),
         routing: dead.message.routing.to_string(),
         attempts: dead.attempts,
         why: dead.why.clone(),
-        plainly: dispatcher.when_refused(&dead.listener).map(str::to_owned),
         occurred_at: text::serialize(dead.message.occurred_at),
         given_up_at: text::serialize(dead.given_up_at),
         acknowledged_at: dead.acknowledged_at.map(text::serialize),

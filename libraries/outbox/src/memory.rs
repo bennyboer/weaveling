@@ -365,7 +365,6 @@ mod tests {
         impl Handler for Catalogue {
             const NAME: &'static str = "catalogue-scene";
             const LISTENS_TO: &'static [&'static str] = &["scene.#"];
-            const WHEN_REFUSED: &'static str = "Nothing an author would miss.";
             const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Sweep;
 
             async fn take_in(&self, _message: &Message) -> Result<(), Failure> {

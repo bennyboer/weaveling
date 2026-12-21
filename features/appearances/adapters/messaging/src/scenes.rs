@@ -80,8 +80,6 @@ impl KeptHandler for ProjectSceneAppearancesListener {
     const NAME: &'static str = "index-scene-appearances";
     const LISTENS_TO: &'static [&'static str] =
         &[IDEA_LINKED, IDEA_UNLINKED, ASSETS_CHANGED, DELETED];
-    const WHEN_REFUSED: &'static str =
-        "Where an idea or an asset appears in your scenes was not updated.";
 
     async fn take_in(
         &self,

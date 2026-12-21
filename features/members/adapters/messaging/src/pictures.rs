@@ -20,7 +20,6 @@ impl RememberPicturesListener {
 impl KeptHandler for RememberPicturesListener {
     const NAME: &'static str = "remember-pictures";
     const LISTENS_TO: &'static [&'static str] = &[PICTURE_CHANGED, PICTURE_REMOVED];
-    const WHEN_REFUSED: &'static str = "The members feature did not learn that an account changed or removed its picture. Members lists show the old picture, or the initial, for that account.";
 
     async fn take_in(
         &self,

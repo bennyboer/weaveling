@@ -70,10 +70,6 @@ impl Listener for FlakyListener {
         self.listener.listens_to()
     }
 
-    fn when_refused(&self) -> &'static str {
-        self.listener.when_refused()
-    }
-
     fn delivery(&self) -> Delivery {
         self.listener.delivery()
     }

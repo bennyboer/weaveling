@@ -35,7 +35,6 @@ impl RememberReadingCopiesListener {
 impl KeptHandler for RememberReadingCopiesListener {
     const NAME: &'static str = "guests-remember-reading-copies";
     const LISTENS_TO: &'static [&'static str] = &[MADE, RENAMED, EXTENDED, DELETED];
-    const WHEN_REFUSED: &'static str = "A reading copy made, renamed, extended or deleted did not reach the guests feature. It may not be shared by links, be shared under an old name or after it closed, or a deleted copy's links may be left behind.";
 
     async fn take_in(
         &self,

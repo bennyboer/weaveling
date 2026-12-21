@@ -50,7 +50,6 @@ impl RememberAccountNamesListener {
 impl KeptHandler for RememberAccountNamesListener {
     const NAME: &'static str = "feedback-remember-account-names";
     const LISTENS_TO: &'static [&'static str] = &[SIGNED_UP, SIGNED_UP_BY_INVITATION, DELETED];
-    const WHEN_REFUSED: &'static str = "An account's sign-up or deletion did not reach the feedback feature. Its feedback may name nobody who gave it, or still name a deleted account.";
 
     /// Keeps the name an account signed up with, or forgets it once the account is deleted.
     async fn take_in(
@@ -128,7 +127,6 @@ impl DropDraftsOfDeletedAccountListener {
 impl Handler for DropDraftsOfDeletedAccountListener {
     const NAME: &'static str = "feedback-drop-drafts-of-deleted-account";
     const LISTENS_TO: &'static [&'static str] = &[DROP_ACCOUNT_DRAFTS];
-    const WHEN_REFUSED: &'static str = "The drafts of a deleted account were not dropped. Their words stay stored, though nobody can submit or find them any more.";
     const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Sweep;
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {
@@ -157,7 +155,6 @@ impl EraseCommentsOfDeletedAccountListener {
 impl Handler for EraseCommentsOfDeletedAccountListener {
     const NAME: &'static str = "feedback-erase-comments-of-deleted-account";
     const LISTENS_TO: &'static [&'static str] = &[ERASE_ACCOUNT_COMMENTS];
-    const WHEN_REFUSED: &'static str = "A deleted account's holder asked for their comments to be deleted, but they were not. What they gave still says what they wrote, without their name.";
     const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Sweep;
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {

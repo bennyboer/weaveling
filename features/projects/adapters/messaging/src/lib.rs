@@ -26,7 +26,6 @@ impl CatalogueProjectsListener {
 impl KeptHandler for CatalogueProjectsListener {
     const NAME: &'static str = "catalogue-project";
     const LISTENS_TO: &'static [&'static str] = &[EVERY_PROJECT];
-    const WHEN_REFUSED: &'static str = "A change to a project did not reach your list of projects.";
 
     async fn take_in(
         &self,

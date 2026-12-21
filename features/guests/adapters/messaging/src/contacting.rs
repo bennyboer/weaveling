@@ -21,7 +21,6 @@ impl ContactKnownProjectGuestListener {
 impl KeptHandler for ContactKnownProjectGuestListener {
     const NAME: &'static str = "guests-contact-known-project-guests";
     const LISTENS_TO: &'static [&'static str] = &[ISSUED, SHARED_AGAIN];
-    const WHEN_REFUSED: &'static str = "An address was invited, but the project's known guest at it was not marked as contacted. They may be forgotten too early.";
 
     async fn take_in(
         &self,

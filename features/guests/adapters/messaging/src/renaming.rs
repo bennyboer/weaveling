@@ -20,7 +20,6 @@ impl RenameKnownProjectGuestListener {
 impl KeptHandler for RenameKnownProjectGuestListener {
     const NAME: &'static str = "guests-rename-known-project-guests";
     const LISTENS_TO: &'static [&'static str] = &[RENAMED];
-    const WHEN_REFUSED: &'static str = "A guest was renamed, but whom their project knows them as was not. The owners and authors find them under the name before among whom they may invite again.";
 
     async fn take_in(
         &self,

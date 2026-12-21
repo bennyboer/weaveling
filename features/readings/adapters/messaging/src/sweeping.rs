@@ -36,7 +36,6 @@ impl SweepCopiesOfDeletedProjectListener {
 impl KeptHandler for SweepCopiesOfDeletedProjectListener {
     const NAME: &'static str = "readings-sweep-copies-of-deleted-project";
     const LISTENS_TO: &'static [&'static str] = &[DELETED];
-    const WHEN_REFUSED: &'static str = "The readings feature did not learn that a project was deleted. Its reading copies stay stored until each one's day of deletion, or for good.";
 
     async fn take_in(
         &self,
@@ -82,7 +81,6 @@ impl DeleteCopiesOfDeletedProjectListener {
 impl Handler for DeleteCopiesOfDeletedProjectListener {
     const NAME: &'static str = "delete-reading-copies-of-deleted-project";
     const LISTENS_TO: &'static [&'static str] = &[SWEEP_PROJECT];
-    const WHEN_REFUSED: &'static str = "The reading copies of a deleted project were not deleted. They stay stored until each one's day of deletion, or for good.";
     const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Sweep;
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {

@@ -6,7 +6,7 @@
 /// So the feature's messaging crate must depend on these crates.
 #[macro_export]
 macro_rules! access_operators_listener {
-    ($listener:ident, $core:ty, $name:literal, $when_refused:literal) => {
+    ($listener:ident, $core:ty, $name:literal) => {
         pub struct $listener {
             hearing: $core,
         }
@@ -25,7 +25,6 @@ macro_rules! access_operators_listener {
                 $crate::STOPPED_BEING_OPERATOR,
                 $crate::DELETED,
             ];
-            const WHEN_REFUSED: &'static str = $when_refused;
 
             async fn take_in(
                 &self,

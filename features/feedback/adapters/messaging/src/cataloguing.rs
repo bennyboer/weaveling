@@ -53,7 +53,6 @@ impl KeptHandler for CatalogueFeedbackListener {
         DELETED,
         ERASED,
     ];
-    const WHEN_REFUSED: &'static str = "A piece of feedback was written, changed, deleted or erased, but the lists of feedback do not show it.";
 
     async fn take_in(
         &self,
@@ -103,7 +102,6 @@ impl EraseOrphanedFeedbackListener {
 impl Handler for EraseOrphanedFeedbackListener {
     const NAME: &'static str = "feedback-erase-orphaned";
     const LISTENS_TO: &'static [&'static str] = &[ERASE_ORPHANED_FEEDBACK];
-    const WHEN_REFUSED: &'static str = "A piece of feedback about a deleted copy or comment was not erased. Its words stay stored, though nobody can find it any more.";
     const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Sweep;
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {

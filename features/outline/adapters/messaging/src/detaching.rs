@@ -41,7 +41,6 @@ impl DetachOnDiscardListener {
 impl KeptHandler for DetachOnDiscardListener {
     const NAME: &'static str = "detach-discarded-idea";
     const LISTENS_TO: &'static [&'static str] = &[DISCARDED];
-    const WHEN_REFUSED: &'static str = "A discarded idea could not be taken out of the outline.";
 
     async fn take_in(
         &self,
@@ -91,7 +90,6 @@ impl DetachOnSceneDeletedListener {
 impl KeptHandler for DetachOnSceneDeletedListener {
     const NAME: &'static str = "detach-deleted-scene";
     const LISTENS_TO: &'static [&'static str] = &[DELETED];
-    const WHEN_REFUSED: &'static str = "A deleted scene could not be taken out of the outline.";
 
     async fn take_in(
         &self,
@@ -135,8 +133,6 @@ impl DetachEverywhereListener {
 impl KeptHandler for DetachEverywhereListener {
     const NAME: &'static str = "detach-everywhere";
     const LISTENS_TO: &'static [&'static str] = &[DETACH_EVERYWHERE];
-    const WHEN_REFUSED: &'static str =
-        "A discarded idea or a deleted scene could not be taken out of the outline.";
 
     async fn take_in(
         &self,

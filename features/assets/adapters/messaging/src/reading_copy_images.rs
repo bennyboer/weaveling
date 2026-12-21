@@ -25,7 +25,6 @@ impl RememberReadingCopyImagesListener {
 impl KeptHandler for RememberReadingCopyImagesListener {
     const NAME: &'static str = "assets-remember-reading-copy-images";
     const LISTENS_TO: &'static [&'static str] = &[MADE, EXTENDED, DELETED];
-    const WHEN_REFUSED: &'static str = "Which images a reading copy shows did not reach the assets feature. An image may still be protected from deletion although no copy shows it, or not be protected although a copy shows it.";
 
     async fn take_in(
         &self,

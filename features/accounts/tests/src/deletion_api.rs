@@ -453,7 +453,6 @@ struct HeardAccountsDeleted {
 impl Handler for HeardAccountsDeleted {
     const NAME: &'static str = "tests-hear-accounts-deleted";
     const LISTENS_TO: &'static [&'static str] = &[DELETED];
-    const WHEN_REFUSED: &'static str = "An account deleted was not heard by the tests.";
     const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Fleeting;
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {

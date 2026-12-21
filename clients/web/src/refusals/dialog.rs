@@ -11,6 +11,7 @@ use crate::shared::components::dialog;
 use crate::shared::networking::act::Act;
 use crate::shared::networking::asking::Asking;
 use crate::speech;
+use crate::speech::Speech;
 
 const PAGE: usize = 20;
 
@@ -311,6 +312,19 @@ impl RefusalsDialog {
     }
 }
 
+/// What a listener could not do, in the words the catalogue holds for it,
+/// or in general words for a listener it holds none for, such as one taken out since.
+fn plainly(listener: &str) -> String {
+    let speech = expect_context::<Speech>();
+    let worded = format!("refusal-by-{listener}");
+
+    if speech.knows(&worded) {
+        speech.say(&worded)
+    } else {
+        speech.say("refusal-wordless")
+    }
+}
+
 fn refused(refusal: Refusal, alarm: Alarm) -> impl IntoView {
     let id = refusal.id;
     let may_be_tried_again = refusal.may_be_tried_again;
@@ -318,11 +332,9 @@ fn refused(refusal: Refusal, alarm: Alarm) -> impl IntoView {
     html::li()
         .class(("acknowledged", refusal.acknowledged))
         .child((
-            html::p().class("plainly").child(
-                refusal
-                    .plainly
-                    .unwrap_or_else(|| speech::say("refusal-wordless")),
-            ),
+            html::p()
+                .class("plainly")
+                .child(crate::refusals::dialog::plainly(&refusal.listener)),
             html::p().class("when").child(speech::say_with(
                 "refusal-given-up",
                 &[("when", moment::human_time(refusal.given_up_at).into())],

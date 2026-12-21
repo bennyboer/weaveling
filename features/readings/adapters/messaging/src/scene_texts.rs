@@ -47,8 +47,6 @@ impl KeepSceneTextsListener {
 impl KeptHandler for KeepSceneTextsListener {
     const NAME: &'static str = "readings-keep-scene-texts";
     const LISTENS_TO: &'static [&'static str] = &[TEXT_STATE_CHANGED, DELETED];
-    const WHEN_REFUSED: &'static str =
-        "A scene's text did not reach the readings feature. The book may show it as it was before.";
 
     async fn take_in(
         &self,

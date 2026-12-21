@@ -102,7 +102,6 @@ fn to_refusal(dto: RefusalDTO) -> Result<Refusal, ApiError> {
         routing: dto.routing,
         attempts: dto.attempts,
         why: dto.why,
-        plainly: dto.plainly,
         given_up_at: OffsetDateTime::parse(&dto.given_up_at, &Rfc3339)
             .map_err(|_| ApiError::Unexpected)?,
         acknowledged: dto.acknowledged_at.is_some(),

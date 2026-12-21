@@ -21,7 +21,6 @@ impl ForgetNoticesOfEndedInvitationListener {
 impl KeptHandler for ForgetNoticesOfEndedInvitationListener {
     const NAME: &'static str = "forget-notices-of-ended-invitation";
     const LISTENS_TO: &'static [&'static str] = &[ACCEPTED, WITHDRAWN, DECLINED, RETIRED];
-    const WHEN_REFUSED: &'static str = "The notices about an invitation that was taken up, withdrawn, declined or retired were not deleted. They stay until they are dismissed or deleted for being old.";
 
     async fn take_in(
         &self,

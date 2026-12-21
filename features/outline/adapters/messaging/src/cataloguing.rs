@@ -19,7 +19,6 @@ impl CatalogueOutlinesListener {
 impl KeptHandler for CatalogueOutlinesListener {
     const NAME: &'static str = "catalogue-outline";
     const LISTENS_TO: &'static [&'static str] = &[STARTED, DISCARDED];
-    const WHEN_REFUSED: &'static str = "An outline did not reach the list of outlines.";
 
     async fn take_in(
         &self,

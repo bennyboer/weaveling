@@ -29,7 +29,6 @@ impl CatalogueAccountsListener {
 impl KeptHandler for CatalogueAccountsListener {
     const NAME: &'static str = "catalogue-account";
     const LISTENS_TO: &'static [&'static str] = &[EVERY_ACCOUNT];
-    const WHEN_REFUSED: &'static str = "A change to an account did not reach the list of accounts.";
 
     async fn take_in(
         &self,

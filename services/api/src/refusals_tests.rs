@@ -9,8 +9,8 @@ use live::Broadcaster;
 use live::testing::Subscriber;
 use messaging::RETRIABLE_FOR;
 use messaging::{
-    Deliveries, InMemoryDeliveries, InProcessDispatcher, Listener, ListenerName, Message,
-    NotHandled, RoutingKey, Subscription,
+    Deliveries, InMemoryDeliveries, Listener, ListenerName, Message, NotHandled, RoutingKey,
+    Subscription,
 };
 use messaging_contract::{RefusalDTO, RefusalsFoundDTO, RefusalsSummaryDTO, refused};
 use time::macros::datetime;
@@ -41,10 +41,6 @@ impl Listener for Cataloguing {
         vec![Subscription::parse("idea.#").expect("a plain pattern is fine")]
     }
 
-    fn when_refused(&self) -> &'static str {
-        "A change to an idea did not reach the list of ideas."
-    }
-
     async fn handle(&self, _message: &Message) -> Result<(), NotHandled> {
         Ok(())
     }
@@ -63,16 +59,9 @@ impl Refused {
             Arc::new(InMemoryDeliveries::new()),
             broadcaster.clone(),
         ));
-        let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
-        dispatcher.listen(Arc::new(Cataloguing));
         let server = TestServer::builder().http_transport().build(
-            refusals::router(
-                deliveries.clone(),
-                dispatcher,
-                Arc::new(FixedClock::new(ASKED)),
-                None,
-            )
-            .served_as(Agent::Local),
+            refusals::router(deliveries.clone(), Arc::new(FixedClock::new(ASKED)), None)
+                .served_as(Agent::Local),
         );
         let live = TestServer::builder().http_transport().build(
             live::live_socket(live::Topics::of(vec![Arc::new(RefusalsTopic {
@@ -423,39 +412,6 @@ async fn a_refused_message_is_listed_with_what_why_and_when() {
     assert_eq!(listed[0].occurred_at, "2026-10-08T09:00:00Z");
     assert_eq!(listed[0].given_up_at, "2026-10-08T09:01:00Z");
     assert_eq!(listed[0].acknowledged_at, None);
-}
-
-#[tokio::test]
-async fn a_refusal_says_in_plain_words_what_the_listener_could_not_do() {
-    // given: a refused message
-    let refused = Refused::nothing_yet();
-    refused.given_up_on("idea.captured").await;
-
-    // when: the refusals are listed
-    let listed = refused.listed().await;
-
-    // then: it says in plain words what the listener could not do
-    assert_eq!(
-        listed[0].plainly.as_deref(),
-        Some("A change to an idea did not reach the list of ideas."),
-        "the listener says it itself, so a new one cannot be added without words for the author"
-    );
-}
-
-#[tokio::test]
-async fn a_refusal_by_a_listener_no_longer_wired_has_no_plain_words() {
-    // given: a message refused by a listener no longer wired
-    let refused = Refused::nothing_yet();
-    refused.given_up_by(UNWIRED, "idea.captured").await;
-
-    // when: the refusals are listed
-    let listed = refused.listed().await;
-
-    // then: it has no plain words
-    assert_eq!(
-        listed[0].plainly, None,
-        "a dead letter outlives the code that refused it, so the client needs its own fallback"
-    );
 }
 
 #[tokio::test]

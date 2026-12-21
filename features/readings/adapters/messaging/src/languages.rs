@@ -18,7 +18,6 @@ impl KeepBookLanguagesListener {
 impl KeptHandler for KeepBookLanguagesListener {
     const NAME: &'static str = "readings-keep-book-languages";
     const LISTENS_TO: &'static [&'static str] = &[DETAILS_CHANGED];
-    const WHEN_REFUSED: &'static str = "A project's details did not reach the readings feature. The book and copies made from now on may be marked with the work's old language.";
 
     /// Keeps the language the project's details name as the language its book is written in.
     async fn take_in(

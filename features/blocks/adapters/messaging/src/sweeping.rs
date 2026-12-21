@@ -35,7 +35,6 @@ impl ForgetBlocksOfTheGoneListener {
 impl Handler for ForgetBlocksOfTheGoneListener {
     const NAME: &'static str = "forget-blocks-of-the-gone";
     const LISTENS_TO: &'static [&'static str] = &[SWEEP_PROJECT, SWEEP_ACCOUNT];
-    const WHEN_REFUSED: &'static str = "The blocks of a deleted project or a deleted account were not forgotten. They stay listed, and keep the account's id.";
     const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Sweep;
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {

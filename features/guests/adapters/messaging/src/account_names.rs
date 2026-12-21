@@ -22,7 +22,6 @@ impl RememberAccountNamesListener {
 impl KeptHandler for RememberAccountNamesListener {
     const NAME: &'static str = "guests-remember-account-names";
     const LISTENS_TO: &'static [&'static str] = &[SIGNED_UP, SIGNED_UP_BY_INVITATION, DELETED];
-    const WHEN_REFUSED: &'static str = "An account's sign-up or deletion did not reach the guests feature. Its links may tell nobody as who shares them, or still name a deleted account.";
 
     async fn take_in(
         &self,

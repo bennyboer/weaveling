@@ -38,8 +38,12 @@ impl InProcessDispatcher {
         self.registered.send_modify(|count| *count += 1);
     }
 
-    pub fn when_refused(&self, listener: &ListenerName) -> Option<&'static str> {
-        self.named(listener).map(|found| found.when_refused())
+    /// The names of the listeners registered, in the order they were registered.
+    pub fn listener_names(&self) -> Vec<ListenerName> {
+        self.listeners()
+            .iter()
+            .map(|listener| listener.named())
+            .collect()
     }
 
     /// Changes each time a listener is registered, as listeners are registered in turn, the earlier ones first.
@@ -52,15 +56,6 @@ impl InProcessDispatcher {
             .read()
             .expect("messaging lock poisoned")
             .clone()
-    }
-
-    pub(crate) fn named(&self, wanted: &ListenerName) -> Option<Arc<dyn Listener>> {
-        self.listeners
-            .read()
-            .expect("messaging lock poisoned")
-            .iter()
-            .find(|listener| &listener.named() == wanted)
-            .cloned()
     }
 
     fn interested_in(&self, message: &Message) -> Vec<Arc<dyn Listener>> {
@@ -145,10 +140,6 @@ mod tests {
 
         fn listens_to(&self) -> Vec<Subscription> {
             self.subscriptions.clone()
-        }
-
-        fn when_refused(&self) -> &'static str {
-            "Nothing an author would miss."
         }
 
         fn delivery(&self) -> Delivery {
@@ -438,10 +429,6 @@ mod tests {
                 vec![Subscription::parse("#").expect("a plain pattern is fine")]
             }
 
-            fn when_refused(&self) -> &'static str {
-                "Nothing an author would miss."
-            }
-
             async fn handle(&self, _message: &Message) -> Result<(), NotHandled> {
                 Ok(())
             }
@@ -498,10 +485,6 @@ mod tests {
                 vec![Subscription::parse("idea.captured").expect("a plain pattern is fine")]
             }
 
-            fn when_refused(&self) -> &'static str {
-                "Nothing an author would miss."
-            }
-
             async fn handle(&self, message: &Message) -> Result<(), NotHandled> {
                 let answer = message.answering(
                     RoutingKey::parse("board.pinned").expect("a plain key is fine"),
@@ -548,10 +531,6 @@ mod tests {
 
             fn listens_to(&self) -> Vec<Subscription> {
                 vec![Subscription::parse("#").expect("a plain pattern is fine")]
-            }
-
-            fn when_refused(&self) -> &'static str {
-                "Nothing an author would miss."
             }
 
             async fn handle(&self, message: &Message) -> Result<(), NotHandled> {

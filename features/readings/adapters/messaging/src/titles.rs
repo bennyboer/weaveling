@@ -18,7 +18,6 @@ impl KeepBookTitlesListener {
 impl KeptHandler for KeepBookTitlesListener {
     const NAME: &'static str = "readings-keep-book-titles";
     const LISTENS_TO: &'static [&'static str] = &[STARTED, RENAMED, DELETED];
-    const WHEN_REFUSED: &'static str = "A project's name or its deletion did not reach the readings feature. The book may show the project's old name, or stay there after the project was deleted.";
 
     /// Keeps the project's name as its book's title, or forgets the book once the project is deleted.
     async fn take_in(

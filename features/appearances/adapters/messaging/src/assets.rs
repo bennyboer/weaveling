@@ -19,7 +19,6 @@ impl AssetAppearancesListener {
 impl KeptHandler for AssetAppearancesListener {
     const NAME: &'static str = "follow-assets-for-appearances";
     const LISTENS_TO: &'static [&'static str] = &[UPLOADED, DELETED];
-    const WHEN_REFUSED: &'static str = "The appearances feature did not learn of an uploaded or deleted asset. So where it appears may be shown wrongly.";
 
     async fn take_in(
         &self,

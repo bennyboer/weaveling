@@ -45,7 +45,6 @@ impl KeptHandler for TellStateListener {
         DETACHED,
         DISCARDED,
     ];
-    const WHEN_REFUSED: &'static str = "A change to an outline was not told to other features.";
 
     /// Tells the outline's whole state once the heard event is the outline's newest.
     /// A command that appends several events is told once, by its last event.

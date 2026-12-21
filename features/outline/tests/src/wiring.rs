@@ -212,7 +212,6 @@ impl StatesTold {
 impl Handler for StatesTold {
     const NAME: &'static str = "overhear-outline-states";
     const LISTENS_TO: &'static [&'static str] = &[STATE_CHANGED];
-    const WHEN_REFUSED: &'static str = "A state told was not overheard.";
     const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Fleeting;
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {

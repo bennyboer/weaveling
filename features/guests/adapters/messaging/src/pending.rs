@@ -27,7 +27,6 @@ impl SendPendingInvitationsListener {
 impl Handler for SendPendingInvitationsListener {
     const NAME: &'static str = "guests-send-pending-invitations";
     const LISTENS_TO: &'static [&'static str] = &[SEND_PENDING];
-    const WHEN_REFUSED: &'static str = "People invited to a reading copy made a moment ago were not invited once the guests feature heard of it. They get no link, and are dropped after an hour.";
     const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Sweep;
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {

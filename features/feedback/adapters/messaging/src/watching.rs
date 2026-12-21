@@ -27,8 +27,6 @@ impl CatalogueWatchesListener {
 impl KeptHandler for CatalogueWatchesListener {
     const NAME: &'static str = "catalogue-watches";
     const LISTENS_TO: &'static [&'static str] = &[WATCHED, STOPPED_WATCHING];
-    const WHEN_REFUSED: &'static str =
-        "Someone started or stopped watching, but the list of who watches what does not show it.";
 
     async fn take_in(
         &self,
@@ -61,8 +59,6 @@ impl StopWatchingOfMembersGoneListener {
 impl KeptHandler for StopWatchingOfMembersGoneListener {
     const NAME: &'static str = "feedback-stop-watching-of-members-gone";
     const LISTENS_TO: &'static [&'static str] = &[LEFT, REMOVED];
-    const WHEN_REFUSED: &'static str =
-        "A member left a project or was removed, but still watches its reading copies.";
 
     async fn take_in(
         &self,
@@ -106,7 +102,6 @@ impl WatchThreadsWrittenInListener {
 impl KeptHandler for WatchThreadsWrittenInListener {
     const NAME: &'static str = "feedback-watch-threads-written-in";
     const LISTENS_TO: &'static [&'static str] = &[SUBMITTED];
-    const WHEN_REFUSED: &'static str = "A comment or a reply was given, but whoever gave it does not watch its thread, and is not told of the replies on it.";
 
     async fn take_in(
         &self,
@@ -156,7 +151,6 @@ impl StopWatchingDeletedThreadsListener {
 impl Handler for StopWatchingDeletedThreadsListener {
     const NAME: &'static str = "feedback-stop-watching-deleted-threads";
     const LISTENS_TO: &'static [&'static str] = &[DELETED];
-    const WHEN_REFUSED: &'static str = "A comment was deleted, but some still watch its thread, though nothing more is told of it.";
     const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Sweep;
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {

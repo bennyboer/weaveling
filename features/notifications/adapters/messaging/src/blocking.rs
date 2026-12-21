@@ -28,7 +28,6 @@ impl RememberBlocksListener {
 impl KeptHandler for RememberBlocksListener {
     const NAME: &'static str = "notifications-remember-blocks";
     const LISTENS_TO: &'static [&'static str] = &[BLOCKED, LIFTED, FORGOTTEN];
-    const WHEN_REFUSED: &'static str = "A block made, lifted or forgotten did not reach the notifications feature. Someone may be invited by a project they blocked, or not hear of one they let in again.";
 
     async fn take_in(
         &self,

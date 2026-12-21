@@ -12,8 +12,7 @@ use transacting::Transaction;
 guests_contract::guest_access_listener!(
     LetGuestsGiveFeedbackListener,
     FeedbackCore,
-    "feedback-let-guests-in",
-    "A guest who joined did not reach the feedback feature. They may give no feedback on the reading copy they joined."
+    "feedback-let-guests-in"
 );
 
 /// Keeps the name each guest without an account goes by, as they joined and as they were renamed since,
@@ -32,7 +31,6 @@ impl RememberGuestNamesListener {
 impl KeptHandler for RememberGuestNamesListener {
     const NAME: &'static str = "feedback-remember-guest-names";
     const LISTENS_TO: &'static [&'static str] = &[JOINED, RENAMED, FORGOTTEN];
-    const WHEN_REFUSED: &'static str = "A guest who joined, was renamed or was forgotten did not reach the feedback feature. Their feedback is named by no name, by the name before, or still by the name of a guest forgotten.";
 
     async fn take_in(
         &self,
@@ -100,7 +98,6 @@ impl KeptHandler for RememberKnownProjectGuestsListener {
         known_project_guest::LEFT,
         known_project_guest::FORGOTTEN,
     ];
-    const WHEN_REFUSED: &'static str = "Whom a project knows as its guest joined, consented, left or was forgotten, but the feedback feature was not told. A guest may be offered to mention though they withdrew their consent, or not offered though they gave it.";
 
     async fn take_in(
         &self,
@@ -184,7 +181,6 @@ impl DropDraftsOfGuestsGoneListener {
 impl EffectHandler for DropDraftsOfGuestsGoneListener {
     const NAME: &'static str = "feedback-drop-drafts-of-guests-gone";
     const LISTENS_TO: &'static [&'static str] = &[SHUT_OUT_SETTLED, FORGOTTEN];
-    const WHEN_REFUSED: &'static str = "A guest's shut-out settled, or they were forgotten, but the feedback was not told. The drafts they left on the copy they joined are kept, though nobody will ever see them.";
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<GuestEventDTO>(message)?;
@@ -231,7 +227,6 @@ impl EraseCommentsOfGuestsForgottenListener {
 impl EffectHandler for EraseCommentsOfGuestsForgottenListener {
     const NAME: &'static str = "feedback-erase-comments-of-guests-forgotten";
     const LISTENS_TO: &'static [&'static str] = &[FORGOTTEN];
-    const WHEN_REFUSED: &'static str = "A guest was forgotten asking for their comments to be deleted, but the feedback was not told. What they gave still says what they wrote, without their name.";
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<GuestEventDTO>(message)?;

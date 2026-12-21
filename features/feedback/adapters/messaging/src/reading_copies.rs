@@ -41,7 +41,6 @@ impl RememberReadingCopiesListener {
 impl KeptHandler for RememberReadingCopiesListener {
     const NAME: &'static str = "feedback-remember-reading-copies";
     const LISTENS_TO: &'static [&'static str] = &[MADE, EXTENDED, DELETED];
-    const WHEN_REFUSED: &'static str = "A reading copy made, extended or deleted did not reach the feedback feature. Its feedback may be missing from its project's feedback, may still be given after the copy closed, or refused while it is open.";
 
     /// Keeps the copy as the newest message tells it, or forgets it once it is deleted.
     async fn take_in(
@@ -126,7 +125,6 @@ impl WatchReadingCopiesMadeListener {
 impl KeptHandler for WatchReadingCopiesMadeListener {
     const NAME: &'static str = "feedback-watch-reading-copies-made";
     const LISTENS_TO: &'static [&'static str] = &[MADE];
-    const WHEN_REFUSED: &'static str = "A reading copy was made, but whoever made it does not watch it, and is not told of the feedback given on it.";
 
     async fn take_in(
         &self,
@@ -165,7 +163,6 @@ impl SweepFeedbackOfDeletedReadingCopyListener {
 impl Handler for SweepFeedbackOfDeletedReadingCopyListener {
     const NAME: &'static str = "feedback-sweep-deleted-reading-copy";
     const LISTENS_TO: &'static [&'static str] = &[SWEEP_READING_COPY];
-    const WHEN_REFUSED: &'static str = "The feedback of a deleted reading copy was not deleted. Its words stay stored, though nobody can find them any more.";
     const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Sweep;
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {

@@ -20,7 +20,6 @@ impl KeepOutlinesListener {
 impl KeptHandler for KeepOutlinesListener {
     const NAME: &'static str = "readings-keep-outlines";
     const LISTENS_TO: &'static [&'static str] = &[STATE_CHANGED];
-    const WHEN_REFUSED: &'static str = "A book's outline did not reach the readings feature. The book may show its sections as they were before.";
 
     /// Keeps the outline as it was told, or forgets the book once its outline is discarded.
     async fn take_in(

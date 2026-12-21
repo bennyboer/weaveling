@@ -21,7 +21,6 @@ impl RememberProjectNamesListener {
 impl KeptHandler for RememberProjectNamesListener {
     const NAME: &'static str = "guests-remember-project-names";
     const LISTENS_TO: &'static [&'static str] = &[STARTED, RENAMED, DELETED];
-    const WHEN_REFUSED: &'static str = "A project's name or its deletion did not reach the guests feature. What is shared with an account may show no name of its work, or an old one.";
 
     async fn take_in(
         &self,

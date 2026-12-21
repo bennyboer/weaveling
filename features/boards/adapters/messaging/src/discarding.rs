@@ -37,7 +37,6 @@ impl UnpinOnDiscardListener {
 impl KeptHandler for UnpinOnDiscardListener {
     const NAME: &'static str = "unpin-discarded-idea";
     const LISTENS_TO: &'static [&'static str] = &[DISCARDED];
-    const WHEN_REFUSED: &'static str = "A discarded idea could not be taken off a board.";
 
     async fn take_in(
         &self,
@@ -79,7 +78,6 @@ impl LetGoOfDiscardedIdeaListener {
 impl KeptHandler for LetGoOfDiscardedIdeaListener {
     const NAME: &'static str = "let-go-of-discarded-idea-everywhere";
     const LISTENS_TO: &'static [&'static str] = &[LET_GO_EVERYWHERE];
-    const WHEN_REFUSED: &'static str = "A discarded idea could not be taken off a board.";
 
     async fn take_in(
         &self,
@@ -109,7 +107,6 @@ impl RememberProjectsOfIdeasListener {
 impl KeptHandler for RememberProjectsOfIdeasListener {
     const NAME: &'static str = "boards-remember-projects-of-ideas";
     const LISTENS_TO: &'static [&'static str] = &[CAPTURED];
-    const WHEN_REFUSED: &'static str = "The boards feature did not learn which project a new idea belongs to. So a board of a different project could pin this idea.";
 
     async fn take_in(
         &self,

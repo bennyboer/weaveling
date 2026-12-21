@@ -40,8 +40,6 @@ impl NoteSharedWithYouListener {
 impl KeptHandler for NoteSharedWithYouListener {
     const NAME: &'static str = "note-shared-with-you";
     const LISTENS_TO: &'static [&'static str] = &[ISSUED, SHARED_AGAIN];
-    const WHEN_REFUSED: &'static str =
-        "Something was shared with an account by its address, but it got no notification about it.";
 
     async fn take_in(
         &self,

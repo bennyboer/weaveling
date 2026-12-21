@@ -378,7 +378,6 @@ pub fn app(adapters: Adapters) -> Router {
         .route("/mode", routing::get(move || mode(told.clone())), &[Anyone])
         .merge(refusals::router(
             adapters.deliveries.clone(),
-            adapters.dispatcher.clone(),
             adapters.clock.clone(),
             adapters
                 .accounts
@@ -498,3 +497,5 @@ async fn mode(told: ServiceModeDTO) -> Json<ServiceModeDTO> {
 mod flaky_tests;
 #[cfg(test)]
 mod refusals_tests;
+#[cfg(test)]
+mod worded_tests;

@@ -25,7 +25,6 @@ impl CatalogueGuestInvitationListener {
 impl KeptHandler for CatalogueGuestInvitationListener {
     const NAME: &'static str = "catalogue-guest-invitation";
     const LISTENS_TO: &'static [&'static str] = &[ISSUED, GUEST_JOINED, WITHDRAWN, DELETED];
-    const WHEN_REFUSED: &'static str = "An invitation for guests was issued, joined or withdrawn, but the list of a copy's invitations does not show it.";
 
     async fn take_in(
         &self,
@@ -69,7 +68,6 @@ impl KeptHandler for CatalogueGuestListener {
         LET_BACK_IN,
         SHUT_OUT_SETTLED,
     ];
-    const WHEN_REFUSED: &'static str = "A guest joined, their own link was sent again, they were renamed, shut out or let back in, but the list of the guests who joined does not show it. They may not get in through their own link, the old one may still let them in, they are listed under the name before, or listed as let in or shut out when they no longer are.";
 
     async fn take_in(
         &self,
@@ -114,7 +112,6 @@ impl KeptHandler for CatalogueKnownProjectGuestListener {
         known_project_guest::LEFT,
         known_project_guest::FORGOTTEN,
     ];
-    const WHEN_REFUSED: &'static str = "Someone a project knows as its guest joined, consented, was contacted or renamed, left or was forgotten, but the list of the project's known guests does not show it. They may be listed under an old name, in the wrong order, or forgotten too early or too late.";
 
     async fn take_in(
         &self,

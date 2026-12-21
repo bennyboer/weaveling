@@ -6,7 +6,7 @@
 /// The feature's messaging crate must depend on `access`, `async-trait`, `eventpublishing`, `eventsourcing`, `inbox`, `messaging` and `transacting`, because the listener's code uses them.
 #[macro_export]
 macro_rules! access_standing_listener {
-    ($listener:ident, $core:ty, $name:literal, $when_refused:literal) => {
+    ($listener:ident, $core:ty, $name:literal) => {
         pub struct $listener {
             hearing: $core,
         }
@@ -26,7 +26,6 @@ macro_rules! access_standing_listener {
                 $crate::RESTORED,
                 $crate::DELETED,
             ];
-            const WHEN_REFUSED: &'static str = $when_refused;
 
             async fn take_in(
                 &self,

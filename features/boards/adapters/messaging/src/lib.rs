@@ -35,7 +35,6 @@ impl CatalogueBoardsListener {
 impl KeptHandler for CatalogueBoardsListener {
     const NAME: &'static str = "catalogue-board";
     const LISTENS_TO: &'static [&'static str] = &[STARTED, DISCARDED];
-    const WHEN_REFUSED: &'static str = "A board did not reach the list of boards.";
 
     async fn take_in(
         &self,

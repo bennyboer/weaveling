@@ -876,7 +876,7 @@ test.describe("a browser asking for German, about what went wrong", () => {
   test("the alarm and the changes it holds speak German", async ({ page }) => {
     // given: a change that was refused
     await seeingTheAlarm(page);
-    await answeringRefusals(page, () => [aRefusal(1, { plainly: null })]);
+    await answeringRefusals(page, () => [aRefusal(1, { listener: "a-listener-taken-out-since" })]);
 
     // when: the app opens in a browser asking for german
     await page.goto("/");

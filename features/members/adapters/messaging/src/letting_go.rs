@@ -20,7 +20,6 @@ impl LetGoOfDeletedAccountListener {
 impl KeptHandler for LetGoOfDeletedAccountListener {
     const NAME: &'static str = "let-go-of-deleted-account";
     const LISTENS_TO: &'static [&'static str] = &[DELETED];
-    const WHEN_REFUSED: &'static str = "A deleted account was not removed from its projects. It is still listed as a member, maybe even as a project's last owner. Its name and address are still stored.";
 
     async fn take_in(
         &self,

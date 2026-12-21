@@ -25,7 +25,6 @@ impl BlockProjectsForAddressesListener {
 impl KeptHandler for BlockProjectsForAddressesListener {
     const NAME: &'static str = "blocks-block-projects-for-addresses";
     const LISTENS_TO: &'static [&'static str] = &[INVITING_AGAIN_PREVENTED];
-    const WHEN_REFUSED: &'static str = "An address asked a project not to invite it again, and the blocks feature did not hear it. The project may invite that address again.";
 
     async fn take_in(
         &self,
@@ -75,7 +74,6 @@ impl RememberAccountAddressesListener {
 impl KeptHandler for RememberAccountAddressesListener {
     const NAME: &'static str = "blocks-remember-account-addresses";
     const LISTENS_TO: &'static [&'static str] = &[SIGNED_UP, SIGNED_UP_BY_INVITATION];
-    const WHEN_REFUSED: &'static str = "An account signed up, and the blocks feature did not learn its address. What its address blocked stays the address's, still keeping its projects out, but the account does not find it under Blocked.";
 
     async fn take_in(
         &self,

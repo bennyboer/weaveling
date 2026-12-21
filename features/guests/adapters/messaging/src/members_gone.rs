@@ -22,7 +22,6 @@ impl WithdrawLinksOfMembersGoneListener {
 impl EffectHandler for WithdrawLinksOfMembersGoneListener {
     const NAME: &'static str = "guests-withdraw-links-of-members-gone";
     const LISTENS_TO: &'static [&'static str] = &[LEFT, REMOVED];
-    const WHEN_REFUSED: &'static str = "A member left a project, or was removed from it, but the guests feature was not told. The links they shared to its reading copies still let guests join.";
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<MembersEventDTO>(message)?;

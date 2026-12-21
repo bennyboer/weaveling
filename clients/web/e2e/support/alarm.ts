@@ -27,12 +27,11 @@ const SUMMARY = "**/api/service/refusals/summary";
 
 export type Refused = ReturnType<typeof refused>;
 
-/** A change refused by a listener, as the server lists it. */
+/** A change refused by a listener, as the server lists it. The page words it by its listener's name. */
 export function refused(
   id: number,
   {
     acknowledged = false,
-    plainly = "A change to an idea did not reach the list of ideas." as string | null,
     listener = "catalogue-idea",
     mayBeTriedAgain = true,
   } = {},
@@ -43,7 +42,6 @@ export function refused(
     routing: "idea.captured",
     attempts: 5,
     why: "the projection had not landed",
-    plainly,
     occurred_at: "2026-10-10T09:00:00Z",
     given_up_at: "2026-10-10T09:01:00Z",
     acknowledged_at: acknowledged ? "2026-10-10T09:02:00Z" : null,

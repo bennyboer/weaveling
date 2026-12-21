@@ -34,7 +34,6 @@ impl NoteFeedbackGivenListener {
 impl KeptHandler for NoteFeedbackGivenListener {
     const NAME: &'static str = "note-feedback-given";
     const LISTENS_TO: &'static [&'static str] = &[SUBMITTED];
-    const WHEN_REFUSED: &'static str = "Feedback was given on a reading copy, but whoever watches it got no notification about it.";
 
     async fn take_in(
         &self,

@@ -23,7 +23,6 @@ impl RememberWhoSignedUpListener {
 impl KeptHandler for RememberWhoSignedUpListener {
     const NAME: &'static str = "notifications-remember-who-signed-up";
     const LISTENS_TO: &'static [&'static str] = &[SIGNED_UP, SIGNED_UP_BY_INVITATION];
-    const WHEN_REFUSED: &'static str = "The notifications feature did not learn about a new sign-up. A notice cannot show this person's name.";
 
     async fn take_in(
         &self,
@@ -65,7 +64,6 @@ impl RememberLanguagesListener {
 impl KeptHandler for RememberLanguagesListener {
     const NAME: &'static str = "notifications-remember-languages";
     const LISTENS_TO: &'static [&'static str] = &[LANGUAGE_CHOSEN];
-    const WHEN_REFUSED: &'static str = "The notifications feature did not learn which language an account speaks. Its mails may go out in another language.";
 
     async fn take_in(
         &self,
@@ -108,7 +106,6 @@ impl RememberProjectNamesListener {
 impl KeptHandler for RememberProjectNamesListener {
     const NAME: &'static str = "notifications-remember-project-names";
     const LISTENS_TO: &'static [&'static str] = &[STARTED, RENAMED, DELETED];
-    const WHEN_REFUSED: &'static str = "A project's new name or its deletion did not reach the notifications feature. A notice may show the wrong project name, or stay listed after the project was deleted.";
 
     async fn take_in(
         &self,

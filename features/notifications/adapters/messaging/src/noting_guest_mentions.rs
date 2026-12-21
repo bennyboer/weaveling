@@ -27,8 +27,6 @@ impl NoteGuestMentionedListener {
 impl KeptHandler for NoteGuestMentionedListener {
     const NAME: &'static str = "note-guest-mentioned";
     const LISTENS_TO: &'static [&'static str] = &[MENTION_TOLD];
-    const WHEN_REFUSED: &'static str =
-        "A guest was mentioned in a comment, but they got no mail about it.";
 
     async fn take_in(
         &self,

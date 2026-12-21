@@ -30,8 +30,6 @@ impl NoteInvitedListener {
 impl KeptHandler for NoteInvitedListener {
     const NAME: &'static str = "note-invited";
     const LISTENS_TO: &'static [&'static str] = &[ISSUED];
-    const WHEN_REFUSED: &'static str =
-        "An invitation was issued, but its address got no notification about it.";
 
     async fn take_in(
         &self,

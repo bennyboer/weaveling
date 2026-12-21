@@ -34,7 +34,6 @@ impl Noting {
 impl KeptHandler for Noting {
     const NAME: &'static str = "note-what-was-heard";
     const LISTENS_TO: &'static [&'static str] = &["thing.happened"];
-    const WHEN_REFUSED: &'static str = "Something heard was not noted.";
 
     async fn take_in(
         &self,
@@ -159,10 +158,9 @@ async fn an_inboxed_handler_is_named_and_listens_as_it_says() {
     // given: an inboxed handler
     let listener = inboxed(Noting::default());
 
-    // then: it is named, listens and is refused as its handler says
+    // then: it is named and listens as its handler says
     assert_eq!(listener.named().as_str(), "note-what-was-heard");
     assert!(listener.hears(&RoutingKey::parse("thing.happened").expect("a plain key")));
-    assert_eq!(listener.when_refused(), "Something heard was not noted.");
 }
 
 struct Mailing {
@@ -175,7 +173,6 @@ struct Mailing {
 impl EffectHandler for Mailing {
     const NAME: &'static str = "mail-what-was-heard";
     const LISTENS_TO: &'static [&'static str] = &["thing.happened"];
-    const WHEN_REFUSED: &'static str = "Something heard was not mailed.";
 
     async fn take_in(&self, _message: &Message) -> Result<(), Failure> {
         let beside =
@@ -287,8 +284,7 @@ async fn an_effect_handler_is_named_and_listens_as_it_says() {
     // given: an inboxed effect
     let listener = mailing(Vec::new());
 
-    // then: it is named, listens and is refused as its handler says
+    // then: it is named and listens as its handler says
     assert_eq!(listener.named().as_str(), "mail-what-was-heard");
     assert!(listener.hears(&RoutingKey::parse("thing.happened").expect("a plain key")));
-    assert_eq!(listener.when_refused(), "Something heard was not mailed.");
 }

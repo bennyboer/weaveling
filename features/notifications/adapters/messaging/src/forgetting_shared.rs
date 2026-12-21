@@ -21,7 +21,6 @@ impl ForgetNoticesOfEndedGuestInvitationListener {
 impl KeptHandler for ForgetNoticesOfEndedGuestInvitationListener {
     const NAME: &'static str = "forget-notices-of-ended-guest-invitation";
     const LISTENS_TO: &'static [&'static str] = &[GUEST_JOINED, WITHDRAWN, DELETED];
-    const WHEN_REFUSED: &'static str = "The notices about a link that was used, withdrawn or deleted were not deleted. They stay in the bell until they are dismissed or deleted for being old.";
 
     async fn take_in(
         &self,

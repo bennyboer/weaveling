@@ -115,8 +115,6 @@ impl Handler for RestyleOnQuotationChangedListener {
     const NAME: &'static str = "restyle-quotation-marks-of-project";
     const LISTENS_TO: &'static [&'static str] =
         &[QUOTATION_CHANGED, MORE_QUOTATION_MARKS_TO_RESTYLE];
-    const WHEN_REFUSED: &'static str =
-        "The quotation marks of a book were not all changed to its new style.";
     const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Sweep;
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {
