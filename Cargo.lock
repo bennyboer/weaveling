@@ -8273,6 +8273,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-refusals-catalog"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde_json",
+ "time",
+ "tokio",
+ "weaveling-clock",
+ "weaveling-messaging",
+ "weaveling-refusals-core",
+ "weaveling-transacting",
+]
+
+[[package]]
+name = "weaveling-refusals-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "thiserror 2.0.21",
+ "time",
+ "weaveling-ids",
+ "weaveling-messaging",
+ "weaveling-transacting",
+]
+
+[[package]]
 name = "weaveling-registry"
 version = "0.1.0"
 dependencies = [

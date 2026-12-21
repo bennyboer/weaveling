@@ -1,0 +1,18 @@
+[package]
+name = "weaveling-refusals-catalog"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true }
+
+messaging = { version = "0.1.0", path = "../../../../libraries/messaging", package = "weaveling-messaging" }
+transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
+
+refusals-core = { version = "0.1.0", path = "../../core", package = "weaveling-refusals-core" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
