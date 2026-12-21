@@ -1,6 +1,7 @@
 use access::HearsOperators;
 use async_trait::async_trait;
 use eventsourcing::{AccountId, Version};
+use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::error::RefusalsError;
@@ -26,6 +27,24 @@ impl HearsOperators for RefusalsCore {
                 .await?;
 
             Ok::<_, RefusalsError>(())
+        })
+    }
+}
+
+impl RefusalsCore {
+    /// Forgets the tombstones the kept access laid before `before`, at most `at_most` of each kind,
+    /// once no late word about what ended can arrive any more. Answers how many it forgot.
+    pub async fn forget_tombstones_laid_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, RefusalsError> {
+        transacting::retrying!(&*self.transactions, |transaction| {
+            Ok::<_, RefusalsError>(
+                self.access
+                    .forget_tombstones_laid_before(transaction, before, at_most)
+                    .await?,
+            )
         })
     }
 }

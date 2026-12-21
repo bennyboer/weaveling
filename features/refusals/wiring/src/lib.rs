@@ -1,4 +1,9 @@
+use std::error::Error;
 use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use chores::{Chore, ForgetOldTombstones};
 
 use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};
@@ -7,6 +12,36 @@ use refusals_core::{RefusalCatalog, RefusalsCore, RefusalsStores};
 use refusals_messaging::{KeepRefusalsListener, OutboxRedelivering, RememberOperatorsListener};
 use transacting::{InMemoryTransactions, Transactions};
 use wiring::{Context, Feature, Heard, Wired};
+
+const REFUSALS_EACH_BATCH: u64 = 500;
+
+/// Once an hour, forgets the refusals too old to be tried again.
+struct ForgetOldRefusals {
+    refusals: RefusalsCore,
+}
+
+#[async_trait]
+impl Chore for ForgetOldRefusals {
+    fn named(&self) -> &'static str {
+        "forget-old-refusals"
+    }
+
+    fn every(&self) -> Duration {
+        Duration::from_secs(60 * 60)
+    }
+
+    async fn carry_out(&self) -> Result<u64, Box<dyn Error + Send + Sync>> {
+        let mut forgotten = 0;
+
+        loop {
+            let batch = self.refusals.forget_old(REFUSALS_EACH_BATCH).await?;
+            forgotten += batch;
+            if batch < REFUSALS_EACH_BATCH {
+                return Ok(forgotten);
+            }
+        }
+    }
+}
 
 pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
@@ -41,11 +76,24 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     .followed_live(vec![refusals_rest::topic(refusals.clone(), broadcaster)])
     .listening(vec![
         Arc::new(KeepRefusalsListener::new(refusals.clone())),
-        Arc::new(hearing.inboxed(RememberOperatorsListener::new(refusals))),
+        Arc::new(hearing.inboxed(RememberOperatorsListener::new(refusals.clone()))),
     ])
-    .doing_chores(vec![Arc::new(
-        hearing.forgetting("forget-old-refusals-hearings", context.clock.clone()),
-    )])
+    .doing_chores(vec![
+        Arc::new(ForgetOldRefusals {
+            refusals: refusals.clone(),
+        }),
+        Arc::new(ForgetOldTombstones::of(
+            "forget-old-refusal-tombstones",
+            refusals,
+            |refusals: RefusalsCore, before, at_most| async move {
+                refusals
+                    .forget_tombstones_laid_before(before, at_most)
+                    .await
+            },
+            context.clock.clone(),
+        )),
+        Arc::new(hearing.forgetting("forget-old-refusals-hearings", context.clock.clone())),
+    ])
 }
 
 pub struct RefusalFeature;
@@ -123,5 +171,125 @@ impl Feature for RefusalFeature {
 
     fn wire(ports: &Ports, context: &Context) -> Wired {
         wire(ports, context)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clock::FixedClock;
+    use messaging::{FakePublisher, ListenerName, Message, RoutingKey};
+    use refusals_core::{GivenUp, RefusalFilter, RefusalId, RefusalsError};
+    use serde_json::json;
+    use time::OffsetDateTime;
+    use time::macros::datetime;
+    use wiring::Secrets;
+
+    use super::*;
+
+    const NOW: OffsetDateTime = datetime!(2026-12-21 12:00 UTC);
+
+    fn given_up(routing: &str, occurred_at: OffsetDateTime) -> GivenUp {
+        GivenUp {
+            listener: ListenerName::parse("catalogue-idea").expect("a plain name"),
+            message: Message::opening(
+                RoutingKey::parse(routing).expect("a plain key"),
+                json!({ "email": "ada@example.com" }),
+                occurred_at,
+            ),
+            attempts: 5,
+            why: "the catalog is gone".to_owned(),
+            at: occurred_at,
+        }
+    }
+
+    #[tokio::test]
+    async fn refusals_too_old_to_try_again_are_forgotten_every_hour() {
+        // given: the refusals wired in memory
+        let context = Context {
+            clock: Arc::new(FixedClock::new(NOW)),
+            publisher: Arc::new(FakePublisher::default()),
+            with_accounts: false,
+            secrets: Secrets::drawn(),
+        };
+        let ports = RefusalFeature::in_memory(&context);
+        // and: an old refusal acknowledged, an old one not, and a recent one
+        let old = NOW - refusals_core::RETRIABLE_FOR - time::Duration::DAY;
+        transacting::retrying!(&*ports.transactions, |transaction| {
+            for (id, routing, occurred_at) in [
+                (1, "idea.captured", old),
+                (2, "idea.retitled", old),
+                (3, "idea.discarded", NOW),
+            ] {
+                ports
+                    .catalog
+                    .keep(
+                        transaction,
+                        RefusalId::generate(occurred_at + time::Duration::seconds(id)),
+                        &given_up(routing, occurred_at),
+                    )
+                    .await?;
+            }
+
+            Ok::<_, RefusalsError>(())
+        })
+        .expect("keeping the refusals should succeed");
+        let acknowledged = ports
+            .catalog
+            .found(&RefusalFilter::default(), NOW, 10)
+            .await
+            .expect("finding should succeed")
+            .refusals
+            .into_iter()
+            .find(|refusal| refusal.message.routing.to_string() == "idea.captured")
+            .expect("the first is kept")
+            .id;
+        transacting::retrying!(&*ports.transactions, |transaction| {
+            ports
+                .catalog
+                .acknowledge(transaction, acknowledged, NOW)
+                .await?;
+
+            Ok::<_, RefusalsError>(())
+        })
+        .expect("acknowledging should succeed");
+
+        // when: the chore forgetting old refusals is carried out
+        let chores = wire(&ports, &context).chores;
+        let chore = chores
+            .iter()
+            .find(|chore| chore.named() == "forget-old-refusals")
+            .expect("the refusals forget what is old");
+        let forgotten = chore.carry_out().await.expect("forgetting should succeed");
+
+        // then: the old acknowledged one is gone, the old one not acknowledged keeps only that it happened
+        assert_eq!(chore.every(), Duration::from_secs(60 * 60));
+        assert_eq!(forgotten, 2);
+        let mut left: Vec<(String, serde_json::Value)> = ports
+            .catalog
+            .found(
+                &RefusalFilter {
+                    listener: None,
+                    acknowledged_too: true,
+                },
+                NOW,
+                10,
+            )
+            .await
+            .expect("finding should succeed")
+            .refusals
+            .into_iter()
+            .map(|refusal| (refusal.message.routing.to_string(), refusal.message.payload))
+            .collect();
+        left.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            left,
+            vec![
+                (
+                    "idea.discarded".to_owned(),
+                    json!({ "email": "ada@example.com" })
+                ),
+                ("idea.retitled".to_owned(), serde_json::Value::Null),
+            ]
+        );
     }
 }

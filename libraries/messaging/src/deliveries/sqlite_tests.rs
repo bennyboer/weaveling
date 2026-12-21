@@ -77,55 +77,6 @@ async fn an_enqueued_delivery_wakes_whoever_is_waiting_for_one() {
 }
 
 #[tokio::test]
-async fn giving_up_moves_a_delivery_rather_than_copying_it() {
-    // given: a claimed delivery on sqlite
-    let bench = OnSqlite::setup().await;
-    bench
-        .store()
-        .enqueue(
-            &suite::a_listener("catalogue-idea"),
-            &suite::a_message("idea.captured"),
-        )
-        .await
-        .expect("enqueuing should succeed");
-    let claimed = bench
-        .store()
-        .claim_due(&suite::a_listener("catalogue-idea"), clock::at(1_000), 16)
-        .await
-        .expect("claiming should succeed");
-
-    // when: it is given up on
-    bench
-        .store()
-        .give_up(&claimed[0], "it refused five times", clock::at(1_001), &[])
-        .await
-        .expect("giving up should succeed");
-
-    // then: nothing waits
-    assert_eq!(
-        bench
-            .store()
-            .waiting()
-            .await
-            .expect("counting should succeed"),
-        0
-    );
-    // and: there is one dead letter
-    assert_eq!(
-        bench
-            .store()
-            .dead_letters()
-            .await
-            .expect("reading should succeed")
-            .len(),
-        1,
-        "a dead letter is the delivery it was, not a second copy beside a live one"
-    );
-
-    bench.cleanup().await;
-}
-
-#[tokio::test]
 async fn the_schema_keeps_its_own_ledger_and_the_index_claiming_relies_on() {
     // given: deliveries laid down on sqlite
     let bench = OnSqlite::setup().await;
@@ -145,10 +96,7 @@ async fn the_schema_keeps_its_own_ledger_and_the_index_claiming_relies_on() {
     .expect("reading the catalog should succeed");
 
     // then: they are its own ledger and the index claiming relies on
-    assert_eq!(
-        tables,
-        vec!["_sqlx_migrations_deliveries", "dead_letters", "deliveries"]
-    );
+    assert_eq!(tables, vec!["_sqlx_migrations_deliveries", "deliveries"]);
     assert_eq!(indexes, vec!["deliveries_due"]);
 
     bench.cleanup().await;

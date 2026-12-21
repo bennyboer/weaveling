@@ -86,7 +86,7 @@ So a page received again answers with the very same continuation it sent before.
 A page may keep failing until its delivery gives up.
 The task then stays `finished = false`, with its count where it stood.
 `GET /scenes/quotation-restylings/{project}` and the live topic show this.
-If the dead letter is retried, the restyle continues from the cursor.
+If the refusal is tried again, the restyle continues from the cursor.
 
 **A project's scenes are there only for those in it.**
 These ask the [`Authorizer`](../../libraries/authorizing) for `Read`:

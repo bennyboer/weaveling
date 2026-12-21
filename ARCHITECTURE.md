@@ -1214,15 +1214,15 @@ Our two upcoming consumers each want one of them:
 
 | | queue | a missed message | ours |
 |---|---|---|---|
-| `Delivery::Kept` | durable, shared, dead-lettered | redelivered, then set aside | the idea catalog projector, the deletion saga — a miss corrupts the read model |
+| `Delivery::Kept` | durable, shared, given up into the refusals | redelivered, then set aside | the idea catalog projector, the deletion saga — a miss corrupts the read model |
 | `Delivery::Fleeting` | non-durable, auto-delete, one per instance | gone | the board's live channel — a browser that missed one refetches |
 
-So the in-process dispatcher dead-letters a refused `Kept` message.
+So a listener that keeps refusing a `Kept` message gives it up, and the refusals feature keeps it to be tried again.
 It only logs a refused `Fleeting` message.
 Nothing will ever replay a `Fleeting` message, and a pile that nobody drains is worse than a log line.
 `Kept` is the default: **losing a message has to be chosen, never inherited**.
 This also settles the question for local mode.
-`Fleeting` never dead-letters under either transport, so the board needs no branch per mode at all.
+`Fleeting` is never given up into the refusals under either transport, so the board needs no branch per mode at all.
 
 ### The first consumer: the idea catalog as a projection
 

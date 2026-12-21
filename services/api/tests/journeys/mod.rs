@@ -702,14 +702,11 @@ pub async fn deleting_a_project_sweeps_away_everything_it_held<B: Backend>() {
     // and: nothing was given up on the way
     let stuck = journey
         .backend
-        .read(
-            "messaging",
-            "SELECT listener || ': ' || why FROM dead_letters",
-        )
+        .read("refusals", "SELECT listener || ': ' || why FROM refusals")
         .await;
     assert!(
         stuck.is_empty(),
-        "a cascade that dead-letters has half finished, which is worse than not starting: {stuck:?}"
+        "a cascade that gives up has half finished, which is worse than not starting: {stuck:?}"
     );
     journey.end().await;
 }

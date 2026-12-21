@@ -298,8 +298,6 @@ impl DeliveryConsumer {
                     self.deliveries
                         .give_up(
                             &queued,
-                            &why,
-                            now,
                             &self.giving_up_told_to_who_hears(&queued, &why, now),
                         )
                         .await,
@@ -362,7 +360,7 @@ mod tests {
     use super::*;
     use crate::concurrency_limit::ConcurrencyLimit;
     use crate::deliveries::InMemoryDeliveries;
-    use crate::delivering::{CLAIM_FOR, DeadLetter};
+    use crate::delivering::CLAIM_FOR;
     use crate::listening::{Listener, ListenerName, NotHandled, Publisher};
     use crate::message::Message;
     use crate::routing::{RoutingKey, Subscription};
@@ -565,10 +563,6 @@ mod tests {
 
         async fn waiting(&self) -> usize {
             self.deliveries.waiting().await.expect("counting")
-        }
-
-        async fn dead(&self) -> Vec<DeadLetter> {
-            self.deliveries.dead_letters().await.expect("reading")
         }
     }
 
@@ -913,7 +907,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_listener_that_never_copes_ends_up_in_the_dead_letters() {
+    async fn a_listener_that_never_copes_gives_the_message_up() {
         // given: a listener that always refuses
         let wired = a_workbench();
         wired
@@ -948,16 +942,6 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![crate::GIVEN_UP],
             "a message nobody can handle must not sit in the queue for ever"
-        );
-        // and: one dead letter says how often, for whom and why
-        let dead = wired.dead().await;
-        assert_eq!(dead.len(), 1);
-        assert_eq!(dead[0].attempts, ATTEMPTS);
-        assert_eq!(dead[0].listener.as_str(), "catalogue-idea");
-        assert!(
-            dead[0].why.contains("had not landed"),
-            "a dead letter has to say why, or nobody can act on it: {}",
-            dead[0].why
         );
     }
 
@@ -1033,7 +1017,6 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![(telling.id, 2 * ATTEMPTS)]
         );
-        assert!(wired.dead().await.is_empty());
 
         // when: the listener copes once that claim ran out
         wired.clock.set(now + CLAIM_FOR + Duration::seconds(1));
@@ -1055,11 +1038,10 @@ mod tests {
         // when: deliveries are taken
         wired.consumer().drain(16).await;
 
-        // then: nothing waits any more
-        assert_eq!(wired.waiting().await, 0);
-        // and: nothing is dead
-        assert!(
-            wired.dead().await.is_empty(),
+        // then: nothing waits any more, not even word that it was given up
+        assert_eq!(
+            wired.waiting().await,
+            0,
             "a fleeting message is superseded by the next one, so keeping it would be noise"
         );
     }
@@ -1086,8 +1068,6 @@ mod tests {
             1,
             "a listener missing at startup is a wiring fault to fix, not a message to throw away"
         );
-        // and: nothing is dead
-        assert!(wired.dead().await.is_empty());
     }
 
     #[tokio::test(flavor = "multi_thread")]

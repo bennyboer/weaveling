@@ -155,7 +155,7 @@ So a trashed project is refused there as well, and a project that was never star
 *And forgotten once deleted (2026-11-02, at the user's request):*
 the same listener receives `project.deleted` and forgets the project's row completely, `forget_trash`.
 So the table holds only what is in the trash.
-An old trashing could be delivered again after the deletion, for example a dead letter retried by hand.
+An old trashing could be delivered again after the deletion, for example a refusal tried again by hand.
 It would write a row again.
 That is harmless, because the project is gone and nobody is left in it. It is not worth a tombstone.
 

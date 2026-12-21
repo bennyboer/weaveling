@@ -258,16 +258,6 @@ mod tests {
             .drain(64)
             .await;
         }
-
-        async fn dead(&self) -> Vec<(String, String)> {
-            self.deliveries
-                .dead_letters()
-                .await
-                .expect("reading the dead letters should succeed")
-                .into_iter()
-                .map(|dead| (dead.listener.to_string(), dead.message.routing.to_string()))
-                .collect()
-        }
     }
 
     fn a_workbench() -> Wired {
@@ -472,7 +462,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn nothing_is_dead_lettered_when_every_listener_copes() {
+    async fn nothing_waits_when_every_listener_copes() {
         // given: a listener that copes
         let dispatcher = a_workbench();
         dispatcher.listen(Overheard::listening("idea.captured"));
@@ -483,9 +473,7 @@ mod tests {
             .await
             .expect("publishing should succeed");
 
-        // then: nothing is dead lettered
-        assert!(dispatcher.dead().await.is_empty());
-        // and: nothing waits
+        // then: nothing waits
         assert_eq!(
             dispatcher
                 .deliveries

@@ -4,9 +4,11 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+async-trait = { workspace = true }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 sqlx = { workspace = true, optional = true }
 
+chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
@@ -15,6 +17,13 @@ refusals-catalog = { version = "0.1.0", path = "../adapters/catalog", package = 
 refusals-core = { version = "0.1.0", path = "../core", package = "weaveling-refusals-core" }
 refusals-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-refusals-messaging" }
 refusals-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-refusals-rest" }
+
+[dev-dependencies]
+clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
+messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
+serde_json = { workspace = true }
+time = { workspace = true, features = ["macros"] }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
 
 [features]
 postgres = ["dep:sqlx", "wiring/postgres", "refusals-catalog/postgres", "transacting/postgres", "outbox/postgres"]

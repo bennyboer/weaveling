@@ -200,14 +200,11 @@ pub async fn a_deleted_account_leaves_what_it_gave_naming_nobody_and_nothing_els
     // and: nothing was given up on the way
     let stuck = journey
         .backend
-        .read(
-            "messaging",
-            "SELECT listener || ': ' || why FROM dead_letters",
-        )
+        .read("refusals", "SELECT listener || ': ' || why FROM refusals")
         .await;
     assert!(
         stuck.is_empty(),
-        "a sweep that dead-letters has half finished: {stuck:?}"
+        "a sweep that gives up has half finished: {stuck:?}"
     );
     journey.end().await;
 }

@@ -32,7 +32,7 @@ dispatcher.listen(Arc::new(DiscardBoardsOnProjectDeletedListener::new(boards)));
 
 A `Listener` declares what it subscribes to (a `RoutingKey`, or a wildcard `Subscription` such as `idea.#`). It also declares how a refusal is treated:
 
-- **`Delivery::Kept`**: this message matters. A refusal goes to `DeadLetters`, to be retried.
+- **`Delivery::Kept`**: this message matters. A refusal is retried, and once the listener gives up, the refusals feature keeps it.
 - **`Delivery::Fleeting`**: this message can be thrown away. A refusal is logged and dropped.
 
 **A feature's listener without an inbox is a `Handler`.** It declares its name, the routing keys it listens to, and its refusal text as constants. It does its work in `take_in`, which may fail with any error. The library turns it into a `Listener`. It wraps a failure in a `NotHandled` that names the listener and the message. So a listener only contains what it does.
@@ -52,33 +52,20 @@ A `DeliveryConsumer` claims what is due and settles each delivery:
 
 - If the delivery was handled, it is deleted.
 - If it was refused, the attempt is counted and the delivery is pushed back by a growing backoff.
-- On the fifth refusal, it moves to the dead letters, with its root cause and the moment it was given up.
+- On the fifth refusal, the listener gives up. The delivery is deleted, and in the same transaction a message on `refusal.given-up` is enqueued for whoever hears it. It carries the listener, the message refused, the attempts and the root cause, and it happened when the listener gave up.
+- A message on `refusal.given-up` is never given up on. It is only tried again at the longest backoff, as it is the only word of that refusal. *Decided by the user 2026-12-21.*
 
 So **a retry reaches only the listener that refused**, just as a consumer acknowledges its own queue.
 
-**Only the holder of a claim settles it.** *Fixed on 2026-11-02, from the transaction audit.* Every `claim_due` creates a `Claim`. The claim is written on each delivery it claims, and it is carried in `Queued`. `mark_as_handled`, `mark_as_refused` and `give_up` take the `Queued` and must match its claim. A consumer's claim may run out while it works, and another consumer may claim the delivery again. Then the first consumer can no longer acknowledge, refuse or bury anything. And a refusal does not clear a claim that someone else still holds. The next attempt is due counting from the refusal, not from when the batch was claimed.
+**Only the holder of a claim settles it.** *Fixed on 2026-11-02, from the transaction audit.* Every `claim_due` creates a `Claim`. The claim is written on each delivery it claims, and it is carried in `Queued`. `mark_as_handled`, `mark_as_refused` and `give_up` take the `Queued` and must match its claim. A consumer's claim may run out while it works, and another consumer may claim the delivery again. Then the first consumer can no longer acknowledge, refuse or give up anything, and it announces nothing. And a refusal does not clear a claim that someone else still holds. The next attempt is due counting from the refusal, not from when the batch was claimed.
 
 Leases are still measured by the app's clock, not the database's. Each instance has one clock, and claims last thirty seconds. So a clock skew between instances only makes a lease shorter or longer.
 
-**A delivery waits only once.** `deliveries` is unique per listener and message id. Enqueueing a message that is already waiting for that listener does nothing. The same is true for retrying a dead letter whose message is already waiting. So a message that was relayed twice is handled once while it waits. That happens when it was published again after a failure between publishing and marking it as published. Once the message is handled, its row is gone. A later duplicate must then be recognised by the [inbox](../inbox/README.md).
+**A delivery waits only once.** `deliveries` is unique per listener and message id. Enqueueing a message that is already waiting for that listener does nothing. The same is true for a message tried again on `redeliver.<listener>` while it still waits. So a message that was relayed twice is handled once while it waits. That happens when it was published again after a failure between publishing and marking it as published. Once the message is handled, its row is gone. A later duplicate must then be recognised by the [inbox](../inbox/README.md).
 
-**A dead letter can be retried or acknowledged. It is deleted only when it is acknowledged and too old to retry.**
+**The [refusals feature](../../features/refusals) keeps what was given up.** Its listener `keep-refusals` hears `refusal.given-up` and keeps a refusal under that message's id, so hearing it twice keeps it once. The feature serves the refusals at `/api/refusals`, tries them again on `redeliver.<listener>`, and forgets old ones with its chore `forget-old-refusals`.
 
-- Retrying moves it back into the deliveries. It is due at once, with the full attempt budget again, and the consumer is woken.
-- Acknowledging marks it as seen and keeps it. The listener has still not handled the message. And nothing can yet rebuild what a listener never saw. So throwing it away would make the gap permanent.
-
-Both ignore an id that is already gone, because a double click is not an error.
-
-A message older than **`RETRIABLE_FOR`** (30 days) must not be retried. `DeadLetter::may_be_tried_again(now)` reports this, and the service refuses it as `too-late-to-try-again`. The reason: features delete their tombstones after the same time. So the thing such a message is about may be gone for good.
-
-The [refusals feature](../../features/refusals) serves the refusals at `/api/refusals`. So the author can act on what was refused.
-
-**A dead letter that is too old to retry is deleted.** `Deliveries::forget_old_dead_letters(before, at_most)` handles the dead letters whose message happened before `before`:
-
-- The acknowledged ones are deleted completely, because someone has seen their alarm.
-- For the others, the payload is set to `null`. The letter itself is kept, with its listener, routing key, reason and time. That is all the refusals list shows. It stays until someone acknowledges it.
-
-The chore `forget-old-dead-letters` in [`chores`](../chores/README.md) does this every hour, for dead letters older than `RETRIABLE_FOR`. The service runs this chore. So a name or address that a message carried is not kept forever with it. (*9d-6, decided by the user on 2026-11-10.*)
+A message older than **`RETRIABLE_FOR`** (30 days) must not be tried again. The reason: features delete their tombstones a day after that. So the thing such a message is about may be gone for good.
 
 **What a refusal costs the author is said by the client.** Its catalogue holds `refusal-by-<listener>` for each listener, in every language, so the server need not know a listener to word its refusal. A refusal whose listener is no longer wired has no such entry, and the client shows a general text instead.
 

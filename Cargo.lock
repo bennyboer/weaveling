@@ -6581,7 +6581,6 @@ name = "weaveling-chores"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "serde_json",
  "time",
  "tokio",
  "tracing",
@@ -8356,8 +8355,15 @@ dependencies = [
 name = "weaveling-refusals-wiring"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "serde_json",
  "sqlx",
+ "time",
+ "tokio",
+ "weaveling-chores",
+ "weaveling-clock",
  "weaveling-live",
+ "weaveling-messaging",
  "weaveling-outbox",
  "weaveling-refusals-catalog",
  "weaveling-refusals-core",

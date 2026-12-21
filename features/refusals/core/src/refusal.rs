@@ -4,7 +4,8 @@ use time::{Duration, OffsetDateTime};
 use crate::id::RefusalId;
 
 /// How long after its message happened a refusal may still be tried again.
-pub const RETRIABLE_FOR: Duration = Duration::days(30);
+/// It is the messaging's own, as the tombstones that late deliveries rely on are kept a day longer.
+pub const RETRIABLE_FOR: Duration = messaging::RETRIABLE_FOR;
 
 /// A listener giving up on a message, as it is told: after how many attempts, why and when.
 #[derive(Debug, Clone, PartialEq, Eq)]

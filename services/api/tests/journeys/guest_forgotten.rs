@@ -139,14 +139,11 @@ pub async fn a_guest_forgotten_by_their_own_ask_or_by_the_link_in_a_mail_keeps_t
     // and: nothing was given up on the way
     let stuck = journey
         .backend
-        .read(
-            "messaging",
-            "SELECT listener || ': ' || why FROM dead_letters",
-        )
+        .read("refusals", "SELECT listener || ': ' || why FROM refusals")
         .await;
     assert!(
         stuck.is_empty(),
-        "a sweep that dead-letters has half finished: {stuck:?}"
+        "a sweep that gives up has half finished: {stuck:?}"
     );
     journey.end().await;
 }
