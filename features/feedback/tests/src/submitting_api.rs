@@ -818,6 +818,32 @@ async fn feedback_is_drafted_and_submitted_only_while_its_copy_is_open() {
 }
 
 #[tokio::test]
+async fn a_draft_whose_copy_closes_while_it_is_submitted_is_refused_and_nothing_given() {
+    // given: ada's draft on the copy
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
+
+    // when: the copy closes after the submission looked at it, before it is written
+    feedback.copies().close_for_lookups_within();
+    let submitting = support::submitting_on(&ada, READING_COPY).await;
+
+    // then: it is refused, as the copy is closed
+    submitting.assert_status(StatusCode::CONFLICT);
+    assert_eq!(support::refusal(&submitting), refused::READING_COPY_CLOSED);
+    // and: nothing was given on the closed copy
+    assert!(
+        ada.get(&format!(
+            "/feedback/on?subjects=reading_copy:{READING_COPY}"
+        ))
+        .await
+        .json::<Vec<FeedbackDTO>>()
+        .is_empty(),
+        "a closed copy's drafts are dropped by the sweep, so one submitted would stay against its closing"
+    );
+}
+
+#[tokio::test]
 async fn feedback_names_whoever_gave_it_until_their_account_is_deleted() {
     // given: ada's feedback given
     let feedback = wiring::a_workbench().await;

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use accounts_core::{
     AccountEvent, AccountId, AccountStores, AccountsCore, AccountsError, Attempt, CodePurpose,
-    EmailAddress, EmailAddresses, KIND, Passwords, PendingVerification, SecretStores,
+    EmailAddress, EmailAddresses, KIND, Passwords, PendingVerification, ProjectParts, SecretStores,
     Verifications,
 };
 use async_trait::async_trait;
@@ -556,6 +556,7 @@ async fn a_sign_up_whose_account_cannot_be_kept_frees_its_address_again() {
             secrets: SecretStores::kept_by(wired.secrets.clone(), wired.throttles.clone()),
             catalog: wired.catalog.clone(),
             trash: wired.trash.clone(),
+            projects: ProjectParts::of(wired.projects.clone()),
         },
         wired.mailbox.clone(),
         wired.clock.clone(),

@@ -10,7 +10,7 @@ use inbox::{InMemoryInbox, Inboxed};
 use members_catalog::InMemoryMembershipCatalog;
 use members_core::{
     AccountParts, InMemoryAccountPeople, MembersCore, MembersCoreError, MembersError, MembersEvent,
-    MembersStores, MembershipCatalog, ProjectLink, Role,
+    MembersStores, ProjectLink, ProjectTrash, Role,
 };
 use members_messaging::DisbandMembersOfDeletedProjectListener;
 use messaging::Listener;
@@ -26,6 +26,7 @@ fn core_over(store: Arc<dyn EventStore<MembersEvent>>) -> MembersCore {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryMembershipCatalog::new()),
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            projects: Arc::new(members_core::InMemoryKnownProjects::new()),
         },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -242,25 +243,26 @@ async fn an_owner_stepped_down_removes_nobody() {
 async fn the_trash_of_a_deleted_project_guards_against_a_late_trashing_until_its_tombstone_is_forgotten()
  {
     // given: a project deleted at version 7
-    let catalog = Arc::new(InMemoryMembershipCatalog::new());
+    let projects = Arc::new(members_core::InMemoryKnownProjects::new());
     let members = MembersCore::new(
         MembersStores {
             store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: catalog.clone(),
+            catalog: Arc::new(InMemoryMembershipCatalog::new()),
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            projects: projects.clone(),
         },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
     );
     let project = ProjectLink::from("project_1");
     members
-        .forget_trash(None, &project, Version::of(7))
+        .forget_project(None, &project, OffsetDateTime::UNIX_EPOCH)
         .await
         .expect("forgetting should succeed");
     let in_the_trash = || async {
-        catalog
-            .is_in_the_trash(None, &project)
+        projects
+            .is_in_the_trash(None, project.as_str())
             .await
             .expect("asking should succeed")
     };
@@ -278,7 +280,7 @@ async fn the_trash_of_a_deleted_project_guards_against_a_late_trashing_until_its
         .forget_tombstones_laid_before(OffsetDateTime::UNIX_EPOCH + time::Duration::SECOND, 10)
         .await
         .expect("forgetting should succeed");
-    // then: the deleted project's trash is among them
+    // then: the deleted project's tombstone is among them
     assert_eq!(forgotten, 1);
     // and: a trashing heard after that is taken in from its first version
     members

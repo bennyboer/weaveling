@@ -1140,66 +1140,6 @@ pub async fn forgetting_a_project_forgets_every_place_of_it_for_good(
     );
 }
 
-pub async fn a_deleted_project_stays_known_as_forgotten_until_its_tombstone_is_forgotten(
-    catalog: &Committing<'_, impl AppearanceCatalog>,
-) {
-    // given: two projects deleted at one moment, nothing of them ever heard
-    for project in [PROJECT, "project_2"] {
-        let mut transaction = catalog.begun().await;
-        catalog
-            .uncommitted()
-            .forget_places_of_project(&mut transaction, &ProjectLink::from(project), LAID)
-            .await
-            .expect("forgetting should succeed");
-        transaction
-            .finish()
-            .await
-            .expect("finishing should succeed");
-    }
-
-    // expect: both are known as forgotten, and a project never deleted is not
-    assert!(is_project_forgotten(catalog, PROJECT).await);
-    assert!(is_project_forgotten(catalog, "project_2").await);
-    assert!(!is_project_forgotten(catalog, "project_3").await);
-    // when: tombstones laid before that moment are forgotten
-    let early = catalog
-        .forget_tombstones_laid_before(LAID, ALL_AT_ONCE)
-        .await
-        .expect("forgetting tombstones should succeed");
-    // then: none is
-    assert_eq!(early, 0);
-    assert!(is_project_forgotten(catalog, PROJECT).await);
-    // when: those laid before a day later are forgotten one at a time
-    let later = catalog
-        .forget_tombstones_laid_before(LAID + Duration::DAY, 1)
-        .await
-        .expect("forgetting tombstones should succeed");
-    // then: one is
-    assert_eq!(later, 1);
-    // when: the rest is forgotten
-    let rest = catalog
-        .forget_tombstones_laid_before(LAID + Duration::DAY, ALL_AT_ONCE)
-        .await
-        .expect("forgetting tombstones should succeed");
-    // then: neither project is known as forgotten any more
-    assert_eq!(rest, 1);
-    assert!(!is_project_forgotten(catalog, PROJECT).await);
-    assert!(!is_project_forgotten(catalog, "project_2").await);
-}
-
-async fn is_project_forgotten(
-    catalog: &Committing<'_, impl AppearanceCatalog>,
-    project: &str,
-) -> bool {
-    let mut transaction = catalog.begun().await;
-
-    catalog
-        .uncommitted()
-        .is_project_forgotten(&mut transaction, &ProjectLink::from(project))
-        .await
-        .expect("asking should succeed")
-}
-
 pub async fn tombstones_forgotten_in_a_transaction_that_is_dropped_still_stand(
     catalog: &Committing<'_, impl AppearanceCatalog>,
 ) {
@@ -1396,10 +1336,6 @@ macro_rules! conformance_tests {
         $crate::suite::conformance_case!(
             $workbench,
             forgetting_a_project_forgets_every_place_of_it_for_good
-        );
-        $crate::suite::conformance_case!(
-            $workbench,
-            a_deleted_project_stays_known_as_forgotten_until_its_tombstone_is_forgotten
         );
         $crate::suite::conformance_case!(
             $workbench,

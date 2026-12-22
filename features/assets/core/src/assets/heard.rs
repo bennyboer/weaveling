@@ -57,8 +57,10 @@ impl AssetsCore {
         })
     }
 
-    /// Stores a project's name, as the projects feature reported it.
+    /// Stores a project's name, as the projects feature reported it, and the text it is searched by.
     /// Operators see it in the storage overview and can search by it.
+    /// The text is made of the name kept after this one is heard.
+    /// So an older name heard late leaves the newer one searchable, and a deleted project none.
     pub async fn remember_project_name(
         &self,
         within: Option<&mut Transaction>,
@@ -67,31 +69,48 @@ impl AssetsCore {
         name: &str,
     ) -> Result<(), AssetsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog
-                .remember_project_name(transaction, project, version, name)
+            self.projects
+                .kept
+                .remember_name(transaction, project.as_str(), name, version)
                 .await?;
+            if let Some(kept) = self
+                .projects
+                .names
+                .name_of(Some(&mut *transaction), project.as_str())
+                .await?
+            {
+                self.catalog
+                    .remember_project_search(transaction, project, &kept)
+                    .await?;
+            }
 
             Ok::<_, AssetsError>(())
         })
     }
 
-    /// Removes the name of a deleted project.
-    pub async fn forget_project_name(
+    /// Removes the name of a deleted project and the text it is searched by.
+    /// A tombstone is laid at the time it was deleted, or when it is heard if that is later,
+    /// so a name heard late does not bring it back.
+    pub async fn forget_project(
         &self,
         within: Option<&mut Transaction>,
         project: &ProjectLink,
-        version: Version,
+        at: OffsetDateTime,
     ) -> Result<(), AssetsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
+            self.projects
+                .kept
+                .forget(transaction, project.as_str(), at.max(self.clock.now()))
+                .await?;
             self.catalog
-                .forget_project_name(transaction, project, version, self.clock.now())
+                .forget_project_search(transaction, project)
                 .await?;
 
             Ok::<_, AssetsError>(())
         })
     }
 
-    /// Deletes old tombstones, from the access tables, the stored names and the uses of assets.
+    /// Deletes old tombstones, from the access tables, the stored names, the projects and the uses of assets.
     /// A tombstone keeps a late, outdated message from bringing deleted data back.
     /// Once it is old enough, no such message can arrive any more.
     /// Returns how many tombstones were deleted.
@@ -109,6 +128,11 @@ impl AssetsCore {
                 .catalog
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
+            let projects = self
+                .projects
+                .kept
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
             let uses = self
                 .uses
                 .forget_tombstones_laid_before(transaction, before, at_most)
@@ -118,7 +142,7 @@ impl AssetsCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            Ok::<_, AssetsError>(access + names + uses + copies)
+            Ok::<_, AssetsError>(access + names + projects + uses + copies)
         })
     }
 }

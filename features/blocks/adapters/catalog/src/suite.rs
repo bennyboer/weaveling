@@ -1,8 +1,8 @@
 use blocks_core::{
     AddressDigest, BlockCatalog, BlockId, BlockSummary, BlockedBy, BlockedFrom, BlockedSubject,
-    KnownAccounts, KnownProjects, ProjectLink,
+    KnownAccounts, ProjectLink,
 };
-use eventsourcing::{AccountId, Version};
+use eventsourcing::AccountId;
 use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};
 
@@ -10,23 +10,19 @@ use transacting::{Transaction, Transactions};
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
     type Catalog: BlockCatalog;
-    type Projects: KnownProjects;
     type Accounts: KnownAccounts;
 
     async fn setup() -> Self;
 
     fn catalog(&self) -> &Self::Catalog;
 
-    fn projects(&self) -> &Self::Projects;
-
     fn accounts(&self) -> &Self::Accounts;
 
     fn transactions(&self) -> &dyn Transactions;
 
-    fn committing(&self) -> Committing<'_, Self::Catalog, Self::Projects> {
+    fn committing(&self) -> Committing<'_, Self::Catalog> {
         Committing {
             catalog: self.catalog(),
-            projects: self.projects(),
             transactions: self.transactions(),
         }
     }
@@ -41,10 +37,9 @@ pub trait Workbench: Sized {
     async fn cleanup(self);
 }
 
-/// Both catalogs, each write committed in a transaction of its own unless a case hands one over.
-pub struct Committing<'a, C, P> {
+/// The blocks, each write committed in a transaction of its own unless a case hands one over.
+pub struct Committing<'a, C> {
     pub catalog: &'a C,
-    pub projects: &'a P,
     transactions: &'a dyn Transactions,
 }
 
@@ -294,7 +289,7 @@ pub async fn an_account_remembered_in_a_transaction_is_known_to_it_before_it_com
     assert_eq!(nobody, None);
 }
 
-impl<C: BlockCatalog, P: KnownProjects> Committing<'_, C, P> {
+impl<C: BlockCatalog> Committing<'_, C> {
     pub async fn begun(&self) -> Transaction {
         self.transactions
             .begin()
@@ -357,64 +352,6 @@ impl<C: BlockCatalog, P: KnownProjects> Committing<'_, C, P> {
             .expect("asking should succeed")
     }
 
-    pub async fn name(&self, project: &str, name: &str, version: u64) {
-        let mut transaction = self.begun().await;
-        self.projects
-            .remember(
-                &mut transaction,
-                &ProjectLink::from(project),
-                name,
-                Version::of(version),
-            )
-            .await
-            .expect("remembering should succeed");
-        transaction
-            .finish()
-            .await
-            .expect("committing should succeed");
-    }
-
-    pub async fn lay_tombstone(&self, project: &str, at: OffsetDateTime) {
-        let mut transaction = self.begun().await;
-        self.projects
-            .lay_tombstone(&mut transaction, &ProjectLink::from(project), at)
-            .await
-            .expect("laying a tombstone should succeed");
-        transaction
-            .finish()
-            .await
-            .expect("committing should succeed");
-    }
-
-    pub async fn forget_tombstones_laid_before(&self, before: OffsetDateTime, at_most: u64) -> u64 {
-        let mut transaction = self.begun().await;
-        let forgotten = self
-            .projects
-            .forget_tombstones_laid_before(&mut transaction, before, at_most)
-            .await
-            .expect("forgetting should succeed");
-        transaction
-            .finish()
-            .await
-            .expect("committing should succeed");
-
-        forgotten
-    }
-
-    pub async fn named(&self, project: &str) -> Option<String> {
-        self.projects
-            .named(None, &ProjectLink::from(project))
-            .await
-            .expect("the name is read")
-    }
-
-    pub async fn has_tombstone(&self, project: &str) -> bool {
-        self.projects
-            .has_tombstone(None, &ProjectLink::from(project))
-            .await
-            .expect("the tombstone is looked for")
-    }
-
     pub async fn of(&self, by: &BlockedBy) -> Vec<BlockId> {
         self.catalog
             .of(None, by)
@@ -457,7 +394,7 @@ fn day(day: i64) -> OffsetDateTime {
 }
 
 pub async fn the_blocks_remembered_are_listed_for_their_blocker_each_whole_oldest_first(
-    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+    catalog: &Committing<'_, impl BlockCatalog>,
 ) {
     // given: ada keeping out the loom and the shed, and lena the loom, by her address
     let later = a_block(2_000, ada(), project("project_shed"));
@@ -483,7 +420,7 @@ pub async fn the_blocks_remembered_are_listed_for_their_blocker_each_whole_oldes
 }
 
 pub async fn mail_from_the_instance_blocked_is_listed_whole_beside_the_projects(
-    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+    catalog: &Committing<'_, impl BlockCatalog>,
 ) {
     // given: lena blocking the loom from inviting her, and mail from the instance, by her address
     let the_loom = a_block(1_000, lena(), project("project_loom"));
@@ -508,7 +445,7 @@ pub async fn mail_from_the_instance_blocked_is_listed_whole_beside_the_projects(
 }
 
 pub async fn blocks_lifted_before_a_moment_are_due_longest_lifted_first_and_no_more_than_asked(
-    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+    catalog: &Committing<'_, impl BlockCatalog>,
 ) {
     // given: three blocks lifted on three days, and the newest lifted again later still
     let blocks: Vec<BlockId> = (1..=3).map(|at| BlockId::generate(clock::at(at))).collect();
@@ -527,9 +464,7 @@ pub async fn blocks_lifted_before_a_moment_are_due_longest_lifted_first_and_no_m
     assert_eq!(catalog.lifted_before(day(10), 10).await.len(), 3);
 }
 
-pub async fn a_block_blocked_again_is_due_no_more(
-    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
-) {
+pub async fn a_block_blocked_again_is_due_no_more(catalog: &Committing<'_, impl BlockCatalog>) {
     // given: two blocks lifted
     let again = BlockId::generate(clock::at(1));
     let still = BlockId::generate(clock::at(2));
@@ -545,7 +480,7 @@ pub async fn a_block_blocked_again_is_due_no_more(
 }
 
 pub async fn a_lift_remembered_in_a_transaction_that_is_dropped_is_not_due(
-    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+    catalog: &Committing<'_, impl BlockCatalog>,
 ) {
     // given: a lift remembered in a transaction that is dropped
     let mut transaction = catalog.begun().await;
@@ -561,7 +496,7 @@ pub async fn a_lift_remembered_in_a_transaction_that_is_dropped_is_not_due(
 }
 
 pub async fn a_block_remembered_again_is_listed_once_and_one_forgotten_no_more(
-    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+    catalog: &Committing<'_, impl BlockCatalog>,
 ) {
     // given: ada keeping the loom out, remembered twice
     let block = a_block(1_000, ada(), project("project_loom"));
@@ -578,7 +513,7 @@ pub async fn a_block_remembered_again_is_listed_once_and_one_forgotten_no_more(
 }
 
 pub async fn the_blocks_of_a_blocker_or_against_a_subject_are_read_page_by_page(
-    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+    catalog: &Committing<'_, impl BlockCatalog>,
 ) {
     // given: ada keeping out three projects, and grace one of them
     let adas: Vec<BlockSummary> = (1..=3)
@@ -621,7 +556,7 @@ pub async fn the_blocks_of_a_blocker_or_against_a_subject_are_read_page_by_page(
 }
 
 pub async fn a_block_remembered_in_a_transaction_that_is_dropped_is_gone(
-    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+    catalog: &Committing<'_, impl BlockCatalog>,
 ) {
     // given: ada keeping the loom out
     let kept = a_block(1_000, ada(), project("project_loom"));
@@ -649,142 +584,10 @@ pub async fn a_block_remembered_in_a_transaction_that_is_dropped_is_gone(
     assert_eq!(catalog.of(&ada()).await, vec![kept.id]);
 }
 
-pub async fn a_project_is_named_by_its_newest_name_and_an_older_one_heard_late_changes_nothing(
-    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+pub async fn a_transaction_reads_the_blocks_it_wrote_before_it_commits(
+    catalog: &Committing<'_, impl BlockCatalog>,
 ) {
-    // given: the loom named in its first version
-    catalog.name("project_loom", "The Loom", 1).await;
-
-    // when: it is renamed in its third, and a name of its second is heard late
-    catalog.name("project_loom", "The Great Loom", 3).await;
-    catalog.name("project_loom", "The Small Loom", 2).await;
-
-    // then: it is named by the newest
-    assert_eq!(
-        catalog.named("project_loom").await.as_deref(),
-        Some("The Great Loom")
-    );
-    // and: a project never heard of is not named
-    assert_eq!(catalog.named("project_nowhere").await, None);
-}
-
-pub async fn a_project_deleted_is_named_no_more_even_by_a_name_heard_late(
-    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
-) {
-    // given: the loom known, then deleted
-    catalog.name("project_loom", "The Loom", 1).await;
-    catalog.lay_tombstone("project_loom", day(1)).await;
-
-    // when: a newer name is heard late
-    catalog.name("project_loom", "The Great Loom", 9).await;
-
-    // then: it is not named
-    assert_eq!(catalog.named("project_loom").await, None);
-}
-
-pub async fn only_a_project_deleted_has_a_tombstone_until_it_is_forgotten(
-    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
-) {
-    // given: the loom and the shed known, the shed deleted
-    catalog.name("project_loom", "The Loom", 1).await;
-    catalog.name("project_shed", "The Shed", 1).await;
-    catalog.lay_tombstone("project_shed", day(1)).await;
-
-    // expect: the shed alone has a tombstone, and a project never heard of none
-    assert!(!catalog.has_tombstone("project_loom").await);
-    assert!(catalog.has_tombstone("project_shed").await);
-    assert!(!catalog.has_tombstone("project_mill").await);
-
-    // when: the shed's tombstone is forgotten
-    catalog.forget_tombstones_laid_before(day(2), 10).await;
-
-    // then: it has none
-    assert!(!catalog.has_tombstone("project_shed").await);
-}
-
-pub async fn the_names_asked_for_at_once_are_those_of_the_projects_known_and_not_deleted(
-    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
-) {
-    // given: the loom and the shed known, the shed deleted
-    catalog.name("project_loom", "The Loom", 1).await;
-    catalog.name("project_shed", "The Shed", 1).await;
-    catalog.lay_tombstone("project_shed", day(1)).await;
-
-    // when: the names of the loom, the shed and one never heard of are asked for at once
-    let names = catalog
-        .projects
-        .names_of(&[
-            ProjectLink::from("project_loom"),
-            ProjectLink::from("project_shed"),
-            ProjectLink::from("project_nowhere"),
-        ])
-        .await
-        .expect("the names are read");
-
-    // then: only the loom is named
-    assert_eq!(names.len(), 1);
-    assert_eq!(
-        names
-            .get(&ProjectLink::from("project_loom"))
-            .map(String::as_str),
-        Some("The Loom")
-    );
-}
-
-pub async fn tombstones_are_forgotten_no_more_than_asked_the_oldest_first(
-    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
-) {
-    // given: the shed deleted on the second day and the loom on the first, laid again on the third
-    catalog.lay_tombstone("project_shed", day(2)).await;
-    catalog.lay_tombstone("project_loom", day(1)).await;
-    catalog.lay_tombstone("project_loom", day(3)).await;
-
-    // expect: none is forgotten of those laid before the first day
-    assert_eq!(catalog.forget_tombstones_laid_before(day(1), 10).await, 0);
-    // and: of those laid before the third day, one at most is forgotten, the loom's, laid first
-    assert_eq!(catalog.forget_tombstones_laid_before(day(3), 1).await, 1);
-    // and: then only the shed's is left
-    assert_eq!(catalog.forget_tombstones_laid_before(day(3), 10).await, 1);
-    // and: a project whose tombstone is forgotten may be named again
-    catalog.name("project_loom", "The Loom Again", 9).await;
-    assert_eq!(
-        catalog.named("project_loom").await.as_deref(),
-        Some("The Loom Again")
-    );
-}
-
-pub async fn a_name_remembered_in_a_transaction_that_is_dropped_is_gone(
-    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
-) {
-    // given: the loom known
-    catalog.name("project_loom", "The Loom", 1).await;
-
-    // when: a newer name is remembered in a transaction that is dropped
-    {
-        let mut transaction = catalog.begun().await;
-        catalog
-            .projects
-            .remember(
-                &mut transaction,
-                &ProjectLink::from("project_loom"),
-                "The Great Loom",
-                Version::of(2),
-            )
-            .await
-            .expect("the name is remembered");
-    }
-
-    // then: the name kept is the one before
-    assert_eq!(
-        catalog.named("project_loom").await.as_deref(),
-        Some("The Loom")
-    );
-}
-
-pub async fn a_transaction_reads_the_blocks_and_names_it_wrote_before_it_commits(
-    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
-) {
-    // given: ada keeping the loom out, and the loom named, in a transaction not yet finished
+    // given: ada keeping the loom out, in a transaction not yet finished
     let kept = a_block(1_000, ada(), project("project_loom"));
     let mut transaction = catalog.begun().await;
     catalog
@@ -792,41 +595,14 @@ pub async fn a_transaction_reads_the_blocks_and_names_it_wrote_before_it_commits
         .remember(&mut transaction, &kept)
         .await
         .expect("remembering should succeed");
-    catalog
-        .projects
-        .remember(
-            &mut transaction,
-            &ProjectLink::from("project_loom"),
-            "The Loom",
-            Version::of(1),
-        )
-        .await
-        .expect("the name is remembered");
-
     // when: the same transaction reads them back
     let blocks = catalog
         .catalog
         .of(Some(&mut transaction), &ada())
         .await
         .expect("reading should succeed");
-    let name = catalog
-        .projects
-        .named(Some(&mut transaction), &ProjectLink::from("project_loom"))
-        .await
-        .expect("reading should succeed");
-
     // then: it sees what it wrote, as a listener holding the transaction must
     assert_eq!(blocks, vec![kept]);
-    assert_eq!(name.as_deref(), Some("The Loom"));
-    // and: a project it never named has no name
-    assert_eq!(
-        catalog
-            .projects
-            .named(Some(&mut transaction), &ProjectLink::from("project_shed"))
-            .await
-            .expect("reading should succeed"),
-        None
-    );
 }
 
 #[doc(hidden)]
@@ -918,37 +694,13 @@ macro_rules! conformance_tests {
             $workbench,
             a_block_remembered_in_a_transaction_that_is_dropped_is_gone
         );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_project_is_named_by_its_newest_name_and_an_older_one_heard_late_changes_nothing
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_project_deleted_is_named_no_more_even_by_a_name_heard_late
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            only_a_project_deleted_has_a_tombstone_until_it_is_forgotten
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            the_names_asked_for_at_once_are_those_of_the_projects_known_and_not_deleted
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            tombstones_are_forgotten_no_more_than_asked_the_oldest_first
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_name_remembered_in_a_transaction_that_is_dropped_is_gone
-        );
         $crate::accounts_conformance_case!(
             $workbench,
             an_account_remembered_in_a_transaction_is_known_to_it_before_it_commits
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            a_transaction_reads_the_blocks_and_names_it_wrote_before_it_commits
+            a_transaction_reads_the_blocks_it_wrote_before_it_commits
         );
     };
 }

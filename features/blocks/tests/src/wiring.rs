@@ -1,14 +1,15 @@
 use std::sync::Arc;
 
-use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownAccounts, InMemoryKnownProjects};
+use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownAccounts};
 use blocks_core::{
-    AddressKey, BlockEvent, BlockStores, BlocksCore, Guards, KnownProjects, ProjectLink, Remembered,
+    AddressKey, BlockEvent, BlockStores, BlocksCore, Guards, ProjectParts, Remembered,
 };
 use clock::{Clock, FixedClock};
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use inbox::{InMemoryInbox, Inboxed, KeptHandler};
 use messaging::{FakePublisher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
+use projects_support::{InMemoryKnownProjects, KnownProjects};
 use registry::InMemoryRegistry;
 use throttling::InMemoryThrottles;
 use transacting::{InMemoryTransactions, Transactions};
@@ -43,7 +44,7 @@ pub async fn a_workbench() -> Wired {
             catalog: Arc::new(InMemoryBlockCatalog::new()),
         },
         Remembered {
-            projects: projects.clone(),
+            projects: ProjectParts::of(projects.clone()),
             accounts: Arc::new(InMemoryKnownAccounts::new()),
         },
         Guards {
@@ -112,12 +113,7 @@ pub async fn known(wired: &Wired, project: &str, name: &str) {
         .expect("a transaction begins");
     wired
         .projects
-        .remember(
-            &mut transaction,
-            &ProjectLink::from(project),
-            name,
-            Version::of(1),
-        )
+        .remember_name(&mut transaction, project, name, Version::of(1))
         .await
         .expect("the project is remembered");
     transaction
@@ -135,11 +131,7 @@ pub async fn deleted(wired: &Wired, project: &str) {
         .expect("a transaction begins");
     wired
         .projects
-        .lay_tombstone(
-            &mut transaction,
-            &ProjectLink::from(project),
-            wired.clock.now(),
-        )
+        .forget(&mut transaction, project, wired.clock.now())
         .await
         .expect("the project is forgotten");
     transaction

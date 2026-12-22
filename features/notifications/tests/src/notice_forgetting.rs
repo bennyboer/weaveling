@@ -10,6 +10,7 @@ use notifications_core::{
     NoticeCatalog, NoticeEvent, NoticeId, NotificationStores, NotificationsCore,
     NotificationsError, ProjectLink, Recipient, Role, UNDISMISSED_KEPT_FOR,
 };
+use notifications_core::{HearsProjects, InMemoryKnownProjects, ProjectParts};
 use time::{Duration, OffsetDateTime};
 use transacting::InMemoryTransactions;
 
@@ -24,7 +25,8 @@ struct Kept {
 
 fn a_workbench() -> Kept {
     let store = Arc::new(InMemoryEventStore::new());
-    let catalog = Arc::new(InMemoryNoticeCatalog::new());
+    let projects = Arc::new(InMemoryKnownProjects::new());
+    let catalog = Arc::new(InMemoryNoticeCatalog::beside(projects.clone()));
     let clock = Arc::new(FixedClock::new(NOTED_AT));
 
     Kept {
@@ -35,6 +37,7 @@ fn a_workbench() -> Kept {
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: catalog.clone(),
                 accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+                projects: ProjectParts::of(projects),
             },
             Arc::new(InMemoryKnownBlocks::new()),
             clock.clone(),
@@ -183,9 +186,9 @@ async fn a_notice_of_a_deleted_project_is_forgotten_at_once() {
     let kept = a_workbench();
     let notice = kept.a_listed_notice().await;
     kept.notifications
-        .lay_project_tombstone(None, &ProjectLink::from("project_1"), NOTED_AT)
+        .forget_project(None, "project_1", NOTED_AT)
         .await
-        .expect("laying a tombstone should succeed");
+        .expect("forgetting the project should succeed");
 
     // then: forgetting what is due forgets it at once
     assert_eq!(
@@ -209,9 +212,9 @@ async fn a_project_tombstone_forgotten_is_forgotten_for_good() {
     // given: a project's tombstone
     let kept = a_workbench();
     kept.notifications
-        .lay_project_tombstone(None, &ProjectLink::from("project_1"), NOTED_AT)
+        .forget_project(None, "project_1", NOTED_AT)
         .await
-        .expect("laying a tombstone should succeed");
+        .expect("forgetting the project should succeed");
 
     // when: what was laid before a later moment is forgotten twice
     let forgotten = [

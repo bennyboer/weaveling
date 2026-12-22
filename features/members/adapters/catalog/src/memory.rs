@@ -12,8 +12,6 @@ use transacting::Transaction;
 
 type Kept = BTreeMap<String, ProjectMembers>;
 
-type Trash = BTreeMap<String, (Version, bool, Option<OffsetDateTime>)>;
-
 type LeavingAccounts = BTreeMap<String, (Version, Option<OffsetDateTime>, Option<OffsetDateTime>)>;
 
 type Pictures = BTreeMap<String, (Version, Option<String>, Option<OffsetDateTime>)>;
@@ -21,7 +19,6 @@ type Pictures = BTreeMap<String, (Version, Option<String>, Option<OffsetDateTime
 #[derive(Debug, Default)]
 pub struct InMemoryMembershipCatalog {
     kept: Arc<RwLock<Kept>>,
-    trash: Arc<RwLock<Trash>>,
     leaving: Arc<RwLock<LeavingAccounts>>,
     pictures: Arc<RwLock<Pictures>>,
 }
@@ -45,11 +42,6 @@ impl InMemoryMembershipCatalog {
             .read()
             .expect("membership catalog lock poisoned")
             .clone();
-        let trash = self
-            .trash
-            .read()
-            .expect("membership catalog lock poisoned")
-            .clone();
         let leaving = self
             .leaving
             .read()
@@ -61,15 +53,11 @@ impl InMemoryMembershipCatalog {
             .expect("membership catalog lock poisoned")
             .clone();
         let into_kept = self.kept.clone();
-        let into_trash = self.trash.clone();
         let into_leaving = self.leaving.clone();
         let into_pictures = self.pictures.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
             *into_kept.write().expect("membership catalog lock poisoned") = kept;
-            *into_trash
-                .write()
-                .expect("membership catalog lock poisoned") = trash;
             *into_leaving
                 .write()
                 .expect("membership catalog lock poisoned") = leaving;
@@ -135,91 +123,6 @@ impl MembershipCatalog for InMemoryMembershipCatalog {
                 })
             })
             .collect())
-    }
-
-    async fn remember_trash(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        version: Version,
-        in_the_trash: bool,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut trash = self
-            .trash
-            .write()
-            .expect("membership catalog lock poisoned");
-        if trash
-            .get(project.as_str())
-            .is_none_or(|(known, _, _)| *known < version)
-        {
-            trash.insert(project.to_string(), (version, in_the_trash, None));
-        }
-
-        Ok(())
-    }
-
-    async fn forget_trash(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        version: Version,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut trash = self
-            .trash
-            .write()
-            .expect("membership catalog lock poisoned");
-        if trash
-            .get(project.as_str())
-            .is_none_or(|(known, _, _)| *known < version)
-        {
-            trash.insert(project.to_string(), (version, false, Some(at)));
-        }
-
-        Ok(())
-    }
-
-    async fn forget_trash_gone_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut trash = self
-            .trash
-            .write()
-            .expect("membership catalog lock poisoned");
-        let mut gone: Vec<(OffsetDateTime, String)> = trash
-            .iter()
-            .filter_map(|(project, (_, _, gone_at))| {
-                gone_at
-                    .filter(|at| *at < before)
-                    .map(|at| (at, project.clone()))
-            })
-            .collect();
-        gone.sort();
-        gone.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
-        for (_, project) in &gone {
-            trash.remove(project);
-        }
-
-        Ok(u64::try_from(gone.len()).unwrap_or(u64::MAX))
-    }
-
-    async fn is_in_the_trash(
-        &self,
-        _within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError> {
-        Ok(self
-            .trash
-            .read()
-            .expect("membership catalog lock poisoned")
-            .get(project.as_str())
-            .is_some_and(|(_, in_the_trash, _)| *in_the_trash))
     }
 
     async fn remember_leaving(

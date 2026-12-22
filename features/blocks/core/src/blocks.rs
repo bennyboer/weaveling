@@ -3,8 +3,9 @@ use std::sync::Arc;
 use clock::Clock;
 use email::{AddressDigest, AddressKey, EmailAddress};
 use eventsourcing::{
-    AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Version,
+    AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError,
 };
+use projects_support::{KeepsProjects, KnownProjects, ProjectNames};
 use registry::Registry;
 use throttling::Throttles;
 use time::{Duration, OffsetDateTime};
@@ -15,7 +16,7 @@ use crate::block::{
     Block, BlockCommand, BlockError, BlockEvent, BlockState, BlockedBy, BlockedFrom,
     BlockedSubject, KIND, ProjectLink,
 };
-use crate::catalog::{BlockCatalog, BlockSummary, KnownAccounts, KnownProjects};
+use crate::catalog::{BlockCatalog, BlockSummary, KnownAccounts};
 use crate::error::BlocksError;
 use crate::id::BlockId;
 use crate::mailing::AddressLinkMailing;
@@ -73,8 +74,25 @@ pub struct BlockStores {
 
 /// What blocks keeps from other features' messages: the projects and the accounts there are.
 pub struct Remembered {
-    pub projects: Arc<dyn KnownProjects>,
+    pub projects: ProjectParts,
     pub accounts: Arc<dyn KnownAccounts>,
+}
+
+/// What blocks keeps of the projects: how it is written, and the names it reads.
+#[derive(Clone)]
+pub struct ProjectParts {
+    pub kept: Arc<dyn KnownProjects>,
+    pub names: Arc<dyn ProjectNames>,
+}
+
+impl ProjectParts {
+    /// One store of what is kept of the projects, handed over as each part blocks reads.
+    pub fn of<T: KnownProjects + ProjectNames + 'static>(store: Arc<T>) -> Self {
+        Self {
+            kept: store.clone(),
+            names: store,
+        }
+    }
 }
 
 /// What decides how often an address may ask, and the key it is digested with.
@@ -93,7 +111,7 @@ pub struct BlocksCore {
     transactions: Arc<dyn Transactions>,
     registry: Arc<dyn Registry>,
     pub(crate) catalog: Arc<dyn BlockCatalog>,
-    projects: Arc<dyn KnownProjects>,
+    projects: ProjectParts,
     accounts: Arc<dyn KnownAccounts>,
     pub(crate) throttles: Arc<dyn Throttles>,
     pub(crate) mailing: Option<AddressLinkMailing>,
@@ -148,7 +166,7 @@ impl BlocksCore {
         crate::blocks::assert_blockable(&subject, from)?;
         let listed_subject = match &subject {
             BlockedSubject::Project(project) => {
-                let Some(name) = self.projects.named(None, project).await? else {
+                let Some(name) = self.projects.names.name_of(None, project.as_str()).await? else {
                     return Err(BlocksError::ProjectNotThere);
                 };
                 ListedSubject::Project {
@@ -315,13 +333,15 @@ impl BlocksCore {
             if let BlockedSubject::Project(project) = &subject
                 && self
                     .projects
-                    .named(Some(&mut *transaction), project)
+                    .names
+                    .name_of(Some(&mut *transaction), project.as_str())
                     .await?
                     .is_none()
             {
                 return if self
                     .projects
-                    .has_tombstone(Some(&mut *transaction), project)
+                    .kept
+                    .is_deleted(Some(&mut *transaction), project.as_str())
                     .await?
                 {
                     Ok(())
@@ -414,14 +434,14 @@ impl BlocksCore {
 
     async fn listed_blocks_of(&self, by: &BlockedBy) -> Result<Vec<ListedBlock>, BlocksError> {
         let summaries = self.catalog.of(None, by).await?;
-        let projects: Vec<ProjectLink> = summaries
+        let projects: Vec<&str> = summaries
             .iter()
             .filter_map(|summary| match &summary.subject {
-                BlockedSubject::Project(project) => Some(project.clone()),
+                BlockedSubject::Project(project) => Some(project.as_str()),
                 BlockedSubject::Instance => None,
             })
             .collect();
-        let names = self.projects.names_of(&projects).await?;
+        let names = self.projects.names.names_of(None, &projects).await?;
 
         Ok(summaries
             .into_iter()
@@ -429,7 +449,7 @@ impl BlocksCore {
                 id: summary.id,
                 subject: match summary.subject {
                     BlockedSubject::Project(project) => ListedSubject::Project {
-                        name: names.get(&project).cloned(),
+                        name: names.get(project.as_str()).cloned(),
                         id: project,
                     },
                     BlockedSubject::Instance => ListedSubject::Instance,
@@ -437,39 +457,6 @@ impl BlocksCore {
                 from: summary.from,
             })
             .collect())
-    }
-
-    /// Remembers a project by its name as of its version, as it is heard to be started or renamed.
-    pub async fn remember_project_name(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-        version: Version,
-        name: &str,
-    ) -> Result<(), BlocksError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.projects
-                .remember(transaction, project, name, version)
-                .await?;
-
-            Ok(())
-        })
-    }
-
-    /// Forgets a project heard to be deleted, leaving a tombstone laid at `at`.
-    pub async fn lay_project_tombstone(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), BlocksError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.projects
-                .lay_tombstone(transaction, project, at)
-                .await?;
-
-            Ok(())
-        })
     }
 
     /// Forgets at most `at_most` tombstones laid before `before`, telling how many.
@@ -481,6 +468,7 @@ impl BlocksCore {
         transacting::retrying!(&*self.transactions, |transaction| {
             let projects = self
                 .projects
+                .kept
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
             let accounts = self
@@ -671,4 +659,21 @@ fn key_of(by: &BlockedBy, subject: &BlockedSubject, from: BlockedFrom) -> String
     };
 
     format!("{by} {subject} {from}")
+}
+
+/// The names projects go by let an account keep out only a project there is, and name it in the list.
+impl KeepsProjects for BlocksCore {
+    type Refused = BlocksError;
+
+    fn kept_projects(&self) -> &dyn KnownProjects {
+        &*self.projects.kept
+    }
+
+    fn transactions(&self) -> &dyn Transactions {
+        &*self.transactions
+    }
+
+    fn clock(&self) -> &dyn Clock {
+        &*self.clock
+    }
 }

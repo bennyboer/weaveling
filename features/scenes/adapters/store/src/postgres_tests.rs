@@ -4,8 +4,8 @@ use async_trait::async_trait;
 use clock::FixedClock;
 use messaging::{FakePublisher, Message};
 use outbox::{Outbox, PostgresOutbox};
-use scenes_catalog::PostgresSceneCatalog;
-use scenes_core::{Scene, SceneCatalog, SceneId, SceneStore, StoreError};
+use projects_support::{KnownProjects, PostgresKnownProjects};
+use scenes_core::{Scene, SceneId, SceneStore, StoreError};
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
 use time::OffsetDateTime;
@@ -307,21 +307,21 @@ async fn an_edit_written_while_its_scene_is_compacted_is_never_lost() {
 async fn a_create_that_found_no_tombstone_loses_to_one_laid_and_swept_before_it_commits() {
     // given: a create in a project that found no tombstone, not yet committed
     let (fixture, pool) = a_migrated_schema().await;
-    scenes_catalog::postgres::migrations()
+    projects_support::postgres::migrations()
         .run(&pool)
         .await
-        .expect("the catalog should lay down beside the store");
+        .expect("the known projects should lay down beside the store");
     let transactions = PostgresTransactions::new(pool.clone());
     let store = PostgresSceneStore::new(pool.clone());
-    let catalog = PostgresSceneCatalog::new(pool);
+    let projects = PostgresKnownProjects::new(pool);
     let project = suite::a_project();
     let mut creating = transactions
         .begin()
         .await
         .expect("beginning should succeed");
     assert!(
-        !catalog
-            .has_project_tombstone(Some(&mut creating), &project)
+        !projects
+            .is_deleted(Some(&mut creating), project.as_str())
             .await
             .expect("asking should succeed")
     );
@@ -335,8 +335,8 @@ async fn a_create_that_found_no_tombstone_loses_to_one_laid_and_swept_before_it_
 
     // when: the project's tombstone is laid
     transacting::retrying!(&transactions, |burying| {
-        catalog
-            .lay_project_tombstone(burying, &project, OffsetDateTime::UNIX_EPOCH)
+        projects
+            .forget(burying, project.as_str(), OffsetDateTime::UNIX_EPOCH)
             .await
             .map_err(Tried::Refused)
     })

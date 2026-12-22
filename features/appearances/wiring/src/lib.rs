@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use appearances_catalog::InMemoryAppearanceCatalog;
-use appearances_core::{AppearanceCatalog, AppearanceStores, AppearancesCore};
+use appearances_core::{AppearanceCatalog, AppearanceStores, AppearancesCore, Remembered};
 use appearances_messaging::{
     AssetAppearancesListener, ForgetDeletedProjectListener, ForgetDiscardedIdeaListener,
     ProjectOutlineAppearancesListener, ProjectSceneAppearancesListener,
@@ -10,12 +10,14 @@ use appearances_messaging::{
 use chores::ForgetOldTombstones;
 use live::Broadcaster;
 use outbox::Outbox;
+use projects_support::{InMemoryKnownProjects, KnownProjects};
 use transacting::{InMemoryTransactions, Transactions};
 use wiring::{Context, Feature, Heard, Wired};
 
 pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn AppearanceCatalog>,
+    pub projects: Arc<dyn KnownProjects>,
     pub heard: Heard,
 }
 
@@ -31,7 +33,10 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             transactions: ports.transactions.clone(),
             catalog: telling,
         },
-        ports.heard.access.clone(),
+        Remembered {
+            projects: ports.projects.clone(),
+            access: ports.heard.access.clone(),
+        },
         ports.heard.authorizer(context),
         context.clock.clone(),
     );
@@ -77,6 +82,7 @@ impl Feature for AppearanceFeature {
         Ports {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryAppearanceCatalog::new()),
+            projects: Arc::new(InMemoryKnownProjects::new()),
             heard: Heard::in_memory(context),
         }
     }
@@ -88,16 +94,20 @@ impl Feature for AppearanceFeature {
             catalog: Arc::new(appearances_catalog::PostgresAppearanceCatalog::new(
                 pool.clone(),
             )),
+            projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
             heard: Heard::on_postgres(&pool, context),
         })
     }
 
     #[cfg(feature = "postgres")]
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
-        vec![appearances_catalog::postgres::migrations()]
-            .into_iter()
-            .chain(Heard::postgres_migrations())
-            .collect()
+        vec![
+            appearances_catalog::postgres::migrations(),
+            projects_support::postgres::migrations(),
+        ]
+        .into_iter()
+        .chain(Heard::postgres_migrations())
+        .collect()
     }
 
     #[cfg(feature = "sqlite")]
@@ -107,16 +117,20 @@ impl Feature for AppearanceFeature {
             catalog: Arc::new(appearances_catalog::SqliteAppearanceCatalog::new(
                 pool.clone(),
             )),
+            projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
             heard: Heard::on_sqlite(&pool, context),
         })
     }
 
     #[cfg(feature = "sqlite")]
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
-        vec![appearances_catalog::sqlite::migrations()]
-            .into_iter()
-            .chain(Heard::sqlite_migrations())
-            .collect()
+        vec![
+            appearances_catalog::sqlite::migrations(),
+            projects_support::sqlite::migrations(),
+        ]
+        .into_iter()
+        .chain(Heard::sqlite_migrations())
+        .collect()
     }
 
     fn outbox(_ports: &Ports) -> Option<Arc<dyn Outbox>> {

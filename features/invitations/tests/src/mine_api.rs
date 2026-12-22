@@ -4,9 +4,7 @@ use axum_test::TestServer;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, Version};
 use invitations_contract::InvitationToYouDTO;
-use invitations_core::{
-    Invitation, InvitationCatalog, InvitationId, Person, ProjectLink, ProjectName, Role,
-};
+use invitations_core::{HearsProjects, Invitation, InvitationCatalog, InvitationId, Person, Role};
 use time::Duration;
 
 use crate::wiring;
@@ -91,14 +89,7 @@ async fn an_account_is_told_the_open_invitations_into_projects_to_its_address_ne
     known(&wired, "account_grace", "Grace Hopper", "grace@example.com").await;
     wired
         .invitations
-        .remember_project_name(
-            None,
-            &ProjectName {
-                project: ProjectLink::from("project_loom"),
-                version: Version::of(1),
-                name: "The Loom".to_owned(),
-            },
-        )
+        .remember_project_name(None, "project_loom", "The Loom", Version::of(1))
         .await
         .expect("remembering should succeed");
 
@@ -208,12 +199,7 @@ async fn an_invitation_into_a_project_in_the_trash_is_not_told_until_it_is_resto
         let invitations = wired.invitations.clone();
         async move {
             invitations
-                .remember_trash(
-                    None,
-                    &ProjectLink::from("project_loom"),
-                    Version::of(version),
-                    in_the_trash,
-                )
+                .remember_project_trash(None, "project_loom", in_the_trash, Version::of(version))
                 .await
                 .expect("remembering should succeed");
         }
@@ -237,6 +223,34 @@ async fn an_invitation_into_a_project_in_the_trash_is_not_told_until_it_is_resto
             .map(|told| told.id.clone())
             .collect::<Vec<_>>(),
         [into_the_loom.to_string()]
+    );
+}
+
+#[tokio::test]
+async fn an_invitation_into_a_project_deleted_is_not_told_before_it_is_withdrawn() {
+    // given: invitations to ada into the loom and the shed
+    let wired = wiring::a_workbench();
+    known(&wired, "account_ada", "Ada Lovelace", ADA).await;
+    a_listed_invitation_into(&wired, "project_loom", Role::Author, ADA).await;
+    a_moment_later(&wired, 1);
+    let into_the_shed = a_listed_invitation_into(&wired, "project_shed", Role::Reader, ADA).await;
+
+    // when: the loom is heard deleted, before its invitations are withdrawn
+    wired
+        .invitations
+        .forget_project(None, "project_loom", time::OffsetDateTime::UNIX_EPOCH)
+        .await
+        .expect("forgetting should succeed");
+
+    // then: only the shed's invitation is told
+    assert_eq!(
+        mine(&wired, as_account("account_ada", false))
+            .await
+            .into_iter()
+            .map(|told| told.id)
+            .collect::<Vec<_>>(),
+        [into_the_shed.to_string()],
+        "an invitation into a project that is gone can never be taken up"
     );
 }
 

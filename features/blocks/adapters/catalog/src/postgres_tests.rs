@@ -3,14 +3,13 @@ use test_harness::PostgresFixture;
 use transacting::{PostgresTransactions, Transactions};
 
 use crate::postgres;
-use crate::postgres::{PostgresBlockCatalog, PostgresKnownAccounts, PostgresKnownProjects};
+use crate::postgres::{PostgresBlockCatalog, PostgresKnownAccounts};
 use crate::suite::Workbench;
 
 struct OnPostgres {
     fixture: PostgresFixture,
     transactions: PostgresTransactions,
     catalog: PostgresBlockCatalog,
-    projects: PostgresKnownProjects,
     accounts: PostgresKnownAccounts,
 }
 
@@ -18,7 +17,6 @@ struct OnPostgres {
 impl Workbench for OnPostgres {
     type Catalog = PostgresBlockCatalog;
     type Accounts = PostgresKnownAccounts;
-    type Projects = PostgresKnownProjects;
 
     async fn setup() -> Self {
         let fixture = PostgresFixture::setup().await;
@@ -32,17 +30,12 @@ impl Workbench for OnPostgres {
             fixture,
             transactions: PostgresTransactions::new(pool.clone()),
             catalog: PostgresBlockCatalog::new(pool.clone()),
-            accounts: PostgresKnownAccounts::new(pool.clone()),
-            projects: PostgresKnownProjects::new(pool),
+            accounts: PostgresKnownAccounts::new(pool),
         }
     }
 
     fn catalog(&self) -> &Self::Catalog {
         &self.catalog
-    }
-
-    fn projects(&self) -> &Self::Projects {
-        &self.projects
     }
 
     fn accounts(&self) -> &Self::Accounts {

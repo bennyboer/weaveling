@@ -17,6 +17,7 @@ eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", 
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 blocks-support = { version = "0.1.0", path = "../../../libraries/blocks-support", package = "weaveling-blocks-support" }
+projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 
 invitations-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-invitations-catalog" }
 invitations-core = { version = "0.1.0", path = "../core", package = "weaveling-invitations-core" }
@@ -27,8 +28,8 @@ invitations-store = { version = "0.1.0", path = "../adapters/store", package = "
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 
 [features]
-postgres = ["dep:sqlx", "invitations-catalog/postgres", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "throttling/postgres", "blocks-support/postgres", "accounts-support/postgres"]
-sqlite = ["dep:sqlx", "invitations-catalog/sqlite", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "throttling/sqlite", "blocks-support/sqlite", "accounts-support/sqlite"]
+postgres = ["dep:sqlx", "invitations-catalog/postgres", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "throttling/postgres", "blocks-support/postgres", "accounts-support/postgres", "projects-support/postgres"]
+sqlite = ["dep:sqlx", "invitations-catalog/sqlite", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "throttling/sqlite", "blocks-support/sqlite", "accounts-support/sqlite", "projects-support/sqlite"]
 
 [dev-dependencies]
 acting = { version = "0.1.0", path = "../../../libraries/acting", package = "weaveling-acting" }

@@ -3,8 +3,8 @@ use std::sync::Arc;
 use access::{AccessAuthorizer, InMemoryAccess};
 use appearances_catalog::InMemoryAppearanceCatalog;
 use appearances_core::{
-    AppearanceStores, AppearancesCore, AppearancesError, IdeaLink, Place, ProjectLink, SceneLink,
-    Subject,
+    AppearanceStores, AppearancesCore, AppearancesError, IdeaLink, Place, ProjectLink, Remembered,
+    SceneLink, Subject,
 };
 use appearances_messaging::{RememberRolesListener, RememberStandingListener};
 use eventsourcing::{AccountId, Agent};
@@ -61,7 +61,10 @@ async fn heard() -> Heard {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog,
         },
-        access.clone(),
+        Remembered {
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            access: access.clone(),
+        },
         Arc::new(access),
         Arc::new(clock::FixedClock::new(clock::at(1_700_000_000))),
     );

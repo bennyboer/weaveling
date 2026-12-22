@@ -207,12 +207,14 @@ impl FeedbackCore {
 
     /// The reading copies feedback is given on, as the readings told of them, while they are open for it.
     /// A copy not heard of yet is not known to be open, nor which project it was made of, and is refused.
+    /// A caller about to write passes its transaction, so a copy closing meanwhile is not missed.
     pub(crate) async fn open_reading_copies(
         &self,
+        within: Option<&mut Transaction>,
         reading_copies: &[ReadingCopyLink],
     ) -> Result<HashMap<ReadingCopyLink, KnownReadingCopy>, FeedbackError> {
         let now = self.clock.now();
-        let known = self.reading_copies.known(None, reading_copies).await?;
+        let known = self.reading_copies.known(within, reading_copies).await?;
         if reading_copies
             .iter()
             .any(|reading_copy| !known.contains_key(reading_copy))
@@ -234,7 +236,7 @@ impl FeedbackCore {
         &self,
         reading_copy: &ReadingCopyLink,
     ) -> Result<ProjectLink, FeedbackError> {
-        self.open_reading_copies(std::slice::from_ref(reading_copy))
+        self.open_reading_copies(None, std::slice::from_ref(reading_copy))
             .await?
             .remove(reading_copy)
             .map(|known| known.project)
@@ -330,7 +332,7 @@ impl FeedbackCore {
     ) -> Result<(), FeedbackError> {
         match feedback::reading_copy_of(about) {
             Some(reading_copy) => self
-                .open_reading_copies(std::slice::from_ref(&reading_copy))
+                .open_reading_copies(None, std::slice::from_ref(&reading_copy))
                 .await
                 .map(|_| ()),
             None => Ok(()),

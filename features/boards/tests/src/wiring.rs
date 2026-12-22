@@ -13,6 +13,7 @@ use inbox::InMemoryInbox;
 use live::Topic;
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener};
 use outbox::{InMemoryOutbox, Outbox};
+use projects_support::InMemoryKnownProjects;
 use registry::InMemoryRegistry;
 use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transaction};
@@ -34,6 +35,7 @@ pub struct Wired {
     pub consuming: DeliveryConsumer,
     pub registry: Arc<InMemoryRegistry>,
     pub catalog: Arc<InMemoryBoardCatalog>,
+    pub projects: Arc<InMemoryKnownProjects>,
     pub projector: Arc<dyn Listener>,
     pub indexer: Arc<dyn Listener>,
     pub on_idea_discarded: Arc<dyn Listener>,
@@ -81,12 +83,14 @@ pub fn a_workbench_keeping(
     ));
     let registry = Arc::new(InMemoryRegistry::new());
     let catalog = Arc::new(InMemoryBoardCatalog::new());
+    let projects = Arc::new(InMemoryKnownProjects::new());
     let ports = boards_wiring::Ports {
         events: store.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         catalog: catalog.clone(),
         registry: registry.clone(),
         belongings: Arc::new(InMemoryBelongings::new()),
+        projects: projects.clone(),
         heard: Heard {
             access: AccessAuthorizer::new(access),
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
@@ -131,6 +135,7 @@ pub fn a_workbench_keeping(
         consuming: DeliveryConsumer::new(dispatcher.clone(), deliveries, context.clock.clone()),
         registry,
         catalog,
+        projects,
         projector,
         indexer,
         on_idea_discarded,

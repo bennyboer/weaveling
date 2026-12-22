@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use access::Role;
-use boards_core::{BoardCatalog, BoardsError, KIND, ProjectLink};
+use boards_core::{BoardCatalog, BoardsError, KIND};
 use boards_messaging::{
     DiscardBoardsOnProjectDeletedListener, RememberDeletedProjectsListener, SWEEP_PROJECT,
     SweepProjectDTO,
@@ -11,6 +11,7 @@ use eventsourcing::{AccountId, Agent, AggregateId, EventStore, Version};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use projects_contract::DELETED;
+use projects_support::{HearsProjects, KnownProjects};
 use registry::Registry;
 use serde_json::json;
 use transacting::InMemoryTransactions;
@@ -237,8 +238,8 @@ fn remembering(
 
 async fn buried(wired: &Wired, project: &str) -> bool {
     wired
-        .catalog
-        .has_project_tombstone(None, &ProjectLink::from(project))
+        .projects
+        .is_deleted(None, project)
         .await
         .expect("asking should succeed")
 }
@@ -287,7 +288,7 @@ async fn a_deleted_project_opens_no_board() {
     let (wired, _sweep) = a_workbench().await;
     wired
         .boards
-        .lay_project_tombstone(None, "project_1", clock::at(900))
+        .forget_project(None, "project_1", clock::at(900))
         .await
         .expect("laying a project's tombstone should succeed");
 

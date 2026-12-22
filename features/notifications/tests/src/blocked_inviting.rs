@@ -10,6 +10,7 @@ use notifications_core::{
     NotificationStores, NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role,
     Sharable, Shared, Undelivered,
 };
+use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use speech::Language;
 use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transactions};
@@ -37,6 +38,7 @@ async fn a_workbench() -> Bench {
             transactions: transactions.clone(),
             catalog: catalog.clone(),
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
         },
         blocks.clone(),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

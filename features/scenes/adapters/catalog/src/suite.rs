@@ -126,20 +126,6 @@ impl<K: SceneCatalog> Committing<'_, K> {
 
         Ok(forgotten)
     }
-
-    async fn lay_project_tombstone(
-        &self,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        let mut transaction = self.begun().await;
-        self.kept
-            .lay_project_tombstone(&mut transaction, project, at)
-            .await?;
-        Self::finished(transaction).await;
-
-        Ok(())
-    }
 }
 
 impl<K: QuotationRestylingTasks> Committing<'_, K> {
@@ -839,69 +825,6 @@ pub async fn tombstones_are_forgotten_oldest_first_and_at_most_so_many(
     assert_eq!(forget_long_gone(catalog, 9_000, 2).await, 1);
 }
 
-async fn buried(catalog: &Committing<'_, impl SceneCatalog>, project: &str, seconds: i64) {
-    catalog
-        .lay_project_tombstone(&a_project(project), clock::at(seconds))
-        .await
-        .expect("laying a project's tombstone should succeed");
-}
-
-async fn has_tombstone(catalog: &Committing<'_, impl SceneCatalog>, project: &str) -> bool {
-    catalog
-        .has_project_tombstone(None, &a_project(project))
-        .await
-        .expect("asking for a project's tombstone should succeed")
-}
-
-pub async fn a_project_has_a_tombstone_from_its_deletion_until_it_is_forgotten(
-    catalog: &Committing<'_, impl SceneCatalog>,
-) {
-    // expect: a project has no tombstone before its deletion
-    assert!(!has_tombstone(catalog, "project_1").await);
-
-    // when: its deletion is heard twice
-    buried(catalog, "project_1", 1_000).await;
-    buried(catalog, "project_1", 5_000).await;
-
-    // then: it has a tombstone
-    assert!(has_tombstone(catalog, "project_1").await);
-    // and: another project has none
-    assert!(!has_tombstone(catalog, "project_2").await);
-
-    // when: the tombstones laid before a later moment are forgotten
-    assert_eq!(
-        forget_long_gone(catalog, 2_000, u64::MAX).await,
-        1,
-        "a deletion heard again is the same deletion"
-    );
-    // then: it has none
-    assert!(!has_tombstone(catalog, "project_1").await);
-}
-
-pub async fn project_tombstones_are_forgotten_oldest_first_and_at_most_so_many(
-    catalog: &Committing<'_, impl SceneCatalog>,
-) {
-    // given: three projects deleted at different moments
-    for (project, seconds) in [
-        ("project_newest", 1_002),
-        ("project_oldest", 1_000),
-        ("project_older", 1_001),
-    ] {
-        buried(catalog, project, seconds).await;
-    }
-
-    // when: at most two tombstones are forgotten
-    assert_eq!(forget_long_gone(catalog, 9_000, 2).await, 2);
-
-    // then: the two oldest projects have none
-    assert!(!has_tombstone(catalog, "project_oldest").await);
-    assert!(!has_tombstone(catalog, "project_older").await);
-    // and: the newest keeps its own
-    assert!(has_tombstone(catalog, "project_newest").await);
-    // and: one tombstone is left to forget
-    assert_eq!(forget_long_gone(catalog, 9_000, 2).await, 1);
-}
-
 pub async fn what_was_catalogued_in_a_transaction_that_is_dropped_is_gone(
     catalog: &Committing<'_, impl SceneCatalog>,
 ) {
@@ -911,7 +834,7 @@ pub async fn what_was_catalogued_in_a_transaction_that_is_dropped_is_gone(
         .remember(kept, &a_project("project_1"))
         .await
         .expect("remembering should succeed");
-    // and: a transaction that remembers, retitles and forgets scenes and lays a project's tombstone
+    // and: a transaction that remembers, retitles and forgets scenes
     let mut transaction = catalog.begun().await;
     let uncommitted = catalog.uncommitted();
     uncommitted
@@ -932,17 +855,11 @@ pub async fn what_was_catalogued_in_a_transaction_that_is_dropped_is_gone(
         .forget(&mut transaction, kept, clock::at(3_000))
         .await
         .expect("forgetting should succeed");
-    uncommitted
-        .lay_project_tombstone(&mut transaction, &a_project("project_1"), clock::at(3_000))
-        .await
-        .expect("laying a project's tombstone should succeed");
 
     // when: the transaction is dropped
     drop(transaction);
 
-    // then: the project has no tombstone
-    assert!(!has_tombstone(catalog, "project_1").await);
-    // and: the scene is listed as it was
+    // then: the scene is listed as it was
     let listed = catalog
         .in_project_after(&a_project("project_1"), None, 10)
         .await
@@ -1050,14 +967,6 @@ macro_rules! conformance_tests {
         $crate::suite::conformance_case!(
             $workbench,
             tombstones_are_forgotten_oldest_first_and_at_most_so_many
-        );
-        $crate::suite::conformance_case!(
-            $workbench,
-            a_project_has_a_tombstone_from_its_deletion_until_it_is_forgotten
-        );
-        $crate::suite::conformance_case!(
-            $workbench,
-            project_tombstones_are_forgotten_oldest_first_and_at_most_so_many
         );
         $crate::suite::restyling_case!($workbench, the_first_change_begins_the_book);
         $crate::suite::restyling_case!($workbench, a_newer_change_takes_the_book_from_an_older_one);

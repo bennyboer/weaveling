@@ -9,8 +9,8 @@ use live::{BroadcastChangesListener, Broadcaster};
 use members_catalog::InMemoryMembershipCatalog;
 use members_contract::EVERY_MEMBERS;
 use members_core::{
-    AccountParts, InMemoryAccountPeople, MembersAuthorizer, MembersCore, MembersEvent,
-    MembersStores, MembershipCatalog,
+    AccountParts, InMemoryAccountPeople, InMemoryKnownProjects, KnownProjects, MembersAuthorizer,
+    MembersCore, MembersEvent, MembersStores, MembershipCatalog,
 };
 use members_messaging::{
     CatalogueMembersListener, DisbandMembersOfDeletedProjectListener,
@@ -30,6 +30,7 @@ pub struct Ports {
     pub events: Arc<dyn EventStore<MembersEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn MembershipCatalog>,
+    pub projects: Arc<dyn KnownProjects>,
     pub authorizer: Arc<dyn Authorizer>,
     pub inbox: Arc<dyn Inbox>,
     pub outbox: Arc<dyn Outbox>,
@@ -42,6 +43,7 @@ pub fn core(ports: &Ports, context: &Context) -> MembersCore {
             transactions: ports.transactions.clone(),
             catalog: ports.catalog.clone(),
             accounts: ports.accounts.clone(),
+            projects: ports.projects.clone(),
         },
         ports.authorizer.clone(),
         context.clock.clone(),
@@ -96,13 +98,15 @@ impl Feature for MembersFeature {
         } = EventSourced::in_memory(members_messaging::message_for, context);
         let accounts = AccountParts::of(Arc::new(InMemoryAccountPeople::new()));
         let catalog: Arc<dyn MembershipCatalog> = Arc::new(InMemoryMembershipCatalog::new());
+        let projects = Arc::new(InMemoryKnownProjects::new());
 
         Ports {
             events,
             transactions,
             accounts,
             catalog: catalog.clone(),
-            authorizer: Arc::new(MembersAuthorizer::new(catalog)),
+            projects: projects.clone(),
+            authorizer: Arc::new(MembersAuthorizer::new(catalog, projects.clone(), projects)),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             outbox,
         }
@@ -123,6 +127,7 @@ impl Feature for MembersFeature {
         let accounts = AccountParts::of(Arc::new(accounts_support::PostgresAccountPeople::new(
             pool.clone(),
         )));
+        let projects = Arc::new(projects_support::PostgresKnownProjects::new(pool.clone()));
         let catalog: Arc<dyn MembershipCatalog> =
             Arc::new(members_catalog::PostgresMembershipCatalog::new(pool));
 
@@ -131,7 +136,8 @@ impl Feature for MembersFeature {
             transactions,
             accounts,
             catalog: catalog.clone(),
-            authorizer: Arc::new(MembersAuthorizer::new(catalog)),
+            projects: projects.clone(),
+            authorizer: Arc::new(MembersAuthorizer::new(catalog, projects.clone(), projects)),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             outbox,
         })
@@ -144,6 +150,7 @@ impl Feature for MembersFeature {
             outbox::postgres::migrations(),
             members_catalog::postgres::migrations(),
             accounts_support::postgres::migrations(),
+            projects_support::postgres::migrations(),
             inbox::postgres::migrations(),
         ]
     }
@@ -163,6 +170,7 @@ impl Feature for MembersFeature {
         let accounts = AccountParts::of(Arc::new(accounts_support::SqliteAccountPeople::new(
             pool.clone(),
         )));
+        let projects = Arc::new(projects_support::SqliteKnownProjects::new(pool.clone()));
         let catalog: Arc<dyn MembershipCatalog> =
             Arc::new(members_catalog::SqliteMembershipCatalog::new(pool));
 
@@ -171,7 +179,8 @@ impl Feature for MembersFeature {
             transactions,
             accounts,
             catalog: catalog.clone(),
-            authorizer: Arc::new(MembersAuthorizer::new(catalog)),
+            projects: projects.clone(),
+            authorizer: Arc::new(MembersAuthorizer::new(catalog, projects.clone(), projects)),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             outbox,
         })
@@ -184,6 +193,7 @@ impl Feature for MembersFeature {
             outbox::sqlite::migrations(),
             members_catalog::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
+            projects_support::sqlite::migrations(),
             inbox::sqlite::migrations(),
         ]
     }

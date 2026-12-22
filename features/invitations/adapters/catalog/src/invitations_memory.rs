@@ -3,10 +3,9 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
 use email::EmailAddress;
-use eventsourcing::Version;
 use invitations_core::{
     CatalogError, InvitationCatalog, InvitationId, InvitationSummary, InvitationTokenDigest,
-    Outcome, ProjectLink, ProjectName,
+    Outcome, ProjectLink,
 };
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -17,14 +16,6 @@ type Kept = BTreeMap<InvitationId, InvitationSummary>;
 pub struct InMemoryInvitationCatalog {
     tombstones: Arc<RwLock<BTreeMap<InvitationId, OffsetDateTime>>>,
     kept: Arc<RwLock<Kept>>,
-    projects: Arc<RwLock<KnownProjects>>,
-}
-
-#[derive(Debug, Clone, Default)]
-struct KnownProjects {
-    names: BTreeMap<String, ProjectName>,
-    tombstones: BTreeMap<String, OffsetDateTime>,
-    trash: BTreeMap<String, (Version, bool)>,
 }
 
 impl InMemoryInvitationCatalog {
@@ -68,23 +59,14 @@ impl InMemoryInvitationCatalog {
             .read()
             .expect("invitation catalog lock poisoned")
             .clone();
-        let projects = self
-            .projects
-            .read()
-            .expect("invitation catalog lock poisoned")
-            .clone();
         let into_tombstones = self.tombstones.clone();
         let into_kept = self.kept.clone();
-        let into_projects = self.projects.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
             *into_tombstones
                 .write()
                 .expect("invitation catalog lock poisoned") = tombstones;
             *into_kept.write().expect("invitation catalog lock poisoned") = kept;
-            *into_projects
-                .write()
-                .expect("invitation catalog lock poisoned") = projects;
         })
         .map_err(CatalogError::backend)
     }
@@ -229,142 +211,6 @@ impl InvitationCatalog for InMemoryInvitationCatalog {
         }
 
         Ok(u64::try_from(long_gone.len()).expect("a count of tombstones fits"))
-    }
-
-    async fn remember_project_name(
-        &self,
-        transaction: &mut Transaction,
-        named: &ProjectName,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut projects = self
-            .projects
-            .write()
-            .expect("invitation catalog lock poisoned");
-        let project = named.project.to_string();
-        if !projects.tombstones.contains_key(&project)
-            && projects
-                .names
-                .get(&project)
-                .is_none_or(|before| before.version < named.version)
-        {
-            projects.names.insert(project, named.clone());
-        }
-
-        Ok(())
-    }
-
-    async fn lay_project_tombstone(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut projects = self
-            .projects
-            .write()
-            .expect("invitation catalog lock poisoned");
-        projects.names.remove(project.as_str());
-        projects.trash.remove(project.as_str());
-        projects.tombstones.entry(project.to_string()).or_insert(at);
-
-        Ok(())
-    }
-
-    async fn has_project_tombstone(
-        &self,
-        _within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError> {
-        Ok(self
-            .projects
-            .read()
-            .expect("invitation catalog lock poisoned")
-            .tombstones
-            .contains_key(project.as_str()))
-    }
-
-    async fn forget_project_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut projects = self
-            .projects
-            .write()
-            .expect("invitation catalog lock poisoned");
-        let mut long_gone: Vec<(OffsetDateTime, String)> = projects
-            .tombstones
-            .iter()
-            .filter(|(_, laid)| **laid < before)
-            .map(|(project, laid)| (*laid, project.clone()))
-            .collect();
-        long_gone.sort();
-        long_gone.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
-
-        for (_, project) in &long_gone {
-            projects.tombstones.remove(project);
-        }
-
-        Ok(u64::try_from(long_gone.len()).expect("a count of tombstones fits"))
-    }
-
-    async fn remember_trash(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        version: Version,
-        in_the_trash: bool,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut projects = self
-            .projects
-            .write()
-            .expect("invitation catalog lock poisoned");
-        if projects.tombstones.contains_key(project.as_str()) {
-            return Ok(());
-        }
-        if projects
-            .trash
-            .get(project.as_str())
-            .is_none_or(|(known, _)| *known < version)
-        {
-            projects
-                .trash
-                .insert(project.to_string(), (version, in_the_trash));
-        }
-
-        Ok(())
-    }
-
-    async fn is_in_the_trash(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
-        Ok(self
-            .projects
-            .read()
-            .expect("invitation catalog lock poisoned")
-            .trash
-            .get(project.as_str())
-            .is_some_and(|(_, in_the_trash)| *in_the_trash))
-    }
-
-    async fn project_names(
-        &self,
-        projects: &[ProjectLink],
-    ) -> Result<Vec<ProjectName>, CatalogError> {
-        let known = self
-            .projects
-            .read()
-            .expect("invitation catalog lock poisoned");
-
-        Ok(known
-            .names
-            .values()
-            .filter(|named| projects.contains(&named.project))
-            .cloned()
-            .collect())
     }
 }
 

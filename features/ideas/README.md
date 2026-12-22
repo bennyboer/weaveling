@@ -14,7 +14,7 @@ On PostgreSQL, a `remember` may read no tombstone just before a forget commits o
 
 The chore `forget-old-idea-tombstones` deletes the tombstones one day after a change about the idea can no longer be retried. Every feature handles its tombstones this way.
 
-**A deleted project takes no new idea.** `discard-ideas-of-deleted-project` stores the project's tombstone in `project_tombstones` before it sweeps. Its `laid_at` is the `occurred_at` of the deletion. The tombstone is stored when the deletion message arrives, not on the sweep's continuation messages. The chore that deletes idea tombstones deletes these too.
+**A deleted project takes no new idea.** `discard-ideas-of-deleted-project` lays the project's tombstone through [`projects-support`](../../libraries/projects-support/README.md), in `project_tombstones`, before it sweeps. Its `laid_at` is the `occurred_at` of the deletion. The tombstone is stored when the deletion message arrives, not on the sweep's continuation messages. The chore that deletes idea tombstones deletes these too.
 
 Capturing checks for the tombstone inside its transaction, and refuses if there is one. Cataloguing does the same. This matters because the sweep reads the catalog. So an idea that was captured before the deletion, but not yet catalogued, is discarded when it is catalogued, instead of being listed.
 

@@ -4,6 +4,7 @@ use authorizing::AuthorizerError;
 use blocks_support::KnownBlocksError;
 use email::InvalidEmailAddress;
 use eventsourcing::ServiceError;
+use projects_support::ProjectsError;
 use thiserror::Error;
 use throttling::ThrottlesError;
 use time::Duration;
@@ -64,6 +65,8 @@ pub enum GuestsError {
     Access(#[from] AccessError),
     #[error(transparent)]
     AccountNames(#[from] AccountsError),
+    #[error(transparent)]
+    Projects(#[from] ProjectsError),
     #[error(transparent)]
     Catalog(#[from] CatalogError),
     #[error(transparent)]

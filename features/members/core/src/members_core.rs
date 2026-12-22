@@ -5,6 +5,7 @@ use accounts_support::{AccountPeople, KnownAccounts, Person};
 use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::{AccountId, Agent, EventStore, ServiceError, Standing, Version};
+use projects_support::KnownProjects;
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
@@ -29,6 +30,7 @@ pub struct MembersStores {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn MembershipCatalog>,
     pub accounts: AccountParts,
+    pub projects: Arc<dyn KnownProjects>,
 }
 
 /// What members keeps of the accounts: how it is written, and the names and addresses it reads.
@@ -54,6 +56,7 @@ pub struct MembersCore {
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn MembershipCatalog>,
     accounts: AccountParts,
+    projects: Arc<dyn KnownProjects>,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
 }
@@ -69,6 +72,7 @@ impl MembersCore {
             transactions,
             catalog,
             accounts,
+            projects,
         } = stores;
 
         Self {
@@ -76,6 +80,7 @@ impl MembersCore {
             transactions,
             catalog,
             accounts,
+            projects,
             authorizer,
             clock,
         }
@@ -307,7 +312,7 @@ impl MembersCore {
         })
     }
 
-    /// Forgets the accounts that stopped leaving, and the trash of projects deleted, before the given time.
+    /// Forgets the accounts that stopped leaving, and the tombstones of projects deleted, before the given time.
     /// By then, no message about their leaving or their trash can be retried any more.
     pub async fn forget_tombstones_laid_before(
         &self,
@@ -323,9 +328,9 @@ impl MembersCore {
                 .catalog
                 .forget_pictures_settled_before(transaction, before, at_most)
                 .await?;
-            let trash = self
-                .catalog
-                .forget_trash_gone_before(transaction, before, at_most)
+            let projects = self
+                .projects
+                .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
             let accounts = self
@@ -334,7 +339,7 @@ impl MembersCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            Ok::<_, MembersCoreError>(leaving + pictures + trash + accounts)
+            Ok::<_, MembersCoreError>(leaving + pictures + projects + accounts)
         })
     }
 
@@ -458,8 +463,8 @@ impl MembersCore {
         in_the_trash: bool,
     ) -> Result<(), MembersCoreError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog
-                .remember_trash(transaction, project, version, in_the_trash)
+            self.projects
+                .remember_trash(transaction, project.as_str(), in_the_trash, version)
                 .await?;
             let authorizer = self.authorizer.clone();
             let changed = project.as_str().to_owned();
@@ -469,16 +474,21 @@ impl MembersCore {
         })
     }
 
-    pub async fn forget_trash(
+    /// Forgets whether a deleted project was in the trash, and lays a tombstone at the time it was deleted,
+    /// or when it is heard if that is later. Nobody may act in it from then on, and a trashing heard late changes nothing.
+    pub async fn forget_project(
         &self,
         within: Option<&mut Transaction>,
         project: &ProjectLink,
-        version: Version,
+        at: OffsetDateTime,
     ) -> Result<(), MembersCoreError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog
-                .forget_trash(transaction, project, version, self.clock.now())
+            self.projects
+                .forget(transaction, project.as_str(), at.max(self.clock.now()))
                 .await?;
+            let authorizer = self.authorizer.clone();
+            let changed = project.as_str().to_owned();
+            transaction.after_commit(async move { authorizer.access_changed(&changed) });
 
             Ok(())
         })

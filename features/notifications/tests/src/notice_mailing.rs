@@ -17,6 +17,7 @@ use notifications_core::{
     NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
     SpokenLanguage, Undelivered, UnsubscribeToken,
 };
+use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use notifications_messaging::MailNoticeListener;
 use serde_json::json;
 use speech::Language;
@@ -44,6 +45,7 @@ fn unmailing_under(key: AddressKey) -> NotificationsCore {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryNoticeCatalog::new()),
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
         },
         Arc::new(InMemoryKnownBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -294,6 +296,7 @@ async fn a_notice_heard_once_is_mailed_once_even_when_a_commit_loses_its_race_an
             transactions: transactions.clone(),
             catalog: Arc::new(InMemoryNoticeCatalog::new()),
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
         },
         Arc::new(InMemoryKnownBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -539,6 +542,7 @@ async fn of_two_senders_that_both_found_the_mail_awaiting_only_one_sends_it() {
                 languages: reading.clone(),
                 ..AccountParts::of(people)
             },
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
         },
         Arc::new(InMemoryKnownBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

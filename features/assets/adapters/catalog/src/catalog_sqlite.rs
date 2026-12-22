@@ -65,29 +65,19 @@ const PERSON: &str = "
     WHERE asset_people.version < excluded.version
 ";
 
-const PROJECT_NAME: &str = "
-    INSERT INTO asset_project_names (project, version, name, searched, gone_at)
-    VALUES (?1, ?2, ?3, ?4, ?5)
-    ON CONFLICT (project) DO UPDATE
-    SET version = excluded.version, name = excluded.name,
-        searched = excluded.searched, gone_at = excluded.gone_at
-    WHERE asset_project_names.version < excluded.version
+const PROJECT_SEARCH: &str = "
+    INSERT INTO asset_project_search (project, searched)
+    VALUES (?1, ?2)
+    ON CONFLICT (project) DO UPDATE SET searched = excluded.searched
 ";
+
+const FORGET_PROJECT_SEARCH: &str = "DELETE FROM asset_project_search WHERE project = ?1";
 
 const FORGET_OLD_PEOPLE: &str = "
     DELETE FROM asset_people WHERE account IN (
         SELECT account FROM asset_people
         WHERE gone_at < ?1
         ORDER BY gone_at, account
-        LIMIT ?2
-    )
-";
-
-const FORGET_OLD_PROJECT_NAMES: &str = "
-    DELETE FROM asset_project_names WHERE project IN (
-        SELECT project FROM asset_project_names
-        WHERE gone_at < ?1
-        ORDER BY gone_at, project
         LIMIT ?2
     )
 ";
@@ -390,7 +380,7 @@ impl AssetCatalog for SqliteAssetCatalog {
                 Ok(Upload {
                     id: id.parse().map_err(CatalogError::backend)?,
                     owner: crate::kept::summaries::to_owner(&owner_kind, &owner)?,
-                    project_name: row.try_get("project_name").map_err(CatalogError::backend)?,
+                    project_name: None,
                     format: crate::kept::summaries::to_format(&format)?,
                     width: u32::try_from(width).map_err(CatalogError::backend)?,
                     height: u32::try_from(height).map_err(CatalogError::backend)?,
@@ -483,19 +473,15 @@ impl AssetCatalog for SqliteAssetCatalog {
         Ok(())
     }
 
-    async fn remember_project_name(
+    async fn remember_project_search(
         &self,
         transaction: &mut Transaction,
         project: &ProjectLink,
-        version: Version,
         name: &str,
     ) -> Result<(), CatalogError> {
-        sqlx::query(PROJECT_NAME)
+        sqlx::query(PROJECT_SEARCH)
             .bind(project.to_string())
-            .bind(crate::kept::to_size_column(version.count())?)
-            .bind(name)
             .bind(crate::kept::names::to_project_search_text(name))
-            .bind(None::<OffsetDateTime>)
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -503,19 +489,13 @@ impl AssetCatalog for SqliteAssetCatalog {
         Ok(())
     }
 
-    async fn forget_project_name(
+    async fn forget_project_search(
         &self,
         transaction: &mut Transaction,
         project: &ProjectLink,
-        version: Version,
-        at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        sqlx::query(PROJECT_NAME)
+        sqlx::query(FORGET_PROJECT_SEARCH)
             .bind(project.to_string())
-            .bind(crate::kept::to_size_column(version.count())?)
-            .bind(None::<String>)
-            .bind(None::<String>)
-            .bind(Some(at))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -531,7 +511,7 @@ impl AssetCatalog for SqliteAssetCatalog {
     ) -> Result<u64, CatalogError> {
         let at_most = i64::try_from(at_most).map_err(CatalogError::backend)?;
         let mut forgotten = 0;
-        for forgetting in [FORGET_OLD_PEOPLE, FORGET_OLD_PROJECT_NAMES] {
+        for forgetting in [FORGET_OLD_PEOPLE] {
             forgotten += sqlx::query(forgetting)
                 .bind(before)
                 .bind(at_most)

@@ -22,6 +22,7 @@ eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", 
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 belonging = { version = "0.1.0", path = "../../../libraries/belonging", package = "weaveling-belonging" }
+projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 registry = { version = "0.1.0", path = "../../../libraries/registry", package = "weaveling-registry" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 

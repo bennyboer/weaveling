@@ -361,45 +361,6 @@ pub trait SubjectCatalog: Send + Sync {
     ) -> Result<u64, CatalogError>;
 }
 
-/// The names projects go by, as the projects told them, so an account finds a subject shared with it by the name of
-/// the work it is of. A name told at an older version of the project than the one kept changes nothing;
-/// a deleted project's name is forgotten, and its tombstone keeps a late name from bringing it back.
-/// Personal data: none. `project_names` keeps each project's name.
-/// `project_name_tombstones` keeps only ids and times.
-/// Kept so that an account finds what was shared with it by the work's name.
-/// Cleaned up: `guests-remember-project-names` forgets a name once its project is deleted.
-/// `forget-old-guests-tombstones` forgets the tombstone later.
-#[async_trait]
-pub trait KnownProjects: Send + Sync {
-    /// Keeps the name a project goes by from a version of it on, unless a newer one is kept or it was deleted.
-    async fn remember(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        name: &str,
-        version: u64,
-    ) -> Result<(), CatalogError>;
-
-    /// Forgets a deleted project's name, and lays a tombstone at `at`.
-    async fn forget(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError>;
-
-    /// Forgets the tombstones laid before a time, the oldest first and no more than asked; it answers how many.
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
-
-    /// The name a project goes by; none if it was never heard of, or was deleted.
-    async fn name_of(&self, project: &ProjectLink) -> Result<Option<String>, CatalogError>;
-}
-
 impl GuestInvitationSummary {
     pub fn of(id: GuestInvitationId, version: Version, invitation: &GuestInvitation) -> Self {
         let issued = invitation.issued();

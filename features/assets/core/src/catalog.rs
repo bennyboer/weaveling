@@ -57,6 +57,7 @@ pub enum Sorted {
 /// How many bytes one account or project uses, by its id.
 /// Also holds its name, and for an account its email.
 /// Both are missing if the assets feature never heard them.
+/// The catalog knows no project's name; the core adds it from what is kept of the projects.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Held {
     pub id: String,
@@ -93,6 +94,7 @@ pub enum UploadsSorted {
 /// One of an account's uploads, as listed.
 /// It holds the owner, the image's format and size, how many bytes it uses, and when it was uploaded.
 /// For an upload into a project it also holds the project's name, if the assets feature heard it.
+/// The catalog knows no project's name; the core adds it from what is kept of the projects.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Upload {
     pub id: AssetId,
@@ -148,12 +150,13 @@ pub struct Person {
 /// `asset_summaries` keeps each asset's owner, uploader, size and upload time.
 /// `asset_usage` keeps how many bytes each account and each project uses.
 /// `asset_people` keeps each account's name and email address.
-/// `asset_project_names` keeps each project's name.
+/// `asset_project_search` keeps the text each project is searched by, made of its name.
+/// The names of projects themselves are kept by `projects-support`.
 /// Kept to check uploads against limits, and to show operators who uses storage.
 /// Cleaned up: an asset's summary is forgotten when the asset is deleted.
-/// `assets-remember-people` removes a deleted account's name and address.
-/// `assets-remember-project-names` removes a deleted project's name.
-/// Both leave a tombstone. `forget-old-asset-tombstones` forgets it after a while.
+/// `assets-remember-people` removes a deleted account's name and address, and leaves a tombstone.
+/// `forget-old-asset-tombstones` forgets it after a while.
+/// `assets-remember-project-names` removes a deleted project's search text.
 /// A usage row is never removed. It only drops as assets are deleted.
 // TODO D3: forget a swept account's usage row
 #[async_trait]
@@ -248,27 +251,22 @@ pub trait AssetCatalog: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
-    /// Stores a project's name at a version.
-    /// It is ignored if a newer version is already stored.
-    async fn remember_project_name(
+    /// Stores the text a project is searched by, made of the name it goes by now.
+    async fn remember_project_search(
         &self,
         transaction: &mut Transaction,
         project: &ProjectLink,
-        version: Version,
         name: &str,
     ) -> Result<(), CatalogError>;
 
-    /// Removes a project's name at a version, for example when the project is deleted.
-    /// A tombstone stays behind, so an older message arriving late cannot bring the name back.
-    async fn forget_project_name(
+    /// Removes the text a project is searched by, for example when the project is deleted.
+    async fn forget_project_search(
         &self,
         transaction: &mut Transaction,
         project: &ProjectLink,
-        version: Version,
-        at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
-    /// Deletes the name tombstones laid before the given time, at most `at_most` of each kind.
+    /// Deletes the tombstones of people laid before the given time, at most `at_most` of them.
     /// Returns how many were deleted.
     async fn forget_tombstones_laid_before(
         &self,

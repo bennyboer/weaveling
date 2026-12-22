@@ -30,7 +30,7 @@ impl CatalogError {
 /// Personal data: none.
 /// `board_summaries` keeps each board's project.
 /// `board_ideas` keeps which ideas each board holds.
-/// `board_tombstones`, `idea_tombstones` and `project_tombstones` keep what is gone.
+/// `board_tombstones` and `idea_tombstones` keep what is gone.
 /// They also keep since when.
 /// Kept to find a project's board, and the boards that hold an idea.
 /// Cleaned up: `catalogue-board` forgets a discarded board and leaves a tombstone.
@@ -84,19 +84,6 @@ pub trait BoardCatalog: Send + Sync {
         transaction: &mut Transaction,
         board: BoardId,
     ) -> Result<Vec<IdeaLink>, CatalogError>;
-
-    async fn lay_project_tombstone(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError>;
-
-    async fn has_project_tombstone(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError>;
 }
 
 impl BoardSummary {

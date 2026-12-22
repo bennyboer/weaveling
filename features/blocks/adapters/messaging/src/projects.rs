@@ -8,6 +8,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use outbox::{Origin, Outbox};
 use projects_contract::{DELETED, ProjectEventDTO, RENAMED, STARTED};
+use projects_support::HearsProjects;
 use transacting::Transaction;
 
 use crate::sweeping::{SWEEP_PROJECT, SweepProjectDTO};
@@ -49,14 +50,18 @@ impl KeptHandler for RememberProjectsListener {
                 .blocks
                 .remember_project_name(
                     Some(transaction),
-                    &project,
-                    Version::of(told.aggregate.version),
+                    project.as_str(),
                     &name,
+                    Version::of(told.aggregate.version),
                 )
                 .await?),
             ProjectEventDTO::Deleted => {
                 self.blocks
-                    .lay_project_tombstone(Some(&mut *transaction), &project, message.occurred_at)
+                    .forget_project(
+                        Some(&mut *transaction),
+                        project.as_str(),
+                        message.occurred_at,
+                    )
                     .await?;
                 self.outbox
                     .enqueue_follow_up_within(

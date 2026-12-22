@@ -60,14 +60,20 @@ impl Members {
 async fn a_project_of_three() -> Members {
     let store = Arc::new(InMemoryEventStore::new());
     let catalog = Arc::new(InMemoryMembershipCatalog::new());
+    let projects = Arc::new(members_core::InMemoryKnownProjects::new());
     let core = MembersCore::new(
         MembersStores {
             store: store.clone(),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: catalog.clone(),
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            projects: projects.clone(),
         },
-        Arc::new(MembersAuthorizer::new(catalog.clone())),
+        Arc::new(MembersAuthorizer::new(
+            catalog.clone(),
+            projects.clone(),
+            projects,
+        )),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
     );
     core.found(None, PROJECT, "account_ada")
@@ -438,6 +444,7 @@ async fn leaving_asks_whether_one_is_a_member_not_whether_one_may_read() {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryMembershipCatalog::new()),
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            projects: Arc::new(members_core::InMemoryKnownProjects::new()),
         },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

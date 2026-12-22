@@ -1,9 +1,10 @@
-use blocks_core::{BlockedFrom, BlockedSubject, BlocksError, KnownProjects, ProjectLink};
+use blocks_core::{BlockedFrom, BlockedSubject, BlocksError, ProjectLink};
 use blocks_messaging::RememberProjectsListener;
 use eventsourcing::{AccountId, Agent};
 use inbox::Inboxed;
 use messaging::{Listener, Message, RoutingKey};
 use projects_contract::{DELETED, DETAILS_CHANGED, RENAMED, STARTED, TRASHED};
+use projects_support::ProjectNames;
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
 
@@ -71,7 +72,7 @@ async fn hearing(listener: &Inboxed<RememberProjectsListener>, messages: &[Messa
 async fn name_of_the_mill(wired: &Wired) -> Option<String> {
     wired
         .projects
-        .named(None, &ProjectLink::from(THE_MILL))
+        .name_of(None, THE_MILL)
         .await
         .expect("the name is read")
 }

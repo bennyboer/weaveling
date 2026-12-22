@@ -60,9 +60,14 @@ pub(crate) fn holdings_query(
         next += 1;
         placeholder(next)
     };
-    let (names, key, email) = match holders {
-        Holders::Accounts => ("asset_people", "account", "named.email"),
-        Holders::Projects => ("asset_project_names", "project", "CAST(NULL AS TEXT)"),
+    let (names, key, name, email) = match holders {
+        Holders::Accounts => ("asset_people", "account", "named.name", "named.email"),
+        Holders::Projects => (
+            "asset_project_search",
+            "project",
+            "CAST(NULL AS TEXT)",
+            "CAST(NULL AS TEXT)",
+        ),
     };
     let (joined, on) = if matching {
         (
@@ -76,7 +81,7 @@ pub(crate) fn holdings_query(
         )
     };
     let mut asked = format!(
-        "SELECT usage.id AS id, usage.total AS total, named.name AS name, {email} AS email \
+        "SELECT usage.id AS id, usage.total AS total, {name} AS name, {email} AS email \
          FROM {joined} \
          WHERE usage.bound = {} AND usage.total > 0{on}",
         placeholder(1)

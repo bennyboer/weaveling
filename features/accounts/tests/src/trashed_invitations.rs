@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use accounts_core::{
-    AccountCatalog, AccountId, AccountsError, EmailAddress, EmailAddresses, InvitationScope,
-    InvitationTicket, InvitationTickets, InvitationToken,
+    AccountId, AccountsError, EmailAddress, EmailAddresses, InvitationScope, InvitationTicket,
+    InvitationTickets, InvitationToken, ProjectTrash,
 };
 use accounts_messaging::RememberTrashedProjectsListener;
 use eventsourcing::Agent;
@@ -12,7 +12,7 @@ use projects_contract::{DELETED, RESTORED, TRASHED};
 use serde_json::json;
 use speech::Language;
 use time::Duration;
-use transacting::{InMemoryTransactions, Transactions};
+use transacting::InMemoryTransactions;
 
 use crate::wiring;
 use crate::wiring::{ADA, HER_PASSWORD, Wired};
@@ -100,14 +100,9 @@ async fn still_there(wired: &Wired) -> Option<InvitationTicket> {
 }
 
 async fn in_the_trash(wired: &Wired) -> bool {
-    let mut transaction = InMemoryTransactions::new()
-        .begin()
-        .await
-        .expect("beginning should succeed");
-
     wired
-        .catalog
-        .is_in_the_trash(&mut transaction, PROJECT)
+        .projects
+        .is_in_the_trash(None, PROJECT)
         .await
         .expect("asking should succeed")
 }
@@ -150,6 +145,49 @@ async fn an_invitation_into_a_project_in_the_trash_waits_and_is_taken_up_once_it
             .await
             .expect("taken up once the project is restored"),
         a_ticket_into_the_project()
+    );
+}
+
+#[tokio::test]
+async fn an_invitation_into_a_deleted_project_is_not_taken_up() {
+    // given: an account
+    let wired = wiring::a_workbench();
+    let ada = an_account(&wired).await;
+    // and: an invitation into a project to its address
+    an_invitation(&wired, &a_ticket_into_the_project()).await;
+    // and: the project deleted, before invitations retired the ticket
+    tell(&wired, deleted(6)).await;
+
+    // when: the account takes the invitation up by its link and by its id
+    let taken = wired.accounts.take_up_invitation(&ada, TOKEN).await;
+    let taken_by_id = wired
+        .accounts
+        .take_up_invitation_by_id(&ada, "invitation_1")
+        .await;
+
+    // then: both are refused as an invitation no longer good
+    assert!(matches!(taken, Err(AccountsError::InvitationInvalid)));
+    assert!(matches!(taken_by_id, Err(AccountsError::InvitationInvalid)));
+}
+
+#[tokio::test]
+async fn signing_up_by_an_invitation_into_a_deleted_project_is_refused() {
+    // given: an invitation into a project, to an address without an account
+    let wired = wiring::a_workbench();
+    an_invitation(&wired, &a_ticket_into_the_project()).await;
+    // and: the project deleted, before invitations retired the ticket
+    tell(&wired, deleted(6)).await;
+
+    // when: somebody signs up by the invitation
+    let signed_up = wired
+        .accounts
+        .sign_up_by_invitation(TOKEN, "Ada", HER_PASSWORD)
+        .await;
+
+    // then: it is refused as an invitation no longer good
+    assert!(
+        matches!(signed_up, Err(AccountsError::InvitationInvalid)),
+        "a project that is gone takes nobody in, so nobody signs up by it"
     );
 }
 

@@ -19,16 +19,20 @@ pub use blocks_support::{
     KnownBlocksError,
 };
 pub use catalog::{
-    CatalogError, InvitationCatalog, InvitationSummary, InvitationToYou, ListedInvitation,
-    ProjectName, Status,
+    CatalogError, InvitationCatalog, InvitationSummary, InvitationToYou, ListedInvitation, Status,
 };
 pub use error::InvitationsError;
 pub use id::InvitationId;
 pub use invitation::{
     DeclineReason, Invitation, InvitationCommand, InvitationError, InvitationEvent, KIND, Outcome,
 };
-pub use invitations::{AccountParts, Guards, InvitationStores, InvitationsCore, Remembered};
+pub use invitations::{
+    AccountParts, Guards, InvitationStores, InvitationsCore, ProjectParts, Remembered,
+};
 pub use inviting_people::{MOST_INVITED_AT_ONCE, WorkedWith};
+pub use projects_support::{
+    HearsProjects, InMemoryKnownProjects, KnownProjects, ProjectNames, ProjectTrash, ProjectsError,
+};
 pub use scope::{ProjectLink, Role, Scope};
 pub use service::INVITATIONS_EACH_HOUR;
 pub use token::{InvitationToken, InvitationTokenDigest, TokenKey, TokenKeys};

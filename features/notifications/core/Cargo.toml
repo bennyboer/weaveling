@@ -14,6 +14,7 @@ email = { version = "0.1.0", path = "../../../libraries/email", package = "weave
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 accounts-support = { version = "0.1.0", path = "../../../libraries/accounts-support", package = "weaveling-accounts-support" }
 blocks-support = { version = "0.1.0", path = "../../../libraries/blocks-support", package = "weaveling-blocks-support" }
+projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
 speech = { version = "0.1.0", path = "../../../libraries/speech", package = "weaveling-speech" }
 ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling-ids" }

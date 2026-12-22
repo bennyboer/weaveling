@@ -1,14 +1,13 @@
-use std::collections::HashMap;
 use std::error::Error;
 
 use async_trait::async_trait;
 use email::AddressDigest;
-use eventsourcing::{AccountId, Version};
+use eventsourcing::AccountId;
 use thiserror::Error;
 use time::OffsetDateTime;
 use transacting::Transaction;
 
-use crate::block::{BlockedBy, BlockedFrom, BlockedSubject, ProjectLink};
+use crate::block::{BlockedBy, BlockedFrom, BlockedSubject};
 use crate::id::BlockId;
 
 /// An active block: who keeps what out of what.
@@ -97,59 +96,6 @@ pub trait BlockCatalog: Send + Sync {
         before: OffsetDateTime,
         at_most: usize,
     ) -> Result<Vec<BlockId>, CatalogError>;
-}
-
-/// Personal data: none. Each project's name as of its version, and since when it is deleted.
-/// Kept to block only a project there is, and to name it in the list.
-/// Cleaned up: a deleted project leaves only a tombstone, laid when it was deleted.
-/// `forget-old-blocks-tombstones` forgets tombstones once no message about the project can arrive.
-#[async_trait]
-pub trait KnownProjects: Send + Sync {
-    /// Remembers a project by its name as of its version, a name older than the one kept changing nothing.
-    async fn remember(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        name: &str,
-        version: Version,
-    ) -> Result<(), CatalogError>;
-
-    /// Forgets a deleted project's name, leaving a tombstone laid at `at`,
-    /// so a name heard late does not bring it back.
-    async fn lay_tombstone(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError>;
-
-    /// Forgets at most `at_most` tombstones laid before `before`, telling how many.
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
-
-    /// The project's name, while it is known and not deleted.
-    async fn named(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<Option<String>, CatalogError>;
-
-    /// Whether the project was heard deleted, while its tombstone is kept.
-    async fn has_tombstone(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError>;
-
-    /// The names of those projects that are known and not deleted, asked for all at once.
-    async fn names_of(
-        &self,
-        projects: &[ProjectLink],
-    ) -> Result<HashMap<ProjectLink, String>, CatalogError>;
 }
 
 /// Personal data: each account's id beside its address's digest, never the address itself.

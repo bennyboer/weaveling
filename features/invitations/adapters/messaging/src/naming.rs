@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use clock::Clock;
 use eventsourcing::Version;
 use inbox::KeptHandler;
-use invitations_core::{InvitationsCore, ProjectLink, ProjectName};
+use invitations_core::{HearsProjects, InvitationsCore, ProjectLink};
 use messaging::{Failure, Message};
 use outbox::{Origin, Outbox};
 use projects_contract::{DELETED, ProjectEventDTO, RENAMED, RESTORED, STARTED, TRASHED};
@@ -50,16 +50,18 @@ impl KeptHandler for RememberProjectNamesListener {
                 .invitations
                 .remember_project_name(
                     Some(transaction),
-                    &ProjectName {
-                        project,
-                        version: Version::of(told.aggregate.version),
-                        name,
-                    },
+                    project.as_str(),
+                    &name,
+                    Version::of(told.aggregate.version),
                 )
                 .await?),
             ProjectEventDTO::Deleted => {
                 self.invitations
-                    .lay_project_tombstone(Some(&mut *transaction), &project, message.occurred_at)
+                    .forget_project(
+                        Some(&mut *transaction),
+                        project.as_str(),
+                        message.occurred_at,
+                    )
                     .await?;
                 self.outbox
                     .enqueue_follow_up_within(
@@ -78,11 +80,11 @@ impl KeptHandler for RememberProjectNamesListener {
             }
             ProjectEventDTO::Trashed { .. } | ProjectEventDTO::Restored => Ok(self
                 .invitations
-                .remember_trash(
+                .remember_project_trash(
                     Some(transaction),
-                    &project,
-                    Version::of(told.aggregate.version),
+                    project.as_str(),
                     matches!(told.event.body, ProjectEventDTO::Trashed { .. }),
+                    Version::of(told.aggregate.version),
                 )
                 .await?),
             ProjectEventDTO::DetailsChanged { .. } | ProjectEventDTO::QuotationChanged { .. } => {

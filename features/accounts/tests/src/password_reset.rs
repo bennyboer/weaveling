@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use accounts_core::{
     AccountId, AccountStores, AccountsCore, AccountsError, EmailAddress, EmailAddresses, Guarded,
-    PasswordHash, Passwords, PendingVerification, SecretStores, SecretsError, SessionToken,
-    Sessions,
+    PasswordHash, Passwords, PendingVerification, ProjectParts, SecretStores, SecretsError,
+    SessionToken, Sessions,
 };
 use accounts_secrets::InMemorySecrets;
 use async_trait::async_trait;
@@ -337,6 +337,7 @@ async fn a_reset_whose_new_password_cannot_be_kept_changes_nothing_and_the_same_
             },
             catalog: wired.catalog.clone(),
             trash: wired.trash.clone(),
+            projects: ProjectParts::of(wired.projects.clone()),
         },
         wired.mailbox.clone(),
         wired.clock.clone(),
@@ -482,6 +483,7 @@ async fn a_reset_whose_new_password_cannot_be_kept_ends_no_session_until_it_is_f
             },
             catalog: wired.catalog.clone(),
             trash: wired.trash.clone(),
+            projects: ProjectParts::of(wired.projects.clone()),
         },
         wired.mailbox.clone(),
         wired.clock.clone(),
@@ -596,6 +598,7 @@ async fn one_reset_code_resets_once_however_many_use_it_at_the_same_time() {
             secrets: SecretStores::kept_by(wired.secrets.clone(), wired.throttles.clone()),
             catalog: wired.catalog.clone(),
             trash: wired.trash.clone(),
+            projects: ProjectParts::of(wired.projects.clone()),
         },
         wired.mailbox.clone(),
         wired.clock.clone(),
@@ -708,6 +711,7 @@ async fn a_session_begun_while_the_password_is_reset_does_not_outlive_the_reset(
             },
             catalog: wired.catalog.clone(),
             trash: wired.trash.clone(),
+            projects: ProjectParts::of(wired.projects.clone()),
         },
         wired.mailbox.clone(),
         wired.clock.clone(),

@@ -1,54 +1,88 @@
 use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
 use eventsourcing::AccountId;
 use notifications_core::{
-    CatalogError, Channel, Gone, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, ProjectLink,
-    ProjectName, Subject,
+    CatalogError, Channel, Gone, GuestLink, InMemoryKnownProjects, KnownProjects, NoticeCatalog,
+    NoticeId, NoticeSummary, ProjectLink, Subject,
 };
 use time::OffsetDateTime;
 use transacting::Transaction;
 
-#[derive(Debug, Default)]
+/// The list of notices, in memory.
+/// The notices of a project deleted in what is kept of the projects are listed no more.
 pub struct InMemoryNoticeCatalog {
     kept: Arc<RwLock<HashMap<NoticeId, NoticeSummary>>>,
-    project_names: Arc<RwLock<HashMap<ProjectLink, ProjectName>>>,
-    tombstones: Arc<RwLock<HashMap<ProjectLink, OffsetDateTime>>>,
+    projects: Arc<dyn KnownProjects>,
     forgotten: Arc<RwLock<HashMap<NoticeId, OffsetDateTime>>>,
     gone: Arc<RwLock<HashMap<Gone, OffsetDateTime>>>,
+    claims: Arc<RwLock<HashMap<(NoticeId, Channel), OffsetDateTime>>>,
+}
+
+impl Default for InMemoryNoticeCatalog {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl InMemoryNoticeCatalog {
+    /// A list beside a store of the projects of its own.
     pub fn new() -> Self {
-        Self::default()
+        Self::beside(Arc::new(InMemoryKnownProjects::new()))
+    }
+
+    /// A list beside the store of the projects the feature keeps, as the tables lie side by side in a database.
+    pub fn beside(projects: Arc<dyn KnownProjects>) -> Self {
+        Self {
+            kept: Arc::default(),
+            projects,
+            forgotten: Arc::default(),
+            gone: Arc::default(),
+            claims: Arc::default(),
+        }
     }
 
     /// The account's notices that reach it by a channel and are not dismissed, in no order.
-    fn all_open_for(&self, account: &AccountId, channel: Channel) -> Vec<NoticeSummary> {
-        self.read()
+    async fn all_open_for(
+        &self,
+        account: &AccountId,
+        channel: Channel,
+    ) -> Result<Vec<NoticeSummary>, CatalogError> {
+        let open: Vec<NoticeSummary> = self
+            .read()
             .values()
             .filter(|summary| {
                 summary.account.as_ref() == Some(account)
                     && summary.channels.contains(&channel)
                     && summary.dismissed_at.is_none()
             })
-            .filter(|summary| {
-                summary
-                    .about
-                    .project()
-                    .is_none_or(|project| !self.buried(project))
-            })
             .cloned()
-            .collect()
+            .collect();
+        let deleted = self.deleted_among(&open).await?;
+
+        Ok(open
+            .into_iter()
+            .filter(|summary| !is_of_one_of(summary, &deleted))
+            .collect())
     }
 
-    fn buried(&self, project: &ProjectLink) -> bool {
-        self.tombstones
-            .read()
-            .expect("notice catalog lock poisoned")
-            .contains_key(project)
+    /// Those of the projects the notices are about that were deleted.
+    async fn deleted_among(
+        &self,
+        summaries: &[NoticeSummary],
+    ) -> Result<HashSet<String>, CatalogError> {
+        let projects: Vec<&str> = summaries
+            .iter()
+            .filter_map(|summary| summary.about.project())
+            .map(ProjectLink::as_str)
+            .collect();
+
+        self.projects
+            .deleted_among(None, &projects)
+            .await
+            .map_err(CatalogError::backend)
     }
 
     fn read(&self) -> RwLockReadGuard<'_, HashMap<NoticeId, NoticeSummary>> {
@@ -65,18 +99,7 @@ impl InMemoryNoticeCatalog {
             .read()
             .expect("notice catalog lock poisoned")
             .clone();
-        let project_names = self
-            .project_names
-            .read()
-            .expect("notice catalog lock poisoned")
-            .clone();
-        let tombstones = self
-            .tombstones
-            .read()
-            .expect("notice catalog lock poisoned")
-            .clone();
         let into_kept = self.kept.clone();
-        let into_project_names = self.project_names.clone();
         let forgotten = self
             .forgotten
             .read()
@@ -87,22 +110,22 @@ impl InMemoryNoticeCatalog {
             .read()
             .expect("notice catalog lock poisoned")
             .clone();
-        let into_tombstones = self.tombstones.clone();
         let into_forgotten = self.forgotten.clone();
         let into_gone = self.gone.clone();
+        let claims = self
+            .claims
+            .read()
+            .expect("notice catalog lock poisoned")
+            .clone();
+        let into_claims = self.claims.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
             *into_kept.write().expect("notice catalog lock poisoned") = kept;
-            *into_project_names
-                .write()
-                .expect("notice catalog lock poisoned") = project_names;
-            *into_tombstones
-                .write()
-                .expect("notice catalog lock poisoned") = tombstones;
             *into_forgotten
                 .write()
                 .expect("notice catalog lock poisoned") = forgotten;
             *into_gone.write().expect("notice catalog lock poisoned") = gone;
+            *into_claims.write().expect("notice catalog lock poisoned") = claims;
         })
         .map_err(CatalogError::backend)
     }
@@ -141,7 +164,7 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         channel: Channel,
         at_most: u64,
     ) -> Result<Vec<NoticeSummary>, CatalogError> {
-        let mut open = self.all_open_for(account, channel);
+        let mut open = self.all_open_for(account, channel).await?;
         open.sort_by_key(|summary| Reverse((summary.noted_at, summary.id)));
         open.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
 
@@ -153,7 +176,7 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         account: &AccountId,
         channel: Channel,
     ) -> Result<u64, CatalogError> {
-        Ok(u64::try_from(self.all_open_for(account, channel).len()).unwrap_or(u64::MAX))
+        Ok(u64::try_from(self.all_open_for(account, channel).await?.len()).unwrap_or(u64::MAX))
     }
 
     async fn notices_of(
@@ -202,72 +225,6 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         of.sort();
 
         Ok(of)
-    }
-
-    async fn remember_project_name(
-        &self,
-        transaction: &mut Transaction,
-        named: &ProjectName,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        if self.buried(&named.project) {
-            return Ok(());
-        }
-        let mut known = self
-            .project_names
-            .write()
-            .expect("notice catalog lock poisoned");
-        if known
-            .get(&named.project)
-            .is_none_or(|already| already.version < named.version)
-        {
-            known.insert(named.project.clone(), named.clone());
-        }
-
-        Ok(())
-    }
-
-    async fn project_names(
-        &self,
-        projects: &[ProjectLink],
-    ) -> Result<Vec<ProjectName>, CatalogError> {
-        let known = self
-            .project_names
-            .read()
-            .expect("notice catalog lock poisoned");
-
-        Ok(projects
-            .iter()
-            .filter_map(|project| known.get(project).cloned())
-            .collect())
-    }
-
-    async fn lay_project_tombstone(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        self.tombstones
-            .write()
-            .expect("notice catalog lock poisoned")
-            .entry(project.clone())
-            .or_insert(at);
-        self.project_names
-            .write()
-            .expect("notice catalog lock poisoned")
-            .remove(project);
-
-        Ok(())
-    }
-
-    async fn has_project_tombstone(
-        &self,
-        _within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError> {
-        Ok(self.buried(project))
     }
     async fn lay_tombstone_of(
         &self,
@@ -322,13 +279,14 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         noted_before: OffsetDateTime,
         at_most: usize,
     ) -> Result<Vec<NoticeId>, CatalogError> {
-        let mut due: Vec<NoticeId> = self
-            .read()
-            .values()
+        let kept: Vec<NoticeSummary> = self.read().values().cloned().collect();
+        let deleted = self.deleted_among(&kept).await?;
+        let mut due: Vec<NoticeId> = kept
+            .iter()
             .filter(|summary| match summary.dismissed_at {
                 Some(dismissed_at) => dismissed_at < dismissed_before,
                 None => summary.noted_at < noted_before,
-            } || summary.about.project().is_some_and(|project| self.buried(project)))
+            } || is_of_one_of(summary, &deleted))
             .map(|summary| summary.id)
             .collect();
         due.sort();
@@ -350,8 +308,66 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
             .entry(*notice)
             .or_insert(at);
         self.write().remove(notice);
+        self.claims
+            .write()
+            .expect("notice catalog lock poisoned")
+            .retain(|(claimed, _), _| claimed != notice);
 
         Ok(())
+    }
+
+    async fn remember_claim(
+        &self,
+        transaction: &mut Transaction,
+        notice: &NoticeId,
+        channel: Channel,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.claims
+            .write()
+            .expect("notice catalog lock poisoned")
+            .entry((*notice, channel))
+            .or_insert(at);
+
+        Ok(())
+    }
+
+    async fn forget_claim(
+        &self,
+        transaction: &mut Transaction,
+        notice: &NoticeId,
+        channel: Channel,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.claims
+            .write()
+            .expect("notice catalog lock poisoned")
+            .remove(&(*notice, channel));
+
+        Ok(())
+    }
+
+    async fn claimed_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<(NoticeId, Channel)>, CatalogError> {
+        let mut held: Vec<(OffsetDateTime, NoticeId, Channel)> = self
+            .claims
+            .read()
+            .expect("notice catalog lock poisoned")
+            .iter()
+            .filter(|(_, claimed_at)| **claimed_at < before)
+            .map(|((notice, channel), claimed_at)| (*claimed_at, *notice, *channel))
+            .collect();
+        held.sort();
+
+        Ok(held
+            .into_iter()
+            .take(at_most)
+            .map(|(_, notice, channel)| (notice, channel))
+            .collect())
     }
 
     async fn forget_notice_tombstones_laid_before(
@@ -374,31 +390,6 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         old.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
         for (_, notice) in &old {
             forgotten.remove(notice);
-        }
-
-        Ok(old.len() as u64)
-    }
-
-    async fn forget_project_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut tombstones = self
-            .tombstones
-            .write()
-            .expect("notice catalog lock poisoned");
-        let mut old: Vec<(OffsetDateTime, ProjectLink)> = tombstones
-            .iter()
-            .filter(|(_, laid_at)| **laid_at < before)
-            .map(|(project, laid_at)| (*laid_at, project.clone()))
-            .collect();
-        old.sort_by(|one, other| (one.0, one.1.as_str()).cmp(&(other.0, other.1.as_str())));
-        old.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
-        for (_, project) in &old {
-            tombstones.remove(project);
         }
 
         Ok(old.len() as u64)
@@ -427,6 +418,14 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
     }
 }
 
+/// Whether a notice is about one of the projects given.
+fn is_of_one_of(summary: &NoticeSummary, projects: &HashSet<String>) -> bool {
+    summary
+        .about
+        .project()
+        .is_some_and(|project| projects.contains(project.as_str()))
+}
+
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
@@ -434,22 +433,36 @@ mod tests {
 
     use super::*;
 
-    struct InMemory(InMemoryNoticeCatalog, InMemoryTransactions);
+    struct InMemory(
+        InMemoryNoticeCatalog,
+        Arc<InMemoryKnownProjects>,
+        InMemoryTransactions,
+    );
 
     #[async_trait]
     impl crate::suite::Workbench for InMemory {
         type Store = InMemoryNoticeCatalog;
 
         async fn setup() -> Self {
-            Self(InMemoryNoticeCatalog::new(), InMemoryTransactions::new())
+            let projects = Arc::new(InMemoryKnownProjects::new());
+
+            Self(
+                InMemoryNoticeCatalog::beside(projects.clone()),
+                projects,
+                InMemoryTransactions::new(),
+            )
         }
 
         fn store(&self) -> &Self::Store {
             &self.0
         }
 
+        fn projects(&self) -> &dyn KnownProjects {
+            &*self.1
+        }
+
         fn transactions(&self) -> &dyn Transactions {
-            &self.1
+            &self.2
         }
 
         async fn cleanup(self) {}

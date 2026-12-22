@@ -195,8 +195,8 @@ fn at(seconds: i64) -> OffsetDateTime {
 enum Naming {
     Person(&'static str, &'static str, &'static str, u64),
     PersonGone(&'static str, u64, i64),
-    Project(&'static str, &'static str, u64),
-    ProjectGone(&'static str, u64, i64),
+    Project(&'static str, &'static str),
+    ProjectGone(&'static str),
 }
 
 async fn named_as<W: Workbench>(bench: &W, namings: Vec<Naming>) {
@@ -232,24 +232,14 @@ async fn named_as<W: Workbench>(bench: &W, namings: Vec<Naming>) {
                     )
                     .await
             }
-            Naming::Project(project, name, version) => {
+            Naming::Project(project, name) => {
                 store
-                    .remember_project_name(
-                        &mut transaction,
-                        &ProjectLink::from(project),
-                        Version::of(version),
-                        name,
-                    )
+                    .remember_project_search(&mut transaction, &ProjectLink::from(project), name)
                     .await
             }
-            Naming::ProjectGone(project, version, when) => {
+            Naming::ProjectGone(project) => {
                 store
-                    .forget_project_name(
-                        &mut transaction,
-                        &ProjectLink::from(project),
-                        Version::of(version),
-                        at(when),
-                    )
+                    .forget_project_search(&mut transaction, &ProjectLink::from(project))
                     .await
             }
         }
@@ -282,12 +272,12 @@ async fn names_forgotten<W: Workbench>(bench: &W, before: i64, at_most: u64) -> 
 }
 
 /// Ada and Bo have names from the accounts feature, Grace has none.
-/// The loom has a name from the projects feature, the weft has none.
+/// The loom is searched by the name it has from the projects feature, the weft by none.
 fn the_names() -> Vec<Naming> {
     vec![
         Naming::Person("account_ada", "Ada Lovelace", "ada@example.com", 1),
         Naming::Person("account_bo", "Bo Jürgensen", "bo@example.org", 1),
-        Naming::Project("project_loom", "The Loom", 1),
+        Naming::Project("project_loom", "The Loom"),
     ]
 }
 
@@ -419,13 +409,10 @@ pub async fn holdings_are_named_as_heard_and_unnamed_where_nothing_was<W: Workbe
             holding("account_grace", 100),
         ]
     );
-    // and: the projects named, the weft unnamed, and no project with an address
+    // and: the projects unnamed, as the core adds their names, and no project with an address
     assert_eq!(
         held(bench, Holders::Projects, Sorted::MostUsed, None, 10).await,
-        [
-            named("project_loom", 370, "The Loom", None),
-            holding("project_weft", 150),
-        ]
+        [holding("project_loom", 370), holding("project_weft", 150)]
     );
 }
 
@@ -468,11 +455,11 @@ pub async fn holdings_are_found_by_a_term_in_their_name_or_address_whatever_its_
             Holders::Projects,
             Sorted::ById,
             None,
-            Some("loom"),
+            Some("LOOM"),
             10
         )
         .await,
-        [named("project_loom", 370, "The Loom", None)]
+        [holding("project_loom", 370)]
     );
     assert_eq!(
         found(
@@ -498,41 +485,32 @@ pub async fn the_newest_name_heard_holds_and_an_older_one_heard_late_changes_not
 >(
     bench: &W,
 ) {
-    // given: what Ada uploaded, the loom renamed, and Ada's name told anew
+    // given: what Ada uploaded, and Ada's name told anew
     holdings_kept(bench).await;
     named_as(
         bench,
-        vec![
-            Naming::Project("project_loom", "The Loom", 1),
-            Naming::Project("project_loom", "The Great Loom", 3),
-            Naming::Person("account_ada", "Ada King", "ada@example.com", 4),
-        ],
+        vec![Naming::Person(
+            "account_ada",
+            "Ada King",
+            "ada@example.com",
+            4,
+        )],
     )
     .await;
 
-    // when: older names are heard late
+    // when: an older name is heard late
     named_as(
         bench,
-        vec![
-            Naming::Project("project_loom", "The Loom", 2),
-            Naming::Person("account_ada", "Ada Lovelace", "ada@example.com", 1),
-        ],
+        vec![Naming::Person(
+            "account_ada",
+            "Ada Lovelace",
+            "ada@example.com",
+            1,
+        )],
     )
     .await;
 
-    // then: the newest are kept
-    assert_eq!(
-        found(
-            bench,
-            Holders::Projects,
-            Sorted::ById,
-            None,
-            Some("great"),
-            10
-        )
-        .await,
-        [named("project_loom", 370, "The Great Loom", None)]
-    );
+    // then: the newest is kept
     assert_eq!(
         found(
             bench,
@@ -556,21 +534,23 @@ pub async fn a_name_forgotten_is_neither_shown_nor_found_and_not_brought_back_la
     holdings_kept(bench).await;
     named_as(bench, the_names()).await;
 
-    // when: Ada's account and the loom are deleted, and their names heard again late
+    // when: Ada's account and the loom are deleted, and Ada's name heard again late
     named_as(
         bench,
         vec![
             Naming::PersonGone("account_ada", 5, 1_000),
-            Naming::ProjectGone("project_loom", 5, 1_000),
+            Naming::ProjectGone("project_loom"),
         ],
     )
     .await;
     named_as(
         bench,
-        vec![
-            Naming::Person("account_ada", "Ada Lovelace", "ada@example.com", 2),
-            Naming::Project("project_loom", "The Loom", 2),
-        ],
+        vec![Naming::Person(
+            "account_ada",
+            "Ada Lovelace",
+            "ada@example.com",
+            2,
+        )],
     )
     .await;
 
@@ -593,6 +573,18 @@ pub async fn a_name_forgotten_is_neither_shown_nor_found_and_not_brought_back_la
         held(bench, Holders::Projects, Sorted::ById, None, 10).await[0],
         holding("project_loom", 370)
     );
+    assert!(
+        found(
+            bench,
+            Holders::Projects,
+            Sorted::ById,
+            None,
+            Some("loom"),
+            10
+        )
+        .await
+        .is_empty()
+    );
 }
 
 pub async fn names_forgotten_long_ago_are_let_go_and_those_lately_still_guard<W: Workbench>(
@@ -605,7 +597,6 @@ pub async fn names_forgotten_long_ago_are_let_go_and_those_lately_still_guard<W:
         vec![
             Naming::PersonGone("account_ada", 5, 1_000),
             Naming::PersonGone("account_bo", 5, 5_000),
-            Naming::ProjectGone("project_weft", 5, 1_000),
         ],
     )
     .await;
@@ -613,8 +604,8 @@ pub async fn names_forgotten_long_ago_are_let_go_and_those_lately_still_guard<W:
     // when: what was forgotten before a moment between is let go
     let forgotten = names_forgotten(bench, 3_000, 10).await;
 
-    // then: Ada's and the weft's are let go, Bo's not
-    assert_eq!(forgotten, 2);
+    // then: Ada's is let go, Bo's not
+    assert_eq!(forgotten, 1);
     assert_eq!(names_forgotten(bench, 3_000, 10).await, 0);
     // and: an older word about Ada is taken in once nothing guards against it, and about Bo not
     named_as(
@@ -741,54 +732,26 @@ pub async fn the_uploads_of_an_account_are_listed_the_largest_or_the_newest_firs
 }
 
 pub async fn an_upload_is_listed_with_whose_it_is_its_picture_and_when<W: Workbench>(bench: &W) {
-    // given: what Ada and Bo uploaded, the loom named
+    // given: what Ada and Bo uploaded, the loom searched by its name
     let [loom, ..] = adas_uploads_kept(bench).await;
-    named_as(bench, vec![Naming::Project("project_loom", "The Loom", 1)]).await;
+    named_as(bench, vec![Naming::Project("project_loom", "The Loom")]).await;
 
     // when: Ada's are listed, the oldest last
     let listed = uploads(bench, &ada(), UploadsSorted::Newest, None, 10).await;
 
-    // then: the upload into the loom says all of it, the loom by its name
+    // then: the upload into the loom says all of it but the loom's name, which the core adds
     assert_eq!(
         listed.last(),
         Some(&Upload {
             id: loom,
             owner: Owner::Project(the_loom()),
-            project_name: Some("The Loom".to_owned()),
+            project_name: None,
             format: Format::Jpeg,
             width: 1_280,
             height: 1_024,
             total_size: 300,
             uploaded_at: at(1_700_000_010),
         })
-    );
-    // and: the weft, never named, and her own are named by nothing
-    assert!(
-        listed
-            .iter()
-            .filter(|upload| upload.id != loom)
-            .all(|upload| upload.project_name.is_none())
-    );
-}
-
-pub async fn the_name_of_a_project_forgotten_names_its_uploads_no_more<W: Workbench>(bench: &W) {
-    // given: what Ada uploaded, the loom named and then deleted
-    adas_uploads_kept(bench).await;
-    named_as(
-        bench,
-        vec![
-            Naming::Project("project_loom", "The Loom", 1),
-            Naming::ProjectGone("project_loom", 2, 1_700_000_100),
-        ],
-    )
-    .await;
-
-    // expect: no upload is named
-    assert!(
-        uploads(bench, &ada(), UploadsSorted::Largest, None, 10)
-            .await
-            .iter()
-            .all(|upload| upload.project_name.is_none())
     );
 }
 
@@ -1281,10 +1244,6 @@ macro_rules! catalog_conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             an_upload_is_listed_with_whose_it_is_its_picture_and_when
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            the_name_of_a_project_forgotten_names_its_uploads_no_more
         );
         $crate::catalog_conformance_case!(
             $workbench,

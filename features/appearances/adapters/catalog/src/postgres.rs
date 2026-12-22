@@ -125,23 +125,6 @@ const FORGET_APPEARANCES_OF_PROJECT: &str = "
 
 const FORGET_PLACE_PROJECTS_OF_PROJECT: &str = "DELETE FROM place_projects WHERE project = $1";
 
-const LAY_PROJECT_TOMBSTONE: &str = "
-    INSERT INTO project_tombstones (project, laid_at)
-    VALUES ($1, $2)
-    ON CONFLICT DO NOTHING
-";
-
-const FORGET_OLD_PROJECT_TOMBSTONES: &str = "
-    DELETE FROM project_tombstones WHERE project IN (
-        SELECT project FROM project_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, project
-        LIMIT $2
-    )
-";
-
-const PROJECT_FORGOTTEN: &str = "SELECT 1 FROM project_tombstones WHERE project = $1";
-
 const FORGET_PLACE_PROJECT: &str =
     "DELETE FROM place_projects WHERE place_type = $1 AND place_id = $2";
 
@@ -407,15 +390,8 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
-        let projects = sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
-            .bind(before)
-            .bind(at_most)
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected();
 
-        Ok(u64::try_from(subjects).expect("a count is never negative") + places + projects)
+        Ok(u64::try_from(subjects).expect("a count is never negative") + places)
     }
 
     async fn places_of(&self, subject: &Subject) -> Result<Vec<Place>, CatalogError> {
@@ -470,12 +446,6 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
         project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<Vec<Subject>, CatalogError> {
-        sqlx::query(LAY_PROJECT_TOMBSTONE)
-            .bind(project.as_str())
-            .bind(at)
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
         sqlx::query(LAY_TOMBSTONES_OF_PROJECT)
             .bind(project.as_str())
             .bind(at)
@@ -506,19 +476,6 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
         appeared.dedup();
 
         Ok(appeared)
-    }
-
-    async fn is_project_forgotten(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError> {
-        Ok(sqlx::query(PROJECT_FORGOTTEN)
-            .bind(project.as_str())
-            .fetch_optional(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .is_some())
     }
 
     async fn remember_place_project(

@@ -1,3 +1,4 @@
+use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use std::fmt::Debug;
 use std::sync::Arc;
 
@@ -31,6 +32,7 @@ fn a_workbench() -> Kept {
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: Arc::new(InMemoryNoticeCatalog::new()),
                 accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+                projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
             },
             Arc::new(InMemoryKnownBlocks::new()),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -276,6 +278,7 @@ async fn dismissing_while_losing_races(losses: u8) -> (Result<(), NotificationsE
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryNoticeCatalog::new()),
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
         },
         Arc::new(InMemoryKnownBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

@@ -162,18 +162,14 @@ The listener's name says which feature it belongs to, because members receives t
 It has `InvitationsCore::forget_person` forget the account's name and address.
 
 **And the projects' names**, because the person at an invitation's address may not be able to read its project yet.
-`remember_project_name` stores a project's name by the project's version.
+They are kept through [`projects-support`](../../libraries/projects-support/README.md), with its name part and its trash part.
+`InvitationsCore` implements `KeepsProjects`, so it hears the projects through `HearsProjects` like every feature.
 A newer name replaces an older one. A name that arrives late changes nothing.
-A deleted project leaves a tombstone, `lay_project_tombstone`.
-The tombstone forgets the project's name and stores `laid_at`, the moment the project was deleted.
-So no name that arrives late brings it back.
-`forget_project_tombstones_laid_before` forgets the old tombstones, oldest first.
-It is used by the [`ForgetOldTombstones`](../../libraries/chores) chore, as in the other features.
-`project_names` returns the names of the projects asked for that have one, by project.
-On PostgreSQL and SQLite these are stored in `project_names` and `project_tombstones`.
-The listener `remember-project-names` receives `project.started` and `project.renamed`, and stores the name by the project's version.
-It also receives `project.deleted`, and lays the tombstone as of the time the project was deleted.
-The chore `forget-old-invitation-tombstones` forgets the old ones.
+A deleted project leaves a tombstone, laid as of the moment the project was deleted.
+It forgets the project's name and trash state, so nothing that arrives late brings them back.
+The listener `remember-project-names` receives `project.started` and `project.renamed`, and keeps the name by the project's version.
+It also receives `project.deleted`, and forgets the project.
+The chore `forget-old-invitation-tombstones` forgets the old tombstones, with the [`ForgetOldTombstones`](../../libraries/chores) chore as in the other features.
 
 **A deleted project's invitations are withdrawn.**
 When `remember-project-names` lays a project's tombstone, it also asks, in the same transaction and through the outbox, for the project to be swept: `follow-up.invitation.sweep-project`.
@@ -276,9 +272,9 @@ Errors are one enum, `InvitationsError`.
 **An invitation into a project in the trash is not told.**
 *2026-11-02, slice 6d.*
 `remember-project-names` also receives `project.trashed` and `project.restored`.
-It stores whether the project is in the trash (`remember_trash`, `is_in_the_trash`, in `project_trash` on PostgreSQL and SQLite).
-It stores this by the project's version and only ever moves forward.
-It stores it apart from the name, so a rename that arrives late is not lost to a newer trashing.
+It keeps whether the project is in the trash, through the trash part of `projects-support`.
+It keeps this by the project's version and only ever moves forward.
+Each part keeps its own version, so a rename that arrives late is not lost to a newer trashing.
 A project's tombstone forgets its trash status together with its name.
 A trashing that arrives late does not bring it back.
 `GET /invitations/mine` leaves out an invitation into a project in the trash, because accounts refuses to take it up until the project is restored.
@@ -287,7 +283,7 @@ New invitations into a trashed project are already refused, because the `Authori
 An invitation that is still open is withdrawn by the sweep after the purge, as before.
 The live `mine` topic is told when a project is trashed, restored or renamed.
 `open_into` names each address that has an open invitation into the project, once.
-`TellingInvitations` tells each of them after the commit, with a frame `of` the project.
+`TellingProjects` wraps what is kept of the projects, and has `TellingInvitations` tell each of them after the commit, with a frame `of` the project.
 
 **Core owns each write's transaction.**
 `InvitationsCore` begins every write's transaction.

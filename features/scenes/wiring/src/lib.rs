@@ -7,6 +7,7 @@ use belonging::{Belongings, InMemoryBelongings};
 use chores::ForgetOldTombstones;
 use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};
+use projects_support::{InMemoryKnownProjects, KnownProjects};
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
 use scenes_core::{
     QuotationRestylingTasks, Remembered, SceneCatalog, SceneStore, SceneStores, ScenesCore,
@@ -29,6 +30,7 @@ pub struct Ports {
     pub catalog: Arc<dyn SceneCatalog>,
     pub quotation_restyling_tasks: Arc<dyn QuotationRestylingTasks>,
     pub belongings: Arc<dyn Belongings>,
+    pub projects: Arc<dyn KnownProjects>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
 }
@@ -55,6 +57,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         },
         Remembered {
             belongings: ports.belongings.clone(),
+            projects: ports.projects.clone(),
             access: ports.heard.access.clone(),
         },
         ports.heard.authorizer(context),
@@ -145,6 +148,7 @@ impl Feature for SceneFeature {
             catalog: Arc::new(InMemorySceneCatalog::new()),
             quotation_restyling_tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
             belongings: Arc::new(InMemoryBelongings::new()),
+            projects: Arc::new(InMemoryKnownProjects::new()),
             heard: Heard::in_memory(context),
             outbox,
         }
@@ -163,6 +167,7 @@ impl Feature for SceneFeature {
                 scenes_catalog::PostgresQuotationRestylingTasks::new(pool.clone()),
             ),
             belongings: Arc::new(belonging::PostgresBelongings::new(pool.clone())),
+            projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
             heard: Heard::on_postgres(&pool, context),
             outbox: Arc::new(outbox::PostgresOutbox::new(
                 pool,
@@ -179,6 +184,7 @@ impl Feature for SceneFeature {
             scenes_store::postgres::migrations(),
             scenes_catalog::postgres::migrations(),
             belonging::postgres::migrations(),
+            projects_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -198,6 +204,7 @@ impl Feature for SceneFeature {
                 scenes_catalog::SqliteQuotationRestylingTasks::new(pool.clone()),
             ),
             belongings: Arc::new(belonging::SqliteBelongings::new(pool.clone())),
+            projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
             heard: Heard::on_sqlite(&pool, context),
             outbox: Arc::new(outbox::SqliteOutbox::new(
                 pool,
@@ -214,6 +221,7 @@ impl Feature for SceneFeature {
             scenes_store::sqlite::migrations(),
             scenes_catalog::sqlite::migrations(),
             belonging::sqlite::migrations(),
+            projects_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

@@ -1,16 +1,25 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use clock::FixedClock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent};
 use guests_contract::{FORGOTTEN, GuestMentionToldDTO, MENTION_TOLD, SubjectDTO, context};
+use mailing::{Mail, Mailer, Unsent};
 use messaging::{Message, RoutingKey};
 use notifications_core::{
-    About, Channel, GuestInvitationLink, ProjectLink, ReadingCopyLink, Recipient, Sharable, Shared,
-    Subject, Undelivered,
+    About, CLAIMS_HELD_AT_MOST, Channel, FeedbackLink, GuestInvitationLink, NotificationsCore,
+    Person, ProjectLink, ReadingCopyLink, Recipient, Sharable, Shared, Subject, Undelivered,
 };
 use serde_json::json;
 use speech::Language;
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
+use tokio::sync::Notify;
 
-use crate::wiring::{Wired, a_message, a_workbench, a_workbench_mailing_nothing};
+use crate::wiring::{
+    Wired, a_message, a_workbench, a_workbench_mailing_nothing, a_workbench_mailing_through,
+};
 
 fn priya_mentioned() -> Message {
     Message::opening(
@@ -294,4 +303,192 @@ async fn a_role_changed_is_heard_through_the_wired_listeners_and_leaves_the_bell
 
     // then: it leaves the bell
     assert!(bell_of(&wired, "account_bo").await.is_empty());
+}
+
+/// A mailer whose first mail never goes out, as a sender that stops while it sends.
+/// It tells when that mail was handed to it. Every later mail goes out.
+struct StoppingOnce {
+    stopped: AtomicBool,
+    handed: Arc<Notify>,
+}
+
+#[async_trait]
+impl Mailer for StoppingOnce {
+    async fn send(&self, _mail: Mail) -> Result<(), Unsent> {
+        if !self.stopped.swap(true, Ordering::SeqCst) {
+            self.handed.notify_one();
+            std::future::pending::<()>().await;
+        }
+
+        Ok(())
+    }
+}
+
+/// A mailer that sends slowly: while it sends, so much time passes that its claim is taken for stopped,
+/// and the claims held too long are recorded. Then it fails.
+struct FailingTooLate {
+    meanwhile: Mutex<Option<(NotificationsCore, Arc<FixedClock>)>>,
+}
+
+#[async_trait]
+impl Mailer for FailingTooLate {
+    async fn send(&self, mail: Mail) -> Result<(), Unsent> {
+        let meanwhile = self.meanwhile.lock().expect("never poisoned").take();
+        if let Some((notifications, clock)) = meanwhile {
+            clock.set(clock::at(1_700_000_000) + CLAIMS_HELD_AT_MOST + Duration::MINUTE);
+            notifications
+                .record_claims_held_too_long(10)
+                .await
+                .expect("recording should succeed");
+        }
+
+        Err(Unsent {
+            to: mail.to,
+            because: "the mail server gave up".to_owned(),
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_mail_whose_sender_stopped_after_claiming_it_is_recorded_not_delivered_once_held_too_long()
+ {
+    // given: ada shares a copy with lena's bare address
+    let handed = Arc::new(Notify::new());
+    let wired = a_workbench_mailing_through(Arc::new(StoppingOnce {
+        stopped: AtomicBool::new(false),
+        handed: handed.clone(),
+    }));
+    shared_with_the_address_of_lena(&wired).await;
+    let lena = wired.noted().await[0];
+    // and: its sender stops after claiming its mail
+    let notifications = wired.notifications.clone();
+    let sending = tokio::spawn(async move { notifications.deliver_by_mail(&lena).await });
+    handed.notified().await;
+    sending.abort();
+
+    // when: half an hour passes, and the claims held too long are recorded
+    wired
+        .clock
+        .set(clock::at(1_700_000_000) + Duration::minutes(30));
+    let early = wired
+        .notifications
+        .record_claims_held_too_long(10)
+        .await
+        .expect("recording should succeed");
+    // then: none is
+    assert_eq!(early, 0, "the sender may still be sending");
+
+    // when: more than an hour has passed, and they are recorded again
+    wired
+        .clock
+        .set(clock::at(1_700_000_000) + CLAIMS_HELD_AT_MOST + Duration::MINUTE);
+    let recorded = wired
+        .notifications
+        .record_claims_held_too_long(10)
+        .await
+        .expect("recording should succeed");
+    wired.settled().await;
+
+    // then: lena's claim is recorded
+    assert_eq!(recorded, 1);
+    // and: her notice is forgotten, as one whose mail failed
+    assert!(!wired.keeps_events_of(&lena).await);
+    // and: ada is told it did not reach lena
+    let About::NotDelivered { to, .. } = &bell_of(&wired, "account_ada").await[0] else {
+        panic!("ada is told that the copy shared did not reach lena");
+    };
+    assert_eq!(to, &Undelivered::Address(address_of_lena()));
+    // and: asked again, nothing is left to record
+    assert_eq!(
+        wired
+            .notifications
+            .record_claims_held_too_long(10)
+            .await
+            .expect("recording should succeed"),
+        0
+    );
+}
+
+#[tokio::test]
+async fn a_sender_recording_after_its_claim_was_taken_for_stopped_tells_nobody_again() {
+    // given: ada shares a copy with lena's bare address, mailed by a sender that fails too late
+    let slow = Arc::new(FailingTooLate {
+        meanwhile: Mutex::new(None),
+    });
+    let wired = a_workbench_mailing_through(slow.clone());
+    *slow.meanwhile.lock().expect("never poisoned") =
+        Some((wired.notifications.clone(), wired.clock.clone()));
+    shared_with_the_address_of_lena(&wired).await;
+    let lena = wired.noted().await[0];
+
+    // when: the slow sender mails it, its claim recorded meanwhile, and records it failed after all
+    let told = wired
+        .notifications
+        .deliver_by_mail(&lena)
+        .await
+        .expect("recording late should be no failure");
+    wired.settled().await;
+
+    // then: the late record tells nobody
+    assert_eq!(told, None);
+    // and: ada is told once that it did not reach lena
+    let told_ada: Vec<About> = bell_of(&wired, "account_ada")
+        .await
+        .into_iter()
+        .filter(|about| matches!(about, About::NotDelivered { .. }))
+        .collect();
+    assert_eq!(told_ada.len(), 1);
+}
+
+#[tokio::test]
+async fn a_mail_recorded_leaves_no_claim_behind_to_be_recorded_again() {
+    // given: a mention of bo, an account with an address, mailed
+    let wired = a_workbench();
+    wired
+        .notifications
+        .remember_person(
+            None,
+            &Person {
+                account: AccountId::from("account_bo"),
+                name: "Bo".to_owned(),
+                email: EmailAddress::new("bo@example.org").expect("an address is fine"),
+            },
+        )
+        .await
+        .expect("remembering should succeed");
+    let notice = wired
+        .notifications
+        .note(
+            None,
+            Recipient::Account(AccountId::from("account_bo")),
+            About::Mentioned {
+                project: ProjectLink::from("project_1"),
+                feedback: FeedbackLink::from("feedback_1"),
+                by: AccountId::from("account_ada"),
+                as_guest_in: None,
+                quote: None,
+            },
+        )
+        .await
+        .expect("noting should succeed")
+        .expect("it reaches bo by some channel");
+    wired
+        .notifications
+        .deliver_by_mail(&notice)
+        .await
+        .expect("mailing should succeed");
+
+    // when: more than an hour passes, and the claims held too long are recorded
+    wired
+        .clock
+        .set(clock::at(1_700_000_000) + CLAIMS_HELD_AT_MOST + Duration::MINUTE);
+    let recorded = wired
+        .notifications
+        .record_claims_held_too_long(10)
+        .await
+        .expect("recording should succeed");
+
+    // then: there is none
+    assert_eq!(recorded, 0, "its claim went with its record");
+    assert_eq!(wired.mailbox.sent_to("bo@example.org").len(), 1);
 }

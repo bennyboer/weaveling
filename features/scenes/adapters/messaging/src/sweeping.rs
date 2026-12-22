@@ -3,6 +3,7 @@ use std::sync::Arc;
 use clock::Clock;
 use messaging::{Failure, Handler, Message, Publisher, WithoutInbox};
 use projects_contract::{DELETED, ProjectEventDTO};
+use projects_support::HearsProjects;
 use scenes_contract::{MORE_TO_SWEEP, MoreToSweepDTO};
 use scenes_core::ScenesCore;
 
@@ -34,7 +35,7 @@ impl DeleteOnProjectDeletedListener {
         let (project, after) = what_to_sweep(asked)?;
         if after.is_none() {
             self.scenes
-                .lay_project_tombstone(None, &project, asked.occurred_at)
+                .forget_project(None, &project, asked.occurred_at)
                 .await?;
         }
         let batch = self

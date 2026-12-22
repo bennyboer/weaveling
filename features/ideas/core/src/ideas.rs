@@ -4,6 +4,7 @@ use access::{AccessAuthorizer, KeepsAccess};
 use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, AggregateId, EventStore, ServiceError, Standing, Version};
+use projects_support::{KeepsProjects, KnownProjects};
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
@@ -20,12 +21,19 @@ pub struct IdeaStores {
     pub catalog: Arc<dyn IdeaCatalog>,
 }
 
+/// What ideas keeps from other features' messages: which projects were deleted, and access.
+pub struct Remembered {
+    pub projects: Arc<dyn KnownProjects>,
+    pub access: AccessAuthorizer,
+}
+
 #[derive(Clone)]
 pub struct IdeasCore {
     clock: Arc<dyn Clock>,
     service: IdeaService,
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn IdeaCatalog>,
+    projects: Arc<dyn KnownProjects>,
     access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
 }
@@ -33,7 +41,7 @@ pub struct IdeasCore {
 impl IdeasCore {
     pub fn new(
         stores: IdeaStores,
-        access: AccessAuthorizer,
+        remembered: Remembered,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
@@ -42,12 +50,14 @@ impl IdeasCore {
             transactions,
             catalog,
         } = stores;
+        let Remembered { projects, access } = remembered;
 
         Self {
             service: IdeaService::new(store, clock.clone()),
             transactions,
             clock,
             catalog,
+            projects,
             access,
             authorizer,
         }
@@ -161,7 +171,11 @@ impl IdeasCore {
             let ideas = self
                 .catalog
                 .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
+                .await?
+                + self
+                    .projects
+                    .forget_tombstones_laid_before(transaction, before, at_most)
+                    .await?;
             let access = self
                 .access
                 .forget_tombstones_laid_before(transaction, before, at_most)
@@ -183,8 +197,8 @@ impl IdeasCore {
                     .forget(transaction, id, self.clock.now())
                     .await?;
             } else if self
-                .catalog
-                .has_project_tombstone_within(transaction, standing.state.project())
+                .projects
+                .is_deleted(Some(&mut *transaction), standing.state.project().as_str())
                 .await?
             {
                 self.service
@@ -200,19 +214,6 @@ impl IdeasCore {
             }
 
             Ok(())
-        })
-    }
-
-    pub async fn lay_project_tombstone(
-        &self,
-        project: &str,
-        at: OffsetDateTime,
-    ) -> Result<(), IdeasError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
-            Ok(self
-                .catalog
-                .lay_project_tombstone(transaction, &ProjectLink::from(project), at)
-                .await?)
         })
     }
 
@@ -248,8 +249,8 @@ impl IdeasCore {
         project: &ProjectLink,
     ) -> Result<(), IdeasError> {
         if self
-            .catalog
-            .has_project_tombstone_within(transaction, project)
+            .projects
+            .is_deleted(Some(transaction), project.as_str())
             .await?
         {
             return Err(IdeasError::ProjectNotThere);
@@ -297,6 +298,22 @@ impl KeepsAccess for IdeasCore {
 
     fn kept_access(&self) -> &AccessAuthorizer {
         &self.access
+    }
+
+    fn transactions(&self) -> &dyn Transactions {
+        &*self.transactions
+    }
+
+    fn clock(&self) -> &dyn Clock {
+        &*self.clock
+    }
+}
+
+impl KeepsProjects for IdeasCore {
+    type Refused = IdeasError;
+
+    fn kept_projects(&self) -> &dyn KnownProjects {
+        &*self.projects
     }
 
     fn transactions(&self) -> &dyn Transactions {

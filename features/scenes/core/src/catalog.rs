@@ -30,10 +30,10 @@ impl CatalogError {
 
 /// Personal data: what the author wrote, as each scene's title and opening words.
 /// `scene_catalog` keeps each scene's title and opening, and when the opening was told.
-/// `scene_tombstones` and `project_tombstones` keep only what is gone, and since when.
+/// `scene_tombstones` keeps only what is gone, and since when.
 /// Kept so that a project's scenes can be listed.
 /// Cleaned up: `catalogue-scene` forgets a scene once it is deleted, and lays a tombstone.
-/// `delete-scenes-of-deleted-project` lays a project's tombstone and deletes its scenes.
+/// `delete-scenes-of-deleted-project` deletes the scenes of a deleted project.
 /// `forget-old-scene-tombstones` forgets old tombstones.
 #[async_trait]
 pub trait SceneCatalog: Send + Sync {
@@ -85,17 +85,4 @@ pub trait SceneCatalog: Send + Sync {
         after: Option<SceneId>,
         at_most: usize,
     ) -> Result<Vec<SceneSummary>, CatalogError>;
-
-    async fn lay_project_tombstone(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError>;
-
-    async fn has_project_tombstone(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError>;
 }

@@ -132,22 +132,6 @@ impl<C: BoardCatalog> Committing<'_, C> {
         })
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
-
-    pub async fn lay_project_tombstone(
-        &self,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.catalog
-                .lay_project_tombstone(transaction, project, at)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-    }
 }
 
 impl<C> Deref for Committing<'_, C> {
@@ -883,109 +867,6 @@ pub async fn board_tombstones_forgotten_in_a_transaction_that_is_dropped_still_s
     );
 }
 
-pub async fn a_project_has_no_tombstone_until_its_deletion_is_laid(
-    catalog: &Committing<'_, impl BoardCatalog>,
-) {
-    // given: two projects
-    let (deleted, kept) = (
-        ProjectLink::from("project_1"),
-        ProjectLink::from("project_2"),
-    );
-    // and: whether the one has a tombstone
-    let had_one_before = catalog
-        .has_project_tombstone(None, &deleted)
-        .await
-        .expect("asking should succeed");
-
-    // when: its deletion is laid
-    catalog
-        .lay_project_tombstone(&deleted, clock::at(5_000))
-        .await
-        .expect("laying a project's tombstone should succeed");
-
-    // then: it had none before
-    assert!(!had_one_before, "a project nobody deleted has no tombstone");
-    // and: it has one now
-    assert!(
-        catalog
-            .has_project_tombstone(None, &deleted)
-            .await
-            .expect("asking should succeed")
-    );
-    // and: the other project has none
-    assert!(
-        !catalog
-            .has_project_tombstone(None, &kept)
-            .await
-            .expect("asking should succeed"),
-        "one project's deletion buries no other"
-    );
-}
-
-pub async fn project_tombstones_are_forgotten_oldest_first_and_at_most_so_many(
-    catalog: &Committing<'_, impl BoardCatalog>,
-) {
-    // given: three deleted projects
-    let (older, newer, latest) = (
-        ProjectLink::from("project_1"),
-        ProjectLink::from("project_2"),
-        ProjectLink::from("project_3"),
-    );
-    for (project, laid) in [(&newer, 6_000), (&older, 5_000), (&latest, 9_000)] {
-        catalog
-            .lay_project_tombstone(project, clock::at(laid))
-            .await
-            .expect("laying a project's tombstone should succeed");
-    }
-
-    // when: at most one tombstone laid before a moment is forgotten
-    let forgotten = catalog
-        .forget_tombstones_laid_before(clock::at(8_000), 1)
-        .await
-        .expect("forgetting tombstones should succeed");
-
-    // then: only the oldest project's tombstone is forgotten
-    let mut standing = Vec::new();
-    for project in [&older, &newer, &latest] {
-        standing.push(
-            catalog
-                .has_project_tombstone(None, project)
-                .await
-                .expect("asking should succeed"),
-        );
-    }
-    assert_eq!(forgotten, 1);
-    assert_eq!(
-        standing,
-        vec![false, true, true],
-        "only the oldest tombstone is forgotten, and only one of those due"
-    );
-}
-
-pub async fn a_project_tombstone_laid_in_a_transaction_that_is_dropped_is_not_there(
-    catalog: &Committing<'_, impl BoardCatalog>,
-) {
-    // given: a project
-    let project = ProjectLink::from("project_1");
-    // when: its deletion is laid in a transaction that is dropped
-    let mut transaction = catalog.begun().await;
-    catalog
-        .uncommitted()
-        .lay_project_tombstone(&mut transaction, &project, clock::at(5_000))
-        .await
-        .expect("laying a project's tombstone should succeed");
-    drop(transaction);
-
-    // then: it has no tombstone
-    assert!(
-        !catalog
-            .has_project_tombstone(None, &project)
-            .await
-            .expect("asking should succeed"),
-        "a deletion heard in a hearing that did not commit was not heard"
-    );
-}
-
 #[macro_export]
 macro_rules! catalog_conformance_case {
     ($workbench:ty, $case:ident) => {
@@ -1067,18 +948,6 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             tombstones_are_forgotten_oldest_first_and_at_most_so_many
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_project_has_no_tombstone_until_its_deletion_is_laid
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            project_tombstones_are_forgotten_oldest_first_and_at_most_so_many
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_project_tombstone_laid_in_a_transaction_that_is_dropped_is_not_there
         );
     };
 }

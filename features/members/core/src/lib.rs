@@ -18,3 +18,4 @@ pub use members::{
     KIND, Member, Members, MembersCommand, MembersError, MembersEvent, ProjectLink, Role,
 };
 pub use members_core::{AccountParts, ListedMember, MembersCore, MembersStores};
+pub use projects_support::{InMemoryKnownProjects, KnownProjects, ProjectTrash, ProjectsError};

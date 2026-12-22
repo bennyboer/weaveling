@@ -40,15 +40,10 @@ CREATE TABLE asset_people (
 
 CREATE INDEX asset_people_by_gone_at ON asset_people (gone_at);
 
-CREATE TABLE asset_project_names (
+CREATE TABLE asset_project_search (
     project   TEXT    PRIMARY KEY,
-    version   INTEGER NOT NULL,
-    name      TEXT,
-    searched  TEXT,
-    gone_at   TEXT   
+    searched  TEXT    NOT NULL
 );
-
-CREATE INDEX asset_project_names_by_gone_at ON asset_project_names (gone_at);
 
 CREATE TABLE asset_use_holders (
     purpose      TEXT    NOT NULL,

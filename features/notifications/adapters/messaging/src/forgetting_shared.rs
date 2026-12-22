@@ -47,6 +47,7 @@ impl KeptHandler for ForgetNoticesOfEndedGuestInvitationListener {
 
 #[cfg(test)]
 mod tests {
+    use notifications_core::{InMemoryKnownProjects, ProjectParts};
     use std::sync::Arc;
 
     use clock::FixedClock;
@@ -82,6 +83,7 @@ mod tests {
                 transactions: transactions.clone(),
                 catalog: Arc::new(InMemoryNoticeCatalog::new()),
                 accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+                projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
             },
             Arc::new(InMemoryKnownBlocks::new()),
             clock.clone(),

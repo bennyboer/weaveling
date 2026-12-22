@@ -19,6 +19,7 @@ eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing
 messaging = { version = "0.1.0", path = "../../../../libraries/messaging", package = "weaveling-messaging" }
 ideas-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-ideas-contract" }
 ideas-core = { version = "0.1.0", path = "../../core", package = "weaveling-ideas-core" }
+projects-support = { version = "0.1.0", path = "../../../../libraries/projects-support", package = "weaveling-projects-support" }
 
 # Foreign contracts: another feature's published events. A feature may reach across the seam
 # for a `contract` crate and nothing else — never its `core`, never its adapters.

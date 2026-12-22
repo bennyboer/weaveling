@@ -1,6 +1,7 @@
 use accounts_support::AccountsError;
 use authorizing::AuthorizerError;
 use eventsourcing::ServiceError;
+use projects_support::ProjectsError;
 use thiserror::Error;
 use transacting::{Failure, LostRace};
 
@@ -15,6 +16,8 @@ pub enum MembersCoreError {
     Catalog(#[from] CatalogError),
     #[error(transparent)]
     Accounts(#[from] AccountsError),
+    #[error(transparent)]
+    Projects(#[from] ProjectsError),
     #[error(transparent)]
     Authorizer(#[from] AuthorizerError),
     #[error("there is no such project")]

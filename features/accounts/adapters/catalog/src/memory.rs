@@ -11,14 +11,11 @@ type Listed = BTreeMap<AccountId, AccountSummary>;
 
 type Holdings = BTreeMap<(String, String), (Version, Option<InProject>, Option<OffsetDateTime>)>;
 
-type Trash = BTreeMap<String, (Version, bool, Option<OffsetDateTime>)>;
-
 #[derive(Debug, Default)]
 pub struct InMemoryAccountCatalog {
     listed: Arc<RwLock<Listed>>,
     holdings: Arc<RwLock<Holdings>>,
     disbanded: Arc<RwLock<BTreeMap<String, (Version, OffsetDateTime)>>>,
-    trash: Arc<RwLock<Trash>>,
 }
 
 impl InMemoryAccountCatalog {
@@ -50,12 +47,6 @@ impl InMemoryAccountCatalog {
             .read()
             .expect("account catalog lock poisoned")
             .clone();
-        let trash = self
-            .trash
-            .read()
-            .expect("account catalog lock poisoned")
-            .clone();
-        let into_trash = self.trash.clone();
         let into_listed = self.listed.clone();
         let into_holdings = self.holdings.clone();
         let into_disbanded = self.disbanded.clone();
@@ -68,7 +59,6 @@ impl InMemoryAccountCatalog {
             *into_disbanded
                 .write()
                 .expect("account catalog lock poisoned") = disbanded;
-            *into_trash.write().expect("account catalog lock poisoned") = trash;
         })
         .map_err(CatalogError::backend)
     }
@@ -209,73 +199,7 @@ impl AccountCatalog for InMemoryAccountCatalog {
             holdings.remove(key);
         }
 
-        let mut trash = self.trash.write().expect("account catalog lock poisoned");
-        let mut trash_gone: Vec<(OffsetDateTime, String)> = trash
-            .iter()
-            .filter_map(|(project, (_, _, gone_at))| {
-                gone_at
-                    .filter(|at| *at < before)
-                    .map(|at| (at, project.clone()))
-            })
-            .collect();
-        trash_gone.sort();
-        trash_gone.truncate(at_most);
-        for (_, project) in &trash_gone {
-            trash.remove(project);
-        }
-
-        Ok(u64::try_from(old.len() + gone.len() + trash_gone.len()).unwrap_or(u64::MAX))
-    }
-
-    async fn remember_trash(
-        &self,
-        transaction: &mut Transaction,
-        project: &str,
-        version: Version,
-        in_the_trash: bool,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut trash = self.trash.write().expect("account catalog lock poisoned");
-        if trash
-            .get(project)
-            .is_none_or(|(known, _, _)| *known < version)
-        {
-            trash.insert(project.to_owned(), (version, in_the_trash, None));
-        }
-
-        Ok(())
-    }
-
-    async fn forget_trash(
-        &self,
-        transaction: &mut Transaction,
-        project: &str,
-        version: Version,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut trash = self.trash.write().expect("account catalog lock poisoned");
-        if trash
-            .get(project)
-            .is_none_or(|(known, _, _)| *known < version)
-        {
-            trash.insert(project.to_owned(), (version, false, Some(at)));
-        }
-
-        Ok(())
-    }
-
-    async fn is_in_the_trash(
-        &self,
-        _transaction: &mut Transaction,
-        project: &str,
-    ) -> Result<bool, CatalogError> {
-        Ok(self
-            .trash
-            .read()
-            .expect("account catalog lock poisoned")
-            .get(project)
-            .is_some_and(|(_, in_the_trash, _)| *in_the_trash))
+        Ok(u64::try_from(old.len() + gone.len()).unwrap_or(u64::MAX))
     }
 
     async fn projects_to_hand_over(
@@ -287,7 +211,6 @@ impl AccountCatalog for InMemoryAccountCatalog {
             .disbanded
             .read()
             .expect("account catalog lock poisoned");
-        let trash = self.trash.read().expect("account catalog lock poisoned");
         let me = account.to_string();
         let mut others: BTreeMap<&str, Vec<InProject>> = BTreeMap::new();
         for ((project, by), (_, held, _)) in holdings.iter() {
@@ -304,9 +227,6 @@ impl AccountCatalog for InMemoryAccountCatalog {
                 *by == me
                     && *held == Some(InProject::Owner)
                     && !disbanded.contains_key(project)
-                    && !trash
-                        .get(project)
-                        .is_some_and(|(_, in_the_trash, _)| *in_the_trash)
                     && others
                         .get(project.as_str())
                         .is_some_and(|others| others.iter().all(|other| *other != InProject::Owner))
@@ -315,32 +235,32 @@ impl AccountCatalog for InMemoryAccountCatalog {
             .collect())
     }
 
-    async fn share_a_project(
+    async fn projects_shared(
         &self,
         one: &AccountId,
         other: &AccountId,
-    ) -> Result<bool, CatalogError> {
+    ) -> Result<Vec<String>, CatalogError> {
         let holdings = self.holdings.read().expect("account catalog lock poisoned");
         let disbanded = self
             .disbanded
             .read()
             .expect("account catalog lock poisoned");
-        let trash = self.trash.read().expect("account catalog lock poisoned");
         let in_project = |account: &AccountId, project: &String| {
             holdings
                 .get(&(project.clone(), account.to_string()))
                 .is_some_and(|(_, held, _)| held.is_some())
         };
 
-        Ok(holdings.keys().any(|(project, by)| {
-            *by == one.to_string()
-                && in_project(one, project)
-                && in_project(other, project)
-                && !disbanded.contains_key(project)
-                && !trash
-                    .get(project)
-                    .is_some_and(|(_, in_the_trash, _)| *in_the_trash)
-        }))
+        Ok(holdings
+            .keys()
+            .filter(|(project, by)| {
+                *by == one.to_string()
+                    && in_project(one, project)
+                    && in_project(other, project)
+                    && !disbanded.contains_key(project)
+            })
+            .map(|(project, _)| project.clone())
+            .collect())
     }
 }
 

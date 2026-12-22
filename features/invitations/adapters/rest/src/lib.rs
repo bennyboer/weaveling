@@ -20,7 +20,7 @@ use invitations_core::{
 use serde::Deserialize;
 use serving::Problem;
 
-pub use telling::TellingInvitations;
+pub use telling::{TellingInvitations, TellingProjects};
 pub use topic::InvitationsTopic;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

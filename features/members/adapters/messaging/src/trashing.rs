@@ -34,11 +34,7 @@ impl KeptHandler for RememberTrashedProjectsListener {
             ProjectEventDTO::Deleted => {
                 return Ok(self
                     .members
-                    .forget_trash(
-                        Some(transaction),
-                        &project,
-                        Version::of(told.aggregate.version),
-                    )
+                    .forget_project(Some(transaction), &project, message.occurred_at)
                     .await?);
             }
             _ => return Err("this tells neither a trashing, a restoring nor a deletion".into()),
@@ -67,8 +63,8 @@ mod tests {
     use inbox::{InMemoryInbox, Inboxed};
     use members_catalog::InMemoryMembershipCatalog;
     use members_core::{
-        AccountParts, InMemoryAccountPeople, Member, MembersAuthorizer, MembershipCatalog,
-        ProjectMembers, Role,
+        AccountParts, InMemoryAccountPeople, InMemoryKnownProjects, Member, MembersAuthorizer,
+        MembershipCatalog, ProjectMembers, ProjectTrash, Role,
     };
     use messaging::{Listener, RoutingKey};
     use serde_json::json;
@@ -114,6 +110,7 @@ mod tests {
 
     struct Bench {
         catalog: Arc<InMemoryMembershipCatalog>,
+        projects: Arc<InMemoryKnownProjects>,
         authorizer: Arc<Telling>,
         members: MembersCore,
         listener: Inboxed<RememberTrashedProjectsListener>,
@@ -121,8 +118,9 @@ mod tests {
 
     fn bench_hearing_in(hearings: InMemoryTransactions) -> Bench {
         let catalog = Arc::new(InMemoryMembershipCatalog::new());
+        let projects = Arc::new(InMemoryKnownProjects::new());
         let authorizer = Arc::new(Telling {
-            inner: MembersAuthorizer::new(catalog.clone()),
+            inner: MembersAuthorizer::new(catalog.clone(), projects.clone(), projects.clone()),
             told: Mutex::new(Vec::new()),
         });
         let members = MembersCore::new(
@@ -131,6 +129,7 @@ mod tests {
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: catalog.clone(),
                 accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+                projects: projects.clone(),
             },
             authorizer.clone(),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -145,6 +144,7 @@ mod tests {
                 )))),
             ),
             catalog,
+            projects,
             authorizer,
             members,
         }
@@ -180,8 +180,8 @@ mod tests {
 
     impl Bench {
         async fn in_the_trash(&self) -> bool {
-            self.catalog
-                .is_in_the_trash(None, &ProjectLink::from("project_1"))
+            self.projects
+                .is_in_the_trash(None, "project_1")
                 .await
                 .expect("asking should succeed")
         }

@@ -4,9 +4,9 @@ use std::sync::{Arc, RwLock};
 use async_trait::async_trait;
 use blocks_core::{
     AddressDigest, BlockCatalog, BlockId, BlockSummary, BlockedBy, BlockedSubject, CatalogError,
-    KnownAccounts, KnownProjects, ProjectLink,
+    KnownAccounts,
 };
-use eventsourcing::{AccountId, Version};
+use eventsourcing::AccountId;
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -15,19 +15,6 @@ use transacting::Transaction;
 pub struct InMemoryBlockCatalog {
     active: Arc<RwLock<Vec<BlockSummary>>>,
     lifted: Arc<RwLock<HashMap<BlockId, OffsetDateTime>>>,
-}
-
-/// A project as known here: its name as of the version that gave it, or since when it is deleted.
-#[derive(Debug, Clone)]
-enum KnownProject {
-    Named { name: String, version: Version },
-    Deleted { laid_at: OffsetDateTime },
-}
-
-/// The projects known to blocks, kept in memory.
-#[derive(Debug, Default)]
-pub struct InMemoryKnownProjects {
-    known: Arc<RwLock<HashMap<ProjectLink, KnownProject>>>,
 }
 
 impl InMemoryBlockCatalog {
@@ -77,26 +64,6 @@ impl InMemoryBlockCatalog {
         found.truncate(at_most);
 
         found
-    }
-}
-
-impl InMemoryKnownProjects {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
-        let before = self
-            .known
-            .read()
-            .expect("known projects lock poisoned")
-            .clone();
-        let into = self.known.clone();
-
-        transacting::memory::undo_on_rollback(transaction, move || {
-            *into.write().expect("known projects lock poisoned") = before;
-        })
-        .map_err(CatalogError::backend)
     }
 }
 
@@ -334,125 +301,6 @@ impl BlockCatalog for InMemoryBlockCatalog {
     }
 }
 
-#[async_trait]
-impl KnownProjects for InMemoryKnownProjects {
-    async fn remember(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        name: &str,
-        version: Version,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut known = self.known.write().expect("known projects lock poisoned");
-        let newer = match known.get(project) {
-            None => true,
-            Some(KnownProject::Named { version: kept, .. }) => version > *kept,
-            Some(KnownProject::Deleted { .. }) => false,
-        };
-        if newer {
-            known.insert(
-                project.clone(),
-                KnownProject::Named {
-                    name: name.to_owned(),
-                    version,
-                },
-            );
-        }
-
-        Ok(())
-    }
-
-    async fn lay_tombstone(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut known = self.known.write().expect("known projects lock poisoned");
-        if !matches!(known.get(project), Some(KnownProject::Deleted { .. })) {
-            known.insert(project.clone(), KnownProject::Deleted { laid_at: at });
-        }
-
-        Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut known = self.known.write().expect("known projects lock poisoned");
-        let mut old: Vec<(ProjectLink, OffsetDateTime)> = known
-            .iter()
-            .filter_map(|(project, kept)| {
-                let KnownProject::Deleted { laid_at } = kept else {
-                    return None;
-                };
-
-                (*laid_at < before).then(|| (project.clone(), *laid_at))
-            })
-            .collect();
-        old.sort_by_key(|(_, laid_at)| *laid_at);
-        old.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
-        for (project, _) in &old {
-            known.remove(project);
-        }
-
-        Ok(old.len() as u64)
-    }
-
-    async fn names_of(
-        &self,
-        projects: &[ProjectLink],
-    ) -> Result<HashMap<ProjectLink, String>, CatalogError> {
-        let known = self.known.read().expect("known projects lock poisoned");
-
-        Ok(projects
-            .iter()
-            .filter_map(|project| match known.get(project) {
-                Some(KnownProject::Named { name, .. }) => Some((project.clone(), name.clone())),
-                Some(KnownProject::Deleted { .. }) | None => None,
-            })
-            .collect())
-    }
-
-    async fn named(
-        &self,
-        _within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<Option<String>, CatalogError> {
-        Ok(
-            match self
-                .known
-                .read()
-                .expect("known projects lock poisoned")
-                .get(project)
-            {
-                Some(KnownProject::Named { name, .. }) => Some(name.clone()),
-                Some(KnownProject::Deleted { .. }) | None => None,
-            },
-        )
-    }
-
-    async fn has_tombstone(
-        &self,
-        _within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError> {
-        Ok(matches!(
-            self.known
-                .read()
-                .expect("known projects lock poisoned")
-                .get(project),
-            Some(KnownProject::Deleted { .. })
-        ))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
@@ -463,7 +311,6 @@ mod tests {
 
     struct InMemory {
         catalog: InMemoryBlockCatalog,
-        projects: InMemoryKnownProjects,
         accounts: InMemoryKnownAccounts,
         transactions: InMemoryTransactions,
     }
@@ -472,23 +319,17 @@ mod tests {
     impl Workbench for InMemory {
         type Catalog = InMemoryBlockCatalog;
         type Accounts = InMemoryKnownAccounts;
-        type Projects = InMemoryKnownProjects;
 
         async fn setup() -> Self {
             Self {
                 catalog: InMemoryBlockCatalog::new(),
                 accounts: InMemoryKnownAccounts::new(),
-                projects: InMemoryKnownProjects::new(),
                 transactions: InMemoryTransactions::new(),
             }
         }
 
         fn catalog(&self) -> &Self::Catalog {
             &self.catalog
-        }
-
-        fn projects(&self) -> &Self::Projects {
-            &self.projects
         }
 
         fn accounts(&self) -> &Self::Accounts {

@@ -12,7 +12,7 @@ use email::{AddressDigest, EmailAddress};
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, InMemoryEventStore, Version};
 use guests_catalog::{
     InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
-    InMemoryKnownProjects, InMemorySubjectCatalog,
+    InMemorySubjectCatalog,
 };
 use guests_contract::{
     FORGOTTEN, ForWhomDTO, GUEST_SESSION_COOKIE, GuestEventDTO, GuestInvitationDTO,
@@ -20,7 +20,7 @@ use guests_contract::{
     MakeGuestInvitationsRequest, SubjectDTO,
 };
 use guests_core::{
-    AccountParts, GuestInvitationEvent, GuestsCore, KIND, KnownSubject, ProjectLink,
+    AccountParts, GuestInvitationEvent, GuestsCore, KIND, KnownSubject, ProjectLink, ProjectParts,
     ReadingCopyLink, SharedAs, Subject,
 };
 use inbox::InMemoryInbox;
@@ -31,6 +31,7 @@ use messaging::{
     WithoutInbox,
 };
 use outbox::{InMemoryOutbox, Outbox};
+use projects_support::InMemoryKnownProjects;
 use serde_json::{Value, json};
 use speech::Language;
 use throttling::InMemoryThrottles;
@@ -286,7 +287,7 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
         accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-        projects: Arc::new(InMemoryKnownProjects::new()),
+        projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
         guests: Arc::new(InMemoryGuestCatalog::new()),
         known_project_guests: Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new()),
         sessions: Arc::new(InMemoryGuestSessions::new()),

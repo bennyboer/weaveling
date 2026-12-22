@@ -2,6 +2,7 @@ use accounts_support::AccountsError;
 use blocks_support::KnownBlocksError;
 use eventsourcing::ServiceError;
 use ids::InvalidId;
+use projects_support::ProjectsError;
 use thiserror::Error;
 use transacting::{Failure, LostRace};
 
@@ -23,6 +24,8 @@ pub enum NotificationsError {
     Blocks(#[from] KnownBlocksError),
     #[error(transparent)]
     Accounts(#[from] AccountsError),
+    #[error(transparent)]
+    Projects(#[from] ProjectsError),
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
 }

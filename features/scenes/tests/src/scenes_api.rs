@@ -54,6 +54,7 @@ fn a_core_of(
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new()),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),

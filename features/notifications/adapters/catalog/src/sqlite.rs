@@ -3,7 +3,7 @@ use clock::text;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
     CatalogError, Channel, Gone, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, ProjectLink,
-    ProjectName, Subject,
+    Subject,
 };
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteRow;
@@ -64,31 +64,6 @@ const NOTICES_ABOUT: &str = "
 
 const NOTICES_OF_GUEST: &str = "SELECT notice FROM notices WHERE guest = ?1 ORDER BY notice";
 
-const REMEMBER_PROJECT_NAME: &str = "
-    INSERT INTO project_names (project, version, name)
-    SELECT ?1, ?2, ?3
-    WHERE NOT EXISTS (SELECT 1 FROM project_tombstones WHERE project = ?1)
-    ON CONFLICT (project) DO UPDATE
-    SET version = excluded.version,
-        name    = excluded.name
-    WHERE project_names.version < excluded.version
-";
-
-const PROJECT_NAMES: &str = "
-    SELECT project, version, name
-    FROM project_names
-    WHERE project IN (SELECT value FROM json_each(?1))
-    ORDER BY project
-";
-
-const LAY_PROJECT_TOMBSTONE: &str =
-    "INSERT INTO project_tombstones (project, laid_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING";
-
-const FORGET_PROJECT_NAME: &str = "DELETE FROM project_names WHERE project = ?1";
-
-const HAS_PROJECT_TOMBSTONE: &str =
-    "SELECT EXISTS (SELECT 1 FROM project_tombstones WHERE project = ?1)";
-
 const ACCOUNTS_NOTICED_ABOUT: &str = "
     SELECT DISTINCT account
     FROM notices
@@ -108,6 +83,24 @@ const DUE_FOR_FORGETTING: &str = "
 
 const FORGET: &str = "DELETE FROM notices WHERE notice = ?1";
 
+const REMEMBER_CLAIM: &str = "
+    INSERT INTO delivery_claims (notice, channel, claimed_at)
+    VALUES (?1, ?2, ?3)
+    ON CONFLICT DO NOTHING
+";
+
+const FORGET_CLAIM: &str = "DELETE FROM delivery_claims WHERE notice = ?1 AND channel = ?2";
+
+const FORGET_CLAIMS_OF: &str = "DELETE FROM delivery_claims WHERE notice = ?1";
+
+const CLAIMED_BEFORE: &str = "
+    SELECT notice, channel
+    FROM delivery_claims
+    WHERE claimed_at < ?1
+    ORDER BY claimed_at, notice, channel
+    LIMIT ?2
+";
+
 const LAY_NOTICE_TOMBSTONE: &str =
     "INSERT INTO notice_tombstones (notice, laid_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING";
 
@@ -116,15 +109,6 @@ const FORGET_OLD_NOTICE_TOMBSTONES: &str = "
         SELECT notice FROM notice_tombstones
         WHERE laid_at < ?1
         ORDER BY laid_at, notice
-        LIMIT ?2
-    )
-";
-
-const FORGET_OLD_PROJECT_TOMBSTONES: &str = "
-    DELETE FROM project_tombstones WHERE project IN (
-        SELECT project FROM project_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, project
         LIMIT ?2
     )
 ";
@@ -324,83 +308,6 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .collect()
     }
 
-    async fn remember_project_name(
-        &self,
-        transaction: &mut Transaction,
-        named: &ProjectName,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(REMEMBER_PROJECT_NAME)
-            .bind(named.project.to_string())
-            .bind(i64::try_from(named.version.count()).map_err(CatalogError::backend)?)
-            .bind(&named.name)
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn project_names(
-        &self,
-        projects: &[ProjectLink],
-    ) -> Result<Vec<ProjectName>, CatalogError> {
-        sqlx::query(PROJECT_NAMES)
-            .bind(Json(
-                projects.iter().map(ToString::to_string).collect::<Vec<_>>(),
-            ))
-            .fetch_all(&self.pool)
-            .await
-            .map_err(CatalogError::backend)?
-            .iter()
-            .map(|row: &SqliteRow| {
-                let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
-
-                Ok(ProjectName {
-                    project: ProjectLink::from(
-                        row.try_get::<String, _>("project")
-                            .map_err(CatalogError::backend)?
-                            .as_str(),
-                    ),
-                    version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
-                    name: row.try_get("name").map_err(CatalogError::backend)?,
-                })
-            })
-            .collect()
-    }
-
-    async fn lay_project_tombstone(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(LAY_PROJECT_TOMBSTONE)
-            .bind(project.to_string())
-            .bind(text::to_text(at))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-        sqlx::query(FORGET_PROJECT_NAME)
-            .bind(project.to_string())
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn has_project_tombstone(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError> {
-        sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
-            .bind(project.to_string())
-            .fetch_one(sqlite::reader(within, &self.pool).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)
-    }
-
     async fn accounts_noticed_about(
         &self,
         transaction: &mut Transaction,
@@ -454,8 +361,69 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
+        sqlx::query(FORGET_CLAIMS_OF)
+            .bind(notice.to_string())
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
 
         Ok(())
+    }
+
+    async fn remember_claim(
+        &self,
+        transaction: &mut Transaction,
+        notice: &NoticeId,
+        channel: Channel,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(REMEMBER_CLAIM)
+            .bind(notice.to_string())
+            .bind(kept::to_channel_name(channel))
+            .bind(text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
+    }
+
+    async fn forget_claim(
+        &self,
+        transaction: &mut Transaction,
+        notice: &NoticeId,
+        channel: Channel,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(FORGET_CLAIM)
+            .bind(notice.to_string())
+            .bind(kept::to_channel_name(channel))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
+    }
+
+    async fn claimed_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<(NoticeId, Channel)>, CatalogError> {
+        sqlx::query_as::<_, (String, String)>(CLAIMED_BEFORE)
+            .bind(text::to_text(before))
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?
+            .into_iter()
+            .map(|(notice, channel)| {
+                let notice = notice
+                    .parse::<NoticeId>()
+                    .map_err(|_| kept::unreadable(format!("{notice:?} is no notice")))?;
+
+                Ok((notice, kept::to_channel(&channel)?))
+            })
+            .collect()
     }
 
     async fn forget_notice_tombstones_laid_before(
@@ -465,21 +433,6 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_NOTICE_TOMBSTONES)
-            .bind(text::to_text(before))
-            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
-    }
-
-    async fn forget_project_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
             .bind(text::to_text(before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)

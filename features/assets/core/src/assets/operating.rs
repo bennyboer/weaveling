@@ -140,6 +140,8 @@ impl AssetsCore {
                     .await?,
             )
         })?;
+        let projects: Vec<&str> = held.iter().map(|holding| holding.id.as_str()).collect();
+        let names = self.projects.names.names_of(None, &projects).await?;
         let mut owners = Vec::with_capacity(held.len());
         for holding in &held {
             owners.push(self.access.owners_of(&holding.id).await?);
@@ -161,7 +163,7 @@ impl AssetsCore {
             .zip(owners)
             .map(|(holding, owners)| ProjectStorage {
                 project: ProjectLink::from(holding.id.as_str()),
-                name: holding.name.clone(),
+                name: names.get(&holding.id).cloned(),
                 used: holding.total,
                 most: self.limits.each_project,
                 owners: owners.into_iter().map(owner).collect(),

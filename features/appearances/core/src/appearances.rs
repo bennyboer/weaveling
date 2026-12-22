@@ -4,6 +4,7 @@ use access::{AccessAuthorizer, KeepsAccess};
 use authorizing::{Act, Authorizer};
 use clock::Clock;
 use eventsourcing::Agent;
+use projects_support::KnownProjects;
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
@@ -18,10 +19,17 @@ pub struct AppearanceStores {
     pub catalog: Arc<dyn AppearanceCatalog>,
 }
 
+/// What appearances keeps from other features' messages: which projects were deleted, and access.
+pub struct Remembered {
+    pub projects: Arc<dyn KnownProjects>,
+    pub access: AccessAuthorizer,
+}
+
 #[derive(Clone)]
 pub struct AppearancesCore {
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn AppearanceCatalog>,
+    projects: Arc<dyn KnownProjects>,
     access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
@@ -30,7 +38,7 @@ pub struct AppearancesCore {
 impl AppearancesCore {
     pub fn new(
         stores: AppearanceStores,
-        access: AccessAuthorizer,
+        remembered: Remembered,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
@@ -38,10 +46,12 @@ impl AppearancesCore {
             transactions,
             catalog,
         } = stores;
+        let Remembered { projects, access } = remembered;
 
         Self {
             transactions,
             catalog,
+            projects,
             access,
             authorizer,
             clock,
@@ -198,10 +208,7 @@ impl AppearancesCore {
             return Ok(false);
         };
 
-        Ok(self
-            .catalog
-            .is_project_forgotten(transaction, &ProjectLink::from(project))
-            .await?)
+        Ok(self.projects.is_deleted(Some(transaction), project).await?)
     }
 
     pub async fn forget_appearance(
@@ -241,9 +248,11 @@ impl AppearancesCore {
         project: &str,
         at: OffsetDateTime,
     ) -> Result<(), AppearancesError> {
+        let laid = at.max(self.clock.now());
         transacting::joining!(&*self.transactions, within, |transaction| {
+            self.projects.forget(transaction, project, laid).await?;
             self.catalog
-                .forget_places_of_project(transaction, &ProjectLink::from(project), at)
+                .forget_places_of_project(transaction, &ProjectLink::from(project), laid)
                 .await?;
 
             Ok(())
@@ -290,7 +299,11 @@ impl AppearancesCore {
             let forgotten = self
                 .catalog
                 .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
+                .await?
+                + self
+                    .projects
+                    .forget_tombstones_laid_before(transaction, before, at_most)
+                    .await?;
             let access = self
                 .access
                 .forget_tombstones_laid_before(transaction, before, at_most)

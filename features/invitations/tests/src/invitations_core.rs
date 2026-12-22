@@ -6,8 +6,8 @@ use eventsourcing::{
     AggregateId, EventStore, FailsAppending, RefusesAppending, ServiceError, StoreError, Version,
 };
 use invitations_core::{
-    AccountParts, Guards, InMemoryAccountPeople, InvitationEvent, InvitationStores,
-    InvitationsCore, InvitationsError, KIND, ProjectLink, Remembered,
+    AccountParts, Guards, HearsProjects, InMemoryAccountPeople, InvitationEvent, InvitationStores,
+    InvitationsCore, InvitationsError, KIND, ProjectParts, Remembered,
 };
 use throttling::InMemoryThrottles;
 use transacting::InMemoryTransactions;
@@ -35,6 +35,7 @@ fn core_committing_with(
             blocks: wired.blocks.clone(),
             access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            projects: ProjectParts::of(wired.projects.clone()),
         },
         Guards {
             authorizer: Arc::new(AllowingEverything),
@@ -139,11 +140,12 @@ async fn an_invitation_whose_commit_is_refused_is_mailed_to_nobody() {
 
 #[tokio::test]
 async fn tombstones_forgotten_are_forgotten_for_good() {
-    // given: a project's tombstone
+    // given: a project's tombstone, laid when its deletion was heard
     let wired = wiring::a_workbench();
+    wired.clock.set(clock::at(1_000));
     wired
         .invitations
-        .lay_project_tombstone(None, &ProjectLink::from("project_gone"), clock::at(1_000))
+        .forget_project(None, "project_gone", clock::at(1_000))
         .await
         .expect("laying a tombstone should succeed");
 

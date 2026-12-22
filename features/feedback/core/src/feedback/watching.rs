@@ -95,9 +95,12 @@ impl FeedbackCore {
             .unwrap_or_default())
     }
 
-    /// Starts whoever made a reading copy watching it, as the readings tell it was made;
-    /// the readings let them make it, so they may watch it. A copy deleted by then is watched by nobody,
-    /// as its sweep may have gone before. Its listener calls this, in the transaction it hears in.
+    /// Starts whoever made a reading copy watching it, as the readings tell it was made.
+    /// A copy deleted by then is watched by nobody, as its sweep may have gone before.
+    /// A copy not heard of yet is refused, to be tried again once it is known with its project.
+    /// Then a maker who left the project meanwhile, and no longer reads it, watches nothing,
+    /// and one who leaves later has the watch ended with the others of the project.
+    /// Its listener calls this, in the transaction it hears in.
     pub async fn watch_reading_copy_made(
         &self,
         within: Option<&mut Transaction>,
@@ -111,6 +114,20 @@ impl FeedbackCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             if self.reading_copies.is_deleted(transaction, copy).await? {
+                return Ok(());
+            }
+            let Some(known) = self
+                .reading_copies
+                .known(Some(&mut *transaction), std::slice::from_ref(copy))
+                .await?
+                .remove(copy)
+            else {
+                return Err(FeedbackError::ReadingCopyUnknown);
+            };
+            if !self
+                .may_read(Some(&mut *transaction), &agent, &known.project)
+                .await?
+            {
                 return Ok(());
             }
 

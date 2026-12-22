@@ -54,7 +54,7 @@ pub(crate) fn to_whose_column(whose: &UploadsOf) -> String {
 ///
 /// The parameters are bound in this order: the account and the page size,
 /// then the cursor's size or time (depending on the order) and its id.
-/// The project's name is joined for uploads into projects.
+/// The project's name is not known here; the core adds it.
 pub(crate) fn uploads_query(
     placeholder: fn(usize) -> String,
     whose: &UploadsOf,
@@ -76,11 +76,8 @@ pub(crate) fn uploads_query(
     let mut asked = format!(
         "SELECT summary.id AS id, summary.owner_kind AS owner_kind, summary.owner AS owner, \
          summary.format AS format, summary.width AS width, summary.height AS height, \
-         summary.total_size AS total_size, summary.uploaded_at AS uploaded_at, \
-         named.name AS project_name \
+         summary.total_size AS total_size, summary.uploaded_at AS uploaded_at \
          FROM asset_summaries summary \
-         LEFT JOIN asset_project_names named \
-         ON summary.owner_kind = '{PROJECT}' AND named.project = summary.owner \
          WHERE {whose}"
     );
     if let Some(of_type) = of_type {

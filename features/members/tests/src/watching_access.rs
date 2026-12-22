@@ -28,13 +28,19 @@ fn grace() -> Agent {
 async fn a_change_to_the_members_is_told_once_the_list_shows_it() {
     // given: a project with an owner and an author, as the list shows it
     let catalog = Arc::new(InMemoryMembershipCatalog::new());
-    let authorizer = Arc::new(MembersAuthorizer::new(catalog.clone()));
+    let projects = Arc::new(members_core::InMemoryKnownProjects::new());
+    let authorizer = Arc::new(MembersAuthorizer::new(
+        catalog.clone(),
+        projects.clone(),
+        projects.clone(),
+    ));
     let members = MembersCore::new(
         MembersStores {
             store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog,
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            projects,
         },
         authorizer.clone(),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

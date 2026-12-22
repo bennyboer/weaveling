@@ -6,6 +6,7 @@ use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use belonging::Belongings;
 use clock::Clock;
 use eventsourcing::{Agent, Standing, Version};
+use projects_support::{KeepsProjects, KnownProjects};
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
@@ -31,9 +32,10 @@ pub struct SceneStores {
     pub tasks: Arc<dyn QuotationRestylingTasks>,
 }
 
-/// What scenes keeps from other features' messages: what the scenes belong to, and access.
+/// What scenes keeps from other features' messages: what the scenes belong to, which projects were deleted, and access.
 pub struct Remembered {
     pub belongings: Arc<dyn Belongings>,
+    pub projects: Arc<dyn KnownProjects>,
     pub access: AccessAuthorizer,
 }
 
@@ -44,6 +46,7 @@ pub struct ScenesCore {
     catalog: Arc<dyn SceneCatalog>,
     tasks: Arc<dyn QuotationRestylingTasks>,
     belongings: Arc<dyn Belongings>,
+    projects: Arc<dyn KnownProjects>,
     access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
@@ -65,7 +68,11 @@ impl ScenesCore {
             catalog,
             tasks,
         } = stores;
-        let Remembered { belongings, access } = remembered;
+        let Remembered {
+            belongings,
+            projects,
+            access,
+        } = remembered;
 
         Self {
             service: SceneService::new(store, clock.clone()),
@@ -73,6 +80,7 @@ impl ScenesCore {
             catalog,
             tasks,
             belongings,
+            projects,
             access,
             authorizer,
             clock,
@@ -460,21 +468,6 @@ impl ScenesCore {
         })
     }
 
-    pub async fn lay_project_tombstone(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &str,
-        at: OffsetDateTime,
-    ) -> Result<(), ScenesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog
-                .lay_project_tombstone(transaction, &ProjectLink::from(project), at)
-                .await?;
-
-            Ok(())
-        })
-    }
-
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,
@@ -487,6 +480,10 @@ impl ScenesCore {
                 .await?
                 + self
                     .belongings
+                    .forget_tombstones_laid_before(transaction, before, at_most)
+                    .await?
+                + self
+                    .projects
                     .forget_tombstones_laid_before(transaction, before, at_most)
                     .await?;
             let access = self
@@ -571,8 +568,8 @@ impl ScenesCore {
         project: &ProjectLink,
     ) -> Result<(), ScenesError> {
         if self
-            .catalog
-            .has_project_tombstone(Some(&mut *transaction), project)
+            .projects
+            .is_deleted(Some(&mut *transaction), project.as_str())
             .await?
         {
             return Err(ScenesError::ProjectNotThere);
@@ -642,6 +639,22 @@ impl KeepsAccess for ScenesCore {
 
     fn kept_access(&self) -> &AccessAuthorizer {
         &self.access
+    }
+
+    fn transactions(&self) -> &dyn Transactions {
+        &*self.transactions
+    }
+
+    fn clock(&self) -> &dyn Clock {
+        &*self.clock
+    }
+}
+
+impl KeepsProjects for ScenesCore {
+    type Refused = ScenesError;
+
+    fn kept_projects(&self) -> &dyn KnownProjects {
+        &*self.projects
     }
 
     fn transactions(&self) -> &dyn Transactions {

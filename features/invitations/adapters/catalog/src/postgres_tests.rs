@@ -1,14 +1,10 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use eventsourcing::Version;
-use invitations_core::{
-    CatalogError, InvitationCatalog, InvitationId, ProjectLink, ProjectName, TokenKeys,
-};
+use invitations_core::{CatalogError, InvitationCatalog, InvitationId, TokenKeys};
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
-use time::OffsetDateTime;
-use transacting::{PostgresTransactions, Transaction, Transactions, Tried};
+use transacting::{PostgresTransactions, Transactions, Tried};
 
 use crate::invitations_postgres::PostgresInvitationCatalog;
 use crate::invitations_suite;
@@ -168,103 +164,5 @@ async fn the_token_key_is_drawn_once_and_kept_however_many_ask_at_once() {
         "a restart finds the key it drew"
     );
 
-    bench.cleanup().await;
-}
-
-async fn burying_while(
-    bench: OnPostgres,
-    project: &ProjectLink,
-    remembering: Transaction,
-) -> OnPostgres {
-    tokio::join!(
-        async {
-            transacting::retrying!(&bench.transactions, |burying| {
-                bench
-                    .store
-                    .lay_project_tombstone(burying, project, OffsetDateTime::UNIX_EPOCH)
-                    .await
-                    .map_err(Tried::Refused)
-            })
-            .expect("laying a tombstone should succeed");
-        },
-        async move {
-            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-            match remembering.finish().await {
-                Ok(()) | Err(transacting::Failure::LostRace) => {}
-                Err(failed) => panic!("committing should succeed or lose the race: {failed:?}"),
-            }
-        }
-    );
-
-    bench
-}
-
-#[tokio::test]
-async fn the_tombstone_of_a_project_laid_while_its_name_is_under_way_leaves_no_name() {
-    // given: a project's name under way
-    let bench = OnPostgres::setup().await;
-    let project = ProjectLink::from("project_loom");
-    let mut naming = bench
-        .transactions
-        .begin()
-        .await
-        .expect("beginning should succeed");
-    bench
-        .store
-        .remember_project_name(
-            &mut naming,
-            &ProjectName {
-                project: project.clone(),
-                version: Version::of(1),
-                name: "The Loom".to_owned(),
-            },
-        )
-        .await
-        .expect("remembering should succeed");
-
-    // when: its tombstone is laid meanwhile
-    let bench = burying_while(bench, &project, naming).await;
-
-    // then: it has no name
-    assert!(
-        bench
-            .store
-            .project_names(std::slice::from_ref(&project))
-            .await
-            .expect("asking should succeed")
-            .is_empty(),
-        "a tombstone that did not wait for the name under way would leave it, for a project that is gone"
-    );
-    bench.cleanup().await;
-}
-
-#[tokio::test]
-async fn the_tombstone_of_a_project_laid_while_its_trash_is_under_way_leaves_no_trash() {
-    // given: a project's trashing under way
-    let bench = OnPostgres::setup().await;
-    let project = ProjectLink::from("project_loom");
-    let mut trashing = bench
-        .transactions
-        .begin()
-        .await
-        .expect("beginning should succeed");
-    bench
-        .store
-        .remember_trash(&mut trashing, &project, Version::of(2), true)
-        .await
-        .expect("remembering should succeed");
-
-    // when: its tombstone is laid meanwhile
-    let bench = burying_while(bench, &project, trashing).await;
-
-    // then: it is in no trash
-    assert!(
-        !bench
-            .store
-            .is_in_the_trash(&project)
-            .await
-            .expect("asking should succeed"),
-        "a tombstone that did not wait for the trash under way would leave it, for a project that is gone"
-    );
     bench.cleanup().await;
 }

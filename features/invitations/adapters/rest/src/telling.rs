@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -7,7 +8,7 @@ use crate::InvitationChanges;
 use eventsourcing::Version;
 use invitations_core::{
     CatalogError, InvitationCatalog, InvitationId, InvitationSummary, InvitationTokenDigest,
-    ProjectLink, ProjectName,
+    KnownProjects, ProjectLink, ProjectNames, ProjectParts, ProjectTrash, ProjectsError,
 };
 use live::{Broadcaster, Teller};
 use time::OffsetDateTime;
@@ -29,7 +30,7 @@ impl TellingInvitations {
         }
     }
 
-    async fn tell_invited_into(
+    pub(crate) async fn tell_invited_into(
         &self,
         transaction: &mut Transaction,
         project: &ProjectLink,
@@ -122,70 +123,113 @@ impl InvitationCatalog for TellingInvitations {
             .await
     }
 
-    async fn remember_project_name(
-        &self,
-        transaction: &mut Transaction,
-        named: &ProjectName,
-    ) -> Result<(), CatalogError> {
-        self.kept.remember_project_name(transaction, named).await?;
-        self.tell_invited_into(transaction, &named.project).await
+    async fn open_into(&self, project: &ProjectLink) -> Result<Vec<EmailAddress>, CatalogError> {
+        self.kept.open_into(project).await
+    }
+}
+
+/// What invitations keeps of the projects, telling those invited into a project once its name or trash state changes.
+/// So an invitation listed to them shows the project as it stands.
+pub struct TellingProjects {
+    kept: ProjectParts,
+    invitations: Arc<TellingInvitations>,
+}
+
+impl TellingProjects {
+    pub fn around(kept: ProjectParts, invitations: Arc<TellingInvitations>) -> Self {
+        Self { kept, invitations }
     }
 
-    async fn lay_project_tombstone(
+    async fn tell_invited_into(
         &self,
         transaction: &mut Transaction,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        self.kept
-            .lay_project_tombstone(transaction, project, at)
+        project: &str,
+    ) -> Result<(), ProjectsError> {
+        self.invitations
+            .tell_invited_into(transaction, &ProjectLink::from(project))
             .await
+            .map_err(ProjectsError::backend)
     }
+}
 
-    async fn has_project_tombstone(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError> {
-        self.kept.has_project_tombstone(within, project).await
-    }
-
-    async fn forget_project_tombstones_laid_before(
+#[async_trait]
+impl KnownProjects for TellingProjects {
+    async fn remember_name(
         &self,
         transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
+        project: &str,
+        name: &str,
+        version: Version,
+    ) -> Result<(), ProjectsError> {
         self.kept
-            .forget_project_tombstones_laid_before(transaction, before, at_most)
-            .await
+            .kept
+            .remember_name(transaction, project, name, version)
+            .await?;
+        self.tell_invited_into(transaction, project).await
     }
 
     async fn remember_trash(
         &self,
         transaction: &mut Transaction,
-        project: &ProjectLink,
-        version: Version,
+        project: &str,
         in_the_trash: bool,
-    ) -> Result<(), CatalogError> {
+        version: Version,
+    ) -> Result<(), ProjectsError> {
         self.kept
-            .remember_trash(transaction, project, version, in_the_trash)
+            .kept
+            .remember_trash(transaction, project, in_the_trash, version)
             .await?;
         self.tell_invited_into(transaction, project).await
     }
 
-    async fn open_into(&self, project: &ProjectLink) -> Result<Vec<EmailAddress>, CatalogError> {
-        self.kept.open_into(project).await
-    }
-
-    async fn is_in_the_trash(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
-        self.kept.is_in_the_trash(project).await
-    }
-
-    async fn project_names(
+    async fn forget(
         &self,
-        projects: &[ProjectLink],
-    ) -> Result<Vec<ProjectName>, CatalogError> {
-        self.kept.project_names(projects).await
+        transaction: &mut Transaction,
+        project: &str,
+        at: OffsetDateTime,
+    ) -> Result<(), ProjectsError> {
+        self.kept.kept.forget(transaction, project, at).await
+    }
+
+    async fn deleted_among(
+        &self,
+        within: Option<&mut Transaction>,
+        projects: &[&str],
+    ) -> Result<HashSet<String>, ProjectsError> {
+        self.kept.kept.deleted_among(within, projects).await
+    }
+
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, ProjectsError> {
+        self.kept
+            .kept
+            .forget_tombstones_laid_before(transaction, before, at_most)
+            .await
+    }
+}
+
+#[async_trait]
+impl ProjectNames for TellingProjects {
+    async fn names_of(
+        &self,
+        within: Option<&mut Transaction>,
+        projects: &[&str],
+    ) -> Result<HashMap<String, String>, ProjectsError> {
+        self.kept.names.names_of(within, projects).await
+    }
+}
+
+#[async_trait]
+impl ProjectTrash for TellingProjects {
+    async fn in_the_trash_among(
+        &self,
+        within: Option<&mut Transaction>,
+        projects: &[&str],
+    ) -> Result<HashSet<String>, ProjectsError> {
+        self.kept.trash.in_the_trash_among(within, projects).await
     }
 }

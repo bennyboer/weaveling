@@ -99,19 +99,15 @@ const FORGET_OLD_GONE: &str = "
     )
 ";
 
-/// Whether two accounts are both in a project, neither disbanded nor in the trash.
-const SHARE_A_PROJECT: &str = "
-    SELECT EXISTS (
-        SELECT 1
-        FROM project_holdings mine
-        JOIN project_holdings theirs ON theirs.project = mine.project
-        WHERE mine.account = ?1 AND theirs.account = ?2
-          AND mine.held IS NOT NULL AND theirs.held IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM disbanded_projects gone WHERE gone.project = mine.project)
-          AND NOT EXISTS (
-              SELECT 1 FROM trashed_projects t WHERE t.project = mine.project AND t.in_the_trash = 1
-          )
-    )
+/// The projects two accounts are both in, none of them disbanded.
+const PROJECTS_SHARED: &str = "
+    SELECT mine.project
+    FROM project_holdings mine
+    JOIN project_holdings theirs ON theirs.project = mine.project
+    WHERE mine.account = ?1 AND theirs.account = ?2
+      AND mine.held IS NOT NULL AND theirs.held IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM disbanded_projects gone WHERE gone.project = mine.project)
+    ORDER BY mine.project
 ";
 
 const PROJECTS_TO_HAND_OVER: &str = "
@@ -119,9 +115,6 @@ const PROJECTS_TO_HAND_OVER: &str = "
     FROM project_holdings mine
     WHERE mine.account = ?1 AND mine.held = 'owner'
       AND NOT EXISTS (SELECT 1 FROM disbanded_projects gone WHERE gone.project = mine.project)
-      AND NOT EXISTS (
-          SELECT 1 FROM trashed_projects t WHERE t.project = mine.project AND t.in_the_trash = 1
-      )
       AND NOT EXISTS (
           SELECT 1 FROM project_holdings other
           WHERE other.project = mine.project AND other.account <> mine.account
@@ -134,33 +127,6 @@ const PROJECTS_TO_HAND_OVER: &str = "
       )
     ORDER BY mine.project
 ";
-
-const REMEMBER_TRASH: &str = "
-    INSERT INTO trashed_projects (project, version, in_the_trash)
-    VALUES (?1, ?2, ?3)
-    ON CONFLICT (project) DO UPDATE
-    SET version = excluded.version, in_the_trash = excluded.in_the_trash
-    WHERE trashed_projects.version < excluded.version
-";
-
-const FORGET_TRASH: &str = "
-    INSERT INTO trashed_projects (project, version, in_the_trash, gone_at)
-    VALUES (?1, ?2, FALSE, ?3)
-    ON CONFLICT (project) DO UPDATE
-    SET version = excluded.version, in_the_trash = FALSE, gone_at = excluded.gone_at
-    WHERE trashed_projects.version < excluded.version
-";
-
-const FORGET_OLD_TRASH: &str = "
-    DELETE FROM trashed_projects WHERE project IN (
-        SELECT project FROM trashed_projects
-        WHERE gone_at < ?1
-        ORDER BY gone_at, project
-        LIMIT ?2
-    )
-";
-
-const IN_THE_TRASH: &str = "SELECT in_the_trash FROM trashed_projects WHERE project = ?1";
 
 const LEDGER: &str = "_sqlx_migrations_account_summaries";
 
@@ -378,65 +344,7 @@ impl AccountCatalog for SqliteAccountCatalog {
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
-        let trash = sqlx::query(FORGET_OLD_TRASH)
-            .bind(text::to_text(before))
-            .bind(at_most)
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected();
-
-        Ok(u64::try_from(disbanded).map_err(CatalogError::backend)? + gone + trash)
-    }
-
-    async fn remember_trash(
-        &self,
-        transaction: &mut Transaction,
-        project: &str,
-        version: Version,
-        in_the_trash: bool,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(REMEMBER_TRASH)
-            .bind(project)
-            .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
-            .bind(in_the_trash)
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn forget_trash(
-        &self,
-        transaction: &mut Transaction,
-        project: &str,
-        version: Version,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(FORGET_TRASH)
-            .bind(project)
-            .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
-            .bind(text::to_text(at))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn is_in_the_trash(
-        &self,
-        transaction: &mut Transaction,
-        project: &str,
-    ) -> Result<bool, CatalogError> {
-        let kept: Option<bool> = sqlx::query_scalar(IN_THE_TRASH)
-            .bind(project)
-            .fetch_optional(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(kept.unwrap_or(false))
+        Ok(u64::try_from(disbanded).map_err(CatalogError::backend)? + gone)
     }
 
     async fn projects_to_hand_over(
@@ -450,15 +358,15 @@ impl AccountCatalog for SqliteAccountCatalog {
             .map_err(CatalogError::backend)
     }
 
-    async fn share_a_project(
+    async fn projects_shared(
         &self,
         one: &AccountId,
         other: &AccountId,
-    ) -> Result<bool, CatalogError> {
-        sqlx::query_scalar(SHARE_A_PROJECT)
+    ) -> Result<Vec<String>, CatalogError> {
+        sqlx::query_scalar(PROJECTS_SHARED)
             .bind(one.to_string())
             .bind(other.to_string())
-            .fetch_one(&self.pool)
+            .fetch_all(&self.pool)
             .await
             .map_err(CatalogError::backend)
     }

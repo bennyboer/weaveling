@@ -20,5 +20,6 @@ sqlite = ["dep:sqlx", "sqlx/sqlite", "transacting/sqlite"]
 
 [dev-dependencies]
 registry = { version = "0.1.0", path = "../../../../libraries/registry", package = "weaveling-registry", features = ["postgres"] }
+projects-support = { version = "0.1.0", path = "../../../../libraries/projects-support", package = "weaveling-projects-support", features = ["postgres"] }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }
 test-harness = { version = "0.1.0", path = "../../../../libraries/test-harness", package = "weaveling-test-harness" }

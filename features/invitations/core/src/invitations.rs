@@ -8,12 +8,13 @@ use blocks_support::{Block, BlockedBy, BlockedFrom, BlockedSubject, KeepsBlocks,
 use clock::Clock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, ServiceError, Version};
+use projects_support::{KeepsProjects, KnownProjects, ProjectNames, ProjectTrash};
 use throttling::Throttles;
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
 use crate::catalog::{
-    InvitationCatalog, InvitationSummary, InvitationToYou, ListedInvitation, ProjectName, Status,
+    InvitationCatalog, InvitationSummary, InvitationToYou, ListedInvitation, Status,
 };
 use crate::error::InvitationsError;
 use crate::id::InvitationId;
@@ -31,11 +32,12 @@ pub struct InvitationStores {
     pub keys: Arc<dyn TokenKeys>,
 }
 
-/// What invitations keeps from other features' messages: the blocks, access, and the accounts' people.
+/// What invitations keeps from other features' messages: the blocks, access, the accounts' people and the projects.
 pub struct Remembered {
     pub blocks: Arc<dyn KnownBlocks>,
     pub access: AccessAuthorizer,
     pub accounts: AccountParts,
+    pub projects: ProjectParts,
 }
 
 /// What invitations keeps of the accounts: how it is written, and the names and addresses it reads.
@@ -55,6 +57,25 @@ impl AccountParts {
     }
 }
 
+/// What invitations keeps of the projects: how it is written, and the names and trash states it reads.
+#[derive(Clone)]
+pub struct ProjectParts {
+    pub kept: Arc<dyn KnownProjects>,
+    pub names: Arc<dyn ProjectNames>,
+    pub trash: Arc<dyn ProjectTrash>,
+}
+
+impl ProjectParts {
+    /// One store of what is kept of the projects, handed over as each part invitations reads.
+    pub fn of<T: KnownProjects + ProjectNames + ProjectTrash + 'static>(store: Arc<T>) -> Self {
+        Self {
+            kept: store.clone(),
+            names: store.clone(),
+            trash: store,
+        }
+    }
+}
+
 /// What decides who may do what, and how often: the authorizer and the throttles.
 pub struct Guards {
     pub authorizer: Arc<dyn Authorizer>,
@@ -70,6 +91,7 @@ pub struct InvitationsCore {
     blocks: Arc<dyn KnownBlocks>,
     pub(crate) access: AccessAuthorizer,
     pub(crate) accounts: AccountParts,
+    pub(crate) projects: ProjectParts,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
     links_to: Option<String>,
@@ -92,6 +114,7 @@ impl InvitationsCore {
             blocks,
             access,
             accounts,
+            projects,
         } = remembered;
         let Guards {
             authorizer,
@@ -106,6 +129,7 @@ impl InvitationsCore {
             blocks,
             access,
             accounts,
+            projects,
             authorizer,
             clock,
             links_to: None,
@@ -176,7 +200,7 @@ impl InvitationsCore {
     }
 
     /// The invitations into projects still open to the account acting,
-    /// but none into a project in the trash, or one the account blocks from inviting it.
+    /// but none into a project deleted or in the trash, or one the account blocks from inviting it.
     pub async fn invitations_to(
         &self,
         by: &Acting,
@@ -196,9 +220,19 @@ impl InvitationsCore {
                 Scope::Instance => None,
             })
             .collect();
+        let into: Vec<&str> = open
+            .iter()
+            .map(|(_, project, _)| project.as_str())
+            .collect();
+        let deleted = self.projects.kept.deleted_among(None, &into).await?;
         let mut waiting = Vec::new();
         for (summary, project, role) in open {
-            if !self.catalog.is_in_the_trash(&project).await?
+            if !deleted.contains(project.as_str())
+                && !self
+                    .projects
+                    .trash
+                    .is_in_the_trash(None, project.as_str())
+                    .await?
                 && !self.blocks_inviting(&by.agent, &project).await?
             {
                 waiting.push((summary, project, role));
@@ -207,7 +241,8 @@ impl InvitationsCore {
         let open = waiting;
         let projects: Vec<ProjectLink> =
             open.iter().map(|(_, project, _)| project.clone()).collect();
-        let names = self.catalog.project_names(&projects).await?;
+        let asked: Vec<&str> = projects.iter().map(ProjectLink::as_str).collect();
+        let names = self.projects.names.names_of(None, &asked).await?;
         let issuers: Vec<AccountId> = open
             .iter()
             .filter_map(|(summary, _, _)| summary.issued_by.clone())
@@ -218,10 +253,7 @@ impl InvitationsCore {
             .into_iter()
             .map(|(summary, project, role)| InvitationToYou {
                 id: summary.id,
-                project_name: names
-                    .iter()
-                    .find(|named| named.project == project)
-                    .map(|named| named.name.clone()),
+                project_name: names.get(project.as_str()).cloned(),
                 invited_by: inviters
                     .iter()
                     .find(|person| Some(&person.account) == summary.issued_by.as_ref())
@@ -437,51 +469,6 @@ impl InvitationsCore {
         Ok(())
     }
 
-    pub async fn remember_project_name(
-        &self,
-        within: Option<&mut Transaction>,
-        named: &ProjectName,
-    ) -> Result<(), InvitationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog
-                .remember_project_name(transaction, named)
-                .await?;
-
-            Ok(())
-        })
-    }
-
-    pub async fn remember_trash(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-        version: Version,
-        in_the_trash: bool,
-    ) -> Result<(), InvitationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog
-                .remember_trash(transaction, project, version, in_the_trash)
-                .await?;
-
-            Ok(())
-        })
-    }
-
-    pub async fn lay_project_tombstone(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), InvitationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog
-                .lay_project_tombstone(transaction, project, at)
-                .await?;
-
-            Ok(())
-        })
-    }
-
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,
@@ -489,8 +476,9 @@ impl InvitationsCore {
     ) -> Result<u64, InvitationsError> {
         transacting::retrying!(&*self.transactions, |transaction| {
             let projects = self
-                .catalog
-                .forget_project_tombstones_laid_before(transaction, before, at_most)
+                .projects
+                .kept
+                .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
             let invitations = self
                 .catalog
@@ -581,8 +569,9 @@ impl InvitationsCore {
     ) -> Result<(), InvitationsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
             if self
-                .catalog
-                .has_project_tombstone(Some(&mut *transaction), project)
+                .projects
+                .kept
+                .is_deleted(Some(&mut *transaction), project.as_str())
                 .await?
             {
                 settled(
@@ -688,6 +677,22 @@ fn settled(outcome: Result<(), InvitationsError>) -> Result<(), InvitationsError
             | InvitationError::Declined,
         ))) => Ok(()),
         outcome => outcome,
+    }
+}
+
+impl KeepsProjects for InvitationsCore {
+    type Refused = InvitationsError;
+
+    fn kept_projects(&self) -> &dyn KnownProjects {
+        &*self.projects.kept
+    }
+
+    fn transactions(&self) -> &dyn Transactions {
+        &*self.transactions
+    }
+
+    fn clock(&self) -> &dyn Clock {
+        &*self.clock
     }
 }
 

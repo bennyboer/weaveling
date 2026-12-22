@@ -44,13 +44,6 @@ pub struct ListedInvitation {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProjectName {
-    pub project: ProjectLink,
-    pub version: Version,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvitationToYou {
     pub id: InvitationId,
     pub project: ProjectLink,
@@ -75,14 +68,14 @@ impl CatalogError {
 
 /// Personal data: in `invitation_summaries`, each invitation's address and issuing account.
 /// Names and addresses of accounts are kept by `accounts-support`.
-/// In `project_names`, each project's name.
-/// `project_trash` and the two tombstone tables keep no personal data.
+/// Names of projects are kept by `projects-support`.
+/// `invitation_tombstones` keeps no personal data.
 /// Kept so that invitations can be listed, and show who invited whom into what.
 /// Cleaned up: `catalogue-invitation` forgets a summary once the invitation is retired.
 /// It lays a tombstone instead, which `forget-old-invitation-tombstones` forgets later.
 /// `invitations-forget-deleted-account` forgets a person once the account is deleted.
 /// `remember-project-names` forgets a project's name and trash state once it is deleted.
-/// It lays a project tombstone, which `forget-old-invitation-tombstones` forgets later.
+/// `projects-support` lays a tombstone for it, which `forget-old-invitation-tombstones` forgets later.
 #[async_trait]
 pub trait InvitationCatalog: Send + Sync {
     async fn remember(
@@ -132,47 +125,6 @@ pub trait InvitationCatalog: Send + Sync {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError>;
-
-    async fn remember_project_name(
-        &self,
-        transaction: &mut Transaction,
-        named: &ProjectName,
-    ) -> Result<(), CatalogError>;
-
-    async fn lay_project_tombstone(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError>;
-
-    async fn has_project_tombstone(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError>;
-
-    async fn forget_project_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
-
-    async fn project_names(
-        &self,
-        projects: &[ProjectLink],
-    ) -> Result<Vec<ProjectName>, CatalogError>;
-
-    async fn remember_trash(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        version: Version,
-        in_the_trash: bool,
-    ) -> Result<(), CatalogError>;
-
-    async fn is_in_the_trash(&self, project: &ProjectLink) -> Result<bool, CatalogError>;
 }
 
 impl InvitationSummary {

@@ -34,13 +34,6 @@ pub struct SpokenLanguage {
     pub language: Language,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProjectName {
-    pub project: ProjectLink,
-    pub version: Version,
-    pub name: String,
-}
-
 #[derive(Debug, Error)]
 pub enum CatalogError {
     #[error("the list of notices could not be reached")]
@@ -58,17 +51,20 @@ impl CatalogError {
 /// Names, addresses and languages of accounts are kept by `accounts-support`.
 /// `notices` lists each notice: its account, or the guest without an account it is for, its project,
 /// its subject, and what it is about.
-/// `project_names` keeps each project's name.
-/// `notice_tombstones`, `project_tombstones` and `subject_tombstones` keep what is gone, and since when.
+/// Names of projects, and the tombstones of deleted projects, are kept by `projects-support`.
+/// The notices of a deleted project are listed no more, and are due for forgetting.
+/// `notice_tombstones` and `subject_tombstones` keep what is gone, and since when.
+/// `delivery_claims` keeps each delivery claimed and not yet recorded, with when it was claimed.
 /// `subject_tombstones` keeps the invitations, guest invitations and feedback that are gone,
 /// and the guests without an account who asked to be forgotten, by their id alone.
 /// Kept to show the bell, and to name people and projects in notices and mail.
 /// Cleaned up: a notice's row goes with the notice and leaves a tombstone.
 /// `forget-notices-of-deleted-account` forgets a deleted account's name, address and language.
-/// `notifications-remember-project-names` forgets a deleted project's name.
-/// It lays a tombstone for that project.
+/// `notifications-remember-project-names` forgets a deleted project's name, and lays a tombstone for it.
 /// The listeners that forget the notices about a subject or of a guest lay its tombstone.
 /// `forget-old-notification-tombstones` forgets tombstones after a while.
+/// A claim goes once its delivery is recorded, or with its notice.
+/// `record-claims-held-too-long` records a claim no sender recorded as not delivered.
 #[async_trait]
 pub trait NoticeCatalog: Send + Sync {
     async fn remember(
@@ -117,32 +113,6 @@ pub trait NoticeCatalog: Send + Sync {
         guest: &GuestLink,
     ) -> Result<Vec<NoticeId>, CatalogError>;
 
-    async fn remember_project_name(
-        &self,
-        transaction: &mut Transaction,
-        named: &ProjectName,
-    ) -> Result<(), CatalogError>;
-
-    async fn project_names(
-        &self,
-        projects: &[ProjectLink],
-    ) -> Result<Vec<ProjectName>, CatalogError>;
-
-    async fn lay_project_tombstone(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError>;
-
-    /// Whether the project has a tombstone, as it was deleted.
-    /// A caller holding a transaction passes it, so the read sees what it wrote and needs no second connection.
-    async fn has_project_tombstone(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError>;
-
     /// Lays a tombstone for what is gone, so no notice about it is noted or listed any more.
     async fn lay_tombstone_of(
         &self,
@@ -181,14 +151,32 @@ pub trait NoticeCatalog: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
-    async fn forget_notice_tombstones_laid_before(
+    /// Remembers that a notice's delivery by a channel was claimed at a time.
+    /// It is kept until the delivery is recorded, so a claim never recorded can be found.
+    async fn remember_claim(
         &self,
         transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
+        notice: &NoticeId,
+        channel: Channel,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
 
-    async fn forget_project_tombstones_laid_before(
+    /// Forgets a claim once the delivery it was made for is recorded.
+    async fn forget_claim(
+        &self,
+        transaction: &mut Transaction,
+        notice: &NoticeId,
+        channel: Channel,
+    ) -> Result<(), CatalogError>;
+
+    /// The claims made before a time and not yet recorded, the oldest first, no more than `at_most`.
+    async fn claimed_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<(NoticeId, Channel)>, CatalogError>;
+
+    async fn forget_notice_tombstones_laid_before(
         &self,
         transaction: &mut Transaction,
         before: OffsetDateTime,

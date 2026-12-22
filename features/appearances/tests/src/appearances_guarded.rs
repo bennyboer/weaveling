@@ -5,7 +5,8 @@ use access::{AccessAuthorizer, AccessError, HearsAccess, InMemoryAccess, KnownAc
 use appearances_catalog::InMemoryAppearanceCatalog;
 use appearances_contract::PlaceDTO;
 use appearances_core::{
-    AppearanceStores, AppearancesCore, AssetLink, IdeaLink, Place, ProjectLink, SceneLink, Subject,
+    AppearanceStores, AppearancesCore, AssetLink, IdeaLink, Place, ProjectLink, Remembered,
+    SceneLink, Subject,
 };
 use appearances_rest::TellingAppearances;
 use async_trait::async_trait;
@@ -208,7 +209,10 @@ async fn guarded() -> Guarded {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: kept.clone(),
         },
-        kept_access.clone(),
+        Remembered {
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            access: kept_access.clone(),
+        },
         Arc::new(kept_access),
         Arc::new(FixedClock::new(clock::at(1_700_000_000))),
     );

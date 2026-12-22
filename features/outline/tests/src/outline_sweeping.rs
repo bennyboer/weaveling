@@ -4,12 +4,13 @@ use clock::FixedClock;
 use eventsourcing::{Agent, AggregateId, EventStore, Version};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
-use outline_core::{KIND, OutlineCatalog, OutlinesError, ProjectLink};
+use outline_core::{KIND, OutlineCatalog, OutlinesError};
 use outline_messaging::{
     DiscardOutlinesOnProjectDeletedListener, RememberDeletedProjectsListener, SWEEP_PROJECT,
     SweepProjectDTO,
 };
 use projects_contract::DELETED;
+use projects_support::{HearsProjects, KnownProjects};
 use registry::Registry;
 use serde_json::json;
 use transacting::InMemoryTransactions;
@@ -236,8 +237,8 @@ fn remembering(
 
 async fn buried(wired: &Wired, project: &str) -> bool {
     wired
-        .catalog
-        .has_project_tombstone(None, &ProjectLink::from(project))
+        .projects
+        .is_deleted(None, project)
         .await
         .expect("asking should succeed")
 }
@@ -286,7 +287,7 @@ async fn a_deleted_project_opens_no_outline() {
     let (wired, _sweep) = a_workbench().await;
     wired
         .outlines
-        .lay_project_tombstone(None, "project_1", clock::at(900))
+        .forget_project(None, "project_1", clock::at(900))
         .await
         .expect("laying a project's tombstone should succeed");
 

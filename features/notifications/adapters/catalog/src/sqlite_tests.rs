@@ -1,4 +1,6 @@
 use async_trait::async_trait;
+use notifications_core::KnownProjects;
+use projects_support::SqliteKnownProjects;
 use test_harness::SqliteFixture;
 use transacting::{SqliteTransactions, Transactions};
 
@@ -10,6 +12,7 @@ struct OnSqlite {
     fixture: SqliteFixture,
     transactions: SqliteTransactions,
     store: SqliteNoticeCatalog,
+    projects: SqliteKnownProjects,
 }
 
 #[async_trait]
@@ -19,20 +22,27 @@ impl Workbench for OnSqlite {
     async fn setup() -> Self {
         let fixture = SqliteFixture::setup();
         let pool = fixture.create_database("notifications").await;
-        sqlite::migrations()
-            .run(&pool)
-            .await
-            .expect("the schema should lay down in an empty file");
+        for laying in [sqlite::migrations(), projects_support::sqlite::migrations()] {
+            laying
+                .run(&pool)
+                .await
+                .expect("the schema should lay down in an empty file");
+        }
 
         Self {
             fixture,
             transactions: SqliteTransactions::new(pool.clone()),
-            store: SqliteNoticeCatalog::new(pool),
+            store: SqliteNoticeCatalog::new(pool.clone()),
+            projects: SqliteKnownProjects::new(pool),
         }
     }
 
     fn store(&self) -> &Self::Store {
         &self.store
+    }
+
+    fn projects(&self) -> &dyn KnownProjects {
+        &self.projects
     }
 
     fn transactions(&self) -> &dyn Transactions {

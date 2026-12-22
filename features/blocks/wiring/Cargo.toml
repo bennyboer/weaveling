@@ -11,6 +11,7 @@ chores = { version = "0.1.0", path = "../../../libraries/chores", package = "wea
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
+projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 registry = { version = "0.1.0", path = "../../../libraries/registry", package = "weaveling-registry" }
 mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
 throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }
@@ -24,8 +25,8 @@ blocks-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveli
 blocks-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-blocks-store" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "inbox/postgres", "registry/postgres", "throttling/postgres", "blocks-catalog/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "inbox/sqlite", "registry/sqlite", "throttling/sqlite", "blocks-catalog/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "inbox/postgres", "registry/postgres", "throttling/postgres", "blocks-catalog/postgres", "projects-support/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "inbox/sqlite", "registry/sqlite", "throttling/sqlite", "blocks-catalog/sqlite", "projects-support/sqlite"]
 
 [dev-dependencies]
 blocks-contract = { version = "0.1.0", path = "../contract", package = "weaveling-blocks-contract" }

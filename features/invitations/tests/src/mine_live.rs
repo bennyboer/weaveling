@@ -9,10 +9,11 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKnownBlocks, InMemoryTokenKeys};
 use invitations_core::{
-    AccountParts, Guards, InMemoryAccountPeople, InvitationCatalog, InvitationId, InvitationStores,
-    InvitationsCore, Person, ProjectLink, ProjectName, Remembered, Role,
+    AccountParts, Guards, HearsProjects, InMemoryAccountPeople, InMemoryKnownProjects,
+    InvitationCatalog, InvitationId, InvitationStores, InvitationsCore, Person, ProjectLink,
+    ProjectParts, Remembered, Role,
 };
-use invitations_rest::{InvitationChanges, TellingInvitations};
+use invitations_rest::{InvitationChanges, TellingInvitations, TellingProjects};
 use live::Broadcaster;
 use live::testing::Subscriber;
 use live_contract::ended;
@@ -28,22 +29,27 @@ struct Told {
 
 fn a_workbench() -> Told {
     let broadcaster = Broadcaster::new();
+    let telling = Arc::new(TellingInvitations::around(
+        Arc::new(InMemoryInvitationCatalog::new()),
+        broadcaster.clone(),
+    ));
 
     Told {
         invitations: InvitationsCore::new(
             InvitationStores {
                 store: Arc::new(InMemoryEventStore::new()),
                 transactions: Arc::new(InMemoryTransactions::new()),
-                catalog: Arc::new(TellingInvitations::around(
-                    Arc::new(InMemoryInvitationCatalog::new()),
-                    broadcaster.clone(),
-                )),
+                catalog: telling.clone(),
                 keys: Arc::new(InMemoryTokenKeys::new()),
             },
             Remembered {
                 blocks: Arc::new(InMemoryKnownBlocks::new()),
                 access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
                 accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+                projects: ProjectParts::of(Arc::new(TellingProjects::around(
+                    ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+                    telling,
+                ))),
             },
             Guards {
                 authorizer: Arc::new(AllowingEverything),
@@ -156,35 +162,23 @@ async fn an_invitee_is_told_when_the_project_they_are_invited_into_is_renamed_tr
 
     // when: the project is renamed, trashed and restored
     told.invitations
-        .remember_project_name(
-            None,
-            &ProjectName {
-                project: loom.clone(),
-                version: Version::of(2),
-                name: "The Loom".to_owned(),
-            },
-        )
+        .remember_project_name(None, loom.as_str(), "The Loom", Version::of(2))
         .await
         .expect("remembering should succeed");
     let renamed = socket.frame().await;
     told.invitations
-        .remember_trash(None, &loom, Version::of(3), true)
+        .remember_project_trash(None, loom.as_str(), true, Version::of(3))
         .await
         .expect("remembering should succeed");
     let trashed = socket.frame().await;
     told.invitations
-        .remember_trash(None, &loom, Version::of(4), false)
+        .remember_project_trash(None, loom.as_str(), false, Version::of(4))
         .await
         .expect("remembering should succeed");
     let restored = socket.frame().await;
     // and: another project is trashed
     told.invitations
-        .remember_trash(
-            None,
-            &ProjectLink::from("project_other"),
-            Version::of(2),
-            true,
-        )
+        .remember_project_trash(None, "project_other", true, Version::of(2))
         .await
         .expect("remembering should succeed");
 

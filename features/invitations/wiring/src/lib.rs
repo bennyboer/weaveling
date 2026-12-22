@@ -7,8 +7,9 @@ use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
 use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKnownBlocks, InMemoryTokenKeys};
 use invitations_core::{
-    AccountParts, Guards, INVITATIONS_EACH_HOUR, InMemoryAccountPeople, InvitationCatalog,
-    InvitationEvent, InvitationStores, InvitationsCore, KnownBlocks, Remembered, TokenKeys,
+    AccountParts, Guards, INVITATIONS_EACH_HOUR, InMemoryAccountPeople, InMemoryKnownProjects,
+    InvitationCatalog, InvitationEvent, InvitationStores, InvitationsCore, KnownBlocks,
+    ProjectParts, Remembered, TokenKeys,
 };
 use invitations_messaging::{
     AcceptTakenUpInvitationListener, CatalogueInvitationsListener, DeclineInvitationListener,
@@ -16,7 +17,7 @@ use invitations_messaging::{
     RememberRolesListener, RememberStandingListener, RememberWhoSignedUpListener,
     WithdrawIfProjectGoneListener, WithdrawInvitationsOfDeletedProjectListener,
 };
-use invitations_rest::{InvitationsTopic, TellingInvitations};
+use invitations_rest::{InvitationsTopic, TellingInvitations, TellingProjects};
 use live::Broadcaster;
 use outbox::Outbox;
 use throttling::{ForgetOldTries, InMemoryThrottles, Throttles};
@@ -33,6 +34,7 @@ pub struct Ports {
     pub catalog: Arc<dyn InvitationCatalog>,
     pub blocks: Arc<dyn KnownBlocks>,
     pub accounts: AccountParts,
+    pub projects: ProjectParts,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
     pub links_to: Option<String>,
@@ -59,6 +61,7 @@ pub fn core(ports: &Ports, context: &Context) -> InvitationsCore {
             blocks: ports.blocks.clone(),
             access: ports.heard.access.clone(),
             accounts: ports.accounts.clone(),
+            projects: ports.projects.clone(),
         },
         Guards {
             authorizer: crate::authorizer(ports, context),
@@ -123,6 +126,7 @@ impl Feature for InvitationFeature {
             catalog: Arc::new(InMemoryInvitationCatalog::new()),
             blocks: Arc::new(InMemoryKnownBlocks::new()),
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
             heard: Heard::in_memory(context),
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
@@ -155,6 +159,9 @@ impl Feature for InvitationFeature {
             accounts: AccountParts::of(Arc::new(accounts_support::PostgresAccountPeople::new(
                 pool.clone(),
             ))),
+            projects: ProjectParts::of(Arc::new(projects_support::PostgresKnownProjects::new(
+                pool.clone(),
+            ))),
             heard: Heard::on_postgres(&pool, context),
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
@@ -171,6 +178,7 @@ impl Feature for InvitationFeature {
             invitations_catalog::postgres::migrations(),
             accounts_support::postgres::migrations(),
             blocks_support::postgres::migrations(),
+            projects_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -202,6 +210,9 @@ impl Feature for InvitationFeature {
             accounts: AccountParts::of(Arc::new(accounts_support::SqliteAccountPeople::new(
                 pool.clone(),
             ))),
+            projects: ProjectParts::of(Arc::new(projects_support::SqliteKnownProjects::new(
+                pool.clone(),
+            ))),
             heard: Heard::on_sqlite(&pool, context),
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
@@ -218,6 +229,7 @@ impl Feature for InvitationFeature {
             invitations_catalog::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
             blocks_support::sqlite::migrations(),
+            projects_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())
@@ -231,20 +243,25 @@ impl Feature for InvitationFeature {
     fn wire(ports: &Ports, context: &Context) -> Wired {
         let hearing = ports.heard.hearing(ports.transactions.clone());
         let broadcaster = Broadcaster::new();
+        let telling = Arc::new(TellingInvitations::around(
+            ports.catalog.clone(),
+            broadcaster.clone(),
+        ));
         let invitations = InvitationsCore::new(
             InvitationStores {
                 store: ports.events.clone(),
                 transactions: ports.transactions.clone(),
-                catalog: Arc::new(TellingInvitations::around(
-                    ports.catalog.clone(),
-                    broadcaster.clone(),
-                )),
+                catalog: telling.clone(),
                 keys: ports.keys.clone(),
             },
             Remembered {
                 blocks: ports.blocks.clone(),
                 access: ports.heard.access.clone(),
                 accounts: ports.accounts.clone(),
+                projects: ProjectParts::of(Arc::new(TellingProjects::around(
+                    ports.projects.clone(),
+                    telling,
+                ))),
             },
             Guards {
                 authorizer: crate::authorizer(ports, context),
@@ -312,12 +329,12 @@ impl Feature for InvitationFeature {
 mod tests {
     use acting::Acting;
 
-    use clock::SystemClock;
+    use clock::{Clock, FixedClock, SystemClock};
     use email::EmailAddress;
     use eventsourcing::Version;
     use eventsourcing::{Agent, AggregateId};
     use invitations_core::{
-        InvitationId, InvitationSummary, InvitationTokenDigest, KIND, Outcome, ProjectLink, Scope,
+        HearsProjects, InvitationId, InvitationSummary, InvitationTokenDigest, KIND, Outcome, Scope,
     };
     use messaging::{InMemoryDeliveries, InProcessDispatcher};
     use time::OffsetDateTime;
@@ -379,18 +396,20 @@ mod tests {
 
     #[tokio::test]
     async fn the_feature_forgets_its_old_tombstones_as_a_chore() {
-        // given: the feature wired with a tombstone long laid
-        let context = a_context();
+        // given: the feature wired with a tombstone laid long ago
+        let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
+        let context = Context {
+            clock: clock.clone(),
+            ..a_context()
+        };
         let ports = InvitationFeature::in_memory(&context);
         let wired = InvitationFeature::wire(&ports, &context);
         core(&ports, &context)
-            .lay_project_tombstone(
-                None,
-                &ProjectLink::from("project_long_gone"),
-                OffsetDateTime::UNIX_EPOCH,
-            )
+            .forget_project(None, "project_long_gone", OffsetDateTime::UNIX_EPOCH)
             .await
             .expect("laying a tombstone should succeed");
+        // and: the time come when it is past keeping
+        clock.set(SystemClock.now());
 
         // then: among its chores is one forgetting old tombstones
         let chore = wired

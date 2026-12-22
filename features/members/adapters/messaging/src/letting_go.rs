@@ -84,6 +84,7 @@ mod tests {
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: catalog.clone(),
                 accounts: AccountParts::of(accounts.clone()),
+                projects: Arc::new(members_core::InMemoryKnownProjects::new()),
             },
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

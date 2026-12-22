@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use projects_support::{KnownProjects, PostgresKnownProjects};
 use registry::{PostgresRegistry, Registry};
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
@@ -134,7 +135,12 @@ async fn an_open_that_found_no_tombstone_loses_to_one_laid_and_swept_before_it_c
         .run(&bench.pool)
         .await
         .expect("the registry should lay down beside the catalog");
+    projects_support::postgres::migrations()
+        .run(&bench.pool)
+        .await
+        .expect("the known projects should lay down beside the catalog");
     let registry = PostgresRegistry::new(bench.pool.clone());
+    let projects = PostgresKnownProjects::new(bench.pool.clone());
     let project = ProjectLink::from("project_loom");
     let board = BoardId::generate(clock::at(1_000));
     let mut opening = bench
@@ -143,9 +149,8 @@ async fn an_open_that_found_no_tombstone_loses_to_one_laid_and_swept_before_it_c
         .await
         .expect("beginning should succeed");
     assert!(
-        !bench
-            .store
-            .has_project_tombstone(Some(&mut opening), &project)
+        !projects
+            .is_deleted(Some(&mut opening), project.as_str())
             .await
             .expect("asking should succeed")
     );
@@ -161,9 +166,8 @@ async fn an_open_that_found_no_tombstone_loses_to_one_laid_and_swept_before_it_c
 
     // when: the project's tombstone is laid and its claims swept before the open commits
     transacting::retrying!(&bench.transactions, |burying| {
-        bench
-            .store
-            .lay_project_tombstone(burying, &project, OffsetDateTime::UNIX_EPOCH)
+        projects
+            .forget(burying, project.as_str(), OffsetDateTime::UNIX_EPOCH)
             .await
             .map_err(Tried::Refused)
     })

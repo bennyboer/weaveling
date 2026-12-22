@@ -1,8 +1,9 @@
 use eventsourcing::Version;
-use guests_core::{GuestsCore, ProjectLink};
+use guests_core::GuestsCore;
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use projects_contract::{DELETED, ProjectEventDTO, RENAMED, STARTED};
+use projects_support::HearsProjects;
 use transacting::Transaction;
 
 /// Hears the names projects go by, so an account finds what was shared with it by the name of the work;
@@ -28,21 +29,21 @@ impl KeptHandler for RememberProjectNamesListener {
         message: &Message,
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<ProjectEventDTO>(message)?;
-        let project = ProjectLink::from(told.aggregate.id.as_str());
+        let project = told.aggregate.id.as_str();
 
         match told.event.body {
             ProjectEventDTO::Started { name } | ProjectEventDTO::Renamed { name } => Ok(self
                 .guests
                 .remember_project_name(
                     Some(transaction),
-                    &project,
+                    project,
                     &name,
-                    Version::of(told.aggregate.version).count(),
+                    Version::of(told.aggregate.version),
                 )
                 .await?),
             ProjectEventDTO::Deleted => Ok(self
                 .guests
-                .forget_project_name(Some(transaction), &project, message.occurred_at)
+                .forget_project(Some(transaction), project, message.occurred_at)
                 .await?),
             _ => Err("this tells neither a project's name nor that it was deleted".into()),
         }
@@ -60,11 +61,11 @@ mod tests {
     use eventsourcing::InMemoryEventStore;
     use guests_catalog::{
         InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
-        InMemoryKnownProjects, InMemorySubjectCatalog,
+        InMemorySubjectCatalog,
     };
-    use guests_core::KnownProjects;
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
+    use projects_support::{InMemoryKnownProjects, ProjectNames};
     use serde_json::{Value, json};
     use throttling::InMemoryThrottles;
     use time::OffsetDateTime;
@@ -72,7 +73,7 @@ mod tests {
 
     use super::*;
 
-    use guests_core::{AccountParts, Guards, GuestStores, Remembered};
+    use guests_core::{AccountParts, Guards, GuestStores, ProjectParts, Remembered};
 
     fn told(key: &str, body: Value, version: u64) -> Message {
         Message::opening(
@@ -114,7 +115,7 @@ mod tests {
                 },
                 Remembered {
                     accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-                    projects: names.clone(),
+                    projects: ProjectParts::of(names.clone()),
                     access: access.clone(),
                     blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new()),
                 },
@@ -128,8 +129,12 @@ mod tests {
             transactions,
             Arc::new(InMemoryInbox::new(clock)),
         );
-        let loom = ProjectLink::from("project_loom");
-        let name_of_the_loom = || async { names.name_of(&loom).await.expect("the list answers") };
+        let name_of_the_loom = || async {
+            names
+                .name_of(None, "project_loom")
+                .await
+                .expect("the list answers")
+        };
 
         // when: the loom is started, then renamed
         listener

@@ -14,7 +14,7 @@ pub use blocks_support::{
     Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks, KnownBlocks,
     KnownBlocksError,
 };
-pub use catalog::{CatalogError, NoticeCatalog, NoticeSummary, ProjectName, SpokenLanguage};
+pub use catalog::{CatalogError, NoticeCatalog, NoticeSummary, SpokenLanguage};
 pub use email::{AddressDigest, AddressKey, UnsubscribeToken};
 pub use error::NotificationsError;
 pub use id::NoticeId;
@@ -25,8 +25,11 @@ pub use notice::{
     ReadingCopyLink, Recipient, Role, Sharable, Shared, Subject, SubmissionLink, Undelivered,
 };
 pub use notifications::{
-    AccountParts, DISMISSED_KEPT_FOR, Names, NotificationStores, NotificationsCore,
-    OPEN_LISTED_AT_MOST, UNDISMISSED_KEPT_FOR,
+    AccountParts, CLAIMS_HELD_AT_MOST, DISMISSED_KEPT_FOR, Names, NotificationStores,
+    NotificationsCore, OPEN_LISTED_AT_MOST, ProjectParts, UNDISMISSED_KEPT_FOR,
+};
+pub use projects_support::{
+    HearsProjects, InMemoryKnownProjects, KnownProjects, ProjectNames, ProjectsError,
 };
 pub use settings::{
     Channel, Channels, NoticeKind, NotificationSettings, SETTINGS_KIND, SettingsCommand,

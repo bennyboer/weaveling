@@ -1821,8 +1821,15 @@ async fn with_accounts_on_only_an_operator_reaches_the_refusals() {
     let signed_in = an_operator_signed_in_on_a_server("refusals").await;
     let server = &signed_in.server;
 
-    // expect: the operator is answered the refusals
-    let listed = server.get("/api/refusals").await;
+    // expect: the operator is answered the refusals, once the refusals heard she is one
+    let mut listed = server.get("/api/refusals").await;
+    for _ in 0..1_000 {
+        if listed.status_code() == StatusCode::OK {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        listed = server.get("/api/refusals").await;
+    }
     listed.assert_status_ok();
     assert_eq!(listed.json::<Value>()["matching"], 0);
     // and: nobody signed in is refused, for each of the refusals' routes

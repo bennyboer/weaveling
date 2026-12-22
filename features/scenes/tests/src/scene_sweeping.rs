@@ -210,6 +210,7 @@ async fn a_workbench(at_most: usize) -> Wired {
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new()),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
             access: kept.access.clone(),
         },
         kept.authorizer(),

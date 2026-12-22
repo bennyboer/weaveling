@@ -21,25 +21,6 @@ CREATE INDEX invitation_summaries_by_email ON invitation_summaries (email, invit
 
 CREATE UNIQUE INDEX invitation_summaries_by_digest ON invitation_summaries (digest);
 
-CREATE TABLE project_names (
-    project          TEXT COLLATE "C" PRIMARY KEY,
-    version          BIGINT           NOT NULL,
-    name             TEXT             NOT NULL
-);
-
-CREATE TABLE project_trash (
-    project          TEXT COLLATE "C" PRIMARY KEY,
-    version          BIGINT  NOT NULL,
-    in_the_trash     BOOLEAN NOT NULL
-);
-
-CREATE TABLE project_tombstones (
-    project          TEXT COLLATE "C" PRIMARY KEY,
-    laid_at          TIMESTAMPTZ      NOT NULL
-);
-
-CREATE INDEX project_tombstones_by_laid_at ON project_tombstones (laid_at);
-
 CREATE TABLE invitation_tombstones (
     invitation       TEXT COLLATE "C" PRIMARY KEY,
     laid_at          TIMESTAMPTZ      NOT NULL

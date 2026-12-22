@@ -31,7 +31,8 @@ mod account_tests;
 
 pub use account::{Account, AccountCommand, AccountError, AccountEvent, KIND};
 pub use accounts::{
-    AccountStores, AccountsCore, AddedKey, MAIL_EACH_HOUR, Profile, SettingUpTotp, SignedIn, WaysIn,
+    AccountStores, AccountsCore, AddedKey, MAIL_EACH_HOUR, Profile, ProjectParts, SettingUpTotp,
+    SignedIn, WaysIn,
 };
 pub use catalog::{AccountCatalog, AccountSummary, CatalogError, InProject};
 pub use code::{CodeDigest, CodePurpose, PendingVerification, VerificationCode};
@@ -47,6 +48,7 @@ pub use name::{AccountName, InvalidAccountName};
 pub use operator::OperatorCode;
 pub use password::{InvalidPassword, Password, PasswordHash};
 pub use picture::{InvalidPictureId, PictureId};
+pub use projects_support::{InMemoryKnownProjects, KnownProjects, ProjectTrash, ProjectsError};
 pub use recovery_code::{RecoveryCode, RecoveryCodeHash};
 pub use second_factor::{PreferredWay, SecondFactor, SecondStepWay, Totp};
 pub use secrets::{

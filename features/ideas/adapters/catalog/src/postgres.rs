@@ -33,21 +33,6 @@ const FORGET_OLD_SUMMARY_TOMBSTONES: &str = "
     )
 ";
 
-const LAY_PROJECT_TOMBSTONE: &str =
-    "INSERT INTO project_tombstones (project, laid_at) VALUES ($1, $2) ON CONFLICT DO NOTHING";
-
-const HAS_PROJECT_TOMBSTONE: &str =
-    "SELECT EXISTS (SELECT 1 FROM project_tombstones WHERE project = $1)";
-
-const FORGET_OLD_PROJECT_TOMBSTONES: &str = "
-    DELETE FROM project_tombstones WHERE project IN (
-        SELECT project FROM project_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, project
-        LIMIT $2
-    )
-";
-
 const IN_PROJECT_AFTER: &str = "
     SELECT idea, version, project, title
     FROM idea_summaries
@@ -144,43 +129,8 @@ impl IdeaCatalog for PostgresIdeaCatalog {
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
-        let projects = sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
-            .bind(before)
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected();
 
-        Ok(ideas + projects)
-    }
-
-    async fn lay_project_tombstone(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(LAY_PROJECT_TOMBSTONE)
-            .bind(project.to_string())
-            .bind(at)
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn has_project_tombstone_within(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError> {
-        sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
-            .bind(project.to_string())
-            .fetch_one(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)
+        Ok(ideas)
     }
 
     async fn in_project_after(

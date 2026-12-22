@@ -1434,7 +1434,7 @@ So a `<feature>-support` library shares the lifecycle, and a feature picks the p
 - **Forgetting is one listener, whatever is wired.** On deletion it deletes the row and lays the tombstone, in one transaction. Every part's write checks the tombstone. The library's conformance suite proves *heard late after forgetting* once for each part, instead of once in each feature.
 
 `blocks-support` and `guests-support` keep one kind of data that every user reads whole, so they have no parts yet.
-Copies kept outside a library, such as project names or the trash, move into one when they are next touched; see [TODO](./TODO.md).
+`projects-support` keeps `known_projects` with the parts names and trash beside `project_tombstones`; a feature that needs only to know which projects were deleted wires no part.
 
 ## Frontend — Full-Stack Rust
 

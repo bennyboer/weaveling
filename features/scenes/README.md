@@ -193,10 +193,10 @@ If storing fails, the restyling answers with the failure.
 So the restyling's cursor never moves past a restyle that the store never received.
 
 **A deleted project takes no new scene.**
-`delete-scenes-of-deleted-project` lays the project's tombstone in `project_tombstones` before it sweeps.
+`delete-scenes-of-deleted-project` lays the project's tombstone through [`projects-support`](../../libraries/projects-support/README.md), in `project_tombstones`, before it sweeps.
 `laid_at` is the deletion's `occurred_at`.
 It does this only for the deletion message itself, not for its continuations.
-`ScenesCore::create` checks for the tombstone in the transaction it writes in, `has_project_tombstone_within`.
+`ScenesCore::create` checks for the tombstone in the transaction it writes in, with `is_deleted`.
 If it finds one, it answers `ProjectNotThere`.
 So nothing that a stale tab writes in local mode, where every action is allowed, outlives the project.
 On SQLite and in memory, the tombstone lands either before the create or after it.

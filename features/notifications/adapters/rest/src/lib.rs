@@ -18,7 +18,7 @@ use notifications_contract::{
 use notifications_core::{NotificationsCore, NotificationsError, SettingsError};
 use serving::Problem;
 
-pub use telling::TellingNotices;
+pub use telling::{TellingNotices, TellingProjects};
 pub use topic::NotificationsTopic;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

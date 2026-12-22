@@ -15,6 +15,7 @@ time = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync"] }
 
 accounts-support = { version = "0.1.0", path = "../../../libraries/accounts-support", package = "weaveling-accounts-support" }
+projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
 blocks-support = { version = "0.1.0", path = "../../../libraries/blocks-support", package = "weaveling-blocks-support" }
 authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }

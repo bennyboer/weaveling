@@ -15,6 +15,7 @@ use outline_messaging::{
     RememberProjectsOfAttachmentsListener, RememberRolesListener, RememberStandingListener,
     TellStateListener,
 };
+use projects_support::{InMemoryKnownProjects, KnownProjects};
 use registry::{InMemoryRegistry, Registry};
 use transacting::Transactions;
 use wiring::{Context, EventSourced, Feature, Heard, Wired};
@@ -27,6 +28,7 @@ pub struct Ports {
     pub catalog: Arc<dyn OutlineCatalog>,
     pub registry: Arc<dyn Registry>,
     pub belongings: Arc<dyn Belongings>,
+    pub projects: Arc<dyn KnownProjects>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
 }
@@ -41,6 +43,7 @@ pub fn core(ports: &Ports, context: &Context) -> OutlinesCore {
         },
         Remembered {
             belongings: ports.belongings.clone(),
+            projects: ports.projects.clone(),
             access: ports.heard.access.clone(),
         },
         ports.heard.authorizer(context),
@@ -145,6 +148,7 @@ impl Feature for OutlineFeature {
             catalog: Arc::new(InMemoryOutlineCatalog::new()),
             registry: Arc::new(InMemoryRegistry::new()),
             belongings: Arc::new(InMemoryBelongings::new()),
+            projects: Arc::new(InMemoryKnownProjects::new()),
             heard: Heard::in_memory(context),
             outbox,
         }
@@ -169,6 +173,7 @@ impl Feature for OutlineFeature {
             catalog: Arc::new(outline_catalog::PostgresOutlineCatalog::new(pool.clone())),
             registry: Arc::new(registry::PostgresRegistry::new(pool.clone())),
             belongings: Arc::new(belonging::PostgresBelongings::new(pool.clone())),
+            projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
             heard: Heard::on_postgres(&pool, context),
             outbox,
         })
@@ -182,6 +187,7 @@ impl Feature for OutlineFeature {
             outline_catalog::postgres::migrations(),
             registry::postgres::migrations(),
             belonging::postgres::migrations(),
+            projects_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -207,6 +213,7 @@ impl Feature for OutlineFeature {
             catalog: Arc::new(outline_catalog::SqliteOutlineCatalog::new(pool.clone())),
             registry: Arc::new(registry::SqliteRegistry::new(pool.clone())),
             belongings: Arc::new(belonging::SqliteBelongings::new(pool.clone())),
+            projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
             heard: Heard::on_sqlite(&pool, context),
             outbox,
         })
@@ -220,6 +227,7 @@ impl Feature for OutlineFeature {
             outline_catalog::sqlite::migrations(),
             registry::sqlite::migrations(),
             belonging::sqlite::migrations(),
+            projects_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

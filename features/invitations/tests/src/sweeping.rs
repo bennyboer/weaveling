@@ -1,6 +1,8 @@
 use acting::Acting;
 use eventsourcing::{Agent, AggregateId, EventStore, Version};
-use invitations_core::{InvitationEvent, InvitationId, InvitationsError, KIND, ProjectLink, Role};
+use invitations_core::{
+    HearsProjects, InvitationEvent, InvitationId, InvitationsError, KIND, ProjectLink, Role,
+};
 use invitations_messaging::{SWEEP_PROJECT, WithdrawInvitationsOfDeletedProjectListener};
 use messaging::{Handler, Listener, Message, RoutingKey};
 use projects_contract::DELETED;
@@ -156,11 +158,7 @@ async fn into_a_deleted_project_no_invitation_is_issued_and_one_issued_just_befo
         .expect("the sweep goes through");
     wired
         .invitations
-        .lay_project_tombstone(
-            None,
-            &ProjectLink::from("project_loom"),
-            OffsetDateTime::UNIX_EPOCH,
-        )
+        .forget_project(None, "project_loom", OffsetDateTime::UNIX_EPOCH)
         .await
         .expect("laying the tombstone should succeed");
 
@@ -221,11 +219,7 @@ async fn an_invitation_into_a_deleted_project_taken_up_before_is_listed_as_it_wa
     // and: the project's tombstone
     wired
         .invitations
-        .lay_project_tombstone(
-            None,
-            &ProjectLink::from("project_loom"),
-            OffsetDateTime::UNIX_EPOCH,
-        )
+        .forget_project(None, "project_loom", OffsetDateTime::UNIX_EPOCH)
         .await
         .expect("laying the tombstone should succeed");
 

@@ -3,14 +3,13 @@ use test_harness::SqliteFixture;
 use transacting::{SqliteTransactions, Transactions};
 
 use crate::sqlite;
-use crate::sqlite::{SqliteBlockCatalog, SqliteKnownAccounts, SqliteKnownProjects};
+use crate::sqlite::{SqliteBlockCatalog, SqliteKnownAccounts};
 use crate::suite::Workbench;
 
 struct OnSqlite {
     fixture: SqliteFixture,
     transactions: SqliteTransactions,
     catalog: SqliteBlockCatalog,
-    projects: SqliteKnownProjects,
     accounts: SqliteKnownAccounts,
 }
 
@@ -18,7 +17,6 @@ struct OnSqlite {
 impl Workbench for OnSqlite {
     type Catalog = SqliteBlockCatalog;
     type Accounts = SqliteKnownAccounts;
-    type Projects = SqliteKnownProjects;
 
     async fn setup() -> Self {
         let fixture = SqliteFixture::setup();
@@ -32,17 +30,12 @@ impl Workbench for OnSqlite {
             fixture,
             transactions: SqliteTransactions::new(pool.clone()),
             catalog: SqliteBlockCatalog::new(pool.clone()),
-            accounts: SqliteKnownAccounts::new(pool.clone()),
-            projects: SqliteKnownProjects::new(pool),
+            accounts: SqliteKnownAccounts::new(pool),
         }
     }
 
     fn catalog(&self) -> &Self::Catalog {
         &self.catalog
-    }
-
-    fn projects(&self) -> &Self::Projects {
-        &self.projects
     }
 
     fn accounts(&self) -> &Self::Accounts {

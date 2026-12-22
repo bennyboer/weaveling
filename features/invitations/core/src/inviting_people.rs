@@ -90,7 +90,12 @@ impl InvitationsCore {
         &self,
         project: &ProjectLink,
     ) -> Result<(), InvitationsError> {
-        if self.catalog.has_project_tombstone(None, project).await? {
+        if self
+            .projects
+            .kept
+            .is_deleted(None, project.as_str())
+            .await?
+        {
             return Err(InvitationsError::ProjectNotThere);
         }
 
@@ -183,13 +188,9 @@ impl InvitationsCore {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
-        let names = self.catalog.project_names(&shared).await?;
-        let named = |project: &ProjectLink| {
-            names
-                .iter()
-                .find(|named| &named.project == project)
-                .map(|named| named.name.clone())
-        };
+        let asked: Vec<&str> = shared.iter().map(ProjectLink::as_str).collect();
+        let names = self.projects.names.names_of(None, &asked).await?;
+        let named = |project: &ProjectLink| names.get(project.as_str()).cloned();
 
         let mut offered: Vec<WorkedWith> = people
             .into_iter()

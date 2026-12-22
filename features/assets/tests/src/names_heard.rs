@@ -261,6 +261,33 @@ async fn a_deleted_project_is_named_no_more() {
 }
 
 #[tokio::test]
+async fn a_deleted_project_is_neither_named_nor_found_by_a_name_heard_late() {
+    // given: the loom holding a photo, named and then deleted
+    let wired = ada_holding_a_photo().await;
+    project_names_heard(
+        &wired,
+        vec![the_loom_named(STARTED, 1, "Loom"), the_loom_deleted(4)],
+    )
+    .await;
+
+    // when: a renaming from before its deletion is heard late
+    project_names_heard(&wired, vec![the_loom_named(RENAMED, 2, "The Great Loom")]).await;
+
+    // then: it is named no more
+    assert_eq!(
+        names(&wired.held(Holders::Projects, None).await),
+        vec![(None, None)]
+    );
+    // and: found by neither name
+    for term in ["loom", "great"] {
+        assert!(
+            wired.held(Holders::Projects, Some(term)).await.is_empty(),
+            "{term}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn the_names_of_the_deleted_are_let_go_of_with_the_tombstones() {
     // given: Ada and the loom deleted
     let wired = ada_holding_a_photo().await;

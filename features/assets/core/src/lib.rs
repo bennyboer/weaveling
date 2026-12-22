@@ -19,7 +19,9 @@ pub use asset::{
     ProjectLink,
 };
 pub use assets::ReadingCopyMade;
-pub use assets::{AssetStores, AssetsCore, Content, Guards, OwnUsage, Remembered, SWEPT_AT_ONCE};
+pub use assets::{
+    AssetStores, AssetsCore, Content, Guards, OwnUsage, ProjectParts, Remembered, SWEPT_AT_ONCE,
+};
 pub use catalog::{
     AssetCatalog, AssetSummary, CatalogError, Held, HeldMark, Holders, Person, Sorted, Upload,
     UploadMark, UploadsOf, UploadsSorted,
@@ -30,6 +32,7 @@ pub use id::AssetId;
 pub use images::{ImageRefused, Images, Prepared, WIDTHS, widths_for};
 pub use limits::{Bound, Counted, Limit, Limits, MOST_COUNTED, Usage};
 pub use preparing::PREPARED_AT_ONCE;
+pub use projects_support::{InMemoryKnownProjects, KnownProjects, ProjectNames, ProjectsError};
 pub use storage::{
     AccountStorage, InstanceStorage, Listed, OwnUpload, ProjectOwner, ProjectStorage,
 };

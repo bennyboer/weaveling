@@ -116,7 +116,8 @@ impl AccountsCore {
         self.assert_no_account_for(&found.to).await?;
         let hashed = password.hashed_aside().await;
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.assert_not_paused(transaction, &found.scope).await?;
+            self.assert_project_takes_invitations(transaction, &found.scope)
+                .await?;
             let ticket = self.take_invitation_ticket(transaction, &digest).await?;
             self.assert_not_expired(&ticket)?;
 

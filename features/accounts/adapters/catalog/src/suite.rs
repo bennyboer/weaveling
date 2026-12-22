@@ -76,32 +76,6 @@ impl<C: AccountCatalog> Committing<'_, C> {
         .expect("remembering should succeed");
     }
 
-    pub async fn trash(&self, project: &str, version: u64, in_the_trash: bool) {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.catalog
-                .remember_trash(transaction, project, Version::of(version), in_the_trash)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-        .expect("remembering should succeed");
-    }
-
-    pub async fn forget_trash(&self, project: &str, version: u64, at: OffsetDateTime) {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.catalog
-                .forget_trash(transaction, project, Version::of(version), at)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-        .expect("forgetting should succeed");
-    }
-
     pub async fn forget(&self, account: &AccountId) {
         transacting::retrying!(self.transactions, |transaction| {
             self.catalog
@@ -665,186 +639,6 @@ pub async fn members_gone_long_ago_are_forgotten_no_more_than_asked_at_a_time(
     );
 }
 
-async fn in_the_trash(catalog: &Committing<'_, impl AccountCatalog>, project: &str) -> bool {
-    let mut transaction = catalog.begun().await;
-
-    catalog
-        .uncommitted()
-        .is_in_the_trash(&mut transaction, project)
-        .await
-        .expect("asking should succeed")
-}
-
-pub async fn a_transaction_reads_the_trash_it_told_before_it_commits(
-    catalog: &Committing<'_, impl AccountCatalog>,
-) {
-    // given: the loom put in the trash in a transaction not yet finished
-    let mut transaction = catalog.begun().await;
-    catalog
-        .uncommitted()
-        .remember_trash(&mut transaction, "project_loom", Version::of(5), true)
-        .await
-        .expect("remembering should succeed");
-
-    // when: the same transaction asks what is in the trash
-    let loom = catalog
-        .uncommitted()
-        .is_in_the_trash(&mut transaction, "project_loom")
-        .await
-        .expect("asking should succeed");
-    let quilt = catalog
-        .uncommitted()
-        .is_in_the_trash(&mut transaction, "project_quilt")
-        .await
-        .expect("asking should succeed");
-
-    // then: it sees the loom it put there, as a listener holding the transaction must, and nothing else
-    assert!(loom);
-    assert!(!quilt);
-}
-
-pub async fn a_project_is_in_the_trash_once_told_so_and_out_once_restored(
-    catalog: &Committing<'_, impl AccountCatalog>,
-) {
-    // expect: a project is not in the trash at first
-    assert!(!in_the_trash(catalog, "project_loom").await);
-
-    // when: it is trashed
-    catalog.trash("project_loom", 5, true).await;
-    let trashed = in_the_trash(catalog, "project_loom").await;
-    // and: then restored
-    catalog.trash("project_loom", 6, false).await;
-
-    // then: it was in the trash in between
-    assert!(trashed);
-    // and: it is out of it now
-    assert!(!in_the_trash(catalog, "project_loom").await);
-    // and: no other project is in the trash
-    assert!(
-        !in_the_trash(catalog, "project_quilt").await,
-        "each project for itself"
-    );
-}
-
-pub async fn an_older_trashing_heard_after_a_newer_restoring_changes_nothing(
-    catalog: &Committing<'_, impl AccountCatalog>,
-) {
-    // given: a restored project
-    catalog.trash("project_loom", 6, false).await;
-
-    // when: an older trashing of it is heard
-    catalog.trash("project_loom", 5, true).await;
-
-    // then: it is not in the trash
-    assert!(!in_the_trash(catalog, "project_loom").await);
-}
-
-pub async fn a_deleted_project_leaves_the_trash_and_a_late_trashing_brings_it_not_back(
-    catalog: &Committing<'_, impl AccountCatalog>,
-) {
-    // given: two trashed projects
-    catalog.trash("project_loom", 5, true).await;
-    catalog.trash("project_quilt", 5, true).await;
-
-    // when: one of them is deleted
-    catalog
-        .forget_trash("project_loom", 7, clock::at(1_000))
-        .await;
-
-    // then: it is not in the trash
-    assert!(!in_the_trash(catalog, "project_loom").await);
-    // and: the other still is
-    assert!(
-        in_the_trash(catalog, "project_quilt").await,
-        "each project for itself"
-    );
-    // when: an older trashing of the deleted one is heard late
-    catalog.trash("project_loom", 6, true).await;
-    // then: it is still not in the trash
-    assert!(!in_the_trash(catalog, "project_loom").await);
-}
-
-pub async fn the_trash_of_projects_deleted_long_ago_is_forgotten_no_more_than_asked_at_a_time(
-    catalog: &Committing<'_, impl AccountCatalog>,
-) {
-    // given: three projects deleted long ago, one lately and one only in the trash
-    for (project, seconds) in [
-        ("project_loom", 1_000),
-        ("project_quilt", 2_000),
-        ("project_weft", 3_000),
-        ("project_lately", 8_000),
-    ] {
-        catalog.forget_trash(project, 7, clock::at(seconds)).await;
-    }
-    catalog.trash("project_trashed", 5, true).await;
-
-    // when: what was laid before a moment between is forgotten two at a time
-    let first = catalog
-        .forget_tombstones_laid_before(clock::at(5_000), 2)
-        .await;
-    let second = catalog
-        .forget_tombstones_laid_before(clock::at(5_000), 2)
-        .await;
-
-    // then: the three deleted long ago are forgotten
-    assert_eq!((first, second), (2, 1));
-    // and: a trashing of one of them heard after that is taken in from its first version
-    catalog.trash("project_loom", 1, true).await;
-    assert!(
-        in_the_trash(catalog, "project_loom").await,
-        "nothing of it is left, not even the version it reached"
-    );
-    // and: the one deleted lately still guards against a late trashing
-    catalog.trash("project_lately", 6, true).await;
-    assert!(!in_the_trash(catalog, "project_lately").await);
-    // and: the one only in the trash is kept
-    assert!(in_the_trash(catalog, "project_trashed").await);
-}
-
-pub async fn a_trashing_in_a_dropped_transaction_leaves_nothing(
-    catalog: &Committing<'_, impl AccountCatalog>,
-) {
-    // given: a project trashed in a transaction
-    let mut transaction = catalog.begun().await;
-    catalog
-        .uncommitted()
-        .remember_trash(&mut transaction, "project_loom", Version::of(5), true)
-        .await
-        .expect("remembering should succeed");
-
-    // when: the transaction is dropped
-    drop(transaction);
-
-    // then: it is not in the trash
-    assert!(!in_the_trash(catalog, "project_loom").await);
-}
-
-pub async fn a_project_in_the_trash_is_nothing_to_hand_over(
-    catalog: &Committing<'_, impl AccountCatalog>,
-) {
-    // given: a project others are in that ada alone owns
-    let ada = an_account_signed_up_at(1_000);
-    let grace = an_account_signed_up_at(2_000);
-    catalog
-        .holding("project_shared", &ada, 1, Some(InProject::Owner))
-        .await;
-    catalog
-        .holding("project_shared", &grace, 2, Some(InProject::Member))
-        .await;
-
-    // when: it is put in the trash
-    catalog.trash("project_shared", 4, true).await;
-    // then: ada has nothing to hand over
-    assert!(to_hand_over(catalog.uncommitted(), &ada).await.is_empty());
-    // when: it is restored
-    catalog.trash("project_shared", 5, false).await;
-    // then: it is hers to hand over again
-    assert_eq!(
-        to_hand_over(catalog.uncommitted(), &ada).await,
-        vec!["project_shared".to_owned()]
-    );
-}
-
 pub async fn a_deleted_account_is_forgotten_whole_and_no_other(
     catalog: &Committing<'_, impl AccountCatalog>,
 ) {
@@ -884,28 +678,27 @@ pub async fn a_deleted_account_is_forgotten_whole_and_no_other(
     assert!(to_hand_over(catalog.uncommitted(), &grace).await.is_empty());
 }
 
-async fn share(catalog: &impl AccountCatalog, one: &AccountId, other: &AccountId) -> bool {
+async fn shared(catalog: &impl AccountCatalog, one: &AccountId, other: &AccountId) -> Vec<String> {
     catalog
-        .share_a_project(one, other)
+        .projects_shared(one, other)
         .await
         .expect("asking should succeed")
 }
 
-pub async fn two_accounts_share_a_project_while_both_are_in_it_and_it_is_neither_disbanded_nor_in_the_trash(
+pub async fn the_projects_two_accounts_share_are_those_both_are_in_and_not_disbanded(
     catalog: &Committing<'_, impl AccountCatalog>,
 ) {
-    // given: ada and grace in one project, ada and hedy in one hedy left, ada and zed in one in the trash,
+    // given: ada and grace in two projects, ada and hedy in one hedy left,
     // ada and bo in one disbanded, and kai in a project of her own
     let ada = an_account_signed_up_at(1_000);
     let grace = an_account_signed_up_at(2_000);
     let hedy = an_account_signed_up_at(3_000);
-    let zed = an_account_signed_up_at(4_000);
     let bo = an_account_signed_up_at(5_000);
     let kai = an_account_signed_up_at(6_000);
     for (project, other) in [
         ("project_shared", &grace),
+        ("project_also_shared", &grace),
         ("project_left", &hedy),
-        ("project_trashed", &zed),
         ("project_disbanded", &bo),
     ] {
         catalog
@@ -916,19 +709,22 @@ pub async fn two_accounts_share_a_project_while_both_are_in_it_and_it_is_neither
             .await;
     }
     catalog.holding("project_left", &hedy, 3, None).await;
-    catalog.trash("project_trashed", 1, true).await;
     catalog.disbanded("project_disbanded", 3).await;
     catalog
         .holding("project_of_kai", &kai, 1, Some(InProject::Owner))
         .await;
     let catalog = catalog.uncommitted();
 
-    // expect: ada and grace share a project, either way round
-    assert!(share(catalog, &ada, &grace).await);
-    assert!(share(catalog, &grace, &ada).await);
-    // and: ada shares none with whoever left, nor in the trash, nor disbanded, nor in no project of hers
-    for other in [&hedy, &zed, &bo, &kai] {
-        assert!(!share(catalog, &ada, other).await, "{other}");
+    // expect: ada and grace share their two projects, ordered by project, either way round
+    let both = vec![
+        "project_also_shared".to_owned(),
+        "project_shared".to_owned(),
+    ];
+    assert_eq!(shared(catalog, &ada, &grace).await, both);
+    assert_eq!(shared(catalog, &grace, &ada).await, both);
+    // and: ada shares none with whoever left, nor disbanded, nor in no project of hers
+    for other in [&hedy, &bo, &kai] {
+        assert!(shared(catalog, &ada, other).await.is_empty(), "{other}");
     }
 }
 
@@ -971,7 +767,7 @@ macro_rules! conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            two_accounts_share_a_project_while_both_are_in_it_and_it_is_neither_disbanded_nor_in_the_trash
+            the_projects_two_accounts_share_are_those_both_are_in_and_not_disbanded
         );
         $crate::catalog_conformance_case!(
             $workbench,
@@ -981,34 +777,6 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             a_holding_in_a_dropped_transaction_was_never_heard
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_project_is_in_the_trash_once_told_so_and_out_once_restored
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_transaction_reads_the_trash_it_told_before_it_commits
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            an_older_trashing_heard_after_a_newer_restoring_changes_nothing
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_deleted_project_leaves_the_trash_and_a_late_trashing_brings_it_not_back
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            the_trash_of_projects_deleted_long_ago_is_forgotten_no_more_than_asked_at_a_time
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_trashing_in_a_dropped_transaction_leaves_nothing
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_project_in_the_trash_is_nothing_to_hand_over
         );
         $crate::catalog_conformance_case!(
             $workbench,

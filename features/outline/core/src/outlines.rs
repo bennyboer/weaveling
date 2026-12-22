@@ -5,6 +5,7 @@ use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use belonging::Belongings;
 use clock::Clock;
 use eventsourcing::{Agent, EventStore, ServiceError, Standing, Version};
+use projects_support::{KeepsProjects, KnownProjects};
 use registry::Registry;
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
@@ -26,9 +27,10 @@ pub struct OutlineStores {
     pub registry: Arc<dyn Registry>,
 }
 
-/// What outline keeps from other features' messages: what the scenes belong to, and access.
+/// What outline keeps from other features' messages: what the scenes belong to, which projects were deleted, and access.
 pub struct Remembered {
     pub belongings: Arc<dyn Belongings>,
+    pub projects: Arc<dyn KnownProjects>,
     pub access: AccessAuthorizer,
 }
 
@@ -39,6 +41,7 @@ pub struct OutlinesCore {
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn OutlineCatalog>,
     belongings: Arc<dyn Belongings>,
+    projects: Arc<dyn KnownProjects>,
     access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
 }
@@ -58,7 +61,11 @@ impl OutlinesCore {
             catalog,
             registry,
         } = stores;
-        let Remembered { belongings, access } = remembered;
+        let Remembered {
+            belongings,
+            projects,
+            access,
+        } = remembered;
 
         Self {
             service: OutlineService::new(store, registry, clock.clone()),
@@ -66,6 +73,7 @@ impl OutlinesCore {
             clock,
             catalog,
             belongings,
+            projects,
             access,
             authorizer,
         }
@@ -448,21 +456,6 @@ impl OutlinesCore {
         }
     }
 
-    pub async fn lay_project_tombstone(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &str,
-        at: OffsetDateTime,
-    ) -> Result<(), OutlinesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog
-                .lay_project_tombstone(transaction, &ProjectLink::from(project), at)
-                .await?;
-
-            Ok(())
-        })
-    }
-
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,
@@ -475,6 +468,10 @@ impl OutlinesCore {
                 .await?
                 + self
                     .belongings
+                    .forget_tombstones_laid_before(transaction, before, at_most)
+                    .await?
+                + self
+                    .projects
                     .forget_tombstones_laid_before(transaction, before, at_most)
                     .await?;
             let access = self
@@ -589,8 +586,8 @@ impl OutlinesCore {
         project: &ProjectLink,
     ) -> Result<(), OutlinesError> {
         if self
-            .catalog
-            .has_project_tombstone(Some(&mut *transaction), project)
+            .projects
+            .is_deleted(Some(&mut *transaction), project.as_str())
             .await?
         {
             return Err(OutlinesError::ProjectNotThere);
@@ -645,6 +642,22 @@ impl KeepsAccess for OutlinesCore {
 
     fn kept_access(&self) -> &AccessAuthorizer {
         &self.access
+    }
+
+    fn transactions(&self) -> &dyn Transactions {
+        &*self.transactions
+    }
+
+    fn clock(&self) -> &dyn Clock {
+        &*self.clock
+    }
+}
+
+impl KeepsProjects for OutlinesCore {
+    type Refused = OutlinesError;
+
+    fn kept_projects(&self) -> &dyn KnownProjects {
+        &*self.projects
     }
 
     fn transactions(&self) -> &dyn Transactions {

@@ -26,7 +26,7 @@ struct Named {
 struct Kept {
     summaries: HashMap<AssetId, AssetSummary>,
     people: HashMap<String, Named>,
-    project_names: HashMap<String, Named>,
+    project_searches: HashMap<String, String>,
 }
 
 #[derive(Debug, Default)]
@@ -160,16 +160,19 @@ impl AssetCatalog for InMemoryAssetCatalog {
             };
             *totals.entry(holder).or_default() += summary.total_size;
         }
-        let names = match holders {
-            Holders::Accounts => &kept.people,
-            Holders::Projects => &kept.project_names,
+        let searched = |id: &str| match holders {
+            Holders::Accounts => kept.people.get(id).and_then(|named| named.searched.clone()),
+            Holders::Projects => kept.project_searches.get(id).cloned(),
         };
         let term = matching.map(str::to_lowercase);
         let mut held: Vec<Held> = totals
             .into_iter()
             .filter(|(_, total)| *total > 0)
             .map(|(id, total)| {
-                let named = names.get(&id);
+                let named = match holders {
+                    Holders::Accounts => kept.people.get(&id),
+                    Holders::Projects => None,
+                };
                 Held {
                     total,
                     name: named.and_then(|named| named.name.clone()),
@@ -179,10 +182,9 @@ impl AssetCatalog for InMemoryAssetCatalog {
             })
             .filter(|held| match &term {
                 None => true,
-                Some(term) => names
-                    .get(&held.id)
-                    .and_then(|named| named.searched.as_ref())
-                    .is_some_and(|searched| searched.contains(term.as_str())),
+                Some(term) => {
+                    searched(&held.id).is_some_and(|searched| searched.contains(term.as_str()))
+                }
             })
             .collect();
         if sorted == Sorted::MostUsed {
@@ -261,13 +263,7 @@ impl AssetCatalog for InMemoryAssetCatalog {
             .map(|summary| Upload {
                 id: summary.id,
                 owner: summary.owner.clone(),
-                project_name: match &summary.owner {
-                    Owner::Project(project) => kept
-                        .project_names
-                        .get(project.as_str())
-                        .and_then(|named| named.name.clone()),
-                    Owner::Account(_) => None,
-                },
+                project_name: None,
                 format: summary.format,
                 width: summary.width,
                 height: summary.height,
@@ -356,44 +352,27 @@ impl AssetCatalog for InMemoryAssetCatalog {
         Ok(())
     }
 
-    async fn remember_project_name(
+    async fn remember_project_search(
         &self,
         transaction: &mut Transaction,
         project: &ProjectLink,
-        version: Version,
         name: &str,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        told(
-            &mut self.kept().project_names,
-            project.to_string(),
-            version,
-            Named {
-                version: 0,
-                name: Some(name.to_owned()),
-                email: None,
-                searched: Some(name.to_lowercase()),
-                gone_at: None,
-            },
-        );
+        self.kept()
+            .project_searches
+            .insert(project.to_string(), name.to_lowercase());
 
         Ok(())
     }
 
-    async fn forget_project_name(
+    async fn forget_project_search(
         &self,
         transaction: &mut Transaction,
         project: &ProjectLink,
-        version: Version,
-        at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        told(
-            &mut self.kept().project_names,
-            project.to_string(),
-            version,
-            forgotten_at(at),
-        );
+        self.kept().project_searches.remove(project.as_str());
 
         Ok(())
     }
@@ -410,12 +389,8 @@ impl AssetCatalog for InMemoryAssetCatalog {
         for account in &people {
             kept.people.remove(account);
         }
-        let projects = oldest(&kept.project_names, before, at_most);
-        for project in &projects {
-            kept.project_names.remove(project);
-        }
 
-        Ok((people.len() + projects.len()) as u64)
+        Ok(people.len() as u64)
     }
 }
 

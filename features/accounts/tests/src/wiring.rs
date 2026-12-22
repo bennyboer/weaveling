@@ -3,8 +3,8 @@ use std::sync::Arc;
 use accounts_catalog::InMemoryAccountCatalog;
 use accounts_core::{
     Account, AccountError, AccountEvent, AccountId, AccountStores, AccountsCore, Dismissal,
-    EmailAddress, EmailAddresses, InvitationTicket, InvitationTickets, Operators, SecretStores,
-    SecretsError, Session, Sessions, TokenDigest,
+    EmailAddress, EmailAddresses, InMemoryKnownProjects, InvitationTicket, InvitationTickets,
+    Operators, ProjectParts, SecretStores, SecretsError, Session, Sessions, TokenDigest,
 };
 use accounts_secrets::InMemorySecrets;
 use accounts_wiring::Ports;
@@ -40,6 +40,7 @@ pub struct Wired {
     pub clock: Arc<FixedClock>,
     pub catalog: Arc<InMemoryAccountCatalog>,
     pub trash: Arc<InMemoryTrash>,
+    pub projects: Arc<InMemoryKnownProjects>,
     pub chores: Vec<Arc<dyn Chore>>,
     pub consuming: DeliveryConsumer,
     pub publisher: Arc<InProcessDispatcher>,
@@ -70,12 +71,14 @@ pub fn a_workbench() -> Wired {
     let mailbox = Arc::new(FakeMailbox::default());
     let catalog = Arc::new(InMemoryAccountCatalog::new());
     let trash = Arc::new(InMemoryTrash::new());
+    let projects = Arc::new(InMemoryKnownProjects::new());
     let ports = Ports {
         events: store.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         secrets: SecretStores::kept_by(secrets.clone(), throttles.clone()),
         catalog: catalog.clone(),
         trash: trash.clone(),
+        projects: ProjectParts::of(projects.clone()),
         inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         mailer: mailbox.clone(),
         outbox: told.clone(),
@@ -106,6 +109,7 @@ pub fn a_workbench() -> Wired {
         clock,
         catalog,
         trash,
+        projects,
         chores: wired.chores,
     }
 }
@@ -126,6 +130,7 @@ impl Wired {
                 },
                 catalog: self.catalog.clone(),
                 trash: self.trash.clone(),
+                projects: ProjectParts::of(self.projects.clone()),
             },
             self.mailbox.clone(),
             self.clock.clone(),
@@ -140,6 +145,7 @@ impl Wired {
                 secrets: SecretStores::kept_by(self.secrets.clone(), self.throttles.clone()),
                 catalog: self.catalog.clone(),
                 trash: self.trash.clone(),
+                projects: ProjectParts::of(self.projects.clone()),
             },
             Arc::new(RefusesMailing),
             self.clock.clone(),
@@ -161,6 +167,7 @@ impl Wired {
                 secrets: SecretStores::kept_by(self.secrets.clone(), self.throttles.clone()),
                 catalog: self.catalog.clone(),
                 trash: self.trash.clone(),
+                projects: ProjectParts::of(self.projects.clone()),
             },
             self.mailbox.clone(),
             self.clock.clone(),

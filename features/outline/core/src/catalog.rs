@@ -89,19 +89,6 @@ pub trait OutlineCatalog: Send + Sync {
         transaction: &mut Transaction,
         outline: OutlineId,
     ) -> Result<Vec<Attachment>, CatalogError>;
-
-    async fn lay_project_tombstone(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError>;
-
-    async fn has_project_tombstone(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError>;
 }
 
 impl OutlineSummary {

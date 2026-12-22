@@ -3,14 +3,14 @@ use std::sync::Arc;
 use accounts_contract::{LANGUAGE_CHOSEN, SIGNED_UP, SIGNED_UP_BY_INVITATION};
 use clock::FixedClock;
 use email::EmailAddress;
-use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
+use eventsourcing::{AccountId, Agent, InMemoryEventStore};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
     About, AccountLanguages, AccountParts, AccountPeople, AddressKey, InMemoryAccountPeople,
-    NoticeCatalog, NotificationStores, NotificationsCore, Person, ProjectLink, ProjectName,
-    Recipient, Role,
+    InMemoryKnownProjects, NotificationStores, NotificationsCore, Person, ProjectLink,
+    ProjectNames, ProjectParts, Recipient, Role,
 };
 use notifications_messaging::{
     RememberLanguagesListener, RememberProjectNamesListener, RememberWhoSignedUpListener,
@@ -22,7 +22,7 @@ use time::OffsetDateTime;
 use transacting::InMemoryTransactions;
 
 struct Naming {
-    catalog: Arc<InMemoryNoticeCatalog>,
+    known_projects: Arc<InMemoryKnownProjects>,
     accounts: Arc<InMemoryAccountPeople>,
     notifications: NotificationsCore,
     people: Inboxed<RememberWhoSignedUpListener>,
@@ -31,15 +31,17 @@ struct Naming {
 }
 
 fn a_workbench() -> Naming {
-    let catalog = Arc::new(InMemoryNoticeCatalog::new());
+    let known_projects = Arc::new(InMemoryKnownProjects::new());
+    let catalog = Arc::new(InMemoryNoticeCatalog::beside(known_projects.clone()));
     let accounts = Arc::new(InMemoryAccountPeople::new());
     let notifications = NotificationsCore::new(
         NotificationStores {
             notice_store: Arc::new(InMemoryEventStore::new()),
             settings_store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: catalog.clone(),
+            catalog,
             accounts: AccountParts::of(accounts.clone()),
+            projects: ProjectParts::of(known_projects.clone()),
         },
         Arc::new(InMemoryKnownBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -70,7 +72,7 @@ fn a_workbench() -> Naming {
             )))),
         ),
         notifications,
-        catalog,
+        known_projects,
     }
 }
 
@@ -138,10 +140,10 @@ async fn person_named(naming: &Naming) -> Vec<Person> {
         .expect("asking should succeed")
 }
 
-async fn project_named(naming: &Naming) -> Vec<ProjectName> {
+async fn project_named(naming: &Naming) -> Option<String> {
     naming
-        .catalog
-        .project_names(&[ProjectLink::from("project_1")])
+        .known_projects
+        .name_of(None, "project_1")
         .await
         .expect("asking should succeed")
 }
@@ -192,12 +194,8 @@ async fn a_project_is_known_by_the_name_it_started_with_and_then_by_its_newest()
 
     // then: it is known by the newest name
     assert_eq!(
-        project_named(&naming).await,
-        vec![ProjectName {
-            project: ProjectLink::from("project_1"),
-            version: Version::of(3),
-            name: "Shared Again".to_owned(),
-        }]
+        project_named(&naming).await.as_deref(),
+        Some("Shared Again")
     );
 }
 
@@ -269,7 +267,7 @@ async fn what_tells_no_name_belongs_among_the_refusals() {
     // and: nobody is named
     assert!(person_named(&naming).await.is_empty());
     // and: no project is named
-    assert!(project_named(&naming).await.is_empty());
+    assert_eq!(project_named(&naming).await, None);
 }
 
 #[test]
@@ -330,7 +328,7 @@ async fn a_deleted_project_is_named_no_more_and_a_role_changed_in_it_later_notes
         .expect("noting nothing is no failure");
 
     // then: it is named no more
-    assert!(project_named(&naming).await.is_empty());
+    assert_eq!(project_named(&naming).await, None);
     // and: nothing is noted
     assert_eq!(
         noted, None,

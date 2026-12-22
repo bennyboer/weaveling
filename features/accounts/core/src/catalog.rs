@@ -50,11 +50,12 @@ impl CatalogError {
 
 /// Personal data: in `account_summaries`, each account's name, email address and locks.
 /// In `project_holdings`, what each account is in each project.
-/// `disbanded_projects` and `trashed_projects` keep no personal data.
+/// `disbanded_projects` keeps no personal data.
+/// Whether projects are in the trash is kept by `projects-support`.
 /// Kept so that operators can list accounts, and to know who must hand over a project.
 /// Cleaned up: `catalogue-account` forgets an account's summary and holdings once it is deleted.
 /// `forget-old-account-tombstones` forgets removed holdings and disbanded projects after a while.
-/// `forget-old-account-tombstones` also forgets the trash state of projects deleted a while ago.
+/// It also forgets the tombstones of deleted projects.
 #[async_trait]
 pub trait AccountCatalog: Send + Sync {
     async fn remember(
@@ -112,46 +113,19 @@ pub trait AccountCatalog: Send + Sync {
         at_most: u64,
     ) -> Result<u64, CatalogError>;
 
-    /// Remembers whether a project is in the trash, at a version of the project.
-    /// The version makes sure that an older message arriving late changes nothing.
-    async fn remember_trash(
-        &self,
-        transaction: &mut Transaction,
-        project: &str,
-        version: Version,
-        in_the_trash: bool,
-    ) -> Result<(), CatalogError>;
-
-    /// Remembers that a project was deleted at a version, as of a given time.
-    /// The project is then out of the trash, and an older trashing arriving late changes nothing.
-    /// The tombstone is forgotten with the others by `forget_tombstones_laid_before`.
-    async fn forget_trash(
-        &self,
-        transaction: &mut Transaction,
-        project: &str,
-        version: Version,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError>;
-
-    /// Whether the project is in the trash, read in the transaction given.
-    async fn is_in_the_trash(
-        &self,
-        transaction: &mut Transaction,
-        project: &str,
-    ) -> Result<bool, CatalogError>;
-
     /// The projects that the account is the last owner of, and that others are in.
-    /// Projects in the trash are left out.
+    /// Disbanded projects are left out. Whether one is in the trash is not known here.
     /// They are ordered by project.
     async fn projects_to_hand_over(&self, account: &AccountId)
     -> Result<Vec<String>, CatalogError>;
 
-    /// Whether two accounts are both in at least one project, neither disbanded nor in the trash.
-    async fn share_a_project(
+    /// The projects two accounts are both in, none of them disbanded, ordered by project.
+    /// Whether one is in the trash is not known here.
+    async fn projects_shared(
         &self,
         one: &AccountId,
         other: &AccountId,
-    ) -> Result<bool, CatalogError>;
+    ) -> Result<Vec<String>, CatalogError>;
 }
 
 impl AccountSummary {

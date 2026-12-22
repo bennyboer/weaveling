@@ -10,13 +10,14 @@ use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
     Version,
 };
+use projects_support::{KnownProjects, ProjectNames};
 use throttling::Throttles;
 use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};
 
 use crate::catalog::{
     GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary, GuestSummary,
-    KnownProjectGuestCatalog, KnownProjects, SubjectCatalog,
+    KnownProjectGuestCatalog, SubjectCatalog,
 };
 use crate::error::GuestsError;
 use crate::guest::{GUEST_KIND, Guest, GuestCommand, GuestEvent, GuestRefused};
@@ -71,7 +72,7 @@ pub struct GuestStores {
 /// What guests keeps from other features' messages: account names, project names, access and kept blocks.
 pub struct Remembered {
     pub accounts: AccountParts,
-    pub projects: Arc<dyn KnownProjects>,
+    pub projects: ProjectParts,
     pub access: AccessAuthorizer,
     /// The blocks the guests keep: only those of an address that blocks every mail from the instance,
     /// so that it is not mailed a guest's own link.
@@ -88,6 +89,23 @@ pub struct AccountParts {
 impl AccountParts {
     /// One store of what is kept of the accounts, handed over as each part guests reads.
     pub fn of<T: KnownAccounts + AccountNames + 'static>(store: Arc<T>) -> Self {
+        Self {
+            kept: store.clone(),
+            names: store,
+        }
+    }
+}
+
+/// What guests keeps of the projects: how it is written, and the names it reads.
+#[derive(Clone)]
+pub struct ProjectParts {
+    pub kept: Arc<dyn KnownProjects>,
+    pub names: Arc<dyn ProjectNames>,
+}
+
+impl ProjectParts {
+    /// One store of what is kept of the projects, handed over as each part guests reads.
+    pub fn of<T: KnownProjects + ProjectNames + 'static>(store: Arc<T>) -> Self {
         Self {
             kept: store.clone(),
             names: store,
@@ -113,7 +131,7 @@ pub struct GuestsCore {
     pub(crate) invitations: Arc<dyn GuestInvitationCatalog>,
     pub(crate) subjects: Arc<dyn SubjectCatalog>,
     pub(crate) accounts: AccountParts,
-    pub(crate) projects: Arc<dyn KnownProjects>,
+    pub(crate) projects: ProjectParts,
     pub(crate) guests: Arc<dyn GuestCatalog>,
     pub(crate) known_project_guests: Arc<dyn KnownProjectGuestCatalog>,
     pub(crate) sessions: Arc<dyn GuestSessions>,
@@ -368,38 +386,6 @@ impl GuestsCore {
         })
     }
 
-    /// Keeps the name a project goes by, as the projects told it at a version of the project,
-    /// so an account finds what was shared with it by the name of the work.
-    pub async fn remember_project_name(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-        name: &str,
-        version: u64,
-    ) -> Result<(), GuestsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.projects
-                .remember(transaction, project, name, version)
-                .await?;
-
-            Ok(())
-        })
-    }
-
-    /// Forgets a deleted project's name, so a late name does not bring it back.
-    pub async fn forget_project_name(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), GuestsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.projects.forget(transaction, project, at).await?;
-
-            Ok(())
-        })
-    }
-
     /// Forgets a subject that is gone, and deletes the invitations to it, as the system: their links lead nowhere any more.
     /// They are forgotten whole once they were deleted long enough ago.
     pub async fn forget_subject(
@@ -642,6 +628,7 @@ impl GuestsCore {
 
             let projects = self
                 .projects
+                .kept
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 

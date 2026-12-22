@@ -11,19 +11,6 @@ CREATE INDEX blocks_by_blocker ON blocks (blocker_kind, blocker, block);
 
 CREATE INDEX blocks_by_subject ON blocks (subject_kind, subject, block);
 
-CREATE TABLE known_projects (
-    project     TEXT COLLATE "C" PRIMARY KEY,
-    name        TEXT             NOT NULL,
-    version     BIGINT           NOT NULL
-);
-
-CREATE TABLE known_project_tombstones (
-    project     TEXT COLLATE "C" PRIMARY KEY,
-    laid_at     TIMESTAMPTZ      NOT NULL
-);
-
-CREATE INDEX known_project_tombstones_by_laid_at ON known_project_tombstones (laid_at, project);
-
 CREATE TABLE lifted_blocks (
     block       TEXT COLLATE "C" PRIMARY KEY,
     lifted_at   TIMESTAMPTZ      NOT NULL

@@ -109,6 +109,7 @@ fn a_workbench(at_most: usize) -> Wired {
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new()),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),

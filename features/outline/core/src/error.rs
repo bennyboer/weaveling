@@ -3,6 +3,7 @@ use authorizing::AuthorizerError;
 use belonging::BelongingsError;
 use eventsourcing::ServiceError;
 use ids::InvalidId;
+use projects_support::ProjectsError;
 use registry::RegistryError;
 use thiserror::Error;
 use transacting::{Failure, LostRace};
@@ -26,6 +27,8 @@ pub enum OutlinesError {
     Access(#[from] AccessError),
     #[error(transparent)]
     Belongings(#[from] BelongingsError),
+    #[error(transparent)]
+    Projects(#[from] ProjectsError),
     #[error("there is no such project")]
     ProjectNotThere,
     #[error("there is no such idea or scene in the outline's project")]

@@ -17,6 +17,7 @@ use outbox::{InMemoryOutbox, Outbox};
 use outline_catalog::InMemoryOutlineCatalog;
 use outline_contract::{OutlineStateDTO, STATE_CHANGED};
 use outline_core::{OutlineEvent, OutlinesCore};
+use projects_support::InMemoryKnownProjects;
 use registry::InMemoryRegistry;
 use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transaction};
@@ -256,6 +257,7 @@ pub struct Wired {
     pub consuming: DeliveryConsumer,
     pub registry: Arc<InMemoryRegistry>,
     pub catalog: Arc<InMemoryOutlineCatalog>,
+    pub projects: Arc<InMemoryKnownProjects>,
     pub projector: Arc<dyn Listener>,
     pub indexer: Arc<dyn Listener>,
     pub on_idea_discarded: Arc<dyn Listener>,
@@ -304,12 +306,14 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
     let registry = Arc::new(InMemoryRegistry::new());
     let belongings = Arc::new(InMemoryBelongings::new());
     let catalog = Arc::new(InMemoryOutlineCatalog::new());
+    let projects = Arc::new(InMemoryKnownProjects::new());
     let ports = outline_wiring::Ports {
         events: store.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         catalog: catalog.clone(),
         registry: registry.clone(),
         belongings: belongings.clone(),
+        projects: projects.clone(),
         heard: Heard {
             access: AccessAuthorizer::new(access.clone()),
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
@@ -329,6 +333,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         let outbox = outbox.clone();
         let registry = registry.clone();
         let belongings = belongings.clone();
+        let projects = projects.clone();
         let clock = context.clock.clone();
         let publisher = dispatcher.clone();
         let kept = ports.heard.access.clone();
@@ -341,6 +346,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
                     catalog: catalog.clone(),
                     registry: registry.clone(),
                     belongings: belongings.clone(),
+                    projects: projects.clone(),
                     heard: Heard {
                         access: kept.clone(),
                         inbox: Arc::new(InMemoryInbox::new(clock.clone())),
@@ -393,6 +399,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         consuming: DeliveryConsumer::new(dispatcher.clone(), deliveries, context.clock.clone()),
         registry,
         catalog,
+        projects,
         projector,
         indexer,
         on_idea_discarded,

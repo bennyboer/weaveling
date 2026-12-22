@@ -227,7 +227,7 @@ impl AccountsCore {
         })
     }
 
-    /// Forgets the tombstones of disbanded projects, removed members and retired invitation tickets,
+    /// Forgets the tombstones of disbanded and deleted projects, removed members and retired invitation tickets,
     /// laid before the given time.
     /// They only guard against late messages about those projects and members.
     /// Once no such message can be retried anymore, they are no longer needed.
@@ -241,12 +241,17 @@ impl AccountsCore {
                 .catalog
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
+            let projects = self
+                .projects
+                .kept
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
             let tickets = self
                 .invitation_tickets
                 .forget_tombstones_of_tickets_retired_before(transaction, before, at_most)
                 .await?;
 
-            Ok::<_, AccountsError>(forgotten + tickets)
+            Ok::<_, AccountsError>(forgotten + projects + tickets)
         })
     }
 
@@ -270,8 +275,12 @@ impl AccountsCore {
     }
 
     /// Refuses while the account still owns projects it must hand over first.
+    /// Projects in the trash are left out.
     async fn assert_nothing_to_hand_over(&self, account: &AccountId) -> Result<(), AccountsError> {
-        let due = self.catalog.projects_to_hand_over(account).await?;
+        let mut due = self.catalog.projects_to_hand_over(account).await?;
+        let asked: Vec<&str> = due.iter().map(String::as_str).collect();
+        let trashed = self.projects.trash.in_the_trash_among(None, &asked).await?;
+        due.retain(|project| !trashed.contains(project));
         if due.is_empty() {
             Ok(())
         } else {

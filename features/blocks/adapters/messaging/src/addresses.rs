@@ -103,12 +103,13 @@ impl KeptHandler for RememberAccountAddressesListener {
 mod tests {
     use std::sync::Arc;
 
-    use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownAccounts, InMemoryKnownProjects};
+    use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownAccounts};
     use blocks_core::ListedSubject;
     use clock::FixedClock;
     use eventsourcing::{Agent, InMemoryEventStore, Version};
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
+    use projects_support::{HearsProjects, InMemoryKnownProjects};
     use registry::InMemoryRegistry;
     use serde_json::{Value, json};
     use throttling::InMemoryThrottles;
@@ -117,7 +118,7 @@ mod tests {
 
     use super::*;
 
-    use blocks_core::{BlockStores, Guards, Remembered};
+    use blocks_core::{BlockStores, Guards, ProjectParts, Remembered};
 
     struct Wired {
         blocks: BlocksCore,
@@ -139,7 +140,7 @@ mod tests {
                 catalog: Arc::new(InMemoryBlockCatalog::new()),
             },
             Remembered {
-                projects: Arc::new(InMemoryKnownProjects::new()),
+                projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
                 accounts: Arc::new(InMemoryKnownAccounts::new()),
             },
             Guards {
@@ -149,12 +150,7 @@ mod tests {
             clock.clone(),
         );
         blocks
-            .remember_project_name(
-                None,
-                &ProjectLink::from("project_loom"),
-                Version::of(1),
-                "The Loom",
-            )
+            .remember_project_name(None, "project_loom", "The Loom", Version::of(1))
             .await
             .expect("the loom is remembered");
 
@@ -295,12 +291,7 @@ mod tests {
         // when: the shed is heard started, the block tried again, and lena signs up
         wired
             .blocks
-            .remember_project_name(
-                None,
-                &ProjectLink::from("project_shed"),
-                Version::of(1),
-                "The Shed",
-            )
+            .remember_project_name(None, "project_shed", "The Shed", Version::of(1))
             .await
             .expect("the shed is remembered");
         wired
@@ -330,11 +321,7 @@ mod tests {
         let wired = a_workbench().await;
         wired
             .blocks
-            .lay_project_tombstone(
-                None,
-                &ProjectLink::from("project_shed"),
-                OffsetDateTime::UNIX_EPOCH,
-            )
+            .forget_project(None, "project_shed", OffsetDateTime::UNIX_EPOCH)
             .await
             .expect("the shed's tombstone is laid");
         wired

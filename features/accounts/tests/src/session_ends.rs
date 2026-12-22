@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use accounts_core::{
-    AccountId, AccountStores, AccountsCore, SecretStores, SecretsError, Session, SessionToken,
-    Sessions, SignedIn, TokenDigest,
+    AccountId, AccountStores, AccountsCore, ProjectParts, SecretStores, SecretsError, Session,
+    SessionToken, Sessions, SignedIn, TokenDigest,
 };
 use accounts_secrets::InMemorySecrets;
 use async_trait::async_trait;
@@ -257,6 +257,7 @@ async fn a_session_that_cannot_be_asked_about_is_not_taken_for_ended() {
             },
             catalog: wired.catalog.clone(),
             trash: wired.trash.clone(),
+            projects: ProjectParts::of(wired.projects.clone()),
         },
         wired.mailbox.clone(),
         wired.clock.clone(),

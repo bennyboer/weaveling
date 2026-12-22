@@ -11,6 +11,7 @@ chores = { version = "0.1.0", path = "../../../libraries/chores", package = "wea
 
 live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
+projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 
 appearances-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-appearances-catalog" }
@@ -19,8 +20,8 @@ appearances-messaging = { version = "0.1.0", path = "../adapters/messaging", pac
 appearances-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-appearances-rest" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "appearances-catalog/postgres", "transacting/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "appearances-catalog/sqlite", "transacting/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "appearances-catalog/postgres", "projects-support/postgres", "transacting/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "appearances-catalog/sqlite", "projects-support/sqlite", "transacting/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

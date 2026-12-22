@@ -42,10 +42,27 @@ impl AccountsCore {
         asking: &AccountId,
         account: &AccountId,
     ) -> Result<(), AccountsError> {
-        if asking == account || self.catalog.share_a_project(asking, account).await? {
+        if asking == account
+            || self
+                .share_a_project_out_of_the_trash(asking, account)
+                .await?
+        {
             Ok(())
         } else {
             Err(AccountsError::ProfileNotThere)
         }
+    }
+
+    /// Whether two accounts are both in a project that is neither disbanded nor in the trash.
+    async fn share_a_project_out_of_the_trash(
+        &self,
+        one: &AccountId,
+        other: &AccountId,
+    ) -> Result<bool, AccountsError> {
+        let shared = self.catalog.projects_shared(one, other).await?;
+        let asked: Vec<&str> = shared.iter().map(String::as_str).collect();
+        let trashed = self.projects.trash.in_the_trash_among(None, &asked).await?;
+
+        Ok(shared.iter().any(|project| !trashed.contains(project)))
     }
 }

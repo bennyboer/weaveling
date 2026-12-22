@@ -57,7 +57,7 @@ mod tests {
     use eventsourcing::InMemoryEventStore;
     use guests_catalog::{
         InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
-        InMemoryKnownProjects, InMemorySubjectCatalog,
+        InMemorySubjectCatalog,
     };
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
@@ -68,7 +68,8 @@ mod tests {
 
     use super::*;
 
-    use guests_core::{AccountParts, Guards, GuestStores, Remembered};
+    use guests_core::{AccountParts, Guards, GuestStores, ProjectParts, Remembered};
+    use projects_support::InMemoryKnownProjects;
 
     fn told(key: &str, body: Value, version: u64) -> Message {
         Message::opening(
@@ -109,7 +110,7 @@ mod tests {
                 },
                 Remembered {
                     accounts: AccountParts::of(names.clone()),
-                    projects: Arc::new(InMemoryKnownProjects::new()),
+                    projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
                     access: access.clone(),
                     blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new()),
                 },

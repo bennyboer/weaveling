@@ -1,5 +1,6 @@
 use eventsourcing::ServiceError;
 use mailing::Unsent;
+use projects_support::ProjectsError;
 use thiserror::Error;
 use throttling::ThrottlesError;
 use time::Duration;
@@ -104,6 +105,8 @@ pub enum AccountsError {
     Secrets(#[from] SecretsError),
     #[error(transparent)]
     Catalog(#[from] CatalogError),
+    #[error(transparent)]
+    Projects(#[from] ProjectsError),
     #[error(transparent)]
     Throttles(#[from] ThrottlesError),
     #[error(transparent)]

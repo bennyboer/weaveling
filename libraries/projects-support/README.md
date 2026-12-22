@@ -1,0 +1,30 @@
+# projects-support
+
+What a feature keeps of the projects, as it heard it from them: the name a project goes by, whether it is in the trash, and which projects were deleted.
+
+Many features need to know something about a project they do not own. Guests, invitations, notifications, blocks and assets show its name. Invitations, members and accounts need to know whether it is in the trash. Boards, ideas, outline, scenes and appearances only need to know that it was deleted, so a message heard late creates nothing for it. Each feature keeps its own copy in its own database, built from the events of the projects feature, as [accounts-support](../accounts-support/README.md) does for accounts.
+
+**The library shares the lifecycle, and a feature picks the parts.** This is decided in [ARCHITECTURE](../../ARCHITECTURE.md#a-support-library-shares-the-lifecycle-a-feature-picks-the-parts--decided). Every feature keeps what it heard in the same way: it keeps nothing of a deleted project, it keeps the newest it heard, and it forgets old tombstones later. A feature that needs no part still lays the tombstone through this library.
+
+- **`KnownProjects` is how the parts are written.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message.
+  - `remember_name(project, name, version)` and `remember_trash(project, in_the_trash, version)` each keep one part, unless the project is forgotten.
+  - Each part keeps the version of the project it was heard at. A part older than the one kept changes nothing, so a rename or a trashing heard late does not undo a newer one.
+  - `forget(project, at)` forgets everything of a deleted project, and lays a tombstone at `at`. A tombstone laid already keeps its first time.
+  - `deleted_among(within, projects)` and `is_deleted(within, project)` tell which projects were deleted, while their tombstones last.
+  - `forget_tombstones_laid_before(before, at_most)` deletes old tombstones, the oldest first. Each feature's tombstone chore calls it once no late message can arrive any more.
+- **Each part is read through a trait of its own:**
+  - `ProjectNames`: `names_of(within, projects)` and `name_of(within, project)`.
+  - `ProjectTrash`: `in_the_trash_among(within, projects)` and `is_in_the_trash(within, project)`. A project never heard of is not in the trash.
+  - A feature's core asks only for the traits it reads, bundled in a struct of its own, `ProjectParts`, with `KnownProjects` as `kept`. A read takes the caller's transaction if it has one, so it sees what that transaction wrote.
+
+**Projects are named by their id as a plain string.** Each feature has its own `ProjectLink`, and wraps what the library answers in it.
+
+**The listeners pass what they hear to the core through `HearsProjects`** (`remember_project_name`, `remember_project_trash`, `forget_project`). A core does not write these itself. It implements `KeepsProjects` instead, which hands over how it keeps the projects (`kept_projects()`) and its transactions (`transactions()`). Where a deletion does more, such as sweeping the feature's own data, the core calls `kept_projects().forget(...)` in the transaction of that sweep.
+
+**The code is split by side:** `keeping.rs` holds `KnownProjects`, `parts.rs` the read parts, `hearing.rs` the hearing, `error.rs` `ProjectsError`.
+
+**The library knows no feature's contract.** Each feature's listener reads the projects' events itself.
+
+**Each feature creates the tables in its own database.** The tables are `known_projects`, one row per project with a column per part and its version, and `project_tombstones`. A part a feature does not hear stays empty. They have their own migration ledger, `_sqlx_migrations_known_projects`, set up by `postgres::migrations()` and `sqlite::migrations()` beside the feature's own. A feature's own queries may join `project_tombstones`, as notifications does to hide the notices of a deleted project. The tombstones keep their time as microseconds since the Unix epoch. There are implementations in memory, on PostgreSQL and on SQLite, and all three must pass one conformance suite. On PostgreSQL, a deletion and a part written at the same time do not both commit, so a part is never kept for a deleted project.
+
+**Personal data:** `known_projects` keeps the names of projects. `project_tombstones` keeps only ids and times.

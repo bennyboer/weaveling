@@ -9,7 +9,7 @@ use invitations_contract::{
     InvitationPageDTO, InvitationSummaryDTO, InviteRequest, MOST_INVITED_AT_ONCE, ScopeDTO,
     WorkedWithDTO, refused, role,
 };
-use invitations_core::{InvitationEvent, InvitationId, KIND, Person, ProjectLink, ProjectName};
+use invitations_core::{HearsProjects, InvitationEvent, InvitationId, KIND, Person};
 use serde_json::Value;
 
 use crate::wiring;
@@ -57,14 +57,7 @@ async fn ada_and_whom_she_works_with() -> Wired {
     for (project, name) in [(LOOM, "The Loom"), (MAP, "The Map")] {
         wired
             .invitations
-            .remember_project_name(
-                None,
-                &ProjectName {
-                    project: ProjectLink::from(project),
-                    version: Version::of(1),
-                    name: name.to_owned(),
-                },
-            )
+            .remember_project_name(None, project, name, Version::of(1))
             .await
             .expect("remembering should succeed");
     }

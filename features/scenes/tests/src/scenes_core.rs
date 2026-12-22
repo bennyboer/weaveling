@@ -26,6 +26,7 @@ fn a_core_with(clock: Arc<FixedClock>) -> ScenesCore {
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new()),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),
@@ -261,6 +262,7 @@ async fn an_edit_whose_commit_is_refused_is_not_kept() {
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new()),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),
@@ -276,6 +278,7 @@ async fn an_edit_whose_commit_is_refused_is_not_kept() {
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new()),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),

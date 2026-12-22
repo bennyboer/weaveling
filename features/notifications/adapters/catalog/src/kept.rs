@@ -144,6 +144,15 @@ pub fn to_channel_name(channel: Channel) -> &'static str {
     }
 }
 
+/// A channel as the list names it, read back.
+pub fn to_channel(named: &str) -> Result<Channel, CatalogError> {
+    match named {
+        "bell" => Ok(Channel::Bell),
+        "mail" => Ok(Channel::Mail),
+        other => Err(crate::kept::unreadable(format!("{other:?} is no channel"))),
+    }
+}
+
 pub fn to_kept_channels(channels: &Channels) -> Vec<KeptChannel> {
     channels
         .iter()

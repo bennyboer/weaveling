@@ -5,6 +5,7 @@ use ideas_contract::{MORE_TO_SWEEP, MoreToSweepDTO};
 use ideas_core::IdeasCore;
 use messaging::{Failure, Handler, Message, Publisher, WithoutInbox};
 use projects_contract::{DELETED, ProjectEventDTO};
+use projects_support::HearsProjects;
 
 pub const AT_MOST: usize = 100;
 
@@ -34,7 +35,7 @@ impl DiscardOnProjectDeletedListener {
         let (project, after) = what_to_sweep(asked)?;
         if after.is_none() {
             self.ideas
-                .lay_project_tombstone(&project, asked.occurred_at)
+                .forget_project(None, &project, asked.occurred_at)
                 .await?;
         }
         let batch = self

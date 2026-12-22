@@ -122,7 +122,7 @@ impl KeptHandler for RememberProjectNamesListener {
                 .await?),
             ProjectEventDTO::Deleted => {
                 self.assets
-                    .forget_project_name(Some(&mut *transaction), &project, version)
+                    .forget_project(Some(&mut *transaction), &project, message.occurred_at)
                     .await?;
 
                 sweeping::sweep_asked(

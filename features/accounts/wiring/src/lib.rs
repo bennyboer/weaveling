@@ -7,8 +7,8 @@ use crate::forgetting::ForgetRunOutSessionsAndCodes;
 use crate::purging::AccountsPurge;
 use accounts_catalog::InMemoryAccountCatalog;
 use accounts_core::{
-    AccountCatalog, AccountEvent, AccountStores, AccountsCore, KeyCeremonies, SecretStores,
-    SigningUp, TotpKey,
+    AccountCatalog, AccountEvent, AccountStores, AccountsCore, InMemoryKnownProjects,
+    KeyCeremonies, ProjectParts, SecretStores, SigningUp, TotpKey,
 };
 use accounts_messaging::{
     CatalogueAccountsListener, KeepInvitationTicketsListener, RememberProjectMembersListener,
@@ -33,6 +33,7 @@ pub struct Ports {
     pub secrets: SecretStores,
     pub catalog: Arc<dyn AccountCatalog>,
     pub trash: Arc<dyn Trash>,
+    pub projects: ProjectParts,
     pub inbox: Arc<dyn Inbox>,
     pub mailer: Arc<dyn Mailer>,
     pub outbox: Arc<dyn Outbox>,
@@ -46,6 +47,7 @@ pub fn core(ports: &Ports, context: &Context) -> AccountsCore {
             secrets: ports.secrets.clone(),
             catalog: ports.catalog.clone(),
             trash: ports.trash.clone(),
+            projects: ports.projects.clone(),
         },
         ports.mailer.clone(),
         context.clock.clone(),
@@ -201,6 +203,7 @@ impl Feature for AccountFeature {
             secrets: SecretStores::kept_by(secrets, Arc::new(InMemoryThrottles::default())),
             catalog: Arc::new(InMemoryAccountCatalog::new()),
             trash: Arc::new(InMemoryTrash::new()),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             mailer: Arc::new(LoggingMailer),
             outbox,
@@ -227,6 +230,9 @@ impl Feature for AccountFeature {
             transactions,
             secrets: SecretStores::kept_by(secrets, throttles),
             catalog: Arc::new(accounts_catalog::PostgresAccountCatalog::new(pool.clone())),
+            projects: ProjectParts::of(Arc::new(projects_support::PostgresKnownProjects::new(
+                pool.clone(),
+            ))),
             trash: Arc::new(trash::PostgresTrash::new(pool)),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             mailer: Arc::new(LoggingMailer),
@@ -244,6 +250,7 @@ impl Feature for AccountFeature {
             throttling::postgres::migrations(),
             inbox::postgres::migrations(),
             trash::postgres::migrations(),
+            projects_support::postgres::migrations(),
         ]
     }
 
@@ -267,6 +274,9 @@ impl Feature for AccountFeature {
             transactions,
             secrets: SecretStores::kept_by(secrets, throttles),
             catalog: Arc::new(accounts_catalog::SqliteAccountCatalog::new(pool.clone())),
+            projects: ProjectParts::of(Arc::new(projects_support::SqliteKnownProjects::new(
+                pool.clone(),
+            ))),
             trash: Arc::new(trash::SqliteTrash::new(pool)),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             mailer: Arc::new(LoggingMailer),
@@ -284,6 +294,7 @@ impl Feature for AccountFeature {
             throttling::sqlite::migrations(),
             inbox::sqlite::migrations(),
             trash::sqlite::migrations(),
+            projects_support::sqlite::migrations(),
         ]
     }
 

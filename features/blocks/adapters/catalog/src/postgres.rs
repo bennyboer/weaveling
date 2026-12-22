@@ -1,11 +1,9 @@
-use std::collections::HashMap;
-
 use async_trait::async_trait;
 use blocks_core::{
     AddressDigest, BlockCatalog, BlockId, BlockSummary, BlockedBy, BlockedSubject, CatalogError,
-    KnownAccounts, KnownProjects, ProjectLink,
+    KnownAccounts,
 };
-use eventsourcing::{AccountId, Version};
+use eventsourcing::AccountId;
 use sqlx::migrate::Migrator;
 use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
@@ -51,32 +49,6 @@ const LIFTED_BEFORE: &str = "
     LIMIT $2
 ";
 
-const REMEMBER_PROJECT: &str = "
-    INSERT INTO known_projects (project, name, version)
-    SELECT $1, $2, $3
-    WHERE NOT EXISTS (SELECT 1 FROM known_project_tombstones WHERE project = $1)
-    ON CONFLICT (project) DO UPDATE SET name = EXCLUDED.name, version = EXCLUDED.version
-    WHERE known_projects.version < EXCLUDED.version
-";
-
-const LAY_PROJECT_TOMBSTONE: &str = "
-    INSERT INTO known_project_tombstones (project, laid_at) VALUES ($1, $2)
-    ON CONFLICT DO NOTHING
-";
-
-const FORGET_PROJECT: &str = "DELETE FROM known_projects WHERE project = $1";
-
-const FORGET_OLD_PROJECT_TOMBSTONES: &str = "
-    DELETE FROM known_project_tombstones WHERE project IN (
-        SELECT project FROM known_project_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, project
-        LIMIT $2
-    )
-";
-
-const NAMED: &str = "SELECT name FROM known_projects WHERE project = $1";
-
 const REMEMBER_ACCOUNT: &str = "
     INSERT INTO known_accounts (account, address)
     SELECT $1, $2
@@ -105,22 +77,12 @@ const ACCOUNT_AT: &str = "
     HAVING COUNT(*) = 1
 ";
 
-const HAS_PROJECT_TOMBSTONE: &str =
-    "SELECT EXISTS (SELECT 1 FROM known_project_tombstones WHERE project = $1)";
-
-const NAMES_OF: &str = "SELECT project, name FROM known_projects WHERE project = ANY($1)";
-
 pub fn migrations() -> Migrator {
     sqlx::migrate!("./migrations/postgres")
 }
 
 /// The active blocks, kept in PostgreSQL.
 pub struct PostgresBlockCatalog {
-    pool: PgPool,
-}
-
-/// The projects known to blocks, kept in PostgreSQL.
-pub struct PostgresKnownProjects {
     pool: PgPool,
 }
 
@@ -149,12 +111,6 @@ impl PostgresBlockCatalog {
             .map_err(CatalogError::backend)?;
 
         found.iter().map(crate::postgres::summary_in).collect()
-    }
-}
-
-impl PostgresKnownProjects {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
     }
 }
 
@@ -291,109 +247,6 @@ impl BlockCatalog for PostgresBlockCatalog {
             Some(at_most),
         )
         .await
-    }
-}
-
-#[async_trait]
-impl KnownProjects for PostgresKnownProjects {
-    async fn remember(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        name: &str,
-        version: Version,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(REMEMBER_PROJECT)
-            .bind(project.as_str())
-            .bind(name)
-            .bind(i64::try_from(version.count()).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn lay_tombstone(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(LAY_PROJECT_TOMBSTONE)
-            .bind(project.as_str())
-            .bind(at)
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-        sqlx::query(FORGET_PROJECT)
-            .bind(project.as_str())
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
-            .bind(before)
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
-    }
-
-    async fn named(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<Option<String>, CatalogError> {
-        sqlx::query_scalar(NAMED)
-            .bind(project.as_str())
-            .fetch_optional(postgres::reader(within, &self.pool).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)
-    }
-
-    async fn has_tombstone(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError> {
-        sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
-            .bind(project.as_str())
-            .fetch_one(postgres::reader(within, &self.pool).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)
-    }
-
-    async fn names_of(
-        &self,
-        projects: &[ProjectLink],
-    ) -> Result<HashMap<ProjectLink, String>, CatalogError> {
-        let asked: Vec<&str> = projects.iter().map(ProjectLink::as_str).collect();
-        let found = sqlx::query(NAMES_OF)
-            .bind(&asked)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        found
-            .iter()
-            .map(|row| {
-                let project: String = row.try_get("project").map_err(CatalogError::backend)?;
-                let name: String = row.try_get("name").map_err(CatalogError::backend)?;
-
-                Ok((ProjectLink::from(project), name))
-            })
-            .collect()
     }
 }
 

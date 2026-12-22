@@ -388,6 +388,7 @@ fn to_problem(refusal: GuestsError) -> Problem {
         GuestsError::Authorizer(_)
         | GuestsError::Access(_)
         | GuestsError::AccountNames(_)
+        | GuestsError::Projects(_)
         | GuestsError::Catalog(_)
         | GuestsError::Transaction(_)
         | GuestsError::Throttles(_)

@@ -7,10 +7,11 @@ use live::Broadcaster;
 use live::testing::Subscriber;
 use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    About, AccountParts, AddressKey, Channel, Channels, InMemoryAccountPeople, NoticeCatalog,
-    NoticeId, NoticeSummary, NotificationStores, NotificationsCore, ProjectLink, Recipient, Role,
+    About, AccountParts, AddressKey, Channel, Channels, HearsProjects, InMemoryAccountPeople,
+    InMemoryKnownProjects, KnownProjects, NoticeCatalog, NoticeId, NoticeSummary,
+    NotificationStores, NotificationsCore, ProjectLink, ProjectParts, Recipient, Role,
 };
-use notifications_rest::{NoticeChanges, NotificationsTopic, TellingNotices};
+use notifications_rest::{NoticeChanges, NotificationsTopic, TellingNotices, TellingProjects};
 use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transactions};
 
@@ -21,6 +22,11 @@ struct Told {
 
 fn a_workbench() -> Told {
     let broadcaster = Broadcaster::new();
+    let projects = Arc::new(InMemoryKnownProjects::new());
+    let telling = Arc::new(TellingNotices::around(
+        Arc::new(InMemoryNoticeCatalog::beside(projects.clone())),
+        broadcaster.clone(),
+    ));
 
     Told {
         notifications: NotificationsCore::new(
@@ -28,11 +34,12 @@ fn a_workbench() -> Told {
                 notice_store: Arc::new(InMemoryEventStore::new()),
                 settings_store: Arc::new(InMemoryEventStore::new()),
                 transactions: Arc::new(InMemoryTransactions::new()),
-                catalog: Arc::new(TellingNotices::around(
-                    Arc::new(InMemoryNoticeCatalog::new()),
-                    broadcaster.clone(),
-                )),
+                catalog: telling.clone(),
                 accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+                projects: ProjectParts::of(Arc::new(TellingProjects::around(
+                    ProjectParts::of(projects),
+                    telling,
+                ))),
             },
             Arc::new(InMemoryKnownBlocks::new()),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -125,13 +132,9 @@ async fn a_deleted_project_tells_whoever_had_an_open_notice_about_it() {
 
     // when: bo's project is deleted
     told.notifications
-        .lay_project_tombstone(
-            None,
-            &ProjectLink::from("project_1"),
-            OffsetDateTime::UNIX_EPOCH,
-        )
+        .forget_project(None, "project_1", OffsetDateTime::UNIX_EPOCH)
         .await
-        .expect("laying a tombstone should succeed");
+        .expect("forgetting the project should succeed");
 
     // then: bo is told
     assert_eq!(
@@ -205,13 +208,15 @@ async fn nobody_is_told_of_a_notice_remembered_in_a_transaction_that_is_dropped(
 }
 
 #[tokio::test]
-async fn nobody_is_told_of_a_project_tombstone_laid_in_a_transaction_that_is_dropped() {
+async fn nobody_is_told_of_a_project_deleted_in_a_transaction_that_is_dropped() {
     // given: a notice for bo kept
     let told = a_workbench();
-    let telling = TellingNotices::around(
-        Arc::new(InMemoryNoticeCatalog::new()),
+    let projects = Arc::new(InMemoryKnownProjects::new());
+    let telling = Arc::new(TellingNotices::around(
+        Arc::new(InMemoryNoticeCatalog::beside(projects.clone())),
         told.broadcaster.clone(),
-    );
+    ));
+    let deleting = TellingProjects::around(ProjectParts::of(projects), telling.clone());
     let transactions = InMemoryTransactions::new();
     let mut kept = transactions
         .begin()
@@ -224,19 +229,15 @@ async fn nobody_is_told_of_a_project_tombstone_laid_in_a_transaction_that_is_dro
     kept.finish().await.expect("finishing should succeed");
     // and: bo following his own notices
     let (_bo_s, mut bo) = told.following(an_account("account_bo"), MINE).await;
-    // and: his notice's project's tombstone laid in a transaction
+    // and: his notice's project deleted in a transaction
     let mut transaction = transactions
         .begin()
         .await
         .expect("beginning should succeed");
-    telling
-        .lay_project_tombstone(
-            &mut transaction,
-            &ProjectLink::from("project_1"),
-            OffsetDateTime::UNIX_EPOCH,
-        )
+    deleting
+        .forget(&mut transaction, "project_1", OffsetDateTime::UNIX_EPOCH)
         .await
-        .expect("laying a tombstone should succeed");
+        .expect("forgetting the project should succeed");
 
     // when: the transaction is dropped
     drop(transaction);

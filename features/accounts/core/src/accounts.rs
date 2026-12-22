@@ -17,6 +17,7 @@ use std::sync::Arc;
 use clock::Clock;
 use eventsourcing::{Agent, AggregateId, EventSourcingService, EventStore, Standing, Version};
 use mailing::Mailer;
+use projects_support::{KnownProjects, ProjectTrash};
 use throttling::{Admission, HourlyCap, Throttles};
 use time::Duration;
 use tokio::sync::watch;
@@ -59,6 +60,24 @@ pub struct AccountStores {
     pub secrets: SecretStores,
     pub catalog: Arc<dyn AccountCatalog>,
     pub trash: Arc<dyn Trash>,
+    pub projects: ProjectParts,
+}
+
+/// What accounts keeps of the projects: how it is written, and whether a project is in the trash.
+#[derive(Clone)]
+pub struct ProjectParts {
+    pub kept: Arc<dyn KnownProjects>,
+    pub trash: Arc<dyn ProjectTrash>,
+}
+
+impl ProjectParts {
+    /// One store of what is kept of the projects, handed over as each part accounts reads.
+    pub fn of<T: KnownProjects + ProjectTrash + 'static>(store: Arc<T>) -> Self {
+        Self {
+            kept: store.clone(),
+            trash: store,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -78,6 +97,7 @@ pub struct AccountsCore {
     key_ceremonies: Option<KeyCeremonies>,
     catalog: Arc<dyn AccountCatalog>,
     trash: Arc<dyn Trash>,
+    projects: ProjectParts,
     mailer: Arc<dyn Mailer>,
     clock: Arc<dyn Clock>,
     signing_up: SigningUp,
@@ -93,6 +113,7 @@ impl AccountsCore {
             secrets,
             catalog,
             trash,
+            projects,
         } = stores;
 
         let SecretStores {
@@ -125,6 +146,7 @@ impl AccountsCore {
             key_ceremonies: None,
             catalog,
             trash,
+            projects,
             mailer,
             clock,
             signing_up: SigningUp::Open,

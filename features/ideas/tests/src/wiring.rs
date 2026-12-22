@@ -58,6 +58,7 @@ pub fn a_workbench_keeping(
         events: store.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         catalog: catalog.clone(),
+        projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
         heard: Heard {
             access: AccessAuthorizer::new(access),
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),

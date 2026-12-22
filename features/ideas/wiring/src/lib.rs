@@ -3,13 +3,14 @@ use std::sync::Arc;
 use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
 use ideas_catalog::InMemoryIdeaCatalog;
-use ideas_core::{IdeaCatalog, IdeaEvent, IdeaStores, IdeasCore};
+use ideas_core::{IdeaCatalog, IdeaEvent, IdeaStores, IdeasCore, Remembered};
 use ideas_messaging::{
     BroadcastIdeaChangesListener, CatalogueIdeasListener, DiscardOnProjectDeletedListener,
     RememberRolesListener, RememberStandingListener,
 };
 use live::Broadcaster;
 use outbox::Outbox;
+use projects_support::{InMemoryKnownProjects, KnownProjects};
 use transacting::Transactions;
 use wiring::{Context, EventSourced, Feature, Heard, Wired};
 
@@ -17,6 +18,7 @@ pub struct Ports {
     pub events: Arc<dyn EventStore<IdeaEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn IdeaCatalog>,
+    pub projects: Arc<dyn KnownProjects>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
 }
@@ -28,7 +30,10 @@ pub fn core(ports: &Ports, context: &Context) -> IdeasCore {
             transactions: ports.transactions.clone(),
             catalog: ports.catalog.clone(),
         },
-        ports.heard.access.clone(),
+        Remembered {
+            projects: ports.projects.clone(),
+            access: ports.heard.access.clone(),
+        },
         ports.heard.authorizer(context),
         context.clock.clone(),
     )
@@ -90,6 +95,7 @@ impl Feature for IdeaFeature {
             events,
             transactions,
             catalog: Arc::new(InMemoryIdeaCatalog::new()),
+            projects: Arc::new(InMemoryKnownProjects::new()),
             heard: Heard::in_memory(context),
             outbox,
         }
@@ -112,6 +118,7 @@ impl Feature for IdeaFeature {
             events,
             transactions,
             catalog: Arc::new(ideas_catalog::PostgresIdeaCatalog::new(pool.clone())),
+            projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
             heard: Heard::on_postgres(&pool, context),
             outbox,
         })
@@ -123,6 +130,7 @@ impl Feature for IdeaFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             ideas_catalog::postgres::migrations(),
+            projects_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -146,6 +154,7 @@ impl Feature for IdeaFeature {
             events,
             transactions,
             catalog: Arc::new(ideas_catalog::SqliteIdeaCatalog::new(pool.clone())),
+            projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
             heard: Heard::on_sqlite(&pool, context),
             outbox,
         })
@@ -157,6 +166,7 @@ impl Feature for IdeaFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             ideas_catalog::sqlite::migrations(),
+            projects_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

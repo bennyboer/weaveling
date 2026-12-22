@@ -4,7 +4,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use invitations_core::{
     CatalogError, InvitationCatalog, InvitationId, InvitationSummary, InvitationTokenDigest,
-    ProjectLink, ProjectName,
+    ProjectLink,
 };
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
@@ -89,47 +89,6 @@ const FORGET_OLD_INVITATION_TOMBSTONES: &str = "
         SELECT invitation FROM invitation_tombstones
         WHERE laid_at < ?1
         ORDER BY laid_at, invitation
-        LIMIT ?2
-    )
-";
-
-const REMEMBER_PROJECT_NAME: &str = "
-    INSERT INTO project_names (project, version, name)
-    SELECT ?1, ?2, ?3
-    WHERE NOT EXISTS (SELECT 1 FROM project_tombstones WHERE project = ?1)
-    ON CONFLICT (project) DO UPDATE
-    SET version = excluded.version, name = excluded.name
-    WHERE project_names.version < excluded.version
-";
-
-const PROJECT_NAME: &str = "SELECT project, version, name FROM project_names WHERE project = ?1";
-
-const LAY_PROJECT_TOMBSTONE: &str =
-    "INSERT INTO project_tombstones (project, laid_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING";
-
-const FORGET_PROJECT_NAME: &str = "DELETE FROM project_names WHERE project = ?1";
-
-const FORGET_PROJECT_TRASH: &str = "DELETE FROM project_trash WHERE project = ?1";
-
-const REMEMBER_PROJECT_TRASH: &str = "
-    INSERT INTO project_trash (project, version, in_the_trash)
-    SELECT ?1, ?2, ?3
-    WHERE NOT EXISTS (SELECT 1 FROM project_tombstones WHERE project = ?1)
-    ON CONFLICT (project) DO UPDATE
-    SET version = excluded.version, in_the_trash = excluded.in_the_trash
-    WHERE project_trash.version < excluded.version
-";
-
-const IN_THE_TRASH: &str = "SELECT in_the_trash FROM project_trash WHERE project = ?1";
-
-const HAS_PROJECT_TOMBSTONE: &str =
-    "SELECT EXISTS (SELECT 1 FROM project_tombstones WHERE project = ?1)";
-
-const FORGET_OLD_PROJECT_TOMBSTONES: &str = "
-    DELETE FROM project_tombstones WHERE project IN (
-        SELECT project FROM project_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, project
         LIMIT ?2
     )
 ";
@@ -333,132 +292,4 @@ impl InvitationCatalog for SqliteInvitationCatalog {
             .map_err(CatalogError::backend)?
             .rows_affected())
     }
-
-    async fn remember_project_name(
-        &self,
-        transaction: &mut Transaction,
-        named: &ProjectName,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(REMEMBER_PROJECT_NAME)
-            .bind(named.project.as_str())
-            .bind(i64::try_from(named.version.count()).map_err(CatalogError::backend)?)
-            .bind(&named.name)
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn lay_project_tombstone(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(LAY_PROJECT_TOMBSTONE)
-            .bind(project.as_str())
-            .bind(text::to_text(at))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-        sqlx::query(FORGET_PROJECT_NAME)
-            .bind(project.as_str())
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-        sqlx::query(FORGET_PROJECT_TRASH)
-            .bind(project.as_str())
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn has_project_tombstone(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError> {
-        sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
-            .bind(project.as_str())
-            .fetch_one(sqlite::reader(within, &self.pool).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)
-    }
-
-    async fn forget_project_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
-            .bind(text::to_text(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
-    }
-
-    async fn remember_trash(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        version: Version,
-        in_the_trash: bool,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(REMEMBER_PROJECT_TRASH)
-            .bind(project.as_str())
-            .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
-            .bind(in_the_trash)
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn is_in_the_trash(&self, project: &ProjectLink) -> Result<bool, CatalogError> {
-        let kept: Option<bool> = sqlx::query_scalar(IN_THE_TRASH)
-            .bind(project.as_str())
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(kept.unwrap_or(false))
-    }
-
-    async fn project_names(
-        &self,
-        projects: &[ProjectLink],
-    ) -> Result<Vec<ProjectName>, CatalogError> {
-        let mut found = Vec::new();
-        for project in projects {
-            let row = sqlx::query(PROJECT_NAME)
-                .bind(project.as_str())
-                .fetch_optional(&self.pool)
-                .await
-                .map_err(CatalogError::backend)?;
-            if let Some(row) = row {
-                found.push(project_name_in(&row)?);
-            }
-        }
-        found.sort_by(|one, other| one.project.as_str().cmp(other.project.as_str()));
-
-        Ok(found)
-    }
-}
-
-fn project_name_in(row: &SqliteRow) -> Result<ProjectName, CatalogError> {
-    let project: String = row.try_get("project").map_err(CatalogError::backend)?;
-    let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
-
-    Ok(ProjectName {
-        project: ProjectLink::from(project),
-        version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
-        name: row.try_get("name").map_err(CatalogError::backend)?,
-    })
 }

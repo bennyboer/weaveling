@@ -3,6 +3,7 @@ use authorizing::AuthorizerError;
 use belonging::BelongingsError;
 use eventsourcing::Version;
 use ids::InvalidId;
+use projects_support::ProjectsError;
 use thiserror::Error;
 use transacting::{Failure, LostRace};
 
@@ -26,6 +27,8 @@ pub enum ScenesError {
     Access(#[from] AccessError),
     #[error(transparent)]
     Belongings(#[from] BelongingsError),
+    #[error(transparent)]
+    Projects(#[from] ProjectsError),
     #[error("there is no such project")]
     ProjectNotThere,
     #[error("there is no such idea in the scene's project")]

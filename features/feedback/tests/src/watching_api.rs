@@ -197,10 +197,15 @@ async fn a_guest_watches_nothing() {
 
 /// The readings telling that the copy was made, by whom.
 fn the_copy_made_by(maker: &Agent) -> messaging::Message {
+    a_copy_made_by(READING_COPY, maker)
+}
+
+/// The readings telling that a copy was made, by whom.
+fn a_copy_made_by(copy: &str, maker: &Agent) -> messaging::Message {
     eventpublishing::published_in_context(
         MADE,
         "reading-copy",
-        READING_COPY,
+        copy,
         1,
         json!({
             "version": 0,
@@ -217,6 +222,13 @@ fn the_copy_made_by(maker: &Agent) -> messaging::Message {
 }
 
 async fn heard(feedback: &Fed, message: &messaging::Message) {
+    watching_the_made(feedback)
+        .handle(message)
+        .await
+        .expect("a copy made is taken in");
+}
+
+fn watching_the_made(feedback: &Fed) -> Inboxed<WatchReadingCopiesMadeListener> {
     Inboxed::new(
         WatchReadingCopiesMadeListener::new((**feedback).clone()),
         Arc::new(InMemoryTransactions::new()),
@@ -224,9 +236,67 @@ async fn heard(feedback: &Fed, message: &messaging::Message) {
             clock::at(1_700_000_000),
         )))),
     )
-    .handle(message)
-    .await
-    .expect("a copy made is taken in");
+}
+
+async fn watchers_of(feedback: &Fed, copy: &str) -> Vec<AccountId> {
+    feedback.settle().await;
+
+    feedback
+        .watchers()
+        .watchers_of(&Subject::ReadingCopy(ReadingCopyLink::from(copy)))
+        .await
+        .expect("asking should succeed")
+}
+
+#[tokio::test]
+async fn a_copy_whose_making_is_heard_before_the_copy_is_watched_once_it_is_known() {
+    // given: the feedback, not knowing the new copy yet
+    let feedback = wiring::a_workbench().await;
+    let listener = watching_the_made(&feedback);
+    let made = a_copy_made_by("copy_new", &Agent::Account(AccountId::from("account_otto")));
+
+    // when: the readings tell that otto made it
+    let refused = listener.handle(&made).await;
+
+    // then: it is refused, to be tried again
+    assert!(
+        refused.is_err(),
+        "a copy not known yet has no project to end the watch with when its maker leaves"
+    );
+    assert!(watchers_of(&feedback, "copy_new").await.is_empty());
+
+    // when: the copy is heard of, and its making is tried again
+    feedback.heard_of("copy_new", "project_loom", None).await;
+    listener
+        .handle(&made)
+        .await
+        .expect("a copy made is taken in once it is known");
+
+    // then: otto watches it
+    assert_eq!(
+        watchers_of(&feedback, "copy_new").await,
+        [AccountId::from("account_otto")]
+    );
+}
+
+#[tokio::test]
+async fn a_maker_removed_before_the_copy_is_known_watches_nothing() {
+    // given: the feedback, not knowing bea's new copy yet
+    let feedback = wiring::a_workbench().await;
+    let listener = watching_the_made(&feedback);
+    let made = a_copy_made_by("copy_new", &Agent::Account(AccountId::from("account_bea")));
+    assert!(listener.handle(&made).await.is_err());
+
+    // when: bea is removed from the loom, and then the copy is heard of and its making tried again
+    feedback.told(&bea_removed_from_the_loom()).await;
+    feedback.heard_of("copy_new", "project_loom", None).await;
+    listener
+        .handle(&made)
+        .await
+        .expect("a copy made is taken in once it is known");
+
+    // then: nobody watches it, as nothing would end her watch any more
+    assert!(watchers_of(&feedback, "copy_new").await.is_empty());
 }
 
 #[tokio::test]

@@ -65,7 +65,8 @@ A chore deletes old tombstones. If there are accounts, the core asks `AccessAuth
 - `RememberPeopleListener` receives sign-ups (both kinds) and account deletions.
 - `RememberProjectNamesListener` receives when projects are started, renamed and deleted.
 
-They store the names in the catalog's `asset_people` and `asset_project_names`. Each name has a version, so a message that arrives late changes nothing. A deletion puts a tombstone in place of the name. The same chore that deletes the access tombstones also deletes these.
+They store the people in the catalog's `asset_people`. Each has a version, so a message that arrives late changes nothing. A deletion puts a tombstone in place of the name. The same chore that deletes the access tombstones also deletes these.
+The names of projects are kept through [`projects-support`](../../libraries/projects-support/README.md) (its name part, `ProjectParts` in the core). The catalog keeps only the text a project is searched by, in `asset_project_search`. It is written in the same transaction, made of the name kept once the message is heard. So an older name heard late leaves the newer one searchable, and a deleted project, with its tombstone, none. The core adds the names of projects to the storage overview and to the lists of uploads.
 
 **The assets of a deleted project or account are deleted with it.** When `RememberProjectNamesListener` hears a project deleted, or `RememberPeopleListener` an account deleted, it queues a follow-up, `follow-up.asset.sweep-owner`, in the same transaction. `SweepAssetsOfDeletedOwnerListener` then runs `AssetsCore::sweep` for that owner. The sweep deletes the owner's assets as the system, 50 per transaction, and removes their stored bytes after each commit. An account's sweep only deletes its own images. What it uploaded into projects stays with the projects. Once assets can be referenced, the sweep will have to skip images that are still used somewhere (see the ROADMAP).
 

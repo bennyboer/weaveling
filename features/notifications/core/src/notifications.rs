@@ -9,13 +9,14 @@ use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
     Version,
 };
+use projects_support::{KeepsProjects, KnownProjects, ProjectNames};
 use speech::Language;
 use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};
 
 use email::{AddressDigest, AddressKey};
 
-use crate::catalog::{NoticeCatalog, NoticeSummary, ProjectName, SpokenLanguage};
+use crate::catalog::{NoticeCatalog, NoticeSummary, SpokenLanguage};
 use crate::error::NotificationsError;
 use crate::id::NoticeId;
 use crate::mailing::NoticeMailing;
@@ -38,6 +39,11 @@ pub struct Names {
 pub const DISMISSED_KEPT_FOR: Duration = Duration::days(30);
 pub const UNDISMISSED_KEPT_FOR: Duration = Duration::days(90);
 
+/// How long a delivery may stay claimed without its outcome recorded.
+/// It is well above how long sending a mail takes at most.
+/// So a claim older than this belongs to a sender that stopped before it recorded anything.
+pub const CLAIMS_HELD_AT_MOST: Duration = Duration::hours(1);
+
 /// How many of an account's open notices are listed at most, the newest first.
 pub const OPEN_LISTED_AT_MOST: u64 = 50;
 
@@ -49,6 +55,7 @@ pub struct NotificationStores {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn NoticeCatalog>,
     pub accounts: AccountParts,
+    pub projects: ProjectParts,
 }
 
 /// What notifications keeps of the accounts: how it is written,
@@ -73,6 +80,23 @@ impl AccountParts {
     }
 }
 
+/// What notifications keeps of the projects: how it is written, and their names it reads.
+#[derive(Clone)]
+pub struct ProjectParts {
+    pub kept: Arc<dyn KnownProjects>,
+    pub names: Arc<dyn ProjectNames>,
+}
+
+impl ProjectParts {
+    /// One store of what is kept of the projects, handed over as each part notifications reads.
+    pub fn of<T: KnownProjects + ProjectNames + 'static>(store: Arc<T>) -> Self {
+        Self {
+            kept: store.clone(),
+            names: store,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct NotificationsCore {
     notice_store: Arc<dyn EventStore<NoticeEvent>>,
@@ -83,6 +107,7 @@ pub struct NotificationsCore {
     address_key: AddressKey,
     catalog: Arc<dyn NoticeCatalog>,
     accounts: AccountParts,
+    projects: ProjectParts,
     blocks: Arc<dyn KnownBlocks>,
     clock: Arc<dyn Clock>,
     pub(crate) mailing: Option<NoticeMailing>,
@@ -101,6 +126,7 @@ impl NotificationsCore {
             transactions,
             catalog,
             accounts,
+            projects,
         } = stores;
 
         Self {
@@ -118,6 +144,7 @@ impl NotificationsCore {
             transactions,
             catalog,
             accounts,
+            projects,
             blocks,
             clock,
             mailing: None,
@@ -194,8 +221,9 @@ impl NotificationsCore {
             }
             if let Some(project) = about.project()
                 && self
-                    .catalog
-                    .has_project_tombstone(Some(&mut *transaction), project)
+                    .projects
+                    .kept
+                    .is_deleted(Some(&mut *transaction), project.as_str())
                     .await?
             {
                 return Ok(None);
@@ -328,7 +356,11 @@ impl NotificationsCore {
             return Err(not_found(id));
         }
         if let Some(project) = notice.about().project()
-            && self.catalog.has_project_tombstone(None, project).await?
+            && self
+                .projects
+                .kept
+                .is_deleted(None, project.as_str())
+                .await?
         {
             return Err(not_found(id));
         }
@@ -357,15 +389,17 @@ impl NotificationsCore {
             .collect::<HashSet<_>>()
             .into_iter()
             .collect();
+        let asked: Vec<&str> = projects.iter().map(ProjectLink::as_str).collect();
 
         Ok(Names {
             people: self.accounts.people.names_of(&accounts).await?,
             projects: self
-                .catalog
-                .project_names(&projects)
+                .projects
+                .names
+                .names_of(None, &asked)
                 .await?
                 .into_iter()
-                .map(|named| (named.project, named.name))
+                .map(|(project, name)| (ProjectLink::from(project.as_str()), name))
                 .collect(),
         })
     }
@@ -377,8 +411,8 @@ impl NotificationsCore {
     /// as nobody ever dismisses it, and its address and the token of its link are of no use any more.
     /// A notice that does not come by mail, was tried by it already, or is gone, is left as it is.
     /// The mail is claimed in a transaction of its own before it is sent, so of two senders
-    /// only one sends it. If the sender stops between the claim and the record, the mail is
-    /// never sent and the notice stays claimed, until the chores forget it with its age.
+    /// only one sends it. If the sender stops between the claim and the record, the claim is kept
+    /// until `record_claims_held_too_long` records the mail as not delivered.
     pub async fn deliver_by_mail(
         &self,
         notice: &NoticeId,
@@ -406,7 +440,7 @@ impl NotificationsCore {
             Recipient::Address { email, language } => (Some(email.clone()), *language),
         };
         let names = self.names_about(&[about]).await?;
-        if !self.claim_mail_of(&key).await? {
+        if !self.claim_mail_of(notice).await? {
             return Ok(None);
         }
         let delivered = self
@@ -418,14 +452,69 @@ impl NotificationsCore {
                 self.clock.now(),
             )
             .await;
+
+        self.record_mail(notice, &standing.state, delivered).await
+    }
+
+    /// Records the mails claimed longer than `CLAIMS_HELD_AT_MOST` ago as not delivered,
+    /// no more than asked, each in a transaction of its own.
+    /// Their sender stopped between the claim and the record, so the mail did not go out.
+    /// They are then told and forgotten as a mail that failed would be.
+    /// It answers how many claims it took up.
+    pub async fn record_claims_held_too_long(
+        &self,
+        at_most: usize,
+    ) -> Result<usize, NotificationsError> {
+        let held = self
+            .catalog
+            .claimed_before(self.clock.now() - CLAIMS_HELD_AT_MOST, at_most)
+            .await?;
+        for (notice, channel) in &held {
+            let standing = self
+                .notice_events
+                .latest_if_any(None, &AggregateId::from(notice))
+                .await?;
+            match (channel, standing) {
+                (Channel::Mail, Some(standing)) => {
+                    self.record_mail(notice, &standing.state, false).await?;
+                }
+                _ => transacting::retrying!(&*self.transactions, |transaction| {
+                    self.catalog
+                        .forget_claim(transaction, notice, *channel)
+                        .await?;
+
+                    Ok::<_, NotificationsError>(())
+                })?,
+            }
+        }
+
+        Ok(held.len())
+    }
+
+    /// Records whether the notice's mail went out, and forgets its claim, in one transaction.
+    /// A notice for a bare address is then forgotten.
+    /// Where it did not go out, whoever's doing the notice tells of is told instead.
+    /// A sender taken for stopped that records after all finds a bare address's notice forgotten,
+    /// so it records nothing and tells nobody. An account's notice keeps its first record.
+    async fn record_mail(
+        &self,
+        notice: &NoticeId,
+        state: &Notice,
+        delivered: bool,
+    ) -> Result<Option<NoticeId>, NotificationsError> {
+        let key = AggregateId::from(notice);
         let told_instead = if delivered {
             None
         } else {
-            crate::notifications::told_instead(standing.state.recipient(), about)
+            crate::notifications::told_instead(state.recipient(), state.about())
         };
 
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.notice_events
+            self.catalog
+                .forget_claim(transaction, notice, Channel::Mail)
+                .await?;
+            match self
+                .notice_events
                 .execute(
                     transaction,
                     &key,
@@ -435,8 +524,13 @@ impl NotificationsCore {
                     },
                     &Agent::System,
                 )
-                .await?;
-            if let Recipient::Address { .. } = standing.state.recipient() {
+                .await
+            {
+                Ok(_) => {}
+                Err(ServiceError::NotFound { .. }) => return Ok(None),
+                Err(failure) => return Err(NotificationsError::from(failure)),
+            }
+            if let Recipient::Address { .. } = state.recipient() {
                 self.forget_notice(transaction, notice, self.clock.now())
                     .await?;
             }
@@ -457,21 +551,28 @@ impl NotificationsCore {
 
     /// Claims the notice's mail for this sender, and answers whether it got the claim.
     /// A notice whose mail another sender claimed or tried already is not claimed again.
-    async fn claim_mail_of(&self, key: &AggregateId) -> Result<bool, NotificationsError> {
+    /// The claim is listed with its time, so one never recorded is found.
+    async fn claim_mail_of(&self, notice: &NoticeId) -> Result<bool, NotificationsError> {
         transacting::retrying!(&*self.transactions, |transaction| {
             let claimed = self
                 .notice_events
                 .execute(
                     transaction,
-                    key,
+                    &AggregateId::from(notice),
                     NoticeCommand::ClaimDelivery {
                         channel: Channel::Mail,
                     },
                     &Agent::System,
                 )
                 .await?;
+            if claimed.events.is_empty() {
+                return Ok(false);
+            }
+            self.catalog
+                .remember_claim(transaction, notice, Channel::Mail, self.clock.now())
+                .await?;
 
-            Ok(!claimed.events.is_empty())
+            Ok(true)
         })
     }
 
@@ -665,35 +766,6 @@ impl NotificationsCore {
         })
     }
 
-    pub async fn remember_project_name(
-        &self,
-        within: Option<&mut Transaction>,
-        named: &ProjectName,
-    ) -> Result<(), NotificationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog
-                .remember_project_name(transaction, named)
-                .await?;
-
-            Ok(())
-        })
-    }
-
-    pub async fn lay_project_tombstone(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), NotificationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog
-                .lay_project_tombstone(transaction, project, at)
-                .await?;
-
-            Ok(())
-        })
-    }
-
     pub async fn forget_due(&self, at_most: usize) -> Result<usize, NotificationsError> {
         let now = self.clock.now();
         let due = self
@@ -794,8 +866,9 @@ impl NotificationsCore {
     ) -> Result<u64, NotificationsError> {
         transacting::retrying!(&*self.transactions, |transaction| {
             let projects = self
-                .catalog
-                .forget_project_tombstones_laid_before(transaction, before, at_most)
+                .projects
+                .kept
+                .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
             let notices = self
                 .catalog
@@ -981,6 +1054,22 @@ fn not_found(notice: &NoticeId) -> NotificationsError {
         aggregate: AggregateId::from(notice),
         kind: KIND,
     })
+}
+
+impl KeepsProjects for NotificationsCore {
+    type Refused = NotificationsError;
+
+    fn kept_projects(&self) -> &dyn KnownProjects {
+        &*self.projects.kept
+    }
+
+    fn transactions(&self) -> &dyn Transactions {
+        &*self.transactions
+    }
+
+    fn clock(&self) -> &dyn Clock {
+        &*self.clock
+    }
 }
 
 impl KeepsBlocks for NotificationsCore {

@@ -10,6 +10,7 @@ use notifications_core::{
     About, AccountParts, AddressKey, Channel, InMemoryAccountPeople, KIND, NoticeEvent, NoticeId,
     NotificationStores, NotificationsCore, ProjectLink, Recipient, Role,
 };
+use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use notifications_messaging::CatalogueNoticeListener;
 use time::{Duration, OffsetDateTime};
 use transacting::InMemoryTransactions;
@@ -33,6 +34,7 @@ fn a_workbench() -> Listed {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryNoticeCatalog::new()),
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
         },
         Arc::new(InMemoryKnownBlocks::new()),
         clock.clone(),

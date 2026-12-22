@@ -1,3 +1,4 @@
+mod claims;
 mod forgetting;
 
 use std::sync::Arc;
@@ -9,8 +10,8 @@ use live::Broadcaster;
 use mailing::Mailer;
 use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    AccountParts, InMemoryAccountPeople, KnownBlocks, NoticeCatalog, NoticeEvent, NoticeMailing,
-    NotificationStores, NotificationsCore, SettingsEvent,
+    AccountParts, InMemoryAccountPeople, InMemoryKnownProjects, KnownBlocks, NoticeCatalog,
+    NoticeEvent, NoticeMailing, NotificationStores, NotificationsCore, ProjectParts, SettingsEvent,
 };
 use notifications_messaging::{
     CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener,
@@ -21,16 +22,18 @@ use notifications_messaging::{
     RememberBlocksListener, RememberLanguagesListener, RememberProjectNamesListener,
     RememberWhoSignedUpListener,
 };
-use notifications_rest::{NotificationsTopic, TellingNotices};
+use notifications_rest::{NotificationsTopic, TellingNotices, TellingProjects};
 use outbox::Outbox;
 use throttling::HourlyCap;
 use transacting::Transactions;
 use wiring::{Assembled, Context, EventSourced, Feature, Storage, Unprepared, Wired};
 
+use crate::claims::RecordClaimsHeldTooLong;
 use crate::forgetting::ForgetOldNotices;
 
 pub struct Ports {
     pub accounts: AccountParts,
+    pub projects: ProjectParts,
     pub events: Arc<dyn EventStore<NoticeEvent>>,
     pub settings: Arc<dyn EventStore<SettingsEvent>>,
     pub transactions: Arc<dyn Transactions>,
@@ -51,6 +54,7 @@ pub fn core(ports: &Ports, context: &Context) -> NotificationsCore {
                 transactions: ports.transactions.clone(),
                 catalog: ports.catalog.clone(),
                 accounts: ports.accounts.clone(),
+                projects: ports.projects.clone(),
             },
             ports.blocks.clone(),
             context.clock.clone(),
@@ -96,17 +100,22 @@ pub async fn assembled_notifications(
 pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
     let broadcaster = Broadcaster::new();
+    let telling = Arc::new(TellingNotices::around(
+        ports.catalog.clone(),
+        broadcaster.clone(),
+    ));
     let notifications = mailing_as_set_up(
         NotificationsCore::new(
             NotificationStores {
                 notice_store: ports.events.clone(),
                 settings_store: ports.settings.clone(),
                 transactions: ports.transactions.clone(),
-                catalog: Arc::new(TellingNotices::around(
-                    ports.catalog.clone(),
-                    broadcaster.clone(),
-                )),
+                catalog: telling.clone(),
                 accounts: ports.accounts.clone(),
+                projects: ProjectParts::of(Arc::new(TellingProjects::around(
+                    ports.projects.clone(),
+                    telling,
+                ))),
             },
             ports.blocks.clone(),
             context.clock.clone(),
@@ -150,6 +159,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ])
         .doing_chores(vec![
             Arc::new(ForgetOldNotices::new(notifications.clone())),
+            Arc::new(RecordClaimsHeldTooLong::new(notifications.clone())),
             Arc::new(ForgetOldTombstones::of(
                 "forget-old-notification-tombstones",
                 notifications,
@@ -177,13 +187,15 @@ impl Feature for NotificationsFeature {
             transactions,
             outbox,
         } = EventSourced::in_memory(notifications_messaging::message_for, context);
+        let projects = Arc::new(InMemoryKnownProjects::new());
 
         Ports {
             events,
             settings: Arc::new(InMemoryEventStore::new()),
             transactions,
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-            catalog: Arc::new(InMemoryNoticeCatalog::new()),
+            projects: ProjectParts::of(projects.clone()),
+            catalog: Arc::new(InMemoryNoticeCatalog::beside(projects)),
             blocks: Arc::new(InMemoryKnownBlocks::new()),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             outbox,
@@ -215,6 +227,9 @@ impl Feature for NotificationsFeature {
             accounts: AccountParts::of(Arc::new(accounts_support::PostgresAccountPeople::new(
                 pool.clone(),
             ))),
+            projects: ProjectParts::of(Arc::new(projects_support::PostgresKnownProjects::new(
+                pool.clone(),
+            ))),
             catalog: Arc::new(notifications_catalog::PostgresNoticeCatalog::new(
                 pool.clone(),
             )),
@@ -235,6 +250,7 @@ impl Feature for NotificationsFeature {
             notifications_catalog::postgres::migrations(),
             blocks_support::postgres::migrations(),
             accounts_support::postgres::migrations(),
+            projects_support::postgres::migrations(),
             inbox::postgres::migrations(),
         ]
     }
@@ -263,6 +279,9 @@ impl Feature for NotificationsFeature {
             accounts: AccountParts::of(Arc::new(accounts_support::SqliteAccountPeople::new(
                 pool.clone(),
             ))),
+            projects: ProjectParts::of(Arc::new(projects_support::SqliteKnownProjects::new(
+                pool.clone(),
+            ))),
             catalog: Arc::new(notifications_catalog::SqliteNoticeCatalog::new(
                 pool.clone(),
             )),
@@ -281,6 +300,7 @@ impl Feature for NotificationsFeature {
             notifications_catalog::sqlite::migrations(),
             blocks_support::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
+            projects_support::sqlite::migrations(),
             inbox::sqlite::migrations(),
         ]
     }
@@ -361,7 +381,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["notifications"]
         );
-        // and: forgets old notices, tombstones and hearings as chores
+        // and: forgets old notices, tombstones and hearings, and records claims held too long, as chores
         assert_eq!(
             wired
                 .chores
@@ -370,6 +390,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 "forget-old-notices",
+                "record-claims-held-too-long",
                 "forget-old-notification-tombstones",
                 "forget-old-notification-hearings"
             ]

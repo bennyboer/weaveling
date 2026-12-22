@@ -1,11 +1,13 @@
 use axum::http::StatusCode;
 use axum_test::TestResponse;
+use eventsourcing::Version;
 use futures_util::future;
 use guests_contract::{
     GuestInvitationDTO, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO,
     JoinedGuestDTO, JoinedSubjectDTO, MakeGuestInvitationsRequest, SubjectDTO, refused,
 };
-use guests_core::{ProjectLink, ReadingCopyLink, Subject};
+use guests_core::{ReadingCopyLink, Subject};
+use projects_support::HearsProjects;
 use serde_json::Value;
 
 use crate::support::{
@@ -448,7 +450,7 @@ async fn what_an_account_joined_is_shared_with_it_until_it_is_deleted_closed_or_
     signed_up(&guests.core, "account_ada", "Ada Lovelace").await;
     guests
         .core
-        .remember_project_name(None, &ProjectLink::from("project_loom"), "The Loom", 1)
+        .remember_project_name(None, "project_loom", "The Loom", Version::of(1))
         .await
         .expect("hearing a project's name should succeed");
     joins_as(&guests, "account_marta", &token, None)
@@ -474,12 +476,7 @@ async fn what_an_account_joined_is_shared_with_it_until_it_is_deleted_closed_or_
     // when: the loom is renamed, and its copy closes for feedback
     guests
         .core
-        .remember_project_name(
-            None,
-            &ProjectLink::from("project_loom"),
-            "The Great Loom",
-            2,
-        )
+        .remember_project_name(None, "project_loom", "The Great Loom", Version::of(2))
         .await
         .expect("hearing a project's name should succeed");
     extended(&guests.core, "copy_loom", clock::at(NOW - 60), 3).await;

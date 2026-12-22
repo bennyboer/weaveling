@@ -1,14 +1,13 @@
 use std::ops::Deref;
 
-use std::slice;
 use transacting::{Transaction, Transactions, Tried};
 
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
     About, CatalogError, Channel, Channels, FeedbackLink, Gone, GuestInvitationLink, GuestLink,
-    InvitationLink, InvitedInto, NoticeCatalog, NoticeId, NoticeSummary, ProjectLink, ProjectName,
-    ReadingCopyLink, Role, Sharable, Shared, Subject, Undelivered,
+    InvitationLink, InvitedInto, KnownProjects, NoticeCatalog, NoticeId, NoticeSummary,
+    ProjectLink, ReadingCopyLink, Role, Sharable, Shared, Subject, Undelivered,
 };
 use time::OffsetDateTime;
 
@@ -20,11 +19,15 @@ pub trait Workbench: Sized {
 
     fn store(&self) -> &Self::Store;
 
+    /// What is kept of the projects, beside the list as the feature keeps it.
+    fn projects(&self) -> &dyn KnownProjects;
+
     fn transactions(&self) -> &dyn Transactions;
 
     fn committing(&self) -> Committing<'_, Self::Store> {
         Committing {
             catalog: self.store(),
+            projects: self.projects(),
             transactions: self.transactions(),
         }
     }
@@ -34,6 +37,7 @@ pub trait Workbench: Sized {
 
 pub struct Committing<'a, C> {
     catalog: &'a C,
+    projects: &'a dyn KnownProjects,
     transactions: &'a dyn Transactions,
 }
 
@@ -90,10 +94,33 @@ impl<C: NoticeCatalog> Committing<'_, C> {
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
-    pub async fn remember_project_name(&self, named: &ProjectName) -> Result<(), CatalogError> {
+    /// Deletes a project in what is kept of the projects, as its listener hears it deleted.
+    pub async fn project_deleted(
+        &self,
+        project: &ProjectLink,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            self.projects
+                .forget(transaction, project.as_str(), at)
+                .await
+                .map_err(CatalogError::backend)
+                .map_err(Tried::Refused)?;
+
+            Ok(())
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
+
+    pub async fn remember_claim(
+        &self,
+        notice: &NoticeId,
+        channel: Channel,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
             self.catalog
-                .remember_project_name(transaction, named)
+                .remember_claim(transaction, notice, channel, at)
                 .await
                 .map_err(Tried::Refused)?;
 
@@ -102,14 +129,14 @@ impl<C: NoticeCatalog> Committing<'_, C> {
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
-    pub async fn lay_project_tombstone(
+    pub async fn forget_claim(
         &self,
-        project: &ProjectLink,
-        at: OffsetDateTime,
+        notice: &NoticeId,
+        channel: Channel,
     ) -> Result<(), CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
             self.catalog
-                .lay_project_tombstone(transaction, project, at)
+                .forget_claim(transaction, notice, channel)
                 .await
                 .map_err(Tried::Refused)?;
 
@@ -147,23 +174,6 @@ impl<C: NoticeCatalog> Committing<'_, C> {
             let done = self
                 .catalog
                 .forget_notice_tombstones_laid_before(transaction, before, at_most)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(done)
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-    }
-
-    pub async fn forget_project_tombstones_laid_before(
-        &self,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            let done = self
-                .catalog
-                .forget_project_tombstones_laid_before(transaction, before, at_most)
                 .await
                 .map_err(Tried::Refused)?;
 
@@ -741,42 +751,6 @@ pub async fn every_notice_of_an_account_is_named_dismissed_or_not_and_no_other_s
     );
 }
 
-fn a_name(version: u64, name: &str) -> ProjectName {
-    ProjectName {
-        project: ProjectLink::from("project_1"),
-        version: Version::of(version),
-        name: name.to_owned(),
-    }
-}
-
-pub async fn a_project_keeps_its_newest_name_however_late_an_older_one_is_heard(
-    catalog: &Committing<'_, impl NoticeCatalog>,
-) {
-    // given: a project's names told out of order
-    for told in [
-        a_name(1, "Shared"),
-        a_name(3, "Shared Again"),
-        a_name(2, "Between"),
-    ] {
-        catalog
-            .remember_project_name(&told)
-            .await
-            .expect("remembering should succeed");
-    }
-
-    // when: its and an unknown project's names are asked for
-    let names = catalog
-        .project_names(&[
-            ProjectLink::from("project_1"),
-            ProjectLink::from("project_unknown"),
-        ])
-        .await
-        .expect("asking should succeed");
-
-    // then: it alone is named, by its newest
-    assert_eq!(names, vec![a_name(3, "Shared Again")]);
-}
-
 fn in_project(summary: NoticeSummary, project: &str) -> NoticeSummary {
     NoticeSummary {
         about: About::RoleChanged {
@@ -803,58 +777,13 @@ pub async fn the_notices_of_a_deleted_project_are_listed_no_more(
     // when: one project's tombstone is laid twice
     for _ in 0..2 {
         catalog
-            .lay_project_tombstone(&ProjectLink::from("project_1"), clock::at(3_000))
+            .project_deleted(&ProjectLink::from("project_1"), clock::at(3_000))
             .await
             .expect("laying a tombstone should succeed however often");
     }
 
     // then: only the other's notice is listed
     assert_eq!(open_for(catalog, "account_bo").await, vec![kept]);
-}
-
-pub async fn the_name_of_a_deleted_project_is_forgotten_and_one_heard_late_is_not_kept(
-    catalog: &Committing<'_, impl NoticeCatalog>,
-) {
-    // given: a project's name known
-    let project = ProjectLink::from("project_1");
-    catalog
-        .remember_project_name(&a_name(1, "Shared"))
-        .await
-        .expect("remembering should succeed");
-
-    // when: the project is deleted
-    catalog
-        .lay_project_tombstone(&project, clock::at(3_000))
-        .await
-        .expect("laying a tombstone should succeed");
-    // and: a name of it is heard late
-    catalog
-        .remember_project_name(&a_name(2, "Renamed meanwhile"))
-        .await
-        .expect("a name heard late is no failure");
-
-    // then: it is named no more
-    assert!(
-        catalog
-            .project_names(slice::from_ref(&project))
-            .await
-            .expect("asking should succeed")
-            .is_empty()
-    );
-    // and: it has a tombstone
-    assert!(
-        catalog
-            .has_project_tombstone(None, &project)
-            .await
-            .expect("asking should succeed")
-    );
-    // and: another project has none
-    assert!(
-        !catalog
-            .has_project_tombstone(None, &ProjectLink::from("project_2"))
-            .await
-            .expect("asking should succeed")
-    );
 }
 
 pub async fn the_accounts_with_open_notices_about_a_project_are_named_once_each(
@@ -930,7 +859,7 @@ pub async fn notices_long_dismissed_long_noted_or_of_a_deleted_project_are_due_a
         remembered(catalog, summary).await;
     }
     catalog
-        .lay_project_tombstone(&ProjectLink::from("project_gone"), clock::at(5_000))
+        .project_deleted(&ProjectLink::from("project_gone"), clock::at(5_000))
         .await
         .expect("laying a tombstone should succeed");
 
@@ -972,60 +901,6 @@ pub async fn notices_long_dismissed_long_noted_or_of_a_deleted_project_are_due_a
     );
     // and: the lately noted alone is listed
     assert_eq!(open_for(catalog, "account_bo").await, vec![lately_noted]);
-}
-
-pub async fn old_project_tombstones_are_forgotten_oldest_first_and_no_more_than_asked(
-    catalog: &Committing<'_, impl NoticeCatalog>,
-) {
-    // given: project tombstones laid at different moments
-    for (project, laid) in [
-        ("project_a", 1_000),
-        ("project_b", 2_000),
-        ("project_c", 9_000),
-    ] {
-        catalog
-            .lay_project_tombstone(&ProjectLink::from(project), clock::at(laid))
-            .await
-            .expect("laying a tombstone should succeed");
-    }
-
-    // when: at most one laid before a moment is forgotten, and then the rest
-    let first = catalog
-        .forget_project_tombstones_laid_before(clock::at(5_000), 1)
-        .await
-        .expect("forgetting should succeed");
-    let oldest_gone_first = !catalog
-        .has_project_tombstone(None, &ProjectLink::from("project_a"))
-        .await
-        .expect("asking should succeed")
-        && catalog
-            .has_project_tombstone(None, &ProjectLink::from("project_b"))
-            .await
-            .expect("asking should succeed");
-    let rest = catalog
-        .forget_project_tombstones_laid_before(clock::at(5_000), 10)
-        .await
-        .expect("forgetting should succeed");
-
-    // then: one is forgotten each time
-    assert_eq!((first, rest), (1, 1));
-    // and: the oldest first
-    assert!(oldest_gone_first, "the oldest goes first");
-    // and: the one laid after the moment stands
-    for (project, kept) in [
-        ("project_a", false),
-        ("project_b", false),
-        ("project_c", true),
-    ] {
-        assert_eq!(
-            catalog
-                .has_project_tombstone(None, &ProjectLink::from(project))
-                .await
-                .expect("asking should succeed"),
-            kept,
-            "{project}"
-        );
-    }
 }
 
 pub async fn a_subject_or_a_guest_with_a_tombstone_is_told_apart_from_one_without(
@@ -1148,6 +1023,52 @@ pub async fn old_subject_tombstones_are_forgotten_oldest_first_and_no_more_than_
     );
 }
 
+pub async fn claims_held_since_before_a_time_are_found_oldest_first_until_recorded_or_forgotten(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: four mails claimed, three long ago and one lately
+    let ids: Vec<NoticeId> = (1..=4)
+        .map(|nth| NoticeId::generate(clock::at(nth)))
+        .collect();
+    for (notice, claimed_at) in ids.iter().zip([3_000, 1_000, 2_000, 9_000]) {
+        catalog
+            .remember_claim(notice, Channel::Mail, clock::at(claimed_at))
+            .await
+            .expect("remembering should succeed");
+    }
+    // and: the first claimed again later, as a second claim would be
+    catalog
+        .remember_claim(&ids[1], Channel::Mail, clock::at(8_000))
+        .await
+        .expect("remembering should succeed");
+
+    // when: the claims held since before a moment between are asked for, two of them
+    let held = catalog
+        .claimed_before(clock::at(5_000), 2)
+        .await
+        .expect("asking should succeed");
+
+    // then: the two oldest come, the oldest first, each claimed when first claimed
+    assert_eq!(held, vec![(ids[1], Channel::Mail), (ids[2], Channel::Mail)]);
+    // when: one is recorded and the notice of another forgotten
+    catalog
+        .forget_claim(&ids[1], Channel::Mail)
+        .await
+        .expect("forgetting should succeed");
+    catalog
+        .forget(&ids[2])
+        .await
+        .expect("forgetting should succeed");
+    // then: only the third claimed long ago is left to find
+    assert_eq!(
+        catalog
+            .claimed_before(clock::at(5_000), 10)
+            .await
+            .expect("asking should succeed"),
+        vec![(ids[0], Channel::Mail)]
+    );
+}
+
 pub async fn a_forgotten_notice_heard_of_late_is_not_remembered_again(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
@@ -1241,15 +1162,6 @@ pub async fn what_a_transaction_wrote_is_read_there_before_it_commits(
             .await
             .expect("remembering should succeed");
     }
-    // and: lays a tombstone for another project
-    uncommitted
-        .lay_project_tombstone(
-            &mut transaction,
-            &ProjectLink::from("project_2"),
-            clock::at(3_000),
-        )
-        .await
-        .expect("laying a tombstone should succeed");
 
     // expect: the same transaction finds the notices it listed by account, subject and guest
     assert_eq!(
@@ -1284,37 +1196,15 @@ pub async fn what_a_transaction_wrote_is_read_there_before_it_commits(
             .expect("asking should succeed"),
         vec![AccountId::from("account_bo")]
     );
-    // and: sees the tombstone it laid, and none for a project it did not bury
-    assert!(
-        uncommitted
-            .has_project_tombstone(Some(&mut transaction), &ProjectLink::from("project_2"))
-            .await
-            .expect("asking should succeed")
-    );
-    assert!(
-        !uncommitted
-            .has_project_tombstone(Some(&mut transaction), &ProjectLink::from("project_3"))
-            .await
-            .expect("asking should succeed")
-    );
 }
 
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
-    // given: a listed notice and a project's name
+    // given: a listed notice
     let kept = a_summary("account_bo", 1_000, 1, false);
     remembered(catalog, &kept).await;
-    let named = ProjectName {
-        project: ProjectLink::from("project_1"),
-        version: Version::of(1),
-        name: "Shared".to_owned(),
-    };
-    catalog
-        .remember_project_name(&named)
-        .await
-        .expect("remembering should succeed");
-    // when: a transaction remembers, forgets and lays a tombstone
+    // when: a transaction remembers and forgets
     let mut transaction = catalog.begun().await;
     let uncommitted = catalog.uncommitted();
     uncommitted
@@ -1325,57 +1215,12 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
         .forget(&mut transaction, &kept.id, clock::at(3_000))
         .await
         .expect("forgetting should succeed");
-    uncommitted
-        .lay_project_tombstone(
-            &mut transaction,
-            &ProjectLink::from("project_1"),
-            clock::at(3_000),
-        )
-        .await
-        .expect("laying a tombstone should succeed");
 
     // and: it is dropped
     drop(transaction);
 
     // then: the list is as it was
     assert_eq!(open_for(catalog, "account_bo").await, vec![kept]);
-    // and: the name stands
-    assert_eq!(
-        catalog
-            .project_names(&[ProjectLink::from("project_1")])
-            .await
-            .expect("naming should succeed"),
-        vec![named]
-    );
-}
-
-pub async fn project_tombstones_forgotten_in_a_transaction_that_is_dropped_still_stand(
-    catalog: &Committing<'_, impl NoticeCatalog>,
-) {
-    // given: a project's tombstone
-    catalog
-        .lay_project_tombstone(&ProjectLink::from("project_1"), clock::at(3_000))
-        .await
-        .expect("laying a tombstone should succeed");
-    // when: a transaction forgets it
-    let mut transaction = catalog.begun().await;
-    catalog
-        .uncommitted()
-        .forget_project_tombstones_laid_before(&mut transaction, clock::at(5_000), 10)
-        .await
-        .expect("forgetting tombstones should succeed");
-
-    // and: it is dropped
-    drop(transaction);
-
-    // then: it still stands to be forgotten
-    assert_eq!(
-        catalog
-            .forget_project_tombstones_laid_before(clock::at(5_000), 10)
-            .await
-            .expect("forgetting tombstones should succeed"),
-        1
-    );
 }
 
 #[macro_export]
@@ -1409,11 +1254,11 @@ macro_rules! conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            notice_tombstones_are_forgotten_oldest_first_and_no_more_than_asked
+            claims_held_since_before_a_time_are_found_oldest_first_until_recorded_or_forgotten
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            project_tombstones_forgotten_in_a_transaction_that_is_dropped_still_stand
+            notice_tombstones_are_forgotten_oldest_first_and_no_more_than_asked
         );
         $crate::catalog_conformance_case!(
             $workbench,
@@ -1461,15 +1306,7 @@ macro_rules! conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            a_project_keeps_its_newest_name_however_late_an_older_one_is_heard
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
             the_notices_of_a_deleted_project_are_listed_no_more
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            the_name_of_a_deleted_project_is_forgotten_and_one_heard_late_is_not_kept
         );
         $crate::catalog_conformance_case!(
             $workbench,
@@ -1478,10 +1315,6 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             notices_long_dismissed_long_noted_or_of_a_deleted_project_are_due_and_forgotten
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            old_project_tombstones_are_forgotten_oldest_first_and_no_more_than_asked
         );
         $crate::catalog_conformance_case!(
             $workbench,

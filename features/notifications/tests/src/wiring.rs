@@ -12,6 +12,7 @@ use notifications_core::{
     AccountParts, InMemoryAccountPeople, KIND, NoticeEvent, NoticeId, NoticeMailing,
     NotificationsCore,
 };
+use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use notifications_wiring::Ports;
 use outbox::{InMemoryOutbox, Outbox};
 use serde_json::Value;
@@ -31,6 +32,7 @@ pub struct Wired {
     pub outbox: Arc<InMemoryOutbox>,
     pub published: Arc<FakePublisher>,
     pub mailbox: Arc<FakeMailbox>,
+    pub clock: Arc<FixedClock>,
 }
 
 /// The feature wired to mail notices into a mailbox.
@@ -44,6 +46,18 @@ pub fn a_workbench_mailing_nothing() -> Wired {
 }
 
 fn a_workbench_with(mailing: bool) -> Wired {
+    let mailbox = Arc::new(FakeMailbox::default());
+    let mailer: Arc<dyn Mailer> = mailbox.clone();
+
+    a_workbench_through(mailing.then_some(mailer), mailbox)
+}
+
+/// The feature wired to mail notices through the mailer given, the mailbox kept to look into.
+pub fn a_workbench_mailing_through(mailer: Arc<dyn Mailer>) -> Wired {
+    a_workbench_through(Some(mailer), Arc::new(FakeMailbox::default()))
+}
+
+fn a_workbench_through(mailer: Option<Arc<dyn Mailer>>, mailbox: Arc<FakeMailbox>) -> Wired {
     let clock = Arc::new(FixedClock::new(clock::at(1_700_000_000)));
     let published = Arc::new(FakePublisher::default());
     let context = Context {
@@ -57,18 +71,18 @@ fn a_workbench_with(mailing: bool) -> Wired {
         outbox.clone(),
         notifications_messaging::message_for,
     ));
-    let mailbox = Arc::new(FakeMailbox::default());
-    let mailer: Arc<dyn Mailer> = mailbox.clone();
+    let projects = Arc::new(InMemoryKnownProjects::new());
     let ports = Ports {
         events: store.clone(),
         settings: Arc::new(InMemoryEventStore::new()),
         transactions: Arc::new(InMemoryTransactions::new()),
         accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-        catalog: Arc::new(InMemoryNoticeCatalog::new()),
+        projects: ProjectParts::of(projects.clone()),
+        catalog: Arc::new(InMemoryNoticeCatalog::beside(projects)),
         blocks: Arc::new(InMemoryKnownBlocks::new()),
-        inbox: Arc::new(InMemoryInbox::new(clock)),
+        inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         outbox: outbox.clone(),
-        mailing: mailing.then(|| {
+        mailing: mailer.map(|mailer| {
             NoticeMailing::through(
                 mailer,
                 ORIGIN,
@@ -84,6 +98,7 @@ fn a_workbench_with(mailing: bool) -> Wired {
         outbox,
         published,
         mailbox,
+        clock,
     }
 }
 

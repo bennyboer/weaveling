@@ -110,7 +110,8 @@ impl AccountsCore {
     ) -> Result<InvitationTicket, AccountsError> {
         self.assert_into_a_project(&found.scope)?;
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.assert_not_paused(transaction, &found.scope).await?;
+            self.assert_project_takes_invitations(transaction, &found.scope)
+                .await?;
             let ticket = self.take_invitation_ticket(transaction, digest).await?;
             self.events
                 .execute(
@@ -211,8 +212,9 @@ impl AccountsCore {
         Ok(())
     }
 
-    /// Refuses an invitation into a project that lies in the trash.
-    pub(super) async fn assert_not_paused(
+    /// Refuses an invitation into a project that was deleted, as invalid,
+    /// and into one that lies in the trash, as paused.
+    pub(super) async fn assert_project_takes_invitations(
         &self,
         transaction: &mut Transaction,
         scope: &InvitationScope,
@@ -220,7 +222,20 @@ impl AccountsCore {
         let InvitationScope::Project { project } = scope else {
             return Ok(());
         };
-        if self.catalog.is_in_the_trash(transaction, project).await? {
+        if self
+            .projects
+            .kept
+            .is_deleted(Some(&mut *transaction), project)
+            .await?
+        {
+            return Err(AccountsError::InvitationInvalid);
+        }
+        if self
+            .projects
+            .trash
+            .is_in_the_trash(Some(transaction), project)
+            .await?
+        {
             return Err(AccountsError::InvitationPaused);
         }
 
@@ -235,23 +250,27 @@ impl AccountsCore {
         in_the_trash: bool,
     ) -> Result<(), AccountsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog
-                .remember_trash(transaction, project, Version::of(version), in_the_trash)
+            self.projects
+                .kept
+                .remember_trash(transaction, project, in_the_trash, Version::of(version))
                 .await?;
 
             Ok(())
         })
     }
 
-    pub async fn forget_trash(
+    /// Forgets whether a deleted project was in the trash, and lays a tombstone at the time it was deleted,
+    /// or when it is heard if that is later. A trashing heard late then changes nothing.
+    pub async fn forget_project(
         &self,
         within: Option<&mut Transaction>,
         project: &str,
-        version: u64,
+        at: OffsetDateTime,
     ) -> Result<(), AccountsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog
-                .forget_trash(transaction, project, Version::of(version), self.clock.now())
+            self.projects
+                .kept
+                .forget(transaction, project, at.max(self.clock.now()))
                 .await?;
 
             Ok(())

@@ -3,7 +3,6 @@ mod invitations_memory;
 mod known_memory;
 mod memory;
 mod pending_memory;
-mod project_names_memory;
 mod sessions_memory;
 mod subjects_memory;
 
@@ -17,8 +16,6 @@ mod known_suite;
 mod memory_tests;
 #[cfg(test)]
 mod pending_suite;
-#[cfg(test)]
-mod project_names_suite;
 #[cfg(test)]
 mod sessions_suite;
 #[cfg(test)]
@@ -42,8 +39,6 @@ pub mod postgres;
 #[cfg(all(test, feature = "postgres"))]
 mod postgres_tests;
 #[cfg(feature = "postgres")]
-mod project_names_postgres;
-#[cfg(feature = "postgres")]
 mod sessions_postgres;
 #[cfg(feature = "postgres")]
 mod subjects_postgres;
@@ -56,8 +51,6 @@ mod invitations_sqlite;
 mod known_sqlite;
 #[cfg(feature = "sqlite")]
 mod pending_sqlite;
-#[cfg(feature = "sqlite")]
-mod project_names_sqlite;
 #[cfg(feature = "sqlite")]
 mod sessions_sqlite;
 #[cfg(feature = "sqlite")]
@@ -72,7 +65,6 @@ pub use guests_memory::InMemoryGuestCatalog;
 pub use invitations_memory::InMemoryGuestInvitationCatalog;
 pub use known_memory::InMemoryKnownProjectGuestCatalog;
 pub use pending_memory::InMemoryPendingGuestInvitations;
-pub use project_names_memory::InMemoryKnownProjects;
 pub use sessions_memory::InMemoryGuestSessions;
 pub use subjects_memory::InMemorySubjectCatalog;
 
@@ -86,8 +78,6 @@ pub use invitations_postgres::PostgresGuestInvitationCatalog;
 pub use known_postgres::PostgresKnownProjectGuestCatalog;
 #[cfg(feature = "postgres")]
 pub use pending_postgres::PostgresPendingGuestInvitations;
-#[cfg(feature = "postgres")]
-pub use project_names_postgres::PostgresKnownProjects;
 #[cfg(feature = "postgres")]
 pub use sessions_postgres::PostgresGuestSessions;
 #[cfg(feature = "postgres")]
@@ -103,8 +93,6 @@ pub use invitations_sqlite::SqliteGuestInvitationCatalog;
 pub use known_sqlite::SqliteKnownProjectGuestCatalog;
 #[cfg(feature = "sqlite")]
 pub use pending_sqlite::SqlitePendingGuestInvitations;
-#[cfg(feature = "sqlite")]
-pub use project_names_sqlite::SqliteKnownProjects;
 #[cfg(feature = "sqlite")]
 pub use sessions_sqlite::SqliteGuestSessions;
 #[cfg(feature = "sqlite")]

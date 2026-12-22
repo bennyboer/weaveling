@@ -4,7 +4,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use notifications_core::{NotificationsCore, Person, ProjectLink, ProjectName, SpokenLanguage};
+use notifications_core::{HearsProjects, NotificationsCore, Person, SpokenLanguage};
 use projects_contract::{DELETED, ProjectEventDTO, RENAMED, STARTED};
 use speech::Language;
 use transacting::Transaction;
@@ -113,23 +113,21 @@ impl KeptHandler for RememberProjectNamesListener {
         message: &Message,
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<ProjectEventDTO>(message)?;
-        let project = ProjectLink::from(told.aggregate.id.as_str());
+        let project = told.aggregate.id.as_str();
 
         match told.event.body {
             ProjectEventDTO::Started { name } | ProjectEventDTO::Renamed { name } => Ok(self
                 .notifications
                 .remember_project_name(
                     Some(transaction),
-                    &ProjectName {
-                        project,
-                        version: Version::of(told.aggregate.version),
-                        name,
-                    },
+                    project,
+                    &name,
+                    Version::of(told.aggregate.version),
                 )
                 .await?),
             ProjectEventDTO::Deleted => Ok(self
                 .notifications
-                .lay_project_tombstone(Some(transaction), &project, message.occurred_at)
+                .forget_project(Some(transaction), project, message.occurred_at)
                 .await?),
             ProjectEventDTO::DetailsChanged { .. }
             | ProjectEventDTO::QuotationChanged { .. }

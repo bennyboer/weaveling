@@ -1,11 +1,12 @@
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use eventsourcing::AccountId;
+use eventsourcing::{AccountId, Version};
 use live::{Broadcaster, Teller};
 use notifications_core::{
-    CatalogError, Channel, Gone, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, ProjectLink,
-    ProjectName, Subject,
+    CatalogError, Channel, Gone, GuestLink, KnownProjects, NoticeCatalog, NoticeId, NoticeSummary,
+    ProjectLink, ProjectNames, ProjectParts, ProjectsError, Subject,
 };
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -23,6 +24,28 @@ impl TellingNotices {
             kept,
             teller: Arc::new(Teller::new(broadcaster)),
         }
+    }
+
+    /// Tells the accounts with open notices about a project, once the transaction commits.
+    pub(crate) async fn tell_noticed_about(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<(), CatalogError> {
+        let (teller, accounts, of) = (
+            self.teller.clone(),
+            self.kept
+                .accounts_noticed_about(transaction, project)
+                .await?,
+            project.to_string(),
+        );
+        transaction.after_commit(async move {
+            for account in accounts {
+                teller.tell(NoticeChanges(account), &of, ());
+            }
+        });
+
+        Ok(())
     }
 }
 
@@ -86,54 +109,6 @@ impl NoticeCatalog for TellingNotices {
         self.kept.notices_of_guest(transaction, guest).await
     }
 
-    async fn remember_project_name(
-        &self,
-        transaction: &mut Transaction,
-        named: &ProjectName,
-    ) -> Result<(), CatalogError> {
-        self.kept.remember_project_name(transaction, named).await
-    }
-
-    async fn project_names(
-        &self,
-        projects: &[ProjectLink],
-    ) -> Result<Vec<ProjectName>, CatalogError> {
-        self.kept.project_names(projects).await
-    }
-
-    async fn lay_project_tombstone(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        self.kept
-            .lay_project_tombstone(transaction, project, at)
-            .await?;
-        let (teller, accounts, of) = (
-            self.teller.clone(),
-            self.kept
-                .accounts_noticed_about(transaction, project)
-                .await?,
-            project.to_string(),
-        );
-        transaction.after_commit(async move {
-            for account in accounts {
-                teller.tell(NoticeChanges(account), &of, ());
-            }
-        });
-
-        Ok(())
-    }
-
-    async fn has_project_tombstone(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError> {
-        self.kept.has_project_tombstone(within, project).await
-    }
-
     async fn accounts_noticed_about(
         &self,
         transaction: &mut Transaction,
@@ -162,6 +137,35 @@ impl NoticeCatalog for TellingNotices {
         self.kept.forget(transaction, notice, at).await
     }
 
+    async fn remember_claim(
+        &self,
+        transaction: &mut Transaction,
+        notice: &NoticeId,
+        channel: Channel,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        self.kept
+            .remember_claim(transaction, notice, channel, at)
+            .await
+    }
+
+    async fn forget_claim(
+        &self,
+        transaction: &mut Transaction,
+        notice: &NoticeId,
+        channel: Channel,
+    ) -> Result<(), CatalogError> {
+        self.kept.forget_claim(transaction, notice, channel).await
+    }
+
+    async fn claimed_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<(NoticeId, Channel)>, CatalogError> {
+        self.kept.claimed_before(before, at_most).await
+    }
+
     async fn forget_notice_tombstones_laid_before(
         &self,
         transaction: &mut Transaction,
@@ -170,17 +174,6 @@ impl NoticeCatalog for TellingNotices {
     ) -> Result<u64, CatalogError> {
         self.kept
             .forget_notice_tombstones_laid_before(transaction, before, at_most)
-            .await
-    }
-
-    async fn forget_project_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.kept
-            .forget_project_tombstones_laid_before(transaction, before, at_most)
             .await
     }
     async fn lay_tombstone_of(
@@ -209,5 +202,91 @@ impl NoticeCatalog for TellingNotices {
         self.kept
             .forget_subject_tombstones_laid_before(transaction, before, at_most)
             .await
+    }
+}
+
+/// What notifications keeps of the projects, telling those with open notices about a project once it is deleted.
+/// So their bell drops the notices of a project that is gone.
+pub struct TellingProjects {
+    kept: ProjectParts,
+    notices: Arc<TellingNotices>,
+}
+
+impl TellingProjects {
+    pub fn around(kept: ProjectParts, notices: Arc<TellingNotices>) -> Self {
+        Self { kept, notices }
+    }
+}
+
+#[async_trait]
+impl KnownProjects for TellingProjects {
+    async fn remember_name(
+        &self,
+        transaction: &mut Transaction,
+        project: &str,
+        name: &str,
+        version: Version,
+    ) -> Result<(), ProjectsError> {
+        self.kept
+            .kept
+            .remember_name(transaction, project, name, version)
+            .await
+    }
+
+    async fn remember_trash(
+        &self,
+        transaction: &mut Transaction,
+        project: &str,
+        in_the_trash: bool,
+        version: Version,
+    ) -> Result<(), ProjectsError> {
+        self.kept
+            .kept
+            .remember_trash(transaction, project, in_the_trash, version)
+            .await
+    }
+
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        project: &str,
+        at: OffsetDateTime,
+    ) -> Result<(), ProjectsError> {
+        self.kept.kept.forget(transaction, project, at).await?;
+        self.notices
+            .tell_noticed_about(transaction, &ProjectLink::from(project))
+            .await
+            .map_err(ProjectsError::backend)
+    }
+
+    async fn deleted_among(
+        &self,
+        within: Option<&mut Transaction>,
+        projects: &[&str],
+    ) -> Result<HashSet<String>, ProjectsError> {
+        self.kept.kept.deleted_among(within, projects).await
+    }
+
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, ProjectsError> {
+        self.kept
+            .kept
+            .forget_tombstones_laid_before(transaction, before, at_most)
+            .await
+    }
+}
+
+#[async_trait]
+impl ProjectNames for TellingProjects {
+    async fn names_of(
+        &self,
+        within: Option<&mut Transaction>,
+        projects: &[&str],
+    ) -> Result<HashMap<String, String>, ProjectsError> {
+        self.kept.names.names_of(within, projects).await
     }
 }

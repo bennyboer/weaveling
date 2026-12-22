@@ -22,6 +22,7 @@ acting = { version = "0.1.0", path = "../../../libraries/acting", package = "wea
 ending = { version = "0.1.0", path = "../../../libraries/ending", package = "weaveling-ending" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling-ids" }
 mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
 speech = { version = "0.1.0", path = "../../../libraries/speech", package = "weaveling-speech" }
@@ -32,4 +33,5 @@ transacting = { version = "0.1.0", path = "../../../libraries/transacting", pack
 trash = { version = "0.1.0", path = "../../../libraries/trash", package = "weaveling-trash" }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 speech = { version = "0.1.0", path = "../../../libraries/speech", package = "weaveling-speech", features = ["testing"] }

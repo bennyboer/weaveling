@@ -1,5 +1,6 @@
 use access::AccessError;
 use authorizing::AuthorizerError;
+use projects_support::ProjectsError;
 use thiserror::Error;
 use transacting::{Failure, LostRace};
 
@@ -13,6 +14,8 @@ pub enum AppearancesError {
     Authorizer(#[from] AuthorizerError),
     #[error(transparent)]
     Access(#[from] AccessError),
+    #[error(transparent)]
+    Projects(#[from] ProjectsError),
     #[error("there is no such idea or asset")]
     NotThere,
     #[error("the transaction around the change failed")]

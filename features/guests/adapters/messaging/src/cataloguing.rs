@@ -143,7 +143,7 @@ mod tests {
     use eventsourcing::{Agent, AggregateId, EventSourcingService, InMemoryEventStore};
     use guests_catalog::{
         InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
-        InMemoryKnownProjects, InMemorySubjectCatalog,
+        InMemorySubjectCatalog,
     };
     use guests_core::{
         AccessToken, Guest, GuestCatalog, GuestCommand, GuestEvent, GuestName, Joiner, Joining,
@@ -158,7 +158,8 @@ mod tests {
 
     use super::*;
 
-    use guests_core::{AccountParts, Guards, GuestStores, Remembered};
+    use guests_core::{AccountParts, Guards, GuestStores, ProjectParts, Remembered};
+    use projects_support::InMemoryKnownProjects;
 
     #[tokio::test]
     async fn a_guest_who_joined_is_listed_and_found_by_their_access_token() {
@@ -186,7 +187,7 @@ mod tests {
                 },
                 Remembered {
                     accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-                    projects: Arc::new(InMemoryKnownProjects::new()),
+                    projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
                     access: access.clone(),
                     blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new()),
                 },

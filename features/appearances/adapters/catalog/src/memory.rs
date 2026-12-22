@@ -17,7 +17,6 @@ struct Appearances {
     seen: BTreeMap<(Subject, Place), Seen>,
     subject_tombstones: BTreeMap<Subject, OffsetDateTime>,
     place_tombstones: BTreeMap<Place, OffsetDateTime>,
-    project_tombstones: BTreeMap<ProjectLink, OffsetDateTime>,
     projects: BTreeMap<Subject, ProjectLink>,
     place_projects: BTreeMap<Place, ProjectLink>,
     assets_told: BTreeMap<Place, u64>,
@@ -256,8 +255,6 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
         let long_gone_subjects =
             oldest_laid_before(&appearances.subject_tombstones, before, at_most);
         let long_gone_places = oldest_laid_before(&appearances.place_tombstones, before, at_most);
-        let long_gone_projects =
-            oldest_laid_before(&appearances.project_tombstones, before, at_most);
 
         for subject in &long_gone_subjects {
             appearances.subject_tombstones.remove(subject);
@@ -266,14 +263,11 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
         for place in &long_gone_places {
             appearances.place_tombstones.remove(place);
         }
-        for project in &long_gone_projects {
-            appearances.project_tombstones.remove(project);
-        }
 
-        Ok(u64::try_from(
-            long_gone_subjects.len() + long_gone_places.len() + long_gone_projects.len(),
+        Ok(
+            u64::try_from(long_gone_subjects.len() + long_gone_places.len())
+                .expect("a count of tombstones fits"),
         )
-        .expect("a count of tombstones fits"))
     }
 
     async fn places_of(&self, subject: &Subject) -> Result<Vec<Place>, CatalogError> {
@@ -320,10 +314,6 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
     ) -> Result<Vec<Subject>, CatalogError> {
         self.undo_on_rollback(transaction)?;
         let mut appearances = self.write();
-        appearances
-            .project_tombstones
-            .entry(project.clone())
-            .or_insert(at);
         let places: Vec<Place> = appearances
             .place_projects
             .iter()
@@ -354,14 +344,6 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
         appeared.dedup();
 
         Ok(appeared)
-    }
-
-    async fn is_project_forgotten(
-        &self,
-        _transaction: &mut Transaction,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError> {
-        Ok(self.read().project_tombstones.contains_key(project))
     }
 
     async fn remember_place_project(

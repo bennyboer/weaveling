@@ -4,6 +4,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use authorizing::{AccessChanges, AccessWatch, Act, Authorizer, AuthorizerError, Readable};
 use eventsourcing::Agent;
+use projects_support::{KnownProjects, ProjectTrash};
 use transacting::Transaction;
 
 use crate::catalog::MembershipCatalog;
@@ -11,13 +12,22 @@ use crate::members::{ProjectLink, Role};
 
 pub struct MembersAuthorizer {
     catalog: Arc<dyn MembershipCatalog>,
+    projects: Arc<dyn KnownProjects>,
+    trash: Arc<dyn ProjectTrash>,
     changes: AccessChanges,
 }
 
 impl MembersAuthorizer {
-    pub fn new(catalog: Arc<dyn MembershipCatalog>) -> Self {
+    /// Members decide by their roles; a project in the trash or deleted is left out.
+    pub fn new(
+        catalog: Arc<dyn MembershipCatalog>,
+        projects: Arc<dyn KnownProjects>,
+        trash: Arc<dyn ProjectTrash>,
+    ) -> Self {
         Self {
             catalog,
+            projects,
+            trash,
             changes: AccessChanges::new(),
         }
     }
@@ -53,13 +63,24 @@ impl Authorizer for MembersAuthorizer {
                     .await
                     .map_err(AuthorizerError::backend)?
                     .is_some_and(|role| role.permits(act));
-                if !permitted || act == Act::Restore {
-                    return Ok(permitted);
+                if !permitted {
+                    return Ok(false);
+                }
+                if self
+                    .projects
+                    .is_deleted(within.as_deref_mut(), project.as_str())
+                    .await
+                    .map_err(AuthorizerError::backend)?
+                {
+                    return Ok(false);
+                }
+                if act == Act::Restore {
+                    return Ok(true);
                 }
 
                 Ok(!self
-                    .catalog
-                    .is_in_the_trash(within, &project)
+                    .trash
+                    .is_in_the_trash(within, project.as_str())
                     .await
                     .map_err(AuthorizerError::backend)?)
             }
@@ -71,24 +92,35 @@ impl Authorizer for MembersAuthorizer {
             Agent::System => Ok(Readable::Everything),
             Agent::Local | Agent::Guest(_) => Ok(Readable::Only(BTreeSet::new())),
             Agent::Account(account) => {
-                let mut readable = BTreeSet::new();
-                for membership in self
+                let memberships = self
                     .catalog
                     .memberships_of(None, account)
                     .await
-                    .map_err(AuthorizerError::backend)?
-                {
-                    if !self
-                        .catalog
-                        .is_in_the_trash(None, &membership.project)
-                        .await
-                        .map_err(AuthorizerError::backend)?
-                    {
-                        readable.insert(membership.project.to_string());
-                    }
-                }
+                    .map_err(AuthorizerError::backend)?;
+                let projects: Vec<&str> = memberships
+                    .iter()
+                    .map(|membership| membership.project.as_str())
+                    .collect();
+                let trashed = self
+                    .trash
+                    .in_the_trash_among(None, &projects)
+                    .await
+                    .map_err(AuthorizerError::backend)?;
+                let deleted = self
+                    .projects
+                    .deleted_among(None, &projects)
+                    .await
+                    .map_err(AuthorizerError::backend)?;
 
-                Ok(Readable::Only(readable))
+                Ok(Readable::Only(
+                    projects
+                        .into_iter()
+                        .filter(|project| {
+                            !trashed.contains(*project) && !deleted.contains(*project)
+                        })
+                        .map(str::to_owned)
+                        .collect::<BTreeSet<String>>(),
+                ))
             }
         }
     }
@@ -104,7 +136,10 @@ impl Authorizer for MembersAuthorizer {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
     use std::sync::Mutex;
+
+    use projects_support::{InMemoryKnownProjects, ProjectsError};
 
     use eventsourcing::{AccountId, Version};
 
@@ -131,35 +166,6 @@ mod tests {
             _members: &ProjectMembers,
         ) -> Result<(), CatalogError> {
             Ok(())
-        }
-
-        async fn remember_trash(
-            &self,
-            _transaction: &mut Transaction,
-            _project: &ProjectLink,
-            _version: Version,
-            _in_the_trash: bool,
-        ) -> Result<(), CatalogError> {
-            Ok(())
-        }
-
-        async fn forget_trash(
-            &self,
-            _transaction: &mut Transaction,
-            _project: &ProjectLink,
-            _version: Version,
-            _at: OffsetDateTime,
-        ) -> Result<(), CatalogError> {
-            Ok(())
-        }
-
-        async fn forget_trash_gone_before(
-            &self,
-            _transaction: &mut Transaction,
-            _before: OffsetDateTime,
-            _at_most: u64,
-        ) -> Result<u64, CatalogError> {
-            Ok(0)
         }
 
         async fn remember_leaving(
@@ -210,25 +216,6 @@ mod tests {
             Ok(Vec::new())
         }
 
-        async fn is_in_the_trash(
-            &self,
-            within: Option<&mut Transaction>,
-            project: &ProjectLink,
-        ) -> Result<bool, CatalogError> {
-            if within.is_some() {
-                self.asked_within
-                    .lock()
-                    .expect("never poisoned")
-                    .push("trash");
-            }
-            Ok(self
-                .trashed
-                .lock()
-                .expect("never poisoned")
-                .iter()
-                .any(|trashed| trashed == project.as_str()))
-        }
-
         async fn role_of(
             &self,
             within: Option<&mut Transaction>,
@@ -277,12 +264,48 @@ mod tests {
         }
     }
 
+    #[async_trait]
+    impl ProjectTrash for Kept {
+        async fn in_the_trash_among(
+            &self,
+            within: Option<&mut Transaction>,
+            projects: &[&str],
+        ) -> Result<HashSet<String>, ProjectsError> {
+            if within.is_some() {
+                self.asked_within
+                    .lock()
+                    .expect("never poisoned")
+                    .push("trash");
+            }
+
+            Ok(self
+                .trashed
+                .lock()
+                .expect("never poisoned")
+                .iter()
+                .filter(|trashed| projects.contains(&trashed.as_str()))
+                .cloned()
+                .collect())
+        }
+    }
+
+    fn authorizing(kept: Arc<Kept>) -> MembersAuthorizer {
+        authorizing_beside(kept, Arc::new(InMemoryKnownProjects::new()))
+    }
+
+    fn authorizing_beside(
+        kept: Arc<Kept>,
+        projects: Arc<InMemoryKnownProjects>,
+    ) -> MembersAuthorizer {
+        MembersAuthorizer::new(kept.clone(), projects, kept)
+    }
+
     fn ada() -> AccountId {
         AccountId::from("account_ada")
     }
 
     fn an_authorizer(roles: Vec<(&str, AccountId, Role)>) -> MembersAuthorizer {
-        MembersAuthorizer::new(Arc::new(Kept {
+        authorizing(Arc::new(Kept {
             roles: Mutex::new(
                 roles
                     .into_iter()
@@ -299,7 +322,7 @@ mod tests {
         roles: Vec<(&str, AccountId, Role)>,
         trashed: &[&str],
     ) -> MembersAuthorizer {
-        MembersAuthorizer::new(Arc::new(Kept {
+        authorizing(Arc::new(Kept {
             roles: Mutex::new(
                 roles
                     .into_iter()
@@ -372,6 +395,48 @@ mod tests {
                 "{role:?}: only an owner may restore what is in the trash"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_deleted_project_is_read_written_managed_and_restored_by_nobody() {
+        // given: ada owning two projects, one of them in the trash and then deleted
+        let kept = Arc::new(Kept {
+            roles: Mutex::new(vec![
+                ("project_1".to_owned(), ada(), Role::Owner),
+                ("project_2".to_owned(), ada(), Role::Owner),
+            ]),
+            trashed: Mutex::new(Vec::new()),
+            down: false,
+            asked_within: Mutex::new(Vec::new()),
+        });
+        let projects = Arc::new(InMemoryKnownProjects::new());
+        let transactions = InMemoryTransactions::new();
+        let mut deleting = transactions
+            .begin()
+            .await
+            .expect("beginning should succeed");
+        projects
+            .forget(&mut deleting, "project_1", OffsetDateTime::UNIX_EPOCH)
+            .await
+            .expect("forgetting should succeed");
+        deleting.finish().await.expect("finishing should succeed");
+        let authorizer = authorizing_beside(kept, projects);
+
+        // expect: she may do nothing in it, though she is still listed as its owner
+        assert!(
+            allowed(&authorizer, &Agent::Account(ada()), "project_1")
+                .await
+                .is_empty(),
+            "a deletion heard before the members are disbanded leaves nobody in"
+        );
+        // and: she reads only the other
+        assert_eq!(
+            authorizer
+                .readable_by(&Agent::Account(ada()))
+                .await
+                .expect("asking should succeed"),
+            Readable::Only(BTreeSet::from(["project_2".to_owned()]))
+        );
     }
 
     #[tokio::test]
@@ -457,7 +522,7 @@ mod tests {
             down: false,
             asked_within: Mutex::new(Vec::new()),
         });
-        let authorizer = MembersAuthorizer::new(kept.clone());
+        let authorizer = authorizing(kept.clone());
         // and: a transaction held by whoever asks
         let mut transaction = InMemoryTransactions::new()
             .begin()
@@ -487,7 +552,7 @@ mod tests {
     #[tokio::test]
     async fn a_list_that_cannot_be_asked_is_a_failure_not_a_no() {
         // given: a list of members that is down
-        let authorizer = MembersAuthorizer::new(Arc::new(Kept {
+        let authorizer = authorizing(Arc::new(Kept {
             roles: Mutex::new(vec![]),
             trashed: Mutex::new(Vec::new()),
             down: true,
@@ -551,7 +616,7 @@ mod tests {
     #[tokio::test]
     async fn a_list_that_cannot_be_asked_is_a_failure_not_nothing_to_read() {
         // given: a list of members that is down
-        let authorizer = MembersAuthorizer::new(Arc::new(Kept {
+        let authorizer = authorizing(Arc::new(Kept {
             roles: Mutex::new(vec![]),
             trashed: Mutex::new(Vec::new()),
             down: true,

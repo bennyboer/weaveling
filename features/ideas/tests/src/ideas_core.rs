@@ -13,7 +13,9 @@ use transacting::{InMemoryTransactions, Transactions};
 
 use ideas_core::{
     IdeaError, IdeaEvent, IdeaId, IdeaStores, IdeaTitle, IdeasCore, IdeasError, KIND, ProjectLink,
+    Remembered,
 };
+use projects_support::InMemoryKnownProjects;
 
 fn a_workbench() -> (IdeasCore, Arc<FixedClock>) {
     let clock = Arc::new(FixedClock::new(clock::at(1_000)));
@@ -426,7 +428,10 @@ async fn an_idea_retitled_while_failing(
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: Arc::new(InMemoryIdeaCatalog::new()),
             },
-            AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
+            Remembered {
+                projects: Arc::new(InMemoryKnownProjects::new()),
+                access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
+            },
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(clock::at(1_000))),
         )

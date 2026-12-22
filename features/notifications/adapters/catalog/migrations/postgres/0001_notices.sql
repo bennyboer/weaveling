@@ -22,25 +22,21 @@ CREATE INDEX notices_by_subject ON notices (subject_kind, subject_id)
     WHERE subject_id IS NOT NULL;
 
 
-CREATE TABLE project_names (
-    project          TEXT COLLATE "C" PRIMARY KEY,
-    version          BIGINT           NOT NULL,
-    name             TEXT             NOT NULL
-);
-
-CREATE TABLE project_tombstones (
-    project          TEXT COLLATE "C" PRIMARY KEY,
-    laid_at          TIMESTAMPTZ      NOT NULL
-);
-
-CREATE INDEX project_tombstones_by_laid_at ON project_tombstones (laid_at);
-
 CREATE TABLE notice_tombstones (
     notice           TEXT COLLATE "C" PRIMARY KEY,
     laid_at          TIMESTAMPTZ      NOT NULL
 );
 
 CREATE INDEX notice_tombstones_by_laid_at ON notice_tombstones (laid_at);
+
+CREATE TABLE delivery_claims (
+    notice           TEXT COLLATE "C" NOT NULL,
+    channel          TEXT COLLATE "C" NOT NULL,
+    claimed_at       TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (notice, channel)
+);
+
+CREATE INDEX delivery_claims_by_claimed_at ON delivery_claims (claimed_at);
 
 CREATE TABLE subject_tombstones (
     subject_kind     TEXT COLLATE "C" NOT NULL,

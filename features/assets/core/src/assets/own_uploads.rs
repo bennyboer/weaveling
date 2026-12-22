@@ -5,7 +5,7 @@ use eventsourcing::Agent;
 
 use crate::asset::{AssetType, Owner, ProjectLink};
 use crate::assets::AssetsCore;
-use crate::catalog::{UploadMark, UploadsOf, UploadsSorted};
+use crate::catalog::{Upload, UploadMark, UploadsOf, UploadsSorted};
 use crate::error::AssetsError;
 use crate::id::AssetId;
 use crate::storage::{Listed, OwnUpload};
@@ -54,6 +54,7 @@ impl AssetsCore {
 
             Ok::<_, AssetsError>((uploads, uses))
         })?;
+        let uploads = self.with_project_names(uploads).await?;
         let mut writable: HashMap<ProjectLink, bool> = HashMap::new();
         let mut listed = Vec::with_capacity(uploads.len());
         for upload in uploads {
@@ -87,6 +88,28 @@ impl AssetsCore {
             .map(|own: &OwnUpload| UploadMark::from(&own.upload));
 
         Ok(Listed::paged(listed, last, at_most))
+    }
+
+    /// Adds the name of the project each upload went into, as it is kept.
+    pub(super) async fn with_project_names(
+        &self,
+        mut uploads: Vec<Upload>,
+    ) -> Result<Vec<Upload>, AssetsError> {
+        let projects: Vec<&str> = uploads
+            .iter()
+            .filter_map(|upload| match &upload.owner {
+                Owner::Project(project) => Some(project.as_str()),
+                Owner::Account(_) => None,
+            })
+            .collect();
+        let names = self.projects.names.names_of(None, &projects).await?;
+        for upload in &mut uploads {
+            if let Owner::Project(project) = &upload.owner {
+                upload.project_name = names.get(project.as_str()).cloned();
+            }
+        }
+
+        Ok(uploads)
     }
 
     /// Returns how many bytes the signed-in account's uploads use, wherever they went, and its limit.

@@ -8,7 +8,7 @@ use assets_catalog::{InMemoryAccountLimits, InMemoryAssetCatalog, InMemoryAssetU
 use assets_contents::{FolderContents, InMemoryContents};
 use assets_core::{
     AccountLimits, AssetCatalog, AssetEvent, AssetStores, AssetUses, AssetsCore, Contents, Guards,
-    Remembered,
+    InMemoryKnownProjects, ProjectParts, Remembered,
 };
 use assets_images::WebpImages;
 use assets_messaging::{
@@ -64,6 +64,7 @@ pub struct Ports {
     pub account_limits: Arc<dyn AccountLimits>,
     pub uses: Arc<dyn AssetUses>,
     pub guest_access: Arc<dyn KnownGuestAccess>,
+    pub projects: ProjectParts,
     pub contents: Arc<dyn Contents>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
@@ -92,6 +93,7 @@ pub fn core(ports: &Ports, context: &Context) -> AssetsCore {
             access: ports.heard.access.clone(),
             uses: ports.uses.clone(),
             guest_access: ports.guest_access.clone(),
+            projects: ports.projects.clone(),
         },
         Guards {
             authorizer: ports.heard.authorizer(context),
@@ -200,6 +202,7 @@ impl Feature for AssetFeature {
             account_limits: Arc::new(InMemoryAccountLimits::new()),
             uses: Arc::new(InMemoryAssetUses::new()),
             guest_access: Arc::new(InMemoryGuestAccess::new()),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
             contents: Arc::new(InMemoryContents::new()),
             heard: Heard::in_memory(context),
             outbox,
@@ -227,6 +230,9 @@ impl Feature for AssetFeature {
             account_limits: Arc::new(assets_catalog::PostgresAccountLimits::new()),
             uses: Arc::new(assets_catalog::PostgresAssetUses::new()),
             guest_access: Arc::new(guests_support::PostgresGuestAccess::new(pool.clone())),
+            projects: ProjectParts::of(Arc::new(projects_support::PostgresKnownProjects::new(
+                pool.clone(),
+            ))),
             contents: Arc::new(assets_contents::PostgresContents::new(pool.clone())),
             heard: Heard::on_postgres(&pool, context),
             outbox,
@@ -242,6 +248,7 @@ impl Feature for AssetFeature {
             assets_catalog::postgres::migrations(),
             assets_contents::postgres::migrations(),
             guests_support::postgres::migrations(),
+            projects_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -269,6 +276,9 @@ impl Feature for AssetFeature {
             account_limits: Arc::new(assets_catalog::SqliteAccountLimits::new()),
             uses: Arc::new(assets_catalog::SqliteAssetUses::new()),
             guest_access: Arc::new(guests_support::SqliteGuestAccess::new(pool.clone())),
+            projects: ProjectParts::of(Arc::new(projects_support::SqliteKnownProjects::new(
+                pool.clone(),
+            ))),
             contents: Arc::new(FolderContents::new(folder)),
             heard: Heard::on_sqlite(&pool, context),
             outbox,
@@ -283,6 +293,7 @@ impl Feature for AssetFeature {
             outbox::sqlite::migrations(),
             assets_catalog::sqlite::migrations(),
             guests_support::sqlite::migrations(),
+            projects_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

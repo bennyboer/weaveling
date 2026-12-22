@@ -8,13 +8,13 @@ use chores::ForgetOldTombstones;
 use eventsourcing::{EventStore, InMemoryEventStore};
 use guests_catalog::{
     InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
-    InMemoryKnownBlocks, InMemoryKnownProjectGuestCatalog, InMemoryKnownProjects,
-    InMemoryPendingGuestInvitations, InMemorySubjectCatalog,
+    InMemoryKnownBlocks, InMemoryKnownProjectGuestCatalog, InMemoryPendingGuestInvitations,
+    InMemorySubjectCatalog,
 };
 use guests_core::{
     AccountParts, Guards, GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent,
     GuestMailing, GuestSessions, GuestStores, GuestsCore, KnownBlocks, KnownProjectGuestCatalog,
-    KnownProjectGuestEvent, KnownProjects, PendingGuestInvitations, Remembered, SubjectCatalog,
+    KnownProjectGuestEvent, PendingGuestInvitations, ProjectParts, Remembered, SubjectCatalog,
 };
 use guests_messaging::{
     CatalogueGuestInvitationListener, CatalogueGuestListener, CatalogueKnownProjectGuestListener,
@@ -25,6 +25,7 @@ use guests_messaging::{
 };
 use mailing::Mailer;
 use outbox::{InMemoryOutbox, Outbox};
+use projects_support::InMemoryKnownProjects;
 use throttling::{ForgetOldTries, HourlyCap, InMemoryThrottles, Throttles};
 use transacting::{InMemoryTransactions, Transactions};
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
@@ -42,7 +43,7 @@ pub struct Ports {
     pub invitations: Arc<dyn GuestInvitationCatalog>,
     pub subjects: Arc<dyn SubjectCatalog>,
     pub accounts: AccountParts,
-    pub projects: Arc<dyn KnownProjects>,
+    pub projects: ProjectParts,
     pub guests: Arc<dyn GuestCatalog>,
     pub known_project_guests: Arc<dyn KnownProjectGuestCatalog>,
     pub sessions: Arc<dyn GuestSessions>,
@@ -162,7 +163,7 @@ fn kept_in_memory(context: &Context) -> Ports {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
         accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-        projects: Arc::new(InMemoryKnownProjects::new()),
+        projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
         guests: Arc::new(InMemoryGuestCatalog::new()),
         known_project_guests: Arc::new(InMemoryKnownProjectGuestCatalog::new()),
         sessions: Arc::new(InMemoryGuestSessions::new()),
@@ -282,7 +283,9 @@ impl Feature for GuestsFeature {
             accounts: AccountParts::of(Arc::new(accounts_support::PostgresAccountPeople::new(
                 pool.clone(),
             ))),
-            projects: Arc::new(guests_catalog::PostgresKnownProjects::new(pool.clone())),
+            projects: ProjectParts::of(Arc::new(projects_support::PostgresKnownProjects::new(
+                pool.clone(),
+            ))),
             guests: Arc::new(guests_catalog::PostgresGuestCatalog::new(pool.clone())),
             known_project_guests: Arc::new(guests_catalog::PostgresKnownProjectGuestCatalog::new(
                 pool.clone(),
@@ -319,6 +322,7 @@ impl Feature for GuestsFeature {
             guests_catalog::postgres::migrations(),
             throttling::postgres::migrations(),
             accounts_support::postgres::migrations(),
+            projects_support::postgres::migrations(),
             blocks_support::postgres::migrations(),
         ]
         .into_iter()
@@ -347,7 +351,9 @@ impl Feature for GuestsFeature {
             accounts: AccountParts::of(Arc::new(accounts_support::SqliteAccountPeople::new(
                 pool.clone(),
             ))),
-            projects: Arc::new(guests_catalog::SqliteKnownProjects::new(pool.clone())),
+            projects: ProjectParts::of(Arc::new(projects_support::SqliteKnownProjects::new(
+                pool.clone(),
+            ))),
             guests: Arc::new(guests_catalog::SqliteGuestCatalog::new(pool.clone())),
             known_project_guests: Arc::new(guests_catalog::SqliteKnownProjectGuestCatalog::new(
                 pool.clone(),
@@ -384,6 +390,7 @@ impl Feature for GuestsFeature {
             guests_catalog::sqlite::migrations(),
             throttling::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
+            projects_support::sqlite::migrations(),
             blocks_support::sqlite::migrations(),
         ]
         .into_iter()

@@ -36,7 +36,7 @@ pub use blocks_support::{
 };
 pub use catalog::{
     CatalogError, GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary, GuestSummary,
-    KnownProjectGuestCatalog, KnownProjectGuestSummary, KnownProjects, SubjectCatalog,
+    KnownProjectGuestCatalog, KnownProjectGuestSummary, SubjectCatalog,
 };
 pub use coming_back::CameBack;
 pub use error::GuestsError;
@@ -48,7 +48,7 @@ pub use guest_name::{GuestName, InvalidGuestName};
 pub use guest_session::{GuestSession, GuestSessions};
 pub use guests::{
     AccountParts, DELETED_KEPT_FOR, ENDED_KEPT_FOR, Guards, GuestStores, GuestsCore,
-    InvitationAsked, Remembered, SHUT_OUT_SETTLES_AFTER, UNCONTACTED_KEPT_FOR,
+    InvitationAsked, ProjectParts, Remembered, SHUT_OUT_SETTLES_AFTER, UNCONTACTED_KEPT_FOR,
 };
 pub use id::{GuestId, GuestInvitationId, KnownProjectGuestId};
 pub use invitation::{

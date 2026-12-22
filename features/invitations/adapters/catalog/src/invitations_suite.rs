@@ -4,7 +4,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use invitations_core::{
     CatalogError, DeclineReason, InvitationCatalog, InvitationId, InvitationSummary,
-    InvitationTokenDigest, Outcome, ProjectLink, ProjectName, Role, Scope,
+    InvitationTokenDigest, Outcome, ProjectLink, Role, Scope,
 };
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions, Tried};
@@ -83,80 +83,6 @@ impl<C: InvitationCatalog> Committing<'_, C> {
             let done = self
                 .catalog
                 .forget_invitation_tombstones_laid_before(transaction, before, at_most)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(done)
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-    }
-
-    pub async fn remember_project_name(&self, named: &ProjectName) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.catalog
-                .remember_project_name(transaction, named)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-    }
-
-    pub async fn remember_trash(
-        &self,
-        project: &str,
-        version: u64,
-        in_the_trash: bool,
-    ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.catalog
-                .remember_trash(
-                    transaction,
-                    &ProjectLink::from(project),
-                    Version::of(version),
-                    in_the_trash,
-                )
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-    }
-
-    pub async fn in_the_trash(&self, project: &str) -> bool {
-        self.catalog
-            .is_in_the_trash(&ProjectLink::from(project))
-            .await
-            .expect("asking should succeed")
-    }
-
-    pub async fn lay_project_tombstone(
-        &self,
-        project: &ProjectLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.catalog
-                .lay_project_tombstone(transaction, project, at)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-    }
-
-    pub async fn forget_project_tombstones_laid_before(
-        &self,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            let done = self
-                .catalog
-                .forget_project_tombstones_laid_before(transaction, before, at_most)
                 .await
                 .map_err(Tried::Refused)?;
 
@@ -681,202 +607,6 @@ pub async fn the_tombstone_of_an_invitation_is_forgotten_oldest_first_and_at_mos
     );
 }
 
-fn a_name(project: &str, version: u64, name: &str) -> ProjectName {
-    ProjectName {
-        project: ProjectLink::from(project),
-        version: Version::of(version),
-        name: name.to_owned(),
-    }
-}
-
-async fn name_known(catalog: &Committing<'_, impl InvitationCatalog>, named: &ProjectName) {
-    catalog
-        .remember_project_name(named)
-        .await
-        .expect("remembering a project's name should succeed");
-}
-
-async fn names(
-    catalog: &Committing<'_, impl InvitationCatalog>,
-    projects: &[&str],
-) -> Vec<ProjectName> {
-    let projects: Vec<ProjectLink> = projects.iter().copied().map(ProjectLink::from).collect();
-
-    catalog
-        .project_names(&projects)
-        .await
-        .expect("asking for names should succeed")
-}
-
-pub async fn the_project_names_asked_for_are_told_by_project_and_no_others(
-    catalog: &Committing<'_, impl InvitationCatalog>,
-) {
-    // given: three projects' names known
-    name_known(catalog, &a_name("project_c", 1, "The Weft")).await;
-    name_known(catalog, &a_name("project_b", 1, "The Shuttle")).await;
-    name_known(catalog, &a_name("project_a", 2, "The Loom")).await;
-
-    // then: asking for none tells none
-    assert!(names(catalog, &[]).await.is_empty());
-    // and: asking for some tells those known, by project
-    assert_eq!(
-        names(catalog, &["project_b", "project_nowhere", "project_a"]).await,
-        vec![
-            a_name("project_a", 2, "The Loom"),
-            a_name("project_b", 1, "The Shuttle"),
-        ]
-    );
-}
-
-pub async fn a_newer_name_replaces_the_older_and_an_older_one_heard_late_changes_nothing(
-    catalog: &Committing<'_, impl InvitationCatalog>,
-) {
-    // given: a project's name known
-    name_known(catalog, &a_name("project_a", 2, "The Loom")).await;
-
-    // when: a newer name is told and older ones late
-    name_known(catalog, &a_name("project_a", 4, "The Silent Loom")).await;
-    for late in [1, 4] {
-        name_known(catalog, &a_name("project_a", late, "Untitled")).await;
-    }
-
-    // then: it is known by the newest
-    assert_eq!(
-        names(catalog, &["project_a"]).await,
-        vec![a_name("project_a", 4, "The Silent Loom")]
-    );
-}
-
-async fn tombstoned(catalog: &Committing<'_, impl InvitationCatalog>, project: &str, laid: i64) {
-    catalog
-        .lay_project_tombstone(&ProjectLink::from(project), clock::at(laid))
-        .await
-        .expect("laying a tombstone should succeed");
-}
-
-async fn forget_long_gone(
-    catalog: &Committing<'_, impl InvitationCatalog>,
-    before: i64,
-    at_most: u64,
-) -> u64 {
-    catalog
-        .forget_project_tombstones_laid_before(clock::at(before), at_most)
-        .await
-        .expect("forgetting tombstones should succeed")
-}
-
-pub async fn the_name_of_a_deleted_project_is_told_no_more_and_a_name_heard_late_brings_it_not_back(
-    catalog: &Committing<'_, impl InvitationCatalog>,
-) {
-    // given: two projects' names known
-    name_known(catalog, &a_name("project_a", 2, "The Loom")).await;
-    name_known(catalog, &a_name("project_b", 1, "The Shuttle")).await;
-
-    // when: one of them and a project never named are deleted
-    tombstoned(catalog, "project_a", 1_000).await;
-    tombstoned(catalog, "project_c", 1_000).await;
-    // and: names of the deleted are heard late
-    name_known(catalog, &a_name("project_a", 3, "The Silent Loom")).await;
-    name_known(catalog, &a_name("project_c", 1, "The Weft")).await;
-
-    // then: only the one not deleted is named
-    assert_eq!(
-        names(catalog, &["project_a", "project_b", "project_c"]).await,
-        vec![a_name("project_b", 1, "The Shuttle")]
-    );
-}
-
-async fn has_tombstone(catalog: &Committing<'_, impl InvitationCatalog>, project: &str) -> bool {
-    catalog
-        .has_project_tombstone(None, &ProjectLink::from(project))
-        .await
-        .expect("asking for a tombstone should succeed")
-}
-
-pub async fn a_project_has_a_tombstone_from_its_deletion_until_it_is_forgotten(
-    catalog: &Committing<'_, impl InvitationCatalog>,
-) {
-    // given: a project named
-    name_known(catalog, &a_name("project_a", 1, "The Loom")).await;
-    // then: it has no tombstone
-    assert!(!has_tombstone(catalog, "project_a").await);
-
-    // when: it is deleted
-    tombstoned(catalog, "project_a", 1_000).await;
-    // then: it has a tombstone
-    assert!(has_tombstone(catalog, "project_a").await);
-    // and: another project has none
-    assert!(!has_tombstone(catalog, "project_b").await);
-
-    // when: tombstones long laid are forgotten
-    forget_long_gone(catalog, 2_000, 10).await;
-    // then: it has none
-    assert!(!has_tombstone(catalog, "project_a").await);
-}
-
-pub async fn a_transaction_reads_the_tombstone_it_laid_before_it_commits(
-    catalog: &Committing<'_, impl InvitationCatalog>,
-) {
-    // given: a transaction that laid the loom's tombstone and has not finished
-    let mut transaction = catalog.begun().await;
-    let uncommitted = catalog.uncommitted();
-    uncommitted
-        .lay_project_tombstone(
-            &mut transaction,
-            &ProjectLink::from("project_loom"),
-            clock::at(1_000),
-        )
-        .await
-        .expect("laying a tombstone should succeed");
-
-    // when: the same transaction asks for tombstones
-    let laid = uncommitted
-        .has_project_tombstone(Some(&mut transaction), &ProjectLink::from("project_loom"))
-        .await
-        .expect("asking for a tombstone should succeed");
-    let not_laid = uncommitted
-        .has_project_tombstone(Some(&mut transaction), &ProjectLink::from("project_weft"))
-        .await
-        .expect("asking for a tombstone should succeed");
-
-    // then: it sees the one it laid, and no other
-    assert!(
-        laid,
-        "a listener holding the transaction must see what it laid"
-    );
-    assert!(!not_laid);
-}
-
-pub async fn the_tombstone_of_a_project_is_laid_once_and_forgotten_oldest_first_and_at_most_so_many(
-    catalog: &Committing<'_, impl InvitationCatalog>,
-) {
-    // given: tombstones laid at different moments, one twice
-    tombstoned(catalog, "project_newest", 3_000).await;
-    tombstoned(catalog, "project_older", 2_000).await;
-    tombstoned(catalog, "project_oldest", 1_000).await;
-    tombstoned(catalog, "project_oldest", 2_900).await;
-
-    // then: forgetting at most one forgets one
-    assert_eq!(forget_long_gone(catalog, 2_500, 1).await, 1);
-    // when: names of both of the older are heard late
-    name_known(catalog, &a_name("project_oldest", 1, "Forgotten")).await;
-    name_known(catalog, &a_name("project_older", 1, "Still gone")).await;
-    // then: the oldest is named again and the older not
-    assert_eq!(
-        names(catalog, &["project_oldest", "project_older"]).await,
-        vec![a_name("project_oldest", 1, "Forgotten")],
-        "the oldest went first, as when it was first laid; once forgotten, nothing late can come"
-    );
-    // and: forgetting again forgets the older
-    assert_eq!(forget_long_gone(catalog, 2_500, 5).await, 1);
-    // and: never the newest
-    assert_eq!(
-        forget_long_gone(catalog, 2_500, 5).await,
-        0,
-        "the newest is not old enough"
-    );
-}
-
 async fn open_to(catalog: &Committing<'_, impl InvitationCatalog>, to: &str) -> Vec<InvitationId> {
     catalog
         .open_to(&EmailAddress::new(to).expect("a plain address"))
@@ -996,11 +726,10 @@ pub async fn the_addresses_invited_into_a_project_and_not_yet_answered_are_told_
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     catalog: &Committing<'_, impl InvitationCatalog>,
 ) {
-    // given: a listed invitation and a project's name
+    // given: a listed invitation
     let kept = a_summary(an_id_at(1_000), "ada@example.com");
     remembered(catalog, &kept).await;
-    name_known(catalog, &a_name("project_1", 1, "Shared")).await;
-    // when: a transaction remembers, forgets and lays a tombstone
+    // when: a transaction remembers and forgets
     let mut transaction = catalog.begun().await;
     let uncommitted = catalog.uncommitted();
     uncommitted
@@ -1014,46 +743,28 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
         .forget(&mut transaction, &kept.id, clock::at(3_000))
         .await
         .expect("forgetting should succeed");
-    uncommitted
-        .lay_project_tombstone(
-            &mut transaction,
-            &ProjectLink::from("project_1"),
-            clock::at(3_000),
-        )
-        .await
-        .expect("laying a tombstone should succeed");
 
     // and: it is dropped
     drop(transaction);
 
     // then: the list is as it was
     assert_eq!(listed(catalog).await, vec![kept]);
-    // and: the name stands
-    assert_eq!(
-        names(catalog, &["project_1"]).await,
-        vec![a_name("project_1", 1, "Shared")]
-    );
 }
 
 pub async fn tombstones_forgotten_in_a_transaction_that_is_dropped_still_stand(
     catalog: &Committing<'_, impl InvitationCatalog>,
 ) {
-    // given: an invitation's tombstone and a project's
+    // given: an invitation's tombstone
     let gone = a_summary(an_id_at(1_000), "ada@example.com");
     catalog
         .forget(&gone.id, clock::at(2_000))
         .await
         .expect("forgetting should succeed");
-    tombstoned(catalog, "project_1", 2_000).await;
     // when: a transaction forgets tombstones
     let mut transaction = catalog.begun().await;
     let uncommitted = catalog.uncommitted();
     uncommitted
         .forget_invitation_tombstones_laid_before(&mut transaction, clock::at(9_000), 10)
-        .await
-        .expect("forgetting tombstones should succeed");
-    uncommitted
-        .forget_project_tombstones_laid_before(&mut transaction, clock::at(9_000), 10)
         .await
         .expect("forgetting tombstones should succeed");
 
@@ -1063,63 +774,6 @@ pub async fn tombstones_forgotten_in_a_transaction_that_is_dropped_still_stand(
 
     // then: the invitation is not listed
     assert!(listed(catalog).await.is_empty());
-    // and: the project's tombstone stands
-    assert!(has_tombstone(catalog, "project_1").await);
-}
-
-pub async fn a_project_is_in_the_trash_by_its_newest_word_only(
-    catalog: &Committing<'_, impl InvitationCatalog>,
-) {
-    // when: a project is trashed, restored, and trashed by an older word heard late
-    catalog
-        .remember_trash("project_a", 5, true)
-        .await
-        .expect("remembering should succeed");
-    let trashed = catalog.in_the_trash("project_a").await;
-    catalog
-        .remember_trash("project_a", 7, false)
-        .await
-        .expect("remembering should succeed");
-    catalog
-        .remember_trash("project_a", 6, true)
-        .await
-        .expect("remembering should succeed");
-
-    // then: it was in the trash
-    assert!(trashed);
-    // and: it is not now
-    assert!(
-        !catalog.in_the_trash("project_a").await,
-        "a trashing older than the restoring changes nothing"
-    );
-    // and: another project never was
-    assert!(
-        !catalog.in_the_trash("project_b").await,
-        "each project for itself"
-    );
-}
-
-pub async fn a_deleted_project_is_in_no_trash_and_none_comes_back(
-    catalog: &Committing<'_, impl InvitationCatalog>,
-) {
-    // given: a project in the trash
-    catalog
-        .remember_trash("project_a", 5, true)
-        .await
-        .expect("remembering should succeed");
-
-    // when: it is deleted and a trashing is heard late
-    tombstoned(catalog, "project_a", 1_000).await;
-    catalog
-        .remember_trash("project_a", 9, true)
-        .await
-        .expect("remembering should succeed");
-
-    // then: it is in no trash
-    assert!(
-        !catalog.in_the_trash("project_a").await,
-        "the tombstone forgets its trash, and no trashing heard late brings it back"
-    );
 }
 
 #[macro_export]
@@ -1151,14 +805,6 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             an_invitation_made_for_an_account_picked_is_listed_as_made_for_it
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_project_is_in_the_trash_by_its_newest_word_only
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_deleted_project_is_in_no_trash_and_none_comes_back
         );
         $crate::catalog_conformance_case!(
             $workbench,
@@ -1213,30 +859,6 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             the_addresses_invited_into_a_project_and_not_yet_answered_are_told_once_each
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            the_project_names_asked_for_are_told_by_project_and_no_others
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_newer_name_replaces_the_older_and_an_older_one_heard_late_changes_nothing
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            the_name_of_a_deleted_project_is_told_no_more_and_a_name_heard_late_brings_it_not_back
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            the_tombstone_of_a_project_is_laid_once_and_forgotten_oldest_first_and_at_most_so_many
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_project_has_a_tombstone_from_its_deletion_until_it_is_forgotten
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_transaction_reads_the_tombstone_it_laid_before_it_commits
         );
     };
 }

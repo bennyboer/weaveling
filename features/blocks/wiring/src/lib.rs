@@ -3,10 +3,10 @@ mod forgetting;
 use std::sync::Arc;
 
 use crate::forgetting::ForgetOldLiftedBlocks;
-use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownAccounts, InMemoryKnownProjects};
+use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownAccounts};
 use blocks_core::{
     AddressLinkMailing, BlockCatalog, BlockEvent, BlockStores, BlocksCore, Guards, KnownAccounts,
-    KnownProjects, Remembered,
+    ProjectParts, Remembered,
 };
 use blocks_messaging::{
     BlockProjectsForAddressesListener, ForgetBlocksOfTheGoneListener,
@@ -17,6 +17,7 @@ use eventsourcing::EventStore;
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use mailing::Mailer;
 use outbox::Outbox;
+use projects_support::InMemoryKnownProjects;
 use registry::{InMemoryRegistry, Registry};
 use throttling::{ForgetOldTries, HourlyCap, InMemoryThrottles, Throttles};
 use transacting::Transactions;
@@ -26,7 +27,7 @@ pub struct Ports {
     pub events: Arc<dyn EventStore<BlockEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn BlockCatalog>,
-    pub projects: Arc<dyn KnownProjects>,
+    pub projects: ProjectParts,
     pub accounts: Arc<dyn KnownAccounts>,
     pub registry: Arc<dyn Registry>,
     pub throttles: Arc<dyn Throttles>,
@@ -152,7 +153,7 @@ impl Feature for BlockFeature {
             events,
             transactions,
             catalog: Arc::new(InMemoryBlockCatalog::new()),
-            projects: Arc::new(InMemoryKnownProjects::new()),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
             accounts: Arc::new(InMemoryKnownAccounts::new()),
             registry: Arc::new(InMemoryRegistry::new()),
             throttles: Arc::new(InMemoryThrottles::default()),
@@ -179,7 +180,9 @@ impl Feature for BlockFeature {
             events,
             transactions,
             catalog: Arc::new(blocks_catalog::PostgresBlockCatalog::new(pool.clone())),
-            projects: Arc::new(blocks_catalog::PostgresKnownProjects::new(pool.clone())),
+            projects: ProjectParts::of(Arc::new(projects_support::PostgresKnownProjects::new(
+                pool.clone(),
+            ))),
             accounts: Arc::new(blocks_catalog::PostgresKnownAccounts::new(pool.clone())),
             registry: Arc::new(registry::PostgresRegistry::new(pool.clone())),
             throttles: Arc::new(throttling::PostgresThrottles::new(pool)),
@@ -195,6 +198,7 @@ impl Feature for BlockFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             blocks_catalog::postgres::migrations(),
+            projects_support::postgres::migrations(),
             registry::postgres::migrations(),
             inbox::postgres::migrations(),
             throttling::postgres::migrations(),
@@ -218,7 +222,9 @@ impl Feature for BlockFeature {
             events,
             transactions,
             catalog: Arc::new(blocks_catalog::SqliteBlockCatalog::new(pool.clone())),
-            projects: Arc::new(blocks_catalog::SqliteKnownProjects::new(pool.clone())),
+            projects: ProjectParts::of(Arc::new(projects_support::SqliteKnownProjects::new(
+                pool.clone(),
+            ))),
             accounts: Arc::new(blocks_catalog::SqliteKnownAccounts::new(pool.clone())),
             registry: Arc::new(registry::SqliteRegistry::new(pool.clone())),
             throttles: Arc::new(throttling::SqliteThrottles::new(pool)),
@@ -234,6 +240,7 @@ impl Feature for BlockFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             blocks_catalog::sqlite::migrations(),
+            projects_support::sqlite::migrations(),
             registry::sqlite::migrations(),
             inbox::sqlite::migrations(),
             throttling::sqlite::migrations(),
@@ -258,6 +265,7 @@ mod tests {
     use clock::FixedClock;
     use eventsourcing::{AccountId, Agent, Version};
     use messaging::{FakePublisher, InMemoryDeliveries, InProcessDispatcher};
+    use projects_support::HearsProjects;
     use time::{Duration, OffsetDateTime};
 
     use wiring::Secrets;
@@ -318,7 +326,7 @@ mod tests {
         let blocks = crate::core(&ports, &context);
         let the_loom = ProjectLink::from("project_loom");
         blocks
-            .remember_project_name(None, &the_loom, Version::of(1), "The Loom")
+            .remember_project_name(None, the_loom.as_str(), "The Loom", Version::of(1))
             .await
             .expect("the loom is remembered");
         let ada = Agent::Account(AccountId::from("account_ada"));
@@ -356,19 +364,26 @@ mod tests {
 
     #[tokio::test]
     async fn the_feature_forgets_its_old_tombstones_tries_and_hearings_as_chores() {
-        // given: the wired feature with a tombstone past keeping and one not
-        let context = a_context();
+        // given: the wired feature with a deletion heard long ago and one heard a second later
+        let clock = Arc::new(FixedClock::new(NOW));
+        let context = Context {
+            clock: clock.clone(),
+            ..a_context()
+        };
         let ports = BlockFeature::in_memory(&context);
         let wired = BlockFeature::wire(&ports, &context);
-        for (project, laid) in [
+        for (project, heard) in [
             ("project_long_gone", NOW),
             ("project_just_gone", NOW + Duration::SECOND),
         ] {
+            clock.set(heard);
             crate::core(&ports, &context)
-                .lay_project_tombstone(None, &ProjectLink::from(project), laid)
+                .forget_project(None, project, OffsetDateTime::UNIX_EPOCH)
                 .await
                 .expect("laying a tombstone should succeed");
         }
+        // and: the time come when only the first is past keeping
+        clock.set(NOW + TOMBSTONES_KEPT_FOR + Duration::SECOND);
 
         // when: its chores are taken
         let [chore, lifted, tries, hearings] = wired.chores.as_slice() else {

@@ -34,33 +34,6 @@ const MEMBERSHIPS_OF: &str = "
     ORDER BY project
 ";
 
-const REMEMBER_TRASH: &str = "
-    INSERT INTO project_trash (project, version, in_the_trash)
-    VALUES (?1, ?2, ?3)
-    ON CONFLICT (project) DO UPDATE
-    SET version = excluded.version, in_the_trash = excluded.in_the_trash
-    WHERE project_trash.version < excluded.version
-";
-
-const FORGET_TRASH: &str = "
-    INSERT INTO project_trash (project, version, in_the_trash, gone_at)
-    VALUES (?1, ?2, FALSE, ?3)
-    ON CONFLICT (project) DO UPDATE
-    SET version = excluded.version, in_the_trash = FALSE, gone_at = excluded.gone_at
-    WHERE project_trash.version < excluded.version
-";
-
-const FORGET_GONE_TRASH: &str = "
-    DELETE FROM project_trash WHERE project IN (
-        SELECT project FROM project_trash
-        WHERE gone_at < ?1
-        ORDER BY gone_at, project
-        LIMIT ?2
-    )
-";
-
-const IN_THE_TRASH: &str = "SELECT in_the_trash FROM project_trash WHERE project = ?1";
-
 const REMEMBER_LEAVING: &str = "
     INSERT INTO leaving_accounts (account, version, until, settled_at)
     VALUES (?1, ?2, ?3, ?4)
@@ -199,71 +172,6 @@ impl MembershipCatalog for SqliteMembershipCatalog {
                 })
             })
             .collect()
-    }
-
-    async fn remember_trash(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        version: Version,
-        in_the_trash: bool,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(REMEMBER_TRASH)
-            .bind(project.as_str())
-            .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
-            .bind(in_the_trash)
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn forget_trash(
-        &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        version: Version,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(FORGET_TRASH)
-            .bind(project.as_str())
-            .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
-            .bind(text::to_text(at))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn forget_trash_gone_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_GONE_TRASH)
-            .bind(text::to_text(before))
-            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
-    }
-
-    async fn is_in_the_trash(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &ProjectLink,
-    ) -> Result<bool, CatalogError> {
-        let kept: Option<bool> = sqlx::query_scalar(IN_THE_TRASH)
-            .bind(project.as_str())
-            .fetch_optional(sqlite::reader(within, &self.pool).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(kept.unwrap_or(false))
     }
 
     async fn remember_leaving(

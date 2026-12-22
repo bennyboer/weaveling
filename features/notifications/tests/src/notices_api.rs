@@ -1,3 +1,4 @@
+use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -12,10 +13,10 @@ use notifications_contract::{
     NotificationSettingsDTO, OpenNoticesResponse, SharedDTO, refused, role,
 };
 use notifications_core::{
-    About, AccountParts, AddressKey, Channels, FeedbackLink, GuestInvitationLink,
+    About, AccountParts, AddressKey, Channels, FeedbackLink, GuestInvitationLink, HearsProjects,
     InMemoryAccountPeople, InvitationLink, InvitedInto, NoticeId, NoticeKind, NotificationStores,
-    NotificationsCore, Person, ProjectLink, ProjectName, ReadingCopyLink, Recipient, Role,
-    Sharable, Shared, Undelivered,
+    NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
+    Undelivered,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -84,6 +85,7 @@ fn a_workbench() -> Served {
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: Arc::new(InMemoryNoticeCatalog::new()),
                 accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+                projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
             },
             Arc::new(InMemoryKnownBlocks::new()),
             Arc::new(FixedClock::new(
@@ -202,14 +204,7 @@ async fn ones_own_open_notices_are_listed_with_what_they_are_about() {
         .expect("remembering should succeed");
     served
         .notifications
-        .remember_project_name(
-            None,
-            &ProjectName {
-                project: ProjectLink::from("project_1"),
-                version: Version::of(1),
-                name: "Shared".to_owned(),
-            },
-        )
+        .remember_project_name(None, "project_1", "Shared", Version::of(1))
         .await
         .expect("remembering should succeed");
 

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use access::{AccessAuthorizer, InMemoryAccess};
-use appearances_core::{AppearanceCatalog, AppearanceStores, AppearancesCore};
+use appearances_core::{AppearanceCatalog, AppearanceStores, AppearancesCore, Remembered};
 use authorizing::AllowingEverything;
 use clock::FixedClock;
 use transacting::Transactions;
@@ -17,7 +17,10 @@ pub fn everyone(
             transactions,
             catalog,
         },
-        AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
+        Remembered {
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
+        },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(clock::at(1_700_000_000))),
     )

@@ -163,12 +163,12 @@ See [the instance](../../ROADMAP.md#milestone-17--accounts-members-and-roles) in
 *2026-11-02, slice 6d.*
 The listener `accounts-remember-trashed-projects` is run through [`inbox::Inboxed`](../../libraries/inbox/README.md).
 It receives `project.trashed`, `project.restored` and `project.deleted`.
-It stores in the accounts catalog whether a project is in the trash (`remember_trash`, `forget_trash`, `is_in_the_trash`, in the table `trashed_projects` on PostgreSQL and SQLite).
-It stores this by the project's version, and only ever moves forward.
-*Until 2026-11-10 this was kept beside the invitation tickets. The user asked to move it to the catalog, because it is a read model of another feature's messages, just like the projects' members.*
-Once a project is deleted, its row is marked gone at the deletion's version (`gone_at`), as members do.
+It keeps whether a project is in the trash through [`projects-support`](../../libraries/projects-support/README.md) (its trash part, `ProjectParts` in the core).
+It keeps this by the project's version, and only ever moves forward.
+*Until 2026-11-10 this was kept beside the invitation tickets, then in the accounts catalog's `trashed_projects`, and since 2026-12-22 in `projects-support`.*
+Once a project is deleted, it is forgotten and a tombstone is laid (`AccountsCore::forget_project`), as members do.
 So a trashing heard late does not put a deleted project back in the trash.
-`forget-old-account-tombstones` forgets the row once nothing can come late (*E, 2026-12-22*).
+`forget-old-account-tombstones` forgets the tombstone once nothing can come late (*E, 2026-12-22*).
 Three actions check, inside their transaction and before the ticket is taken, whether the invitation's project is in the trash:
 taking up an invitation into a project by its link, taking it up by its id, and signing up by one.
 If the project is in the trash, they refuse with `InvitationPaused`, 409 `invitation-paused`.
@@ -200,7 +200,7 @@ A deletion the operator asked for can only be called off by the operator; the ho
 
 Asking for deletion and marking for deletion are both refused while the account is the last owner of a project that other people are in.
 The refusal is `ProjectsToHandOver`, and it names those projects.
-A project in the trash is not counted.
+A project in the trash is not counted. The catalog lists the projects to hand over, and the core leaves out those in the trash.
 
 Accounts learns who is in which project from the members' own messages. It never asks members.
 The listener `remember-project-members` receives `members.founded`, `joined`, `role.changed`, `left`, `removed` and `disbanded`.
@@ -252,7 +252,7 @@ Members uses them to freeze the account's roles, and later to sweep it.
 **Someone's profile** (*M18, 2026-11-29*).
 
 - `GET /accounts/{account}/profile` answers `{ account, name, picture }` (`ProfileDTO`): the name the account signed up with and the picture it shows, never its address. The client shows it at `/people/{account}`, where a mention leads.
-- Only the account itself and whoever shares a project with it see it, a project neither disbanded nor in the trash (`AccountCatalog::share_a_project`, over the holdings this feature already hears of from the members for handing projects over). To anyone else, and for an id that is none, it answers `404 account-not-found`.
+- Only the account itself and whoever shares a project with it see it, a project neither disbanded nor in the trash (`AccountCatalog::projects_shared`, over the holdings this feature already hears of from the members for handing projects over, with the core leaving out those in the trash). To anyone else, and for an id that is none, it answers `404 account-not-found`.
 - It is to grow, with what other features know of the person answered by them: the projects one shares with them and their role in each from the members, what they gave feedback on from the feedback.
 
 **Core owns each write's transaction.**

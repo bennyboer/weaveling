@@ -7,6 +7,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Handler, Message, WithoutInbox};
 use outbox::{Origin, Outbox};
 use projects_contract::{DELETED, ProjectEventDTO};
+use projects_support::HearsProjects;
 use serde::{Deserialize, Serialize};
 use transacting::Transaction;
 
@@ -47,7 +48,7 @@ impl KeptHandler for RememberDeletedProjectsListener {
         let project = deleted.aggregate.id;
 
         self.boards
-            .lay_project_tombstone(Some(&mut *transaction), &project, message.occurred_at)
+            .forget_project(Some(&mut *transaction), &project, message.occurred_at)
             .await?;
         self.outbox
             .enqueue_follow_up_within(

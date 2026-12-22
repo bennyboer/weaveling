@@ -89,6 +89,7 @@ mod tests {
                         transactions: transactions.clone(),
                         catalog: catalog.clone(),
                         accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+                        projects: Arc::new(members_core::InMemoryKnownProjects::new()),
                     },
                     Arc::new(AllowingEverything),
                     clock.clone(),

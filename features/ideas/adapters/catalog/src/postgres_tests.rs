@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use ideas_core::{IdeaCatalog, IdeaId, ProjectLink};
+use projects_support::{KnownProjects, PostgresKnownProjects};
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
 use time::OffsetDateTime;
@@ -224,15 +225,19 @@ async fn a_cataloguing_that_found_no_tombstone_loses_to_one_laid_and_swept_befor
         "project_loom",
         "The Loom",
     );
+    projects_support::postgres::migrations()
+        .run(&bench.pool)
+        .await
+        .expect("the known projects should lay down beside the catalog");
+    let projects = PostgresKnownProjects::new(bench.pool.clone());
     let mut cataloguing = bench
         .transactions
         .begin()
         .await
         .expect("beginning should succeed");
     assert!(
-        !bench
-            .store
-            .has_project_tombstone_within(&mut cataloguing, &project)
+        !projects
+            .is_deleted(Some(&mut cataloguing), project.as_str())
             .await
             .expect("asking should succeed")
     );
@@ -244,9 +249,8 @@ async fn a_cataloguing_that_found_no_tombstone_loses_to_one_laid_and_swept_befor
 
     // when: a tombstone is laid for the project
     transacting::retrying!(&bench.transactions, |burying| {
-        bench
-            .store
-            .lay_project_tombstone(burying, &project, OffsetDateTime::UNIX_EPOCH)
+        projects
+            .forget(burying, project.as_str(), OffsetDateTime::UNIX_EPOCH)
             .await
             .map_err(Tried::Refused)
     })

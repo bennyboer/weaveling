@@ -82,19 +82,6 @@ CREATE TABLE subject_names (
     PRIMARY KEY (subject_kind, subject_id)
 );
 
-CREATE TABLE project_names (
-    project          TEXT COLLATE "C" PRIMARY KEY,
-    name             TEXT             NOT NULL,
-    version          BIGINT           NOT NULL
-);
-
-CREATE TABLE project_name_tombstones (
-    project          TEXT COLLATE "C" PRIMARY KEY,
-    laid_at          TIMESTAMPTZ      NOT NULL
-);
-
-CREATE INDEX project_name_tombstones_by_laid_at ON project_name_tombstones (laid_at);
-
 CREATE TABLE guests (
     guest            TEXT COLLATE "C" PRIMARY KEY,
     version          BIGINT           NOT NULL,

@@ -1,6 +1,6 @@
 use async_trait::async_trait;
-use eventsourcing::Version;
-use notifications_core::{Channel, NoticeCatalog, NoticeSummary, ProjectLink, ProjectName};
+use notifications_core::{Channel, KnownProjects, NoticeCatalog, NoticeSummary};
+use projects_support::PostgresKnownProjects;
 use test_harness::PostgresFixture;
 use time::OffsetDateTime;
 use transacting::{PostgresTransactions, Transactions, Tried};
@@ -13,6 +13,7 @@ struct OnPostgres {
     fixture: PostgresFixture,
     transactions: PostgresTransactions,
     store: PostgresNoticeCatalog,
+    projects: PostgresKnownProjects,
 }
 
 #[async_trait]
@@ -22,20 +23,30 @@ impl Workbench for OnPostgres {
     async fn setup() -> Self {
         let fixture = PostgresFixture::setup().await;
         let pool = fixture.create_schema("notifications").await;
-        postgres::migrations()
-            .run(&pool)
-            .await
-            .expect("the schema should lay down in an empty namespace");
+        for laying in [
+            postgres::migrations(),
+            projects_support::postgres::migrations(),
+        ] {
+            laying
+                .run(&pool)
+                .await
+                .expect("the schema should lay down in an empty namespace");
+        }
 
         Self {
             fixture,
             transactions: PostgresTransactions::new(pool.clone()),
-            store: PostgresNoticeCatalog::new(pool),
+            store: PostgresNoticeCatalog::new(pool.clone()),
+            projects: PostgresKnownProjects::new(pool),
         }
     }
 
     fn store(&self) -> &Self::Store {
         &self.store
+    }
+
+    fn projects(&self) -> &dyn KnownProjects {
+        &self.projects
     }
 
     fn transactions(&self) -> &dyn Transactions {
@@ -48,63 +59,6 @@ impl Workbench for OnPostgres {
 }
 
 crate::conformance_tests!(OnPostgres);
-
-#[tokio::test]
-async fn the_tombstone_of_a_project_laid_while_its_name_is_under_way_leaves_no_name() {
-    // given: a project's name under way
-    let bench = OnPostgres::setup().await;
-    let project = ProjectLink::from("project_loom");
-    let mut naming = bench
-        .transactions
-        .begin()
-        .await
-        .expect("beginning should succeed");
-    bench
-        .store
-        .remember_project_name(
-            &mut naming,
-            &ProjectName {
-                project: project.clone(),
-                version: Version::of(1),
-                name: "The Loom".to_owned(),
-            },
-        )
-        .await
-        .expect("remembering should succeed");
-
-    // when: its tombstone is laid meanwhile
-    tokio::join!(
-        async {
-            transacting::retrying!(&bench.transactions, |burying| {
-                bench
-                    .store
-                    .lay_project_tombstone(burying, &project, OffsetDateTime::UNIX_EPOCH)
-                    .await
-                    .map_err(Tried::Refused)
-            })
-            .expect("laying a tombstone should succeed");
-        },
-        async {
-            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-            match naming.finish().await {
-                Ok(()) | Err(transacting::Failure::LostRace) => {}
-                Err(failed) => panic!("committing should succeed or lose the race: {failed:?}"),
-            }
-        }
-    );
-
-    // then: it has no name
-    assert!(
-        bench
-            .store
-            .project_names(std::slice::from_ref(&project))
-            .await
-            .expect("asking should succeed")
-            .is_empty(),
-        "a tombstone that did not wait for the name under way would leave it, for a project that is gone"
-    );
-    bench.cleanup().await;
-}
 
 #[tokio::test]
 async fn a_notice_forgotten_while_its_cataloguing_is_under_way_stays_forgotten() {

@@ -10,6 +10,7 @@ inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weave
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 async-trait = { workspace = true }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
+projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }
 axum = { workspace = true }
 axum-test = { workspace = true, features = ["ws"] }

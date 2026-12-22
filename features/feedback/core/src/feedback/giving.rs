@@ -109,7 +109,7 @@ impl FeedbackCore {
             .collect();
         reading_copies.sort();
         reading_copies.dedup();
-        self.open_reading_copies(&reading_copies).await?;
+        self.open_reading_copies(None, &reading_copies).await?;
         let mut mentioned_as_guests = Vec::new();
         for draft in &drafts {
             mentioned_as_guests.push(
@@ -125,6 +125,8 @@ impl FeedbackCore {
         let submissions = self.submissions_of(&drafts, agent).await?;
 
         let submitted = transacting::retrying!(&*self.transactions, |transaction| {
+            self.open_reading_copies(Some(&mut *transaction), &reading_copies)
+                .await?;
             let mut submitted = Vec::new();
             for (draft, mentioned_as_guests) in drafts.iter().zip(&mentioned_as_guests) {
                 let Some(submission) = submissions.get(&draft.about.subject()) else {

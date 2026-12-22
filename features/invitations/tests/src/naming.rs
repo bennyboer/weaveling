@@ -1,6 +1,6 @@
-use eventsourcing::{AccountId, Agent, Version};
+use eventsourcing::{AccountId, Agent};
 use inbox::Inboxed;
-use invitations_core::{InvitationCatalog, ProjectLink, ProjectName};
+use invitations_core::{ProjectNames, ProjectTrash};
 use invitations_messaging::RememberProjectNamesListener;
 use messaging::{Listener, Message, RoutingKey};
 use projects_contract::{DELETED, DETAILS_CHANGED, RENAMED, RESTORED, STARTED, TRASHED};
@@ -69,16 +69,16 @@ fn a_restoring(version: u64) -> Message {
 
 async fn in_the_trash(wired: &Wired) -> bool {
     wired
-        .catalog
-        .is_in_the_trash(&ProjectLink::from("project_loom"))
+        .projects
+        .is_in_the_trash(None, "project_loom")
         .await
         .expect("asking should succeed")
 }
 
-async fn named(wired: &Wired) -> Vec<ProjectName> {
+async fn named(wired: &Wired) -> Option<String> {
     wired
-        .catalog
-        .project_names(&[ProjectLink::from("project_loom")])
+        .projects
+        .name_of(None, "project_loom")
         .await
         .expect("asking should succeed")
 }
@@ -109,14 +109,7 @@ async fn a_project_is_known_by_the_name_it_was_started_with_and_then_by_its_newe
     // when: a project's start is heard
     hearing(&listener, &[a_start(1, "The Loom")]).await;
     // then: it is known by the name it started with
-    assert_eq!(
-        named(&wired).await,
-        vec![ProjectName {
-            project: ProjectLink::from("project_loom"),
-            version: Version::of(1),
-            name: "The Loom".to_owned(),
-        }]
-    );
+    assert_eq!(named(&wired).await.as_deref(), Some("The Loom"));
 
     // when: a rename and an older one heard late are heard
     hearing(
@@ -129,12 +122,8 @@ async fn a_project_is_known_by_the_name_it_was_started_with_and_then_by_its_newe
     .await;
     // then: it is known by the newest
     assert_eq!(
-        named(&wired).await,
-        vec![ProjectName {
-            project: ProjectLink::from("project_loom"),
-            version: Version::of(3),
-            name: "The Silent Loom".to_owned(),
-        }],
+        named(&wired).await.as_deref(),
+        Some("The Silent Loom"),
         "a rename heard late changes nothing"
     );
 }
@@ -149,6 +138,7 @@ async fn a_deleted_project_is_named_no_more_and_its_tombstone_kept_until_forgott
         wired.clock.clone(),
     ));
     let gone = OffsetDateTime::UNIX_EPOCH + Duration::days(10);
+    wired.clock.set(gone);
 
     // when: a project's start, its deletion and a rename heard late are heard
     hearing(
@@ -162,7 +152,7 @@ async fn a_deleted_project_is_named_no_more_and_its_tombstone_kept_until_forgott
     .await;
 
     // then: it is named no more
-    assert!(named(&wired).await.is_empty());
+    assert_eq!(named(&wired).await, None);
     // and: its tombstone is kept from its deletion until forgotten
     assert_eq!(
         wired
@@ -171,7 +161,7 @@ async fn a_deleted_project_is_named_no_more_and_its_tombstone_kept_until_forgott
             .await
             .expect("forgetting should succeed"),
         0,
-        "the tombstone was laid when the project was deleted"
+        "the tombstone was laid when the project's deletion was heard"
     );
     assert_eq!(
         wired
@@ -215,7 +205,7 @@ async fn what_tells_no_name_nor_a_deletion_is_refused() {
         );
     }
     // and: nothing is named
-    assert!(named(&wired).await.is_empty());
+    assert_eq!(named(&wired).await, None);
 }
 
 #[tokio::test]
@@ -241,12 +231,8 @@ async fn a_project_in_the_trash_is_known_so_until_it_is_restored_and_keeps_its_n
     assert!(!in_the_trash(&wired).await);
     // and: it keeps its name
     assert_eq!(
-        named(&wired).await,
-        vec![ProjectName {
-            project: ProjectLink::from("project_loom"),
-            version: Version::of(1),
-            name: "The Loom".to_owned(),
-        }],
+        named(&wired).await.as_deref(),
+        Some("The Loom"),
         "the trash leaves the name as it was"
     );
 }

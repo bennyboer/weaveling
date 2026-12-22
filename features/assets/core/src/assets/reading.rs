@@ -48,6 +48,7 @@ impl AssetsCore {
                     .await?,
             )
         })?;
+        let assets = self.with_project_names(assets).await?;
         let last = assets.last().map(UploadMark::from);
 
         Ok(Listed::paged(assets, last, at_most))

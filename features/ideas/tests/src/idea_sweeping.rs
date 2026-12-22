@@ -8,10 +8,11 @@ use clock::FixedClock;
 use eventsourcing::{Agent, InMemoryEventStore};
 use ideas_catalog::InMemoryIdeaCatalog;
 use ideas_contract::{MORE_TO_SWEEP, MoreToSweepDTO};
-use ideas_core::{IdeaCatalog, IdeaId, IdeaStores, IdeasCore, IdeasError, ProjectLink};
+use ideas_core::{IdeaCatalog, IdeaId, IdeaStores, IdeasCore, IdeasError, ProjectLink, Remembered};
 use ideas_messaging::{AT_MOST, DiscardOnProjectDeletedListener};
 use messaging::{FakePublisher, Listener, Message, RoutingKey};
 use projects_contract::DELETED;
+use projects_support::InMemoryKnownProjects;
 use serde_json::json;
 use transacting::{InMemoryTransactions, Transaction};
 
@@ -64,7 +65,10 @@ fn a_workbench(at_most: usize) -> Wired {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: catalog.clone(),
         },
-        AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
+        Remembered {
+            projects: Arc::new(InMemoryKnownProjects::new()),
+            access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
+        },
         authorizer.clone(),
         clock.clone(),
     );

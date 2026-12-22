@@ -7,8 +7,8 @@ use assets_catalog::{InMemoryAccountLimits, InMemoryAssetCatalog, InMemoryAssetU
 use assets_contents::InMemoryContents;
 use assets_core::{
     AccountLimits, AssetCatalog, AssetId, AssetStores, AssetsCore, Contents, ContentsError, Format,
-    Guards, Held, Holders, ImageInfo, ImageRefused, Images, Limits, Piece, Prepared, ProjectLink,
-    Remembered, Sorted, Usage,
+    Guards, Held, Holders, ImageInfo, ImageRefused, Images, InMemoryKnownProjects, Limits, Piece,
+    Prepared, ProjectLink, ProjectNames, ProjectParts, Remembered, Sorted, Usage,
 };
 use async_trait::async_trait;
 use authorizing::{AllowingEverything, Authorizer};
@@ -116,6 +116,7 @@ pub struct Wired {
     pub contents: Arc<WatchedContents>,
     pub catalog: Arc<InMemoryAssetCatalog>,
     pub guest_access: Arc<InMemoryGuestAccess>,
+    pub projects: Arc<InMemoryKnownProjects>,
     pub clock: Arc<FixedClock>,
     pub outbox: Arc<InMemoryOutbox>,
     published: Arc<FakePublisher>,
@@ -181,6 +182,7 @@ async fn a_workbench_of(
     let account_limits = Arc::new(InMemoryAccountLimits::new());
     let uses = Arc::new(InMemoryAssetUses::new());
     let guest_access = Arc::new(InMemoryGuestAccess::new());
+    let projects = Arc::new(InMemoryKnownProjects::new());
     let authorizer: Arc<dyn Authorizer> = match instance {
         Instance::WithAccounts => Arc::new(access.clone()),
         Instance::WithoutAccounts => Arc::new(AllowingEverything),
@@ -201,6 +203,7 @@ async fn a_workbench_of(
                 access,
                 uses,
                 guest_access: guest_access.clone(),
+                projects: ProjectParts::of(projects.clone()),
             },
             Guards {
                 authorizer,
@@ -213,6 +216,7 @@ async fn a_workbench_of(
         contents,
         catalog,
         guest_access,
+        projects,
         clock: clock.clone(),
         outbox: Arc::new(InMemoryOutbox::new(published.clone(), clock)),
         published,
@@ -294,13 +298,15 @@ impl Wired {
 
     /// Returns the accounts or projects that store anything, by id, with their names as far as the assets feature heard them.
     /// With a search term, only those matching the term are returned.
+    /// Lists what each account or project holds, as the catalog keeps it.
+    /// Projects are named as what is kept of the projects names them, as the core does.
     pub async fn held(&self, holders: Holders, matching: Option<&str>) -> Vec<Held> {
         let mut transaction = self
             .transactions
             .begin()
             .await
             .expect("beginning should succeed");
-        let held = self
+        let mut held = self
             .catalog
             .held_by(&mut transaction, holders, Sorted::ById, None, matching, 50)
             .await
@@ -309,6 +315,17 @@ impl Wired {
             .finish()
             .await
             .expect("finishing should succeed");
+        if matches!(holders, Holders::Projects) {
+            let projects: Vec<&str> = held.iter().map(|holding| holding.id.as_str()).collect();
+            let names = self
+                .projects
+                .names_of(None, &projects)
+                .await
+                .expect("asking should succeed");
+            for holding in &mut held {
+                holding.name = names.get(&holding.id).cloned();
+            }
+        }
 
         held
     }

@@ -1,5 +1,6 @@
 use eventsourcing::ServiceError;
 use ids::InvalidId;
+use projects_support::ProjectsError;
 use registry::RegistryError;
 use thiserror::Error;
 use throttling::ThrottlesError;
@@ -17,6 +18,8 @@ pub enum BlocksError {
     Events(#[from] ServiceError<BlockError>),
     #[error(transparent)]
     Catalog(#[from] CatalogError),
+    #[error(transparent)]
+    Projects(#[from] ProjectsError),
     #[error(transparent)]
     Registry(#[from] RegistryError),
     #[error("there is no such project")]

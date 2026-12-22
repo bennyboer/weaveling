@@ -12,8 +12,8 @@ use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKnownBlocks, InMemo
 use invitations_contract::{ISSUED, InvitationEventDTO};
 use invitations_core::{
     AccountParts, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, Guards,
-    InMemoryAccountPeople, InvitationEvent, InvitationStores, InvitationToken, InvitationsCore,
-    KnownBlocks, Remembered,
+    InMemoryAccountPeople, InMemoryKnownProjects, InvitationEvent, InvitationStores,
+    InvitationToken, InvitationsCore, KnownBlocks, ProjectParts, Remembered,
 };
 use messaging::{FakePublisher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
@@ -29,6 +29,7 @@ pub struct Wired {
     pub catalog: Arc<InMemoryInvitationCatalog>,
     pub blocks: Arc<InMemoryKnownBlocks>,
     pub accounts: Arc<InMemoryAccountPeople>,
+    pub projects: Arc<InMemoryKnownProjects>,
     pub clock: Arc<FixedClock>,
     pub outbox: Arc<InMemoryOutbox>,
     pub published: Arc<FakePublisher>,
@@ -227,6 +228,7 @@ fn a_workbench_with(with_accounts: bool) -> Wired {
     let catalog = Arc::new(InMemoryInvitationCatalog::new());
     let blocks = Arc::new(InMemoryKnownBlocks::new());
     let accounts = Arc::new(InMemoryAccountPeople::new());
+    let projects = Arc::new(InMemoryKnownProjects::new());
     let published = Arc::new(FakePublisher::default());
     let outbox = Arc::new(InMemoryOutbox::new(published.clone(), clock.clone()));
     let access = Arc::new(Unreliable::default());
@@ -248,6 +250,7 @@ fn a_workbench_with(with_accounts: bool) -> Wired {
             blocks: blocks.clone(),
             access: kept,
             accounts: AccountParts::of(accounts.clone()),
+            projects: ProjectParts::of(projects.clone()),
         },
         Guards {
             authorizer,
@@ -262,6 +265,7 @@ fn a_workbench_with(with_accounts: bool) -> Wired {
         catalog,
         blocks,
         accounts,
+        projects,
         clock,
         outbox,
         published,

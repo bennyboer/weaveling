@@ -8,8 +8,9 @@ use inbox::Inboxed;
 use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKnownBlocks};
 use invitations_contract::{ACCEPTED, DECLINED, ISSUED, RETIRED, WITHDRAWN};
 use invitations_core::{
-    AccountParts, DeclineReason, Guards, InMemoryAccountPeople, InvitationCatalog, InvitationEvent,
-    InvitationId, InvitationStores, InvitationSummary, InvitationsCore, KIND, Outcome, Remembered,
+    AccountParts, DeclineReason, Guards, InMemoryAccountPeople, InMemoryKnownProjects,
+    InvitationCatalog, InvitationEvent, InvitationId, InvitationStores, InvitationSummary,
+    InvitationsCore, KIND, Outcome, ProjectParts, Remembered,
 };
 use invitations_messaging::CatalogueInvitationsListener;
 use messaging::{Listener, Message, RoutingKey};
@@ -57,6 +58,7 @@ fn listing() -> Listing {
             blocks: Arc::new(InMemoryKnownBlocks::new()),
             access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
         },
         Guards {
             authorizer: Arc::new(AllowingEverything),

@@ -18,6 +18,7 @@ use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
 };
 use guests_support::KnownGuestAccess;
+use projects_support::{KnownProjects, ProjectNames};
 use transacting::{Transaction, Transactions};
 
 use crate::account_limits::AccountLimits;
@@ -44,11 +45,30 @@ pub struct AssetStores {
     pub images: Arc<dyn Images>,
 }
 
-/// What assets keeps from other features' messages: access, what uses each asset, and the guests let in.
+/// What assets keeps from other features' messages: access, what uses each asset, the guests let in,
+/// and the names of projects.
 pub struct Remembered {
     pub access: AccessAuthorizer,
     pub uses: Arc<dyn AssetUses>,
     pub guest_access: Arc<dyn KnownGuestAccess>,
+    pub projects: ProjectParts,
+}
+
+/// What assets keeps of the projects: how it is written, and the names it reads.
+#[derive(Clone)]
+pub struct ProjectParts {
+    pub kept: Arc<dyn KnownProjects>,
+    pub names: Arc<dyn ProjectNames>,
+}
+
+impl ProjectParts {
+    /// One store of what is kept of the projects, handed over as each part assets reads.
+    pub fn of<T: KnownProjects + ProjectNames + 'static>(store: Arc<T>) -> Self {
+        Self {
+            kept: store.clone(),
+            names: store,
+        }
+    }
 }
 
 /// What decides who may do what with assets, and how much: the authorizer and the limits given to accounts.
@@ -72,6 +92,7 @@ pub struct AssetsCore {
     authorizer: Arc<dyn Authorizer>,
     uses: Arc<dyn AssetUses>,
     guest_access: Arc<dyn KnownGuestAccess>,
+    projects: ProjectParts,
     clock: Arc<dyn Clock>,
     limits: Limits,
 }
@@ -94,6 +115,7 @@ impl AssetsCore {
             access,
             uses,
             guest_access,
+            projects,
         } = remembered;
         let Guards {
             authorizer,
@@ -111,6 +133,7 @@ impl AssetsCore {
             authorizer,
             uses,
             guest_access,
+            projects,
             clock,
             limits: Limits::default(),
         }

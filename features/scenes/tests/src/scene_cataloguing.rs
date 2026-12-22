@@ -47,6 +47,7 @@ fn a_listener_cataloguing_in(catalog: Arc<dyn SceneCatalog>) -> Inboxed<Catalogu
             },
             Remembered {
                 belongings: Arc::new(InMemoryBelongings::new()),
+                projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
                 access: crate::kept::heard_of_nobody(),
             },
             Arc::new(AllowingEverything),
@@ -133,23 +134,6 @@ impl SceneCatalog for OutOfReach {
         _after: Option<SceneId>,
         _at_most: usize,
     ) -> Result<Vec<SceneSummary>, CatalogError> {
-        Err(out_of_reach())
-    }
-
-    async fn lay_project_tombstone(
-        &self,
-        _transaction: &mut Transaction,
-        _project: &ProjectLink,
-        _at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        Err(out_of_reach())
-    }
-
-    async fn has_project_tombstone(
-        &self,
-        _within: Option<&mut Transaction>,
-        _project: &ProjectLink,
-    ) -> Result<bool, CatalogError> {
         Err(out_of_reach())
     }
 }
@@ -381,6 +365,7 @@ async fn the_tombstone_of_a_deleted_scene_is_laid_when_it_was_deleted() {
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new()),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),

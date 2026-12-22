@@ -4,6 +4,7 @@ use authorizing::AuthorizerError;
 use blocks_support::KnownBlocksError;
 use email::InvalidEmailAddress;
 use eventsourcing::ServiceError;
+use projects_support::ProjectsError;
 use thiserror::Error;
 use throttling::ThrottlesError;
 use time::Duration;
@@ -48,6 +49,8 @@ pub enum InvitationsError {
     Blocks(#[from] KnownBlocksError),
     #[error(transparent)]
     Accounts(#[from] AccountsError),
+    #[error(transparent)]
+    Projects(#[from] ProjectsError),
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
 }

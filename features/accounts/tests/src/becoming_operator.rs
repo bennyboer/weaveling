@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use accounts_core::{
     AccountId, AccountStores, AccountsCore, AccountsError, Dismissal, EmailAddress, EmailAddresses,
-    Operators, SecretStores, SecretsError, TokenDigest,
+    Operators, ProjectParts, SecretStores, SecretsError, TokenDigest,
 };
 use accounts_secrets::InMemorySecrets;
 use async_trait::async_trait;
@@ -289,6 +289,7 @@ async fn an_appointment_that_fails_records_nothing_and_leaves_the_code_to_be_use
             },
             catalog: wired.catalog.clone(),
             trash: wired.trash.clone(),
+            projects: ProjectParts::of(wired.projects.clone()),
         },
         wired.mailbox.clone(),
         wired.clock.clone(),

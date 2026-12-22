@@ -269,7 +269,7 @@ impl Fed {
         }
     }
 
-    async fn heard_of(&self, copy: &str, project: &str, open_until: Option<OffsetDateTime>) {
+    pub async fn heard_of(&self, copy: &str, project: &str, open_until: Option<OffsetDateTime>) {
         self.remember_reading_copy(
             None,
             &ReadingCopyLink::from(copy),
