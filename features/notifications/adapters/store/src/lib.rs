@@ -30,6 +30,9 @@ enum StoredNoticeEvent {
         channels: Vec<StoredChannel>,
     },
     Dismissed,
+    DeliveryClaimed {
+        channel: StoredChannel,
+    },
     Delivered {
         channel: StoredChannel,
     },
@@ -45,6 +48,8 @@ enum StoredNoticeEvent {
         noted_at: OffsetDateTime,
         #[serde(default, with = "time::serde::rfc3339::option")]
         dismissed_at: Option<OffsetDateTime>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        claimed: Vec<StoredChannel>,
         #[serde(default)]
         deliveries: Vec<StoredDelivery>,
     },
@@ -206,6 +211,9 @@ impl From<&NoticeEvent> for StoredNoticeEvent {
                 channels: settings::stored(channels),
             },
             NoticeEvent::Dismissed => Self::Dismissed,
+            NoticeEvent::DeliveryClaimed { channel } => Self::DeliveryClaimed {
+                channel: StoredChannel::from(*channel),
+            },
             NoticeEvent::Delivered { channel } => Self::Delivered {
                 channel: StoredChannel::from(*channel),
             },
@@ -218,6 +226,7 @@ impl From<&NoticeEvent> for StoredNoticeEvent {
                 channels,
                 noted_at,
                 dismissed_at,
+                claimed,
                 deliveries,
             } => Self::Snapshotted {
                 recipient: StoredRecipient::from(recipient),
@@ -225,6 +234,7 @@ impl From<&NoticeEvent> for StoredNoticeEvent {
                 channels: settings::stored(channels),
                 noted_at: *noted_at,
                 dismissed_at: *dismissed_at,
+                claimed: claimed.iter().copied().map(StoredChannel::from).collect(),
                 deliveries: deliveries
                     .iter()
                     .map(|(channel, delivered)| StoredDelivery {
@@ -279,6 +289,9 @@ impl TryFrom<StoredNoticeEvent> for NoticeEvent {
                 channels: settings::read(channels),
             },
             StoredNoticeEvent::Dismissed => Self::Dismissed,
+            StoredNoticeEvent::DeliveryClaimed { channel } => Self::DeliveryClaimed {
+                channel: Channel::from(channel),
+            },
             StoredNoticeEvent::Delivered { channel } => Self::Delivered {
                 channel: Channel::from(channel),
             },
@@ -291,6 +304,7 @@ impl TryFrom<StoredNoticeEvent> for NoticeEvent {
                 channels,
                 noted_at,
                 dismissed_at,
+                claimed,
                 deliveries,
             } => Self::Snapshotted {
                 recipient: Recipient::try_from(recipient)?,
@@ -298,6 +312,7 @@ impl TryFrom<StoredNoticeEvent> for NoticeEvent {
                 channels: settings::read(channels),
                 noted_at,
                 dismissed_at,
+                claimed: claimed.into_iter().map(Channel::from).collect(),
                 deliveries: deliveries
                     .into_iter()
                     .map(|kept| (Channel::from(kept.channel), kept.delivered))
@@ -802,6 +817,9 @@ mod tests {
                 },
             },
             NoticeEvent::Dismissed,
+            NoticeEvent::DeliveryClaimed {
+                channel: Channel::Mail,
+            },
             NoticeEvent::Delivered {
                 channel: Channel::Mail,
             },
@@ -817,6 +835,7 @@ mod tests {
                 dismissed_at: Some(
                     OffsetDateTime::from_unix_timestamp(1_700_000_600).expect("a plausible moment"),
                 ),
+                claimed: [Channel::Mail].into(),
                 deliveries: [(Channel::Mail, false)].into(),
             },
         ] {

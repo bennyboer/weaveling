@@ -168,7 +168,7 @@ async fn a_notice_tried_by_mail_is_listed_as_it_now_stands_and_dismissed_from_th
     // when: it is tried by mail afterwards, and that is heard
     listed
         .notifications
-        .deliver_by_mail(None, &notice)
+        .deliver_by_mail(&notice)
         .await
         .expect("delivering should succeed");
     hearing(&listed, &notice, 2).await;

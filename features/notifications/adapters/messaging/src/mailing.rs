@@ -5,8 +5,9 @@ use notifications_contract::NOTED;
 use notifications_core::{NoticeId, NotificationsCore};
 
 /// Mails each notice that comes by mail, and records whether it went out.
-/// The mail is sent with no transaction open, so a transaction tried again never sends it twice
-/// and no write waits on the mail server; only the record of it is written in a transaction of its own.
+/// The mail is claimed in a transaction of its own first, so a second instance or a redelivery
+/// sends nothing. It is sent with no transaction open, so no write waits on the mail server;
+/// only the record of it is written in a transaction of its own.
 pub struct MailNoticeListener {
     notifications: NotificationsCore,
 }
@@ -24,7 +25,7 @@ impl EffectHandler for MailNoticeListener {
 
     async fn take_in(&self, message: &Message) -> Result<(), Failure> {
         self.notifications
-            .deliver_by_mail(None, &eventpublishing::aggregate_in::<NoticeId>(message)?)
+            .deliver_by_mail(&eventpublishing::aggregate_in::<NoticeId>(message)?)
             .await?;
 
         Ok(())

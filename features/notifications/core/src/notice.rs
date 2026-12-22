@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Display, Formatter};
 
 use blocks_support::{Block, BlockedBy, BlockedFrom, BlockedSubject};
@@ -26,6 +26,7 @@ const NOTED: EventName = EventName::of("NOTED");
 const DISMISSED: EventName = EventName::of("DISMISSED");
 const DELIVERED: EventName = EventName::of("DELIVERED");
 const NOT_DELIVERED: EventName = EventName::of("NOT_DELIVERED");
+const DELIVERY_CLAIMED: EventName = EventName::of("DELIVERY_CLAIMED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -215,6 +216,11 @@ pub enum NoticeCommand {
         channels: Channels,
     },
     Dismiss,
+    /// Claims the delivery by one of its channels before it is tried, once for each channel.
+    /// Only the first claim is taken, so a second sender finds it claimed and tries nothing.
+    ClaimDelivery {
+        channel: Channel,
+    },
     /// Records whether the notice reached its account by one of its channels, once for each channel.
     RecordDelivery {
         channel: Channel,
@@ -230,6 +236,10 @@ pub enum NoticeEvent {
         channels: Channels,
     },
     Dismissed,
+    /// Someone is about to try a channel, such as sending its mail, and nobody else may.
+    DeliveryClaimed {
+        channel: Channel,
+    },
     /// It went out by a channel, such as its mail being sent.
     Delivered {
         channel: Channel,
@@ -245,6 +255,7 @@ pub enum NoticeEvent {
         channels: Channels,
         noted_at: OffsetDateTime,
         dismissed_at: Option<OffsetDateTime>,
+        claimed: BTreeSet<Channel>,
         deliveries: BTreeMap<Channel, bool>,
     },
 }
@@ -271,6 +282,7 @@ pub struct Notice {
     channels: Channels,
     noted_at: OffsetDateTime,
     dismissed_at: Option<OffsetDateTime>,
+    claimed: BTreeSet<Channel>,
     deliveries: BTreeMap<Channel, bool>,
 }
 
@@ -718,10 +730,12 @@ impl Notice {
         self.deliveries.get(&channel).copied()
     }
 
-    /// Whether it comes by a channel and has not been tried by it yet.
+    /// Whether it comes by a channel that nobody has claimed or tried yet.
     /// A channel delivered on note, as the bell, never awaits.
     pub fn awaits_delivery(&self, channel: Channel) -> bool {
-        self.channels.contains(&channel) && !self.deliveries.contains_key(&channel)
+        self.channels.contains(&channel)
+            && !self.claimed.contains(&channel)
+            && !self.deliveries.contains_key(&channel)
     }
 
     pub fn is_for(&self, agent: &Agent) -> bool {
@@ -737,6 +751,7 @@ impl Event for NoticeEvent {
         match self {
             Self::Noted { .. } => NOTED,
             Self::Dismissed => DISMISSED,
+            Self::DeliveryClaimed { .. } => DELIVERY_CLAIMED,
             Self::Delivered { .. } => DELIVERED,
             Self::NotDelivered { .. } => NOT_DELIVERED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
@@ -782,9 +797,9 @@ impl Aggregate for Notice {
                 .chain(delivered)
                 .collect())
             }
-            NoticeCommand::Dismiss | NoticeCommand::RecordDelivery { .. } => {
-                Err(NoticeError::NotNotedYet)
-            }
+            NoticeCommand::Dismiss
+            | NoticeCommand::ClaimDelivery { .. }
+            | NoticeCommand::RecordDelivery { .. } => Err(NoticeError::NotNotedYet),
         }
     }
 
@@ -800,6 +815,7 @@ impl Aggregate for Notice {
                 channels: channels.clone(),
                 noted_at: metadata.occurred_at,
                 dismissed_at: None,
+                claimed: BTreeSet::new(),
                 deliveries: BTreeMap::new(),
             }),
             NoticeEvent::Snapshotted {
@@ -808,6 +824,7 @@ impl Aggregate for Notice {
                 channels,
                 noted_at,
                 dismissed_at,
+                claimed,
                 deliveries,
             } => Some(Self {
                 recipient: recipient.clone(),
@@ -815,9 +832,11 @@ impl Aggregate for Notice {
                 channels: channels.clone(),
                 noted_at: *noted_at,
                 dismissed_at: *dismissed_at,
+                claimed: claimed.clone(),
                 deliveries: deliveries.clone(),
             }),
             NoticeEvent::Dismissed
+            | NoticeEvent::DeliveryClaimed { .. }
             | NoticeEvent::Delivered { .. }
             | NoticeEvent::NotDelivered { .. } => None,
         }
@@ -837,11 +856,21 @@ impl Aggregate for Notice {
 
                 Ok(vec![NoticeEvent::Dismissed])
             }
-            NoticeCommand::RecordDelivery { channel, delivered } => {
+            NoticeCommand::ClaimDelivery { channel } => {
                 if !self.channels.contains(&channel) {
                     return Err(NoticeError::NotItsChannel);
                 }
                 if !self.awaits_delivery(channel) {
+                    return Ok(Vec::new());
+                }
+
+                Ok(vec![NoticeEvent::DeliveryClaimed { channel }])
+            }
+            NoticeCommand::RecordDelivery { channel, delivered } => {
+                if !self.channels.contains(&channel) {
+                    return Err(NoticeError::NotItsChannel);
+                }
+                if self.deliveries.contains_key(&channel) {
                     return Ok(Vec::new());
                 }
 
@@ -858,6 +887,9 @@ impl Aggregate for Notice {
         match event {
             NoticeEvent::Noted { .. } => {}
             NoticeEvent::Dismissed => self.dismissed_at = Some(metadata.occurred_at),
+            NoticeEvent::DeliveryClaimed { channel } => {
+                self.claimed.insert(*channel);
+            }
             NoticeEvent::Delivered { channel } => {
                 self.deliveries.insert(*channel, true);
             }
@@ -870,6 +902,7 @@ impl Aggregate for Notice {
                 channels,
                 noted_at,
                 dismissed_at,
+                claimed,
                 deliveries,
             } => {
                 self.recipient = recipient.clone();
@@ -877,6 +910,7 @@ impl Aggregate for Notice {
                 self.channels = channels.clone();
                 self.noted_at = *noted_at;
                 self.dismissed_at = *dismissed_at;
+                self.claimed = claimed.clone();
                 self.deliveries = deliveries.clone();
             }
         }
@@ -889,6 +923,7 @@ impl Aggregate for Notice {
             channels: self.channels.clone(),
             noted_at: self.noted_at,
             dismissed_at: self.dismissed_at,
+            claimed: self.claimed.clone(),
             deliveries: self.deliveries.clone(),
         }
     }
@@ -1059,6 +1094,77 @@ mod tests {
         assert_eq!(
             notice.decide(by_mail(false), &Agent::System),
             Ok(Vec::new())
+        );
+    }
+
+    fn claiming_mail() -> NoticeCommand {
+        NoticeCommand::ClaimDelivery {
+            channel: Channel::Mail,
+        }
+    }
+
+    #[test]
+    fn a_mail_is_claimed_once_and_then_awaits_no_other_sender() {
+        // given: a notice by mail
+        let mut notice = noted_by(&[Channel::Mail]);
+
+        // when: its mail is claimed
+        let claimed = NoticeEvent::DeliveryClaimed {
+            channel: Channel::Mail,
+        };
+        assert_eq!(
+            notice.decide(claiming_mail(), &Agent::System),
+            Ok(vec![claimed.clone()])
+        );
+        notice.apply(&claimed, &at());
+
+        // then: it awaits no other sender
+        assert!(!notice.awaits_delivery(Channel::Mail));
+        // and: a second claim takes nothing
+        assert_eq!(
+            notice.decide(claiming_mail(), &Agent::System),
+            Ok(Vec::new())
+        );
+        // and: the claim is kept through a snapshot
+        let rebuilt =
+            Notice::from_first(&notice.snapshot(), &at()).expect("a snapshot begins a notice");
+        assert!(!rebuilt.awaits_delivery(Channel::Mail));
+        // and: whether the claimed mail went out is still recorded
+        assert_eq!(
+            notice.decide(by_mail(true), &Agent::System),
+            Ok(vec![NoticeEvent::Delivered {
+                channel: Channel::Mail
+            }])
+        );
+    }
+
+    #[test]
+    fn a_mail_already_tried_or_not_its_channel_is_not_claimed() {
+        // given: a notice whose mail went out
+        let mut mailed = noted_by(&[Channel::Mail]);
+        mailed.apply(
+            &NoticeEvent::Delivered {
+                channel: Channel::Mail,
+            },
+            &at(),
+        );
+        // and: a notice by the bell alone
+        let by_bell = noted_by(&[Channel::Bell]);
+
+        // then: the mail that went out is not claimed again
+        assert_eq!(
+            mailed.decide(claiming_mail(), &Agent::System),
+            Ok(Vec::new())
+        );
+        // and: a notice without mail cannot be claimed for it
+        assert_eq!(
+            by_bell.decide(claiming_mail(), &Agent::System),
+            Err(NoticeError::NotItsChannel)
+        );
+        // and: nothing is claimed before a notice is noted
+        assert_eq!(
+            Notice::begin(claiming_mail(), &Agent::System),
+            Err(NoticeError::NotNotedYet)
         );
     }
 

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use clock::FixedClock;
@@ -11,18 +11,18 @@ use messaging::Listener;
 use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
 use notifications_contract::NOTED;
 use notifications_core::{
-    About, AccountParts, AddressDigest, AddressKey, Block, BlockLink, BlockedBy, BlockedFrom,
-    BlockedSubject, Channel, FeedbackLink, GuestInvitationLink, GuestLink, HearsBlocks,
-    InMemoryAccountPeople, NoticeId, NoticeMailing, NotificationStores, NotificationsCore, Person,
-    ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared, SpokenLanguage, Undelivered,
-    UnsubscribeToken,
+    About, AccountLanguages, AccountParts, AccountsError, AddressDigest, AddressKey, Block,
+    BlockLink, BlockedBy, BlockedFrom, BlockedSubject, Channel, FeedbackLink, GuestInvitationLink,
+    GuestLink, HearsBlocks, InMemoryAccountPeople, NoticeId, NoticeMailing, NotificationStores,
+    NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
+    SpokenLanguage, Undelivered, UnsubscribeToken,
 };
 use notifications_messaging::MailNoticeListener;
 use serde_json::json;
 use speech::Language;
 use throttling::{HourlyCap, InMemoryThrottles};
 use time::OffsetDateTime;
-use transacting::InMemoryTransactions;
+use transacting::{InMemoryTransactions, Transaction};
 
 const BO: &str = "bo@example.org";
 
@@ -122,6 +122,52 @@ impl Mailer for FailingMailer {
     }
 }
 
+/// A mailer that, while it sends its first mail, has another sender mail the same notice.
+struct SendingAlongside {
+    mailbox: Arc<FakeMailbox>,
+    alongside: Mutex<Option<(NotificationsCore, NoticeId)>>,
+}
+
+#[async_trait]
+impl Mailer for SendingAlongside {
+    async fn send(&self, mail: Mail) -> Result<(), Unsent> {
+        let alongside = self.alongside.lock().expect("never poisoned").take();
+        if let Some((other, notice)) = alongside {
+            other
+                .deliver_by_mail(&notice)
+                .await
+                .expect("the other sender should not fail");
+        }
+
+        self.mailbox.send(mail).await
+    }
+}
+
+/// The languages accounts speak, read while another sender mails the same notice.
+struct ReadAlongside {
+    people: Arc<InMemoryAccountPeople>,
+    alongside: Mutex<Option<(NotificationsCore, NoticeId)>>,
+}
+
+#[async_trait]
+impl AccountLanguages for ReadAlongside {
+    async fn language_of(
+        &self,
+        within: Option<&mut Transaction>,
+        account: &AccountId,
+    ) -> Result<Option<Language>, AccountsError> {
+        let alongside = self.alongside.lock().expect("never poisoned").take();
+        if let Some((other, notice)) = alongside {
+            other
+                .deliver_by_mail(&notice)
+                .await
+                .expect("the other sender should not fail");
+        }
+
+        self.people.language_of(within, account).await
+    }
+}
+
 fn bo() -> AccountId {
     AccountId::from("account_bo")
 }
@@ -160,7 +206,7 @@ async fn noted_for_bo(notifications: &NotificationsCore, about: About) -> Notice
 
 async fn mailed(notifications: &NotificationsCore, notice: &NoticeId) -> Option<NoticeId> {
     notifications
-        .deliver_by_mail(None, notice)
+        .deliver_by_mail(notice)
         .await
         .expect("mailing should succeed")
 }
@@ -445,6 +491,78 @@ async fn a_notice_mailed_again_goes_out_once() {
 
     // then: bo got one mail
     assert_eq!(mailing.mailbox.sent_to(BO).len(), 1);
+}
+
+#[tokio::test]
+async fn a_notice_mailed_by_two_senders_at_once_goes_out_once() {
+    // given: a mention of bo
+    let mailbox = Arc::new(FakeMailbox::default());
+    let sending = Arc::new(SendingAlongside {
+        mailbox: mailbox.clone(),
+        alongside: Mutex::new(None),
+    });
+    let notifications = mailing_through(sending.clone(), a_cap());
+    bo_signed_up(&notifications).await;
+    let notice = noted_for_bo(&notifications, mentioned()).await;
+    // and: a second sender that mails it while the first is sending
+    *sending.alongside.lock().expect("never poisoned") = Some((notifications.clone(), notice));
+
+    // when: the first sender mails it
+    mailed(&notifications, &notice).await;
+
+    // then: bo got one mail
+    assert_eq!(
+        mailbox.sent_to(BO).len(),
+        1,
+        "the second sender finds the mail claimed and sends nothing"
+    );
+    // and: it is recorded as delivered by mail
+    assert_eq!(delivered_by_mail(&notifications, &notice).await, Some(true));
+}
+
+#[tokio::test]
+async fn of_two_senders_that_both_found_the_mail_awaiting_only_one_sends_it() {
+    // given: a mention of bo
+    let mailbox = Arc::new(FakeMailbox::default());
+    let people = Arc::new(InMemoryAccountPeople::new());
+    let reading = Arc::new(ReadAlongside {
+        people: people.clone(),
+        alongside: Mutex::new(None),
+    });
+    let notifications = NotificationsCore::new(
+        NotificationStores {
+            notice_store: Arc::new(InMemoryEventStore::new()),
+            settings_store: Arc::new(InMemoryEventStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: Arc::new(InMemoryNoticeCatalog::new()),
+            accounts: AccountParts {
+                languages: reading.clone(),
+                ..AccountParts::of(people)
+            },
+        },
+        Arc::new(InMemoryKnownBlocks::new()),
+        Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
+        AddressKey::drawn(),
+    )
+    .mailing_notices(NoticeMailing::through(
+        mailbox.clone(),
+        "https://weaveling.example/",
+        a_cap(),
+    ));
+    bo_signed_up(&notifications).await;
+    let notice = noted_for_bo(&notifications, mentioned()).await;
+    // and: a second sender that mails it after the first found it awaiting, before it is sent
+    *reading.alongside.lock().expect("never poisoned") = Some((notifications.clone(), notice));
+
+    // when: the first sender mails it
+    mailed(&notifications, &notice).await;
+
+    // then: bo got one mail
+    assert_eq!(
+        mailbox.sent_to(BO).len(),
+        1,
+        "only the sender that got the claim sends"
+    );
 }
 
 #[tokio::test]

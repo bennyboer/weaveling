@@ -376,9 +376,11 @@ impl NotificationsCore {
     /// A notice for a bare address is forgotten in that transaction too, whether it went out or not,
     /// as nobody ever dismisses it, and its address and the token of its link are of no use any more.
     /// A notice that does not come by mail, was tried by it already, or is gone, is left as it is.
+    /// The mail is claimed in a transaction of its own before it is sent, so of two senders
+    /// only one sends it. If the sender stops between the claim and the record, the mail is
+    /// never sent and the notice stays claimed, until the chores forget it with its age.
     pub async fn deliver_by_mail(
         &self,
-        within: Option<&mut Transaction>,
         notice: &NoticeId,
     ) -> Result<Option<NoticeId>, NotificationsError> {
         let key = AggregateId::from(notice);
@@ -404,6 +406,9 @@ impl NotificationsCore {
             Recipient::Address { email, language } => (Some(email.clone()), *language),
         };
         let names = self.names_about(&[about]).await?;
+        if !self.claim_mail_of(&key).await? {
+            return Ok(None);
+        }
         let delivered = self
             .send_mail(
                 to.as_ref(),
@@ -419,7 +424,7 @@ impl NotificationsCore {
             crate::notifications::told_instead(standing.state.recipient(), about)
         };
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transacting::retrying!(&*self.transactions, |transaction| {
             self.notice_events
                 .execute(
                     transaction,
@@ -447,6 +452,26 @@ impl NotificationsCore {
                 }
                 None => Ok(None),
             }
+        })
+    }
+
+    /// Claims the notice's mail for this sender, and answers whether it got the claim.
+    /// A notice whose mail another sender claimed or tried already is not claimed again.
+    async fn claim_mail_of(&self, key: &AggregateId) -> Result<bool, NotificationsError> {
+        transacting::retrying!(&*self.transactions, |transaction| {
+            let claimed = self
+                .notice_events
+                .execute(
+                    transaction,
+                    key,
+                    NoticeCommand::ClaimDelivery {
+                        channel: Channel::Mail,
+                    },
+                    &Agent::System,
+                )
+                .await?;
+
+            Ok(!claimed.events.is_empty())
         })
     }
 

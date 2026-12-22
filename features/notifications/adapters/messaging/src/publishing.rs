@@ -30,7 +30,7 @@ fn to_event_dto(event: &NoticeEvent) -> Option<NoticeEventDTO> {
         NoticeEvent::NotDelivered { channel } => NoticeEventDTO::NotDelivered {
             channel: channel_dto(*channel),
         },
-        NoticeEvent::Snapshotted { .. } => return None,
+        NoticeEvent::DeliveryClaimed { .. } | NoticeEvent::Snapshotted { .. } => return None,
     })
 }
 
@@ -124,6 +124,7 @@ mod tests {
                 },
                 noted_at: OffsetDateTime::UNIX_EPOCH,
                 dismissed_at: Some(OffsetDateTime::UNIX_EPOCH),
+                claimed: Default::default(),
                 deliveries: Default::default(),
             },
             true,
@@ -136,6 +137,20 @@ mod tests {
         );
         // and: the snapshot is not published
         assert!(message_for(&snapshot).is_none());
+    }
+
+    #[test]
+    fn claiming_a_delivery_is_not_published() {
+        // given: a mail claimed before it is sent
+        let claimed = recorded(
+            NoticeEvent::DeliveryClaimed {
+                channel: Channel::Mail,
+            },
+            false,
+        );
+
+        // then: nothing outside notifications hears of it
+        assert!(message_for(&claimed).is_none());
     }
 
     #[test]
