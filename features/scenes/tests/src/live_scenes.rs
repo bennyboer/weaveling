@@ -313,7 +313,7 @@ async fn a_scene_nobody_has_open_is_restyled_where_it_is_kept() {
 
     // when: it is restyled
     let restyled = live
-        .restyle(scene.id(), QuotationMarks::LowHigh)
+        .restyle(scene.id(), QuotationMarks::LowHigh, 1)
         .await
         .expect("should restyle");
 
@@ -354,7 +354,7 @@ async fn whoever_has_the_scene_open_hears_it_restyled_as_it_happens() {
     .expect("an editor that has the scene as it was");
 
     // when: it is restyled
-    live.restyle(scene.id(), QuotationMarks::Curly)
+    live.restyle(scene.id(), QuotationMarks::Curly, 1)
         .await
         .expect("should restyle");
 
@@ -376,8 +376,8 @@ async fn whoever_has_the_scene_open_hears_it_restyled_as_it_happens() {
 }
 
 #[tokio::test]
-async fn a_scene_already_in_the_style_is_left_alone() {
-    // given: a scene with dialogue in pointing-in marks
+async fn a_scene_that_already_took_a_newer_change_is_left_alone() {
+    // given: a scene with dialogue restyled for a change
     let (service, live) = a_workbench();
     let scene = service
         .create(A_PROJECT, &Agent::Local)
@@ -387,13 +387,22 @@ async fn a_scene_already_in_the_style_is_left_alone() {
         .apply(&scene.id().to_string(), &a_dialogue())
         .await
         .expect("should apply");
+    live.restyle(scene.id(), QuotationMarks::Curly, 5)
+        .await
+        .expect("should restyle");
 
-    // when: it is restyled to the same marks
+    // when: an older change is heard after it
     let restyled = live
-        .restyle(scene.id(), QuotationMarks::PointingIn)
+        .restyle(scene.id(), QuotationMarks::LowHigh, 3)
         .await
         .expect("should restyle");
 
     // then: nothing is restyled
-    assert!(!restyled, "»…« is what the scene already says");
+    assert!(!restyled, "the scene already took a newer change");
+    // and: the stored scene keeps the newer marks
+    let reopened = service
+        .open(&scene.id().to_string())
+        .await
+        .expect("should open");
+    assert_eq!(reopened.text(), "“Komm her,” sagte sie.");
 }

@@ -1024,7 +1024,7 @@ async fn a_restyle_the_store_refused_is_stored_when_it_is_asked_for_again() {
     assert!(
         bench
             .live
-            .restyle(id, QuotationMarks::LowHigh)
+            .restyle(id, QuotationMarks::LowHigh, 1)
             .await
             .is_err(),
         "a restyle that could not be stored is no restyle, so the page is tried again"
@@ -1034,7 +1034,7 @@ async fn a_restyle_the_store_refused_is_stored_when_it_is_asked_for_again() {
     // when: the restyle is asked for again
     bench
         .live
-        .restyle(id, QuotationMarks::LowHigh)
+        .restyle(id, QuotationMarks::LowHigh, 1)
         .await
         .expect("asked again, it should succeed");
 

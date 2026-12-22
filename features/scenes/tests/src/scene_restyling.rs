@@ -35,12 +35,17 @@ struct Vanishing {
 
 #[async_trait]
 impl SceneRestyler for Vanishing {
-    async fn restyle(&self, scene: SceneId, style: QuotationMarks) -> Result<bool, ScenesError> {
+    async fn restyle(
+        &self,
+        scene: SceneId,
+        style: QuotationMarks,
+        change: u64,
+    ) -> Result<bool, ScenesError> {
         if scene == self.gone {
             return Err(ScenesError::Store(StoreError::NotFound(scene)));
         }
 
-        self.live.restyle(scene, style).await
+        self.live.restyle(scene, style, change).await
     }
 }
 
@@ -48,7 +53,12 @@ struct Broken;
 
 #[async_trait]
 impl SceneRestyler for Broken {
-    async fn restyle(&self, _scene: SceneId, _style: QuotationMarks) -> Result<bool, ScenesError> {
+    async fn restyle(
+        &self,
+        _scene: SceneId,
+        _style: QuotationMarks,
+        _change: u64,
+    ) -> Result<bool, ScenesError> {
         Err(ScenesError::Store(StoreError::Backend(
             "the store is down".into(),
         )))
@@ -62,7 +72,12 @@ struct Overtaken {
 
 #[async_trait]
 impl SceneRestyler for Overtaken {
-    async fn restyle(&self, scene: SceneId, style: QuotationMarks) -> Result<bool, ScenesError> {
+    async fn restyle(
+        &self,
+        scene: SceneId,
+        style: QuotationMarks,
+        change: u64,
+    ) -> Result<bool, ScenesError> {
         let copy = self.copy.lock().expect("never poisoned").take();
         if let Some((copy, asked)) = copy {
             copy.restyle
@@ -71,7 +86,7 @@ impl SceneRestyler for Overtaken {
                 .expect("the copy of the page restyles it whole");
         }
 
-        self.live.restyle(scene, style).await
+        self.live.restyle(scene, style, change).await
     }
 }
 
@@ -794,4 +809,36 @@ async fn a_page_overtaken_by_a_copy_of_itself_leaves_carrying_on_to_the_copy() {
     );
     // and: the page is counted once
     assert_eq!(wired.progress().await, so_far(2, 1, false));
+}
+
+#[tokio::test]
+async fn a_page_overtaken_by_a_newer_style_leaves_the_scenes_the_newer_one_took() {
+    // given: a book
+    let plain = a_workbench(4);
+    let book = plain.holding(A_PROJECT, 3).await;
+    // and: a newer style that restyles the whole book while an older page is under way
+    let wired = restyling_with(
+        plain.scenes.clone(),
+        plain.tasks.clone(),
+        plain.live.clone(),
+        Arc::new(Overtaken {
+            live: plain.live.clone(),
+            copy: Mutex::new(Some((plain, restyled(A_PROJECT, "curly", 5)))),
+        }),
+        4,
+    );
+
+    // when: the older style's page is heard
+    wired
+        .restyle
+        .handle(&restyled(A_PROJECT, "low-high", 3))
+        .await
+        .expect("a page overtaken is no failure");
+
+    // then: every scene keeps the newer style
+    assert_eq!(
+        wired.texts_of(&book).await,
+        vec!["“Ja.”"; 3],
+        "the slow page of the older style must not undo what the newer one did"
+    );
 }

@@ -88,6 +88,13 @@ The task then stays `finished = false`, with its count where it stood.
 `GET /scenes/quotation-restylings/{project}` and the live topic show this.
 If the refusal is tried again, the restyle continues from the cursor.
 
+**A scene restyled for a newer change stays in that style.**
+*Fixed on 2026-12-23, after the milestone audit. Before, the compare-and-set guarded only the cursor, so a slow page of an older change could restyle scenes the newer change had already done.*
+Each scene remembers the change it was last restyled for, in a `restyling` map of its doc under `change`.
+Restyling checks and writes it in the same transaction of the doc as the marks.
+A scene that already took this change or a newer one is left as it is.
+The change is written even when no mark had to change, so an older change heard later still finds it.
+
 **A project's scenes are there only for those in it.**
 These ask the [`Authorizer`](../../libraries/authorizing) for `Read`:
 listing a project's scenes, reading one, asking how far its quotation marks are restyled, and following either of these live.

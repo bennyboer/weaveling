@@ -1,12 +1,17 @@
 use std::collections::BTreeSet;
 
 use quotation::QuotationMarks;
+use yrs::any::Number;
 use yrs::types::Attrs;
 use yrs::types::text::YChange;
 use yrs::types::xml::{XmlElementRef, XmlOut, XmlTextRef};
-use yrs::{Any, Doc, OffsetKind, Out, ReadTxn, Text, Transact, Xml, XmlFragment};
+use yrs::{Any, Doc, Map, MapRef, OffsetKind, Out, ReadTxn, Text, Transact, Xml, XmlFragment};
 
 pub const FRAGMENT: &str = "prose";
+
+const RESTYLING: &str = "restyling";
+
+const RESTYLED_FOR_CHANGE: &str = "change";
 
 const TEXTBLOCKS: &[&str] = &["paragraph", "heading", "code_block"];
 
@@ -200,13 +205,16 @@ fn quote_runs<T: ReadTxn>(text: &XmlTextRef, txn: &T, measured: OffsetKind) -> V
     runs
 }
 
-pub(crate) fn restyle(doc: &Doc, style: QuotationMarks) -> bool {
+pub(crate) fn restyle(doc: &Doc, style: QuotationMarks, change: u64) -> bool {
     let fragment = doc.get_or_insert_xml_fragment(FRAGMENT);
+    let restyling = doc.get_or_insert_map(RESTYLING);
     let measured = doc.offset_kind();
     let mut txn = doc.transact_mut();
+    if restyled_for_change(&restyling, &txn).is_some_and(|done| done >= change) {
+        return false;
+    }
     let mut texts = Vec::new();
     texts_in(fragment.children(&txn), &txn, &mut texts);
-    let mut changed = false;
 
     for text in texts {
         for run in quote_runs(&text, &txn, measured).into_iter().rev() {
@@ -217,10 +225,21 @@ pub(crate) fn restyle(doc: &Doc, style: QuotationMarks) -> bool {
             if run.written != wanted {
                 text.remove_range(&mut txn, run.at, run.length);
                 text.insert_with_attributes(&mut txn, run.at, wanted, run.attrs);
-                changed = true;
             }
         }
     }
+    restyling.insert(
+        &mut txn,
+        RESTYLED_FOR_CHANGE,
+        Any::Number(Number::Int(i64::try_from(change).unwrap_or(i64::MAX))),
+    );
 
-    changed
+    true
+}
+
+fn restyled_for_change(restyling: &MapRef, txn: &impl ReadTxn) -> Option<u64> {
+    match restyling.get(txn, RESTYLED_FOR_CHANGE)? {
+        Out::Any(Any::Number(Number::Int(change))) => u64::try_from(change).ok(),
+        _ => None,
+    }
 }

@@ -347,7 +347,10 @@ impl ScenesCore {
             .await?;
 
         for scene in &batch {
-            match restyler.restyle(*scene, restyling.style).await {
+            match restyler
+                .restyle(*scene, restyling.style, restyling.change)
+                .await
+            {
                 Ok(_) | Err(ScenesError::Store(StoreError::NotFound(_))) => {}
                 Err(refused) => return Err(refused),
             }

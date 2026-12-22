@@ -131,10 +131,13 @@ impl Scene {
         words::opening_of(&self.text())
     }
 
-    pub fn restyled(&self, style: QuotationMarks) -> Option<Vec<u8>> {
+    /// Rewrites the scene's quotation marks in the style a change of the project asked for.
+    /// The scene remembers that change, so a change it already took or an older one
+    /// leaves it as it is and hands back nothing.
+    pub fn restyled(&self, style: QuotationMarks, change: u64) -> Option<Vec<u8>> {
         let before = self.doc.transact().state_vector();
 
-        projection::restyle(&self.doc, style)
+        projection::restyle(&self.doc, style, change)
             .then(|| self.doc.transact().encode_state_as_update_v1(&before))
     }
 }
@@ -278,7 +281,7 @@ mod tests {
         );
 
         // when: the scene is restyled
-        scene.restyled(QuotationMarks::PointingIn);
+        scene.restyled(QuotationMarks::PointingIn, 1);
 
         // then: each mark is rewritten whole
         assert_eq!(
@@ -311,7 +314,7 @@ mod tests {
         );
 
         // when: it is restyled
-        let update = scene.restyled(QuotationMarks::LowHigh);
+        let update = scene.restyled(QuotationMarks::LowHigh, 1);
 
         // then: its marks are in the style asked for
         assert_eq!(scene.text(), "„Komm her,“ sagte sie.\n„Gleich.“");
@@ -340,7 +343,7 @@ mod tests {
 
         // when: the scene is restyled
         let update = scene
-            .restyled(QuotationMarks::Curly)
+            .restyled(QuotationMarks::Curly, 1)
             .expect("something was rewritten");
         // and: the change handed back is applied to the copy
         copy.apply(&update).expect("the change applies to the copy");
@@ -362,9 +365,103 @@ mod tests {
             ],
         );
 
-        // then: restyling it in that style hands back no change
-        assert!(scene.restyled(QuotationMarks::LowHigh).is_none());
-        // and: the prose is as it was
+        // when: it is restyled in that style
+        scene.restyled(QuotationMarks::LowHigh, 1);
+
+        // then: the prose is as it was
+        assert_eq!(scene.text(), "„Ja.“");
+    }
+
+    #[test]
+    fn a_change_the_scene_already_took_hands_back_nothing() {
+        // given: a scene restyled for a change
+        let scene = Scene::empty(an_id(), a_project());
+        said(
+            &scene,
+            &[
+                ("»", Some("opening")),
+                ("Ja.", None),
+                ("«", Some("closing")),
+            ],
+        );
+        scene.restyled(QuotationMarks::LowHigh, 3);
+
+        // when: the same change is heard again
+        let update = scene.restyled(QuotationMarks::LowHigh, 3);
+
+        // then: nothing is handed back
+        assert!(update.is_none(), "the scene already took that change");
+    }
+
+    #[test]
+    fn an_older_change_heard_after_a_newer_one_leaves_the_marks_as_they_are() {
+        // given: a scene restyled for a change
+        let scene = Scene::empty(an_id(), a_project());
+        said(
+            &scene,
+            &[
+                ("»", Some("opening")),
+                ("Ja.", None),
+                ("«", Some("closing")),
+            ],
+        );
+        scene.restyled(QuotationMarks::Curly, 5);
+
+        // when: an older change is heard after it
+        let update = scene.restyled(QuotationMarks::LowHigh, 3);
+
+        // then: the marks keep the newer style
+        assert_eq!(scene.text(), "“Ja.”");
+        // and: nothing is handed back
+        assert!(update.is_none(), "an older change would undo the newer one");
+    }
+
+    #[test]
+    fn a_copy_brought_up_to_date_knows_which_change_it_took() {
+        // given: a scene restyled for a change
+        let scene = Scene::empty(an_id(), a_project());
+        said(
+            &scene,
+            &[
+                ("»", Some("opening")),
+                ("Ja.", None),
+                ("«", Some("closing")),
+            ],
+        );
+        scene.restyled(QuotationMarks::Curly, 5);
+
+        // when: a copy is made of it
+        let copy = Scene::rehydrate(an_id(), a_project(), &scene.everything())
+            .expect("a copy of the scene");
+
+        // then: the copy turns an older change away too
+        assert!(copy.restyled(QuotationMarks::LowHigh, 3).is_none());
+        assert_eq!(copy.text(), "“Ja.”");
+    }
+
+    #[test]
+    fn a_newer_change_in_the_same_style_is_still_remembered() {
+        // given: a quotation already in a style
+        let scene = Scene::empty(an_id(), a_project());
+        said(
+            &scene,
+            &[
+                ("„", Some("opening")),
+                ("Ja.", None),
+                ("“", Some("closing")),
+            ],
+        );
+
+        // when: a change to that style is heard
+        let update = scene.restyled(QuotationMarks::LowHigh, 5);
+
+        // then: the change is handed back to be kept
+        assert!(
+            update.is_some(),
+            "an older change heard later must still find the scene took a newer one"
+        );
+        // and: an older change heard later leaves the marks as they are
+        scene.restyled(QuotationMarks::Curly, 3);
         assert_eq!(scene.text(), "„Ja.“");
     }
 
@@ -383,7 +480,7 @@ mod tests {
         );
 
         // when: the scene is restyled
-        scene.restyled(QuotationMarks::LowHigh);
+        scene.restyled(QuotationMarks::LowHigh, 1);
 
         // then: only the tagged one is rewritten
         assert_eq!(scene.text(), "»Zitat« und „Rede“");
@@ -407,7 +504,7 @@ mod tests {
         );
 
         // when: it is restyled with marks of more than one letter
-        scene.restyled(QuotationMarks::SpacedOut);
+        scene.restyled(QuotationMarks::SpacedOut, 1);
         // then: the marks are rewritten whole
         assert_eq!(
             scene.text(),
@@ -415,7 +512,7 @@ mod tests {
         );
 
         // when: it is restyled again
-        scene.restyled(QuotationMarks::PointingIn);
+        scene.restyled(QuotationMarks::PointingIn, 2);
         // then: the longer marks are rewritten too
         assert_eq!(
             scene.text(),

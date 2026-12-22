@@ -210,8 +210,8 @@ impl LiveScene {
         self.scene.everything()
     }
 
-    pub fn restyled(&self, style: QuotationMarks) -> Option<Vec<u8>> {
-        self.scene.restyled(style)
+    pub fn restyled(&self, style: QuotationMarks, change: u64) -> Option<Vec<u8>> {
+        self.scene.restyled(style, change)
     }
 
     pub fn listen(&self) -> broadcast::Receiver<Overheard> {
@@ -551,9 +551,14 @@ impl LiveScenes {
 
 #[async_trait]
 impl SceneRestyler for LiveScenes {
-    async fn restyle(&self, scene: SceneId, style: QuotationMarks) -> Result<bool, ScenesError> {
+    async fn restyle(
+        &self,
+        scene: SceneId,
+        style: QuotationMarks,
+        change: u64,
+    ) -> Result<bool, ScenesError> {
         let presence = self.join(scene).await?;
-        let Some(update) = presence.restyled(style) else {
+        let Some(update) = presence.restyled(style, change) else {
             presence.store_unsaved(&self.shared.scenes).await?;
             return Ok(false);
         };
