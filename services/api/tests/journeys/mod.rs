@@ -1529,6 +1529,15 @@ pub async fn an_account_signed_out_turns_down_by_the_link_what_it_is_invited_int
         until(|| async { signing_up().await == "email-address-has-account" }).await,
         "accounts keep the ticket, though her address has an account already"
     );
+    // and: the invitations listing it, where its link is looked up
+    assert!(
+        until(|| async {
+            let listed: Value = server.get(&inviting).await.json();
+            listed["invitations"][0]["email"] == "grace@example.com"
+        })
+        .await,
+        "the invitations list what they issued once they hear it"
+    );
 
     // when: it is turned down by the link
     server

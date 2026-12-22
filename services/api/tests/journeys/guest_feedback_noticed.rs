@@ -40,6 +40,18 @@ pub async fn feedback_a_guest_gives_is_told_a_member_watching_by_the_bell_and_by
             .await,
         "she may watch a copy of her own project once the feedback heard of it"
     );
+    // and: the feedback lists her among its watchers
+    assert!(
+        until(|| async {
+            journey
+                .backend
+                .count("feedback", "SELECT count(*) FROM watches")
+                .await
+                == 1
+        })
+        .await,
+        "a submission tells only the watchers listed when it is made"
+    );
     // and: priya, who joined it as a guest
     let token = journey.link_for_anyone(&copy).await;
     let priya = journey.joined_as_guest(&token, "Priya").await;
