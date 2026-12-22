@@ -8,12 +8,12 @@ use transacting::Transaction;
 use transacting::postgres;
 
 const KEEP: &str = "
-    INSERT INTO word_counts (scene, project, words, counted_at)
+    INSERT INTO word_counts (scene, project, words, version)
     SELECT $1, $2, $3, $4
     WHERE NOT EXISTS (SELECT 1 FROM scene_tombstones WHERE scene = $1)
     ON CONFLICT (scene) DO UPDATE
-    SET project = excluded.project, words = excluded.words, counted_at = excluded.counted_at
-    WHERE word_counts.counted_at <= excluded.counted_at
+    SET project = excluded.project, words = excluded.words, version = excluded.version
+    WHERE word_counts.version <= excluded.version
 ";
 
 const LAY_TOMBSTONE: &str =
@@ -70,13 +70,13 @@ impl WordCountCatalog for PostgresWordCountCatalog {
         scene: &SceneLink,
         project: &ProjectLink,
         words: u64,
-        counted_at: OffsetDateTime,
+        version: u64,
     ) -> Result<Option<u64>, CatalogError> {
         sqlx::query(KEEP)
             .bind(scene.as_str())
             .bind(project.as_str())
             .bind(i64::try_from(words).expect("a word count fits a signed 64-bit column"))
-            .bind(in_microseconds(counted_at))
+            .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;

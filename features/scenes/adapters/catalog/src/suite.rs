@@ -93,11 +93,11 @@ impl<K: SceneCatalog> Committing<'_, K> {
         id: SceneId,
         project: &ProjectLink,
         opening: &str,
-        at: OffsetDateTime,
+        version: u64,
     ) -> Result<(), CatalogError> {
         let mut transaction = self.begun().await;
         self.kept
-            .note_opening(&mut transaction, id, project, opening, at)
+            .note_opening(&mut transaction, id, project, opening, version)
             .await?;
         Self::finished(transaction).await;
 
@@ -241,10 +241,10 @@ async fn opened(
     catalog: &Committing<'_, impl SceneCatalog>,
     id: SceneId,
     opening: &str,
-    seconds: i64,
+    version: u64,
 ) {
     catalog
-        .note_opening(id, &a_project("project_1"), opening, clock::at(seconds))
+        .note_opening(id, &a_project("project_1"), opening, version)
         .await
         .expect("noting an opening should succeed");
 }
@@ -378,7 +378,7 @@ pub async fn an_opening_is_kept_beside_the_title(catalog: &Committing<'_, impl S
     retitled(catalog, id, "The loom", 1).await;
 
     // when: its opening is noted
-    opened(catalog, id, "The loom stood silent.", 1_000).await;
+    opened(catalog, id, "The loom stood silent.", 1).await;
 
     // then: it is listed with both
     assert_eq!(
@@ -393,8 +393,8 @@ pub async fn a_late_opening_does_not_undo_a_newer_one(catalog: &Committing<'_, i
     remembered(catalog, id).await;
 
     // when: a newer opening arrives before an older one
-    opened(catalog, id, "Then it spoke.", 2_000).await;
-    opened(catalog, id, "The loom stood silent.", 1_000).await;
+    opened(catalog, id, "Then it spoke.", 2).await;
+    opened(catalog, id, "The loom stood silent.", 1).await;
 
     // then: the newer opening stands
     assert_eq!(
@@ -411,7 +411,7 @@ pub async fn a_scene_named_before_it_was_remembered_is_listed_and_keeps_its_name
 
     // when: it is titled and opened before it is remembered
     retitled(catalog, id, "The loom", 1).await;
-    opened(catalog, id, "The loom stood silent.", 1_000).await;
+    opened(catalog, id, "The loom stood silent.", 1).await;
     remembered(catalog, id).await;
 
     // then: it is listed with its title and opening
@@ -481,7 +481,7 @@ pub async fn nothing_arriving_after_a_scene_was_forgotten_brings_it_back(
     // when: it is remembered, retitled and opened after
     remembered(catalog, id).await;
     retitled(catalog, id, "The loom", 7).await;
-    opened(catalog, id, "The loom stood silent.", 9_000).await;
+    opened(catalog, id, "The loom stood silent.", 9).await;
 
     // then: it is not listed
     assert!(
@@ -775,7 +775,7 @@ pub async fn a_forgotten_tombstone_keeps_nothing_out_and_a_later_one_still_does(
     assert_eq!(forget_long_gone(catalog, 2_000, u64::MAX).await, 1);
     // and: both scenes are opened after
     for scene in [long_gone, just_gone] {
-        opened(catalog, scene, "It was late.", 3_000).await;
+        opened(catalog, scene, "It was late.", 3).await;
     }
 
     // then: only the one long gone is listed again
@@ -822,7 +822,7 @@ pub async fn tombstones_are_forgotten_oldest_first_and_at_most_so_many(
     assert_eq!(forget_long_gone(catalog, 9_000, 2).await, 2);
     // and: all three scenes are opened after
     for scene in [newest, oldest, older] {
-        opened(catalog, scene, "It was late.", 9_500).await;
+        opened(catalog, scene, "It was late.", 9).await;
     }
 
     // then: the two oldest are listed again

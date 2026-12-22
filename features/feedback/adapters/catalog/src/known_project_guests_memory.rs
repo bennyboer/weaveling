@@ -14,11 +14,12 @@ pub struct InMemoryKnownProjectGuests {
     known: Arc<RwLock<Kept>>,
 }
 
-/// Whom a guest is known as, when and at which version that was last told, and whether they were let go of.
+/// Whom a guest is known as, since when and at which version of them that was last told,
+/// and whether they were let go of.
 #[derive(Debug, Clone)]
 struct KeptGuest {
     known: KnownProjectGuestLink,
-    told_at: OffsetDateTime,
+    known_since: OffsetDateTime,
     version: u64,
     let_go: bool,
 }
@@ -31,9 +32,11 @@ struct Kept {
 }
 
 impl Kept {
-    /// Whether whom a project knows was forgotten at or after the time something was told of them.
-    fn forgotten_since(&self, known: &KnownProjectGuestLink, at: OffsetDateTime) -> bool {
-        self.tombstones.get(known).is_some_and(|laid| *laid >= at)
+    /// Whether whom a project knows was forgotten at or after the time they were known since.
+    fn forgotten_since(&self, known: &KnownProjectGuestLink, known_since: OffsetDateTime) -> bool {
+        self.tombstones
+            .get(known)
+            .is_some_and(|laid| *laid >= known_since)
     }
 }
 
@@ -59,17 +62,17 @@ impl InMemoryKnownProjectGuests {
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
         guest: &GuestId,
-        at: OffsetDateTime,
+        known_since: OffsetDateTime,
         version: u64,
         let_go: bool,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.write();
-        if kept.forgotten_since(known, at)
+        if kept.forgotten_since(known, known_since)
             || kept
                 .guests
                 .get(guest)
-                .is_some_and(|held| (held.told_at, held.version) >= (at, version))
+                .is_some_and(|held| (held.known_since, held.version) >= (known_since, version))
         {
             return Ok(());
         }
@@ -77,7 +80,7 @@ impl InMemoryKnownProjectGuests {
             guest.clone(),
             KeptGuest {
                 known: known.clone(),
-                told_at: at,
+                known_since,
                 version,
                 let_go,
             },
@@ -104,10 +107,10 @@ impl KnownProjectGuests for InMemoryKnownProjectGuests {
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
         guest: &GuestId,
-        at: OffsetDateTime,
+        known_since: OffsetDateTime,
         version: u64,
     ) -> Result<(), CatalogError> {
-        self.keep_guest(transaction, known, guest, at, version, false)
+        self.keep_guest(transaction, known, guest, known_since, version, false)
     }
 
     async fn keep_consent_to_mentions(
@@ -115,20 +118,23 @@ impl KnownProjectGuests for InMemoryKnownProjectGuests {
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
         consents: bool,
-        at: OffsetDateTime,
+        known_since: OffsetDateTime,
         version: u64,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.write();
-        if kept.forgotten_since(known, at) {
+        if kept.forgotten_since(known, known_since) {
             return Ok(());
         }
         if kept
             .consents
             .get(known)
-            .is_none_or(|(_, told_at, told_version)| (*told_at, *told_version) < (at, version))
+            .is_none_or(|(_, kept_since, kept_version)| {
+                (*kept_since, *kept_version) < (known_since, version)
+            })
         {
-            kept.consents.insert(known.clone(), (consents, at, version));
+            kept.consents
+                .insert(known.clone(), (consents, known_since, version));
         }
 
         Ok(())
@@ -139,10 +145,10 @@ impl KnownProjectGuests for InMemoryKnownProjectGuests {
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
         guest: &GuestId,
-        at: OffsetDateTime,
+        known_since: OffsetDateTime,
         version: u64,
     ) -> Result<(), CatalogError> {
-        self.keep_guest(transaction, known, guest, at, version, true)
+        self.keep_guest(transaction, known, guest, known_since, version, true)
     }
 
     async fn forget(
@@ -153,8 +159,15 @@ impl KnownProjectGuests for InMemoryKnownProjectGuests {
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.write();
-        kept.consents.remove(known);
-        kept.guests.retain(|_, held| held.known != *known);
+        if kept
+            .consents
+            .get(known)
+            .is_some_and(|(_, kept_since, _)| *kept_since <= at)
+        {
+            kept.consents.remove(known);
+        }
+        kept.guests
+            .retain(|_, held| held.known != *known || held.known_since > at);
         let laid = kept.tombstones.entry(known.clone()).or_insert(at);
         *laid = (*laid).max(at);
 

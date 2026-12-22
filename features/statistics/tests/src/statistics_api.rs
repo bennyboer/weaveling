@@ -5,7 +5,6 @@ use eventsourcing::Agent;
 use statistics_catalog::InMemoryWordCountCatalog;
 use statistics_contract::WordCountDTO;
 use statistics_core::{ProjectLink, SceneLink, WordCountCatalog};
-use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transactions};
 
 #[tokio::test]
@@ -48,7 +47,7 @@ async fn a_project_answers_with_the_count_of_each_of_its_scenes() {
                 &SceneLink::from(scene),
                 &ProjectLink::from(project),
                 words,
-                OffsetDateTime::UNIX_EPOCH,
+                1,
             )
             .await
             .expect("keeping should succeed");

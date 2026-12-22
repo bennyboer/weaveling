@@ -262,7 +262,7 @@ impl ScenesCore {
                 .await?;
             if let Some(opening) = opening {
                 self.service
-                    .announce_opening(transaction, id, opening)
+                    .announce_opening(transaction, id, opening, as_of)
                     .await?;
             }
             if let Some(assets) = assets {
@@ -430,7 +430,7 @@ impl ScenesCore {
         scene: &str,
         project: &str,
         opening: &str,
-        at: OffsetDateTime,
+        version: u64,
     ) -> Result<(), ScenesError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.catalog
@@ -439,7 +439,7 @@ impl ScenesCore {
                     scene.parse()?,
                     &ProjectLink::from(project),
                     opening,
-                    at,
+                    version,
                 )
                 .await?;
 

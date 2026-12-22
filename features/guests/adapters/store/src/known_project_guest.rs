@@ -36,6 +36,8 @@ enum StoredKnownProjectGuestEvent {
         consents: Vec<StoredConsent>,
         #[serde(with = "time::serde::rfc3339")]
         last_contacted_at: OffsetDateTime,
+        #[serde(with = "time::serde::rfc3339")]
+        known_since: OffsetDateTime,
     },
 }
 
@@ -106,6 +108,7 @@ impl From<&KnownProjectGuestEvent> for StoredKnownProjectGuestEvent {
                 invited_address,
                 consents,
                 last_contacted_at,
+                known_since,
             } => Self::Snapshotted {
                 project: project.to_string(),
                 who: StoredKnownAs::from(who),
@@ -117,6 +120,7 @@ impl From<&KnownProjectGuestEvent> for StoredKnownProjectGuestEvent {
                     .map(|email| email.as_str().to_owned()),
                 consents: consents.iter().copied().map(StoredConsent::from).collect(),
                 last_contacted_at: *last_contacted_at,
+                known_since: *known_since,
             },
         }
     }
@@ -162,6 +166,7 @@ impl TryFrom<StoredKnownProjectGuestEvent> for KnownProjectGuestEvent {
                 invited_address,
                 consents,
                 last_contacted_at,
+                known_since,
             } => Self::Snapshotted {
                 project: ProjectLink::from(project.as_str()),
                 who: KnownAs::try_from(who)?,
@@ -174,6 +179,7 @@ impl TryFrom<StoredKnownProjectGuestEvent> for KnownProjectGuestEvent {
                 invited_address: invited_address.as_deref().map(to_address).transpose()?,
                 consents: consents.into_iter().map(Consent::from).collect(),
                 last_contacted_at,
+                known_since,
             },
         })
     }
@@ -282,6 +288,7 @@ mod tests {
                 invited_address: None,
                 consents: BTreeSet::from([Consent::MentionsByMail, Consent::InviteAgain]),
                 last_contacted_at: clock::at(1_700_000_600),
+                known_since: clock::at(1_700_000_000),
             },
         ] {
             // then: it reads back as it was written

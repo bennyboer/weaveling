@@ -10,7 +10,7 @@ use transacting::Transaction;
 struct Kept {
     project: ProjectLink,
     words: u64,
-    counted_at: OffsetDateTime,
+    version: u64,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -66,7 +66,7 @@ impl WordCountCatalog for InMemoryWordCountCatalog {
         scene: &SceneLink,
         project: &ProjectLink,
         words: u64,
-        counted_at: OffsetDateTime,
+        version: u64,
     ) -> Result<Option<u64>, CatalogError> {
         self.undo_on_rollback(transaction)?;
         let mut counts = self.write();
@@ -78,11 +78,11 @@ impl WordCountCatalog for InMemoryWordCountCatalog {
         let now = Kept {
             project: project.clone(),
             words,
-            counted_at,
+            version,
         };
         let held = counts.kept.entry(scene.clone()).or_insert(now.clone());
 
-        if held.counted_at <= counted_at {
+        if held.version <= version {
             *held = now;
         }
 

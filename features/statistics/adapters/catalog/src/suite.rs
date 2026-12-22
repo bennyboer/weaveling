@@ -46,12 +46,12 @@ impl<C: WordCountCatalog> Committing<'_, C> {
         scene: &SceneLink,
         project: &ProjectLink,
         words: u64,
-        counted_at: OffsetDateTime,
+        version: u64,
     ) -> Result<Option<u64>, CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
             let kept = self
                 .catalog
-                .keep(transaction, scene, project, words, counted_at)
+                .keep(transaction, scene, project, words, version)
                 .await
                 .map_err(Tried::Refused)?;
 
@@ -121,15 +121,10 @@ async fn kept(
     catalog: &Committing<'_, impl WordCountCatalog>,
     scene: &str,
     words: u64,
-    seconds: i64,
+    version: u64,
 ) {
     catalog
-        .keep(
-            &a_scene(scene),
-            &a_project("project_1"),
-            words,
-            clock::at(seconds),
-        )
+        .keep(&a_scene(scene), &a_project("project_1"), words, version)
         .await
         .expect("keeping should succeed");
 }
@@ -166,7 +161,7 @@ pub async fn a_kept_count_comes_back_with_its_project(
     catalog: &Committing<'_, impl WordCountCatalog>,
 ) {
     // when: a count is kept
-    kept(catalog, "scene_1", 42, 1_000).await;
+    kept(catalog, "scene_1", 42, 1).await;
 
     // then: its project has it
     assert_eq!(
@@ -177,7 +172,7 @@ pub async fn a_kept_count_comes_back_with_its_project(
 
 pub async fn another_project_sees_none_of_them(catalog: &Committing<'_, impl WordCountCatalog>) {
     // given: a count kept for one project
-    kept(catalog, "scene_1", 42, 1_000).await;
+    kept(catalog, "scene_1", 42, 1).await;
 
     // then: another project has none
     assert!(counts_in(catalog, "project_2").await.is_empty());
@@ -187,9 +182,9 @@ pub async fn counts_come_back_in_one_order_whatever_order_they_were_kept_in(
     catalog: &Committing<'_, impl WordCountCatalog>,
 ) {
     // when: counts are kept out of order
-    kept(catalog, "scene_2", 2, 1_000).await;
-    kept(catalog, "scene_3", 3, 1_000).await;
-    kept(catalog, "scene_1", 1, 1_000).await;
+    kept(catalog, "scene_2", 2, 1).await;
+    kept(catalog, "scene_3", 3, 1).await;
+    kept(catalog, "scene_1", 1, 1).await;
 
     // then: they come back ordered by scene
     assert_eq!(
@@ -206,10 +201,10 @@ pub async fn a_newer_count_takes_the_place_of_an_older_one(
     catalog: &Committing<'_, impl WordCountCatalog>,
 ) {
     // given: a count of a scene
-    kept(catalog, "scene_1", 42, 1_000).await;
+    kept(catalog, "scene_1", 42, 1).await;
 
     // when: a newer count of it is kept
-    kept(catalog, "scene_1", 50, 2_000).await;
+    kept(catalog, "scene_1", 50, 2).await;
 
     // then: only the newer one comes back
     assert_eq!(
@@ -222,23 +217,23 @@ pub async fn a_late_count_does_not_undo_a_newer_one(
     catalog: &Committing<'_, impl WordCountCatalog>,
 ) {
     // given: a count of a scene
-    kept(catalog, "scene_1", 50, 2_000).await;
+    kept(catalog, "scene_1", 50, 2).await;
 
     // when: an older count of it arrives
-    kept(catalog, "scene_1", 42, 1_000).await;
+    kept(catalog, "scene_1", 42, 1).await;
 
     // then: the newer one stays
     assert_eq!(
         counts_in(catalog, "project_1").await,
         vec![counted("scene_1", 50)],
-        "counts may arrive out of order, and the one counted last is the one that is true"
+        "counts may arrive out of order, and the one of the newest version is the one that is true"
     );
 }
 
 pub async fn a_forgotten_scene_has_no_count(catalog: &Committing<'_, impl WordCountCatalog>) {
     // given: counts of two scenes
-    kept(catalog, "scene_1", 42, 1_000).await;
-    kept(catalog, "scene_2", 7, 1_000).await;
+    kept(catalog, "scene_1", 42, 1).await;
+    kept(catalog, "scene_2", 7, 1).await;
 
     // when: one scene is forgotten
     forgotten(catalog, "scene_1").await;
@@ -257,7 +252,7 @@ pub async fn a_count_arriving_after_its_scene_was_forgotten_does_not_bring_it_ba
     forgotten(catalog, "scene_1").await;
 
     // when: a count of it arrives later
-    kept(catalog, "scene_1", 42, 3_000).await;
+    kept(catalog, "scene_1", 42, 3).await;
 
     // then: it has no count
     assert!(
@@ -268,25 +263,20 @@ pub async fn a_count_arriving_after_its_scene_was_forgotten_does_not_bring_it_ba
 
 pub async fn keeping_says_what_is_kept(catalog: &Committing<'_, impl WordCountCatalog>) {
     // given: a way of keeping counts of one scene
-    let keeping = |words: u64, seconds: i64| async move {
+    let keeping = |words: u64, version: u64| async move {
         catalog
-            .keep(
-                &a_scene("scene_1"),
-                &a_project("project_1"),
-                words,
-                clock::at(seconds),
-            )
+            .keep(&a_scene("scene_1"), &a_project("project_1"), words, version)
             .await
             .expect("keeping should succeed")
     };
 
     // when: a first, a newer and a late count are kept
-    let first = keeping(42, 1_000).await;
-    let newer = keeping(50, 2_000).await;
-    let late = keeping(7, 1_500).await;
+    let first = keeping(42, 1).await;
+    let newer = keeping(50, 3).await;
+    let late = keeping(7, 2).await;
     // and: one more after the scene is forgotten
     forgotten(catalog, "scene_1").await;
-    let gone = keeping(60, 3_000).await;
+    let gone = keeping(60, 4).await;
 
     // then: each says the count that is kept
     assert_eq!(
@@ -330,8 +320,8 @@ pub async fn a_forgotten_tombstone_keeps_nothing_out_and_a_later_one_still_does(
     assert_eq!(forget_long_gone(catalog, 2_000, u64::MAX).await, 1);
 
     // when: counts of both scenes arrive
-    kept(catalog, "scene_long_gone", 5, 3_000).await;
-    kept(catalog, "scene_just_gone", 6, 3_000).await;
+    kept(catalog, "scene_long_gone", 5, 3).await;
+    kept(catalog, "scene_just_gone", 6, 3).await;
     // then: only the scene whose tombstone was forgotten has one
     assert_eq!(
         counts_in(catalog, "project_1").await,
@@ -389,7 +379,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     catalog: &Committing<'_, impl WordCountCatalog>,
 ) {
     // given: a kept count
-    kept(catalog, "scene_kept", 5, 1_000).await;
+    kept(catalog, "scene_kept", 5, 1).await;
     // and: a forgotten scene
     forgotten_at(catalog, "scene_gone", 1_000).await;
     // and: a transaction that keeps, forgets and forgets tombstones
@@ -401,7 +391,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
             &a_scene("scene_new"),
             &a_project("project_1"),
             3,
-            clock::at(2_000),
+            2,
         )
         .await
         .expect("keeping should succeed");
@@ -417,7 +407,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     // when: the transaction is dropped
     drop(transaction);
     // and: a count of the forgotten scene arrives
-    kept(catalog, "scene_gone", 9, 3_000).await;
+    kept(catalog, "scene_gone", 9, 3).await;
 
     // then: only what was there before stands
     assert_eq!(

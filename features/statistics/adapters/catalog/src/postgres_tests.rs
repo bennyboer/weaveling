@@ -70,7 +70,7 @@ async fn keeping_and_forgetting_a_scene_at_once_never_leaves_a_deleted_scene_cou
             tokio::spawn(async move {
                 transacting::retrying!(&*kept_in, |transaction| {
                     keeping
-                        .keep(transaction, &kept_scene, &of, 42, clock::at(1_000))
+                        .keep(transaction, &kept_scene, &of, 42, 1)
                         .await
                         .map_err(Tried::Refused)?;
                     Ok::<_, Tried<CatalogError>>(())

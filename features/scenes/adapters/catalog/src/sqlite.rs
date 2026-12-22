@@ -29,12 +29,12 @@ const RETITLE: &str = "
 ";
 
 const NOTE_OPENING: &str = "
-    INSERT INTO scene_catalog (scene, project, opening, opened_at)
+    INSERT INTO scene_catalog (scene, project, opening, opening_version)
     SELECT ?1, ?2, ?3, ?4
     WHERE NOT EXISTS (SELECT 1 FROM scene_tombstones WHERE scene = ?1)
     ON CONFLICT (scene) DO UPDATE
-    SET opening = excluded.opening, opened_at = excluded.opened_at
-    WHERE scene_catalog.opened_at <= excluded.opened_at
+    SET opening = excluded.opening, opening_version = excluded.opening_version
+    WHERE scene_catalog.opening_version <= excluded.opening_version
 ";
 
 const LAY_TOMBSTONE: &str =
@@ -183,13 +183,13 @@ impl SceneCatalog for SqliteSceneCatalog {
         id: SceneId,
         project: &ProjectLink,
         opening: &str,
-        at: OffsetDateTime,
+        version: u64,
     ) -> Result<(), CatalogError> {
         sqlx::query(NOTE_OPENING)
             .bind(id.to_string())
             .bind(project.to_string())
             .bind(opening)
-            .bind(in_microseconds(at))
+            .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;

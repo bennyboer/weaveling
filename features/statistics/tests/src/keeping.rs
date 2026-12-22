@@ -53,13 +53,14 @@ impl Wired {
     }
 }
 
-fn counted(scene: &str, words: u64, seconds: i64) -> Message {
+fn counted(scene: &str, words: u64, version: u64, seconds: i64) -> Message {
     Message::opening(
         RoutingKey::parse(WORDS_COUNTED).expect("a declared key"),
         serde_json::to_value(WordsCountedDTO {
             scene: scene.to_owned(),
             project: "project_1".to_owned(),
             words,
+            version,
         })
         .expect("a count is plain data"),
         clock::at(seconds),
@@ -104,7 +105,7 @@ async fn a_counted_scene_is_kept_under_its_project() {
     let bench = a_workbench();
 
     // when: a count of a scene is heard
-    bench.hears(counted("scene_1", 42, 1_000)).await;
+    bench.hears(counted("scene_1", 42, 1, 1_000)).await;
 
     // then: its project has it
     assert_eq!(
@@ -114,19 +115,19 @@ async fn a_counted_scene_is_kept_under_its_project() {
 }
 
 #[tokio::test]
-async fn a_count_is_ordered_by_when_it_was_counted() {
-    // given: a count of a scene heard
+async fn a_count_is_ordered_by_the_version_it_was_counted_at_not_by_the_clock() {
+    // given: a count of a scene heard, told by a clock running behind
     let bench = a_workbench();
-    bench.hears(counted("scene_1", 50, 2_000)).await;
+    bench.hears(counted("scene_1", 50, 2, 1_000)).await;
 
-    // when: an older count of it is heard
-    bench.hears(counted("scene_1", 42, 1_000)).await;
+    // when: an older count of it is heard, told later by another clock
+    bench.hears(counted("scene_1", 42, 1, 2_000)).await;
 
     // then: the newer one stands
     assert_eq!(
         bench.counts_in("project_1").await,
         vec![a_count("scene_1", 50)],
-        "a redelivered older count must not stand over the newer one"
+        "two instances' clocks differ, so only the scene's version tells which count is newer"
     );
 }
 
@@ -134,12 +135,12 @@ async fn a_count_is_ordered_by_when_it_was_counted() {
 async fn a_deleted_scene_is_forgotten_for_good() {
     // given: a counted scene
     let bench = a_workbench();
-    bench.hears(counted("scene_1", 42, 1_000)).await;
+    bench.hears(counted("scene_1", 42, 1, 1_000)).await;
 
     // when: its deletion is heard
     bench.hears(deleted("scene_1")).await;
     // and: a later count of it
-    bench.hears(counted("scene_1", 43, 6_000)).await;
+    bench.hears(counted("scene_1", 43, 2, 6_000)).await;
 
     // then: its project has no count
     assert!(bench.counts_in("project_1").await.is_empty());
@@ -197,7 +198,7 @@ async fn a_deletion_whose_hearing_does_not_commit_is_undone_with_it() {
             &SceneLink::from("scene_1"),
             &ProjectLink::from("project_1"),
             42,
-            clock::at(1_000),
+            1,
         )
         .await
         .expect("keeping should succeed");

@@ -42,6 +42,7 @@ impl Hearing {
             .told_of_mentions_among(&[
                 GuestId::from("guest_priya"),
                 GuestId::from("guest_priya_on_the_weft"),
+                GuestId::from("guest_priya_again"),
             ])
             .await
             .expect("asking should succeed")
@@ -121,8 +122,20 @@ fn marta_joined() -> Message {
     )
 }
 
-/// The guests telling of whom the loom knows priya as, at a version and a time of hers.
+/// The guests telling of whom the loom knows priya as, known since the first time she joined,
+/// at a version and a time of hers.
 fn told_of_known(routing: &str, version: u64, seconds: i64, event: Value) -> Message {
+    told_of_known_since(1_000, routing, version, seconds, event)
+}
+
+/// The guests telling of whom the loom knows priya as, known since a time, at a version and a time of hers.
+fn told_of_known_since(
+    known_since: i64,
+    routing: &str,
+    version: u64,
+    seconds: i64,
+    event: Value,
+) -> Message {
     let at = clock::at(seconds);
 
     Message::opening(
@@ -132,7 +145,10 @@ fn told_of_known(routing: &str, version: u64, seconds: i64, event: Value) -> Mes
             "aggregate": { "id": "known_project_guest_priya", "kind": "known-project-guest", "version": version },
             "agent": { "kind": "system" },
             "occurred_at": clock::text::serialize(at),
-            "context": { "project": "project_loom" },
+            "context": {
+                "project": "project_loom",
+                "known-since": clock::text::serialize(clock::at(known_since)),
+            },
         }),
         at,
     )
@@ -449,4 +465,100 @@ async fn whom_a_project_forgot_is_told_of_mentions_no_more() {
 
     // then: she is told of mentions no more
     assert!(hearing.told_of_mentions().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_withdrawal_told_by_a_clock_running_behind_still_stands() {
+    // given: priya joined the loom, consenting to mentions by mail
+    let hearing = hearing().await;
+    for told in [
+        told_of_known(
+            known_project_guest::JOINED,
+            1,
+            1_000,
+            json!({ "version": 0, "name": "JOINED", "guest": "guest_priya" }),
+        ),
+        told_of_known(
+            known_project_guest::CONSENT_GIVEN,
+            2,
+            2_000,
+            json!({ "version": 0, "name": "CONSENT_GIVEN", "purpose": "mentions-by-mail" }),
+        ),
+    ] {
+        hearing.told(&told).await;
+    }
+
+    // when: she withdraws it, told by an instance whose clock runs behind
+    hearing
+        .told(&told_of_known(
+            known_project_guest::CONSENT_WITHDRAWN,
+            3,
+            1_500,
+            json!({ "version": 0, "name": "CONSENT_WITHDRAWN", "purpose": "mentions-by-mail" }),
+        ))
+        .await;
+
+    // then: she is told of mentions no more
+    assert!(
+        hearing.told_of_mentions().await.is_empty(),
+        "within one life only her version tells what is newer, as two instances' clocks differ"
+    );
+}
+
+#[tokio::test]
+async fn whom_a_project_forgot_and_knows_again_is_told_of_mentions_however_late_the_forgetting_comes()
+ {
+    // given: priya joined the loom and consented, then joined again after the loom forgot her,
+    // her versions counted from the start, the forgetting not heard yet
+    let hearing = hearing().await;
+    for told in [
+        told_of_known_since(
+            1_000,
+            known_project_guest::JOINED,
+            1,
+            1_000,
+            json!({ "version": 0, "name": "JOINED", "guest": "guest_priya" }),
+        ),
+        told_of_known_since(
+            1_000,
+            known_project_guest::CONSENT_GIVEN,
+            2,
+            1_000,
+            json!({ "version": 0, "name": "CONSENT_GIVEN", "purpose": "mentions-by-mail" }),
+        ),
+        told_of_known_since(
+            5_000,
+            known_project_guest::JOINED,
+            1,
+            5_000,
+            json!({ "version": 0, "name": "JOINED", "guest": "guest_priya_again" }),
+        ),
+        told_of_known_since(
+            5_000,
+            known_project_guest::CONSENT_GIVEN,
+            2,
+            5_000,
+            json!({ "version": 0, "name": "CONSENT_GIVEN", "purpose": "mentions-by-mail" }),
+        ),
+    ] {
+        hearing.told(&told).await;
+    }
+
+    // when: the forgetting of her first life is heard late
+    hearing
+        .told(&told_of_known_since(
+            1_000,
+            known_project_guest::FORGOTTEN,
+            3,
+            3_000,
+            json!({ "version": 0, "name": "FORGOTTEN" }),
+        ))
+        .await;
+
+    // then: only the guest she joined as again is told of mentions
+    assert_eq!(
+        hearing.told_of_mentions().await,
+        [GuestId::from("guest_priya_again")],
+        "a forgetting takes only what was told of her before it"
+    );
 }

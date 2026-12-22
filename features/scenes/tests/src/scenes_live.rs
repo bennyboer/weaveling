@@ -101,12 +101,7 @@ async fn whoever_follows_the_scenes_of_a_project_is_told_each_scene_as_it_is_kep
     // and: given an opening
     followed
         .catalog
-        .note_opening_committed(
-            id,
-            &ProjectLink::from("project_1"),
-            "Once there was",
-            OffsetDateTime::UNIX_EPOCH,
-        )
+        .note_opening_committed(id, &ProjectLink::from("project_1"), "Once there was", 1)
         .await
         .expect("noting should succeed");
     let opened = told(&mut followed.socket).await;

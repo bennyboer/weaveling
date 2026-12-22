@@ -18,6 +18,7 @@ pub enum SceneChange {
         scene: SceneId,
         project: ProjectLink,
         opening: String,
+        version: u64,
     },
     IdeaLinked {
         scene: SceneId,
@@ -39,6 +40,7 @@ pub enum SceneChange {
         scene: SceneId,
         project: ProjectLink,
         words: usize,
+        version: u64,
     },
     AssetsChanged {
         scene: SceneId,

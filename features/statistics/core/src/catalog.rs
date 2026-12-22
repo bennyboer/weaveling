@@ -22,7 +22,7 @@ impl CatalogError {
 }
 
 /// Personal data: none.
-/// `word_counts` keeps how many words each scene holds, and when they were counted.
+/// `word_counts` keeps how many words each scene holds, and the scene's prose version they were counted at.
 /// `scene_tombstones` keeps only which scenes are gone, and since when.
 /// Kept to show how many words a project's scenes hold.
 /// Cleaned up: `keep-word-counts` forgets a scene's count once the scene is deleted.
@@ -37,7 +37,7 @@ pub trait WordCountCatalog: Send + Sync {
         scene: &SceneLink,
         project: &ProjectLink,
         words: u64,
-        counted_at: OffsetDateTime,
+        version: u64,
     ) -> Result<Option<u64>, CatalogError>;
 
     async fn forget_scene(

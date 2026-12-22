@@ -7,6 +7,7 @@ use guests_contract::{
 };
 use inbox::{EffectHandler, KeptHandler};
 use messaging::{Failure, Message};
+use time::OffsetDateTime;
 use transacting::Transaction;
 
 guests_contract::guest_access_listener!(
@@ -106,13 +107,14 @@ impl KeptHandler for RememberKnownProjectGuestsListener {
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<KnownProjectGuestEventDTO>(message)?;
         let known = KnownProjectGuestLink::from(told.aggregate.id);
-        let (at, version) = (message.occurred_at, told.aggregate.version);
+        let version = told.aggregate.version;
         let within = Some(transaction);
 
         match told.event.body {
             KnownProjectGuestEventDTO::Joined { guest } => {
+                let since = crate::guests::known_since_in(message)?;
                 self.feedback
-                    .remember_guest_known_as(within, &known, &GuestId::from(guest), at, version)
+                    .remember_guest_known_as(within, &known, &GuestId::from(guest), since, version)
                     .await?;
             }
             KnownProjectGuestEventDTO::ConsentGiven { purpose } => {
@@ -124,14 +126,15 @@ impl KeptHandler for RememberKnownProjectGuestsListener {
                     .await?;
             }
             KnownProjectGuestEventDTO::Left { guest } => {
+                let since = crate::guests::known_since_in(message)?;
                 self.feedback
-                    .let_go_of_guest_known_as(within, &known, &GuestId::from(guest), at, version)
+                    .let_go_of_guest_known_as(within, &known, &GuestId::from(guest), since, version)
                     .await?;
             }
             KnownProjectGuestEventDTO::Contacted | KnownProjectGuestEventDTO::Renamed => {}
             KnownProjectGuestEventDTO::Forgotten => {
                 self.feedback
-                    .forget_known_project_guest(within, &known, at)
+                    .forget_known_project_guest(within, &known, message.occurred_at)
                     .await?;
             }
         }
@@ -156,11 +159,21 @@ impl RememberKnownProjectGuestsListener {
             return Ok(());
         }
 
+        let since = crate::guests::known_since_in(message)?;
+
         Ok(self
             .feedback
-            .remember_consent_to_mentions(within, known, consents, message.occurred_at, version)
+            .remember_consent_to_mentions(within, known, consents, since, version)
             .await?)
     }
+}
+
+/// Since when the message's known project guest is known, as its context tells.
+fn known_since_in(message: &Message) -> Result<OffsetDateTime, Failure> {
+    eventpublishing::context_in(message)
+        .get(context::KNOWN_SINCE)
+        .and_then(clock::text::read)
+        .ok_or_else(|| "this tells not since when they are known".into())
 }
 
 /// Drops the drafts a guest left on the copy they joined, once their shut-out settled or they were forgotten,

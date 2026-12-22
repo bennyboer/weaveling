@@ -122,10 +122,15 @@ impl<S: SceneStore> Committing<'_, S> {
         transaction.finish().await.map_err(StoreError::backend)
     }
 
-    pub async fn announce_opening(&self, id: SceneId, opening: &str) -> Result<(), StoreError> {
+    pub async fn announce_opening(
+        &self,
+        id: SceneId,
+        opening: &str,
+        as_of: u64,
+    ) -> Result<(), StoreError> {
         let mut transaction = self.begun().await?;
         self.store
-            .announce_opening(&mut transaction, id, opening)
+            .announce_opening(&mut transaction, id, opening, as_of)
             .await?;
         transaction.finish().await.map_err(StoreError::backend)
     }
@@ -245,17 +250,29 @@ pub fn message_for(change: &SceneChange, at: OffsetDateTime) -> Message {
             scene,
             project,
             opening,
+            version,
         } => (
             "scene.opening-changed",
-            json!({ "scene": scene.to_string(), "project": project.to_string(), "opening": opening }),
+            json!({
+                "scene": scene.to_string(),
+                "project": project.to_string(),
+                "opening": opening,
+                "version": version
+            }),
         ),
         SceneChange::WordsCounted {
             scene,
             project,
             words,
+            version,
         } => (
             "scene.words-counted",
-            json!({ "scene": scene.to_string(), "project": project.to_string(), "words": words }),
+            json!({
+                "scene": scene.to_string(),
+                "project": project.to_string(),
+                "words": words,
+                "version": version
+            }),
         ),
         SceneChange::AssetsChanged {
             scene,
@@ -485,7 +502,7 @@ macro_rules! conformance_tests {
         );
         $crate::suite::bench_case!(
             $workbench,
-            announcing_a_word_count_enqueues_it_with_the_project_of_the_scene
+            announcing_a_word_count_enqueues_it_with_the_project_and_version_of_the_scene
         );
         $crate::suite::bench_case!(
             $workbench,
@@ -509,7 +526,7 @@ macro_rules! conformance_tests {
         );
         $crate::suite::bench_case!(
             $workbench,
-            announcing_an_opening_enqueues_it_with_the_project_of_the_scene
+            announcing_an_opening_enqueues_it_with_the_project_and_version_of_the_scene
         );
         $crate::suite::bench_case!(
             $workbench,

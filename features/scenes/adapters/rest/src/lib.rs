@@ -165,10 +165,10 @@ impl SceneCatalog for TellingScenes {
         id: SceneId,
         project: &ProjectLink,
         opening: &str,
-        at: OffsetDateTime,
+        version: u64,
     ) -> Result<(), CatalogError> {
         self.kept
-            .note_opening(transaction, id, project, opening, at)
+            .note_opening(transaction, id, project, opening, version)
             .await?;
         self.tell_after(transaction, id, project);
 

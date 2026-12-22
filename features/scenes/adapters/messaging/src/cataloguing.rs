@@ -48,7 +48,7 @@ impl CatalogueScenesListener {
                         &opened.scene,
                         &opened.project,
                         &opened.opening,
-                        message.occurred_at,
+                        opened.version,
                     )
                     .await?;
             }

@@ -100,7 +100,7 @@ impl SceneCatalog for OutOfReach {
         _id: SceneId,
         _project: &ProjectLink,
         _opening: &str,
-        _at: OffsetDateTime,
+        _version: u64,
     ) -> Result<(), CatalogError> {
         Err(out_of_reach())
     }
@@ -186,11 +186,12 @@ fn retitled(scene: SceneId, title: &str, version: u64) -> SceneChange {
     }
 }
 
-fn opened(scene: SceneId, opening: &str) -> SceneChange {
+fn opened(scene: SceneId, opening: &str, version: u64) -> SceneChange {
     SceneChange::OpeningChanged {
         scene,
         project: a_project(),
         opening: opening.to_owned(),
+        version,
     }
 }
 
@@ -267,7 +268,7 @@ async fn a_catalog_out_of_reach_fails_the_listener_so_the_message_is_tried_again
     for change in [
         created(scene),
         retitled(scene, "The loom", 2),
-        opened(scene, "The loom stood silent."),
+        opened(scene, "The loom stood silent.", 1),
         SceneChange::Deleted {
             scene,
             project: a_project(),
@@ -295,17 +296,17 @@ async fn a_scene_is_listed_with_its_newest_title_and_opening() {
         .hears(retitled(scene, "The loom, again", 3), 3_000)
         .await;
     bench.hears(retitled(scene, "The loom", 2), 4_000).await;
-    // and: a newer opening before an older one
-    bench.hears(opened(scene, "Then it spoke."), 3_000).await;
+    // and: a newer opening before an older one, the newer told by a clock running behind
+    bench.hears(opened(scene, "Then it spoke.", 3), 2_000).await;
     bench
-        .hears(opened(scene, "The loom stood silent."), 2_000)
+        .hears(opened(scene, "The loom stood silent.", 2), 3_000)
         .await;
 
     // then: it is listed with the newer of each
     assert_eq!(
         bench.listed().await,
         vec![summary(scene, "The loom, again", "Then it spoke.")],
-        "a title is ordered by the scene's version and an opening by when it was announced, not by when either arrived"
+        "a title and an opening are each ordered by the scene's version, not by when either was told or arrived"
     );
 }
 

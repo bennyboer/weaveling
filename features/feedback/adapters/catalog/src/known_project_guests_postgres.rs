@@ -11,32 +11,32 @@ use transacting::postgres;
 use crate::kept;
 
 const JOINED_OR_LET_GO: &str = "
-    INSERT INTO known_project_guest_guests (guest, known, told_at, version, let_go)
+    INSERT INTO known_project_guest_guests (guest, known, known_since, version, let_go)
     SELECT $1, $2, $3, $4, $5
     WHERE NOT EXISTS (
         SELECT 1 FROM known_project_guest_tombstones WHERE known = $2 AND laid_at >= $3
     )
     ON CONFLICT (guest) DO UPDATE
     SET known = excluded.known,
-        told_at = excluded.told_at,
+        known_since = excluded.known_since,
         version = excluded.version,
         let_go = excluded.let_go
-    WHERE (known_project_guest_guests.told_at, known_project_guest_guests.version)
-        < (excluded.told_at, excluded.version)
+    WHERE (known_project_guest_guests.known_since, known_project_guest_guests.version)
+        < (excluded.known_since, excluded.version)
 ";
 
 const CONSENTS: &str = "
-    INSERT INTO known_project_guests (known, mentions_by_mail, told_at, version)
+    INSERT INTO known_project_guests (known, mentions_by_mail, known_since, version)
     SELECT $1, $2, $3, $4
     WHERE NOT EXISTS (
         SELECT 1 FROM known_project_guest_tombstones WHERE known = $1 AND laid_at >= $3
     )
     ON CONFLICT (known) DO UPDATE
     SET mentions_by_mail = excluded.mentions_by_mail,
-        told_at = excluded.told_at,
+        known_since = excluded.known_since,
         version = excluded.version
-    WHERE (known_project_guests.told_at, known_project_guests.version)
-        < (excluded.told_at, excluded.version)
+    WHERE (known_project_guests.known_since, known_project_guests.version)
+        < (excluded.known_since, excluded.version)
 ";
 
 const LAY_TOMBSTONE: &str = "
@@ -45,9 +45,11 @@ const LAY_TOMBSTONE: &str = "
     SET laid_at = GREATEST(known_project_guest_tombstones.laid_at, excluded.laid_at)
 ";
 
-const FORGET_GUESTS: &str = "DELETE FROM known_project_guest_guests WHERE known = $1";
+const FORGET_GUESTS: &str =
+    "DELETE FROM known_project_guest_guests WHERE known = $1 AND known_since <= $2";
 
-const FORGET_CONSENTS: &str = "DELETE FROM known_project_guests WHERE known = $1";
+const FORGET_CONSENTS: &str =
+    "DELETE FROM known_project_guests WHERE known = $1 AND known_since <= $2";
 
 const FORGET_OLD_TOMBSTONES: &str = "
     DELETE FROM known_project_guest_tombstones WHERE known IN (
@@ -76,19 +78,20 @@ impl PostgresKnownProjectGuests {
     }
 }
 
-/// Keeps a guest as joined or let go of, as told at a time and a version, unless something newer was told of them.
+/// Keeps a guest as joined or let go of, as told of whom they are known as since a time and at a version,
+/// unless something newer was told of the guest.
 async fn keep_guest(
     transaction: &mut Transaction,
     known: &KnownProjectGuestLink,
     guest: &GuestId,
-    at: OffsetDateTime,
+    known_since: OffsetDateTime,
     version: u64,
     let_go: bool,
 ) -> Result<(), CatalogError> {
     sqlx::query(JOINED_OR_LET_GO)
         .bind(guest.as_str())
         .bind(known.as_str())
-        .bind(kept::moments::to_column(at))
+        .bind(kept::moments::to_column(known_since))
         .bind(i64::try_from(version).map_err(CatalogError::backend)?)
         .bind(let_go)
         .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
@@ -105,10 +108,10 @@ impl KnownProjectGuests for PostgresKnownProjectGuests {
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
         guest: &GuestId,
-        at: OffsetDateTime,
+        known_since: OffsetDateTime,
         version: u64,
     ) -> Result<(), CatalogError> {
-        keep_guest(transaction, known, guest, at, version, false).await
+        keep_guest(transaction, known, guest, known_since, version, false).await
     }
 
     async fn keep_consent_to_mentions(
@@ -116,13 +119,13 @@ impl KnownProjectGuests for PostgresKnownProjectGuests {
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
         consents: bool,
-        at: OffsetDateTime,
+        known_since: OffsetDateTime,
         version: u64,
     ) -> Result<(), CatalogError> {
         sqlx::query(CONSENTS)
             .bind(known.as_str())
             .bind(consents)
-            .bind(kept::moments::to_column(at))
+            .bind(kept::moments::to_column(known_since))
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
@@ -136,10 +139,10 @@ impl KnownProjectGuests for PostgresKnownProjectGuests {
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
         guest: &GuestId,
-        at: OffsetDateTime,
+        known_since: OffsetDateTime,
         version: u64,
     ) -> Result<(), CatalogError> {
-        keep_guest(transaction, known, guest, at, version, true).await
+        keep_guest(transaction, known, guest, known_since, version, true).await
     }
 
     async fn forget(
@@ -157,6 +160,7 @@ impl KnownProjectGuests for PostgresKnownProjectGuests {
         for forgetting in [FORGET_GUESTS, FORGET_CONSENTS] {
             sqlx::query(forgetting)
                 .bind(known.as_str())
+                .bind(kept::moments::to_column(at))
                 .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
                 .await
                 .map_err(CatalogError::backend)?;

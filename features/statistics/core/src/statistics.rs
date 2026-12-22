@@ -81,7 +81,7 @@ impl StatisticsCore {
         scene: &str,
         project: &str,
         words: u64,
-        at: OffsetDateTime,
+        version: u64,
     ) -> Result<(), StatisticsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.catalog
@@ -90,7 +90,7 @@ impl StatisticsCore {
                     &SceneLink::from(scene),
                     &ProjectLink::from(project),
                     words,
-                    at,
+                    version,
                 )
                 .await?;
 

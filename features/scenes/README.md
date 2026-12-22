@@ -147,6 +147,7 @@ The count reads the scene's `version` before it reads the words and the opening.
 `announce_what_it_holds` reports the words, and the opening if it changed, in one transaction.
 It also reports the images the scene holds, if they changed (see below).
 It clears the scene's `untold` mark only `WHERE version` is still the one it read.
+The count and the opening carry that prose version, so whoever keeps them keeps the newest by it, never by a clock.
 So an edit stored while the count was running keeps the mark.
 If the process stops first, `tell-scenes-left-untold` tells the scene again.
 Retitling and linking also move the version.

@@ -4,7 +4,7 @@ CREATE TABLE scene_catalog (
     title          TEXT    NOT NULL DEFAULT '',
     title_version  INTEGER NOT NULL DEFAULT 0,
     opening        TEXT    NOT NULL DEFAULT '',
-    opened_at      INTEGER NOT NULL DEFAULT 0
+    opening_version INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX scene_catalog_by_project ON scene_catalog (project, scene);

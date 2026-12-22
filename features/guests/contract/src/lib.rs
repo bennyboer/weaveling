@@ -860,7 +860,7 @@ pub struct SendOwnLinkAgainRequest {
 /// What a guest's events tell of the guest beside the project, in their context, whatever happened:
 /// the subject they joined, written as `kind:id`, and the account they joined as, where they did.
 pub mod context {
-    pub use ::context::{ACCOUNT, SUBJECT};
+    pub use ::context::{ACCOUNT, KNOWN_SINCE, SUBJECT};
 }
 
 /// The kinds of problem the guests feature answers with, each worded by the client.

@@ -336,7 +336,7 @@ async fn a_listing_names_each_scene_from_the_catalog_without_its_text() {
             scene,
             &ProjectLink::from(A_PROJECT),
             "The loom stood silent.",
-            clock::at(1_000),
+            1,
         )
         .await
         .expect("noting an opening should succeed");

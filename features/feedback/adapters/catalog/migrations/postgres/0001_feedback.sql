@@ -97,15 +97,15 @@ CREATE INDEX forgotten_guest_names_by_laid_at ON guest_name_tombstones (laid_at)
 CREATE TABLE known_project_guests (
     known TEXT PRIMARY KEY,
     mentions_by_mail BOOLEAN NOT NULL,
-    told_at BIGINT NOT NULL,
+    known_since BIGINT NOT NULL,
     version BIGINT NOT NULL
 );
 
 CREATE TABLE known_project_guest_guests (
     guest TEXT PRIMARY KEY,
     known TEXT NOT NULL,
-    -- When and at which version of whom the project knows the guest was last told joined or let go of.
-    told_at BIGINT NOT NULL,
+    -- Since when, and at which version of whom the project knows them, the guest was last told joined or let go of.
+    known_since BIGINT NOT NULL,
     version BIGINT NOT NULL,
     let_go BOOLEAN NOT NULL
 );

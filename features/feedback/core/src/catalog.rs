@@ -231,13 +231,15 @@ pub trait KnownGuests: Send + Sync {
 
 /// Whom their project knows the guests as, and whether they consent there to be told of mentions by mail,
 /// as the guests told it, so feedback offers and lets be mentioned only a guest who does.
-/// What is told at a time is ordered by that time and then by the version of whom they are known as,
+/// What is told is ordered by since when they are known and then by the version of whom they are known as,
 /// so an older word changes nothing, whatever the order the messages come in.
 /// Whom a project knows is drawn from the project and who they are, so someone forgotten is known by the same id
-/// once they join again: their tombstone holds when they were forgotten, and only what is told later counts.
+/// once they join again, their versions counted from the start: since when they are known tells the two apart.
+/// Their tombstone holds when they were forgotten, and only what is told of them as known since later counts.
 /// Personal data: an id drawn from the guest's address or account, never the address itself.
 /// `known_project_guests` keeps that id, and whether they consent to mentions by mail.
-/// `known_project_guest_guests` keeps the guests they joined as, and those let go of, with when and at which version.
+/// `known_project_guest_guests` keeps the guests they joined as, and those let go of,
+/// with since when and at which version of whom they are known as.
 /// `known_project_guest_tombstones` keeps only ids and times.
 /// Kept so that only a guest who consents is offered for mentions.
 /// Cleaned up: `feedback-remember-known-project-guests` follows the guests.
@@ -246,39 +248,41 @@ pub trait KnownGuests: Send + Sync {
 /// `forget-old-feedback-tombstones` forgets the tombstone later.
 #[async_trait]
 pub trait KnownProjectGuests: Send + Sync {
-    /// Keeps that a guest joined as whom their project knows, as told at a time and a version of them,
+    /// Keeps that a guest joined as whom their project knows, as told of them as known since a time and at a version,
     /// unless something newer was told of the guest.
     async fn keep_joined_guest(
         &self,
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
         guest: &GuestId,
-        at: OffsetDateTime,
+        known_since: OffsetDateTime,
         version: u64,
     ) -> Result<(), CatalogError>;
 
-    /// Keeps whether whom a project knows consents to be told of mentions by mail, as told at a time and a version.
+    /// Keeps whether whom a project knows consents to be told of mentions by mail,
+    /// as told of them as known since a time and at a version.
     async fn keep_consent_to_mentions(
         &self,
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
         consents: bool,
-        at: OffsetDateTime,
+        known_since: OffsetDateTime,
         version: u64,
     ) -> Result<(), CatalogError>;
 
-    /// Lets go of a guest who left whom their project knows, as told at a time and a version of them,
+    /// Lets go of a guest who left whom their project knows, as told of them as known since a time and at a version,
     /// unless something newer was told of the guest; a late word of their joining does not bring them back.
     async fn let_go_of_guest(
         &self,
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
         guest: &GuestId,
-        at: OffsetDateTime,
+        known_since: OffsetDateTime,
         version: u64,
     ) -> Result<(), CatalogError>;
 
     /// Forgets whom a project knows, with every guest they joined as, and lays a tombstone at a time.
+    /// What is told of them as known since later, once they joined again, stays.
     async fn forget(
         &self,
         transaction: &mut Transaction,

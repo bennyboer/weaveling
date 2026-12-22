@@ -40,18 +40,24 @@ pub struct SceneRetitledDTO {
     pub version: u64,
 }
 
+/// A scene's opening, once it changed.
+/// `version` is the scene's prose version it was read at, so a late, older message can be told apart.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct OpeningChangedDTO {
     pub scene: String,
     pub project: String,
     pub opening: String,
+    pub version: u64,
 }
 
+/// How many words a scene holds.
+/// `version` is the scene's prose version they were counted at, so a late, older message can be told apart.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct WordsCountedDTO {
     pub scene: String,
     pub project: String,
     pub words: u64,
+    pub version: u64,
 }
 
 /// The assets a scene holds, by their ids, sorted and each once. Today these are the images of its figures.

@@ -23,7 +23,7 @@ impl ProjectWordCountsListener {
                         &counted.scene,
                         &counted.project,
                         counted.words,
-                        message.occurred_at,
+                        counted.version,
                     )
                     .await?;
             }

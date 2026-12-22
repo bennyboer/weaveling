@@ -118,11 +118,11 @@ impl WordCountCatalog for TellingWordCounts {
         scene: &SceneLink,
         project: &ProjectLink,
         words: u64,
-        counted_at: OffsetDateTime,
+        version: u64,
     ) -> Result<Option<u64>, CatalogError> {
         let kept = self
             .kept
-            .keep(transaction, scene, project, words, counted_at)
+            .keep(transaction, scene, project, words, version)
             .await?;
         if let Some(words) = kept {
             self.tell_after(transaction, project, scene, words);

@@ -446,7 +446,6 @@ mod tests {
                 "guests-remember-roles",
                 "guests-remember-standing",
                 "guests-remember-mail-blocks",
-                "guests-withdraw-links-of-members-gone",
                 "guests-tell-mentioned-guests",
             ]
         );

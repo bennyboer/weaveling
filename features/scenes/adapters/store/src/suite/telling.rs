@@ -127,7 +127,7 @@ pub async fn every_change_to_the_title_or_links_of_a_scene_counts_up(bench: &imp
     );
 }
 
-pub async fn announcing_a_word_count_enqueues_it_with_the_project_of_the_scene(
+pub async fn announcing_a_word_count_enqueues_it_with_the_project_and_version_of_the_scene(
     bench: &impl Workbench,
 ) {
     // given: a scene
@@ -135,18 +135,23 @@ pub async fn announcing_a_word_count_enqueues_it_with_the_project_of_the_scene(
     let id = super::an_id(1_000);
     super::an_empty_scene(store, id).await;
 
-    // when: its word count is announced
+    // when: its word count is announced, as counted at prose version 3
     store
-        .announce_word_count(id, 42)
+        .announce_word_count_as_of(id, 42, 3)
         .await
         .expect("announcing should succeed");
 
-    // then: the count is told with the scene's project
+    // then: the count is told with the scene's project and the version it was counted at
     assert_eq!(
         super::told_after_creating(bench.enqueued().await),
         vec![(
             "scene.words-counted".to_owned(),
-            json!({ "scene": id.to_string(), "project": super::a_project().to_string(), "words": 42 })
+            json!({
+                "scene": id.to_string(),
+                "project": super::a_project().to_string(),
+                "words": 42,
+                "version": 3
+            })
         )]
     );
 }
@@ -349,7 +354,7 @@ pub async fn a_retitle_is_announced_with_its_title_and_version(bench: &impl Work
     );
 }
 
-pub async fn announcing_an_opening_enqueues_it_with_the_project_of_the_scene(
+pub async fn announcing_an_opening_enqueues_it_with_the_project_and_version_of_the_scene(
     bench: &impl Workbench,
 ) {
     // given: a scene
@@ -359,11 +364,11 @@ pub async fn announcing_an_opening_enqueues_it_with_the_project_of_the_scene(
 
     // when: its opening is announced
     store
-        .announce_opening(id, "The loom stood silent.")
+        .announce_opening(id, "The loom stood silent.", 3)
         .await
         .expect("announcing should succeed");
 
-    // then: the opening is told with the scene's project
+    // then: the opening is told with the scene's project and the version it was read at
     assert_eq!(
         super::told_after_creating(bench.enqueued().await),
         vec![(
@@ -371,7 +376,8 @@ pub async fn announcing_an_opening_enqueues_it_with_the_project_of_the_scene(
             json!({
                 "scene": id.to_string(),
                 "project": super::a_project().to_string(),
-                "opening": "The loom stood silent."
+                "opening": "The loom stood silent.",
+                "version": 3
             })
         )]
     );
@@ -489,7 +495,7 @@ pub async fn announcing_an_opening_for_a_missing_scene_is_not_found(
 
     // when: its opening is announced
     let error = store
-        .announce_opening(missing, "Nowhere.")
+        .announce_opening(missing, "Nowhere.", 1)
         .await
         .expect_err("announcing should not find the scene");
 

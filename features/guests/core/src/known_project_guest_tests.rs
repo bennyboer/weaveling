@@ -112,6 +112,28 @@ fn a_guest_joining_first_makes_them_known_with_what_they_consent_to() {
 }
 
 #[test]
+fn whoever_hears_of_them_learns_since_when_they_are_known_however_much_happened_since() {
+    // given: Priya known since she first joined, at 1_000
+    let mut known = KnownProjectGuest::from_first(&joined(guest(1_000)), &at(1_000))
+        .expect("she becomes known");
+
+    // when: she joins again and is contacted later, and is rebuilt from a snapshot later still
+    known.apply(&joined(guest(5_000)), &at(5_000));
+    known.apply(&KnownProjectGuestEvent::Contacted, &at(6_000));
+    let rebuilt = KnownProjectGuest::from_first(&known.snapshot(), &at(9_000))
+        .expect("she is rebuilt from her snapshot");
+
+    // then: both tell she is known since her first joining
+    for told in [known.context(), rebuilt.context()] {
+        assert_eq!(
+            told.get(context::KNOWN_SINCE),
+            Some(clock::text::serialize(clock::at(1_000)).as_str()),
+            "a life after she is forgotten begins its versions anew, so this is what tells the lives apart"
+        );
+    }
+}
+
+#[test]
 fn joining_again_adds_the_guest_and_consents_but_never_withdraws_one() {
     // given: Priya known, consenting to mentions by mail
     let first = guest(1_000);

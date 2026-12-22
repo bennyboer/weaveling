@@ -126,6 +126,7 @@ pub enum KnownProjectGuestEvent {
         invited_address: Option<EmailAddress>,
         consents: BTreeSet<Consent>,
         last_contacted_at: OffsetDateTime,
+        known_since: OffsetDateTime,
     },
 }
 
@@ -151,6 +152,7 @@ pub struct KnownProjectGuest {
     invited_address: Option<EmailAddress>,
     consents: BTreeSet<Consent>,
     last_contacted_at: OffsetDateTime,
+    known_since: OffsetDateTime,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -292,6 +294,7 @@ impl Aggregate for KnownProjectGuest {
                     invited_address: None,
                     consents: BTreeSet::new(),
                     last_contacted_at: OffsetDateTime::UNIX_EPOCH,
+                    known_since: OffsetDateTime::UNIX_EPOCH,
                 };
 
                 Ok(unknown.joining(guest, name, subject, invited_address, &consents))
@@ -326,6 +329,7 @@ impl Aggregate for KnownProjectGuest {
                 invited_address: invited_address.clone(),
                 consents: BTreeSet::new(),
                 last_contacted_at: metadata.occurred_at,
+                known_since: metadata.occurred_at,
             }),
             KnownProjectGuestEvent::Snapshotted {
                 project,
@@ -336,6 +340,7 @@ impl Aggregate for KnownProjectGuest {
                 invited_address,
                 consents,
                 last_contacted_at,
+                known_since,
             } => Some(Self {
                 project: project.clone(),
                 who: who.clone(),
@@ -345,6 +350,7 @@ impl Aggregate for KnownProjectGuest {
                 invited_address: invited_address.clone(),
                 consents: consents.clone(),
                 last_contacted_at: *last_contacted_at,
+                known_since: *known_since,
             }),
             KnownProjectGuestEvent::ConsentGiven(_)
             | KnownProjectGuestEvent::ConsentWithdrawn(_)
@@ -461,6 +467,7 @@ impl Aggregate for KnownProjectGuest {
                 invited_address,
                 consents,
                 last_contacted_at,
+                known_since,
             } => {
                 self.project = project.clone();
                 self.who = who.clone();
@@ -470,6 +477,7 @@ impl Aggregate for KnownProjectGuest {
                 self.invited_address = invited_address.clone();
                 self.consents = consents.clone();
                 self.last_contacted_at = *last_contacted_at;
+                self.known_since = *known_since;
             }
         }
     }
@@ -484,12 +492,19 @@ impl Aggregate for KnownProjectGuest {
             invited_address: self.invited_address.clone(),
             consents: self.consents.clone(),
             last_contacted_at: self.last_contacted_at,
+            known_since: self.known_since,
         }
     }
 
-    /// The project, and the account they are known as, where they are, never the address.
+    /// The project, since when they are known, and the account they are known as, where they are,
+    /// never the address.
     fn context(&self) -> AggregateContext {
-        let told = AggregateContext::default().with(context::PROJECT, self.project.to_string());
+        let told = AggregateContext::default()
+            .with(context::PROJECT, self.project.to_string())
+            .with(
+                context::KNOWN_SINCE,
+                clock::text::serialize(self.known_since),
+            );
 
         match &self.who {
             KnownAs::Account(account) => told.with(context::ACCOUNT, account.to_string()),

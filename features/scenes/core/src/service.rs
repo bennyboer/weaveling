@@ -115,12 +115,13 @@ impl SceneService {
         transaction: &mut Transaction,
         id: &str,
         opening: &str,
+        as_of: u64,
     ) -> Result<(), ScenesError> {
         let id: SceneId = id.parse()?;
 
         Ok(self
             .store
-            .announce_opening(transaction, id, opening)
+            .announce_opening(transaction, id, opening, as_of)
             .await?)
     }
 

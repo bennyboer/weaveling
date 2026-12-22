@@ -211,7 +211,7 @@ async fn a_project_only_ada_may_read() -> Guarded {
         .await
         .expect("remembering should succeed");
     statistics
-        .remember_word_count(None, "scene_1", PROJECT, 42, OffsetDateTime::UNIX_EPOCH)
+        .remember_word_count(None, "scene_1", PROJECT, 42, 1)
         .await
         .expect("keeping should succeed");
     let routes = statistics_rest::router(statistics.clone()).merge(live::live_socket(

@@ -41,7 +41,7 @@ pub trait Committed {
         id: SceneId,
         project: &ProjectLink,
         opening: &str,
-        at: OffsetDateTime,
+        version: u64,
     ) -> Result<(), CatalogError>;
 
     async fn forget_committed(&self, id: SceneId, at: OffsetDateTime) -> Result<(), CatalogError>;
@@ -87,10 +87,10 @@ impl<C: SceneCatalog + ?Sized> Committed for C {
         id: SceneId,
         project: &ProjectLink,
         opening: &str,
-        at: OffsetDateTime,
+        version: u64,
     ) -> Result<(), CatalogError> {
         let mut transaction = begun().await;
-        self.note_opening(&mut transaction, id, project, opening, at)
+        self.note_opening(&mut transaction, id, project, opening, version)
             .await?;
         finished(transaction).await;
 

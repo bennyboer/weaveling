@@ -53,13 +53,14 @@ pub trait SceneCatalog: Send + Sync {
         version: u64,
     ) -> Result<(), CatalogError>;
 
+    /// Notes the scene's opening as of its prose version, an opening older than the one kept changing nothing.
     async fn note_opening(
         &self,
         transaction: &mut Transaction,
         id: SceneId,
         project: &ProjectLink,
         opening: &str,
-        at: OffsetDateTime,
+        version: u64,
     ) -> Result<(), CatalogError>;
 
     async fn forget(

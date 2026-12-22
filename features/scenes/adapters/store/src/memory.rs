@@ -186,6 +186,7 @@ impl SceneStore for InMemorySceneStore {
         transaction: &mut Transaction,
         id: SceneId,
         opening: &str,
+        as_of: u64,
     ) -> Result<(), StoreError> {
         self.undo_on_rollback(transaction)?;
         let project = self
@@ -199,6 +200,7 @@ impl SceneStore for InMemorySceneStore {
                 scene: id,
                 project,
                 opening: opening.to_owned(),
+                version: as_of,
             },
         );
 
@@ -229,6 +231,7 @@ impl SceneStore for InMemorySceneStore {
                 scene: id,
                 project,
                 words,
+                version: as_of,
             },
         );
 

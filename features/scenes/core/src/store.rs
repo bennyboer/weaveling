@@ -75,11 +75,13 @@ pub trait SceneStore: Send + Sync {
         as_of: u64,
     ) -> Result<(), StoreError>;
 
+    /// Tells the scene's opening, as read at the given prose version.
     async fn announce_opening(
         &self,
         transaction: &mut Transaction,
         id: SceneId,
         opening: &str,
+        as_of: u64,
     ) -> Result<(), StoreError>;
 
     /// Tells which assets the scene holds, as counted at the given prose version.

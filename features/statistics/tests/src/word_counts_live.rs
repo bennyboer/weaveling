@@ -52,7 +52,7 @@ async fn counted_in(
     scene: &str,
     project: &str,
     words: u64,
-    at: i64,
+    version: u64,
 ) {
     catalog
         .keep(
@@ -60,18 +60,24 @@ async fn counted_in(
             &SceneLink::from(scene),
             &ProjectLink::from(project),
             words,
-            OffsetDateTime::UNIX_EPOCH + time::Duration::seconds(at),
+            version,
         )
         .await
         .expect("keeping should succeed");
 }
 
-async fn counted(catalog: &TellingWordCounts, scene: &str, project: &str, words: u64, at: i64) {
+async fn counted(
+    catalog: &TellingWordCounts,
+    scene: &str,
+    project: &str,
+    words: u64,
+    version: u64,
+) {
     let mut transaction = InMemoryTransactions::new()
         .begin()
         .await
         .expect("beginning should succeed");
-    counted_in(&mut transaction, catalog, scene, project, words, at).await;
+    counted_in(&mut transaction, catalog, scene, project, words, version).await;
     transaction
         .finish()
         .await

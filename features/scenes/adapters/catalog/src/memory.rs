@@ -12,7 +12,7 @@ struct Kept {
     title: SceneTitle,
     title_version: u64,
     opening: String,
-    opened_at: Option<OffsetDateTime>,
+    opening_version: Option<u64>,
 }
 
 impl Kept {
@@ -22,7 +22,7 @@ impl Kept {
             title: SceneTitle::untitled(),
             title_version: 0,
             opening: String::new(),
-            opened_at: None,
+            opening_version: None,
         }
     }
 }
@@ -125,13 +125,13 @@ impl SceneCatalog for InMemorySceneCatalog {
         id: SceneId,
         project: &ProjectLink,
         opening: &str,
-        at: OffsetDateTime,
+        version: u64,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
         self.change(id, project, |kept| {
-            if kept.opened_at.is_none_or(|before| before <= at) {
+            if kept.opening_version.is_none_or(|before| before <= version) {
                 kept.opening = opening.to_owned();
-                kept.opened_at = Some(at);
+                kept.opening_version = Some(version);
             }
         });
 

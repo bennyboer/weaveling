@@ -417,6 +417,7 @@ impl SceneStore for PostgresSceneStore {
             scene: id,
             project,
             words,
+            version: as_of,
         })
         .await?;
         sqlx::query(TOLD)
@@ -434,11 +435,13 @@ impl SceneStore for PostgresSceneStore {
         transaction: &mut Transaction,
         id: SceneId,
         opening: &str,
+        as_of: u64,
     ) -> Result<(), StoreError> {
         self.announce(transaction, id, |project| SceneChange::OpeningChanged {
             scene: id,
             project,
             opening: opening.to_owned(),
+            version: as_of,
         })
         .await
     }

@@ -70,24 +70,28 @@ pub fn message_for(change: &SceneChange, at: OffsetDateTime) -> Message {
             scene,
             project,
             opening,
+            version,
         } => (
             OPENING_CHANGED,
             to_payload(&OpeningChangedDTO {
                 scene: scene.to_string(),
                 project: project.to_string(),
                 opening: opening.clone(),
+                version: *version,
             }),
         ),
         SceneChange::WordsCounted {
             scene,
             project,
             words,
+            version,
         } => (
             WORDS_COUNTED,
             to_payload(&WordsCountedDTO {
                 scene: scene.to_string(),
                 project: project.to_string(),
                 words: *words as u64,
+                version: *version,
             }),
         ),
         SceneChange::AssetsChanged {
@@ -284,7 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn a_word_count_is_announced_with_the_project_of_its_scene() {
+    fn a_word_count_is_announced_with_the_project_of_its_scene_and_its_version() {
         // given: a scene
         let scene = a_scene();
 
@@ -294,13 +298,14 @@ mod tests {
                 scene,
                 project: ProjectLink::from("project_1"),
                 words: 42,
+                version: 7,
             },
             clock::at(2_000),
         );
 
         // then: it goes under the count's key
         assert_eq!(told.routing.to_string(), WORDS_COUNTED);
-        // and: reads back as the count of the scene in its project
+        // and: reads back as the count of the scene in its project, as of its version
         let counted: WordsCountedDTO =
             serde_json::from_value(told.payload).expect("a count reads back as its contract");
         assert_eq!(
@@ -309,6 +314,7 @@ mod tests {
                 scene: scene.to_string(),
                 project: "project_1".to_owned(),
                 words: 42,
+                version: 7,
             },
             "the count names its project, so it tells on its own where it was counted"
         );
@@ -452,6 +458,7 @@ mod tests {
                 scene,
                 project,
                 opening: "The loom stood silent.".to_owned(),
+                version: 6,
             },
             clock::at(2_000),
         );
@@ -476,7 +483,7 @@ mod tests {
                 version: 4,
             }
         );
-        // and: the new opening reads back with its project
+        // and: the new opening reads back with its project and version
         assert_eq!(opened.routing.to_string(), OPENING_CHANGED);
         assert_eq!(
             serde_json::from_value::<OpeningChangedDTO>(opened.payload).expect("reads back"),
@@ -484,6 +491,7 @@ mod tests {
                 scene: scene.to_string(),
                 project: "project_1".to_owned(),
                 opening: "The loom stood silent.".to_owned(),
+                version: 6,
             }
         );
     }
@@ -548,6 +556,7 @@ mod tests {
                 scene,
                 project: project.clone(),
                 opening: "It was".to_owned(),
+                version: 2,
             },
             SceneChange::IdeaLinked {
                 scene,
@@ -565,6 +574,7 @@ mod tests {
                 scene,
                 project: project.clone(),
                 words: 42,
+                version: 5,
             },
             SceneChange::AssetsChanged {
                 scene,

@@ -127,12 +127,15 @@ impl SceneStore for FalteringStore {
         transaction: &mut Transaction,
         id: SceneId,
         opening: &str,
+        as_of: u64,
     ) -> Result<(), StoreError> {
         if self.faltering.load(Ordering::SeqCst) || self.refusing_openings.load(Ordering::SeqCst) {
             return Err(StoreError::Backend("the store is down".into()));
         }
 
-        self.held.announce_opening(transaction, id, opening).await?;
+        self.held
+            .announce_opening(transaction, id, opening, as_of)
+            .await?;
         self.openings
             .lock()
             .expect("the announced openings are never poisoned")

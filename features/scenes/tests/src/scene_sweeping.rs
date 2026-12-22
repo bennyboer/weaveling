@@ -82,8 +82,11 @@ impl SceneStore for Wavering {
         transaction: &mut Transaction,
         id: SceneId,
         opening: &str,
+        as_of: u64,
     ) -> Result<(), StoreError> {
-        self.held.announce_opening(transaction, id, opening).await
+        self.held
+            .announce_opening(transaction, id, opening, as_of)
+            .await
     }
 
     async fn announce_assets(
