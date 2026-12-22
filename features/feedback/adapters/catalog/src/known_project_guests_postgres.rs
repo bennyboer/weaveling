@@ -10,13 +10,19 @@ use transacting::postgres;
 
 use crate::kept;
 
-const JOINED: &str = "
-    INSERT INTO known_project_guest_guests (guest, known)
-    SELECT $1, $2
+const JOINED_OR_LET_GO: &str = "
+    INSERT INTO known_project_guest_guests (guest, known, told_at, version, let_go)
+    SELECT $1, $2, $3, $4, $5
     WHERE NOT EXISTS (
         SELECT 1 FROM known_project_guest_tombstones WHERE known = $2 AND laid_at >= $3
     )
-    ON CONFLICT (guest) DO NOTHING
+    ON CONFLICT (guest) DO UPDATE
+    SET known = excluded.known,
+        told_at = excluded.told_at,
+        version = excluded.version,
+        let_go = excluded.let_go
+    WHERE (known_project_guest_guests.told_at, known_project_guest_guests.version)
+        < (excluded.told_at, excluded.version)
 ";
 
 const CONSENTS: &str = "
@@ -32,8 +38,6 @@ const CONSENTS: &str = "
     WHERE (known_project_guests.told_at, known_project_guests.version)
         < (excluded.told_at, excluded.version)
 ";
-
-const LEFT: &str = "DELETE FROM known_project_guest_guests WHERE guest = $1 AND known = $2";
 
 const LAY_TOMBSTONE: &str = "
     INSERT INTO known_project_guest_tombstones (known, laid_at) VALUES ($1, $2)
@@ -57,7 +61,7 @@ const FORGET_OLD_TOMBSTONES: &str = "
 const TOLD_OF_MENTIONS_AMONG: &str = "
     SELECT guests.guest FROM known_project_guest_guests guests
     JOIN known_project_guests known ON known.known = guests.known
-    WHERE known.mentions_by_mail AND guests.guest = ANY($1)
+    WHERE known.mentions_by_mail AND NOT guests.let_go AND guests.guest = ANY($1)
 ";
 
 /// Whom their project knows the guests as, and whether they consent to be told of mentions by mail,
@@ -72,6 +76,28 @@ impl PostgresKnownProjectGuests {
     }
 }
 
+/// Keeps a guest as joined or let go of, as told at a time and a version, unless something newer was told of them.
+async fn keep_guest(
+    transaction: &mut Transaction,
+    known: &KnownProjectGuestLink,
+    guest: &GuestId,
+    at: OffsetDateTime,
+    version: u64,
+    let_go: bool,
+) -> Result<(), CatalogError> {
+    sqlx::query(JOINED_OR_LET_GO)
+        .bind(guest.as_str())
+        .bind(known.as_str())
+        .bind(kept::moments::to_column(at))
+        .bind(i64::try_from(version).map_err(CatalogError::backend)?)
+        .bind(let_go)
+        .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+        .await
+        .map_err(CatalogError::backend)?;
+
+    Ok(())
+}
+
 #[async_trait]
 impl KnownProjectGuests for PostgresKnownProjectGuests {
     async fn keep_joined_guest(
@@ -80,16 +106,9 @@ impl KnownProjectGuests for PostgresKnownProjectGuests {
         known: &KnownProjectGuestLink,
         guest: &GuestId,
         at: OffsetDateTime,
+        version: u64,
     ) -> Result<(), CatalogError> {
-        sqlx::query(JOINED)
-            .bind(guest.as_str())
-            .bind(known.as_str())
-            .bind(kept::moments::to_column(at))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
+        keep_guest(transaction, known, guest, at, version, false).await
     }
 
     async fn keep_consent_to_mentions(
@@ -117,15 +136,10 @@ impl KnownProjectGuests for PostgresKnownProjectGuests {
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
         guest: &GuestId,
+        at: OffsetDateTime,
+        version: u64,
     ) -> Result<(), CatalogError> {
-        sqlx::query(LEFT)
-            .bind(guest.as_str())
-            .bind(known.as_str())
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
+        keep_guest(transaction, known, guest, at, version, true).await
     }
 
     async fn forget(

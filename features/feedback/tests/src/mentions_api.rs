@@ -366,7 +366,7 @@ async fn gave_on(feedback: &Fed, copy: &str, who: Agent, name: &str) {
 async fn known_as(feedback: &Fed, guest: &str, consents: bool) {
     let known = KnownProjectGuestLink::from(format!("known_{guest}"));
     feedback
-        .remember_guest_known_as(None, &known, &GuestId::from(guest), clock::at(1_000))
+        .remember_guest_known_as(None, &known, &GuestId::from(guest), clock::at(1_000), 1)
         .await
         .expect("hearing of a known guest should succeed");
     feedback

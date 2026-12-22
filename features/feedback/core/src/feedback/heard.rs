@@ -63,10 +63,11 @@ impl FeedbackCore {
         known: &KnownProjectGuestLink,
         guest: &GuestId,
         at: OffsetDateTime,
+        version: u64,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.project_guests
-                .keep_joined_guest(transaction, known, guest, at)
+                .keep_joined_guest(transaction, known, guest, at, version)
                 .await?;
 
             Ok(())
@@ -92,16 +93,18 @@ impl FeedbackCore {
         })
     }
 
-    /// Lets go of a guest who left whom their project knows, as the guests forgot them.
+    /// Lets go of a guest who left whom their project knows, as the guests told it at a time and a version of them.
     pub async fn let_go_of_guest_known_as(
         &self,
         within: Option<&mut Transaction>,
         known: &KnownProjectGuestLink,
         guest: &GuestId,
+        at: OffsetDateTime,
+        version: u64,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.project_guests
-                .let_go_of_guest(transaction, known, guest)
+                .let_go_of_guest(transaction, known, guest, at, version)
                 .await?;
 
             Ok(())

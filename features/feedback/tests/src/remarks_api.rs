@@ -142,7 +142,7 @@ async fn priya_reading() -> Fed {
         .expect("hearing a guest's name should succeed");
     let known = KnownProjectGuestLink::from("known_guest_priya".to_owned());
     feedback
-        .remember_guest_known_as(None, &known, &priya, clock::at(1_000))
+        .remember_guest_known_as(None, &known, &priya, clock::at(1_000), 1)
         .await
         .expect("hearing of a known guest should succeed");
     feedback

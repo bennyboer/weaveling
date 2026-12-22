@@ -102,7 +102,11 @@ CREATE TABLE known_project_guests (
 
 CREATE TABLE known_project_guest_guests (
     guest TEXT PRIMARY KEY,
-    known TEXT NOT NULL
+    known TEXT NOT NULL,
+    -- When and at which version of whom the project knows the guest was last told joined or let go of.
+    told_at INTEGER NOT NULL,
+    version INTEGER NOT NULL,
+    let_go INTEGER NOT NULL
 );
 
 CREATE INDEX known_project_guest_guests_by_known ON known_project_guest_guests (known);

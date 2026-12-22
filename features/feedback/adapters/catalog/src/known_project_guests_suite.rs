@@ -8,9 +8,9 @@ use crate::workbench::Committing;
 
 /// What is told of whom a project knows, each in a transaction of its own, as a listener does.
 enum Told {
-    Joined(&'static str, &'static str, i64),
+    Joined(&'static str, &'static str, i64, u64),
     Consents(&'static str, bool, i64, u64),
-    Left(&'static str, &'static str),
+    Left(&'static str, &'static str, i64, u64),
     Forgotten(&'static str, i64),
 }
 
@@ -18,13 +18,14 @@ impl<C: KnownProjectGuests> Committing<'_, C> {
     async fn told_of_known(&self, told: &Told) -> Result<(), CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
             match told {
-                Told::Joined(known, guest, at) => {
+                Told::Joined(known, guest, at, version) => {
                     self.catalog
                         .keep_joined_guest(
                             transaction,
                             &KnownProjectGuestLink::from(*known),
                             &GuestId::from(*guest),
                             clock::at(*at),
+                            *version,
                         )
                         .await
                 }
@@ -39,12 +40,14 @@ impl<C: KnownProjectGuests> Committing<'_, C> {
                         )
                         .await
                 }
-                Told::Left(known, guest) => {
+                Told::Left(known, guest, at, version) => {
                     self.catalog
                         .let_go_of_guest(
                             transaction,
                             &KnownProjectGuestLink::from(*known),
                             &GuestId::from(*guest),
+                            clock::at(*at),
+                            *version,
                         )
                         .await
                 }
@@ -106,10 +109,10 @@ pub async fn a_guest_is_told_of_mentions_while_whom_their_project_knows_them_as_
     told(
         catalog,
         vec![
-            Told::Joined("known_priya", "guest_priya", 1_000),
+            Told::Joined("known_priya", "guest_priya", 1_000, 1),
             Told::Consents("known_priya", true, 1_000, 2),
-            Told::Joined("known_priya", "guest_priya_on_the_weft", 1_500),
-            Told::Joined("known_jonas", "guest_jonas", 1_000),
+            Told::Joined("known_priya", "guest_priya_on_the_weft", 1_500, 3),
+            Told::Joined("known_jonas", "guest_jonas", 1_000, 1),
         ],
     )
     .await;
@@ -139,11 +142,11 @@ pub async fn the_newest_consent_holds_whatever_order_it_is_heard_in(
     told(
         catalog,
         vec![
-            Told::Joined("known_priya", "guest_priya", 1_000),
+            Told::Joined("known_priya", "guest_priya", 1_000, 1),
             Told::Consents("known_priya", false, 2_000, 3),
             Told::Consents("known_priya", true, 1_000, 2),
             Told::Consents("known_jonas", true, 1_000, 2),
-            Told::Joined("known_jonas", "guest_jonas", 1_000),
+            Told::Joined("known_jonas", "guest_jonas", 1_000, 1),
         ],
     )
     .await;
@@ -162,9 +165,9 @@ pub async fn a_guest_who_left_is_told_of_mentions_no_more(
     told(
         catalog,
         vec![
-            Told::Joined("known_priya", "guest_priya", 1_000),
+            Told::Joined("known_priya", "guest_priya", 1_000, 1),
             Told::Consents("known_priya", true, 1_000, 2),
-            Told::Joined("known_priya", "guest_priya_on_the_weft", 1_500),
+            Told::Joined("known_priya", "guest_priya_on_the_weft", 1_500, 3),
         ],
     )
     .await;
@@ -173,8 +176,8 @@ pub async fn a_guest_who_left_is_told_of_mentions_no_more(
     told(
         catalog,
         vec![
-            Told::Left("known_priya", "guest_priya"),
-            Told::Left("known_priya", "guest_jonas"),
+            Told::Left("known_priya", "guest_priya", 2_000, 4),
+            Told::Left("known_priya", "guest_jonas", 2_000, 5),
         ],
     )
     .await;
@@ -186,6 +189,37 @@ pub async fn a_guest_who_left_is_told_of_mentions_no_more(
     );
 }
 
+pub async fn a_guest_let_go_of_stays_so_when_their_joining_is_heard_late_but_not_when_they_join_again(
+    catalog: &Committing<'_, impl KnownProjectGuests>,
+) {
+    // given: priya consenting, and her guest's leaving heard before its joining
+    told(
+        catalog,
+        vec![
+            Told::Consents("known_priya", true, 1_000, 2),
+            Told::Left("known_priya", "guest_priya", 2_000, 4),
+            Told::Joined("known_priya", "guest_priya", 1_000, 1),
+        ],
+    )
+    .await;
+
+    // expect: her guest is told of mentions no more
+    assert!(told_of_mentions(catalog, &ALL).await.is_empty());
+
+    // when: she joins again as the same guest, as an account does
+    told(
+        catalog,
+        vec![Told::Joined("known_priya", "guest_priya", 3_000, 5)],
+    )
+    .await;
+
+    // then: her guest is told of mentions again
+    assert_eq!(
+        told_of_mentions(catalog, &ALL).await,
+        guests(&["guest_priya"])
+    );
+}
+
 pub async fn whom_a_project_forgot_is_told_of_nothing_said_before_but_is_known_anew_after(
     catalog: &Committing<'_, impl KnownProjectGuests>,
 ) {
@@ -193,7 +227,7 @@ pub async fn whom_a_project_forgot_is_told_of_nothing_said_before_but_is_known_a
     told(
         catalog,
         vec![
-            Told::Joined("known_priya", "guest_priya", 1_000),
+            Told::Joined("known_priya", "guest_priya", 1_000, 1),
             Told::Consents("known_priya", true, 1_000, 2),
         ],
     )
@@ -205,7 +239,7 @@ pub async fn whom_a_project_forgot_is_told_of_nothing_said_before_but_is_known_a
         vec![
             Told::Forgotten("known_priya", 3_000),
             Told::Consents("known_priya", true, 2_000, 5),
-            Told::Joined("known_priya", "guest_priya_on_the_weft", 2_000),
+            Told::Joined("known_priya", "guest_priya_on_the_weft", 2_000, 4),
         ],
     )
     .await;
@@ -217,7 +251,7 @@ pub async fn whom_a_project_forgot_is_told_of_nothing_said_before_but_is_known_a
     told(
         catalog,
         vec![
-            Told::Joined("known_priya", "guest_jonas", 4_000),
+            Told::Joined("known_priya", "guest_jonas", 4_000, 1),
             Told::Consents("known_priya", true, 4_000, 2),
         ],
     )
@@ -258,6 +292,7 @@ pub async fn what_is_told_in_a_transaction_that_is_dropped_is_gone(
             &known,
             &GuestId::from("guest_priya"),
             clock::at(1_000),
+            1,
         )
         .await
         .expect("keeping a guest joined should succeed");
@@ -300,6 +335,10 @@ macro_rules! known_project_guests_conformance_tests {
         $crate::known_project_guests_suite::known_project_guests_conformance_case!(
             $workbench,
             a_guest_who_left_is_told_of_mentions_no_more
+        );
+        $crate::known_project_guests_suite::known_project_guests_conformance_case!(
+            $workbench,
+            a_guest_let_go_of_stays_so_when_their_joining_is_heard_late_but_not_when_they_join_again
         );
         $crate::known_project_guests_suite::known_project_guests_conformance_case!(
             $workbench,

@@ -112,7 +112,7 @@ impl KeptHandler for RememberKnownProjectGuestsListener {
         match told.event.body {
             KnownProjectGuestEventDTO::Joined { guest } => {
                 self.feedback
-                    .remember_guest_known_as(within, &known, &GuestId::from(guest), at)
+                    .remember_guest_known_as(within, &known, &GuestId::from(guest), at, version)
                     .await?;
             }
             KnownProjectGuestEventDTO::ConsentGiven { purpose } => {
@@ -125,7 +125,7 @@ impl KeptHandler for RememberKnownProjectGuestsListener {
             }
             KnownProjectGuestEventDTO::Left { guest } => {
                 self.feedback
-                    .let_go_of_guest_known_as(within, &known, &GuestId::from(guest))
+                    .let_go_of_guest_known_as(within, &known, &GuestId::from(guest), at, version)
                     .await?;
             }
             KnownProjectGuestEventDTO::Contacted | KnownProjectGuestEventDTO::Renamed => {}

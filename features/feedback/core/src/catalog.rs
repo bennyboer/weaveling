@@ -237,21 +237,24 @@ pub trait KnownGuests: Send + Sync {
 /// once they join again: their tombstone holds when they were forgotten, and only what is told later counts.
 /// Personal data: an id drawn from the guest's address or account, never the address itself.
 /// `known_project_guests` keeps that id, and whether they consent to mentions by mail.
-/// `known_project_guest_guests` keeps the guests they joined as.
+/// `known_project_guest_guests` keeps the guests they joined as, and those let go of, with when and at which version.
 /// `known_project_guest_tombstones` keeps only ids and times.
 /// Kept so that only a guest who consents is offered for mentions.
 /// Cleaned up: `feedback-remember-known-project-guests` follows the guests.
-/// It lets go of a guest who left, and forgets whom the guests forget.
+/// It marks a guest who left as let go of, so a late word of their joining does not bring them back,
+/// and forgets whom the guests forget, with every guest they joined as.
 /// `forget-old-feedback-tombstones` forgets the tombstone later.
 #[async_trait]
 pub trait KnownProjectGuests: Send + Sync {
-    /// Keeps that a guest joined as whom their project knows, as told at a time.
+    /// Keeps that a guest joined as whom their project knows, as told at a time and a version of them,
+    /// unless something newer was told of the guest.
     async fn keep_joined_guest(
         &self,
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
         guest: &GuestId,
         at: OffsetDateTime,
+        version: u64,
     ) -> Result<(), CatalogError>;
 
     /// Keeps whether whom a project knows consents to be told of mentions by mail, as told at a time and a version.
@@ -264,12 +267,15 @@ pub trait KnownProjectGuests: Send + Sync {
         version: u64,
     ) -> Result<(), CatalogError>;
 
-    /// Lets go of a guest who left whom their project knows, as they were forgotten.
+    /// Lets go of a guest who left whom their project knows, as told at a time and a version of them,
+    /// unless something newer was told of the guest; a late word of their joining does not bring them back.
     async fn let_go_of_guest(
         &self,
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
         guest: &GuestId,
+        at: OffsetDateTime,
+        version: u64,
     ) -> Result<(), CatalogError>;
 
     /// Forgets whom a project knows, with every guest they joined as, and lays a tombstone at a time.
