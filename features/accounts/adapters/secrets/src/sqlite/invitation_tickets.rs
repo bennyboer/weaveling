@@ -5,6 +5,7 @@ use async_trait::async_trait;
 use clock::text;
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
+use time::OffsetDateTime;
 use transacting::Transaction;
 use transacting::sqlite;
 
@@ -32,7 +33,23 @@ const TAKE_TICKET: &str = "
 const DIGEST_OF_TICKET: &str =
     "SELECT digest FROM account_invitation_tickets WHERE invitation = ?1 AND NOT ended";
 
-const DROP_TICKET: &str = "DELETE FROM account_invitation_tickets WHERE invitation = ?1";
+const RETIRE_TICKET: &str = "
+    INSERT INTO account_invitation_tickets (invitation, ended, retired_at)
+    VALUES (?1, TRUE, ?2)
+    ON CONFLICT (invitation) DO UPDATE
+    SET digest = NULL, email = NULL, until = NULL, project = NULL, by_an_operator = FALSE,
+        ended = TRUE,
+        retired_at = COALESCE(account_invitation_tickets.retired_at, excluded.retired_at)
+";
+
+const FORGET_OLD_RETIRED_TICKETS: &str = "
+    DELETE FROM account_invitation_tickets WHERE invitation IN (
+        SELECT invitation FROM account_invitation_tickets
+        WHERE retired_at < ?1
+        ORDER BY retired_at, invitation
+        LIMIT ?2
+    )
+";
 
 const FORGET_TICKET: &str = "
     INSERT INTO account_invitation_tickets (invitation, ended)
@@ -143,17 +160,34 @@ impl InvitationTickets for SqliteSecrets {
         Ok(())
     }
 
-    async fn drop_ticket(
+    async fn retire_ticket(
         &self,
         transaction: &mut Transaction,
         invitation: &str,
+        at: OffsetDateTime,
     ) -> Result<(), SecretsError> {
-        sqlx::query(DROP_TICKET)
+        sqlx::query(RETIRE_TICKET)
             .bind(invitation)
+            .bind(text::to_text(at))
             .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
 
         Ok(())
+    }
+
+    async fn forget_tombstones_of_tickets_retired_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, SecretsError> {
+        Ok(sqlx::query(FORGET_OLD_RETIRED_TICKETS)
+            .bind(text::to_text(before))
+            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
+            .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
+            .await
+            .map_err(SecretsError::backend)?
+            .rows_affected())
     }
 }

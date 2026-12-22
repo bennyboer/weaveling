@@ -60,7 +60,7 @@ impl KeptHandler for KeepInvitationTicketsListener {
                 .await?),
             InvitationEventDTO::Retired => Ok(self
                 .accounts
-                .drop_invitation_ticket(Some(transaction), &invitation)
+                .retire_invitation_ticket(Some(transaction), &invitation, message.occurred_at)
                 .await?),
             InvitationEventDTO::Accepted { .. } => Ok(()),
         }

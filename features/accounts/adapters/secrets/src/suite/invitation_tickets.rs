@@ -50,14 +50,32 @@ impl<S: Secrets> Committing<'_, S> {
         .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
     }
 
-    pub async fn drop_ticket(&self, invitation: &str) -> Result<(), SecretsError> {
+    pub async fn retire_ticket(&self, invitation: &str, at: i64) -> Result<(), SecretsError> {
         transacting::retrying!(self.transactions, |transaction| {
             self.store
-                .drop_ticket(transaction, invitation)
+                .retire_ticket(transaction, invitation, clock::at(at))
                 .await
                 .map_err(Tried::Refused)?;
 
             Ok(())
+        })
+        .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
+    }
+
+    pub async fn forget_tombstones_of_tickets_retired_before(
+        &self,
+        before: i64,
+        at_most: u64,
+    ) -> Result<u64, SecretsError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            self.store
+                .forget_tombstones_of_tickets_retired_before(
+                    transaction,
+                    clock::at(before),
+                    at_most,
+                )
+                .await
+                .map_err(Tried::Refused)
         })
         .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
     }
@@ -538,7 +556,7 @@ pub async fn an_invitation_forgotten_before_its_ticket_came_keeps_none<S: Secret
     );
 }
 
-pub async fn a_dropped_ticket_leaves_nothing_behind_open_ended_or_marked<S: Secrets>(
+pub async fn a_retired_ticket_is_never_taken_nor_kept_again_and_the_others_stay<S: Secrets>(
     secrets: &Committing<'_, S>,
 ) {
     // given: the tickets of two invitations, one of them taken
@@ -574,7 +592,7 @@ pub async fn a_dropped_ticket_leaves_nothing_behind_open_ended_or_marked<S: Secr
         .await
         .expect("keeping should succeed");
 
-    // when: every invitation but the last is dropped, and one never kept
+    // when: every invitation but the last is retired, and one never kept
     for invitation in [
         "invitation_ada",
         "invitation_bob",
@@ -582,12 +600,19 @@ pub async fn a_dropped_ticket_leaves_nothing_behind_open_ended_or_marked<S: Secr
         "invitation_never",
     ] {
         secrets
-            .drop_ticket(invitation)
+            .retire_ticket(invitation, 1_000)
             .await
-            .expect("dropping should succeed");
+            .expect("retiring should succeed");
     }
 
-    // then: the dropped open ticket is not taken
+    // then: the retired open ticket is neither found nor taken
+    assert_eq!(
+        secrets
+            .digest_of_ticket("invitation_ada")
+            .await
+            .expect("finding should succeed"),
+        None
+    );
     assert_eq!(
         secrets
             .take_ticket(&super::a_digest("ada's"))
@@ -595,18 +620,19 @@ pub async fn a_dropped_ticket_leaves_nothing_behind_open_ended_or_marked<S: Secr
             .expect("taking should succeed"),
         None
     );
-    // and: each dropped invitation is kept afresh
+    // and: no retired invitation is kept again, as an issue heard late would ask
     for (digest, invitation, to) in [
         ("ada's", "invitation_ada", "ada@example.com"),
         ("bob's", "invitation_bob", "bob@example.com"),
         ("eve's", "invitation_eve", "eve@example.com"),
+        ("never's", "invitation_never", "never@example.com"),
     ] {
         assert!(
-            secrets
+            !secrets
                 .keep_ticket(&super::a_digest(digest), &a_ticket(invitation, to))
                 .await
                 .expect("keeping should succeed"),
-            "nothing of {invitation} is left, its mark neither"
+            "the tombstone of {invitation} keeps it from coming back"
         );
     }
     // and: the other ticket stays
@@ -694,7 +720,7 @@ pub async fn a_ticket_taken_in_a_dropped_transaction_is_still_open<S: Secrets>(
     );
 }
 
-pub async fn a_ticket_forgotten_or_dropped_in_a_dropped_transaction_is_still_there<S: Secrets>(
+pub async fn a_ticket_forgotten_or_retired_in_a_dropped_transaction_is_still_there<S: Secrets>(
     secrets: &Committing<'_, S>,
 ) {
     // given: a kept ticket
@@ -713,16 +739,16 @@ pub async fn a_ticket_forgotten_or_dropped_in_a_dropped_transaction_is_still_the
         .await
         .expect("forgetting should succeed");
     drop(forgetting);
-    // and: dropped in another transaction
-    let mut dropping = secrets.begun().await.expect("beginning should succeed");
+    // and: retired in another transaction
+    let mut retiring = secrets.begun().await.expect("beginning should succeed");
     secrets
         .store
-        .drop_ticket(&mut dropping, "invitation_ada")
+        .retire_ticket(&mut retiring, "invitation_ada", clock::at(1_000))
         .await
-        .expect("dropping should succeed");
+        .expect("retiring should succeed");
 
     // when: that transaction is dropped
-    drop(dropping);
+    drop(retiring);
 
     // then: the ticket is still found by its invitation
     assert_eq!(
@@ -734,7 +760,7 @@ pub async fn a_ticket_forgotten_or_dropped_in_a_dropped_transaction_is_still_the
     );
 }
 
-pub async fn a_used_ticket_dropped_in_a_dropped_transaction_stays_used<S: Secrets>(
+pub async fn a_used_ticket_retired_in_a_dropped_transaction_stays_used<S: Secrets>(
     secrets: &Committing<'_, S>,
 ) {
     // given: a ticket kept and taken
@@ -750,13 +776,13 @@ pub async fn a_used_ticket_dropped_in_a_dropped_transaction_stays_used<S: Secret
         .await
         .expect("taking should succeed")
         .expect("the ticket is open");
-    // and: dropped in a transaction
+    // and: retired in a transaction
     let mut transaction = secrets.begun().await.expect("beginning should succeed");
     secrets
         .store
-        .drop_ticket(&mut transaction, "invitation_ada")
+        .retire_ticket(&mut transaction, "invitation_ada", clock::at(1_000))
         .await
-        .expect("dropping should succeed");
+        .expect("retiring should succeed");
 
     // when: the transaction is dropped
     drop(transaction);
@@ -768,6 +794,54 @@ pub async fn a_used_ticket_dropped_in_a_dropped_transaction_stays_used<S: Secret
             .await
             .expect("taking should succeed"),
         None,
-        "a drop rolled back leaves a used ticket used"
+        "a retirement rolled back leaves a used ticket used"
     );
+}
+
+pub async fn the_tombstones_of_retired_tickets_are_forgotten_oldest_first_and_no_more_than_asked<
+    S: Secrets,
+>(
+    secrets: &Committing<'_, S>,
+) {
+    // given: ada's invitation retired first, retired again later, then bob's and carl's
+    for (invitation, at) in [
+        ("invitation_ada", 10),
+        ("invitation_bob", 20),
+        ("invitation_ada", 25),
+        ("invitation_carl", 30),
+    ] {
+        secrets
+            .retire_ticket(invitation, at)
+            .await
+            .expect("retiring should succeed");
+    }
+    let kept_again = |invitation: &'static str| async move {
+        secrets
+            .keep_ticket(
+                &super::a_digest(invitation),
+                &a_ticket(invitation, "someone@example.com"),
+            )
+            .await
+            .expect("keeping should succeed")
+    };
+
+    // when: the tombstones laid before carl's are forgotten, one at a time
+    let first = secrets
+        .forget_tombstones_of_tickets_retired_before(30, 1)
+        .await
+        .expect("forgetting should succeed");
+
+    // then: only ada's, the oldest by when she was first retired, was forgotten
+    assert_eq!(first, 1);
+    assert!(kept_again("invitation_ada").await);
+    assert!(!kept_again("invitation_bob").await);
+    // and: asked again, bob's goes, and carl's, retired at the time asked, stays
+    assert_eq!(
+        secrets
+            .forget_tombstones_of_tickets_retired_before(30, 10)
+            .await
+            .expect("forgetting should succeed"),
+        1
+    );
+    assert!(!kept_again("invitation_carl").await);
 }

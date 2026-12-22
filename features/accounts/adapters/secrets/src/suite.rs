@@ -357,7 +357,7 @@ macro_rules! conformance_tests {
         );
         $crate::secrets_conformance_case!(
             $workbench,
-            a_used_ticket_dropped_in_a_dropped_transaction_stays_used
+            a_used_ticket_retired_in_a_dropped_transaction_stays_used
         );
         $crate::secrets_conformance_case!(
             $workbench,
@@ -369,7 +369,7 @@ macro_rules! conformance_tests {
         );
         $crate::secrets_conformance_case!(
             $workbench,
-            a_ticket_forgotten_or_dropped_in_a_dropped_transaction_is_still_there
+            a_ticket_forgotten_or_retired_in_a_dropped_transaction_is_still_there
         );
         $crate::secrets_conformance_case!($workbench, a_digest_nobody_was_given_takes_no_ticket);
         $crate::secrets_conformance_case!(
@@ -387,7 +387,11 @@ macro_rules! conformance_tests {
         );
         $crate::secrets_conformance_case!(
             $workbench,
-            a_dropped_ticket_leaves_nothing_behind_open_ended_or_marked
+            a_retired_ticket_is_never_taken_nor_kept_again_and_the_others_stay
+        );
+        $crate::secrets_conformance_case!(
+            $workbench,
+            the_tombstones_of_retired_tickets_are_forgotten_oldest_first_and_no_more_than_asked
         );
         $crate::secrets_conformance_case!($workbench, a_ticket_taken_is_not_kept_again);
         $crate::secrets_conformance_case!(

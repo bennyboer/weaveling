@@ -1,4 +1,5 @@
 use eventsourcing::{Agent, AggregateId, Version};
+use time::OffsetDateTime;
 use transacting::Transaction;
 
 use super::AccountsCore;
@@ -268,14 +269,16 @@ impl AccountsCore {
         })
     }
 
-    pub async fn drop_invitation_ticket(
+    /// Erases a retired invitation's ticket, address and all, keeping a tombstone so an issue heard late keeps none.
+    pub async fn retire_invitation_ticket(
         &self,
         within: Option<&mut Transaction>,
         invitation: &str,
+        at: OffsetDateTime,
     ) -> Result<(), AccountsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.invitation_tickets
-                .drop_ticket(transaction, invitation)
+                .retire_ticket(transaction, invitation, at)
                 .await?;
 
             Ok(())

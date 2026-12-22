@@ -366,20 +366,23 @@ fn retired(invitation: &str) -> Message {
 }
 
 #[tokio::test]
-async fn a_retired_invitation_leaves_no_ticket_nor_mark_and_the_others_stay() {
+async fn an_issue_heard_only_after_its_invitation_retired_keeps_no_ticket_and_the_others_stay() {
     // given: a withdrawn invitation
     let wired = wiring::a_workbench();
     tell(&wired, issued("invitation_ada", ADA, "ab12")).await;
     tell(&wired, withdrawn("invitation_ada")).await;
     // and: an issued one
     tell(&wired, issued("invitation_bob", "bob@example.com", "cd34")).await;
-
-    // when: the withdrawn one's retirement is heard
+    // and: the withdrawn one's retirement heard
     tell(&wired, retired("invitation_ada")).await;
 
-    // then: its link may be kept afresh
+    // when: its issue is heard again, late
+    tell(&wired, issued("invitation_ada", ADA, "ab12")).await;
+
+    // then: it keeps no ticket to sign up with
+    assert!(ticket_for(&wired, "ab12").await.is_none());
     assert!(
-        wired
+        !wired
             .keep_ticket(
                 &TokenDigest::kept("ab12".to_owned()),
                 &InvitationTicket {
@@ -392,7 +395,7 @@ async fn a_retired_invitation_leaves_no_ticket_nor_mark_and_the_others_stay() {
             )
             .await
             .expect("keeping should succeed"),
-        "the withdrawn invitation's mark is gone with its ticket"
+        "the retired invitation's tombstone keeps its ticket from coming back"
     );
     // and: the other's ticket stays
     assert!(ticket_for(&wired, "cd34").await.is_some());

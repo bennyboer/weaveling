@@ -291,7 +291,8 @@ pub trait Operators: Send + Sync {
 /// Cleaned up: `keep-invitation-tickets` hears how each invitation ends.
 /// A withdrawn or declined invitation's ticket can no longer be used.
 /// Its address stays until the invitation is retired.
-/// Then the listener drops the ticket, address and all.
+/// Then the listener erases the ticket's address, digest and time, and keeps only a tombstone,
+/// so an issue heard late keeps no ticket again. `forget-old-account-tombstones` forgets the tombstone later.
 #[async_trait]
 pub trait InvitationTickets: Send + Sync {
     async fn keep_ticket(
@@ -321,11 +322,21 @@ pub trait InvitationTickets: Send + Sync {
         invitation: &str,
     ) -> Result<(), SecretsError>;
 
-    async fn drop_ticket(
+    /// Retired again, it keeps the time it was first retired at.
+    async fn retire_ticket(
         &self,
         transaction: &mut Transaction,
         invitation: &str,
+        at: OffsetDateTime,
     ) -> Result<(), SecretsError>;
+
+    /// Forgets the oldest tombstones first, and no more than asked; it answers how many.
+    async fn forget_tombstones_of_tickets_retired_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, SecretsError>;
 }
 
 /// TOTP as it is kept: its sealed secret, and the step of the last code it accepted.

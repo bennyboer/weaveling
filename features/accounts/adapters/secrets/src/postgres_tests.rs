@@ -1,4 +1,5 @@
 use accounts_core::{AccountId, Dismissal, Operators};
+use accounts_core::{EmailAddress, InvitationScope, InvitationTicket, TokenDigest};
 use async_trait::async_trait;
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
@@ -11,6 +12,7 @@ use crate::suite::Workbench;
 
 struct OnPostgres {
     fixture: PostgresFixture,
+    pool: PgPool,
     store: PostgresSecrets,
     transactions: PostgresTransactions,
 }
@@ -29,6 +31,7 @@ impl Workbench for OnPostgres {
 
         Self {
             fixture,
+            pool: pool.clone(),
             store: PostgresSecrets::new(pool.clone()),
             transactions: PostgresTransactions::new(pool),
         }
@@ -125,5 +128,56 @@ async fn a_dismissal_and_an_appointment_under_way_end_as_if_one_went_first() {
         "the two end as if one went first, a dismissal told there was nobody to dismiss leaving the newcomer \
          appointed, as the events in that order do: {dismissal:?}, {appointed}"
     );
+    bench.cleanup().await;
+}
+
+#[tokio::test]
+async fn a_retired_ticket_keeps_no_address_digest_project_nor_time() {
+    // given: a ticket into a project
+    let bench = OnPostgres::setup().await;
+    let committing = bench.committing();
+    committing
+        .keep_ticket(
+            &TokenDigest::kept("ab12".to_owned()),
+            &InvitationTicket {
+                invitation: "invitation_ada".to_owned(),
+                to: EmailAddress::new("ada@example.com").expect("a plain address"),
+                until: clock::at(5_000),
+                scope: InvitationScope::Project {
+                    project: "project_loom".to_owned(),
+                },
+                by_an_operator: true,
+            },
+        )
+        .await
+        .expect("keeping should succeed");
+
+    // when: its invitation is retired
+    committing
+        .retire_ticket("invitation_ada", 1_000)
+        .await
+        .expect("retiring should succeed");
+
+    // then: its row keeps nothing but the tombstone
+    let (digest, email, project, by_an_operator): (Option<String>, Option<String>, Option<String>, bool) =
+        sqlx::query_as(
+            "SELECT digest, email, project, by_an_operator FROM account_invitation_tickets WHERE invitation = $1",
+        )
+        .bind("invitation_ada")
+        .fetch_one(&bench.pool)
+        .await
+        .expect("the tombstone is kept");
+    assert_eq!(
+        (digest, email, project, by_an_operator),
+        (None, None, None, false)
+    );
+    let until_kept: bool = sqlx::query_scalar(
+        "SELECT until IS NOT NULL FROM account_invitation_tickets WHERE invitation = $1",
+    )
+    .bind("invitation_ada")
+    .fetch_one(&bench.pool)
+    .await
+    .expect("the tombstone is kept");
+    assert!(!until_kept, "the time it held until is erased too");
     bench.cleanup().await;
 }

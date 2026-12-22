@@ -42,9 +42,10 @@ A ticket can be taken only once.
 It ends when it is taken or when its invitation is withdrawn.
 An ended ticket stays ended.
 Messages may be delivered more than once, so the same issue message may arrive again; it does not reopen a link that was closed.
-When the invitation retires (`invitation.retired`), the ticket is deleted completely, whether it is open, ended or just a mark.
-Invitations never retire before they run out.
-So no message that arrives later can create a ticket that still opens.
+When the invitation retires (`invitation.retired`), the ticket's address, digest, project and time are erased, whether it is open, ended or just a mark.
+What is left is a tombstone with the time it was retired (`retired_at`).
+An issue heard after that keeps no ticket, so the address that retiring erased does not come back.
+`forget-old-account-tombstones` forgets the tombstone after 31 days. *A5 of the ordering audit, 2026-12-23: until then the ticket was deleted completely, and a late issue kept the address again for good.*
 
 The tickets are made from the invitations' messages, by the listener `keep-invitation-tickets`.
 So accounts never have to ask the invitations feature anything.

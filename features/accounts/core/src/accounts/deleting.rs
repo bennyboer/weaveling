@@ -217,7 +217,8 @@ impl AccountsCore {
         })
     }
 
-    /// Forgets the tombstones of disbanded projects and removed members, laid before the given time.
+    /// Forgets the tombstones of disbanded projects, removed members and retired invitation tickets,
+    /// laid before the given time.
     /// They only guard against late messages about those projects and members.
     /// Once no such message can be retried anymore, they are no longer needed.
     pub async fn forget_tombstones_laid_before(
@@ -230,8 +231,12 @@ impl AccountsCore {
                 .catalog
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
+            let tickets = self
+                .invitation_tickets
+                .forget_tombstones_of_tickets_retired_before(transaction, before, at_most)
+                .await?;
 
-            Ok::<_, AccountsError>(forgotten)
+            Ok::<_, AccountsError>(forgotten + tickets)
         })
     }
 

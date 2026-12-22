@@ -47,8 +47,13 @@ CREATE TABLE account_invitation_tickets (
     until       TIMESTAMPTZ,
     project     TEXT COLLATE "C",
     by_an_operator BOOLEAN       NOT NULL DEFAULT FALSE,
-    ended       BOOLEAN          NOT NULL DEFAULT FALSE
+    ended       BOOLEAN          NOT NULL DEFAULT FALSE,
+    -- Set once the invitation is retired: the row is then only a tombstone, its address erased.
+    retired_at  TIMESTAMPTZ
 );
+
+CREATE INDEX retired_invitation_tickets_by_retired_at ON account_invitation_tickets (retired_at)
+    WHERE retired_at IS NOT NULL;
 
 CREATE TABLE account_totps (
     account              TEXT COLLATE "C" PRIMARY KEY,

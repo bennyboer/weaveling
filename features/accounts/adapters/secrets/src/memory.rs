@@ -29,6 +29,7 @@ struct Kept {
     operators: HashSet<AccountId>,
     invitation_tickets: HashMap<String, (TokenDigest, InvitationTicket)>,
     ended_invitations: HashSet<String>,
+    retired_invitations: HashMap<String, OffsetDateTime>,
     totps: HashMap<AccountId, KeptTotpSecrets>,
     recovery_codes: HashMap<AccountId, Vec<RecoveryCodeHash>>,
     key_credentials: HashMap<AccountId, BTreeMap<KeyId, KeyCredential>>,
