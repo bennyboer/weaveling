@@ -21,7 +21,7 @@ use guests_messaging::{
     ContactKnownProjectGuestListener, RememberAccountNamesListener, RememberMailBlocksListener,
     RememberProjectNamesListener, RememberReadingCopiesListener, RememberRolesListener,
     RememberStandingListener, RenameKnownProjectGuestListener, SendPendingInvitationsListener,
-    TellMentionedGuestsListener, WithdrawLinksOfMembersGoneListener,
+    TellMentionedGuestsListener,
 };
 use mailing::Mailer;
 use outbox::{InMemoryOutbox, Outbox};
@@ -118,9 +118,6 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(RememberRolesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberStandingListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberMailBlocksListener::new(guests.clone()))),
-            Arc::new(
-                hearing.inboxed_effect(WithdrawLinksOfMembersGoneListener::new(guests.clone())),
-            ),
             Arc::new(hearing.inboxed(TellMentionedGuestsListener::new(
                 guests.clone(),
                 ports.outbox.clone(),

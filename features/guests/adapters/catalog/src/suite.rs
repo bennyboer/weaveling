@@ -1,9 +1,8 @@
 use transacting::{Transaction, Transactions, Tried};
 
-use eventsourcing::{AccountId, Version};
 use guests_core::{
     CatalogError, GuestInvitationCatalog, GuestInvitationId, GuestInvitationSummary, KnownSubject,
-    ProjectLink, ReadingCopyLink, Subject, SubjectCatalog,
+    ReadingCopyLink, Subject, SubjectCatalog,
 };
 use time::OffsetDateTime;
 
@@ -93,53 +92,6 @@ impl<I: GuestInvitationCatalog, S: SubjectCatalog> Committing<'_, I, S> {
         })
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
         .expect("forgetting tombstones should succeed")
-    }
-
-    pub(crate) async fn member_gone(
-        &self,
-        account: &AccountId,
-        project: &ProjectLink,
-        leaving_version: u64,
-        at: i64,
-    ) {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.invitations
-                .remember_member_gone(
-                    transaction,
-                    account,
-                    project,
-                    Version::of(leaving_version),
-                    clock::at(at),
-                )
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-        .expect("keeping a member gone should succeed");
-    }
-
-    pub(crate) async fn leaving_version_of(
-        &self,
-        account: &AccountId,
-        project: &ProjectLink,
-    ) -> Option<Version> {
-        self.invitations
-            .leaving_version_of(None, account, project)
-            .await
-            .expect("asking should succeed")
-    }
-
-    pub(crate) async fn forget_members_gone(&self, before: OffsetDateTime, at_most: u64) -> u64 {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.invitations
-                .forget_members_gone_before(transaction, before, at_most)
-                .await
-                .map_err(Tried::Refused)
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-        .expect("forgetting members gone should succeed")
     }
 
     pub(crate) async fn keep(&self, subject: &Subject, known: &KnownSubject, version: u64) {
@@ -261,16 +213,6 @@ macro_rules! conformance_tests {
             $workbench,
             invitations_suite,
             a_leaving_finds_only_the_invitations_issued_before_it
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            invitations_suite,
-            a_member_gone_is_kept_at_the_highest_version_they_left_at_until_old
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            invitations_suite,
-            the_members_gone_are_forgotten_the_oldest_first_and_no_more_than_asked
         );
         $crate::catalog_conformance_case!(
             $workbench,

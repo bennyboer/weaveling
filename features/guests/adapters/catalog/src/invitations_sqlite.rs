@@ -57,28 +57,6 @@ const STANDING_ISSUED_BEFORE_LEAVING: &str = "
     ORDER BY invitation
 ";
 
-const REMEMBER_MEMBER_GONE: &str = "
-    INSERT INTO members_gone (project, account, leaving_version, laid_at)
-    VALUES (?1, ?2, ?3, ?4)
-    ON CONFLICT (project, account) DO UPDATE
-    SET leaving_version = excluded.leaving_version,
-        laid_at         = excluded.laid_at
-    WHERE members_gone.leaving_version < excluded.leaving_version
-";
-
-const LEAVING_VERSION_OF: &str = "
-    SELECT leaving_version FROM members_gone WHERE project = ?1 AND account = ?2
-";
-
-const FORGET_OLD_MEMBERS_GONE: &str = "
-    DELETE FROM members_gone WHERE (project, account) IN (
-        SELECT project, account FROM members_gone
-        WHERE laid_at < ?1
-        ORDER BY laid_at, project, account
-        LIMIT ?2
-    )
-";
-
 const WITHDRAWN_BEFORE: &str = "
     SELECT invitation FROM guest_invitations
     WHERE deleted_at IS NULL AND withdrawn_at < ?1
@@ -280,58 +258,6 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
                 .await
                 .map_err(CatalogError::backend)?,
         )
-    }
-
-    async fn remember_member_gone(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-        project: &ProjectLink,
-        leaving_version: Version,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(REMEMBER_MEMBER_GONE)
-            .bind(project.as_str())
-            .bind(account.as_str())
-            .bind(i64::try_from(leaving_version.count()).map_err(CatalogError::backend)?)
-            .bind(text::to_text(at))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn leaving_version_of(
-        &self,
-        within: Option<&mut Transaction>,
-        account: &AccountId,
-        project: &ProjectLink,
-    ) -> Result<Option<Version>, CatalogError> {
-        sqlx::query_scalar::<_, i64>(LEAVING_VERSION_OF)
-            .bind(project.as_str())
-            .bind(account.as_str())
-            .fetch_optional(sqlite::reader(within, &self.pool).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .map(|version| u64::try_from(version).map(Version::of))
-            .transpose()
-            .map_err(CatalogError::backend)
-    }
-
-    async fn forget_members_gone_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_MEMBERS_GONE)
-            .bind(text::to_text(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
     }
 
     async fn withdrawn_before(

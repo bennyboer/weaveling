@@ -1,16 +1,11 @@
-use std::sync::Arc;
-
 use access::{HearsAccess, Role};
 use axum::http::StatusCode;
 use clock::Clock;
 use eventsourcing::{AccountId, Version};
 use guests_contract::{ForWhomDTO, GuestInvitationDTO, MakeGuestInvitationsRequest};
 use guests_core::GuestInvitationId;
-use guests_messaging::WithdrawLinksOfMembersGoneListener;
-use inbox::{InMemoryInbox, InboxedEffect};
-use messaging::{Listener, Message, RoutingKey};
+use messaging::{Message, RoutingKey};
 use serde_json::json;
-use transacting::InMemoryTransactions;
 
 use crate::support::{Guests, IssuingAnswer, an_invitation, guests, on};
 
@@ -105,11 +100,7 @@ async fn heard(guests: &Guests, message: &Message) {
 
 /// Hears what the members tell, as the guests' listener does, leaving what it was told to the listeners.
 async fn heard_before_settling(guests: &Guests, message: &Message) {
-    let listener = InboxedEffect::new(
-        WithdrawLinksOfMembersGoneListener::new(guests.core.clone()),
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemoryInbox::new(guests.clock.clone())),
-    );
+    let listener = guests.listener("guests-remember-roles");
     assert!(listener.hears(&message.routing));
     listener
         .handle(message)
@@ -149,25 +140,33 @@ async fn a_member_who_left_has_the_links_they_shared_there_withdrawn_and_the_oth
 
 #[tokio::test]
 async fn a_member_removed_from_one_project_keeps_the_links_they_shared_in_another() {
-    // given: ada, sharing a link to a copy in the loom project and one in the shuttle project
+    // given: otto, an author of the loom project and of the shuttle project, sharing a link to a copy in each
     let guests = guests().await;
-    issued(&guests, "account_ada", "copy_loom", "For Lena").await;
-    issued(&guests, "account_ada", "copy_shuttle", "Shuttle readers").await;
+    role_told(
+        &guests,
+        "project_shuttle",
+        "account_otto",
+        2,
+        Some(Role::Author),
+    )
+    .await;
+    issued(&guests, "account_otto", "copy_loom", "For Lena").await;
+    issued(&guests, "account_otto", "copy_shuttle", "Shuttle readers").await;
     guests.settle().await;
 
-    // when: the members tell that she was removed from the shuttle project
+    // when: the members tell that he was removed from the shuttle project
     heard(
         &guests,
         &told(
             members_contract::REMOVED,
             "REMOVED",
             "project_shuttle",
-            "account_ada",
+            "account_otto",
         ),
     )
     .await;
 
-    // then: her shuttle link is withdrawn, and her loom link still works
+    // then: his shuttle link is withdrawn, and his loom link still works
     assert_eq!(
         links_on(&guests, "copy_shuttle").await,
         vec![("Shuttle readers".to_owned(), false)]
@@ -192,8 +191,7 @@ async fn a_leaving_heard_after_joining_again_withdraws_only_the_links_shared_bef
     .await;
     issued(&guests, "account_otto", "copy_loom", "Before leaving").await;
     invited(&guests, "account_otto", "copy_loom", "mia@example.org").await;
-    // and: otto, who left and joined again, sharing another link and mailing another
-    role_told(&guests, "project_loom", "account_otto", 4, None).await;
+    // and: otto, who left at 4 and joined again at 6, sharing another link and mailing another
     role_told(
         &guests,
         "project_loom",
@@ -247,8 +245,7 @@ async fn a_leaving_heard_before_the_links_are_listed_withdraws_them_once_they_ar
     .await;
     issued(&guests, "account_otto", "copy_loom", "Before leaving").await;
     invited(&guests, "account_otto", "copy_loom", "mia@example.org").await;
-    // and: otto, who left and joined again, sharing another link, not listed yet either
-    role_told(&guests, "project_loom", "account_otto", 4, None).await;
+    // and: otto, who left at 4 and joined again at 6, sharing another link, not listed yet either
     role_told(
         &guests,
         "project_loom",
@@ -320,7 +317,7 @@ async fn a_link_listed_after_its_issuer_left_is_listed_withdrawn_at_once() {
 }
 
 #[tokio::test]
-async fn a_member_gone_forgotten_with_the_old_tombstones_withdraws_nothing_listed_after() {
+async fn a_leaving_forgotten_with_the_old_tombstones_withdraws_nothing_listed_after() {
     // given: otto sharing a link, not listed yet, and his leaving heard
     let guests = guests().await;
     issued(&guests, "account_otto", "copy_loom", "Otto's group").await;

@@ -301,51 +301,34 @@ impl GuestsCore {
     }
 
     /// Withdraws, as the system, the invitations an account issued in a project before it left at a version
-    /// of the members, each in a transaction of its own; one withdrawn or deleted in the meantime changes nothing.
+    /// of the members, in the transaction that keeps the leaving; one withdrawn or deleted already changes nothing.
     /// Those it issued after joining again are left alone, however late the leaving is heard.
     /// Its guests keep what they gave, and those who joined stay; only nobody else joins through them.
-    pub async fn withdraw_invitations_issued_by(
+    pub(crate) async fn withdraw_invitations_issued_before_leaving(
         &self,
+        transaction: &mut Transaction,
         account: &AccountId,
         project: &ProjectLink,
         leaving_version: Version,
     ) -> Result<(), GuestsError> {
-        let standing = transacting::retrying!(&*self.transactions, |transaction| {
-            self.invitations
-                .remember_member_gone(
+        for invitation in self
+            .invitations
+            .standing_issued_before_leaving(
+                Some(&mut *transaction),
+                account,
+                project,
+                leaving_version,
+            )
+            .await?
+        {
+            self.invitation_events
+                .execute(
                     transaction,
-                    account,
-                    project,
-                    leaving_version,
-                    self.clock.now(),
+                    &AggregateId::from(&invitation),
+                    GuestInvitationCommand::Withdraw,
+                    &Agent::System,
                 )
                 .await?;
-
-            Ok::<_, GuestsError>(
-                self.invitations
-                    .standing_issued_before_leaving(
-                        Some(transaction),
-                        account,
-                        project,
-                        leaving_version,
-                    )
-                    .await?,
-            )
-        })?;
-        for invitation in standing {
-            let key = AggregateId::from(&invitation);
-            transacting::retrying!(&*self.transactions, |transaction| {
-                self.invitation_events
-                    .execute(
-                        transaction,
-                        &key,
-                        GuestInvitationCommand::Withdraw,
-                        &Agent::System,
-                    )
-                    .await?;
-
-                Ok::<_, GuestsError>(())
-            })?;
         }
 
         Ok(())
@@ -629,7 +612,7 @@ impl GuestsCore {
     }
 
     /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:
-    /// those of invitations and guests forgotten, of members and subjects gone, of accounts deleted,
+    /// those of invitations and guests forgotten, of members who left, of subjects gone, of accounts deleted,
     /// of projects deleted and of blocks forgotten.
     /// It answers how many it forgot.
     pub async fn forget_tombstones_laid_before(
@@ -642,9 +625,9 @@ impl GuestsCore {
                 .invitations
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
-            let members_gone = self
-                .invitations
-                .forget_members_gone_before(transaction, before, at_most)
+            let access = self
+                .access
+                .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
             let subjects = self
                 .subjects
@@ -679,7 +662,7 @@ impl GuestsCore {
 
             Ok::<_, GuestsError>(
                 invitations
-                    + members_gone
+                    + access
                     + subjects
                     + names
                     + projects
@@ -813,8 +796,8 @@ impl GuestsCore {
             return Ok(false);
         };
         let Some(leaving_version) = self
-            .invitations
-            .leaving_version_of(Some(transaction), issuer, &issued.project)
+            .access
+            .leaving_version_of(Some(transaction), issued.project.as_str(), issuer)
             .await?
         else {
             return Ok(false);
