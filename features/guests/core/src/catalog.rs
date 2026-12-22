@@ -14,7 +14,7 @@ use crate::id::{GuestId, GuestInvitationId, KnownProjectGuestId};
 use crate::invitation::{GuestInvitation, InvitedKnownGuest, Meant};
 use crate::known_project_guest::{KnownAs, KnownProjectGuest};
 use crate::secrets::{AccessTokenDigest, LinkToken};
-use crate::subject::{KnownSubject, ProjectLink, Subject};
+use crate::subject::{ProjectLink, Subject};
 
 /// An invitation as the invitations to its subject are listed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -277,55 +277,6 @@ pub trait GuestCatalog: Send + Sync {
         before: OffsetDateTime,
         at_most: usize,
     ) -> Result<Vec<GuestId>, CatalogError>;
-}
-
-/// What the guests feature knows of the subjects it heard of: each one's project, and until when it is open.
-/// Personal data: none.
-/// `subjects` keeps each reading copy's project and when it closes.
-/// `subject_names` keeps its name. A subject's tombstone, of the kind `reading-copy`, keeps only its id and a time.
-/// Kept so that invitations know what they share, and until when.
-/// Cleaned up: `guests-remember-reading-copies` forgets a reading copy once it is deleted.
-/// It lays a tombstone among the feature's own, which `forget-old-guests-tombstones` forgets later.
-#[async_trait]
-pub trait SubjectCatalog: Send + Sync {
-    /// Keeps a subject as a message told it at a version, unless a newer one was kept or it is gone.
-    async fn keep(
-        &self,
-        transaction: &mut Transaction,
-        subject: &Subject,
-        known: &KnownSubject,
-        version: u64,
-    ) -> Result<(), CatalogError>;
-
-    /// Forgets a subject that is gone, so a late message does not bring it back.
-    async fn forget(
-        &self,
-        transaction: &mut Transaction,
-        subject: &Subject,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError>;
-
-    async fn known(&self, subject: &Subject) -> Result<Option<KnownSubject>, CatalogError>;
-
-    /// Keeps the name a subject was given at a version, unless a newer name was kept or it is gone.
-    /// Its name is told apart from when it is open, as each may be told late without the other.
-    async fn keep_name(
-        &self,
-        transaction: &mut Transaction,
-        subject: &Subject,
-        name: &str,
-        version: u64,
-    ) -> Result<(), CatalogError>;
-
-    /// The name a subject was last given; none if it was never heard of, or is gone.
-    async fn name_of(
-        &self,
-        within: Option<&mut Transaction>,
-        subject: &Subject,
-    ) -> Result<Option<String>, CatalogError>;
-
-    /// The subjects known to have closed before a time, so the invitations to them have ended.
-    async fn closed_before(&self, before: OffsetDateTime) -> Result<Vec<Subject>, CatalogError>;
 }
 
 impl GuestInvitationSummary {

@@ -5,6 +5,7 @@ use std::convert::Infallible;
 
 use eventsourcing::ServiceError;
 use guests_support::GuestAccessError;
+use readings_support::ReadingCopiesError;
 use thiserror::Error;
 use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
@@ -56,6 +57,8 @@ pub enum FeedbackError {
     AccountNames(#[from] AccountsError),
     #[error(transparent)]
     GuestAccess(#[from] GuestAccessError),
+    #[error(transparent)]
+    ReadingCopies(#[from] ReadingCopiesError),
     #[error(transparent)]
     Catalog(#[from] CatalogError),
     #[error(transparent)]

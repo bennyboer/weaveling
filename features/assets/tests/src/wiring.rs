@@ -8,7 +8,7 @@ use assets_contents::InMemoryContents;
 use assets_core::{
     AccountLimits, AssetCatalog, AssetId, AssetStores, AssetsCore, Contents, ContentsError, Format,
     Guards, Held, Holders, ImageInfo, ImageRefused, Images, InMemoryKnownProjects, Limits, Piece,
-    Prepared, ProjectLink, ProjectNames, ProjectParts, Remembered, Sorted, Usage,
+    Prepared, ProjectLink, ProjectNames, ProjectParts, ReadingCopyParts, Remembered, Sorted, Usage,
 };
 use async_trait::async_trait;
 use authorizing::{AllowingEverything, Authorizer};
@@ -16,6 +16,7 @@ use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use messaging::{FakePublisher, Message};
 use outbox::{InMemoryOutbox, Outbox};
+use readings_support::InMemoryKnownReadingCopies;
 use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transactions};
 
@@ -185,6 +186,7 @@ async fn a_workbench_of(
     let tombstones = InMemoryTombstones::new();
     let guest_access = Arc::new(InMemoryGuestAccess::new(tombstones.clone()));
     let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
+    let reading_copies = Arc::new(InMemoryKnownReadingCopies::new(tombstones.clone()));
     let authorizer: Arc<dyn Authorizer> = match instance {
         Instance::WithAccounts => Arc::new(access.clone()),
         Instance::WithoutAccounts => Arc::new(AllowingEverything),
@@ -207,6 +209,7 @@ async fn a_workbench_of(
                 uses,
                 guest_access: guest_access.clone(),
                 projects: ProjectParts::of(projects.clone()),
+                reading_copies: ReadingCopyParts::of(reading_copies),
             },
             Guards {
                 authorizer,

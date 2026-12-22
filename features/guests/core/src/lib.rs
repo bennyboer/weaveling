@@ -23,6 +23,7 @@ mod names;
 mod one_time_tokens;
 mod own_link_again;
 mod pending;
+mod reading_copies;
 mod renaming;
 mod secrets;
 mod sessions;
@@ -36,7 +37,7 @@ pub use blocks_support::{
 };
 pub use catalog::{
     CatalogError, GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary, GuestSummary,
-    KnownProjectGuestCatalog, KnownProjectGuestSummary, SubjectCatalog,
+    KnownProjectGuestCatalog, KnownProjectGuestSummary,
 };
 pub use coming_back::CameBack;
 pub use error::GuestsError;
@@ -67,6 +68,7 @@ pub use one_time_tokens::MentionMail;
 pub use pending::{
     PENDING_KEPT_FOR, PendingGuestInvitations, PendingInvitation, PendingInvitationId,
 };
+pub use reading_copies::ReadingCopyParts;
 pub use secrets::{
     AccessToken, AccessTokenDigest, ForgetToken, GuestSessionDigest, GuestSessionToken,
     InvalidPassword, InvitationPassword, LinkToken, OneTimeToken, OneTimeTokenDigest,

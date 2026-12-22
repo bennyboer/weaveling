@@ -47,25 +47,6 @@ CREATE INDEX guest_invitations_withdrawn ON guest_invitations (withdrawn_at)
 CREATE INDEX guest_invitations_deleted ON guest_invitations (deleted_at)
     WHERE deleted_at IS NOT NULL;
 
-CREATE TABLE subjects (
-    subject_kind     TEXT    NOT NULL,
-    subject_id       TEXT    NOT NULL,
-    project          TEXT    NOT NULL,
-    open_until       INTEGER,
-    version          INTEGER NOT NULL,
-    PRIMARY KEY (subject_kind, subject_id)
-);
-
-CREATE INDEX subjects_closing ON subjects (open_until) WHERE open_until IS NOT NULL;
-
-CREATE TABLE subject_names (
-    subject_kind     TEXT    NOT NULL,
-    subject_id       TEXT    NOT NULL,
-    name             TEXT    NOT NULL,
-    version          INTEGER NOT NULL,
-    PRIMARY KEY (subject_kind, subject_id)
-);
-
 CREATE TABLE guests (
     guest            TEXT    PRIMARY KEY,
     version          INTEGER NOT NULL,

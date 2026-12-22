@@ -66,8 +66,3 @@ CREATE TABLE asset_uses (
 
 CREATE INDEX asset_uses_by_asset ON asset_uses (asset);
 
-CREATE TABLE asset_reading_copies (
-    copy        TEXT COLLATE "C" PRIMARY KEY,
-    version     BIGINT NOT NULL,
-    open_until  BIGINT
-);

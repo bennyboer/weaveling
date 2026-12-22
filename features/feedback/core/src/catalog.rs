@@ -53,68 +53,57 @@ pub struct KnownReadingCopy {
 }
 
 impl KnownReadingCopy {
+    /// A copy as the readings' opening of it tells it.
+    pub fn of(opening: readings_support::Opening) -> Self {
+        Self {
+            project: ProjectLink::from(opening.project),
+            open_until: opening.open_until,
+        }
+    }
+
     /// Whether feedback may still be given on it at that time.
     pub fn is_open_at(&self, at: OffsetDateTime) -> bool {
         self.open_until.is_none_or(|until| at < until)
     }
 }
 
-/// What the feedback feature keeps of the reading copies it heard of, so it knows each copy's project and whether it is still open.
+/// A reading copy closed, and the time it closed at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClosedReadingCopy {
+    pub copy: ReadingCopyLink,
+    pub closed_at: OffsetDateTime,
+}
+
+/// Which closed reading copies had their drafts dropped, and at which closing.
+/// What the feature heard of the copies themselves is kept by readings-support, in `known_reading_copies`.
 /// Personal data: none.
-/// `reading_copies_heard` keeps each reading copy's project and when it closes.
-/// A copy's tombstone, of the kind `reading-copy`, keeps only its id and a time.
-/// Kept so that feedback knows a copy's project, and whether it is still open.
-/// Cleaned up: `feedback-remember-reading-copies` forgets a copy once it is deleted.
-/// It lays a tombstone among the feature's own, which `forget-old-feedback-tombstones` forgets later.
+/// `reading_copy_drafts_dropped` keeps, for each copy, the time it closed at when its drafts were dropped.
+/// A copy extended closes at another time, so its drafts are due to be dropped again once it closes again.
+/// Cleaned up: `feedback-remember-reading-copies` forgets a copy's row once the copy is deleted.
 #[async_trait]
-pub trait KnownReadingCopies: Send + Sync {
-    /// Keeps a copy as a message told it at a version of the copy, unless a newer one was kept or the copy is deleted.
-    /// It answers whether it was kept.
-    async fn keep(
-        &self,
-        transaction: &mut Transaction,
-        reading_copy: &ReadingCopyLink,
-        known: &KnownReadingCopy,
-        version: u64,
-    ) -> Result<bool, CatalogError>;
-
-    /// Forgets a deleted copy, and lays a tombstone so a late message does not bring it back.
-    async fn forget(
-        &self,
-        transaction: &mut Transaction,
-        reading_copy: &ReadingCopyLink,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError>;
-
-    /// Some of the copies closed by a time whose drafts are not dropped yet, no more than asked.
-    /// A copy whose times are kept anew, as when it is extended, has its drafts dropped again once it closes again.
+pub trait DraftsDropped: Send + Sync {
+    /// Some of the copies closed by a time whose drafts are not dropped at their closing yet, the earliest closed first,
+    /// no more than asked.
     async fn closed_with_drafts_left(
         &self,
         by: OffsetDateTime,
         at_most: usize,
-    ) -> Result<Vec<ReadingCopyLink>, CatalogError>;
+    ) -> Result<Vec<ClosedReadingCopy>, CatalogError>;
 
-    /// Keeps that a closed copy's drafts were dropped.
+    /// Keeps that a closed copy's drafts were dropped at the closing it was found closed at.
+    /// A copy deleted meanwhile keeps nothing.
     async fn mark_drafts_dropped(
         &self,
         transaction: &mut Transaction,
-        reading_copy: &ReadingCopyLink,
+        closed: &ClosedReadingCopy,
     ) -> Result<(), CatalogError>;
 
-    /// Whether a copy was deleted, as its tombstone tells within a transaction, however long ago its tombstone was laid.
-    async fn is_deleted(
+    /// Forgets what is kept of a deleted copy's drafts dropped.
+    async fn forget(
         &self,
         transaction: &mut Transaction,
-        reading_copy: &ReadingCopyLink,
-    ) -> Result<bool, CatalogError>;
-
-    /// The copies asked for that are kept; one never heard of or deleted is left out.
-    /// A caller holding a transaction passes it, so the read sees what it wrote and needs no second connection.
-    async fn known(
-        &self,
-        within: Option<&mut Transaction>,
-        reading_copies: &[ReadingCopyLink],
-    ) -> Result<HashMap<ReadingCopyLink, KnownReadingCopy>, CatalogError>;
+        copy: &ReadingCopyLink,
+    ) -> Result<(), CatalogError>;
 }
 
 /// A draft begun on a reading copy the feedback has not heard of yet, as whoever wrote it began it:

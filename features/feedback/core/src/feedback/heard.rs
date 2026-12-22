@@ -1,5 +1,7 @@
 use accounts_support::{KeepsAccountNames, KnownAccounts};
-use eventsourcing::GuestId;
+use clock::Clock;
+use eventsourcing::{GuestId, Version};
+use readings_support::{HearsReadingCopies, KeepsReadingCopies, KnownReadingCopies};
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
@@ -19,6 +21,23 @@ impl KeepsAccountNames for FeedbackCore {
 
     fn transactions(&self) -> &dyn Transactions {
         &*self.transactions
+    }
+}
+
+/// The reading copies as the readings told them, kept through readings-support.
+impl KeepsReadingCopies for FeedbackCore {
+    type Refused = FeedbackError;
+
+    fn kept_reading_copies(&self) -> &dyn KnownReadingCopies {
+        &*self.reading_copies.kept
+    }
+
+    fn transactions(&self) -> &dyn Transactions {
+        &*self.transactions
+    }
+
+    fn clock(&self) -> &dyn Clock {
+        &*self.clock
     }
 }
 
@@ -126,8 +145,9 @@ impl FeedbackCore {
     }
 
     /// Keeps a reading copy as the readings told it at a version of it: its project, and until when it is open.
-    /// Once kept, the drafts that waited on it are settled: each that fits it becomes an ordinary draft,
-    /// any other is dropped. A copy deleted, or told by a message older than one kept, is not kept again.
+    /// Then the drafts that waited on it are settled against the copy as it is kept: each that fits it becomes
+    /// an ordinary draft, any other is dropped. A copy deleted, or told by a message older than one kept,
+    /// is not kept again; a deleted one settles nothing.
     pub async fn remember_reading_copy(
         &self,
         within: Option<&mut Transaction>,
@@ -136,12 +156,22 @@ impl FeedbackCore {
         version: u64,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            if self
+            HearsReadingCopies::remember_reading_copy_opening(
+                self,
+                Some(&mut *transaction),
+                copy.as_str(),
+                known.project.as_str(),
+                known.open_until,
+                Version::of(version),
+            )
+            .await?;
+            if let Some(kept) = self
                 .reading_copies
-                .keep(transaction, copy, known, version)
+                .openings
+                .opening_of(Some(&mut *transaction), copy.as_str())
                 .await?
             {
-                self.settle_drafts_pending_on(transaction, copy, known)
+                self.settle_drafts_pending_on(transaction, copy, &KnownReadingCopy::of(kept))
                     .await?;
             }
 
@@ -158,7 +188,14 @@ impl FeedbackCore {
         at: OffsetDateTime,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.reading_copies.forget(transaction, copy, at).await?;
+            HearsReadingCopies::forget_reading_copy(
+                self,
+                Some(&mut *transaction),
+                copy.as_str(),
+                at,
+            )
+            .await?;
+            self.drafts_dropped.forget(transaction, copy).await?;
             self.drop_drafts_pending_on(transaction, copy).await?;
             self.guest_access
                 .subject_gone(transaction, &feedback::letting_in::as_subject(copy), at)

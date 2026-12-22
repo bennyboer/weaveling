@@ -118,7 +118,7 @@ impl GuestsCore {
             return Err(GuestsError::InvitationNotThere);
         }
         let known_subject = self
-            .subjects
+            .reading_copies
             .known(&invitation.subject)
             .await?
             .ok_or(GuestsError::InvitationNotThere)?;
@@ -136,7 +136,7 @@ impl GuestsCore {
         Ok(InvitedTo::Open {
             shared_by,
             subject_name: self
-                .subjects
+                .reading_copies
                 .name_of(None, &invitation.subject)
                 .await?
                 .unwrap_or_default(),
@@ -189,7 +189,7 @@ impl GuestsCore {
             )
             .await?;
         let subject_name = self
-            .subjects
+            .reading_copies
             .name_of(None, &issued.subject)
             .await?
             .unwrap_or_default();
@@ -276,7 +276,7 @@ impl GuestsCore {
             })?;
         }
         let subject_name = self
-            .subjects
+            .reading_copies
             .name_of(None, &listed_invitation.subject)
             .await?
             .unwrap_or_default();
@@ -347,7 +347,7 @@ impl GuestsCore {
             .state;
         assert_still_standing(&invitation)?;
         let known_subject = self
-            .subjects
+            .reading_copies
             .known(&invitation.issued().subject)
             .await?
             .ok_or(GuestsError::InvitationNotThere)?;

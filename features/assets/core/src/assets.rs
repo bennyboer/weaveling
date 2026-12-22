@@ -19,6 +19,7 @@ use eventsourcing::{
 };
 use guests_support::KnownGuestAccess;
 use projects_support::{KnownProjects, ProjectNames};
+use readings_support::{KeepsReadingCopies, KnownReadingCopies, ReadingCopyOpenings};
 use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
@@ -48,12 +49,13 @@ pub struct AssetStores {
 }
 
 /// What assets keeps from other features' messages: access, what uses each asset, the guests let in,
-/// and the names of projects.
+/// the names of projects, and until when each reading copy is open.
 pub struct Remembered {
     pub access: AccessAuthorizer,
     pub uses: Arc<dyn AssetUses>,
     pub guest_access: Arc<dyn KnownGuestAccess>,
     pub projects: ProjectParts,
+    pub reading_copies: ReadingCopyParts,
 }
 
 /// What assets keeps of the projects: how it is written, and the names it reads.
@@ -69,6 +71,23 @@ impl ProjectParts {
         Self {
             kept: store.clone(),
             names: store,
+        }
+    }
+}
+
+/// What assets keeps of the reading copies: how it is written, and until when each is open.
+#[derive(Clone)]
+pub struct ReadingCopyParts {
+    pub kept: Arc<dyn KnownReadingCopies>,
+    pub openings: Arc<dyn ReadingCopyOpenings>,
+}
+
+impl ReadingCopyParts {
+    /// One store of what is kept of the reading copies, handed over as each part assets reads.
+    pub fn of<T: KnownReadingCopies + ReadingCopyOpenings + 'static>(store: Arc<T>) -> Self {
+        Self {
+            kept: store.clone(),
+            openings: store,
         }
     }
 }
@@ -96,6 +115,7 @@ pub struct AssetsCore {
     uses: Arc<dyn AssetUses>,
     guest_access: Arc<dyn KnownGuestAccess>,
     projects: ProjectParts,
+    reading_copies: ReadingCopyParts,
     clock: Arc<dyn Clock>,
     limits: Limits,
 }
@@ -120,6 +140,7 @@ impl AssetsCore {
             uses,
             guest_access,
             projects,
+            reading_copies,
         } = remembered;
         let Guards {
             authorizer,
@@ -139,6 +160,7 @@ impl AssetsCore {
             uses,
             guest_access,
             projects,
+            reading_copies,
             clock,
             limits: Limits::default(),
         }
@@ -266,13 +288,15 @@ impl AssetsCore {
         let now = self.clock.now();
 
         transacting::retrying!(&*self.transactions, |transaction| {
+            let asked: Vec<&str> = shown_by.iter().map(ReadingCopyLink::as_str).collect();
             let open: Vec<Holder> = self
-                .uses
-                .open_until_of(transaction, &shown_by)
+                .reading_copies
+                .openings
+                .openings_of(Some(&mut *transaction), &asked)
                 .await?
                 .into_iter()
-                .filter(|(_, until)| until.is_none_or(|until| now < until))
-                .map(|(copy, _)| Holder::ReadingCopy(copy))
+                .filter(|(_, opening)| opening.open_until.is_none_or(|until| now < until))
+                .map(|(copy, _)| Holder::ReadingCopy(ReadingCopyLink::from(copy.as_str())))
                 .collect();
 
             Ok::<_, AssetsError>(
@@ -344,4 +368,20 @@ fn not_found(id: &AssetId) -> AssetsError {
         aggregate: AggregateId::from(id),
         kind: KIND,
     })
+}
+
+impl KeepsReadingCopies for AssetsCore {
+    type Refused = AssetsError;
+
+    fn kept_reading_copies(&self) -> &dyn KnownReadingCopies {
+        &*self.reading_copies.kept
+    }
+
+    fn transactions(&self) -> &dyn Transactions {
+        &*self.transactions
+    }
+
+    fn clock(&self) -> &dyn Clock {
+        &*self.clock
+    }
 }

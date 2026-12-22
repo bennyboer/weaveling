@@ -11,12 +11,12 @@ use axum::response::Response;
 use clock::{Clock, TickingClock};
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use feedback_catalog::{
-    InMemoryFeedbackCatalog, InMemoryKnownGuests, InMemoryKnownProjectGuests,
-    InMemoryPendingDraftCatalog, InMemoryWatchCatalog,
+    InMemoryDraftsDropped, InMemoryFeedbackCatalog, InMemoryKnownGuests,
+    InMemoryKnownProjectGuests, InMemoryPendingDraftCatalog, InMemoryWatchCatalog,
 };
 use feedback_core::{
     AccountParts, FeedbackCore, FeedbackEvent, KnownReadingCopy, ProjectLink, ReadingCopyLink,
-    WatchCatalog,
+    ReadingCopyParts, WatchCatalog,
 };
 use guests_support::InMemoryGuestAccess;
 use inbox::InMemoryInbox;
@@ -104,8 +104,9 @@ fn wired(clock: Arc<dyn Clock>) -> Fed {
     let copies = Arc::new(LateHeardCopies::new(tombstones.clone()));
     let ports = feedback_wiring::Ports {
         feedback: Arc::new(InMemoryFeedbackCatalog::new()),
-        reading_copies: copies.clone(),
+        reading_copies: ReadingCopyParts::of(copies.clone()),
         pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),
+        drafts_dropped: Arc::new(InMemoryDraftsDropped::new(copies.as_kept())),
         accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
         guests: guests.clone(),
         project_guests: project_guests.clone(),

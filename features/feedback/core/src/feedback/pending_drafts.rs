@@ -41,7 +41,12 @@ impl FeedbackCore {
             written_at: self.clock.now(),
         };
         transacting::retrying!(&*self.transactions, |transaction| {
-            if self.reading_copies.is_deleted(transaction, &copy).await? {
+            if self
+                .reading_copies
+                .kept
+                .is_deleted(Some(&mut *transaction), copy.as_str())
+                .await?
+            {
                 return Err(FeedbackError::ReadingCopyUnknown);
             }
             self.pending_drafts.keep(transaction, &draft).await?;
@@ -49,8 +54,7 @@ impl FeedbackCore {
             Ok(())
         })?;
         if let Some(known) = self
-            .reading_copies
-            .known(None, std::slice::from_ref(&copy))
+            .known_reading_copies(None, std::slice::from_ref(&copy))
             .await?
             .remove(&copy)
         {
@@ -124,8 +128,7 @@ impl FeedbackCore {
         for draft in &waited {
             let known = match draft.reading_copy() {
                 Some(copy) => self
-                    .reading_copies
-                    .known(None, std::slice::from_ref(&copy))
+                    .known_reading_copies(None, std::slice::from_ref(&copy))
                     .await?
                     .remove(&copy),
                 None => None,

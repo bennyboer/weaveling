@@ -6130,6 +6130,7 @@ dependencies = [
  "weaveling-guests-support",
  "weaveling-ids",
  "weaveling-projects-support",
+ "weaveling-readings-support",
  "weaveling-tombstones",
  "weaveling-transacting",
 ]
@@ -6166,6 +6167,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-readings-contract",
+ "weaveling-readings-support",
  "weaveling-scenes-contract",
  "weaveling-transacting",
 ]
@@ -6226,6 +6228,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-readings-contract",
+ "weaveling-readings-support",
  "weaveling-scenes-contract",
  "weaveling-serving",
  "weaveling-tombstones",
@@ -6253,6 +6256,7 @@ dependencies = [
  "weaveling-guests-support",
  "weaveling-outbox",
  "weaveling-projects-support",
+ "weaveling-readings-support",
  "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
@@ -6744,6 +6748,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-feedback-core",
+ "weaveling-readings-support",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -6772,6 +6777,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-guests-support",
  "weaveling-ids",
+ "weaveling-readings-support",
  "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-words",
@@ -6865,6 +6871,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-readings-contract",
+ "weaveling-readings-support",
  "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
@@ -6887,6 +6894,7 @@ dependencies = [
  "weaveling-guests-support",
  "weaveling-live",
  "weaveling-outbox",
+ "weaveling-readings-support",
  "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
@@ -6944,6 +6952,7 @@ dependencies = [
  "weaveling-ids",
  "weaveling-mailing",
  "weaveling-projects-support",
+ "weaveling-readings-support",
  "weaveling-speech",
  "weaveling-throttling",
  "weaveling-tombstones",
@@ -6978,6 +6987,7 @@ dependencies = [
  "weaveling-projects-contract",
  "weaveling-projects-support",
  "weaveling-readings-contract",
+ "weaveling-readings-support",
  "weaveling-speech",
  "weaveling-throttling",
  "weaveling-tombstones",
@@ -7062,6 +7072,7 @@ dependencies = [
  "weaveling-projects-contract",
  "weaveling-projects-support",
  "weaveling-readings-contract",
+ "weaveling-readings-support",
  "weaveling-speech",
  "weaveling-throttling",
  "weaveling-tombstones",
@@ -7092,6 +7103,7 @@ dependencies = [
  "weaveling-messaging",
  "weaveling-outbox",
  "weaveling-projects-support",
+ "weaveling-readings-support",
  "weaveling-throttling",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -8319,6 +8331,23 @@ dependencies = [
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-readings-core",
+]
+
+[[package]]
+name = "weaveling-readings-support"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "weaveling-clock",
+ "weaveling-eventsourcing",
+ "weaveling-test-harness",
+ "weaveling-tombstones",
+ "weaveling-transacting",
 ]
 
 [[package]]

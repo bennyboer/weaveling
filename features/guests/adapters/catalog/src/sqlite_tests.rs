@@ -5,7 +5,6 @@ use transacting::{SqliteTransactions, Transactions};
 
 use crate::invitations_sqlite::SqliteGuestInvitationCatalog;
 use crate::sqlite;
-use crate::subjects_sqlite::SqliteSubjectCatalog;
 use crate::suite::Workbench;
 
 struct OnSqlite {
@@ -13,13 +12,11 @@ struct OnSqlite {
     transactions: SqliteTransactions,
     invitations: SqliteGuestInvitationCatalog,
     tombstones: SqliteTombstones,
-    subjects: SqliteSubjectCatalog,
 }
 
 #[async_trait]
 impl Workbench for OnSqlite {
     type Invitations = SqliteGuestInvitationCatalog;
-    type Subjects = SqliteSubjectCatalog;
 
     async fn setup() -> Self {
         let fixture = SqliteFixture::setup();
@@ -37,17 +34,12 @@ impl Workbench for OnSqlite {
             fixture,
             transactions: SqliteTransactions::new(pool.clone()),
             invitations: SqliteGuestInvitationCatalog::new(pool.clone()),
-            subjects: SqliteSubjectCatalog::new(pool.clone()),
             tombstones: SqliteTombstones::new(pool),
         }
     }
 
     fn invitations(&self) -> &Self::Invitations {
         &self.invitations
-    }
-
-    fn subjects(&self) -> &Self::Subjects {
-        &self.subjects
     }
 
     fn tombstones(&self) -> &dyn Tombstones {

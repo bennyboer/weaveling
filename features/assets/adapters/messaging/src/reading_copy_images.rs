@@ -5,6 +5,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use projects_contract::context::PROJECT;
 use readings_contract::{DELETED, EXTENDED, MADE, ReadingCopyEventDTO};
+use readings_support::HearsReadingCopies;
 use transacting::Transaction;
 
 /// Records which images each reading copy shows, so an image is not deleted while a copy shows it,
@@ -33,15 +34,18 @@ impl KeptHandler for RememberReadingCopyImagesListener {
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<ReadingCopyEventDTO>(message)?;
         let copy = ReadingCopyLink::from(told.aggregate.id.as_str());
+        let project = || {
+            eventpublishing::context_in(message)
+                .get(PROJECT)
+                .map(str::to_owned)
+                .ok_or("a reading copy's message names no project")
+        };
 
         match told.event.body {
             ReadingCopyEventDTO::Made {
                 assets, open_until, ..
             } => {
-                let project = eventpublishing::context_in(message)
-                    .get(PROJECT)
-                    .ok_or("a reading copy made names no project")?
-                    .to_owned();
+                let project = project()?;
                 Ok(self
                     .assets
                     .remember_reading_copy_uses(
@@ -58,16 +62,17 @@ impl KeptHandler for RememberReadingCopyImagesListener {
             }
             ReadingCopyEventDTO::Extended { open_until, .. } => Ok(self
                 .assets
-                .remember_reading_copy_open_until(
+                .remember_reading_copy_opening(
                     Some(transaction),
-                    &copy,
+                    copy.as_str(),
+                    &project()?,
                     crate::reading_copy_images::moment_of(open_until)?,
                     Version::of(told.aggregate.version),
                 )
                 .await?),
             ReadingCopyEventDTO::Deleted => Ok(self
                 .assets
-                .forget_reading_copy(Some(transaction), &copy, message.occurred_at)
+                .sweep_deleted_reading_copy(Some(transaction), &copy, message.occurred_at)
                 .await?),
             _ => Err("this tells no reading copy made, extended or deleted".into()),
         }

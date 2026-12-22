@@ -9,6 +9,7 @@ async-trait = { workspace = true }
 
 accounts-support = { version = "0.1.0", path = "../../../../libraries/accounts-support", package = "weaveling-accounts-support" }
 projects-support = { version = "0.1.0", path = "../../../../libraries/projects-support", package = "weaveling-projects-support" }
+readings-support = { version = "0.1.0", path = "../../../../libraries/readings-support", package = "weaveling-readings-support" }
 access = { version = "0.1.0", path = "../../../../libraries/access", package = "weaveling-access" }
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
 eventpublishing = { version = "0.1.0", path = "../../../../libraries/eventpublishing", package = "weaveling-eventpublishing" }

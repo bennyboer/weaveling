@@ -27,7 +27,7 @@ impl GuestsCore {
     pub async fn joined_by(&self, account: &AccountId) -> Result<Vec<JoinedSubject>, GuestsError> {
         let mut found = Vec::new();
         for joined in self.guests.joined_by(account).await? {
-            let Some(known) = self.subjects.known(&joined.subject).await? else {
+            let Some(known) = self.reading_copies.known(&joined.subject).await? else {
                 continue;
             };
             let shared_by = match self.invitation_issuer(&joined).await? {
@@ -41,7 +41,7 @@ impl GuestsCore {
                     .name_of(None, known.project.as_str())
                     .await?,
                 subject_name: self
-                    .subjects
+                    .reading_copies
                     .name_of(None, &joined.subject)
                     .await?
                     .unwrap_or_default(),

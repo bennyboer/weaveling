@@ -17,15 +17,16 @@ mod watches;
 pub use about::{About, ReadingCopyPlace, Subject};
 pub use block_path::BlockPath;
 pub use catalog::{
-    CatalogError, CataloguedFeedback, FeedbackCatalog, KnownGuests, KnownProjectGuests,
-    KnownReadingCopies, KnownReadingCopy, PendingDraft, PendingDraftCatalog, WatchCatalog,
-    WithTheirComments,
+    CatalogError, CataloguedFeedback, ClosedReadingCopy, DraftsDropped, FeedbackCatalog,
+    KnownGuests, KnownProjectGuests, KnownReadingCopy, PendingDraft, PendingDraftCatalog,
+    WatchCatalog, WithTheirComments,
 };
 pub use comment::{Comment, CommentBlock, CommentRun, InvalidComment, Mentioned};
 pub use error::FeedbackError;
 pub use feedback::{
     AccountParts, Asked, COUNTED_AT_ONCE, Catalogued, Counted, FeedbackCore, FeedbackStores, Giver,
-    ListedFeedback, Mentionable, MentionedAs, Order, Page, Pending, Places, Remembered, Status,
+    ListedFeedback, Mentionable, MentionedAs, Order, Page, Pending, Places, ReadingCopyParts,
+    Remembered, Status,
 };
 pub use following::{FeedbackFollowers, NobodyFollows};
 pub use id::{FeedbackId, SubmissionId};

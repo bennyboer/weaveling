@@ -10,18 +10,14 @@ use axum_test::{TestResponse, TestServer};
 use clock::{Clock, FixedClock};
 use email::{AddressDigest, EmailAddress};
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, InMemoryEventStore, Version};
-use guests_catalog::{
-    InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
-    InMemorySubjectCatalog,
-};
+use guests_catalog::{InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions};
 use guests_contract::{
     FORGOTTEN, ForWhomDTO, GUEST_SESSION_COOKIE, GuestEventDTO, GuestInvitationDTO,
     GuestInvitationEventDTO, INVITING_AGAIN_PREVENTED, InvitedToRequest, IssuedInvitationResponse,
     MakeGuestInvitationsRequest, SubjectDTO,
 };
 use guests_core::{
-    AccountParts, GuestInvitationEvent, GuestsCore, KIND, KnownSubject, ProjectLink, ProjectParts,
-    ReadingCopyLink, SharedAs, Subject,
+    AccountParts, GuestInvitationEvent, GuestsCore, KIND, ProjectParts, ReadingCopyParts, SharedAs,
 };
 use inbox::InMemoryInbox;
 use mailing::FakeMailbox;
@@ -32,6 +28,7 @@ use messaging::{
 };
 use outbox::{InMemoryOutbox, Outbox};
 use projects_support::InMemoryKnownProjects;
+use readings_support::{HearsReadingCopies, InMemoryKnownReadingCopies};
 use serde_json::{Value, json};
 use speech::Language;
 use throttling::InMemoryThrottles;
@@ -287,9 +284,11 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
     let tombstones = InMemoryTombstones::new();
     let ports = guests_wiring::Ports {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new(tombstones.clone())),
-        subjects: Arc::new(InMemorySubjectCatalog::new(tombstones.clone())),
         accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
         projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+        reading_copies: ReadingCopyParts::of(Arc::new(InMemoryKnownReadingCopies::new(
+            tombstones.clone(),
+        ))),
         guests: Arc::new(InMemoryGuestCatalog::new(tombstones.clone())),
         known_project_guests: Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new(
             tombstones.clone(),
@@ -410,15 +409,7 @@ pub async fn heard_of(
     open_until: Option<OffsetDateTime>,
 ) {
     guests
-        .remember_subject(
-            None,
-            &Subject::ReadingCopy(ReadingCopyLink::from(copy)),
-            &KnownSubject {
-                project: ProjectLink::from(project),
-                open_until,
-            },
-            1,
-        )
+        .remember_reading_copy_opening(None, copy, project, open_until, Version::of(1))
         .await
         .expect("hearing of a copy should succeed");
 }
@@ -519,14 +510,12 @@ pub fn refusal(response: &TestResponse) -> String {
 /// Hears that a copy of the loom project was extended, at a version later than it was heard of.
 pub async fn extended(guests: &GuestsCore, copy: &str, open_until: OffsetDateTime, version: u64) {
     guests
-        .remember_subject(
+        .remember_reading_copy_opening(
             None,
-            &Subject::ReadingCopy(ReadingCopyLink::from(copy)),
-            &KnownSubject {
-                project: ProjectLink::from("project_loom"),
-                open_until: Some(open_until),
-            },
-            version,
+            copy,
+            "project_loom",
+            Some(open_until),
+            Version::of(version),
         )
         .await
         .expect("hearing a copy extended should succeed");
@@ -535,12 +524,7 @@ pub async fn extended(guests: &GuestsCore, copy: &str, open_until: OffsetDateTim
 /// Hears the name a copy was given, at a version later than it was heard of.
 pub async fn named(guests: &GuestsCore, copy: &str, name: &str) {
     guests
-        .remember_subject_name(
-            None,
-            &Subject::ReadingCopy(ReadingCopyLink::from(copy)),
-            name,
-            2,
-        )
+        .remember_reading_copy_name(None, copy, "project_loom", name, Version::of(2))
         .await
         .expect("hearing a copy named should succeed");
 }

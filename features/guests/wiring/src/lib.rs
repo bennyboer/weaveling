@@ -8,12 +8,11 @@ use eventsourcing::{EventStore, InMemoryEventStore};
 use guests_catalog::{
     InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
     InMemoryKnownBlocks, InMemoryKnownProjectGuestCatalog, InMemoryPendingGuestInvitations,
-    InMemorySubjectCatalog,
 };
 use guests_core::{
     AccountParts, Guards, GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent,
     GuestMailing, GuestSessions, GuestStores, GuestsCore, KnownBlocks, KnownProjectGuestCatalog,
-    KnownProjectGuestEvent, PendingGuestInvitations, ProjectParts, Remembered, SubjectCatalog,
+    KnownProjectGuestEvent, PendingGuestInvitations, ProjectParts, ReadingCopyParts, Remembered,
 };
 use guests_messaging::{
     CatalogueGuestInvitationListener, CatalogueGuestListener, CatalogueKnownProjectGuestListener,
@@ -25,6 +24,7 @@ use guests_messaging::{
 use mailing::Mailer;
 use outbox::{InMemoryOutbox, Outbox};
 use projects_support::InMemoryKnownProjects;
+use readings_support::InMemoryKnownReadingCopies;
 use throttling::{ForgetOldTries, HourlyCap, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
@@ -42,9 +42,9 @@ use crate::forgetting::{
 
 pub struct Ports {
     pub invitations: Arc<dyn GuestInvitationCatalog>,
-    pub subjects: Arc<dyn SubjectCatalog>,
     pub accounts: AccountParts,
     pub projects: ProjectParts,
+    pub reading_copies: ReadingCopyParts,
     pub guests: Arc<dyn GuestCatalog>,
     pub known_project_guests: Arc<dyn KnownProjectGuestCatalog>,
     pub sessions: Arc<dyn GuestSessions>,
@@ -73,7 +73,6 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
             guest_store: ports.guest_events.clone(),
             known_project_guest_store: ports.known_project_guest_events.clone(),
             invitations: ports.invitations.clone(),
-            subjects: ports.subjects.clone(),
             guests: ports.guests.clone(),
             known_project_guests: ports.known_project_guests.clone(),
             pending: ports.pending.clone(),
@@ -84,6 +83,7 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
         Remembered {
             accounts: ports.accounts.clone(),
             projects: ports.projects.clone(),
+            reading_copies: ports.reading_copies.clone(),
             access: ports.heard.access.clone(),
             blocks: ports.blocks.clone(),
         },
@@ -166,9 +166,11 @@ fn kept_in_memory(context: &Context) -> Ports {
 
     Ports {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new(tombstones.clone())),
-        subjects: Arc::new(InMemorySubjectCatalog::new(tombstones.clone())),
         accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
         projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+        reading_copies: ReadingCopyParts::of(Arc::new(InMemoryKnownReadingCopies::new(
+            tombstones.clone(),
+        ))),
         guests: Arc::new(InMemoryGuestCatalog::new(tombstones.clone())),
         known_project_guests: Arc::new(InMemoryKnownProjectGuestCatalog::new(tombstones.clone())),
         sessions: Arc::new(InMemoryGuestSessions::new()),
@@ -285,13 +287,15 @@ impl Feature for GuestsFeature {
             invitations: Arc::new(guests_catalog::PostgresGuestInvitationCatalog::new(
                 pool.clone(),
             )),
-            subjects: Arc::new(guests_catalog::PostgresSubjectCatalog::new(pool.clone())),
             accounts: AccountParts::of(Arc::new(accounts_support::PostgresAccountPeople::new(
                 pool.clone(),
             ))),
             projects: ProjectParts::of(Arc::new(projects_support::PostgresKnownProjects::new(
                 pool.clone(),
             ))),
+            reading_copies: ReadingCopyParts::of(Arc::new(
+                readings_support::PostgresKnownReadingCopies::new(pool.clone()),
+            )),
             guests: Arc::new(guests_catalog::PostgresGuestCatalog::new(pool.clone())),
             known_project_guests: Arc::new(guests_catalog::PostgresKnownProjectGuestCatalog::new(
                 pool.clone(),
@@ -330,6 +334,7 @@ impl Feature for GuestsFeature {
             throttling::postgres::migrations(),
             accounts_support::postgres::migrations(),
             projects_support::postgres::migrations(),
+            readings_support::postgres::migrations(),
             blocks_support::postgres::migrations(),
             tombstones::postgres::migrations(),
         ]
@@ -355,13 +360,15 @@ impl Feature for GuestsFeature {
             invitations: Arc::new(guests_catalog::SqliteGuestInvitationCatalog::new(
                 pool.clone(),
             )),
-            subjects: Arc::new(guests_catalog::SqliteSubjectCatalog::new(pool.clone())),
             accounts: AccountParts::of(Arc::new(accounts_support::SqliteAccountPeople::new(
                 pool.clone(),
             ))),
             projects: ProjectParts::of(Arc::new(projects_support::SqliteKnownProjects::new(
                 pool.clone(),
             ))),
+            reading_copies: ReadingCopyParts::of(Arc::new(
+                readings_support::SqliteKnownReadingCopies::new(pool.clone()),
+            )),
             guests: Arc::new(guests_catalog::SqliteGuestCatalog::new(pool.clone())),
             known_project_guests: Arc::new(guests_catalog::SqliteKnownProjectGuestCatalog::new(
                 pool.clone(),
@@ -400,6 +407,7 @@ impl Feature for GuestsFeature {
             throttling::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            readings_support::sqlite::migrations(),
             blocks_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
         ]

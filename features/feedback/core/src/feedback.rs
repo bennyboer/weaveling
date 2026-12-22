@@ -27,12 +27,13 @@ use authorizing::{AccessWatch, Act, Authorizer};
 use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
 use guests_support::KnownGuestAccess;
+use readings_support::{KnownReadingCopies, ReadingCopyOpenings};
 use tombstones::Tombstones;
 use transacting::Transactions;
 
 use crate::about::{About, Subject};
 use crate::catalog::{
-    FeedbackCatalog, KnownGuests, KnownProjectGuests, KnownReadingCopies, PendingDraftCatalog,
+    DraftsDropped, FeedbackCatalog, KnownGuests, KnownProjectGuests, PendingDraftCatalog,
     WatchCatalog,
 };
 use crate::error::FeedbackError;
@@ -67,12 +68,14 @@ pub(crate) fn drafted_on(about: &About) -> Result<ReadingCopyLink, FeedbackError
     crate::feedback::reading_copy_of(about).ok_or(FeedbackError::RepliesSentAtOnce)
 }
 
-/// What feedback keeps of its own: its events, its list, the drafts pending, the watches and their list,
-/// the followers it tells of changes, the tombstones it lays, and the transactions they are written in.
+/// What feedback keeps of its own: its events, its list, the drafts pending, the copies whose drafts were dropped,
+/// the watches and their list, the followers it tells of changes, the tombstones it lays,
+/// and the transactions they are written in.
 pub struct FeedbackStores {
     pub events: Arc<dyn EventStore<FeedbackEvent>>,
     pub feedback: Arc<dyn FeedbackCatalog>,
     pub pending_drafts: Arc<dyn PendingDraftCatalog>,
+    pub drafts_dropped: Arc<dyn DraftsDropped>,
     pub watches: Arc<dyn EventStore<WatchesEvent>>,
     pub watchers: Arc<dyn WatchCatalog>,
     pub followers: Arc<dyn FeedbackFollowers>,
@@ -83,7 +86,7 @@ pub struct FeedbackStores {
 /// What feedback keeps from other features' messages: the reading copies, the names of accounts and guests,
 /// the guests a project knows, the guests let in, and access.
 pub struct Remembered {
-    pub reading_copies: Arc<dyn KnownReadingCopies>,
+    pub reading_copies: ReadingCopyParts,
     pub accounts: AccountParts,
     pub guests: Arc<dyn KnownGuests>,
     pub project_guests: Arc<dyn KnownProjectGuests>,
@@ -108,13 +111,31 @@ impl AccountParts {
     }
 }
 
+/// What feedback keeps of the reading copies: how it is written, and the openings it reads.
+#[derive(Clone)]
+pub struct ReadingCopyParts {
+    pub kept: Arc<dyn KnownReadingCopies>,
+    pub openings: Arc<dyn ReadingCopyOpenings>,
+}
+
+impl ReadingCopyParts {
+    /// One store of what is kept of the reading copies, handed over as each part feedback reads.
+    pub fn of<T: KnownReadingCopies + ReadingCopyOpenings + 'static>(store: Arc<T>) -> Self {
+        Self {
+            kept: store.clone(),
+            openings: store,
+        }
+    }
+}
+
 /// The feedback feature's only way in.
 #[derive(Clone)]
 pub struct FeedbackCore {
     pub(crate) service: FeedbackService,
     pub(crate) feedback: Arc<dyn FeedbackCatalog>,
-    pub(crate) reading_copies: Arc<dyn KnownReadingCopies>,
+    pub(crate) reading_copies: ReadingCopyParts,
     pub(crate) pending_drafts: Arc<dyn PendingDraftCatalog>,
+    pub(crate) drafts_dropped: Arc<dyn DraftsDropped>,
     pub(crate) accounts: AccountParts,
     pub(crate) guests: Arc<dyn KnownGuests>,
     pub(crate) project_guests: Arc<dyn KnownProjectGuests>,
@@ -141,6 +162,7 @@ impl FeedbackCore {
             events,
             feedback,
             pending_drafts,
+            drafts_dropped,
             watches,
             watchers,
             followers,
@@ -161,6 +183,7 @@ impl FeedbackCore {
             feedback,
             reading_copies,
             pending_drafts,
+            drafts_dropped,
             accounts,
             guests,
             project_guests,

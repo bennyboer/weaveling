@@ -319,8 +319,7 @@ impl FeedbackCore {
             return Ok(Vec::new());
         };
         let open = self
-            .reading_copies
-            .known(None, std::slice::from_ref(&copy))
+            .known_reading_copies(None, std::slice::from_ref(&copy))
             .await?
             .remove(&copy)
             .is_some_and(|known| &known.project == project && known.is_open_at(self.clock.now()));

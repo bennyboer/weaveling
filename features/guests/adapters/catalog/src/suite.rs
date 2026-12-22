@@ -1,8 +1,8 @@
 use transacting::{Transaction, Transactions, Tried};
 
 use guests_core::{
-    CatalogError, GuestInvitationCatalog, GuestInvitationId, GuestInvitationSummary, KnownSubject,
-    ReadingCopyLink, Subject, SubjectCatalog,
+    CatalogError, GuestInvitationCatalog, GuestInvitationId, GuestInvitationSummary,
+    ReadingCopyLink, Subject,
 };
 use time::OffsetDateTime;
 use tombstones::Tombstones;
@@ -10,22 +10,18 @@ use tombstones::Tombstones;
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
     type Invitations: GuestInvitationCatalog;
-    type Subjects: SubjectCatalog;
 
     async fn setup() -> Self;
 
     fn invitations(&self) -> &Self::Invitations;
 
-    fn subjects(&self) -> &Self::Subjects;
-
     fn tombstones(&self) -> &dyn Tombstones;
 
     fn transactions(&self) -> &dyn Transactions;
 
-    fn committing(&self) -> Committing<'_, Self::Invitations, Self::Subjects> {
+    fn committing(&self) -> Committing<'_, Self::Invitations> {
         Committing {
             invitations: self.invitations(),
-            subjects: self.subjects(),
             tombstones: self.tombstones(),
             transactions: self.transactions(),
         }
@@ -35,14 +31,13 @@ pub trait Workbench: Sized {
 }
 
 /// The lists, each write made in a transaction of its own and committed.
-pub struct Committing<'a, I, S> {
+pub struct Committing<'a, I> {
     pub invitations: &'a I,
-    pub subjects: &'a S,
     tombstones: &'a dyn Tombstones,
     transactions: &'a dyn Transactions,
 }
 
-impl<I: GuestInvitationCatalog, S: SubjectCatalog> Committing<'_, I, S> {
+impl<I: GuestInvitationCatalog> Committing<'_, I> {
     pub async fn begun(&self) -> Transaction {
         self.transactions
             .begin()
@@ -93,52 +88,6 @@ impl<I: GuestInvitationCatalog, S: SubjectCatalog> Committing<'_, I, S> {
         })
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
         .expect("forgetting tombstones should succeed")
-    }
-
-    pub(crate) async fn keep(&self, subject: &Subject, known: &KnownSubject, version: u64) {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.subjects
-                .keep(transaction, subject, known, version)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-        .expect("keeping should succeed");
-    }
-
-    pub(crate) async fn keep_name(&self, subject: &Subject, name: &str, version: u64) {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.subjects
-                .keep_name(transaction, subject, name, version)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-        .expect("keeping a name should succeed");
-    }
-
-    pub(crate) async fn subject_name(&self, copy: &str) -> Option<String> {
-        self.subjects
-            .name_of(None, &a_copy(copy))
-            .await
-            .expect("asking should succeed")
-    }
-
-    pub(crate) async fn forget_subject(&self, subject: &Subject, at: OffsetDateTime) {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.subjects
-                .forget(transaction, subject, at)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-        .expect("forgetting should succeed");
     }
 
     pub(crate) async fn on(&self, copy: &str) -> Vec<GuestInvitationSummary> {
@@ -207,16 +156,6 @@ macro_rules! conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            subjects_suite,
-            a_subject_is_known_as_last_told_until_it_is_gone_and_a_late_word_brings_it_not_back
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            subjects_suite,
-            the_subjects_closed_before_a_time_are_found_and_none_open_without_end
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
             invitations_suite,
             what_was_written_in_a_transaction_that_is_dropped_is_gone
         );
@@ -233,12 +172,7 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             invitations_suite,
-            a_transaction_reads_the_invitations_and_names_it_wrote_before_it_commits
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            subjects_suite,
-            the_name_of_a_subject_is_kept_as_last_told_apart_from_when_it_is_open_and_goes_with_it
+            a_transaction_reads_the_invitations_it_wrote_before_it_commits
         );
     };
 }

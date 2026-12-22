@@ -5,7 +5,6 @@ use transacting::{PostgresTransactions, Transactions};
 
 use crate::invitations_postgres::PostgresGuestInvitationCatalog;
 use crate::postgres;
-use crate::subjects_postgres::PostgresSubjectCatalog;
 use crate::suite::Workbench;
 
 struct OnPostgres {
@@ -13,13 +12,11 @@ struct OnPostgres {
     transactions: PostgresTransactions,
     invitations: PostgresGuestInvitationCatalog,
     tombstones: PostgresTombstones,
-    subjects: PostgresSubjectCatalog,
 }
 
 #[async_trait]
 impl Workbench for OnPostgres {
     type Invitations = PostgresGuestInvitationCatalog;
-    type Subjects = PostgresSubjectCatalog;
 
     async fn setup() -> Self {
         let fixture = PostgresFixture::setup().await;
@@ -37,17 +34,12 @@ impl Workbench for OnPostgres {
             fixture,
             transactions: PostgresTransactions::new(pool.clone()),
             invitations: PostgresGuestInvitationCatalog::new(pool.clone()),
-            subjects: PostgresSubjectCatalog::new(pool.clone()),
             tombstones: PostgresTombstones::new(pool),
         }
     }
 
     fn invitations(&self) -> &Self::Invitations {
         &self.invitations
-    }
-
-    fn subjects(&self) -> &Self::Subjects {
-        &self.subjects
     }
 
     fn tombstones(&self) -> &dyn Tombstones {

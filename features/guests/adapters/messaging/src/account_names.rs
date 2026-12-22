@@ -57,7 +57,6 @@ mod tests {
     use eventsourcing::InMemoryEventStore;
     use guests_catalog::{
         InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
-        InMemorySubjectCatalog,
     };
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
@@ -70,8 +69,11 @@ mod tests {
 
     use super::*;
 
-    use guests_core::{AccountParts, Guards, GuestStores, ProjectParts, Remembered};
+    use guests_core::{
+        AccountParts, Guards, GuestStores, ProjectParts, ReadingCopyParts, Remembered,
+    };
     use projects_support::InMemoryKnownProjects;
+    use readings_support::InMemoryKnownReadingCopies;
 
     fn told(key: &str, body: Value, version: u64) -> Message {
         Message::opening(
@@ -102,7 +104,6 @@ mod tests {
                     guest_store: Arc::new(InMemoryEventStore::new()),
                     known_project_guest_store: Arc::new(InMemoryEventStore::new()),
                     invitations: Arc::new(InMemoryGuestInvitationCatalog::new(tombstones.clone())),
-                    subjects: Arc::new(InMemorySubjectCatalog::new(tombstones.clone())),
                     guests: Arc::new(InMemoryGuestCatalog::new(tombstones.clone())),
                     known_project_guests: Arc::new(
                         guests_catalog::InMemoryKnownProjectGuestCatalog::new(tombstones.clone()),
@@ -117,6 +118,9 @@ mod tests {
                     projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(
                         tombstones.clone(),
                     ))),
+                    reading_copies: ReadingCopyParts::of(Arc::new(
+                        InMemoryKnownReadingCopies::new(tombstones.clone()),
+                    )),
                     access: access.clone(),
                     blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new(tombstones.clone())),
                 },

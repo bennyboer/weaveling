@@ -64,7 +64,7 @@ impl GuestsCore {
     ) -> Result<InvitedPeople, GuestsError> {
         let typed = crate::inviting::to_addresses(emails)?;
         let password = password.map(InvitationPassword::new).transpose()?;
-        if self.subjects.known(subject).await?.is_none() {
+        if self.reading_copies.known(subject).await?.is_none() {
             crate::inviting::assert_may_be_invited_at_once(typed.len() + known.len())?;
             let invitees = Invitees {
                 emails: typed,

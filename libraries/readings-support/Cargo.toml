@@ -1,0 +1,24 @@
+[package]
+name = "weaveling-readings-support"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+serde_json = { workspace = true, optional = true }
+sqlx = { workspace = true, optional = true }
+thiserror = { workspace = true }
+time = { workspace = true }
+
+clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
+eventsourcing = { version = "0.1.0", path = "../eventsourcing", package = "weaveling-eventsourcing" }
+tombstones = { version = "0.1.0", path = "../tombstones", package = "weaveling-tombstones" }
+transacting = { version = "0.1.0", path = "../transacting", package = "weaveling-transacting" }
+
+[features]
+postgres = ["dep:sqlx", "tombstones/postgres", "transacting/postgres"]
+sqlite = ["dep:sqlx", "dep:serde_json", "sqlx/sqlite", "tombstones/sqlite", "transacting/sqlite"]
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }
+test-harness = { version = "0.1.0", path = "../test-harness", package = "weaveling-test-harness" }

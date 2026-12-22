@@ -1,12 +1,14 @@
 use std::sync::Arc;
 
 use clock::Clock;
-use guests_core::{GuestsCore, KnownSubject, ProjectLink, ReadingCopyLink, Subject};
+use eventsourcing::Version;
+use guests_core::{GuestsCore, ReadingCopyLink, Subject};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use outbox::{Origin, Outbox};
 use projects_contract::context::PROJECT;
 use readings_contract::{DELETED, EXTENDED, MADE, RENAMED, ReadingCopyEventDTO};
+use readings_support::HearsReadingCopies;
 use transacting::Transaction;
 
 use crate::pending::{SEND_PENDING, SendPendingDTO};
@@ -42,15 +44,25 @@ impl KeptHandler for RememberReadingCopiesListener {
         message: &Message,
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<ReadingCopyEventDTO>(message)?;
-        let subject = Subject::ReadingCopy(ReadingCopyLink::from(told.aggregate.id.as_str()));
-        let version = told.aggregate.version;
+        let copy = told.aggregate.id.as_str();
+        let version = Version::of(told.aggregate.version);
+        let project = told
+            .context
+            .get(PROJECT)
+            .ok_or("a reading copy's message tells no project")?;
         let made = matches!(told.event.body, ReadingCopyEventDTO::Made { .. });
         let open_until = match told.event.body {
             ReadingCopyEventDTO::Made {
                 name, open_until, ..
             } => {
                 self.guests
-                    .remember_subject_name(Some(&mut *transaction), &subject, &name, version)
+                    .remember_reading_copy_name(
+                        Some(&mut *transaction),
+                        copy,
+                        project,
+                        &name,
+                        version,
+                    )
                     .await?;
                 open_until
             }
@@ -58,35 +70,29 @@ impl KeptHandler for RememberReadingCopiesListener {
             ReadingCopyEventDTO::Renamed { name } => {
                 return Ok(self
                     .guests
-                    .remember_subject_name(Some(transaction), &subject, &name, version)
+                    .remember_reading_copy_name(Some(transaction), copy, project, &name, version)
                     .await?);
             }
             ReadingCopyEventDTO::Deleted => {
+                let subject = Subject::ReadingCopy(ReadingCopyLink::from(copy));
                 return Ok(self
                     .guests
                     .forget_subject(Some(transaction), &subject, message.occurred_at)
                     .await?);
             }
         };
-        let project = told
-            .context
-            .get(PROJECT)
-            .ok_or("a reading copy's message tells no project")?;
         let open_until = match open_until {
             Some(until) => {
                 Some(clock::text::read(&until).ok_or("a reading copy is open until no time")?)
             }
             None => None,
         };
-
         self.guests
-            .remember_subject(
+            .remember_reading_copy_opening(
                 Some(&mut *transaction),
-                &subject,
-                &KnownSubject {
-                    project: ProjectLink::from(project.as_str()),
-                    open_until,
-                },
+                copy,
+                project,
+                open_until,
                 version,
             )
             .await?;
@@ -118,9 +124,7 @@ mod tests {
     use eventsourcing::InMemoryEventStore;
     use guests_catalog::{
         InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
-        InMemorySubjectCatalog,
     };
-    use guests_core::SubjectCatalog;
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{FakePublisher, Listener, RoutingKey};
     use outbox::InMemoryOutbox;
@@ -133,11 +137,16 @@ mod tests {
 
     use super::*;
 
-    use guests_core::{AccountParts, Guards, GuestStores, ProjectParts, Remembered};
+    use guests_core::{
+        AccountParts, Guards, GuestStores, ProjectParts, ReadingCopyParts, Remembered,
+    };
     use projects_support::InMemoryKnownProjects;
+    use readings_support::{
+        InMemoryKnownReadingCopies, Opening, ReadingCopyNames, ReadingCopyOpenings,
+    };
 
     struct Bench {
-        subjects: Arc<InMemorySubjectCatalog>,
+        copies: Arc<InMemoryKnownReadingCopies>,
         listener: Inboxed<RememberReadingCopiesListener>,
     }
 
@@ -145,7 +154,7 @@ mod tests {
         let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
         let tombstones = InMemoryTombstones::new();
         let transactions = Arc::new(InMemoryTransactions::new());
-        let subjects = Arc::new(InMemorySubjectCatalog::new(tombstones.clone()));
+        let copies = Arc::new(InMemoryKnownReadingCopies::new(tombstones.clone()));
         let access = AccessAuthorizer::new(Arc::new(InMemoryAccess::new()));
         let guests = GuestsCore::new(
             GuestStores {
@@ -153,7 +162,6 @@ mod tests {
                 guest_store: Arc::new(InMemoryEventStore::new()),
                 known_project_guest_store: Arc::new(InMemoryEventStore::new()),
                 invitations: Arc::new(InMemoryGuestInvitationCatalog::new(tombstones.clone())),
-                subjects: subjects.clone(),
                 guests: Arc::new(InMemoryGuestCatalog::new(tombstones.clone())),
                 known_project_guests: Arc::new(
                     guests_catalog::InMemoryKnownProjectGuestCatalog::new(tombstones.clone()),
@@ -170,6 +178,7 @@ mod tests {
                 projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(
                     tombstones.clone(),
                 ))),
+                reading_copies: ReadingCopyParts::of(copies.clone()),
                 access: access.clone(),
                 blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new(tombstones.clone())),
             },
@@ -182,7 +191,7 @@ mod tests {
         );
 
         Bench {
-            subjects,
+            copies,
             listener: Inboxed::new(
                 RememberReadingCopiesListener::new(
                     guests,
@@ -210,10 +219,6 @@ mod tests {
             }),
             OffsetDateTime::UNIX_EPOCH,
         )
-    }
-
-    fn the_loom() -> Subject {
-        Subject::ReadingCopy(ReadingCopyLink::from("copy_loom"))
     }
 
     #[tokio::test]
@@ -250,20 +255,20 @@ mod tests {
         // then: it is known as last told, in its project
         assert_eq!(
             bench
-                .subjects
-                .known(&the_loom())
+                .copies
+                .opening_of(None, "copy_loom")
                 .await
                 .expect("the list answers"),
-            Some(KnownSubject {
-                project: ProjectLink::from("project_loom"),
+            Some(Opening {
+                project: "project_loom".to_owned(),
                 open_until: clock::text::read("2023-01-01T00:00:00Z"),
             })
         );
         // and: named as last renamed
         assert_eq!(
             bench
-                .subjects
-                .name_of(None, &the_loom())
+                .copies
+                .name_of(None, "copy_loom")
                 .await
                 .expect("the list answers")
                 .as_deref(),
@@ -284,8 +289,8 @@ mod tests {
         // then: it is known no more
         assert_eq!(
             bench
-                .subjects
-                .known(&the_loom())
+                .copies
+                .opening_of(None, "copy_loom")
                 .await
                 .expect("the list answers"),
             None

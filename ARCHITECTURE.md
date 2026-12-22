@@ -1437,6 +1437,7 @@ So a `<feature>-support` library shares the lifecycle, and a feature picks the p
 
 `blocks-support` and `guests-support` keep one kind of data that every user reads whole, so they have no parts yet.
 `projects-support` keeps `known_projects` with the parts names and trash, and lays tombstones of kind `project`; a feature that needs only to know which projects were deleted wires no part.
+`readings-support` keeps `known_reading_copies`, one row per copy with its project, and the parts opening (until when it is open) and name, and lays tombstones of kind `reading-copy`.
 
 ## Frontend — Full-Stack Rust
 

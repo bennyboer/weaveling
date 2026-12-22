@@ -23,6 +23,10 @@ impl<C> OnPostgres<C> {
             .run(&pool)
             .await
             .expect("the tombstones should lay down beside");
+        readings_support::postgres::migrations()
+            .run(&pool)
+            .await
+            .expect("the reading copies should lay down beside");
         postgres::migrations()
             .run(&pool)
             .await
@@ -78,9 +82,9 @@ on_postgres!(
     crate::feedback_suite::feedback_conformance_tests
 );
 on_postgres!(
-    reading_copies,
-    crate::PostgresKnownReadingCopies,
-    crate::reading_copies_suite::reading_copies_conformance_tests
+    drafts_dropped,
+    crate::drafts_dropped_postgres::PostgresBeside,
+    crate::drafts_dropped_suite::drafts_dropped_conformance_tests
 );
 on_postgres!(
     guest_names,

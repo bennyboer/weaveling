@@ -118,8 +118,7 @@ impl FeedbackCore {
     ) -> Result<bool, FeedbackError> {
         if let Some(copy) = feedback::reading_copy_of(about) {
             return Ok(!self
-                .reading_copies
-                .known(Some(&mut *transaction), std::slice::from_ref(&copy))
+                .known_reading_copies(Some(&mut *transaction), std::slice::from_ref(&copy))
                 .await?
                 .contains_key(&copy));
         }

@@ -118,14 +118,14 @@ impl FeedbackCore {
     /// each copy is kept as done once its drafts are gone. It answers how many copies it did.
     pub async fn drop_drafts_of_closed_copies(&self, at_most: usize) -> Result<u64, FeedbackError> {
         let closed = self
-            .reading_copies
+            .drafts_dropped
             .closed_with_drafts_left(self.clock.now(), at_most)
             .await?;
         for copy in &closed {
-            self.erase_in_batches(&Subject::ReadingCopy(copy.clone()), Swept::Drafts)
+            self.erase_in_batches(&Subject::ReadingCopy(copy.copy.clone()), Swept::Drafts)
                 .await?;
             transacting::retrying!(&*self.transactions, |transaction| {
-                self.reading_copies
+                self.drafts_dropped
                     .mark_drafts_dropped(transaction, copy)
                     .await?;
 

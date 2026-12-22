@@ -23,6 +23,10 @@ impl<C> OnSqlite<C> {
             .run(&pool)
             .await
             .expect("the tombstones should lay down beside");
+        readings_support::sqlite::migrations()
+            .run(&pool)
+            .await
+            .expect("the reading copies should lay down beside");
         sqlite::migrations()
             .run(&pool)
             .await
@@ -78,9 +82,9 @@ on_sqlite!(
     crate::feedback_suite::feedback_conformance_tests
 );
 on_sqlite!(
-    reading_copies,
-    crate::SqliteKnownReadingCopies,
-    crate::reading_copies_suite::reading_copies_conformance_tests
+    drafts_dropped,
+    crate::drafts_dropped_sqlite::SqliteBeside,
+    crate::drafts_dropped_suite::drafts_dropped_conformance_tests
 );
 on_sqlite!(
     guest_names,

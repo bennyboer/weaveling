@@ -4,7 +4,6 @@ mod known_memory;
 mod memory;
 mod pending_memory;
 mod sessions_memory;
-mod subjects_memory;
 mod tombstone_kinds;
 
 #[cfg(test)]
@@ -19,8 +18,6 @@ mod memory_tests;
 mod pending_suite;
 #[cfg(test)]
 mod sessions_suite;
-#[cfg(test)]
-mod subjects_suite;
 #[cfg(test)]
 mod suite;
 
@@ -41,8 +38,6 @@ pub mod postgres;
 mod postgres_tests;
 #[cfg(feature = "postgres")]
 mod sessions_postgres;
-#[cfg(feature = "postgres")]
-mod subjects_postgres;
 
 #[cfg(feature = "sqlite")]
 mod guests_sqlite;
@@ -58,8 +53,6 @@ mod sessions_sqlite;
 pub mod sqlite;
 #[cfg(all(test, feature = "sqlite"))]
 mod sqlite_tests;
-#[cfg(feature = "sqlite")]
-mod subjects_sqlite;
 
 pub use blocks_support::InMemoryKnownBlocks;
 pub use guests_memory::InMemoryGuestCatalog;
@@ -67,7 +60,6 @@ pub use invitations_memory::InMemoryGuestInvitationCatalog;
 pub use known_memory::InMemoryKnownProjectGuestCatalog;
 pub use pending_memory::InMemoryPendingGuestInvitations;
 pub use sessions_memory::InMemoryGuestSessions;
-pub use subjects_memory::InMemorySubjectCatalog;
 
 #[cfg(feature = "postgres")]
 pub use blocks_support::PostgresKnownBlocks;
@@ -81,8 +73,6 @@ pub use known_postgres::PostgresKnownProjectGuestCatalog;
 pub use pending_postgres::PostgresPendingGuestInvitations;
 #[cfg(feature = "postgres")]
 pub use sessions_postgres::PostgresGuestSessions;
-#[cfg(feature = "postgres")]
-pub use subjects_postgres::PostgresSubjectCatalog;
 
 #[cfg(feature = "sqlite")]
 pub use blocks_support::SqliteKnownBlocks;
@@ -96,5 +86,3 @@ pub use known_sqlite::SqliteKnownProjectGuestCatalog;
 pub use pending_sqlite::SqlitePendingGuestInvitations;
 #[cfg(feature = "sqlite")]
 pub use sessions_sqlite::SqliteGuestSessions;
-#[cfg(feature = "sqlite")]
-pub use subjects_sqlite::SqliteSubjectCatalog;

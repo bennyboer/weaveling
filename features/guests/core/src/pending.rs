@@ -114,7 +114,7 @@ impl GuestsCore {
     /// Whoever may not invite them now, or whom they may not be invited as, is told nothing; the invitation is dropped.
     /// Each goes out once, however often this is asked.
     pub async fn send_pending_invitations_on(&self, subject: &Subject) -> Result<(), GuestsError> {
-        if self.subjects.known(subject).await?.is_none() {
+        if self.reading_copies.known(subject).await?.is_none() {
             return Ok(());
         }
         for pending in self.pending.pending_on(subject).await? {

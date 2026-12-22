@@ -66,7 +66,7 @@ impl GuestsCore {
                 return Ok(None);
             }
             let subject_name = self
-                .subjects
+                .reading_copies
                 .name_of(Some(&mut *transaction), &joined.subject)
                 .await?
                 .unwrap_or_default();
@@ -121,7 +121,7 @@ impl GuestsCore {
             ))
         })?;
         let subject_name = self
-            .subjects
+            .reading_copies
             .name_of(None, &summary.subject)
             .await?
             .unwrap_or_default();

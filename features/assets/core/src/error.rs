@@ -4,6 +4,7 @@ use eventsourcing::ServiceError;
 use guests_support::GuestAccessError;
 use ids::InvalidId;
 use projects_support::ProjectsError;
+use readings_support::ReadingCopiesError;
 use thiserror::Error;
 use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
@@ -34,6 +35,8 @@ pub enum AssetsError {
     GuestAccess(#[from] GuestAccessError),
     #[error(transparent)]
     Projects(#[from] ProjectsError),
+    #[error(transparent)]
+    ReadingCopies(#[from] ReadingCopiesError),
     #[error(transparent)]
     Tombstones(#[from] TombstonesError),
     #[error("the transaction around the change failed")]

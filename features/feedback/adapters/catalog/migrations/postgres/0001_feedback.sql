@@ -62,17 +62,11 @@ CREATE TABLE writer_tombstones (
 
 CREATE INDEX gone_writers_by_laid_at ON writer_tombstones (laid_at);
 
-CREATE TABLE reading_copies_heard (
-    reading_copy TEXT PRIMARY KEY,
-    project TEXT NOT NULL,
-    open_until BIGINT,
-    version BIGINT NOT NULL,
-    drafts_dropped BOOLEAN NOT NULL DEFAULT FALSE
+-- The closing at which each closed reading copy's drafts were dropped, beside known_reading_copies.
+CREATE TABLE reading_copy_drafts_dropped (
+    reading_copy TEXT COLLATE "C" PRIMARY KEY,
+    closed_at BIGINT NOT NULL
 );
-
--- The copies closing, whose drafts are still to be dropped once they are closed.
-CREATE INDEX reading_copies_closing ON reading_copies_heard (open_until)
-    WHERE open_until IS NOT NULL AND NOT drafts_dropped;
 
 CREATE TABLE guest_names (
     guest TEXT PRIMARY KEY,

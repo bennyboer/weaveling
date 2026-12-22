@@ -192,34 +192,25 @@ impl AssetsCore {
                     self.clock.now(),
                 )
                 .await?;
-            self.uses
-                .keep_reading_copy(transaction, made.copy, made.open_until, made.version)
+            self.reading_copies
+                .kept
+                .remember_opening(
+                    transaction,
+                    made.copy.as_str(),
+                    made.project.as_str(),
+                    made.open_until,
+                    made.version,
+                )
                 .await?;
 
             Ok::<_, AssetsError>(())
         })
     }
 
-    /// Records until when a reading copy is open, as the readings told it extended at a version.
-    pub async fn remember_reading_copy_open_until(
-        &self,
-        within: Option<&mut Transaction>,
-        copy: &ReadingCopyLink,
-        open_until: Option<OffsetDateTime>,
-        version: Version,
-    ) -> Result<(), AssetsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.uses
-                .keep_reading_copy(transaction, copy, open_until, version)
-                .await?;
-
-            Ok::<_, AssetsError>(())
-        })
-    }
-
-    /// Ends the uses of a deleted reading copy's images for good, and forgets who was let in to it.
-    /// The tombstones laid at `at` keep a late report of the copy made, or of a guest joining it, from bringing them back.
-    pub async fn forget_reading_copy(
+    /// Ends the uses of a deleted reading copy's images for good, forgets until when it was open, and forgets who was let in to it.
+    /// The tombstones laid at `at`, or when it is heard if that is later, keep a late report of the copy made,
+    /// or of a guest joining it, from bringing them back.
+    pub async fn sweep_deleted_reading_copy(
         &self,
         within: Option<&mut Transaction>,
         copy: &ReadingCopyLink,
@@ -236,7 +227,10 @@ impl AssetsCore {
                     at,
                 )
                 .await?;
-            self.uses.forget_reading_copy(transaction, copy).await?;
+            self.reading_copies
+                .kept
+                .forget(transaction, copy.as_str(), at.max(self.clock.now()))
+                .await?;
             self.guest_access
                 .subject_gone(transaction, &guests::as_subject(copy), at)
                 .await?;

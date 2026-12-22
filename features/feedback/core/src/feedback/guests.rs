@@ -136,8 +136,7 @@ impl FeedbackCore {
         copy: &ReadingCopyLink,
     ) -> Result<bool, FeedbackError> {
         let known = self
-            .reading_copies
-            .known(None, std::slice::from_ref(copy))
+            .known_reading_copies(None, std::slice::from_ref(copy))
             .await?;
         let Some(known) = known.get(copy) else {
             return Ok(false);

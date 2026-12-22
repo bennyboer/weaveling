@@ -436,7 +436,8 @@ impl<B: Backend> Journey<B> {
     /// Waits until the feedback heard of the copy, as a draft begun before is kept pending and passed over when submitted.
     pub async fn heard_by_the_feedback(&self, copy: &str) {
         let heard = crate::journeys::a_query_of(format!(
-            "SELECT count(*) FROM reading_copies_heard WHERE reading_copy = '{copy}'"
+            "SELECT count(*) FROM known_reading_copies \
+             WHERE copy = '{copy}' AND open_version IS NOT NULL"
         ));
         assert!(
             until(|| async { self.backend.count("feedback", heard).await == 1 }).await,

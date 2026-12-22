@@ -7,13 +7,13 @@ use async_trait::async_trait;
 use chores::Chore;
 use eventsourcing::{EventStore, InMemoryEventStore};
 use feedback_catalog::{
-    InMemoryFeedbackCatalog, InMemoryKnownGuests, InMemoryKnownProjectGuests,
-    InMemoryKnownReadingCopies, InMemoryPendingDraftCatalog, InMemoryWatchCatalog,
+    InMemoryDraftsDropped, InMemoryFeedbackCatalog, InMemoryKnownGuests,
+    InMemoryKnownProjectGuests, InMemoryPendingDraftCatalog, InMemoryWatchCatalog,
 };
 use feedback_core::{
-    AccountParts, FeedbackCatalog, FeedbackCore, FeedbackEvent, FeedbackStores, KnownGuests,
-    KnownProjectGuests, KnownReadingCopies, PendingDraftCatalog, Remembered, WatchCatalog,
-    WatchesEvent,
+    AccountParts, DraftsDropped, FeedbackCatalog, FeedbackCore, FeedbackEvent, FeedbackStores,
+    KnownGuests, KnownProjectGuests, PendingDraftCatalog, ReadingCopyParts, Remembered,
+    WatchCatalog, WatchesEvent,
 };
 use feedback_messaging::{
     CatalogueFeedbackListener, CatalogueWatchesListener, DropDraftsOfDeletedAccountListener,
@@ -29,6 +29,7 @@ use feedback_rest::{GivenFeedbackChanges, TellingFollowers};
 use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
 use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};
+use readings_support::InMemoryKnownReadingCopies;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::{InMemoryTransactions, Transactions};
@@ -107,8 +108,9 @@ impl Chore for SettlePendingDrafts {
 
 pub struct Ports {
     pub feedback: Arc<dyn FeedbackCatalog>,
-    pub reading_copies: Arc<dyn KnownReadingCopies>,
+    pub reading_copies: ReadingCopyParts,
     pub pending_drafts: Arc<dyn PendingDraftCatalog>,
+    pub drafts_dropped: Arc<dyn DraftsDropped>,
     pub accounts: AccountParts,
     pub guests: Arc<dyn KnownGuests>,
     pub project_guests: Arc<dyn KnownProjectGuests>,
@@ -134,6 +136,7 @@ pub fn core(
             events: ports.events.clone(),
             feedback: ports.feedback.clone(),
             pending_drafts: ports.pending_drafts.clone(),
+            drafts_dropped: ports.drafts_dropped.clone(),
             watches: ports.watches.clone(),
             watchers: ports.watchers.clone(),
             followers: Arc::new(TellingFollowers::new(broadcaster)),
@@ -227,11 +230,13 @@ fn kept_in_memory(context: &Context) -> Ports {
         context.clock.clone(),
     ));
     let tombstones = InMemoryTombstones::new();
+    let reading_copies = Arc::new(InMemoryKnownReadingCopies::new(tombstones.clone()));
 
     Ports {
         feedback: Arc::new(InMemoryFeedbackCatalog::new()),
-        reading_copies: Arc::new(InMemoryKnownReadingCopies::new(tombstones.clone())),
+        reading_copies: ReadingCopyParts::of(reading_copies.clone()),
         pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),
+        drafts_dropped: Arc::new(InMemoryDraftsDropped::new(reading_copies)),
         accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
         guests: Arc::new(InMemoryKnownGuests::new(tombstones.clone())),
         project_guests: Arc::new(InMemoryKnownProjectGuests::new(tombstones.clone())),
@@ -278,12 +283,13 @@ impl Feature for FeedbackFeature {
 
         Ok(Ports {
             feedback: Arc::new(feedback_catalog::PostgresFeedbackCatalog::new(pool.clone())),
-            reading_copies: Arc::new(feedback_catalog::PostgresKnownReadingCopies::new(
-                pool.clone(),
+            reading_copies: ReadingCopyParts::of(Arc::new(
+                readings_support::PostgresKnownReadingCopies::new(pool.clone()),
             )),
             pending_drafts: Arc::new(feedback_catalog::PostgresPendingDraftCatalog::new(
                 pool.clone(),
             )),
+            drafts_dropped: Arc::new(feedback_catalog::PostgresDraftsDropped::new(pool.clone())),
             accounts: AccountParts::of(Arc::new(accounts_support::PostgresAccountPeople::new(
                 pool.clone(),
             ))),
@@ -314,6 +320,7 @@ impl Feature for FeedbackFeature {
             feedback_catalog::postgres::migrations(),
             accounts_support::postgres::migrations(),
             guests_support::postgres::migrations(),
+            readings_support::postgres::migrations(),
             tombstones::postgres::migrations(),
         ]
         .into_iter()
@@ -336,12 +343,13 @@ impl Feature for FeedbackFeature {
 
         Ok(Ports {
             feedback: Arc::new(feedback_catalog::SqliteFeedbackCatalog::new(pool.clone())),
-            reading_copies: Arc::new(feedback_catalog::SqliteKnownReadingCopies::new(
-                pool.clone(),
+            reading_copies: ReadingCopyParts::of(Arc::new(
+                readings_support::SqliteKnownReadingCopies::new(pool.clone()),
             )),
             pending_drafts: Arc::new(feedback_catalog::SqlitePendingDraftCatalog::new(
                 pool.clone(),
             )),
+            drafts_dropped: Arc::new(feedback_catalog::SqliteDraftsDropped::new(pool.clone())),
             accounts: AccountParts::of(Arc::new(accounts_support::SqliteAccountPeople::new(
                 pool.clone(),
             ))),
@@ -372,6 +380,7 @@ impl Feature for FeedbackFeature {
             feedback_catalog::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
             guests_support::sqlite::migrations(),
+            readings_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
         ]
         .into_iter()

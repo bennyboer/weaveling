@@ -1,4 +1,5 @@
 use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
+use readings_support::InMemoryKnownReadingCopies;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -9,7 +10,7 @@ use assets_catalog::{InMemoryAccountLimits, InMemoryAssetCatalog, InMemoryAssetU
 use assets_contents::{FolderContents, InMemoryContents};
 use assets_core::{
     AccountLimits, AssetCatalog, AssetEvent, AssetStores, AssetUses, AssetsCore, Contents, Guards,
-    InMemoryKnownProjects, ProjectParts, Remembered,
+    InMemoryKnownProjects, ProjectParts, ReadingCopyParts, Remembered,
 };
 use assets_images::WebpImages;
 use assets_messaging::{
@@ -67,6 +68,7 @@ pub struct Ports {
     pub uses: Arc<dyn AssetUses>,
     pub guest_access: Arc<dyn KnownGuestAccess>,
     pub projects: ProjectParts,
+    pub reading_copies: ReadingCopyParts,
     /// The tombstones the feature lays of what it remembers of other features.
     pub tombstones: Arc<dyn Tombstones>,
     pub contents: Arc<dyn Contents>,
@@ -99,6 +101,7 @@ pub fn core(ports: &Ports, context: &Context) -> AssetsCore {
             uses: ports.uses.clone(),
             guest_access: ports.guest_access.clone(),
             projects: ports.projects.clone(),
+            reading_copies: ports.reading_copies.clone(),
         },
         Guards {
             authorizer: ports.heard.authorizer(context),
@@ -209,6 +212,9 @@ impl Feature for AssetFeature {
             uses: Arc::new(InMemoryAssetUses::new()),
             guest_access: Arc::new(InMemoryGuestAccess::new(tombstones.clone())),
             projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+            reading_copies: ReadingCopyParts::of(Arc::new(InMemoryKnownReadingCopies::new(
+                tombstones.clone(),
+            ))),
             tombstones: Arc::new(tombstones),
             contents: Arc::new(InMemoryContents::new()),
             heard: Heard::in_memory(context),
@@ -240,6 +246,9 @@ impl Feature for AssetFeature {
             projects: ProjectParts::of(Arc::new(projects_support::PostgresKnownProjects::new(
                 pool.clone(),
             ))),
+            reading_copies: ReadingCopyParts::of(Arc::new(
+                readings_support::PostgresKnownReadingCopies::new(pool.clone()),
+            )),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             contents: Arc::new(assets_contents::PostgresContents::new(pool.clone())),
             heard: Heard::on_postgres(&pool, context),
@@ -257,6 +266,7 @@ impl Feature for AssetFeature {
             assets_contents::postgres::migrations(),
             guests_support::postgres::migrations(),
             projects_support::postgres::migrations(),
+            readings_support::postgres::migrations(),
             tombstones::postgres::migrations(),
         ]
         .into_iter()
@@ -288,6 +298,9 @@ impl Feature for AssetFeature {
             projects: ProjectParts::of(Arc::new(projects_support::SqliteKnownProjects::new(
                 pool.clone(),
             ))),
+            reading_copies: ReadingCopyParts::of(Arc::new(
+                readings_support::SqliteKnownReadingCopies::new(pool.clone()),
+            )),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             contents: Arc::new(FolderContents::new(folder)),
             heard: Heard::on_sqlite(&pool, context),
@@ -304,6 +317,7 @@ impl Feature for AssetFeature {
             assets_catalog::sqlite::migrations(),
             guests_support::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            readings_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
         ]
         .into_iter()

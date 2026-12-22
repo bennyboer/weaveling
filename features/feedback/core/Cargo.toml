@@ -12,6 +12,7 @@ time = { workspace = true }
 accounts-support = { version = "0.1.0", path = "../../../libraries/accounts-support", package = "weaveling-accounts-support" }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
 guests-support = { version = "0.1.0", path = "../../../libraries/guests-support", package = "weaveling-guests-support" }
+readings-support = { version = "0.1.0", path = "../../../libraries/readings-support", package = "weaveling-readings-support" }
 authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }

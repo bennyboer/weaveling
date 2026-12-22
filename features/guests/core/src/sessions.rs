@@ -95,7 +95,7 @@ impl GuestsCore {
     /// The name of what a guest reads, as last heard; empty while it was never named.
     pub async fn subject_name(&self, subject: &Subject) -> Result<String, GuestsError> {
         Ok(self
-            .subjects
+            .reading_copies
             .name_of(None, subject)
             .await?
             .unwrap_or_default())

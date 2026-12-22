@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 
 use assets_core::{
     AssetId, AssetUse, AssetUses, Holder, LAST_VERSION, Purpose, ReadingCopyLink, SceneLink,
@@ -431,128 +431,6 @@ pub async fn a_holder_emptied_at_the_last_version_is_never_used_again<W: Workben
     );
 }
 
-async fn reading_copy_kept<W: Workbench>(
-    bench: &W,
-    copy: &str,
-    open_until: Option<OffsetDateTime>,
-    version: u64,
-) {
-    let mut transaction = begun(bench).await;
-    bench
-        .store()
-        .keep_reading_copy(
-            &mut transaction,
-            &ReadingCopyLink::from(copy),
-            open_until,
-            Version::of(version),
-        )
-        .await
-        .expect("keeping the time should succeed");
-    finished(transaction).await;
-}
-
-async fn open_until_of<W: Workbench>(
-    bench: &W,
-    copies: &[&str],
-) -> HashMap<ReadingCopyLink, Option<OffsetDateTime>> {
-    let mut transaction = begun(bench).await;
-    let asked: Vec<ReadingCopyLink> = copies
-        .iter()
-        .map(|copy| ReadingCopyLink::from(*copy))
-        .collect();
-    let open_until = bench
-        .store()
-        .open_until_of(&mut transaction, &asked)
-        .await
-        .expect("asking should succeed");
-    finished(transaction).await;
-
-    open_until
-}
-
-pub async fn a_copy_is_told_open_until_its_newest_time_and_an_older_one_changes_nothing<
-    W: Workbench,
->(
-    bench: &W,
-) {
-    // given: a copy open until a time as made, and one open without end
-    reading_copy_kept(bench, "copy_for_lena", Some(at(1_000)), 1).await;
-    reading_copy_kept(bench, "copy_for_ada", None, 1).await;
-
-    // when: the first is extended, and then an older time is heard late
-    reading_copy_kept(bench, "copy_for_lena", Some(at(2_000)), 2).await;
-    reading_copy_kept(bench, "copy_for_lena", Some(at(500)), 1).await;
-
-    // then: each copy is told open until its newest time
-    assert_eq!(
-        open_until_of(bench, &["copy_for_lena", "copy_for_ada"]).await,
-        HashMap::from([
-            (ReadingCopyLink::from("copy_for_lena"), Some(at(2_000))),
-            (ReadingCopyLink::from("copy_for_ada"), None),
-        ])
-    );
-}
-
-pub async fn a_copy_forgotten_or_never_heard_of_keeps_no_time<W: Workbench>(bench: &W) {
-    // given: a copy open until a time, then forgotten as it is deleted
-    reading_copy_kept(bench, "copy_gone", Some(at(1_000)), 1).await;
-    let mut transaction = begun(bench).await;
-    bench
-        .store()
-        .forget_reading_copy(&mut transaction, &ReadingCopyLink::from("copy_gone"))
-        .await
-        .expect("forgetting should succeed");
-    finished(transaction).await;
-
-    // expect: it is told no more, nor a copy nobody heard of
-    assert_eq!(
-        open_until_of(bench, &["copy_gone", "copy_nowhere"]).await,
-        HashMap::new()
-    );
-}
-
-pub async fn a_copy_deleted_and_reported_late_stays_forgotten<W: Workbench>(bench: &W) {
-    // given: a copy showing an image, open until a time
-    let for_lena = Holder::ReadingCopy(ReadingCopyLink::from("copy_for_lena"));
-    told(
-        bench,
-        Purpose::ReadingCopyImage,
-        &for_lena,
-        &[an_asset(1)],
-        Version::of(1),
-        0,
-    )
-    .await;
-    reading_copy_kept(bench, "copy_for_lena", Some(at(1_000)), 1).await;
-    // and: deleted, its uses ended at the last version and the copy forgotten
-    told(
-        bench,
-        Purpose::ReadingCopyImage,
-        &for_lena,
-        &[],
-        LAST_VERSION,
-        2,
-    )
-    .await;
-    let mut transaction = begun(bench).await;
-    bench
-        .store()
-        .forget_reading_copy(&mut transaction, &ReadingCopyLink::from("copy_for_lena"))
-        .await
-        .expect("forgetting should succeed");
-    finished(transaction).await;
-
-    // when: it is reported made and extended late
-    reading_copy_kept(bench, "copy_for_lena", Some(at(1_000)), 1).await;
-    reading_copy_kept(bench, "copy_for_lena", Some(at(2_000)), 2).await;
-
-    // then: it stays forgotten
-    assert_eq!(
-        open_until_of(bench, &["copy_for_lena"]).await,
-        HashMap::new()
-    );
-}
-
 #[macro_export]
 macro_rules! uses_conformance_case {
     ($workbench:ty, $case:ident) => {
@@ -611,18 +489,6 @@ macro_rules! uses_conformance_tests {
         $crate::uses_conformance_case!(
             $workbench,
             an_image_a_reading_copy_shows_is_told_as_the_copy_s
-        );
-        $crate::uses_conformance_case!(
-            $workbench,
-            a_copy_is_told_open_until_its_newest_time_and_an_older_one_changes_nothing
-        );
-        $crate::uses_conformance_case!(
-            $workbench,
-            a_copy_forgotten_or_never_heard_of_keeps_no_time
-        );
-        $crate::uses_conformance_case!(
-            $workbench,
-            a_copy_deleted_and_reported_late_stays_forgotten
         );
     };
 }

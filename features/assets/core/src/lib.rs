@@ -20,7 +20,8 @@ pub use asset::{
 };
 pub use assets::ReadingCopyMade;
 pub use assets::{
-    AssetStores, AssetsCore, Content, Guards, OwnUsage, ProjectParts, Remembered, SWEPT_AT_ONCE,
+    AssetStores, AssetsCore, Content, Guards, OwnUsage, ProjectParts, ReadingCopyParts, Remembered,
+    SWEPT_AT_ONCE,
 };
 pub use catalog::{
     AssetCatalog, AssetSummary, CatalogError, Held, HeldMark, Holders, Person, Sorted, Upload,

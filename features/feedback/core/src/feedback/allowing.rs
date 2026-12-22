@@ -186,8 +186,7 @@ impl FeedbackCore {
             })
             .collect();
         let mut projects: Vec<ProjectLink> = self
-            .reading_copies
-            .known(within.as_deref_mut(), &reading_copies)
+            .known_reading_copies(within.as_deref_mut(), &reading_copies)
             .await?
             .into_values()
             .map(|reading_copy| reading_copy.project)
@@ -214,7 +213,7 @@ impl FeedbackCore {
         reading_copies: &[ReadingCopyLink],
     ) -> Result<HashMap<ReadingCopyLink, KnownReadingCopy>, FeedbackError> {
         let now = self.clock.now();
-        let known = self.reading_copies.known(within, reading_copies).await?;
+        let known = self.known_reading_copies(within, reading_copies).await?;
         if reading_copies
             .iter()
             .any(|reading_copy| !known.contains_key(reading_copy))
@@ -229,6 +228,25 @@ impl FeedbackCore {
         }
 
         Ok(known)
+    }
+
+    /// The reading copies asked for whose opening was heard, as the readings told them; one never heard of
+    /// or deleted is left out. A caller holding a transaction passes it, so the read sees what it wrote.
+    pub(crate) async fn known_reading_copies(
+        &self,
+        within: Option<&mut Transaction>,
+        reading_copies: &[ReadingCopyLink],
+    ) -> Result<HashMap<ReadingCopyLink, KnownReadingCopy>, FeedbackError> {
+        let asked: Vec<&str> = reading_copies.iter().map(ReadingCopyLink::as_str).collect();
+
+        Ok(self
+            .reading_copies
+            .openings
+            .openings_of(within, &asked)
+            .await?
+            .into_iter()
+            .map(|(copy, opening)| (ReadingCopyLink::from(copy), KnownReadingCopy::of(opening)))
+            .collect())
     }
 
     /// The project an open reading copy was made of; a copy not heard of yet, or closed, is refused.
@@ -249,8 +267,7 @@ impl FeedbackCore {
         reading_copy: &ReadingCopyLink,
     ) -> Result<bool, FeedbackError> {
         Ok(self
-            .reading_copies
-            .known(None, std::slice::from_ref(reading_copy))
+            .known_reading_copies(None, std::slice::from_ref(reading_copy))
             .await?
             .is_empty())
     }

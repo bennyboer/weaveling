@@ -23,7 +23,7 @@ impl GuestsCore {
             .ok_or(GuestsError::GuestNotThere)?;
         crate::guests::assert_not_shut_out(&self.existing_guest(&guest.id).await?)?;
         let subject_name = self
-            .subjects
+            .reading_copies
             .name_of(None, &guest.subject)
             .await?
             .unwrap_or_default();

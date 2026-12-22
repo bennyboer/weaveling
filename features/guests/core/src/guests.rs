@@ -11,6 +11,7 @@ use eventsourcing::{
     Version,
 };
 use projects_support::{KnownProjects, ProjectNames};
+use readings_support::HearsReadingCopies;
 use throttling::Throttles;
 use time::{Duration, OffsetDateTime};
 use tombstones::Tombstones;
@@ -18,7 +19,7 @@ use transacting::{Transaction, Transactions};
 
 use crate::catalog::{
     GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary, GuestSummary,
-    KnownProjectGuestCatalog, SubjectCatalog,
+    KnownProjectGuestCatalog,
 };
 use crate::error::GuestsError;
 use crate::guest::{GUEST_KIND, Guest, GuestCommand, GuestEvent, GuestRefused};
@@ -31,6 +32,7 @@ use crate::invitation::{
 use crate::known_project_guest::{KnownProjectGuest, KnownProjectGuestEvent};
 use crate::mailing::GuestMailing;
 use crate::pending::PendingGuestInvitations;
+use crate::reading_copies::ReadingCopyParts;
 use crate::secrets::{InvitationPassword, LinkToken};
 use crate::subject::{KnownSubject, ProjectLink, Subject};
 
@@ -55,14 +57,13 @@ pub struct InvitationAsked {
 }
 
 /// What guests keeps of its own: the events of invitations, guests and known guests,
-/// its lists of invitations, subjects, guests, known project guests and pending invitations,
+/// its lists of invitations, guests, known project guests and pending invitations,
 /// its sessions, the tombstones it lays, and the transactions they are written in.
 pub struct GuestStores {
     pub invitation_store: Arc<dyn EventStore<GuestInvitationEvent>>,
     pub guest_store: Arc<dyn EventStore<GuestEvent>>,
     pub known_project_guest_store: Arc<dyn EventStore<KnownProjectGuestEvent>>,
     pub invitations: Arc<dyn GuestInvitationCatalog>,
-    pub subjects: Arc<dyn SubjectCatalog>,
     pub guests: Arc<dyn GuestCatalog>,
     pub known_project_guests: Arc<dyn KnownProjectGuestCatalog>,
     pub pending: Arc<dyn PendingGuestInvitations>,
@@ -71,10 +72,11 @@ pub struct GuestStores {
     pub transactions: Arc<dyn Transactions>,
 }
 
-/// What guests keeps from other features' messages: account names, project names, access and kept blocks.
+/// What guests keeps from other features' messages: account names, project names, reading copies, access and kept blocks.
 pub struct Remembered {
     pub accounts: AccountParts,
     pub projects: ProjectParts,
+    pub reading_copies: ReadingCopyParts,
     pub access: AccessAuthorizer,
     /// The blocks the guests keep: only those of an address that blocks every mail from the instance,
     /// so that it is not mailed a guest's own link.
@@ -131,7 +133,7 @@ pub struct GuestsCore {
     pub(crate) known_project_guest_store: Arc<dyn EventStore<KnownProjectGuestEvent>>,
     pub(crate) known_project_guest_events: Arc<EventSourcingService<KnownProjectGuest>>,
     pub(crate) invitations: Arc<dyn GuestInvitationCatalog>,
-    pub(crate) subjects: Arc<dyn SubjectCatalog>,
+    pub(crate) reading_copies: ReadingCopyParts,
     pub(crate) accounts: AccountParts,
     pub(crate) projects: ProjectParts,
     pub(crate) guests: Arc<dyn GuestCatalog>,
@@ -161,7 +163,6 @@ impl GuestsCore {
             guest_store,
             known_project_guest_store,
             invitations,
-            subjects,
             guests,
             known_project_guests,
             pending,
@@ -172,6 +173,7 @@ impl GuestsCore {
         let Remembered {
             accounts,
             projects,
+            reading_copies,
             access,
             blocks,
         } = remembered;
@@ -198,7 +200,7 @@ impl GuestsCore {
             guest_store,
             invitation_store,
             invitations,
-            subjects,
+            reading_copies,
             accounts,
             projects,
             guests,
@@ -357,40 +359,6 @@ impl GuestsCore {
         Ok(())
     }
 
-    /// Keeps a subject as its own feature told it at a version: its project, and until when it is open.
-    pub async fn remember_subject(
-        &self,
-        within: Option<&mut Transaction>,
-        subject: &Subject,
-        known: &KnownSubject,
-        version: u64,
-    ) -> Result<(), GuestsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.subjects
-                .keep(transaction, subject, known, version)
-                .await?;
-
-            Ok(())
-        })
-    }
-
-    /// Keeps the name a subject was given at a version, as its own feature told it.
-    pub async fn remember_subject_name(
-        &self,
-        within: Option<&mut Transaction>,
-        subject: &Subject,
-        name: &str,
-        version: u64,
-    ) -> Result<(), GuestsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.subjects
-                .keep_name(transaction, subject, name, version)
-                .await?;
-
-            Ok(())
-        })
-    }
-
     /// Forgets a subject that is gone, and deletes the invitations to it, as the system: their links lead nowhere any more.
     /// They are forgotten whole once they were deleted long enough ago.
     pub async fn forget_subject(
@@ -414,7 +382,12 @@ impl GuestsCore {
                     )
                     .await?;
             }
-            self.subjects.forget(transaction, subject, at).await?;
+            self.forget_reading_copy(
+                Some(transaction),
+                crate::reading_copies::copy_of(subject),
+                at,
+            )
+            .await?;
 
             Ok(())
         })
@@ -425,7 +398,7 @@ impl GuestsCore {
     pub async fn delete_ended(&self, at_most: usize) -> Result<usize, GuestsError> {
         let before = self.clock.now() - ENDED_KEPT_FOR;
         let mut ended = self.invitations.withdrawn_before(before, at_most).await?;
-        for subject in self.subjects.closed_before(before).await? {
+        for subject in self.reading_copies.closed_before(before).await? {
             if ended.len() >= at_most {
                 break;
             }
@@ -644,7 +617,7 @@ impl GuestsCore {
         &self,
         subject: &Subject,
     ) -> Result<KnownSubject, GuestsError> {
-        self.subjects
+        self.reading_copies
             .known(subject)
             .await?
             .ok_or(GuestsError::SubjectNotThere)

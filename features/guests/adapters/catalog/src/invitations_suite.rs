@@ -2,7 +2,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use guests_core::{
     GuestInvitationCatalog, GuestInvitationId, GuestInvitationSummary, InvitedKnownGuest,
-    KnownProjectGuestId, KnownSubject, LinkToken, Meant, ProjectLink, Purpose, SubjectCatalog,
+    KnownProjectGuestId, LinkToken, Meant, ProjectLink, Purpose,
 };
 
 use crate::suite::Committing;
@@ -47,7 +47,7 @@ fn deleted(summary: GuestInvitationSummary, at: i64) -> GuestInvitationSummary {
 }
 
 pub async fn the_invitations_to_a_subject_are_listed_newest_first_withdrawn_ones_last_and_deleted_ones_not(
-    catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
+    catalog: &Committing<'_, impl GuestInvitationCatalog>,
 ) {
     // given: four invitations to the loom, one withdrawn and one deleted, and one to the weft
     let older = an_invitation("copy_loom", 1_000, 1);
@@ -66,7 +66,7 @@ pub async fn the_invitations_to_a_subject_are_listed_newest_first_withdrawn_ones
 }
 
 pub async fn an_invitation_is_kept_with_whom_it_is_meant_for(
-    catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
+    catalog: &Committing<'_, impl GuestInvitationCatalog>,
 ) {
     // given: one invitation meant for lena's address, and one for anyone without a limit
     let for_lena = GuestInvitationSummary {
@@ -118,7 +118,7 @@ pub async fn an_invitation_is_kept_with_whom_it_is_meant_for(
 }
 
 pub async fn a_version_heard_late_changes_nothing(
-    catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
+    catalog: &Committing<'_, impl GuestInvitationCatalog>,
 ) {
     // given: an invitation kept as withdrawn, at its second version
     let issued = an_invitation("copy_loom", 1_000, 1);
@@ -133,7 +133,7 @@ pub async fn a_version_heard_late_changes_nothing(
 }
 
 pub async fn the_invitations_withdrawn_or_deleted_before_a_time_are_found_no_more_than_asked(
-    catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
+    catalog: &Committing<'_, impl GuestInvitationCatalog>,
 ) {
     // given: invitations withdrawn at 2,000 and 4,000, deleted at 2,000 and 4,000, and one working
     let early_withdrawn = withdrawn(an_invitation("copy_loom", 1_000, 1), 2_000);
@@ -182,7 +182,7 @@ pub async fn the_invitations_withdrawn_or_deleted_before_a_time_are_found_no_mor
 }
 
 pub async fn the_invitations_an_account_issued_in_a_project_are_found_while_they_stand(
-    catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
+    catalog: &Committing<'_, impl GuestInvitationCatalog>,
 ) {
     // given: ada's invitations in the loom project, one withdrawn and one deleted, otto's there,
     // and ada's in another project
@@ -221,7 +221,7 @@ pub async fn the_invitations_an_account_issued_in_a_project_are_found_while_they
 }
 
 pub async fn a_leaving_finds_only_the_invitations_issued_before_it(
-    catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
+    catalog: &Committing<'_, impl GuestInvitationCatalog>,
 ) {
     // given: ada's invitations issued while her membership was told at 2, at 6 after she joined again,
     // and at none
@@ -279,7 +279,7 @@ pub async fn a_leaving_finds_only_the_invitations_issued_before_it(
 }
 
 pub async fn an_invitation_forgotten_is_not_listed_again_and_its_tombstone_goes_once_old(
-    catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
+    catalog: &Committing<'_, impl GuestInvitationCatalog>,
 ) {
     // given: two invitations deleted, forgotten at 10,000 and 20,000
     let first = deleted(an_invitation("copy_loom", 1_000, 1), 5_000);
@@ -309,59 +309,27 @@ pub async fn an_invitation_forgotten_is_not_listed_again_and_its_tombstone_goes_
 }
 
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
-    catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
+    catalog: &Committing<'_, impl GuestInvitationCatalog>,
 ) {
-    // given: an invitation and a subject written in a transaction
+    // given: an invitation written in a transaction
     let mut transaction = catalog.begun().await;
     catalog
         .invitations
         .remember(&mut transaction, &an_invitation("copy_loom", 1_000, 1))
         .await
         .expect("remembering should succeed");
-    catalog
-        .subjects
-        .keep(
-            &mut transaction,
-            &crate::suite::a_copy("copy_loom"),
-            &KnownSubject {
-                project: ProjectLink::from("project_loom"),
-                open_until: None,
-            },
-            1,
-        )
-        .await
-        .expect("keeping should succeed");
-    catalog
-        .subjects
-        .keep_name(
-            &mut transaction,
-            &crate::suite::a_copy("copy_loom"),
-            "Chapters 1–3",
-            1,
-        )
-        .await
-        .expect("keeping a name should succeed");
 
     // when: the transaction is dropped
     drop(transaction);
 
-    // then: none was kept
+    // then: it was not kept
     assert!(catalog.on("copy_loom").await.is_empty());
-    assert_eq!(catalog.subject_name("copy_loom").await, None);
-    assert_eq!(
-        catalog
-            .subjects
-            .known(&crate::suite::a_copy("copy_loom"))
-            .await
-            .expect("asking should succeed"),
-        None
-    );
 }
 
-pub async fn a_transaction_reads_the_invitations_and_names_it_wrote_before_it_commits(
-    catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
+pub async fn a_transaction_reads_the_invitations_it_wrote_before_it_commits(
+    catalog: &Committing<'_, impl GuestInvitationCatalog>,
 ) {
-    // given: an invitation to the loom and its name written in a transaction not yet finished
+    // given: an invitation to the loom written in a transaction not yet finished
     let loom = crate::suite::a_copy("copy_loom");
     let invitation = an_invitation("copy_loom", 1_000, 1);
     let mut transaction = catalog.begun().await;
@@ -370,11 +338,6 @@ pub async fn a_transaction_reads_the_invitations_and_names_it_wrote_before_it_co
         .remember(&mut transaction, &invitation)
         .await
         .expect("remembering should succeed");
-    catalog
-        .subjects
-        .keep_name(&mut transaction, &loom, "Chapters 1–3", 1)
-        .await
-        .expect("keeping a name should succeed");
 
     // when: the same transaction reads them back
     let on = catalog
@@ -382,16 +345,10 @@ pub async fn a_transaction_reads_the_invitations_and_names_it_wrote_before_it_co
         .invitations_on(Some(&mut transaction), &loom)
         .await
         .expect("listing should succeed");
-    let name = catalog
-        .subjects
-        .name_of(Some(&mut transaction), &loom)
-        .await
-        .expect("asking should succeed");
 
     // then: it sees what it wrote, as a listener holding the transaction must
     assert_eq!(on, vec![invitation]);
-    assert_eq!(name.as_deref(), Some("Chapters 1–3"));
-    // and: a subject it wrote nothing of has neither
+    // and: a subject it wrote nothing of has none
     let weft = crate::suite::a_copy("copy_weft");
     assert!(
         catalog
@@ -401,18 +358,10 @@ pub async fn a_transaction_reads_the_invitations_and_names_it_wrote_before_it_co
             .expect("listing should succeed")
             .is_empty()
     );
-    assert_eq!(
-        catalog
-            .subjects
-            .name_of(Some(&mut transaction), &weft)
-            .await
-            .expect("asking should succeed"),
-        None
-    );
 }
 
 pub async fn an_invitation_is_found_by_the_token_its_link_ends_with_whatever_became_of_it(
-    catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
+    catalog: &Committing<'_, impl GuestInvitationCatalog>,
 ) {
     // given: an invitation working, and one withdrawn
     let working = an_invitation("copy_loom", 1_000, 1);
@@ -445,7 +394,7 @@ pub async fn an_invitation_is_found_by_the_token_its_link_ends_with_whatever_bec
 }
 
 pub async fn no_two_invitations_are_kept_with_the_same_token(
-    catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
+    catalog: &Committing<'_, impl GuestInvitationCatalog>,
 ) {
     // given: an invitation kept
     let first = an_invitation("copy_loom", 1_000, 1);

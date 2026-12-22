@@ -113,12 +113,16 @@ impl FeedbackCore {
         let agent = Agent::Account(maker.clone());
 
         transacting::joining!(&*self.transactions, within, |transaction| {
-            if self.reading_copies.is_deleted(transaction, copy).await? {
+            if self
+                .reading_copies
+                .kept
+                .is_deleted(Some(&mut *transaction), copy.as_str())
+                .await?
+            {
                 return Ok(());
             }
             let Some(known) = self
-                .reading_copies
-                .known(Some(&mut *transaction), std::slice::from_ref(copy))
+                .known_reading_copies(Some(&mut *transaction), std::slice::from_ref(copy))
                 .await?
                 .remove(copy)
             else {

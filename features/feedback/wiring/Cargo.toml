@@ -9,6 +9,7 @@ sqlx = { workspace = true, optional = true }
 
 accounts-support = { version = "0.1.0", path = "../../../libraries/accounts-support", package = "weaveling-accounts-support" }
 guests-support = { version = "0.1.0", path = "../../../libraries/guests-support", package = "weaveling-guests-support" }
+readings-support = { version = "0.1.0", path = "../../../libraries/readings-support", package = "weaveling-readings-support" }
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live" }
@@ -24,5 +25,5 @@ feedback-rest = { version = "0.1.0", path = "../adapters/rest", package = "weave
 feedback-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-feedback-messaging" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "feedback-catalog/postgres", "transacting/postgres", "accounts-support/postgres", "guests-support/postgres", "tombstones/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "feedback-catalog/sqlite", "transacting/sqlite", "accounts-support/sqlite", "guests-support/sqlite", "tombstones/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "feedback-catalog/postgres", "transacting/postgres", "accounts-support/postgres", "guests-support/postgres", "readings-support/postgres", "tombstones/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "feedback-catalog/sqlite", "transacting/sqlite", "accounts-support/sqlite", "guests-support/sqlite", "readings-support/sqlite", "tombstones/sqlite"]

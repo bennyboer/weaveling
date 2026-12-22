@@ -143,7 +143,6 @@ mod tests {
     use eventsourcing::{Agent, AggregateId, EventSourcingService, InMemoryEventStore};
     use guests_catalog::{
         InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
-        InMemorySubjectCatalog,
     };
     use guests_core::{
         AccessToken, Guest, GuestCatalog, GuestCommand, GuestEvent, GuestName, Joiner, Joining,
@@ -160,8 +159,11 @@ mod tests {
 
     use super::*;
 
-    use guests_core::{AccountParts, Guards, GuestStores, ProjectParts, Remembered};
+    use guests_core::{
+        AccountParts, Guards, GuestStores, ProjectParts, ReadingCopyParts, Remembered,
+    };
     use projects_support::InMemoryKnownProjects;
+    use readings_support::InMemoryKnownReadingCopies;
 
     #[tokio::test]
     async fn a_guest_who_joined_is_listed_and_found_by_their_access_token() {
@@ -179,7 +181,6 @@ mod tests {
                     guest_store: guest_store.clone(),
                     known_project_guest_store: Arc::new(InMemoryEventStore::new()),
                     invitations: Arc::new(InMemoryGuestInvitationCatalog::new(tombstones.clone())),
-                    subjects: Arc::new(InMemorySubjectCatalog::new(tombstones.clone())),
                     guests: listed.clone(),
                     known_project_guests: Arc::new(
                         guests_catalog::InMemoryKnownProjectGuestCatalog::new(tombstones.clone()),
@@ -196,6 +197,9 @@ mod tests {
                     projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(
                         tombstones.clone(),
                     ))),
+                    reading_copies: ReadingCopyParts::of(Arc::new(
+                        InMemoryKnownReadingCopies::new(tombstones.clone()),
+                    )),
                     access: access.clone(),
                     blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new(tombstones.clone())),
                 },

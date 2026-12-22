@@ -1,6 +1,3 @@
-/// The kind of tombstone laid for a reading copy deleted.
-pub(crate) const READING_COPY: &str = "reading-copy";
-
 /// The kind of tombstone laid for a guest forgotten.
 pub(crate) const GUEST: &str = "guest";
 
