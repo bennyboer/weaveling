@@ -12,9 +12,10 @@ use notifications_contract::{
     NotificationSettingsDTO, OpenNoticesResponse, SharedDTO, refused, role,
 };
 use notifications_core::{
-    About, AddressKey, Channels, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto,
-    NoticeId, NoticeKind, NotificationStores, NotificationsCore, Person, ProjectLink, ProjectName,
-    ReadingCopyLink, Recipient, Role, Sharable, Shared, Undelivered,
+    About, AddressKey, Channels, FeedbackLink, GuestInvitationLink, InMemoryAccountPeople,
+    InvitationLink, InvitedInto, KnownAccounts, NoticeId, NoticeKind, NotificationStores,
+    NotificationsCore, Person, ProjectLink, ProjectName, ReadingCopyLink, Recipient, Role,
+    Sharable, Shared, Undelivered,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -82,6 +83,7 @@ fn a_workbench() -> Served {
                 settings_store: Arc::new(InMemoryEventStore::new()),
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: Arc::new(InMemoryNoticeCatalog::new()),
+                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
             },
             Arc::new(InMemoryKeptBlocks::new()),
             Arc::new(FixedClock::new(

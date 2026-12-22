@@ -2,7 +2,7 @@ use std::ops::Deref;
 
 use eventsourcing::{AccountId, Version};
 use members_core::{
-    CatalogError, Leaving, Member, Membership, MembershipCatalog, Person, Pictured, ProjectLink,
+    CatalogError, Leaving, Member, Membership, MembershipCatalog, Pictured, ProjectLink,
     ProjectMembers, Role,
 };
 use time::OffsetDateTime;
@@ -180,30 +180,6 @@ impl<C: MembershipCatalog> Committing<'_, C> {
         })
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
-
-    pub async fn forget_person(&self, account: &AccountId) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.catalog
-                .forget_person(transaction, account)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-    }
-
-    pub async fn remember_person(&self, person: &Person) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.catalog
-                .remember_person(transaction, person)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-    }
 }
 
 impl<C> Deref for Committing<'_, C> {
@@ -272,31 +248,6 @@ async fn memberships(
         .expect("listing memberships should succeed")
 }
 
-fn a_person(account: AccountId, name: &str, email: &str) -> Person {
-    Person {
-        account,
-        name: name.to_owned(),
-        email: email.to_owned(),
-    }
-}
-
-async fn known(catalog: &Committing<'_, impl MembershipCatalog>, person: &Person) {
-    catalog
-        .remember_person(person)
-        .await
-        .expect("remembering a person should succeed");
-}
-
-async fn people(
-    catalog: &Committing<'_, impl MembershipCatalog>,
-    accounts: &[AccountId],
-) -> Vec<Person> {
-    catalog
-        .people(accounts)
-        .await
-        .expect("asking for people should succeed")
-}
-
 pub async fn an_empty_catalog_knows_nobody_in_any_project(
     catalog: &Committing<'_, impl MembershipCatalog>,
 ) {
@@ -304,86 +255,6 @@ pub async fn an_empty_catalog_knows_nobody_in_any_project(
     assert_eq!(role(catalog, "project_1", &ada()).await, None);
     // and: nobody is in any project
     assert!(memberships(catalog, &ada()).await.is_empty());
-    // and: nobody is known
-    assert!(people(catalog, &[ada()]).await.is_empty());
-}
-
-pub async fn the_people_asked_for_are_told_by_account_and_no_others(
-    catalog: &Committing<'_, impl MembershipCatalog>,
-) {
-    // given: three people known
-    known(
-        catalog,
-        &a_person(hedy(), "Hedy Lamarr", "hedy@example.com"),
-    )
-    .await;
-    known(
-        catalog,
-        &a_person(grace(), "Grace Hopper", "grace@example.com"),
-    )
-    .await;
-    known(catalog, &a_person(ada(), "Ada Lovelace", "ada@example.com")).await;
-
-    // expect: asking for two of them and someone unknown tells the two, by account
-    assert_eq!(
-        people(
-            catalog,
-            &[grace(), AccountId::from("account_nobody"), ada()]
-        )
-        .await,
-        vec![
-            a_person(ada(), "Ada Lovelace", "ada@example.com"),
-            a_person(grace(), "Grace Hopper", "grace@example.com"),
-        ]
-    );
-    // and: asking for nobody tells nobody
-    assert!(people(catalog, &[]).await.is_empty());
-}
-
-pub async fn a_person_told_again_is_known_as_last_told(
-    catalog: &Committing<'_, impl MembershipCatalog>,
-) {
-    // given: a person known
-    known(catalog, &a_person(ada(), "Ada", "ada@example.com")).await;
-
-    // when: they are told again with another name and email
-    known(
-        catalog,
-        &a_person(ada(), "Ada Lovelace", "lovelace@example.com"),
-    )
-    .await;
-
-    // then: they are known as last told
-    assert_eq!(
-        people(catalog, &[ada()]).await,
-        vec![a_person(ada(), "Ada Lovelace", "lovelace@example.com")]
-    );
-}
-
-pub async fn a_person_forgotten_is_known_no_more_and_no_other_with_them(
-    catalog: &Committing<'_, impl MembershipCatalog>,
-) {
-    // given: two people known
-    known(catalog, &a_person(ada(), "Ada Lovelace", "ada@example.com")).await;
-    known(
-        catalog,
-        &a_person(grace(), "Grace Hopper", "grace@example.com"),
-    )
-    .await;
-
-    // when: one is forgotten, twice
-    for _ in 0..2 {
-        catalog
-            .forget_person(&ada())
-            .await
-            .expect("forgetting should succeed");
-    }
-
-    // then: only the other is known
-    assert_eq!(
-        people(catalog, &[ada(), grace()]).await,
-        vec![a_person(grace(), "Grace Hopper", "grace@example.com")]
-    );
 }
 
 pub async fn each_member_has_their_role_in_their_project_and_nowhere_else(
@@ -591,7 +462,7 @@ pub async fn what_was_remembered_in_a_transaction_that_is_dropped_is_gone(
         .remember(&kept)
         .await
         .expect("remembering should succeed");
-    // and: newer members and a person remembered in a transaction
+    // and: newer members remembered in a transaction
     let mut transaction = catalog.begun().await;
     let uncommitted = catalog.uncommitted();
     uncommitted
@@ -602,17 +473,6 @@ pub async fn what_was_remembered_in_a_transaction_that_is_dropped_is_gone(
                 2,
                 &[(ada(), Role::Owner), (grace(), Role::Author)],
             ),
-        )
-        .await
-        .expect("remembering should succeed");
-    uncommitted
-        .remember_person(
-            &mut transaction,
-            &Person {
-                account: hedy(),
-                name: "Hedy".to_owned(),
-                email: "hedy@example.com".to_owned(),
-            },
         )
         .await
         .expect("remembering should succeed");
@@ -627,14 +487,6 @@ pub async fn what_was_remembered_in_a_transaction_that_is_dropped_is_gone(
             .await
             .expect("asking should succeed"),
         None
-    );
-    // and: the person is not known
-    assert!(
-        catalog
-            .people(&[hedy()])
-            .await
-            .expect("naming should succeed")
-            .is_empty()
     );
 }
 
@@ -1160,15 +1012,6 @@ macro_rules! conformance_tests {
             newer_members_replace_the_older_whoever_is_gone_with_them
         );
         $crate::catalog_conformance_case!($workbench, older_members_arriving_late_change_nothing);
-        $crate::catalog_conformance_case!(
-            $workbench,
-            the_people_asked_for_are_told_by_account_and_no_others
-        );
-        $crate::catalog_conformance_case!($workbench, a_person_told_again_is_known_as_last_told);
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_person_forgotten_is_known_no_more_and_no_other_with_them
-        );
         $crate::catalog_conformance_case!(
             $workbench,
             a_project_is_in_the_trash_once_told_so_and_out_once_told_restored

@@ -45,7 +45,10 @@ mod tests {
         AccountId, Agent, AggregateId, EventSourcingService, EventStore, Recorded,
     };
     use members_catalog::InMemoryMembershipCatalog;
-    use members_core::{Members, MembersCommand, MembersEvent, MembershipCatalog, Role};
+    use members_core::{
+        InMemoryAccountPeople, KnownAccounts, Members, MembersCommand, MembersEvent,
+        MembershipCatalog, Role,
+    };
     use messaging::{Listener, RoutingKey};
     use serde_json::json;
     use time::OffsetDateTime;
@@ -85,6 +88,7 @@ mod tests {
                         store,
                         transactions: transactions.clone(),
                         catalog: catalog.clone(),
+                        accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
                     },
                     Arc::new(AllowingEverything),
                     clock.clone(),

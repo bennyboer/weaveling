@@ -10,7 +10,9 @@ sqlx = { workspace = true, optional = true }
 thiserror = { workspace = true }
 time = { workspace = true }
 
+email = { version = "0.1.0", path = "../email", package = "weaveling-email" }
 eventsourcing = { version = "0.1.0", path = "../eventsourcing", package = "weaveling-eventsourcing" }
+speech = { version = "0.1.0", path = "../speech", package = "weaveling-speech" }
 transacting = { version = "0.1.0", path = "../transacting", package = "weaveling-transacting" }
 
 [features]

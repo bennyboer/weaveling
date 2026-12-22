@@ -1,29 +1,27 @@
 # accounts-support
 
-The names accounts signed up with, as a feature heard them from the accounts.
+What a feature keeps of the accounts, as it heard it from them: the name an account signed up with, the address it is reached at, and the language it speaks.
 
-Some features name an account: feedback names whoever gave it, readings whoever made a copy, and guests whoever shares a link. Each such feature keeps its own copy of the names in its own database. It builds that copy from the events of the accounts feature. It does not ask the accounts feature on every request. So at runtime it depends on no other feature. The price is that it learns of a new name a few milliseconds after the sign-up.
+Some features need to know something about an account. Feedback names whoever gave it, and readings whoever made a copy. Notifications mail an account in its language, and invitations show whom a link was sent to. Each such feature keeps its own copy in its own database. It builds that copy from the events of the accounts feature. It does not ask the accounts feature on every request. So at runtime it depends on no other feature. The price is that it learns of a change a few milliseconds after it happened.
 
-**`AccountNameCatalog` is the port.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message. It is read on its own, outside any transaction.
+**The library shares the lifecycle, and a feature picks the parts.** This is decided in [ARCHITECTURE](../../ARCHITECTURE.md#a-support-library-shares-the-lifecycle-a-feature-picks-the-parts--decided). Every feature keeps what it heard in the same way: it keeps nothing of a deleted account, it keeps the newest it heard, and it forgets old tombstones later. But not every feature needs every part.
 
-- `remember_name(account, name)`: keeps the name an account signed up with, unless the account is deleted.
-- `forget_name(account, at)`: forgets a deleted account's name, and lays a tombstone at `at`.
-- These are answered by `names_of(accounts)`, the names of those accounts whose name is kept, and `name_of(account)` for one account.
+- **`KeptAccounts` is how the parts are written.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message.
+  - `remember_name(account, name)`, `remember_address(account, address)` and `remember_language(account, language, version)` each keep one part, unless the account is forgotten.
+  - An address belongs to one account at a time. So another account kept with the same address loses it.
+  - A language is kept only if it is newer than the one kept.
+  - `forget(account, at)` forgets everything of a deleted account, and lays a tombstone at `at`.
+- **Each part is read through a trait of its own**, with the part's own types:
+  - `AccountNames`: `names_of(accounts)`.
+  - `AccountAddresses`: `address_of(account)` and `account_at(address)`.
+  - `AccountLanguages`: `language_of(account)`.
+  - `AccountPeople`: `people(accounts)`, those with both a name and an address, for a feature that needs both.
+  - A feature's core asks only for the traits it reads. A read takes the caller's transaction if it has one, so it sees what that transaction wrote.
 
-**A deleted account leaves a tombstone.** So a sign-up that arrives after the deletion, late or twice, does not bring the name back. `forget_tombstones_laid_before(before, at_most)` deletes old tombstones, the oldest first. Each feature's tombstone chore calls it once no late message can arrive any more.
+**A deleted account leaves a tombstone.** So a message that arrives after the deletion, late or twice, brings back no part of it, and takes no address from whoever has it now. `forget_tombstones_laid_before(before, at_most)` deletes old tombstones, the oldest first. Each feature's tombstone chore calls it once no late message can arrive any more.
 
-For example, a feature's listener of the accounts keeps a name in its own transaction, and the feature later names the accounts it shows:
+**The listeners pass what they hear to the core through `HearsAccountNames`** (`remember_account_name`, `forget_account_name`). A core does not write these itself. It implements `KeepsAccountNames` instead, which hands over where it keeps the names (`kept_names()`) and its transactions (`transactions()`). The blanket implementation then hears every name in the same way, as `access`'s `KeepsAccess` does for who may do what. `AccountNameCatalog` is what readings, feedback and guests still use for the names; it goes once they ask for the parts.
 
-```rust
-feedback
-    .remember_account_name(Some(transaction), &account, &personal.name)
-    .await?;
+**The library knows no feature's contract.** Each feature's listener reads the accounts' events itself.
 
-let names = names.names_of(&givers).await?;
-```
-
-**The listeners pass what they hear to the core through `HearsAccountNames`** (`remember_account_name`, `forget_account_name`). A core does not write these itself. It implements `KeepsAccountNames` instead, which hands over where it keeps the names (`kept_names()`) and its transactions (`transactions()`). The blanket implementation then hears every name in the same way, as `access`'s `KeepsAccess` does for who may do what.
-
-**The library knows no feature's contract.** Each feature's listener reads the accounts' events itself. The feedback feature's listener also does more once an account is deleted, so the listeners stay in the features.
-
-**Each feature creates the tables in its own database.** This works like [`access`](../access/README.md): it is a shared mechanism, not shared data. The tables are `account_names` and `account_name_tombstones`. They have their own migration ledger, `_sqlx_migrations_account_names`, set up by `postgres::migrations()` and `sqlite::migrations()` beside the feature's own. The tombstones keep their time as microseconds since the Unix epoch. There are implementations in memory, on PostgreSQL and on SQLite, and all three must pass one conformance suite. Updates are written in the caller's transaction. Questions are read on the feature's own pool.
+**Each feature creates the tables in its own database.** This works like [`access`](../access/README.md): it is a shared mechanism, not shared data. The tables are `account_people`, one row per account with a column per part, and `account_tombstones`. A part a feature does not hear stays empty. They have their own migration ledger, `_sqlx_migrations_account_people`, set up by `postgres::migrations()` and `sqlite::migrations()` beside the feature's own. The tombstones keep their time as microseconds since the Unix epoch. There are implementations in memory, on PostgreSQL and on SQLite, and all three must pass one conformance suite. Updates are written in the caller's transaction.

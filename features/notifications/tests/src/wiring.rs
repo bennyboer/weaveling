@@ -8,7 +8,10 @@ use mailing::{FakeMailbox, Mailer};
 use messaging::{FakePublisher, Listener, Message, RoutingKey};
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_contract::{NOTED, NoticeEventDTO};
-use notifications_core::{KIND, NoticeEvent, NoticeId, NoticeMailing, NotificationsCore};
+use notifications_core::{
+    InMemoryAccountPeople, KIND, KnownAccounts, NoticeEvent, NoticeId, NoticeMailing,
+    NotificationsCore,
+};
 use notifications_wiring::Ports;
 use outbox::{InMemoryOutbox, Outbox};
 use serde_json::Value;
@@ -60,6 +63,7 @@ fn a_workbench_with(mailing: bool) -> Wired {
         events: store.clone(),
         settings: Arc::new(InMemoryEventStore::new()),
         transactions: Arc::new(InMemoryTransactions::new()),
+        accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
         catalog: Arc::new(InMemoryNoticeCatalog::new()),
         kept_blocks: Arc::new(InMemoryKeptBlocks::new()),
         inbox: Arc::new(InMemoryInbox::new(clock)),

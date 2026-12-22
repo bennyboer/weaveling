@@ -4,10 +4,10 @@ use async_trait::async_trait;
 use email::EmailAddress;
 
 use crate::InvitationChanges;
-use eventsourcing::{AccountId, Version};
+use eventsourcing::Version;
 use invitations_core::{
     CatalogError, InvitationCatalog, InvitationId, InvitationSummary, InvitationTokenDigest,
-    Person, ProjectLink, ProjectName,
+    ProjectLink, ProjectName,
 };
 use live::{Broadcaster, Teller};
 use time::OffsetDateTime;
@@ -120,26 +120,6 @@ impl InvitationCatalog for TellingInvitations {
         self.kept
             .forget_invitation_tombstones_laid_before(transaction, before, at_most)
             .await
-    }
-
-    async fn remember_person(
-        &self,
-        transaction: &mut Transaction,
-        person: &Person,
-    ) -> Result<(), CatalogError> {
-        self.kept.remember_person(transaction, person).await
-    }
-
-    async fn people(&self, accounts: &[AccountId]) -> Result<Vec<Person>, CatalogError> {
-        self.kept.people(accounts).await
-    }
-
-    async fn forget_person(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-    ) -> Result<(), CatalogError> {
-        self.kept.forget_person(transaction, account).await
     }
 
     async fn remember_project_name(

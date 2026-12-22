@@ -99,7 +99,7 @@ mod tests {
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
     use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
-    use notifications_core::{AddressKey, KeptBlocks};
+    use notifications_core::{AddressKey, InMemoryAccountPeople, KeptBlocks, KnownAccounts};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use transacting::InMemoryTransactions;
@@ -123,6 +123,7 @@ mod tests {
                 settings_store: Arc::new(InMemoryEventStore::new()),
                 transactions: transactions.clone(),
                 catalog: Arc::new(InMemoryNoticeCatalog::new()),
+                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
             },
             blocks.clone(),
             clock.clone(),

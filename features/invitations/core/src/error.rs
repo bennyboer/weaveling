@@ -1,4 +1,5 @@
 use access::AccessError;
+use accounts_support::AccountsError;
 use authorizing::AuthorizerError;
 use blocks_support::KeptBlocksError;
 use email::InvalidEmailAddress;
@@ -45,6 +46,8 @@ pub enum InvitationsError {
     Catalog(#[from] CatalogError),
     #[error(transparent)]
     Blocks(#[from] KeptBlocksError),
+    #[error(transparent)]
+    Accounts(#[from] AccountsError),
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
 }

@@ -3,10 +3,10 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
 use email::EmailAddress;
-use eventsourcing::{AccountId, Version};
+use eventsourcing::Version;
 use invitations_core::{
     CatalogError, InvitationCatalog, InvitationId, InvitationSummary, InvitationTokenDigest,
-    Outcome, Person, ProjectLink, ProjectName,
+    Outcome, ProjectLink, ProjectName,
 };
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -17,7 +17,6 @@ type Kept = BTreeMap<InvitationId, InvitationSummary>;
 pub struct InMemoryInvitationCatalog {
     tombstones: Arc<RwLock<BTreeMap<InvitationId, OffsetDateTime>>>,
     kept: Arc<RwLock<Kept>>,
-    people: Arc<RwLock<BTreeMap<String, Person>>>,
     projects: Arc<RwLock<KnownProjects>>,
 }
 
@@ -69,11 +68,6 @@ impl InMemoryInvitationCatalog {
             .read()
             .expect("invitation catalog lock poisoned")
             .clone();
-        let people = self
-            .people
-            .read()
-            .expect("invitation catalog lock poisoned")
-            .clone();
         let projects = self
             .projects
             .read()
@@ -81,7 +75,6 @@ impl InMemoryInvitationCatalog {
             .clone();
         let into_tombstones = self.tombstones.clone();
         let into_kept = self.kept.clone();
-        let into_people = self.people.clone();
         let into_projects = self.projects.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
@@ -89,9 +82,6 @@ impl InMemoryInvitationCatalog {
                 .write()
                 .expect("invitation catalog lock poisoned") = tombstones;
             *into_kept.write().expect("invitation catalog lock poisoned") = kept;
-            *into_people
-                .write()
-                .expect("invitation catalog lock poisoned") = people;
             *into_projects
                 .write()
                 .expect("invitation catalog lock poisoned") = projects;
@@ -241,20 +231,6 @@ impl InvitationCatalog for InMemoryInvitationCatalog {
         Ok(u64::try_from(long_gone.len()).expect("a count of tombstones fits"))
     }
 
-    async fn remember_person(
-        &self,
-        transaction: &mut Transaction,
-        person: &Person,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        self.people
-            .write()
-            .expect("invitation catalog lock poisoned")
-            .insert(person.account.to_string(), person.clone());
-
-        Ok(())
-    }
-
     async fn remember_project_name(
         &self,
         transaction: &mut Transaction,
@@ -387,33 +363,6 @@ impl InvitationCatalog for InMemoryInvitationCatalog {
             .names
             .values()
             .filter(|named| projects.contains(&named.project))
-            .cloned()
-            .collect())
-    }
-
-    async fn forget_person(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        self.people
-            .write()
-            .expect("invitation catalog lock poisoned")
-            .remove(account.as_str());
-
-        Ok(())
-    }
-
-    async fn people(&self, accounts: &[AccountId]) -> Result<Vec<Person>, CatalogError> {
-        let known = self
-            .people
-            .read()
-            .expect("invitation catalog lock poisoned");
-
-        Ok(known
-            .values()
-            .filter(|person| accounts.contains(&person.account))
             .cloned()
             .collect())
     }

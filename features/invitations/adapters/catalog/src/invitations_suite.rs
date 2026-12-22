@@ -4,7 +4,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use invitations_core::{
     CatalogError, DeclineReason, InvitationCatalog, InvitationId, InvitationSummary,
-    InvitationTokenDigest, Outcome, Person, ProjectLink, ProjectName, Role, Scope,
+    InvitationTokenDigest, Outcome, ProjectLink, ProjectName, Role, Scope,
 };
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions, Tried};
@@ -87,30 +87,6 @@ impl<C: InvitationCatalog> Committing<'_, C> {
                 .map_err(Tried::Refused)?;
 
             Ok(done)
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-    }
-
-    pub async fn remember_person(&self, person: &Person) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.catalog
-                .remember_person(transaction, person)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-    }
-
-    pub async fn forget_person(&self, account: &AccountId) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.catalog
-                .forget_person(transaction, account)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
         })
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
@@ -705,111 +681,6 @@ pub async fn the_tombstone_of_an_invitation_is_forgotten_oldest_first_and_at_mos
     );
 }
 
-fn a_person(account: &str, name: &str, email: &str) -> Person {
-    Person {
-        account: AccountId::from(account),
-        name: name.to_owned(),
-        email: EmailAddress::new(email).expect("a plain address"),
-    }
-}
-
-async fn known(catalog: &Committing<'_, impl InvitationCatalog>, person: &Person) {
-    catalog
-        .remember_person(person)
-        .await
-        .expect("remembering a person should succeed");
-}
-
-async fn people(
-    catalog: &Committing<'_, impl InvitationCatalog>,
-    accounts: &[&str],
-) -> Vec<Person> {
-    let accounts: Vec<AccountId> = accounts.iter().copied().map(AccountId::from).collect();
-
-    catalog
-        .people(&accounts)
-        .await
-        .expect("asking for people should succeed")
-}
-
-pub async fn the_people_asked_for_are_told_by_account_and_no_others(
-    catalog: &Committing<'_, impl InvitationCatalog>,
-) {
-    // given: three people known
-    known(
-        catalog,
-        &a_person("account_hedy", "Hedy Lamarr", "hedy@example.com"),
-    )
-    .await;
-    known(
-        catalog,
-        &a_person("account_grace", "Grace Hopper", "grace@example.com"),
-    )
-    .await;
-    known(
-        catalog,
-        &a_person("account_ada", "Ada Lovelace", "ada@example.com"),
-    )
-    .await;
-
-    // then: asking for nobody tells nobody
-    assert!(people(catalog, &[]).await.is_empty());
-    // and: asking for some tells those known, by account
-    assert_eq!(
-        people(catalog, &["account_grace", "account_nobody", "account_ada"]).await,
-        vec![
-            a_person("account_ada", "Ada Lovelace", "ada@example.com"),
-            a_person("account_grace", "Grace Hopper", "grace@example.com"),
-        ]
-    );
-}
-
-pub async fn a_person_forgotten_is_known_no_more_and_nobody_else_with_them(
-    catalog: &Committing<'_, impl InvitationCatalog>,
-) {
-    // given: two people known
-    known(catalog, &a_person("account_ada", "Ada", "ada@example.com")).await;
-    known(catalog, &a_person("account_bo", "Bo", "bo@example.com")).await;
-
-    // when: one is forgotten, twice
-    for _ in 0..2 {
-        catalog
-            .forget_person(&AccountId::from("account_ada"))
-            .await
-            .expect("forgetting should succeed");
-    }
-
-    // then: the other alone is known
-    assert_eq!(
-        people(catalog, &["account_ada", "account_bo"]).await,
-        vec![a_person("account_bo", "Bo", "bo@example.com")]
-    );
-}
-
-pub async fn a_person_told_again_is_known_as_last_told(
-    catalog: &Committing<'_, impl InvitationCatalog>,
-) {
-    // given: a person known
-    known(catalog, &a_person("account_ada", "Ada", "ada@example.com")).await;
-
-    // when: they are told again
-    known(
-        catalog,
-        &a_person("account_ada", "Ada Lovelace", "lovelace@example.com"),
-    )
-    .await;
-
-    // then: they are known as last told
-    assert_eq!(
-        people(catalog, &["account_ada"]).await,
-        vec![a_person(
-            "account_ada",
-            "Ada Lovelace",
-            "lovelace@example.com"
-        )]
-    );
-}
-
 fn a_name(project: &str, version: u64, name: &str) -> ProjectName {
     ProjectName {
         project: ProjectLink::from(project),
@@ -1129,7 +1000,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     let kept = a_summary(an_id_at(1_000), "ada@example.com");
     remembered(catalog, &kept).await;
     name_known(catalog, &a_name("project_1", 1, "Shared")).await;
-    // when: a transaction remembers, forgets, knows a person and lays a tombstone
+    // when: a transaction remembers, forgets and lays a tombstone
     let mut transaction = catalog.begun().await;
     let uncommitted = catalog.uncommitted();
     uncommitted
@@ -1144,13 +1015,6 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
         .await
         .expect("forgetting should succeed");
     uncommitted
-        .remember_person(
-            &mut transaction,
-            &a_person("account_ada", "Ada", "ada@example.com"),
-        )
-        .await
-        .expect("remembering should succeed");
-    uncommitted
         .lay_project_tombstone(
             &mut transaction,
             &ProjectLink::from("project_1"),
@@ -1164,8 +1028,6 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
 
     // then: the list is as it was
     assert_eq!(listed(catalog).await, vec![kept]);
-    // and: nobody is known
-    assert!(people(catalog, &["account_ada"]).await.is_empty());
     // and: the name stands
     assert_eq!(
         names(catalog, &["project_1"]).await,
@@ -1351,15 +1213,6 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             the_addresses_invited_into_a_project_and_not_yet_answered_are_told_once_each
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            the_people_asked_for_are_told_by_account_and_no_others
-        );
-        $crate::catalog_conformance_case!($workbench, a_person_told_again_is_known_as_last_told);
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_person_forgotten_is_known_no_more_and_nobody_else_with_them
         );
         $crate::catalog_conformance_case!(
             $workbench,

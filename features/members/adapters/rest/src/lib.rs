@@ -264,7 +264,7 @@ mod tests {
 
     use super::*;
 
-    use members_core::MembersStores;
+    use members_core::{InMemoryAccountPeople, KnownAccounts, MembersStores};
 
     fn served(broadcaster: &Broadcaster<MembershipChanges>, agent: Agent) -> TestServer {
         let members = MembersCore::new(
@@ -272,6 +272,7 @@ mod tests {
                 store: Arc::new(InMemoryEventStore::new()),
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: Arc::new(InMemoryMembershipCatalog::new()),
+                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
             },
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

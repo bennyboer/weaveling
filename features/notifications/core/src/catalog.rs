@@ -1,7 +1,6 @@
 use std::error::Error;
 
 use async_trait::async_trait;
-use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use speech::Language;
 use thiserror::Error;
@@ -24,15 +23,6 @@ pub struct NoticeSummary {
     pub channels: Channels,
     pub noted_at: OffsetDateTime,
     pub dismissed_at: Option<OffsetDateTime>,
-}
-
-/// An account as heard when it signed up: its name, shown in notices,
-/// and its address, never shown, used only to find the account a link made for that address is meant for.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Person {
-    pub account: AccountId,
-    pub name: String,
-    pub email: EmailAddress,
 }
 
 /// The language an account speaks, as heard last, with the version of the account that told it.
@@ -64,11 +54,10 @@ impl CatalogError {
     }
 }
 
-/// Personal data: the names and email addresses of accounts, and whom each notice is for.
+/// Personal data: whom each notice is for.
+/// Names, addresses and languages of accounts are kept by `accounts-support`.
 /// `notices` lists each notice: its account, or the guest without an account it is for, its project,
 /// its subject, and what it is about.
-/// `people` keeps each account's name and email address.
-/// `account_languages` keeps the language each account speaks.
 /// `project_names` keeps each project's name.
 /// `notice_tombstones` and `project_tombstones` keep what is gone, and since when.
 /// Kept to show the bell, and to name people and projects in notices and mail.
@@ -100,52 +89,6 @@ pub trait NoticeCatalog: Send + Sync {
         account: &AccountId,
         channel: Channel,
     ) -> Result<u64, CatalogError>;
-
-    /// Remembers an account's name and address. An address belongs to one account at a time,
-    /// so another account remembered with the same address is forgotten.
-    async fn remember_person(
-        &self,
-        transaction: &mut Transaction,
-        person: &Person,
-    ) -> Result<(), CatalogError>;
-
-    /// The people asked for, as far as they are remembered.
-    /// A caller holding a transaction passes it, so the read sees what it wrote and needs no second connection.
-    async fn people(
-        &self,
-        within: Option<&mut Transaction>,
-        accounts: &[AccountId],
-    ) -> Result<Vec<Person>, CatalogError>;
-
-    /// Returns the account remembered with an address, if there is one,
-    /// read in the transaction the address is heard of in.
-    async fn account_at(
-        &self,
-        transaction: &mut Transaction,
-        email: &EmailAddress,
-    ) -> Result<Option<AccountId>, CatalogError>;
-
-    /// Remembers the language an account speaks, unless a newer one is remembered already.
-    async fn remember_language(
-        &self,
-        transaction: &mut Transaction,
-        spoken: &SpokenLanguage,
-    ) -> Result<(), CatalogError>;
-
-    /// Returns the language an account speaks, if one is remembered.
-    /// A caller holding a transaction passes it, so the read sees what it wrote and needs no second connection.
-    async fn language_of(
-        &self,
-        within: Option<&mut Transaction>,
-        account: &AccountId,
-    ) -> Result<Option<Language>, CatalogError>;
-
-    /// Forgets an account's name, address and language, once its account is deleted.
-    async fn forget_person(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-    ) -> Result<(), CatalogError>;
 
     /// Returns every notice listed for an account, dismissed or not,
     /// read in the transaction they are forgotten in.

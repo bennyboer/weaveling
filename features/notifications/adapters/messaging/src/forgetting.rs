@@ -49,8 +49,9 @@ mod tests {
     use messaging::{Listener, RoutingKey};
     use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
     use notifications_core::{
-        About, AddressKey, Channel, Channels, KIND, NoticeCatalog, NoticeEvent, NoticeId,
-        NoticeKind, Person, ProjectLink, Recipient, Role, SETTINGS_KIND, SettingsEvent,
+        About, AccountPeople, AddressKey, Channel, Channels, InMemoryAccountPeople, KIND,
+        KnownAccounts, NoticeCatalog, NoticeEvent, NoticeId, NoticeKind, Person, ProjectLink,
+        Recipient, Role, SETTINGS_KIND, SettingsEvent,
     };
     use serde_json::{Value, json};
     use time::OffsetDateTime;
@@ -64,6 +65,7 @@ mod tests {
         store: Arc<InMemoryEventStore<NoticeEvent>>,
         settings: Arc<InMemoryEventStore<SettingsEvent>>,
         catalog: Arc<InMemoryNoticeCatalog>,
+        accounts: Arc<InMemoryAccountPeople>,
         notifications: NotificationsCore,
         listener: Inboxed<ForgetNoticesOfDeletedAccountListener>,
     }
@@ -73,6 +75,7 @@ mod tests {
         let store = Arc::new(InMemoryEventStore::new());
         let settings = Arc::new(InMemoryEventStore::new());
         let catalog = Arc::new(InMemoryNoticeCatalog::new());
+        let accounts = Arc::new(InMemoryAccountPeople::new());
         let transactions = Arc::new(InMemoryTransactions::new());
         let notifications = NotificationsCore::new(
             NotificationStores {
@@ -80,6 +83,7 @@ mod tests {
                 settings_store: settings.clone(),
                 transactions: transactions.clone(),
                 catalog: catalog.clone(),
+                accounts: KnownAccounts::of(accounts.clone()),
             },
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
@@ -96,6 +100,7 @@ mod tests {
             store,
             settings,
             catalog,
+            accounts,
         }
     }
 
@@ -260,7 +265,7 @@ mod tests {
         assert_eq!(bench.events_of(&cy_s).await, 2);
         assert_eq!(
             bench
-                .catalog
+                .accounts
                 .people(
                     None,
                     &[AccountId::from("account_bo"), AccountId::from("account_cy")]

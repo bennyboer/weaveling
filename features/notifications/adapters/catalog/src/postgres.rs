@@ -1,11 +1,9 @@
 use async_trait::async_trait;
-use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    CatalogError, Channel, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
-    ProjectName, SpokenLanguage, Subject,
+    CatalogError, Channel, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, ProjectLink,
+    ProjectName, Subject,
 };
-use speech::Language;
 use sqlx::migrate::Migrator;
 use sqlx::postgres::PgRow;
 use sqlx::types::Json;
@@ -56,39 +54,6 @@ const COUNT_OPEN_FOR: &str = "
       AND channels @> jsonb_build_array($2::text)
       AND (project IS NULL OR project NOT IN (SELECT project FROM project_tombstones))
 ";
-
-const FORGET_OTHERS_AT_ADDRESS: &str = "DELETE FROM people WHERE email = $1 AND account <> $2";
-
-const REMEMBER_PERSON: &str = "
-    INSERT INTO people (account, name, email)
-    VALUES ($1, $2, $3)
-    ON CONFLICT (account) DO UPDATE
-    SET name = EXCLUDED.name, email = EXCLUDED.email
-";
-
-const PEOPLE: &str = "
-    SELECT account, name, email
-    FROM people
-    WHERE account = ANY($1)
-    ORDER BY account
-";
-
-const FORGET_PERSON: &str = "DELETE FROM people WHERE account = $1";
-
-const REMEMBER_LANGUAGE: &str = "
-    INSERT INTO account_languages (account, version, language)
-    VALUES ($1, $2, $3)
-    ON CONFLICT (account) DO UPDATE
-    SET version  = EXCLUDED.version,
-        language = EXCLUDED.language
-    WHERE account_languages.version < EXCLUDED.version
-";
-
-const LANGUAGE_OF: &str = "SELECT language FROM account_languages WHERE account = $1";
-
-const FORGET_LANGUAGE: &str = "DELETE FROM account_languages WHERE account = $1";
-
-const ACCOUNT_AT: &str = "SELECT account FROM people WHERE email = $1";
 
 const NOTICES_OF: &str = "SELECT notice FROM notices WHERE account = $1 ORDER BY notice";
 
@@ -275,108 +240,6 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .map_err(CatalogError::backend)?;
 
         Ok(u64::try_from(counted).unwrap_or_default())
-    }
-
-    async fn remember_person(
-        &self,
-        transaction: &mut Transaction,
-        person: &Person,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(FORGET_OTHERS_AT_ADDRESS)
-            .bind(person.email.as_str())
-            .bind(person.account.to_string())
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-        sqlx::query(REMEMBER_PERSON)
-            .bind(person.account.to_string())
-            .bind(&person.name)
-            .bind(person.email.as_str())
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn people(
-        &self,
-        within: Option<&mut Transaction>,
-        accounts: &[AccountId],
-    ) -> Result<Vec<Person>, CatalogError> {
-        sqlx::query(PEOPLE)
-            .bind(accounts.iter().map(ToString::to_string).collect::<Vec<_>>())
-            .fetch_all(postgres::reader(within, &self.pool).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .iter()
-            .map(to_person)
-            .collect()
-    }
-
-    async fn account_at(
-        &self,
-        transaction: &mut Transaction,
-        email: &EmailAddress,
-    ) -> Result<Option<AccountId>, CatalogError> {
-        Ok(sqlx::query_scalar::<_, String>(ACCOUNT_AT)
-            .bind(email.as_str())
-            .fetch_optional(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .map(AccountId::from))
-    }
-
-    async fn forget_person(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(FORGET_PERSON)
-            .bind(account.to_string())
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-        sqlx::query(FORGET_LANGUAGE)
-            .bind(account.to_string())
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn remember_language(
-        &self,
-        transaction: &mut Transaction,
-        spoken: &SpokenLanguage,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(REMEMBER_LANGUAGE)
-            .bind(spoken.account.to_string())
-            .bind(i64::try_from(spoken.version.count()).map_err(CatalogError::backend)?)
-            .bind(spoken.language.tag())
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn language_of(
-        &self,
-        within: Option<&mut Transaction>,
-        account: &AccountId,
-    ) -> Result<Option<Language>, CatalogError> {
-        sqlx::query_scalar::<_, String>(LANGUAGE_OF)
-            .bind(account.to_string())
-            .fetch_optional(postgres::reader(within, &self.pool).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .map(|tag| {
-                Language::told(&tag)
-                    .ok_or_else(|| kept::unreadable(format!("{tag:?} is no language")))
-            })
-            .transpose()
     }
 
     async fn notices_of(
@@ -596,19 +459,4 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .map_err(CatalogError::backend)?
             .rows_affected())
     }
-}
-
-fn to_person(row: &PgRow) -> Result<Person, CatalogError> {
-    Ok(Person {
-        account: AccountId::from(
-            row.try_get::<String, _>("account")
-                .map_err(CatalogError::backend)?,
-        ),
-        name: row.try_get("name").map_err(CatalogError::backend)?,
-        email: EmailAddress::new(
-            &row.try_get::<String, _>("email")
-                .map_err(CatalogError::backend)?,
-        )
-        .map_err(CatalogError::backend)?,
-    })
 }

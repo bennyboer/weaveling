@@ -1,14 +1,12 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use email::EmailAddress;
 use eventsourcing::AccountId;
 use live::{Broadcaster, Teller};
 use notifications_core::{
-    CatalogError, Channel, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
-    ProjectName, SpokenLanguage, Subject,
+    CatalogError, Channel, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, ProjectLink,
+    ProjectName, Subject,
 };
-use speech::Language;
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -62,54 +60,6 @@ impl NoticeCatalog for TellingNotices {
         channel: Channel,
     ) -> Result<u64, CatalogError> {
         self.kept.count_open_for(account, channel).await
-    }
-
-    async fn remember_person(
-        &self,
-        transaction: &mut Transaction,
-        person: &Person,
-    ) -> Result<(), CatalogError> {
-        self.kept.remember_person(transaction, person).await
-    }
-
-    async fn people(
-        &self,
-        within: Option<&mut Transaction>,
-        accounts: &[AccountId],
-    ) -> Result<Vec<Person>, CatalogError> {
-        self.kept.people(within, accounts).await
-    }
-
-    async fn account_at(
-        &self,
-        transaction: &mut Transaction,
-        email: &EmailAddress,
-    ) -> Result<Option<AccountId>, CatalogError> {
-        self.kept.account_at(transaction, email).await
-    }
-
-    async fn remember_language(
-        &self,
-        transaction: &mut Transaction,
-        spoken: &SpokenLanguage,
-    ) -> Result<(), CatalogError> {
-        self.kept.remember_language(transaction, spoken).await
-    }
-
-    async fn language_of(
-        &self,
-        within: Option<&mut Transaction>,
-        account: &AccountId,
-    ) -> Result<Option<Language>, CatalogError> {
-        self.kept.language_of(within, account).await
-    }
-
-    async fn forget_person(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-    ) -> Result<(), CatalogError> {
-        self.kept.forget_person(transaction, account).await
     }
 
     async fn notices_of(

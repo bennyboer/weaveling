@@ -1,3 +1,4 @@
+use email::EmailAddress;
 use std::sync::Arc;
 
 use accounts_contract::{DELETED, PICTURE_CHANGED};
@@ -13,8 +14,8 @@ use inbox::{InMemoryInbox, Inboxed, KeptHandler};
 use members_catalog::InMemoryMembershipCatalog;
 use members_contract::{ChangeRoleRequest, MemberDTO, MembershipDTO, refused, role};
 use members_core::{
-    KIND, MembersAuthorizer, MembersCore, MembersCoreError, MembersError, MembersEvent,
-    MembersStores, MembershipCatalog, Person, ProjectLink, Role,
+    InMemoryAccountPeople, KIND, KnownAccounts, MembersAuthorizer, MembersCore, MembersCoreError,
+    MembersError, MembersEvent, MembersStores, MembershipCatalog, Person, ProjectLink, Role,
 };
 use members_messaging::{LetGoOfDeletedAccountListener, RememberPicturesListener};
 use messaging::{Listener, Message};
@@ -64,6 +65,7 @@ async fn a_project_of_three() -> Members {
             store: store.clone(),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: catalog.clone(),
+            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
         },
         Arc::new(MembersAuthorizer::new(catalog.clone())),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -86,7 +88,7 @@ async fn a_project_of_three() -> Members {
             &Person {
                 account: AccountId::from(account),
                 name: name.to_owned(),
-                email: email.to_owned(),
+                email: EmailAddress::new(email).expect("the address is well formed"),
             },
         )
         .await
@@ -435,6 +437,7 @@ async fn leaving_asks_whether_one_is_a_member_not_whether_one_may_read() {
             store,
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryMembershipCatalog::new()),
+            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
         },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

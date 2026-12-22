@@ -9,6 +9,7 @@ time = { workspace = true }
 sqlx = { workspace = true, optional = true }
 
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
+accounts-support = { version = "0.1.0", path = "../../../libraries/accounts-support", package = "weaveling-accounts-support" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
 live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live" }
@@ -26,8 +27,8 @@ notifications-store = { version = "0.1.0", path = "../adapters/store", package =
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "inbox/postgres", "notifications-catalog/postgres", "blocks-support/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "inbox/sqlite", "notifications-catalog/sqlite", "blocks-support/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "inbox/postgres", "notifications-catalog/postgres", "blocks-support/postgres", "accounts-support/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "inbox/sqlite", "notifications-catalog/sqlite", "blocks-support/sqlite", "accounts-support/sqlite"]
 
 [dev-dependencies]
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }

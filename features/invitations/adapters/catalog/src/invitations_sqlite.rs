@@ -4,7 +4,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use invitations_core::{
     CatalogError, InvitationCatalog, InvitationId, InvitationSummary, InvitationTokenDigest,
-    Person, ProjectLink, ProjectName,
+    ProjectLink, ProjectName,
 };
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
@@ -92,17 +92,6 @@ const FORGET_OLD_INVITATION_TOMBSTONES: &str = "
         LIMIT ?2
     )
 ";
-
-const REMEMBER_PERSON: &str = "
-    INSERT INTO people (account, name, email)
-    VALUES (?1, ?2, ?3)
-    ON CONFLICT (account) DO UPDATE
-    SET name = excluded.name, email = excluded.email
-";
-
-const PERSON: &str = "SELECT account, name, email FROM people WHERE account = ?1";
-
-const FORGET_PERSON: &str = "DELETE FROM people WHERE account = ?1";
 
 const REMEMBER_PROJECT_NAME: &str = "
     INSERT INTO project_names (project, version, name)
@@ -345,53 +334,6 @@ impl InvitationCatalog for SqliteInvitationCatalog {
             .rows_affected())
     }
 
-    async fn remember_person(
-        &self,
-        transaction: &mut Transaction,
-        person: &Person,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(REMEMBER_PERSON)
-            .bind(person.account.as_str())
-            .bind(&person.name)
-            .bind(person.email.as_str())
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn forget_person(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(FORGET_PERSON)
-            .bind(account.as_str())
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn people(&self, accounts: &[AccountId]) -> Result<Vec<Person>, CatalogError> {
-        let mut found = Vec::new();
-        for account in accounts {
-            let row = sqlx::query(PERSON)
-                .bind(account.as_str())
-                .fetch_optional(&self.pool)
-                .await
-                .map_err(CatalogError::backend)?;
-            if let Some(row) = row {
-                found.push(person_in(&row)?);
-            }
-        }
-        found.sort_by(|one, other| one.account.as_str().cmp(other.account.as_str()));
-
-        Ok(found)
-    }
-
     async fn remember_project_name(
         &self,
         transaction: &mut Transaction,
@@ -518,16 +460,5 @@ fn project_name_in(row: &SqliteRow) -> Result<ProjectName, CatalogError> {
         project: ProjectLink::from(project),
         version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
         name: row.try_get("name").map_err(CatalogError::backend)?,
-    })
-}
-
-fn person_in(row: &SqliteRow) -> Result<Person, CatalogError> {
-    let account: String = row.try_get("account").map_err(CatalogError::backend)?;
-    let email: String = row.try_get("email").map_err(CatalogError::backend)?;
-
-    Ok(Person {
-        account: AccountId::from(account),
-        name: row.try_get("name").map_err(CatalogError::backend)?,
-        email: EmailAddress::new(&email).map_err(CatalogError::backend)?,
     })
 }

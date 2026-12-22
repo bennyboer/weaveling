@@ -9,8 +9,8 @@ use live::Broadcaster;
 use mailing::Mailer;
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    KeptBlocks, NoticeCatalog, NoticeEvent, NoticeMailing, NotificationStores, NotificationsCore,
-    SettingsEvent,
+    InMemoryAccountPeople, KeptBlocks, KnownAccounts, NoticeCatalog, NoticeEvent, NoticeMailing,
+    NotificationStores, NotificationsCore, SettingsEvent,
 };
 use notifications_messaging::{
     CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener,
@@ -30,6 +30,7 @@ use wiring::{Assembled, Context, EventSourced, Feature, Storage, Unprepared, Wir
 use crate::forgetting::ForgetOldNotices;
 
 pub struct Ports {
+    pub accounts: KnownAccounts,
     pub events: Arc<dyn EventStore<NoticeEvent>>,
     pub settings: Arc<dyn EventStore<SettingsEvent>>,
     pub transactions: Arc<dyn Transactions>,
@@ -49,6 +50,7 @@ pub fn core(ports: &Ports, context: &Context) -> NotificationsCore {
                 settings_store: ports.settings.clone(),
                 transactions: ports.transactions.clone(),
                 catalog: ports.catalog.clone(),
+                accounts: ports.accounts.clone(),
             },
             ports.kept_blocks.clone(),
             context.clock.clone(),
@@ -104,6 +106,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                     ports.catalog.clone(),
                     broadcaster.clone(),
                 )),
+                accounts: ports.accounts.clone(),
             },
             ports.kept_blocks.clone(),
             context.clock.clone(),
@@ -179,6 +182,7 @@ impl Feature for NotificationsFeature {
             events,
             settings: Arc::new(InMemoryEventStore::new()),
             transactions,
+            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
             catalog: Arc::new(InMemoryNoticeCatalog::new()),
             kept_blocks: Arc::new(InMemoryKeptBlocks::new()),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
@@ -208,6 +212,9 @@ impl Feature for NotificationsFeature {
                 notifications_messaging::settings_message_for,
             )),
             transactions,
+            accounts: KnownAccounts::of(Arc::new(accounts_support::PostgresAccountPeople::new(
+                pool.clone(),
+            ))),
             catalog: Arc::new(notifications_catalog::PostgresNoticeCatalog::new(
                 pool.clone(),
             )),
@@ -225,6 +232,7 @@ impl Feature for NotificationsFeature {
             outbox::postgres::migrations(),
             notifications_catalog::postgres::migrations(),
             blocks_support::postgres::migrations(),
+            accounts_support::postgres::migrations(),
             inbox::postgres::migrations(),
         ]
     }
@@ -250,6 +258,9 @@ impl Feature for NotificationsFeature {
                 notifications_messaging::settings_message_for,
             )),
             transactions,
+            accounts: KnownAccounts::of(Arc::new(accounts_support::SqliteAccountPeople::new(
+                pool.clone(),
+            ))),
             catalog: Arc::new(notifications_catalog::SqliteNoticeCatalog::new(
                 pool.clone(),
             )),
@@ -267,6 +278,7 @@ impl Feature for NotificationsFeature {
             outbox::sqlite::migrations(),
             notifications_catalog::sqlite::migrations(),
             blocks_support::sqlite::migrations(),
+            accounts_support::sqlite::migrations(),
             inbox::sqlite::migrations(),
         ]
     }

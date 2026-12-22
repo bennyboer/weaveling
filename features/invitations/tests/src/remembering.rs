@@ -1,7 +1,7 @@
 use accounts_contract::{DELETED, SIGNED_UP, SIGNED_UP_BY_INVITATION};
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent};
-use invitations_core::{InvitationCatalog, Person};
+use invitations_core::{AccountPeople, Person};
 use invitations_messaging::{ForgetDeletedAccountListener, RememberWhoSignedUpListener};
 use messaging::{Listener, Message, RoutingKey};
 use serde_json::{Value, json};
@@ -32,8 +32,8 @@ fn a_sign_up(named: &str, email: &str) -> Value {
 
 async fn known(wired: &Wired) -> Vec<Person> {
     wired
-        .catalog
-        .people(&[AccountId::from("account_ada")])
+        .accounts
+        .people(None, &[AccountId::from("account_ada")])
         .await
         .expect("asking should succeed")
 }

@@ -7,8 +7,8 @@ use live::Broadcaster;
 use live::testing::Subscriber;
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    About, AddressKey, Channel, Channels, NoticeCatalog, NoticeId, NoticeSummary,
-    NotificationStores, NotificationsCore, ProjectLink, Recipient, Role,
+    About, AddressKey, Channel, Channels, InMemoryAccountPeople, KnownAccounts, NoticeCatalog,
+    NoticeId, NoticeSummary, NotificationStores, NotificationsCore, ProjectLink, Recipient, Role,
 };
 use notifications_rest::{NoticeChanges, NotificationsTopic, TellingNotices};
 use time::OffsetDateTime;
@@ -32,6 +32,7 @@ fn a_workbench() -> Told {
                     Arc::new(InMemoryNoticeCatalog::new()),
                     broadcaster.clone(),
                 )),
+                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
             },
             Arc::new(InMemoryKeptBlocks::new()),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

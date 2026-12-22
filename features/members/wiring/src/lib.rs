@@ -9,7 +9,8 @@ use live::{BroadcastChangesListener, Broadcaster};
 use members_catalog::InMemoryMembershipCatalog;
 use members_contract::EVERY_MEMBERS;
 use members_core::{
-    MembersAuthorizer, MembersCore, MembersEvent, MembersStores, MembershipCatalog,
+    InMemoryAccountPeople, KnownAccounts, MembersAuthorizer, MembersCore, MembersEvent,
+    MembersStores, MembershipCatalog,
 };
 use members_messaging::{
     CatalogueMembersListener, DisbandMembersOfDeletedProjectListener,
@@ -25,6 +26,7 @@ use wiring::{Assembled, Context, EventSourced, Feature, Secrets, Storage, Unprep
 pub const LIVE: &str = "broadcast-membership-changes";
 
 pub struct Ports {
+    pub accounts: KnownAccounts,
     pub events: Arc<dyn EventStore<MembersEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn MembershipCatalog>,
@@ -39,6 +41,7 @@ pub fn core(ports: &Ports, context: &Context) -> MembersCore {
             store: ports.events.clone(),
             transactions: ports.transactions.clone(),
             catalog: ports.catalog.clone(),
+            accounts: ports.accounts.clone(),
         },
         ports.authorizer.clone(),
         context.clock.clone(),
@@ -91,11 +94,13 @@ impl Feature for MembersFeature {
             transactions,
             outbox,
         } = EventSourced::in_memory(members_messaging::message_for, context);
+        let accounts = KnownAccounts::of(Arc::new(InMemoryAccountPeople::new()));
         let catalog: Arc<dyn MembershipCatalog> = Arc::new(InMemoryMembershipCatalog::new());
 
         Ports {
             events,
             transactions,
+            accounts,
             catalog: catalog.clone(),
             authorizer: Arc::new(MembersAuthorizer::new(catalog)),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
@@ -115,12 +120,16 @@ impl Feature for MembersFeature {
             members_messaging::message_for,
             context,
         );
+        let accounts = KnownAccounts::of(Arc::new(accounts_support::PostgresAccountPeople::new(
+            pool.clone(),
+        )));
         let catalog: Arc<dyn MembershipCatalog> =
             Arc::new(members_catalog::PostgresMembershipCatalog::new(pool));
 
         Ok(Ports {
             events,
             transactions,
+            accounts,
             catalog: catalog.clone(),
             authorizer: Arc::new(MembersAuthorizer::new(catalog)),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
@@ -134,6 +143,7 @@ impl Feature for MembersFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             members_catalog::postgres::migrations(),
+            accounts_support::postgres::migrations(),
             inbox::postgres::migrations(),
         ]
     }
@@ -150,12 +160,16 @@ impl Feature for MembersFeature {
             members_messaging::message_for,
             context,
         );
+        let accounts = KnownAccounts::of(Arc::new(accounts_support::SqliteAccountPeople::new(
+            pool.clone(),
+        )));
         let catalog: Arc<dyn MembershipCatalog> =
             Arc::new(members_catalog::SqliteMembershipCatalog::new(pool));
 
         Ok(Ports {
             events,
             transactions,
+            accounts,
             catalog: catalog.clone(),
             authorizer: Arc::new(MembersAuthorizer::new(catalog)),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
@@ -169,6 +183,7 @@ impl Feature for MembersFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             members_catalog::sqlite::migrations(),
+            accounts_support::sqlite::migrations(),
             inbox::sqlite::migrations(),
         ]
     }
@@ -326,6 +341,7 @@ mod tests {
 
 #[cfg(all(test, feature = "postgres"))]
 mod postgres_tests {
+    use email::EmailAddress;
     use eventsourcing::{AccountId, Agent};
     use members_core::Person;
     use test_harness::PostgresFixture;
@@ -449,7 +465,8 @@ mod postgres_tests {
                                 &Person {
                                     account: AccountId::from("account_ada"),
                                     name: "Ada".to_owned(),
-                                    email: "ada@example.com".to_owned(),
+                                    email: EmailAddress::new("ada@example.com")
+                                        .expect("the address is well formed"),
                                 },
                             )
                             .await,

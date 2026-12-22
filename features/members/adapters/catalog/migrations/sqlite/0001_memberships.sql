@@ -13,12 +13,6 @@ CREATE TABLE memberships (
 CREATE INDEX memberships_by_account ON memberships (account, project);
 
 
-CREATE TABLE people (
-    account          TEXT    PRIMARY KEY,
-    name             TEXT    NOT NULL,
-    email            TEXT    NOT NULL
-);
-
 CREATE TABLE project_trash (
     project          TEXT    PRIMARY KEY,
     version          INTEGER NOT NULL,

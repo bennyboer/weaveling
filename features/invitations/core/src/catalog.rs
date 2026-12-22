@@ -44,13 +44,6 @@ pub struct ListedInvitation {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Person {
-    pub account: AccountId,
-    pub name: String,
-    pub email: EmailAddress,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectName {
     pub project: ProjectLink,
     pub version: Version,
@@ -81,7 +74,7 @@ impl CatalogError {
 }
 
 /// Personal data: in `invitation_summaries`, each invitation's address and issuing account.
-/// In `people`, each account's name and email address.
+/// Names and addresses of accounts are kept by `accounts-support`.
 /// In `project_names`, each project's name.
 /// `project_trash` and the two tombstone tables keep no personal data.
 /// Kept so that invitations can be listed, and show who invited whom into what.
@@ -139,21 +132,6 @@ pub trait InvitationCatalog: Send + Sync {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError>;
-
-    async fn remember_person(
-        &self,
-        transaction: &mut Transaction,
-        person: &Person,
-    ) -> Result<(), CatalogError>;
-
-    async fn people(&self, accounts: &[AccountId]) -> Result<Vec<Person>, CatalogError>;
-
-    /// Forgets an account's name and email address once the account is deleted.
-    async fn forget_person(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-    ) -> Result<(), CatalogError>;
 
     async fn remember_project_name(
         &self,

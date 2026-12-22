@@ -42,7 +42,9 @@ mod tests {
     use clock::FixedClock;
     use eventsourcing::{AccountId, Agent, AggregateId, EventStore, InMemoryEventStore, Version};
     use members_catalog::InMemoryMembershipCatalog;
-    use members_core::{KIND, MembersEvent, ProjectLink, Role};
+    use members_core::{
+        InMemoryAccountPeople, KIND, KnownAccounts, MembersEvent, ProjectLink, Role,
+    };
     use messaging::{Listener, RoutingKey};
     use serde_json::json;
     use time::OffsetDateTime;
@@ -71,6 +73,7 @@ mod tests {
                 store: store.clone(),
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: Arc::new(InMemoryMembershipCatalog::new()),
+                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
             },
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

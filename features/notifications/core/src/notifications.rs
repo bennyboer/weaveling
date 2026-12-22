@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
-use std::slice;
 use std::sync::Arc;
 
+use accounts_support::{AccountLanguages, AccountPeople, KeptAccounts, Person};
 use blocks_support::{Block, BlockedBy, BlockedFrom, BlockedSubject, KeepsBlocks, KeptBlocks};
 use clock::Clock;
 use email::EmailAddress;
@@ -15,7 +15,7 @@ use transacting::{Transaction, Transactions};
 
 use email::{AddressDigest, AddressKey};
 
-use crate::catalog::{NoticeCatalog, NoticeSummary, Person, ProjectName, SpokenLanguage};
+use crate::catalog::{NoticeCatalog, NoticeSummary, ProjectName, SpokenLanguage};
 use crate::error::NotificationsError;
 use crate::id::NoticeId;
 use crate::mailing::NoticeMailing;
@@ -42,12 +42,33 @@ pub const UNDISMISSED_KEPT_FOR: Duration = Duration::days(90);
 pub const OPEN_LISTED_AT_MOST: u64 = 50;
 
 /// What notifications keeps of its own: the events of notices and of settings, the list of notices,
-/// and the transactions they are written in.
+/// what it keeps of the accounts, and the transactions they are written in.
 pub struct NotificationStores {
     pub notice_store: Arc<dyn EventStore<NoticeEvent>>,
     pub settings_store: Arc<dyn EventStore<SettingsEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn NoticeCatalog>,
+    pub accounts: KnownAccounts,
+}
+
+/// What notifications keeps of the accounts: how it is written,
+/// and the parts it reads, their names, addresses and languages.
+#[derive(Clone)]
+pub struct KnownAccounts {
+    pub kept: Arc<dyn KeptAccounts>,
+    pub people: Arc<dyn AccountPeople>,
+    pub languages: Arc<dyn AccountLanguages>,
+}
+
+impl KnownAccounts {
+    /// One store of what is kept of the accounts, handed over as each part notifications reads.
+    pub fn of<T: KeptAccounts + AccountPeople + AccountLanguages + 'static>(store: Arc<T>) -> Self {
+        Self {
+            kept: store.clone(),
+            people: store.clone(),
+            languages: store,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -59,6 +80,7 @@ pub struct NotificationsCore {
     settings_events: Arc<EventSourcingService<NotificationSettings>>,
     address_key: AddressKey,
     catalog: Arc<dyn NoticeCatalog>,
+    accounts: KnownAccounts,
     kept_blocks: Arc<dyn KeptBlocks>,
     clock: Arc<dyn Clock>,
     pub(crate) mailing: Option<NoticeMailing>,
@@ -76,6 +98,7 @@ impl NotificationsCore {
             settings_store,
             transactions,
             catalog,
+            accounts,
         } = stores;
 
         Self {
@@ -92,6 +115,7 @@ impl NotificationsCore {
             settings_store,
             transactions,
             catalog,
+            accounts,
             kept_blocks,
             clock,
             mailing: None,
@@ -327,13 +351,7 @@ impl NotificationsCore {
             .collect();
 
         Ok(Names {
-            people: self
-                .catalog
-                .people(None, &accounts)
-                .await?
-                .into_iter()
-                .map(|person| (person.account, person.name))
-                .collect(),
+            people: self.accounts.people.names_of(&accounts).await?,
             projects: self
                 .catalog
                 .project_names(&projects)
@@ -366,7 +384,8 @@ impl NotificationsCore {
         let (to, language) = match standing.state.recipient() {
             Recipient::Account(account) => (
                 self.address_of(None, account).await?,
-                self.catalog
+                self.accounts
+                    .languages
                     .language_of(None, account)
                     .await?
                     .unwrap_or_default(),
@@ -516,13 +535,7 @@ impl NotificationsCore {
         within: Option<&mut Transaction>,
         account: &AccountId,
     ) -> Result<Option<EmailAddress>, NotificationsError> {
-        Ok(self
-            .catalog
-            .people(within, slice::from_ref(account))
-            .await?
-            .into_iter()
-            .next()
-            .map(|person| person.email))
+        Ok(self.accounts.people.address_of(within, account).await?)
     }
 
     /// The account remembered with an address, if there is one, read in the transaction it is heard of in.
@@ -531,7 +544,11 @@ impl NotificationsCore {
         transaction: &mut Transaction,
         email: &EmailAddress,
     ) -> Result<Option<AccountId>, NotificationsError> {
-        Ok(self.catalog.account_at(transaction, email).await?)
+        Ok(self
+            .accounts
+            .people
+            .account_at(Some(transaction), email)
+            .await?)
     }
 
     pub async fn remember_person(
@@ -540,7 +557,14 @@ impl NotificationsCore {
         person: &Person,
     ) -> Result<(), NotificationsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog.remember_person(transaction, person).await?;
+            self.accounts
+                .kept
+                .remember_name(transaction, &person.account, &person.name)
+                .await?;
+            self.accounts
+                .kept
+                .remember_address(transaction, &person.account, &person.email)
+                .await?;
 
             Ok(())
         })
@@ -553,7 +577,8 @@ impl NotificationsCore {
         account: &AccountId,
     ) -> Result<Option<Language>, NotificationsError> {
         Ok(self
-            .catalog
+            .accounts
+            .languages
             .language_of(Some(&mut *transaction), account)
             .await?)
     }
@@ -565,7 +590,15 @@ impl NotificationsCore {
         spoken: &SpokenLanguage,
     ) -> Result<(), NotificationsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog.remember_language(transaction, spoken).await?;
+            self.accounts
+                .kept
+                .remember_language(
+                    transaction,
+                    &spoken.account,
+                    spoken.language,
+                    spoken.version,
+                )
+                .await?;
 
             Ok(())
         })
@@ -635,7 +668,7 @@ impl NotificationsCore {
             for notice in &notices {
                 self.forget_notice(transaction, notice, now).await?;
             }
-            self.catalog.forget_person(transaction, account).await?;
+            self.accounts.kept.forget(transaction, account, now).await?;
             self.settings_store
                 .forget(
                     transaction,
@@ -701,12 +734,17 @@ impl NotificationsCore {
                 .catalog
                 .forget_notice_tombstones_laid_before(transaction, before, at_most)
                 .await?;
+            let accounts = self
+                .accounts
+                .kept
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
             let blocks = self
                 .kept_blocks
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            Ok(projects + notices + blocks)
+            Ok(projects + notices + accounts + blocks)
         })
     }
 

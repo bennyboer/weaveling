@@ -119,7 +119,7 @@ mod tests {
 
     use super::*;
 
-    use notifications_core::NotificationStores;
+    use notifications_core::{InMemoryAccountPeople, KnownAccounts, NotificationStores};
 
     struct Bench {
         told: Arc<InMemoryOutbox>,
@@ -142,6 +142,7 @@ mod tests {
                 settings_store: Arc::new(InMemoryEventStore::new()),
                 transactions: transactions.clone(),
                 catalog: Arc::new(InMemoryNoticeCatalog::new()),
+                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
             },
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),

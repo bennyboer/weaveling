@@ -4,8 +4,8 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use eventsourcing::{AccountId, Version};
 use members_core::{
-    CatalogError, Leaving, Membership, MembershipCatalog, Person, Pictured, ProjectLink,
-    ProjectMembers, Role,
+    CatalogError, Leaving, Membership, MembershipCatalog, Pictured, ProjectLink, ProjectMembers,
+    Role,
 };
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -21,7 +21,6 @@ type Pictures = BTreeMap<String, (Version, Option<String>, Option<OffsetDateTime
 #[derive(Debug, Default)]
 pub struct InMemoryMembershipCatalog {
     kept: Arc<RwLock<Kept>>,
-    people: Arc<RwLock<BTreeMap<String, Person>>>,
     trash: Arc<RwLock<Trash>>,
     leaving: Arc<RwLock<LeavingAccounts>>,
     pictures: Arc<RwLock<Pictures>>,
@@ -46,11 +45,6 @@ impl InMemoryMembershipCatalog {
             .read()
             .expect("membership catalog lock poisoned")
             .clone();
-        let people = self
-            .people
-            .read()
-            .expect("membership catalog lock poisoned")
-            .clone();
         let trash = self
             .trash
             .read()
@@ -67,16 +61,12 @@ impl InMemoryMembershipCatalog {
             .expect("membership catalog lock poisoned")
             .clone();
         let into_kept = self.kept.clone();
-        let into_people = self.people.clone();
         let into_trash = self.trash.clone();
         let into_leaving = self.leaving.clone();
         let into_pictures = self.pictures.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
             *into_kept.write().expect("membership catalog lock poisoned") = kept;
-            *into_people
-                .write()
-                .expect("membership catalog lock poisoned") = people;
             *into_trash
                 .write()
                 .expect("membership catalog lock poisoned") = trash;
@@ -144,47 +134,6 @@ impl MembershipCatalog for InMemoryMembershipCatalog {
                     role,
                 })
             })
-            .collect())
-    }
-
-    async fn remember_person(
-        &self,
-        transaction: &mut Transaction,
-        person: &Person,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        self.people
-            .write()
-            .expect("membership catalog lock poisoned")
-            .insert(person.account.to_string(), person.clone());
-
-        Ok(())
-    }
-
-    async fn forget_person(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        self.people
-            .write()
-            .expect("membership catalog lock poisoned")
-            .remove(account.as_str());
-
-        Ok(())
-    }
-
-    async fn people(&self, accounts: &[AccountId]) -> Result<Vec<Person>, CatalogError> {
-        let known = self
-            .people
-            .read()
-            .expect("membership catalog lock poisoned");
-
-        Ok(known
-            .values()
-            .filter(|person| accounts.contains(&person.account))
-            .cloned()
             .collect())
     }
 

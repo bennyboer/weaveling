@@ -9,8 +9,8 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKeptBlocks, InMemoryTokenKeys};
 use invitations_core::{
-    Guards, InvitationCatalog, InvitationId, InvitationStores, InvitationsCore, Person,
-    ProjectLink, ProjectName, Remembered, Role,
+    Guards, InMemoryAccountPeople, InvitationCatalog, InvitationId, InvitationStores,
+    InvitationsCore, KnownAccounts, Person, ProjectLink, ProjectName, Remembered, Role,
 };
 use invitations_rest::{InvitationChanges, TellingInvitations};
 use live::Broadcaster;
@@ -43,6 +43,7 @@ fn a_workbench() -> Told {
             Remembered {
                 kept_blocks: Arc::new(InMemoryKeptBlocks::new()),
                 access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
             },
             Guards {
                 authorizer: Arc::new(AllowingEverything),

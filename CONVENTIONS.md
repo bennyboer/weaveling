@@ -63,6 +63,7 @@ The name shapes that every feature repeats:
 - `<Things>Core` is the feature's only way in, and `<Things>Error` holds its errors. Examples: `ProjectsCore`, `ProjectsError`. Both are plural, like the feature. Use a name like `MembersCoreError` only where the aggregate's `<Thing>Error` already uses the plain name.
 - `<Thing>Service` sits behind the core and is not exported.
 - `InMemory<Thing>Catalog`, `Postgres<Thing>Catalog`
+- `Known<Things>` for a copy of what another feature owns, see [below](#a-copy-of-what-another-feature-owns-is-knownthings)
 
 In the client, a **`<Thing>Page`** is what a route mounts, and the one place a `#[component]` stays. It reads the address, puts the masthead above, and passes plain values down to the parts it shows. Examples: `BoardPage`, `IdeasPage`, `WritePage`. A page of a project's views lives in `app/`, in a file named after it. A page that belongs to one feature lives in that feature's folder, as `SignInPage` in `accounts/sign_in` and `SharedWithYouPage` in `guests`. Every page beyond the workspace and the ways in (signing in, an invitation, setting up) is mounted lazily, as a `LazyRoute` in `app/lazy.rs`, so the first download stays small. *Pages beside their feature since the client rework, 2026-12-19; the last eager page, the guest's reading view, made lazy 2026-12-20.*
 
@@ -79,6 +80,14 @@ Type names are singular and built on the aggregate's own name: `ProjectSummary` 
 A listener is named for what it does. Its name is a verb phrase that ends in **`Listener`**: `CatalogueProjectsListener`, `DeleteOnProjectDeletedListener`, `BroadcastChangesListener`. This way, the wiring reads as a list of what happens. It also makes a listener recognisable as a listener wherever it is used. Do not use a name like `ProjectCatalogProjector`. A role noun says what a thing is, not what it does. Two role nouns in a row say even less.
 
 The core method a listener calls is named the same way, for what it does: `catalogue_known_project_guest`, `rename_known_guest_after`, `forget_reading_copy`. It is never named for the message it was called on, as `reading_copy_deleted` or `name_heard`. Several listeners may hear the same message, and their methods cannot all take its name. *Decided with the user 2026-12-13.*
+
+### A copy of what another feature owns is `Known<Things>`
+
+A feature's own read model is a `<Thing>Catalog`: `NoticeCatalog`, `MembershipCatalog`. A copy of what another feature owns, kept by listening to it, is named `Known<Things>`, plural, for what it copies: `KnownProjects` and `KnownAccounts` in blocks, `KnownAccounts` in notifications, members and invitations. The name tells two things a `Catalog` does not. The feature does not own what it holds, so it never decides what is true about it, only follows what it hears. And it says whose things they are. The field that holds it is named for the things too: `accounts`, `projects`.
+
+A support library's port that listeners write through is `Kept<Things>`, as `KeptAccounts` and `KeptBlocks`. Its read parts are named for the part, as `AccountNames` and `AccountAddresses`. A feature that asks for several parts bundles them in its own `Known<Things>` struct, holding only the parts it reads.
+
+Where the domain itself says "known", as the guests' known project guests, the owner keeps its `Catalog`, `KnownProjectGuestCatalog`, and the copy elsewhere is `KnownProjectGuests`. *Decided with the user 2026-12-22.*
 
 ### A reading copy is named in full
 

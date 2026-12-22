@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use access::{KeepsAccess, KeptAccess};
+use accounts_support::{AccountPeople, KeptAccounts, Person};
 use acting::Acting;
 use authorizing::{Act, Authorizer, Verdict};
 use blocks_support::{Block, BlockedBy, BlockedFrom, BlockedSubject, KeepsBlocks, KeptBlocks};
@@ -12,8 +13,7 @@ use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
 use crate::catalog::{
-    InvitationCatalog, InvitationSummary, InvitationToYou, ListedInvitation, Person, ProjectName,
-    Status,
+    InvitationCatalog, InvitationSummary, InvitationToYou, ListedInvitation, ProjectName, Status,
 };
 use crate::error::InvitationsError;
 use crate::id::InvitationId;
@@ -31,10 +31,28 @@ pub struct InvitationStores {
     pub keys: Arc<dyn TokenKeys>,
 }
 
-/// What invitations keeps from other features' messages: the blocks, and access.
+/// What invitations keeps from other features' messages: the blocks, access, and the accounts' people.
 pub struct Remembered {
     pub kept_blocks: Arc<dyn KeptBlocks>,
     pub access: KeptAccess,
+    pub accounts: KnownAccounts,
+}
+
+/// What invitations keeps of the accounts: how it is written, and the names and addresses it reads.
+#[derive(Clone)]
+pub struct KnownAccounts {
+    pub kept: Arc<dyn KeptAccounts>,
+    pub people: Arc<dyn AccountPeople>,
+}
+
+impl KnownAccounts {
+    /// One store of what is kept of the accounts, handed over as each part invitations reads.
+    pub fn of<T: KeptAccounts + AccountPeople + 'static>(store: Arc<T>) -> Self {
+        Self {
+            kept: store.clone(),
+            people: store,
+        }
+    }
 }
 
 /// What decides who may do what, and how often: the authorizer and the throttles.
@@ -51,6 +69,7 @@ pub struct InvitationsCore {
     pub(crate) catalog: Arc<dyn InvitationCatalog>,
     kept_blocks: Arc<dyn KeptBlocks>,
     pub(crate) access: KeptAccess,
+    pub(crate) accounts: KnownAccounts,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
     links_to: Option<String>,
@@ -72,6 +91,7 @@ impl InvitationsCore {
         let Remembered {
             kept_blocks,
             access,
+            accounts,
         } = remembered;
         let Guards {
             authorizer,
@@ -85,6 +105,7 @@ impl InvitationsCore {
             catalog,
             kept_blocks,
             access,
+            accounts,
             authorizer,
             clock,
             links_to: None,
@@ -151,13 +172,7 @@ impl InvitationsCore {
             return Ok(None);
         };
 
-        Ok(self
-            .catalog
-            .people(std::slice::from_ref(account))
-            .await?
-            .into_iter()
-            .next()
-            .map(|you| you.email))
+        Ok(self.accounts.people.address_of(None, account).await?)
     }
 
     /// The invitations into projects still open to the account acting,
@@ -197,7 +212,7 @@ impl InvitationsCore {
             .iter()
             .filter_map(|(summary, _, _)| summary.issued_by.clone())
             .collect();
-        let inviters = self.catalog.people(&issuers).await?;
+        let inviters = self.accounts.people.people(None, &issuers).await?;
 
         Ok(open
             .into_iter()
@@ -300,7 +315,7 @@ impl InvitationsCore {
             .iter()
             .filter_map(|summary| summary.for_account.clone())
             .collect();
-        let people = self.catalog.people(&picked).await?;
+        let people = self.accounts.people.people(None, &picked).await?;
 
         Ok(summaries
             .into_iter()
@@ -490,7 +505,13 @@ impl InvitationsCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            Ok(projects + invitations + access + blocks)
+            let accounts = self
+                .accounts
+                .kept
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
+
+            Ok(projects + invitations + access + blocks + accounts)
         })
     }
 
@@ -500,7 +521,14 @@ impl InvitationsCore {
         person: &Person,
     ) -> Result<(), InvitationsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog.remember_person(transaction, person).await?;
+            self.accounts
+                .kept
+                .remember_name(transaction, &person.account, &person.name)
+                .await?;
+            self.accounts
+                .kept
+                .remember_address(transaction, &person.account, &person.email)
+                .await?;
 
             Ok(())
         })
@@ -513,7 +541,10 @@ impl InvitationsCore {
         account: &AccountId,
     ) -> Result<(), InvitationsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog.forget_person(transaction, account).await?;
+            self.accounts
+                .kept
+                .forget(transaction, account, self.clock.now())
+                .await?;
 
             Ok(())
         })

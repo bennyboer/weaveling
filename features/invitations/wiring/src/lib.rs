@@ -7,8 +7,8 @@ use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
 use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKeptBlocks, InMemoryTokenKeys};
 use invitations_core::{
-    Guards, INVITATIONS_EACH_HOUR, InvitationCatalog, InvitationEvent, InvitationStores,
-    InvitationsCore, KeptBlocks, Remembered, TokenKeys,
+    Guards, INVITATIONS_EACH_HOUR, InMemoryAccountPeople, InvitationCatalog, InvitationEvent,
+    InvitationStores, InvitationsCore, KeptBlocks, KnownAccounts, Remembered, TokenKeys,
 };
 use invitations_messaging::{
     AcceptTakenUpInvitationListener, CatalogueInvitationsListener, DeclineInvitationListener,
@@ -32,6 +32,7 @@ pub struct Ports {
     pub throttles: Arc<dyn Throttles>,
     pub catalog: Arc<dyn InvitationCatalog>,
     pub kept_blocks: Arc<dyn KeptBlocks>,
+    pub accounts: KnownAccounts,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
     pub links_to: Option<String>,
@@ -57,6 +58,7 @@ pub fn core(ports: &Ports, context: &Context) -> InvitationsCore {
         Remembered {
             kept_blocks: ports.kept_blocks.clone(),
             access: ports.heard.access.clone(),
+            accounts: ports.accounts.clone(),
         },
         Guards {
             authorizer: crate::authorizer(ports, context),
@@ -120,6 +122,7 @@ impl Feature for InvitationFeature {
             throttles: Arc::new(InMemoryThrottles::default()),
             catalog: Arc::new(InMemoryInvitationCatalog::new()),
             kept_blocks: Arc::new(InMemoryKeptBlocks::new()),
+            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
             heard: Heard::in_memory(context),
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
@@ -149,6 +152,9 @@ impl Feature for InvitationFeature {
                 pool.clone(),
             )),
             kept_blocks: Arc::new(invitations_catalog::PostgresKeptBlocks::new(pool.clone())),
+            accounts: KnownAccounts::of(Arc::new(accounts_support::PostgresAccountPeople::new(
+                pool.clone(),
+            ))),
             heard: Heard::on_postgres(&pool, context),
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
@@ -163,6 +169,7 @@ impl Feature for InvitationFeature {
             outbox::postgres::migrations(),
             throttling::postgres::migrations(),
             invitations_catalog::postgres::migrations(),
+            accounts_support::postgres::migrations(),
             blocks_support::postgres::migrations(),
         ]
         .into_iter()
@@ -192,6 +199,9 @@ impl Feature for InvitationFeature {
                 pool.clone(),
             )),
             kept_blocks: Arc::new(invitations_catalog::SqliteKeptBlocks::new(pool.clone())),
+            accounts: KnownAccounts::of(Arc::new(accounts_support::SqliteAccountPeople::new(
+                pool.clone(),
+            ))),
             heard: Heard::on_sqlite(&pool, context),
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
@@ -206,6 +216,7 @@ impl Feature for InvitationFeature {
             outbox::sqlite::migrations(),
             throttling::sqlite::migrations(),
             invitations_catalog::sqlite::migrations(),
+            accounts_support::sqlite::migrations(),
             blocks_support::sqlite::migrations(),
         ]
         .into_iter()
@@ -233,6 +244,7 @@ impl Feature for InvitationFeature {
             Remembered {
                 kept_blocks: ports.kept_blocks.clone(),
                 access: ports.heard.access.clone(),
+                accounts: ports.accounts.clone(),
             },
             Guards {
                 authorizer: crate::authorizer(ports, context),

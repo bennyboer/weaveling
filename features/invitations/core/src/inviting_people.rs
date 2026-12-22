@@ -4,7 +4,9 @@ use acting::Acting;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent};
 
-use crate::catalog::{InvitationSummary, ListedInvitation, Person};
+use accounts_support::Person;
+
+use crate::catalog::{InvitationSummary, ListedInvitation};
 use crate::error::InvitationsError;
 use crate::invitations::InvitationsCore;
 use crate::scope::{ProjectLink, Role, Scope};
@@ -119,7 +121,7 @@ impl InvitationsCore {
         {
             return Err(InvitationsError::NotWorkedWith);
         }
-        let people = self.catalog.people(&picked).await?;
+        let people = self.accounts.people.people(None, &picked).await?;
         if people.len() < picked.len() {
             return Err(InvitationsError::NotWorkedWith);
         }
@@ -172,7 +174,7 @@ impl InvitationsCore {
             worked_with.remove(&member);
         }
         let accounts: Vec<AccountId> = worked_with.keys().cloned().collect();
-        let people = self.catalog.people(&accounts).await?;
+        let people = self.accounts.people.people(None, &accounts).await?;
         let invited_already = self.catalog.open_into(&project).await?;
         let shared: Vec<ProjectLink> = worked_with
             .values()

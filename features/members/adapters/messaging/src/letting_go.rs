@@ -51,11 +51,16 @@ mod tests {
     use eventsourcing::{Agent, AggregateId, EventStore, InMemoryEventStore};
     use inbox::{InMemoryInbox, Inboxed};
     use members_catalog::InMemoryMembershipCatalog;
-    use members_core::{KIND, MembersEvent, MembershipCatalog, Person, ProjectLink, Role};
+    use members_core::{
+        AccountPeople, InMemoryAccountPeople, KIND, KnownAccounts, MembersEvent, MembershipCatalog,
+        Person, ProjectLink, Role,
+    };
     use messaging::{Listener, RoutingKey};
     use serde_json::json;
     use time::OffsetDateTime;
     use transacting::InMemoryTransactions;
+
+    use email::EmailAddress;
 
     use super::*;
 
@@ -64,6 +69,7 @@ mod tests {
     struct Bench {
         store: Arc<InMemoryEventStore<MembersEvent>>,
         catalog: Arc<InMemoryMembershipCatalog>,
+        accounts: Arc<InMemoryAccountPeople>,
         members: MembersCore,
         listener: Inboxed<LetGoOfDeletedAccountListener>,
     }
@@ -71,11 +77,13 @@ mod tests {
     fn bench() -> Bench {
         let store = Arc::new(InMemoryEventStore::new());
         let catalog = Arc::new(InMemoryMembershipCatalog::new());
+        let accounts = Arc::new(InMemoryAccountPeople::new());
         let members = MembersCore::new(
             MembersStores {
                 store: store.clone(),
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: catalog.clone(),
+                accounts: KnownAccounts::of(accounts.clone()),
             },
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -91,6 +99,7 @@ mod tests {
             ),
             store,
             catalog,
+            accounts,
             members,
         }
     }
@@ -168,7 +177,8 @@ mod tests {
                 &Person {
                     account: ada(),
                     name: "Ada Lovelace".to_owned(),
-                    email: "ada@example.com".to_owned(),
+                    email: EmailAddress::new("ada@example.com")
+                        .expect("the address is well formed"),
                 },
             )
             .await
@@ -215,8 +225,8 @@ mod tests {
         // and: she is known no more, nor leaving
         assert!(
             bench
-                .catalog
-                .people(&[ada()])
+                .accounts
+                .people(None, &[ada()])
                 .await
                 .expect("asking should succeed")
                 .is_empty()

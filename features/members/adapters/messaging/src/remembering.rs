@@ -1,5 +1,6 @@
 use accounts_contract::{AccountEventDTO, SIGNED_UP, SIGNED_UP_BY_INVITATION};
 use async_trait::async_trait;
+use email::EmailAddress;
 use eventsourcing::AccountId;
 use inbox::KeptHandler;
 use members_core::{MembersCore, Person};
@@ -40,7 +41,7 @@ impl KeptHandler for RememberWhoSignedUpListener {
                 &Person {
                     account: AccountId::from(told.aggregate.id),
                     name: personal.name,
-                    email: personal.email,
+                    email: EmailAddress::new(&personal.email)?,
                 },
             )
             .await?)
@@ -55,7 +56,6 @@ mod tests {
     use clock::FixedClock;
     use eventsourcing::{AccountId, Agent, InMemoryEventStore};
     use members_catalog::InMemoryMembershipCatalog;
-    use members_core::MembershipCatalog;
     use messaging::{Listener, RoutingKey};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
@@ -65,27 +65,28 @@ mod tests {
 
     use super::*;
 
-    use members_core::MembersStores;
+    use members_core::{AccountPeople, InMemoryAccountPeople, KnownAccounts, MembersStores};
 
     struct Bench {
-        catalog: Arc<InMemoryMembershipCatalog>,
+        accounts: Arc<InMemoryAccountPeople>,
         listener: Inboxed<RememberWhoSignedUpListener>,
     }
 
     fn bench() -> Bench {
-        let catalog = Arc::new(InMemoryMembershipCatalog::new());
+        let accounts = Arc::new(InMemoryAccountPeople::new());
         let members = MembersCore::new(
             MembersStores {
                 store: Arc::new(InMemoryEventStore::new()),
                 transactions: Arc::new(InMemoryTransactions::new()),
-                catalog: catalog.clone(),
+                catalog: Arc::new(InMemoryMembershipCatalog::new()),
+                accounts: KnownAccounts::of(accounts.clone()),
             },
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         );
 
         Bench {
-            catalog,
+            accounts,
             listener: Inboxed::new(
                 RememberWhoSignedUpListener::new(members),
                 Arc::new(InMemoryTransactions::new()),
@@ -118,8 +119,8 @@ mod tests {
 
     async fn known(bench: &Bench) -> Vec<Person> {
         bench
-            .catalog
-            .people(&[AccountId::from("account_ada")])
+            .accounts
+            .people(None, &[AccountId::from("account_ada")])
             .await
             .expect("asking should succeed")
     }
@@ -152,7 +153,8 @@ mod tests {
                 vec![Person {
                     account: AccountId::from("account_ada"),
                     name: "Ada Lovelace".to_owned(),
-                    email: "ada@example.com".to_owned(),
+                    email: EmailAddress::new("ada@example.com")
+                        .expect("the address is well formed"),
                 }]
             );
         }

@@ -1410,6 +1410,32 @@ Once fan-out gets complicated, its routing model beats anything we would write b
 Deferring it is cheap precisely *because* we already know it well.
 Nothing above the port changes when it arrives.
 
+### A support library shares the lifecycle, a feature picks the parts — decided
+
+*Decided with the user 2026-12-22, after the ordering audit found the same fault in three copies of one store.*
+Notifications, invitations and members each kept `people (account, name, email)` of their own.
+None of the three laid a tombstone when the account was deleted.
+So a sign-up heard late brought a deleted account's name and address back, three times over.
+Readings and feedback did not have this fault, because they keep names through `accounts-support`, which lays a tombstone.
+
+What every feature must get right is the **lifecycle** of what it keeps of another feature.
+That means remembering only what is not forgotten, laying a tombstone when it is forgotten, keeping the newest version, and forgetting old tombstones later.
+The data itself differs from feature to feature.
+Readings needs an account's name, invitations its name and address, and notifications also its language.
+Giving every feature everything would keep personal data where nobody reads it.
+It would also make every feature hear every event that fills any of it.
+
+So a `<feature>-support` library shares the lifecycle, and a feature picks the parts it needs:
+
+- **One table for what is kept, one for the tombstones.** A part is a column of that table, not a table of its own. For accounts that is `account_people (account, name, email, language, language_version)` beside `account_tombstones`. A column whose part a feature does not wire stays empty.
+- **One trait per part, with the part's own types.** `AccountNames`, `AccountAddresses` and `AccountLanguages`, and `AccountPeople` for a feature that needs a name and an address together. No field is an `Option` outside the library. An `Option` only says that an account is not known, or not any more. The row with its empty columns stays inside the library.
+- **A core asks only for the traits it reads.** Readings takes `AccountNames`, and notifications takes `AccountPeople` and `AccountLanguages`. A core cannot see a part it did not ask for.
+- **A port comes only together with the listener that fills it.** The wiring asks the library for a part and gets the port and its listener together. So no core can read a column that nothing fills.
+- **Forgetting is one listener, whatever is wired.** On deletion it deletes the row and lays the tombstone, in one transaction. Every part's write checks the tombstone. The library's conformance suite proves *heard late after forgetting* once for each part, instead of once in each feature.
+
+`blocks-support` and `guests-support` keep one kind of data that every user reads whole, so they have no parts yet.
+Copies kept outside a library, such as project names or the trash, move into one when they are next touched; see [TODO](./TODO.md).
+
 ## Frontend — Full-Stack Rust
 
 We take the **full-stack Rust** path: Leptos, compiled to WASM.

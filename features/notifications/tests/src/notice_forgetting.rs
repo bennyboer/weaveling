@@ -6,9 +6,9 @@ use eventsourcing::{
 };
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    About, AddressKey, Channel, DISMISSED_KEPT_FOR, KIND, NoticeCatalog, NoticeEvent, NoticeId,
-    NotificationStores, NotificationsCore, NotificationsError, ProjectLink, Recipient, Role,
-    UNDISMISSED_KEPT_FOR,
+    About, AddressKey, Channel, DISMISSED_KEPT_FOR, InMemoryAccountPeople, KIND, KnownAccounts,
+    NoticeCatalog, NoticeEvent, NoticeId, NotificationStores, NotificationsCore,
+    NotificationsError, ProjectLink, Recipient, Role, UNDISMISSED_KEPT_FOR,
 };
 use time::{Duration, OffsetDateTime};
 use transacting::InMemoryTransactions;
@@ -34,6 +34,7 @@ fn a_workbench() -> Kept {
                 settings_store: Arc::new(InMemoryEventStore::new()),
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: catalog.clone(),
+                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
             },
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),

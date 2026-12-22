@@ -6,8 +6,8 @@ use eventsourcing::{
     AggregateId, EventStore, FailsAppending, RefusesAppending, ServiceError, StoreError, Version,
 };
 use invitations_core::{
-    Guards, InvitationEvent, InvitationStores, InvitationsCore, InvitationsError, KIND,
-    ProjectLink, Remembered,
+    Guards, InMemoryAccountPeople, InvitationEvent, InvitationStores, InvitationsCore,
+    InvitationsError, KIND, KnownAccounts, ProjectLink, Remembered,
 };
 use throttling::InMemoryThrottles;
 use transacting::InMemoryTransactions;
@@ -34,6 +34,7 @@ fn core_committing_with(
         Remembered {
             kept_blocks: wired.blocks.clone(),
             access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
         },
         Guards {
             authorizer: Arc::new(AllowingEverything),

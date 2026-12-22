@@ -8,8 +8,9 @@ use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    About, AddressKey, NoticeCatalog, NotificationStores, NotificationsCore, Person, ProjectLink,
-    ProjectName, Recipient, Role,
+    About, AccountLanguages, AccountPeople, AddressKey, InMemoryAccountPeople, KnownAccounts,
+    NoticeCatalog, NotificationStores, NotificationsCore, Person, ProjectLink, ProjectName,
+    Recipient, Role,
 };
 use notifications_messaging::{
     RememberLanguagesListener, RememberProjectNamesListener, RememberWhoSignedUpListener,
@@ -22,6 +23,7 @@ use transacting::InMemoryTransactions;
 
 struct Naming {
     catalog: Arc<InMemoryNoticeCatalog>,
+    accounts: Arc<InMemoryAccountPeople>,
     notifications: NotificationsCore,
     people: Inboxed<RememberWhoSignedUpListener>,
     languages: Inboxed<RememberLanguagesListener>,
@@ -30,12 +32,14 @@ struct Naming {
 
 fn a_workbench() -> Naming {
     let catalog = Arc::new(InMemoryNoticeCatalog::new());
+    let accounts = Arc::new(InMemoryAccountPeople::new());
     let notifications = NotificationsCore::new(
         NotificationStores {
             notice_store: Arc::new(InMemoryEventStore::new()),
             settings_store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: catalog.clone(),
+            accounts: KnownAccounts::of(accounts.clone()),
         },
         Arc::new(InMemoryKeptBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -43,6 +47,7 @@ fn a_workbench() -> Naming {
     );
 
     Naming {
+        accounts,
         people: Inboxed::new(
             RememberWhoSignedUpListener::new(notifications.clone()),
             Arc::new(InMemoryTransactions::new()),
@@ -119,7 +124,7 @@ fn a_language_chosen(version: u64, language: &str) -> Message {
 
 async fn language_spoken(naming: &Naming) -> Option<Language> {
     naming
-        .catalog
+        .accounts
         .language_of(None, &AccountId::from("account_ada"))
         .await
         .expect("asking should succeed")
@@ -127,7 +132,7 @@ async fn language_spoken(naming: &Naming) -> Option<Language> {
 
 async fn person_named(naming: &Naming) -> Vec<Person> {
     naming
-        .catalog
+        .accounts
         .people(None, &[AccountId::from("account_ada")])
         .await
         .expect("asking should succeed")

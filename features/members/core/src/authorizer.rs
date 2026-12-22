@@ -114,7 +114,7 @@ mod tests {
     use super::*;
     use transacting::{InMemoryTransactions, Transaction, Transactions};
 
-    use crate::catalog::{Leaving, Membership, Person, Pictured, ProjectMembers};
+    use crate::catalog::{Leaving, Membership, Pictured, ProjectMembers};
 
     struct Kept {
         roles: Mutex<Vec<(String, AccountId, Role)>>,
@@ -129,26 +129,6 @@ mod tests {
             &self,
             _transaction: &mut Transaction,
             _members: &ProjectMembers,
-        ) -> Result<(), CatalogError> {
-            Ok(())
-        }
-
-        async fn remember_person(
-            &self,
-            _transaction: &mut Transaction,
-            _person: &Person,
-        ) -> Result<(), CatalogError> {
-            Ok(())
-        }
-
-        async fn people(&self, _accounts: &[AccountId]) -> Result<Vec<Person>, CatalogError> {
-            Ok(Vec::new())
-        }
-
-        async fn forget_person(
-            &self,
-            _transaction: &mut Transaction,
-            _account: &AccountId,
         ) -> Result<(), CatalogError> {
             Ok(())
         }

@@ -7,10 +7,9 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
     About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, GuestLink,
-    InvitationLink, InvitedInto, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
-    ProjectName, ReadingCopyLink, Role, Sharable, Shared, SpokenLanguage, Subject, Undelivered,
+    InvitationLink, InvitedInto, NoticeCatalog, NoticeId, NoticeSummary, ProjectLink, ProjectName,
+    ReadingCopyLink, Role, Sharable, Shared, Subject, Undelivered,
 };
-use speech::Language;
 use time::OffsetDateTime;
 
 #[async_trait::async_trait]
@@ -68,15 +67,6 @@ impl<C: NoticeCatalog> Committing<'_, C> {
         self.catalog.notices_of_guest(&mut transaction, guest).await
     }
 
-    pub async fn account_at(
-        &self,
-        email: &EmailAddress,
-    ) -> Result<Option<AccountId>, CatalogError> {
-        let mut transaction = self.begun().await;
-
-        self.catalog.account_at(&mut transaction, email).await
-    }
-
     pub async fn accounts_noticed_about(
         &self,
         project: &ProjectLink,
@@ -92,42 +82,6 @@ impl<C: NoticeCatalog> Committing<'_, C> {
         transacting::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember(transaction, summary)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-    }
-
-    pub async fn remember_person(&self, person: &Person) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.catalog
-                .remember_person(transaction, person)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-    }
-
-    pub async fn forget_person(&self, account: &AccountId) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.catalog
-                .forget_person(transaction, account)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-    }
-
-    pub async fn remember_language(&self, spoken: &SpokenLanguage) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.catalog
-                .remember_language(transaction, spoken)
                 .await
                 .map_err(Tried::Refused)?;
 
@@ -723,157 +677,6 @@ pub async fn the_notices_about_a_subject_are_found_for_whomever_dismissed_or_not
     assert_eq!(found, expected);
 }
 
-fn a_person(account: &str, name: &str) -> Person {
-    Person {
-        account: AccountId::from(account),
-        name: name.to_owned(),
-        email: an_address(account),
-    }
-}
-
-fn an_address(account: &str) -> EmailAddress {
-    EmailAddress::new(&format!("{account}@example.org")).expect("an address is fine")
-}
-
-pub async fn a_person_is_named_as_last_told_and_nobody_unknown_is_named(
-    catalog: &Committing<'_, impl NoticeCatalog>,
-) {
-    // given: a person told twice
-    for name in ["Ada", "Ada Lovelace"] {
-        catalog
-            .remember_person(&a_person("account_ada", name))
-            .await
-            .expect("remembering should succeed");
-    }
-
-    // when: they and someone unknown are asked for
-    let named = catalog
-        .people(
-            None,
-            &[
-                AccountId::from("account_ada"),
-                AccountId::from("account_nobody"),
-            ],
-        )
-        .await
-        .expect("asking should succeed");
-
-    // then: the person alone is named, as last told
-    assert_eq!(named, vec![a_person("account_ada", "Ada Lovelace")]);
-}
-
-pub async fn a_person_forgotten_is_named_no_more_and_nobody_else_with_them(
-    catalog: &Committing<'_, impl NoticeCatalog>,
-) {
-    // given: two people named
-    for (account, name) in [("account_ada", "Ada"), ("account_bo", "Bo")] {
-        catalog
-            .remember_person(&a_person(account, name))
-            .await
-            .expect("remembering should succeed");
-    }
-
-    // when: one is forgotten, twice
-    for _ in 0..2 {
-        catalog
-            .forget_person(&AccountId::from("account_ada"))
-            .await
-            .expect("forgetting should succeed");
-    }
-
-    // then: the other alone is named
-    assert_eq!(
-        catalog
-            .people(
-                None,
-                &[
-                    AccountId::from("account_ada"),
-                    AccountId::from("account_bo")
-                ]
-            )
-            .await
-            .expect("asking should succeed"),
-        vec![a_person("account_bo", "Bo")]
-    );
-}
-
-pub async fn an_account_is_found_by_its_address_until_it_is_forgotten(
-    catalog: &Committing<'_, impl NoticeCatalog>,
-) {
-    // given: two people remembered
-    for (account, name) in [("account_ada", "Ada"), ("account_bo", "Bo")] {
-        catalog
-            .remember_person(&a_person(account, name))
-            .await
-            .expect("remembering should succeed");
-    }
-
-    // when: ada's address and one nobody has are looked up
-    let found = catalog
-        .account_at(&an_address("account_ada"))
-        .await
-        .expect("looking up should succeed");
-    let nobody = catalog
-        .account_at(&an_address("account_nobody"))
-        .await
-        .expect("looking up should succeed");
-
-    // then: ada's address leads to her account, the other to none
-    assert_eq!(found, Some(AccountId::from("account_ada")));
-    assert_eq!(nobody, None);
-
-    // when: ada is forgotten
-    catalog
-        .forget_person(&AccountId::from("account_ada"))
-        .await
-        .expect("forgetting should succeed");
-
-    // then: her address leads to no account anymore
-    assert_eq!(
-        catalog
-            .account_at(&an_address("account_ada"))
-            .await
-            .expect("looking up should succeed"),
-        None
-    );
-}
-
-pub async fn an_address_remembered_again_belongs_to_the_newer_account_alone(
-    catalog: &Committing<'_, impl NoticeCatalog>,
-) {
-    // given: ada remembered with her address
-    catalog
-        .remember_person(&a_person("account_ada", "Ada"))
-        .await
-        .expect("remembering should succeed");
-
-    // when: another account is remembered with the same address
-    catalog
-        .remember_person(&Person {
-            email: an_address("account_ada"),
-            ..a_person("account_ada_again", "Ada")
-        })
-        .await
-        .expect("remembering should succeed");
-
-    // then: the address leads to the newer account
-    assert_eq!(
-        catalog
-            .account_at(&an_address("account_ada"))
-            .await
-            .expect("looking up should succeed"),
-        Some(AccountId::from("account_ada_again"))
-    );
-    // and: the older account is forgotten
-    assert!(
-        catalog
-            .people(None, &[AccountId::from("account_ada")])
-            .await
-            .expect("asking should succeed")
-            .is_empty()
-    );
-}
-
 pub async fn every_notice_of_an_account_is_named_dismissed_or_not_and_no_other_s(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
@@ -903,81 +706,6 @@ pub async fn every_notice_of_an_account_is_named_dismissed_or_not_and_no_other_s
             .await
             .expect("asking should succeed")
             .is_empty()
-    );
-}
-
-fn spoken(account: &str, version: u64, language: Language) -> SpokenLanguage {
-    SpokenLanguage {
-        account: AccountId::from(account),
-        version: Version::of(version),
-        language,
-    }
-}
-
-async fn language_of(
-    catalog: &Committing<'_, impl NoticeCatalog>,
-    account: &str,
-) -> Option<Language> {
-    catalog
-        .language_of(None, &AccountId::from(account))
-        .await
-        .expect("asking should succeed")
-}
-
-pub async fn an_account_keeps_its_newest_language_however_late_an_older_one_is_heard(
-    catalog: &Committing<'_, impl NoticeCatalog>,
-) {
-    // given: an account's languages told out of order
-    for told in [
-        spoken("account_ada", 2, Language::French),
-        spoken("account_ada", 4, Language::Portuguese),
-        spoken("account_ada", 3, Language::German),
-    ] {
-        catalog
-            .remember_language(&told)
-            .await
-            .expect("remembering should succeed");
-    }
-
-    // then: it speaks its newest
-    assert_eq!(
-        language_of(catalog, "account_ada").await,
-        Some(Language::Portuguese)
-    );
-    // and: an account never heard of speaks none
-    assert_eq!(language_of(catalog, "account_nobody").await, None);
-}
-
-pub async fn a_person_forgotten_speaks_no_language_and_nobody_else_loses_theirs(
-    catalog: &Committing<'_, impl NoticeCatalog>,
-) {
-    // given: two people speaking a language each
-    for (account, language) in [
-        ("account_ada", Language::German),
-        ("account_bo", Language::Spanish),
-    ] {
-        catalog
-            .remember_person(&a_person(account, account))
-            .await
-            .expect("remembering should succeed");
-        catalog
-            .remember_language(&spoken(account, 2, language))
-            .await
-            .expect("remembering should succeed");
-    }
-
-    // when: one is forgotten
-    catalog
-        .forget_person(&AccountId::from("account_ada"))
-        .await
-        .expect("forgetting should succeed");
-
-    // then: they speak no language any more
-    assert_eq!(language_of(catalog, "account_ada").await, None);
-    // and: the other still speaks theirs
-    assert_eq!(
-        language_of(catalog, "account_bo").await,
-        Some(Language::Spanish)
     );
 }
 
@@ -1361,18 +1089,7 @@ pub async fn what_a_transaction_wrote_is_read_there_before_it_commits(
             .await
             .expect("remembering should succeed");
     }
-    // and: names ada, tells her language, and lays a tombstone for another project
-    uncommitted
-        .remember_person(&mut transaction, &a_person("account_ada", "Ada"))
-        .await
-        .expect("remembering should succeed");
-    uncommitted
-        .remember_language(
-            &mut transaction,
-            &spoken("account_ada", 1, Language::German),
-        )
-        .await
-        .expect("remembering should succeed");
+    // and: lays a tombstone for another project
     uncommitted
         .lay_project_tombstone(
             &mut transaction,
@@ -1382,30 +1099,7 @@ pub async fn what_a_transaction_wrote_is_read_there_before_it_commits(
         .await
         .expect("laying a tombstone should succeed");
 
-    // expect: the same transaction names ada, finds her by her address and knows her language
-    let ada = AccountId::from("account_ada");
-    assert_eq!(
-        uncommitted
-            .people(Some(&mut transaction), slice::from_ref(&ada))
-            .await
-            .expect("naming should succeed"),
-        vec![a_person("account_ada", "Ada")]
-    );
-    assert_eq!(
-        uncommitted
-            .account_at(&mut transaction, &an_address("account_ada"))
-            .await
-            .expect("looking up should succeed"),
-        Some(ada.clone())
-    );
-    assert_eq!(
-        uncommitted
-            .language_of(Some(&mut transaction), &ada)
-            .await
-            .expect("asking should succeed"),
-        Some(Language::German)
-    );
-    // and: finds the notices it listed by account, subject and guest
+    // expect: the same transaction finds the notices it listed by account, subject and guest
     assert_eq!(
         uncommitted
             .notices_of(&mut transaction, &AccountId::from("account_bo"))
@@ -1468,15 +1162,11 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
         .remember_project_name(&named)
         .await
         .expect("remembering should succeed");
-    // when: a transaction remembers, names a person, forgets and lays a tombstone
+    // when: a transaction remembers, forgets and lays a tombstone
     let mut transaction = catalog.begun().await;
     let uncommitted = catalog.uncommitted();
     uncommitted
         .remember(&mut transaction, &a_summary("account_bo", 2_000, 1, false))
-        .await
-        .expect("remembering should succeed");
-    uncommitted
-        .remember_person(&mut transaction, &a_person("account_ada", "Ada"))
         .await
         .expect("remembering should succeed");
     uncommitted
@@ -1497,14 +1187,6 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
 
     // then: the list is as it was
     assert_eq!(open_for(catalog, "account_bo").await, vec![kept]);
-    // and: nobody is named
-    assert!(
-        catalog
-            .people(None, &[AccountId::from("account_ada")])
-            .await
-            .expect("naming should succeed")
-            .is_empty()
-    );
     // and: the name stands
     assert_eq!(
         catalog
@@ -1627,19 +1309,7 @@ macro_rules! conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            a_person_is_named_as_last_told_and_nobody_unknown_is_named
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
             a_project_keeps_its_newest_name_however_late_an_older_one_is_heard
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            an_account_keeps_its_newest_language_however_late_an_older_one_is_heard
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_person_forgotten_speaks_no_language_and_nobody_else_loses_theirs
         );
         $crate::catalog_conformance_case!(
             $workbench,
@@ -1660,18 +1330,6 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             old_project_tombstones_are_forgotten_oldest_first_and_no_more_than_asked
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_person_forgotten_is_named_no_more_and_nobody_else_with_them
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            an_account_is_found_by_its_address_until_it_is_forgotten
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            an_address_remembered_again_belongs_to_the_newer_account_alone
         );
         $crate::catalog_conformance_case!(
             $workbench,

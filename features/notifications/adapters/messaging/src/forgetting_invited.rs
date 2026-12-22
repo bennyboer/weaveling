@@ -57,7 +57,8 @@ mod tests {
     use messaging::{Listener, RoutingKey};
     use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
     use notifications_core::{
-        About, AddressKey, InvitedInto, NoticeId, ProjectLink, Recipient, Role,
+        About, AddressKey, InMemoryAccountPeople, InvitedInto, KnownAccounts, NoticeId,
+        ProjectLink, Recipient, Role,
     };
     use serde_json::{Value, json};
     use time::OffsetDateTime;
@@ -81,6 +82,7 @@ mod tests {
                 settings_store: Arc::new(InMemoryEventStore::new()),
                 transactions: transactions.clone(),
                 catalog: Arc::new(InMemoryNoticeCatalog::new()),
+                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
             },
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),

@@ -62,7 +62,10 @@ mod tests {
     use eventsourcing::{AccountId, Agent, InMemoryEventStore};
     use inbox::{InMemoryInbox, Inboxed};
     use members_catalog::InMemoryMembershipCatalog;
-    use members_core::{Member, MembersAuthorizer, MembershipCatalog, ProjectMembers, Role};
+    use members_core::{
+        InMemoryAccountPeople, KnownAccounts, Member, MembersAuthorizer, MembershipCatalog,
+        ProjectMembers, Role,
+    };
     use messaging::{Listener, RoutingKey};
     use serde_json::json;
     use time::OffsetDateTime;
@@ -123,6 +126,7 @@ mod tests {
                 store: Arc::new(InMemoryEventStore::new()),
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: catalog.clone(),
+                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
             },
             authorizer.clone(),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

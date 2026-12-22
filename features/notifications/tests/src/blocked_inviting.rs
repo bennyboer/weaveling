@@ -6,9 +6,9 @@ use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
     About, AddressKey, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject,
-    GuestInvitationLink, InvitationLink, InvitedInto, KeptBlocks, NoticeCatalog, NoticeId,
-    NotificationStores, NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role,
-    Sharable, Shared, Undelivered,
+    GuestInvitationLink, InMemoryAccountPeople, InvitationLink, InvitedInto, KeptBlocks,
+    KnownAccounts, NoticeId, NotificationStores, NotificationsCore, Person, ProjectLink,
+    ReadingCopyLink, Recipient, Role, Sharable, Shared, Undelivered,
 };
 use speech::Language;
 use time::OffsetDateTime;
@@ -36,15 +36,15 @@ async fn a_workbench() -> Bench {
             settings_store: Arc::new(InMemoryEventStore::new()),
             transactions: transactions.clone(),
             catalog: catalog.clone(),
+            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
         },
         blocks.clone(),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         address_key.clone(),
     );
-    let mut transaction = transactions.begin().await.expect("beginning");
-    catalog
+    notifications
         .remember_person(
-            &mut transaction,
+            None,
             &Person {
                 account: AccountId::from("account_bo"),
                 name: "Bo".to_owned(),
@@ -53,7 +53,6 @@ async fn a_workbench() -> Bench {
         )
         .await
         .expect("bo is remembered");
-    transaction.finish().await.expect("committing");
 
     Bench {
         notifications,

@@ -8,12 +8,13 @@ mod service;
 #[cfg(test)]
 mod members_tests;
 
-pub use authorizer::MembersAuthorizer;
-pub use catalog::{
-    CatalogError, Leaving, Membership, MembershipCatalog, Person, Pictured, ProjectMembers,
+pub use accounts_support::{
+    AccountPeople, AccountsError, InMemoryAccountPeople, KeptAccounts, Person,
 };
+pub use authorizer::MembersAuthorizer;
+pub use catalog::{CatalogError, Leaving, Membership, MembershipCatalog, Pictured, ProjectMembers};
 pub use error::MembersCoreError;
 pub use members::{
     KIND, Member, Members, MembersCommand, MembersError, MembersEvent, ProjectLink, Role,
 };
-pub use members_core::{ListedMember, MembersCore, MembersStores};
+pub use members_core::{KnownAccounts, ListedMember, MembersCore, MembersStores};

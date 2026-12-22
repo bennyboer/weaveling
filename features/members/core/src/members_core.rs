@@ -1,13 +1,14 @@
 use std::slice;
 use std::sync::Arc;
 
+use accounts_support::{AccountPeople, KeptAccounts, Person};
 use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::{AccountId, Agent, EventStore, ServiceError, Standing, Version};
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
-use crate::catalog::{Membership, MembershipCatalog, Person, ProjectMembers};
+use crate::catalog::{Membership, MembershipCatalog, ProjectMembers};
 use crate::error::MembersCoreError;
 use crate::members::{Member, MembersCommand, MembersError, MembersEvent, ProjectLink, Role};
 use crate::service::MembersService;
@@ -27,6 +28,24 @@ pub struct MembersStores {
     pub store: Arc<dyn EventStore<MembersEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn MembershipCatalog>,
+    pub accounts: KnownAccounts,
+}
+
+/// What members keeps of the accounts: how it is written, and the names and addresses it reads.
+#[derive(Clone)]
+pub struct KnownAccounts {
+    pub kept: Arc<dyn KeptAccounts>,
+    pub people: Arc<dyn AccountPeople>,
+}
+
+impl KnownAccounts {
+    /// One store of what is kept of the accounts, handed over as each part members reads.
+    pub fn of<T: KeptAccounts + AccountPeople + 'static>(store: Arc<T>) -> Self {
+        Self {
+            kept: store.clone(),
+            people: store,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -34,6 +53,7 @@ pub struct MembersCore {
     service: MembersService,
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn MembershipCatalog>,
+    accounts: KnownAccounts,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
 }
@@ -48,12 +68,14 @@ impl MembersCore {
             store,
             transactions,
             catalog,
+            accounts,
         } = stores;
 
         Self {
             service: MembersService::new(store, clock.clone()),
             transactions,
             catalog,
+            accounts,
             authorizer,
             clock,
         }
@@ -221,7 +243,14 @@ impl MembersCore {
         person: &Person,
     ) -> Result<(), MembersCoreError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog.remember_person(transaction, person).await?;
+            self.accounts
+                .kept
+                .remember_name(transaction, &person.account, &person.name)
+                .await?;
+            self.accounts
+                .kept
+                .remember_address(transaction, &person.account, &person.email)
+                .await?;
 
             Ok(())
         })
@@ -288,7 +317,13 @@ impl MembersCore {
                 .forget_pictures_settled_before(transaction, before, at_most)
                 .await?;
 
-            Ok::<_, MembersCoreError>(leaving + pictures)
+            let accounts = self
+                .accounts
+                .kept
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
+
+            Ok::<_, MembersCoreError>(leaving + pictures + accounts)
         })
     }
 
@@ -329,7 +364,10 @@ impl MembersCore {
                     }
                 }
             }
-            self.catalog.forget_person(transaction, account).await?;
+            self.accounts
+                .kept
+                .forget(transaction, account, self.clock.now())
+                .await?;
             self.catalog
                 .remember_leaving(transaction, account, version, None, self.clock.now())
                 .await?;
@@ -453,7 +491,7 @@ impl MembersCore {
             .iter()
             .map(|member| member.account.clone())
             .collect();
-        let people = self.catalog.people(&accounts).await?;
+        let people = self.accounts.people.people(None, &accounts).await?;
         let leaving = self.catalog.leaving(&accounts).await?;
         let pictures = self.catalog.pictures(&accounts).await?;
         let owning = self
@@ -470,7 +508,9 @@ impl MembersCore {
 
                 ListedMember {
                     name: person.map(|person| person.name.clone()),
-                    email: person.filter(|_| owning).map(|person| person.email.clone()),
+                    email: person
+                        .filter(|_| owning)
+                        .map(|person| person.email.as_str().to_owned()),
                     leaving_until: leaving
                         .iter()
                         .find(|gone| gone.account == member.account)

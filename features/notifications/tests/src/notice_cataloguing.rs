@@ -7,8 +7,8 @@ use messaging::{Listener, RoutingKey};
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_contract::{DELIVERED, DISMISSED, NOT_DELIVERED, NOTED};
 use notifications_core::{
-    About, AddressKey, Channel, KIND, NoticeEvent, NoticeId, NotificationStores, NotificationsCore,
-    ProjectLink, Recipient, Role,
+    About, AddressKey, Channel, InMemoryAccountPeople, KIND, KnownAccounts, NoticeEvent, NoticeId,
+    NotificationStores, NotificationsCore, ProjectLink, Recipient, Role,
 };
 use notifications_messaging::CatalogueNoticeListener;
 use time::{Duration, OffsetDateTime};
@@ -32,6 +32,7 @@ fn a_workbench() -> Listed {
             settings_store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryNoticeCatalog::new()),
+            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
         },
         Arc::new(InMemoryKeptBlocks::new()),
         clock.clone(),

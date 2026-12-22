@@ -21,13 +21,6 @@ pub struct Membership {
     pub role: Role,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Person {
-    pub account: AccountId,
-    pub name: String,
-    pub email: String,
-}
-
 /// An account that asked to be deleted, and until when it is kept.
 /// This is as the accounts feature last reported it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,7 +50,7 @@ impl CatalogError {
 }
 
 /// Personal data: in `memberships`, each account's role in each project.
-/// In `people`, each account's name and email address.
+/// Names and addresses of accounts are kept by `accounts-support`.
 /// In `leaving_accounts`, until when an account that asked to be deleted is kept.
 /// In `pictures`, which picture each account shows.
 /// `project_member_lists` and `project_trash` keep no personal data.
@@ -92,21 +85,6 @@ pub trait MembershipCatalog: Send + Sync {
         within: Option<&mut Transaction>,
         account: &AccountId,
     ) -> Result<Vec<Membership>, CatalogError>;
-
-    async fn remember_person(
-        &self,
-        transaction: &mut Transaction,
-        person: &Person,
-    ) -> Result<(), CatalogError>;
-
-    async fn people(&self, accounts: &[AccountId]) -> Result<Vec<Person>, CatalogError>;
-
-    /// Forgets the name and email address of a deleted account.
-    async fn forget_person(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-    ) -> Result<(), CatalogError>;
 
     async fn remember_trash(
         &self,

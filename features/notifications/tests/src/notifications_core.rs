@@ -8,8 +8,9 @@ use eventsourcing::{
 };
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    About, AddressKey, Channel, Channels, KIND, NoticeEvent, NoticeId, NoticeKind,
-    NotificationStores, NotificationsCore, NotificationsError, ProjectLink, Recipient, Role,
+    About, AddressKey, Channel, Channels, InMemoryAccountPeople, KIND, KnownAccounts, NoticeEvent,
+    NoticeId, NoticeKind, NotificationStores, NotificationsCore, NotificationsError, ProjectLink,
+    Recipient, Role,
 };
 use time::OffsetDateTime;
 use transacting::InMemoryTransactions;
@@ -29,6 +30,7 @@ fn a_workbench() -> Kept {
                 settings_store: Arc::new(InMemoryEventStore::new()),
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: Arc::new(InMemoryNoticeCatalog::new()),
+                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
             },
             Arc::new(InMemoryKeptBlocks::new()),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -273,6 +275,7 @@ async fn dismissing_while_losing_races(losses: u8) -> (Result<(), NotificationsE
             settings_store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryNoticeCatalog::new()),
+            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
         },
         Arc::new(InMemoryKeptBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

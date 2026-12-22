@@ -111,7 +111,7 @@ pub async fn a_deleted_account_leaves_what_it_gave_naming_nobody_and_nothing_els
             until(|| async {
                 journey
                     .backend
-                    .count(feature, "SELECT count(*) FROM account_names")
+                    .count(feature, "SELECT count(*) FROM account_people")
                     .await
                     == 1
             })

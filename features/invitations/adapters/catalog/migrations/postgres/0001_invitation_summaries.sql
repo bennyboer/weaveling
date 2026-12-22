@@ -21,12 +21,6 @@ CREATE INDEX invitation_summaries_by_email ON invitation_summaries (email, invit
 
 CREATE UNIQUE INDEX invitation_summaries_by_digest ON invitation_summaries (digest);
 
-CREATE TABLE people (
-    account          TEXT COLLATE "C" PRIMARY KEY,
-    name             TEXT             NOT NULL,
-    email            TEXT             NOT NULL
-);
-
 CREATE TABLE project_names (
     project          TEXT COLLATE "C" PRIMARY KEY,
     version          BIGINT           NOT NULL,

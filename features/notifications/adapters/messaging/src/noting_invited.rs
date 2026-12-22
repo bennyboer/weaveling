@@ -119,7 +119,9 @@ mod tests {
     use messaging::{FakePublisher, Listener, RoutingKey};
     use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
     use notifications_contract::{NOTED, NoticeEventDTO};
-    use notifications_core::{AddressKey, KIND, NoticeEvent, Person, SpokenLanguage};
+    use notifications_core::{
+        AddressKey, InMemoryAccountPeople, KIND, KnownAccounts, NoticeEvent, Person, SpokenLanguage,
+    };
     use outbox::{InMemoryOutbox, Outbox};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
@@ -152,6 +154,7 @@ mod tests {
                 settings_store: Arc::new(InMemoryEventStore::new()),
                 transactions: transactions.clone(),
                 catalog: Arc::new(InMemoryNoticeCatalog::new()),
+                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
             },
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
