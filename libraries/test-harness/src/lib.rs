@@ -1,3 +1,5 @@
+#[cfg(feature = "nats")]
+mod nats;
 mod sqlite;
 
 use std::env;
@@ -22,6 +24,9 @@ static RUNNING: LazyLock<Arc<Semaphore>> =
     LazyLock::new(|| Arc::new(Semaphore::new(FIXTURES_AT_ONCE)));
 
 pub use sqlite::SqliteFixture;
+
+#[cfg(feature = "nats")]
+pub use nats::{NatsFixture, nats_address};
 
 pub struct PostgresFixture {
     stem: String,

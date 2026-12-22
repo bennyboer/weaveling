@@ -14,6 +14,7 @@ jobs:
 
     env:
       DATABASE_URL: postgres://weaveling:weaveling@127.0.0.1:5432/weaveling
+      NATS_URL: nats://127.0.0.1:4222
 
     services:
       postgres:
@@ -40,6 +41,11 @@ jobs:
           docker restart "$postgres"
           until docker exec "$postgres" pg_isready -U weaveling -d weaveling; do sleep 1; done
           docker exec "$postgres" psql -U weaveling -d weaveling -tAc "SHOW max_connections"
+
+      - name: start NATS with JetStream, as compose.yaml does
+        run: |
+          docker run -d --name nats -p 4222:4222 -p 8222:8222 nats:2.15-alpine -js -m 8222
+          until wget -q -O - "http://127.0.0.1:8222/healthz?js-enabled-only=true"; do sleep 1; done
 
       - uses: Swatinem/rust-cache@v2
 

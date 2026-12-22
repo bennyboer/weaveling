@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+async-nats = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true }
 sqlx = { workspace = true, features = ["sqlite"] }
 time = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync"] }
@@ -11,6 +13,7 @@ uuid = { workspace = true, features = ["v4"] }
 
 [features]
 postgres = []
+nats = ["dep:async-nats", "dep:futures-util"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

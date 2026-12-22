@@ -1,0 +1,19 @@
+[package]
+name = "weaveling-jetstream"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+async-nats = { workspace = true }
+async-trait = { workspace = true }
+futures-util = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+time = { workspace = true }
+
+messaging = { version = "0.1.0", path = "../messaging", package = "weaveling-messaging" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }
+clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
+test-harness = { version = "0.1.0", path = "../test-harness", package = "weaveling-test-harness", features = ["nats"] }
