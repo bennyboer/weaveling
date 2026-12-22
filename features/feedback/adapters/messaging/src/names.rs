@@ -4,7 +4,7 @@ use accounts_contract::{AccountEventDTO, DELETED, SIGNED_UP, SIGNED_UP_BY_INVITA
 use accounts_support::HearsAccountNames;
 use clock::Clock;
 use eventsourcing::{AccountId, Agent};
-use feedback_core::FeedbackCore;
+use feedback_core::{FeedbackCore, WithTheirComments};
 use inbox::KeptHandler;
 use messaging::{Failure, Handler, Message, WithoutInbox};
 use outbox::{Origin, Outbox};
@@ -28,8 +28,8 @@ pub struct EraseAccountCommentsDTO {
 }
 
 /// Hears the names accounts sign up with, so feedback names whoever gave it.
-/// Once an account is deleted, it forgets its name and asks for its drafts to be dropped, in one transaction,
-/// and, where its holder asked for their comments to go, for those to be erased too.
+/// Once an account is deleted, it forgets its name, lays its tombstone as a writer and asks for its drafts to be dropped,
+/// in one transaction, and, where its holder asked for their comments to go, for those to be erased too.
 pub struct RememberAccountNamesListener {
     feedback: FeedbackCore,
     outbox: Arc<dyn Outbox>,
@@ -72,6 +72,19 @@ impl KeptHandler for RememberAccountNamesListener {
                     .await?;
                 self.feedback
                     .forget_watches_of(Some(transaction), &account)
+                    .await?;
+                let with_their_comments = if delete_comments {
+                    WithTheirComments::Erase
+                } else {
+                    WithTheirComments::Keep
+                };
+                self.feedback
+                    .lay_tombstone_of_writer(
+                        Some(transaction),
+                        &Agent::Account(account.clone()),
+                        with_their_comments,
+                        message.occurred_at,
+                    )
                     .await?;
                 let origin = Origin {
                     aggregate: &account.to_string(),

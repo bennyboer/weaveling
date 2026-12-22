@@ -19,6 +19,7 @@ pub use block_path::BlockPath;
 pub use catalog::{
     CatalogError, CataloguedFeedback, FeedbackCatalog, KnownGuests, KnownProjectGuests,
     KnownReadingCopies, KnownReadingCopy, PendingDraft, PendingDraftCatalog, WatchCatalog,
+    WithTheirComments,
 };
 pub use comment::{Comment, CommentBlock, CommentRun, InvalidComment, Mentioned};
 pub use error::FeedbackError;

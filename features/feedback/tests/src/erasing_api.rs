@@ -1,13 +1,15 @@
+use std::str::FromStr;
 use std::sync::Arc;
 
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, Version};
 use feedback_contract::{AboutDTO, DraftFeedbackRequest, FeedbackDTO};
-use feedback_core::{FeedbackEvent, KIND};
+use feedback_core::{Catalogued, FeedbackEvent, FeedbackId, KIND};
 use feedback_messaging::RememberAccountNamesListener;
 use inbox::{InMemoryInbox, Inboxed};
-use messaging::{Listener, Message, RoutingKey};
+use messaging::{InMemoryDeliveries, InProcessDispatcher, Listener, Message, RoutingKey};
+use outbox::{InMemoryOutbox, Outbox};
 use serde_json::json;
 use transacting::InMemoryTransactions;
 
@@ -205,10 +207,25 @@ fn ada_deleted(delete_comments: bool) -> Message {
 
 /// The feedback hearing ada's account deleted, as its listener of account names does, and settling after.
 async fn hears_ada_deleted(feedback: &Fed, delete_comments: bool) {
+    takes_in_ada_deleted(feedback, feedback.outbox(), delete_comments).await;
+    feedback.settle().await;
+}
+
+/// An outbox nothing is ever delivered from, so what a listener asks next never happens.
+fn nowhere() -> Arc<dyn Outbox> {
+    let clock = Arc::new(clock::FixedClock::new(clock::at(0)));
+    let dispatcher = InProcessDispatcher::queueing_to(Arc::new(InMemoryDeliveries::new()));
+
+    Arc::new(InMemoryOutbox::new(Arc::new(dispatcher), clock))
+}
+
+/// The feedback taking in ada's account deleted, as its listener of account names does,
+/// asking what comes next through the outbox given.
+async fn takes_in_ada_deleted(feedback: &Fed, outbox: Arc<dyn Outbox>, delete_comments: bool) {
     let listener = Inboxed::new(
         RememberAccountNamesListener::new(
             (**feedback).clone(),
-            feedback.outbox(),
+            outbox,
             Arc::new(clock::FixedClock::new(clock::at(1_700_000_000))),
         ),
         Arc::new(InMemoryTransactions::new()),
@@ -220,7 +237,24 @@ async fn hears_ada_deleted(feedback: &Fed, delete_comments: bool) {
         .handle(&ada_deleted(delete_comments))
         .await
         .expect("an account deleted is taken in");
-    feedback.settle().await;
+}
+
+/// Ada's comment submitted on a passage of the loom copy, not yet in the catalog.
+async fn submitted_unsettled(feedback: &Fed) -> FeedbackDTO {
+    support::drafted(
+        &support::as_(feedback, "account_ada"),
+        support::a_passage(),
+        support::saying("Which boats?"),
+    )
+    .await;
+    let response = support::submitting_on(
+        &support::unsettled_as(feedback, "account_ada"),
+        READING_COPY,
+    )
+    .await;
+    response.assert_status_ok();
+
+    response.json::<Vec<FeedbackDTO>>().remove(0)
 }
 
 #[tokio::test]
@@ -260,6 +294,109 @@ async fn an_account_deleted_keeping_its_comments_leaves_them_saying_what_they_sa
 
     // when: ada's account is deleted, her comments kept
     hears_ada_deleted(&feedback, false).await;
+
+    // then: her comment still says what it said, naming nobody
+    let bea_s = support::as_(&feedback, "account_bea");
+    let on_the_copy = listed_on(&bea_s, &format!("reading_copy:{READING_COPY}")).await;
+    let kept = found(&on_the_copy, &adas);
+    assert!(!kept.erased);
+    assert_eq!(kept.comment, support::saying("Which boats?"));
+    assert_eq!(kept.written_by, None);
+}
+
+#[tokio::test]
+async fn a_comment_heard_of_only_after_its_deleted_writers_comments_were_erased_is_erased_all_the_same()
+ {
+    // given: ada's comment submitted, not yet in the catalog
+    let feedback = wiring::a_workbench().await;
+    let adas = submitted_unsettled(&feedback).await;
+    // and: her account deleted asking for her comments to go, and the sweep done before the comment reached the catalog
+    takes_in_ada_deleted(&feedback, nowhere(), true).await;
+    feedback
+        .erase_comments_of(&ada())
+        .await
+        .expect("erasing should succeed");
+
+    // when: the comment reaches the catalog
+    let piece = FeedbackId::from_str(&adas.id).expect("a piece's id");
+    let catalogued = feedback
+        .catalogue(None, &piece)
+        .await
+        .expect("cataloguing should succeed");
+
+    // then: it is found to be settled, and listed with none of its words meanwhile
+    assert_eq!(catalogued, Catalogued::LeftByWriterGone);
+    let unsettled_bea = support::unsettled_as(&feedback, "account_bea");
+    let meanwhile = listed_on(&unsettled_bea, &format!("reading_copy:{READING_COPY}")).await;
+    assert!(meanwhile.iter().all(|each| each.id != adas.id));
+    // and: once what was published settles, it keeps its place, saying nothing and naming nobody
+    feedback.settle().await;
+    let bea_s = support::as_(&feedback, "account_bea");
+    let on_the_copy = listed_on(&bea_s, &format!("reading_copy:{READING_COPY}")).await;
+    let erased = found(&on_the_copy, &adas);
+    assert!(erased.erased);
+    assert!(erased.comment.is_empty());
+    assert_eq!(erased.written_by, None);
+}
+
+#[tokio::test]
+async fn a_draft_heard_of_only_after_its_deleted_writers_drafts_were_dropped_is_dropped_all_the_same()
+ {
+    // given: ada's draft, not yet in the catalog
+    let feedback = wiring::a_workbench().await;
+    let draft = support::drafted(
+        &support::unsettled_as(&feedback, "account_ada"),
+        support::a_passage(),
+        support::saying("Still thinking."),
+    )
+    .await;
+    // and: her account deleted keeping her comments, and her drafts dropped before the draft reached the catalog
+    takes_in_ada_deleted(&feedback, nowhere(), false).await;
+    feedback
+        .drop_drafts_of(&AccountId::from("account_ada"))
+        .await
+        .expect("dropping should succeed");
+
+    // when: what was published settles
+    feedback.settle().await;
+
+    // then: the draft is deleted, no word of it kept
+    let kept = feedback
+        .events()
+        .read_from(
+            None,
+            &AggregateId::from(draft.id.as_str()),
+            KIND,
+            Version::ZERO,
+        )
+        .await
+        .expect("reading the stream should succeed");
+    assert_eq!(
+        kept.len(),
+        1,
+        "only the snapshot of the dropped draft stays"
+    );
+    assert!(matches!(
+        &kept[0].event,
+        FeedbackEvent::Snapshotted {
+            comment: None,
+            deleted: true,
+            ..
+        }
+    ));
+}
+
+#[tokio::test]
+async fn a_comment_heard_of_only_after_its_writer_was_deleted_keeping_their_comments_says_what_it_said()
+ {
+    // given: ada's comment submitted, not yet in the catalog
+    let feedback = wiring::a_workbench().await;
+    let adas = submitted_unsettled(&feedback).await;
+    // and: her account deleted, her comments kept
+    takes_in_ada_deleted(&feedback, nowhere(), false).await;
+
+    // when: what was published settles
+    feedback.settle().await;
 
     // then: her comment still says what it said, naming nobody
     let bea_s = support::as_(&feedback, "account_bea");

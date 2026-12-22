@@ -10,7 +10,9 @@ CREATE TABLE feedback (
     kind TEXT NOT NULL,
     -- NULL once the piece was erased, keeping its place without its words.
     comment TEXT,
-    written_by TEXT NOT NULL,
+    -- 'account', 'guest', 'local' or 'system'; the id is empty for local and the system, which have none.
+    written_by_kind TEXT NOT NULL,
+    written_by_id TEXT NOT NULL,
     written_at INTEGER NOT NULL,
     submitted_at INTEGER,
     edited INTEGER NOT NULL,
@@ -21,10 +23,10 @@ CREATE TABLE feedback (
 CREATE INDEX feedback_by_project ON feedback (project, submitted_at, written_at, feedback);
 CREATE INDEX feedback_by_subject ON feedback (subject_kind, subject_id, submitted_at, written_at, feedback);
 CREATE INDEX feedback_by_place ON feedback (place_kind, place_id, submitted_at, written_at, feedback);
-CREATE INDEX feedback_by_writer ON feedback (written_by, written_at, feedback);
+CREATE INDEX feedback_by_writer ON feedback (written_by_kind, written_by_id, written_at, feedback);
 
 -- Each giver's first piece submitted on the work in a project, found without reading their others nor their replies.
-CREATE INDEX feedback_firsts_by_giver ON feedback (project, written_by, submitted_at, written_at, feedback)
+CREATE INDEX feedback_firsts_by_giver ON feedback (project, written_by_kind, written_by_id, submitted_at, written_at, feedback)
     WHERE submitted_at IS NOT NULL AND subject_kind <> 'feedback';
 
 -- What is pending, counted without reading what is done, nor the replies, which are never pending,
@@ -37,14 +39,27 @@ CREATE INDEX feedback_pending_by_subject ON feedback (subject_kind, subject_id)
 -- Whoever gave feedback in a project, with their first piece submitted, so they are listed without reading all of it.
 CREATE TABLE givers (
     project TEXT NOT NULL,
-    giver TEXT NOT NULL,
+    giver_kind TEXT NOT NULL,
+    giver_id TEXT NOT NULL,
     submitted_at INTEGER NOT NULL,
     written_at INTEGER NOT NULL,
     feedback TEXT NOT NULL,
-    PRIMARY KEY (project, giver)
+    PRIMARY KEY (project, giver_kind, giver_id)
 );
 
 CREATE INDEX givers_in_order ON givers (project, submitted_at, written_at, feedback);
+
+-- Writers who are gone, so a piece of theirs heard of after their pieces were swept is settled as they asked.
+CREATE TABLE writer_tombstones (
+    writer_kind TEXT NOT NULL,
+    writer_id TEXT NOT NULL,
+    -- 'erase' or 'keep': what they asked to become of the comments they submitted.
+    with_their_comments TEXT NOT NULL,
+    laid_at INTEGER NOT NULL,
+    PRIMARY KEY (writer_kind, writer_id)
+);
+
+CREATE INDEX gone_writers_by_laid_at ON writer_tombstones (laid_at);
 
 CREATE TABLE reading_copies_heard (
     reading_copy TEXT PRIMARY KEY,
@@ -115,7 +130,8 @@ CREATE TABLE pending_drafts (
     about TEXT NOT NULL,
     kind TEXT NOT NULL,
     comment TEXT NOT NULL,
-    written_by TEXT NOT NULL,
+    written_by_kind TEXT NOT NULL,
+    written_by_id TEXT NOT NULL,
     written_at INTEGER NOT NULL
 );
 

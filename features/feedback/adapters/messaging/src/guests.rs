@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use eventsourcing::{AccountId, Agent, GuestId};
-use feedback_core::{FeedbackCore, KnownProjectGuestLink, ReadingCopyLink};
+use feedback_core::{FeedbackCore, KnownProjectGuestLink, ReadingCopyLink, WithTheirComments};
 use guests_contract::{
     FORGOTTEN, GuestEventDTO, JOINED, JoinerDTO, KnownProjectGuestEventDTO, RENAMED,
     SHUT_OUT_SETTLED, SubjectDTO, context, known_project_guest, purpose,
@@ -211,6 +211,7 @@ impl EffectHandler for DropDraftsOfGuestsGoneListener {
 /// Forgotten keeping their comments, what they submitted keeps its words, but no longer the name they went by.
 /// A guest with an account keeps what it wrote, as it wrote it as the account, which deleting the account decides:
 /// nothing was written as the guest it joined as, so nothing is found to erase.
+/// The guest's tombstone as a writer is laid first, so a piece of theirs heard of after the sweep is settled as theirs were.
 /// The pieces are erased in transactions of their own, outside the one the inbox notes the message in,
 /// as SQLite lets only one write at a time; erasing them again changes nothing.
 pub struct EraseCommentsOfGuestsForgottenListener {
@@ -234,6 +235,19 @@ impl EffectHandler for EraseCommentsOfGuestsForgottenListener {
             return Err("this tells of no guest forgotten".into());
         };
         let guest = GuestId::from(told.aggregate.id);
+        let with_their_comments = if delete_comments {
+            WithTheirComments::Erase
+        } else {
+            WithTheirComments::Keep
+        };
+        self.feedback
+            .lay_tombstone_of_writer(
+                None,
+                &Agent::Guest(guest.clone()),
+                with_their_comments,
+                message.occurred_at,
+            )
+            .await?;
         if !delete_comments {
             return Ok(self.feedback.forget_name_in_submissions_of(&guest).await?);
         }

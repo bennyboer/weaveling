@@ -927,6 +927,69 @@ async fn named_in_submissions(feedback: &Fed, piece: &str) -> bool {
         })
 }
 
+/// Priya's comment submitted on a passage of the loom's copy, not yet in the catalog.
+async fn priya_submitted_unsettled(feedback: &Fed) -> FeedbackDTO {
+    support::drafted(
+        &support::as_guest(feedback, "guest_priya"),
+        support::a_passage(),
+        support::saying("Which boats?"),
+    )
+    .await;
+    let unsettled = axum_test::TestServer::new(
+        feedback.unsettled_as(Agent::Guest(GuestId::from("guest_priya"))),
+    );
+    let response = support::submitting_on(&unsettled, READING_COPY).await;
+    response.assert_status_ok();
+
+    response.json::<Vec<FeedbackDTO>>().remove(0)
+}
+
+#[tokio::test]
+async fn a_comment_heard_of_only_after_its_forgotten_guests_comments_were_erased_is_erased_all_the_same()
+ {
+    // given: priya's comment on the loom's copy, submitted but not yet in the catalog
+    let feedback = priya_joined().await;
+    let given = priya_submitted_unsettled(&feedback).await;
+    // and: the guests telling she was forgotten asking for her comments to go, taken in before her comment reached the catalog
+    erasing_listener(&feedback)
+        .handle(&forgotten("guest_priya", true, None))
+        .await
+        .expect("a guest forgotten is taken in");
+
+    // when: what was published settles
+    feedback.settle().await;
+
+    // then: her comment keeps its place, saying nothing and naming nobody
+    let seen = support::on_the_copy(&support::as_(&feedback, "account_ada")).await;
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].id, given.id);
+    assert!(seen[0].erased);
+    assert!(seen[0].comment.is_empty());
+    assert_eq!(seen[0].written_by, None);
+}
+
+#[tokio::test]
+async fn a_comment_heard_of_only_after_its_guest_was_forgotten_keeping_their_comments_keeps_no_name()
+ {
+    // given: priya's comment on the loom's copy, submitted but not yet in the catalog
+    let feedback = priya_joined().await;
+    let given = priya_submitted_unsettled(&feedback).await;
+    // and: the guests telling she was forgotten keeping her comments, taken in before her comment reached the catalog
+    erasing_listener(&feedback)
+        .handle(&forgotten("guest_priya", false, None))
+        .await
+        .expect("a guest forgotten is taken in");
+
+    // when: what was published settles
+    feedback.settle().await;
+
+    // then: what her comment's events keep names her no more
+    assert!(!named_in_submissions(&feedback, &given.id).await);
+    // and: it still says what it said
+    let seen = support::on_the_copy(&support::as_(&feedback, "account_ada")).await;
+    assert_eq!(seen[0].comment, support::saying("Which boats?"));
+}
+
 #[tokio::test]
 async fn a_guest_forgotten_keeping_their_comments_leaves_no_name_in_what_they_submitted() {
     // given: priya, a guest on the loom's copy going by Priya, who gave a comment there

@@ -1,8 +1,8 @@
-use eventsourcing::{AccountId, Agent};
+use eventsourcing::{AccountId, Agent, GuestId};
 use feedback_core::{
     About, Asked, CatalogError, CataloguedFeedback, Comment, CommentBlock, CommentRun, Counted,
     FeedbackCatalog, FeedbackId, FeedbackKind, Order, Page, Places, ProjectLink, ReadingCopyLink,
-    ReadingCopyPlace, SceneLink, SectionLink, Status, Subject,
+    ReadingCopyPlace, SceneLink, SectionLink, Status, Subject, WithTheirComments,
 };
 use time::OffsetDateTime;
 use transacting::Tried;
@@ -26,6 +26,35 @@ impl<C: FeedbackCatalog> Committing<'_, C> {
         transacting::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget(transaction, piece)
+                .await
+                .map_err(Tried::Refused)
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
+
+    pub async fn lay_tombstone_of_writer(
+        &self,
+        writer: &Agent,
+        with_their_comments: WithTheirComments,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            self.catalog
+                .lay_tombstone_of_writer(transaction, writer, with_their_comments, at)
+                .await
+                .map_err(Tried::Refused)
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
+
+    pub async fn forget_writer_tombstones_laid_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            self.catalog
+                .forget_writer_tombstones_laid_before(transaction, before, at_most)
                 .await
                 .map_err(Tried::Refused)
         })
@@ -1188,6 +1217,118 @@ pub async fn replies_are_left_out_where_no_subject_is_named_and_of_whoever_gave_
     assert_eq!(pieces_on(on_the_piece(&root)).await, vec![reply.id]);
 }
 
+fn priya() -> Agent {
+    Agent::Guest(GuestId::from("guest_priya"))
+}
+
+async fn what_gone_writer_asked_for_comments(
+    catalog: &Committing<'_, impl FeedbackCatalog>,
+    writer: &Agent,
+) -> Option<WithTheirComments> {
+    catalog
+        .uncommitted()
+        .what_gone_writer_asked_for_comments(None, writer)
+        .await
+        .expect("asking should succeed")
+}
+
+pub async fn a_writer_gone_is_told_apart_from_one_who_is_not_and_their_first_tombstone_holds(
+    catalog: &Committing<'_, impl FeedbackCatalog>,
+) {
+    // given: ada gone asking for her comments to be erased, and priya gone keeping hers
+    catalog
+        .lay_tombstone_of_writer(&ada(), WithTheirComments::Erase, at(10))
+        .await
+        .expect("laying should succeed");
+    catalog
+        .lay_tombstone_of_writer(&priya(), WithTheirComments::Keep, at(20))
+        .await
+        .expect("laying should succeed");
+    // and: bea's tombstone laid in a transaction that is dropped
+    let mut dropped = catalog.begun().await;
+    catalog
+        .uncommitted()
+        .lay_tombstone_of_writer(&mut dropped, &bea(), WithTheirComments::Keep, at(30))
+        .await
+        .expect("laying should succeed");
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .what_gone_writer_asked_for_comments(Some(&mut dropped), &bea())
+            .await
+            .expect("asking should succeed"),
+        Some(WithTheirComments::Keep),
+        "the transaction that laid it finds it before it commits"
+    );
+    drop(dropped);
+
+    // when: ada's tombstone is laid again, keeping her comments
+    catalog
+        .lay_tombstone_of_writer(&ada(), WithTheirComments::Keep, at(40))
+        .await
+        .expect("laying should succeed");
+
+    // then: each gone writer's tombstone tells what they asked first
+    assert_eq!(
+        what_gone_writer_asked_for_comments(catalog, &ada()).await,
+        Some(WithTheirComments::Erase)
+    );
+    assert_eq!(
+        what_gone_writer_asked_for_comments(catalog, &priya()).await,
+        Some(WithTheirComments::Keep)
+    );
+    // and: bea, whose tombstone was never committed, is not gone
+    assert_eq!(
+        what_gone_writer_asked_for_comments(catalog, &bea()).await,
+        None
+    );
+}
+
+pub async fn old_writer_tombstones_are_forgotten_oldest_first_and_no_more_than_asked(
+    catalog: &Committing<'_, impl FeedbackCatalog>,
+) {
+    // given: ada's tombstone laid first, priya's next and bea's last
+    for (writer, laid_at) in [(ada(), 10), (priya(), 20), (bea(), 30)] {
+        catalog
+            .lay_tombstone_of_writer(&writer, WithTheirComments::Erase, at(laid_at))
+            .await
+            .expect("laying should succeed");
+    }
+
+    // when: those laid before bea's are forgotten, one at a time
+    let first = catalog
+        .forget_writer_tombstones_laid_before(at(30), 1)
+        .await
+        .expect("forgetting should succeed");
+
+    // then: only the oldest was forgotten
+    assert_eq!(first, 1);
+    assert_eq!(
+        what_gone_writer_asked_for_comments(catalog, &ada()).await,
+        None
+    );
+    assert_eq!(
+        what_gone_writer_asked_for_comments(catalog, &priya()).await,
+        Some(WithTheirComments::Erase)
+    );
+    // and: asked again, the next goes, and bea's, laid at the time asked, stays
+    assert_eq!(
+        catalog
+            .forget_writer_tombstones_laid_before(at(30), 10)
+            .await
+            .expect("forgetting should succeed"),
+        1
+    );
+    assert_eq!(
+        what_gone_writer_asked_for_comments(catalog, &priya()).await,
+        None
+    );
+    assert_eq!(
+        what_gone_writer_asked_for_comments(catalog, &bea()).await,
+        Some(WithTheirComments::Erase)
+    );
+}
+
 macro_rules! feedback_conformance_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
@@ -1282,6 +1423,14 @@ macro_rules! feedback_conformance_tests {
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
             replies_are_left_out_where_no_subject_is_named_and_of_whoever_gave_feedback
+        );
+        $crate::feedback_suite::feedback_conformance_case!(
+            $workbench,
+            a_writer_gone_is_told_apart_from_one_who_is_not_and_their_first_tombstone_holds
+        );
+        $crate::feedback_suite::feedback_conformance_case!(
+            $workbench,
+            old_writer_tombstones_are_forgotten_oldest_first_and_no_more_than_asked
         );
     };
 }

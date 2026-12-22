@@ -9,7 +9,8 @@ mod watching;
 pub use access::{RememberRolesListener, RememberStandingListener};
 pub use cataloguing::{
     CatalogueFeedbackListener, ERASE_ORPHANED_FEEDBACK, EraseOrphanedFeedbackDTO,
-    EraseOrphanedFeedbackListener,
+    EraseOrphanedFeedbackListener, SETTLE_LEFT_BY_WRITER_GONE, SettleLeftByWriterGoneDTO,
+    SettleLeftByWriterGoneListener,
 };
 pub use guests::{
     DropDraftsOfGuestsGoneListener, EraseCommentsOfGuestsForgottenListener,

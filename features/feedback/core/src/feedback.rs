@@ -16,7 +16,7 @@ mod pending_drafts;
 mod reading;
 mod remembered;
 mod status;
-mod sweeping;
+pub(crate) mod sweeping;
 mod watching;
 
 use std::sync::Arc;

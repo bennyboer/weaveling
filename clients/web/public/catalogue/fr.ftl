@@ -895,6 +895,7 @@ refusal-by-feedback-drop-drafts-of-guests-gone = L’exclusion d’un invité es
 refusal-by-feedback-erase-comments-of-deleted-account = La personne d’un compte supprimé a demandé la suppression de ses commentaires, mais ils n’ont pas été supprimés. Ce qu’elle a envoyé montre encore ce qu’elle a écrit, sans son nom.
 refusal-by-feedback-erase-comments-of-guests-forgotten = Un invité a demandé en partant que ses commentaires soient supprimés, mais la fonction des retours n’en a rien su. Ce qu’il a envoyé montre encore ce qu’il a écrit, sans son nom.
 refusal-by-feedback-erase-orphaned = Un retour sur une copie ou un commentaire supprimé n’a pas été effacé. Ses mots restent stockés, mais personne ne peut plus le trouver.
+refusal-by-feedback-settle-left-by-writer-gone = Un retour d’une personne partie n’a pas été traité comme elle l’a demandé. Ses mots ou son nom restent peut-être stockés.
 refusal-by-feedback-let-guests-in = Un invité qui a rejoint n’est pas parvenu à la fonction des retours. Il ne peut donner aucun retour sur la copie de lecture qu’il a rejointe.
 refusal-by-feedback-remember-account-names = L’inscription ou la suppression d’un compte n’est pas parvenue à la fonction des retours. Ses retours peuvent ne nommer personne, ou nommer encore un compte supprimé.
 refusal-by-feedback-remember-guest-names = Un invité qui a rejoint, a été renommé ou a été oublié n’est pas parvenu à la fonction des retours. Ses retours ne portent aucun nom, l’ancien nom, ou encore le nom d’un invité oublié.

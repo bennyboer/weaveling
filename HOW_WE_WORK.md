@@ -41,7 +41,15 @@ Each portion ends with a short summary for the reviewer:
 *Agreed 2026-11-05, after two integrity audits that each found real faults.*
 
 - **Each portion** that writes or tells something is checked against [writes that hold together](./CONVENTIONS.md#writes-that-hold-together) as part of its review. This takes minutes, not an audit. A portion that only draws skips it.
-- **Each milestone**, before it counts as done, gets two reads of the whole workspace:
-  - an **integrity audit**, for the races, crash windows and write skew that the checklist cannot see from one portion;
-  - a **simplify review**, for what grew more complex than it needs to be, and for what is done the same way in several places and wants one shared helper or library.
+- **Each milestone**, before it counts as done, goes through this checklist:
+  1. The CI steps are green, and so are the browser suites the milestone touched.
+  2. Several reviewer agents read the whole workspace at once, one per topic. Each is read-only, gets the milestone's part of the [ROADMAP](./ROADMAP.md), and reads the code, not the slices' summaries:
+     - **integrity**: races, crash windows, write skew, and messages received twice, late or two at once, against [writes that hold together](./CONVENTIONS.md#writes-that-hold-together);
+     - **security**: who may do what, asked inside the writing transaction; what a guest or a signed-out visitor can reach; throttles; personal data in logs, messages and mails;
+     - **feature completeness**: every item of the milestone works end to end, in all five languages, with its tests; what is left over is in the TODO;
+     - **conventions**: [CONVENTIONS](./CONVENTIONS.md), names included;
+     - **simplify**: what grew more complex than it needs to be, and what is done the same way in several places and wants one shared helper or library.
+  3. Their findings are merged into one audit in the [TODO](./TODO.md), without duplicates. The order of fixing is agreed with the user, and the fixes come in slices.
+
+  *The checklist replaced the two reads, an integrity audit and a simplify review, on 2026-12-23, decided with the user instead of a standing auditor agent.*
 - **When the concurrency model changes**, an integrity audit of its own comes before building.

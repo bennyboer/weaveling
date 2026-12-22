@@ -167,7 +167,7 @@ impl FeedbackCore {
 
     /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:
     /// those of deleted reading copies, their guests', of deleted accounts' names, of accounts that left a project,
-    /// of forgotten guests' names, and of whom projects forgot as their guests.
+    /// of forgotten guests' names, of whom projects forgot as their guests, and of writers who are gone.
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,
@@ -200,8 +200,12 @@ impl FeedbackCore {
                 .project_guests
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
+            let writers = self
+                .feedback
+                .forget_writer_tombstones_laid_before(transaction, before, at_most)
+                .await?;
 
-            Ok(reading_copies + names + access + guest_access + guests + project_guests)
+            Ok(reading_copies + names + access + guest_access + guests + project_guests + writers)
         })
     }
 }

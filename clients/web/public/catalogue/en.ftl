@@ -898,6 +898,7 @@ refusal-by-feedback-drop-drafts-of-guests-gone = A guest's shut-out settled, or 
 refusal-by-feedback-erase-comments-of-deleted-account = A deleted account's holder asked for their comments to be deleted, but they were not. What they gave still says what they wrote, without their name.
 refusal-by-feedback-erase-comments-of-guests-forgotten = A guest was forgotten asking for their comments to be deleted, but the feedback was not told. What they gave still says what they wrote, without their name.
 refusal-by-feedback-erase-orphaned = A piece of feedback about a deleted copy or comment was not erased. Its words stay stored, though nobody can find it any more.
+refusal-by-feedback-settle-left-by-writer-gone = A piece of feedback by someone who has left was not settled as they asked. Its words or their name may still be stored.
 refusal-by-feedback-let-guests-in = A guest who joined did not reach the feedback feature. They may give no feedback on the reading copy they joined.
 refusal-by-feedback-remember-account-names = An account's sign-up or deletion did not reach the feedback feature. Its feedback may name nobody who gave it, or still name a deleted account.
 refusal-by-feedback-remember-guest-names = A guest who joined, was renamed or was forgotten did not reach the feedback feature. Their feedback is named by no name, by the name before, or still by the name of a guest forgotten.

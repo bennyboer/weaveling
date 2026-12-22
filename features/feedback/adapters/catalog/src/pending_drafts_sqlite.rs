@@ -11,26 +11,26 @@ use transacting::sqlite;
 use crate::kept;
 
 const KEEP: &str = "
-    INSERT INTO pending_drafts (draft, reading_copy, about, kind, comment, written_by, written_at)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+    INSERT INTO pending_drafts (draft, reading_copy, about, kind, comment, written_by_kind, written_by_id, written_at)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
     ON CONFLICT (draft) DO NOTHING
 ";
 
 const FORGET: &str = "DELETE FROM pending_drafts WHERE draft = ?1";
 
 const FOUND: &str = "
-    SELECT draft, about, kind, comment, written_by, written_at FROM pending_drafts
+    SELECT draft, about, kind, comment, written_by_kind, written_by_id, written_at FROM pending_drafts
     WHERE draft = ?1
 ";
 
 const WAITING_ON: &str = "
-    SELECT draft, about, kind, comment, written_by, written_at FROM pending_drafts
+    SELECT draft, about, kind, comment, written_by_kind, written_by_id, written_at FROM pending_drafts
     WHERE reading_copy = ?1
     ORDER BY written_at, draft
 ";
 
 const BEGUN_BEFORE: &str = "
-    SELECT draft, about, kind, comment, written_by, written_at FROM pending_drafts
+    SELECT draft, about, kind, comment, written_by_kind, written_by_id, written_at FROM pending_drafts
     WHERE written_at < ?1
     ORDER BY written_at, draft
     LIMIT ?2
@@ -52,7 +52,12 @@ fn to_pending_draft(row: &SqliteRow) -> Result<PendingDraft, CatalogError> {
     let about: String = row.try_get("about").map_err(CatalogError::backend)?;
     let kind: String = row.try_get("kind").map_err(CatalogError::backend)?;
     let comment: String = row.try_get("comment").map_err(CatalogError::backend)?;
-    let written_by: String = row.try_get("written_by").map_err(CatalogError::backend)?;
+    let written_by_kind: String = row
+        .try_get("written_by_kind")
+        .map_err(CatalogError::backend)?;
+    let written_by_id: String = row
+        .try_get("written_by_id")
+        .map_err(CatalogError::backend)?;
     let written_at: i64 = row.try_get("written_at").map_err(CatalogError::backend)?;
 
     Ok(PendingDraft {
@@ -60,7 +65,7 @@ fn to_pending_draft(row: &SqliteRow) -> Result<PendingDraft, CatalogError> {
         about: kept::feedback::to_about(&about)?,
         kind: kept::feedback::to_kind(&kind)?,
         comment: kept::feedback::to_comment(&comment)?,
-        written_by: kept::writers::read(&written_by)?,
+        written_by: kept::writers::read(&written_by_kind, &written_by_id)?,
         written_at: kept::moments::read(written_at)?,
     })
 }
@@ -77,13 +82,15 @@ impl PendingDraftCatalog for SqlitePendingDraftCatalog {
             .ok_or(CatalogError::backend(kept::NoLongerReadable(
                 "a pending draft on no reading copy",
             )))?;
+        let (writer_kind, writer_id) = kept::writers::to_columns(&draft.written_by);
         sqlx::query(KEEP)
             .bind(draft.id.to_string())
             .bind(copy.as_str())
             .bind(kept::feedback::to_about_column(&draft.about))
             .bind(kept::feedback::to_kind_column(draft.kind))
             .bind(kept::feedback::to_comment_column(&draft.comment))
-            .bind(kept::writers::to_column(&draft.written_by))
+            .bind(writer_kind)
+            .bind(writer_id)
             .bind(kept::moments::to_column(draft.written_at))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await

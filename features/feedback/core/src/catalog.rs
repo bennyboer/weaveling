@@ -295,6 +295,14 @@ pub trait KnownProjectGuests: Send + Sync {
     ) -> Result<HashSet<GuestId>, CatalogError>;
 }
 
+/// What a writer who is gone, an account deleted or a guest forgotten, asked to be done with the comments they submitted:
+/// erase them, or keep them naming nobody. Their drafts are dropped either way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WithTheirComments {
+    Erase,
+    Keep,
+}
+
 /// A piece of feedback as the catalog keeps it, to be found and counted:
 /// its project and what it is about, what it says, who wrote it and when, and how far it was worked through.
 /// A piece erased keeps its place but says nothing, its writer the system.
@@ -346,8 +354,11 @@ impl CataloguedFeedback {
 /// Pieces submitted at the same time are listed in the order they were written, and those written at the same time by their ids.
 /// A reply is given on another piece, its subject: it is found by naming that piece among the subjects,
 /// and never where no subjects are named, nor among whoever gave feedback in a project.
+/// A writer who is gone leaves a tombstone that says what they asked of what they submitted,
+/// so a piece of theirs heard of only after their pieces were swept is settled as theirs were.
 /// Personal data: `feedback` keeps what someone wrote, and the account or guest who wrote it.
 /// `givers` keeps who gave feedback in each project.
+/// `writer_tombstones` keeps only ids, what each writer asked, and times.
 /// Kept so that feedback is listed, found and counted.
 /// Cleaned up: a piece's row is forgotten once the piece is deleted.
 /// Its writer or an owner of its project may delete it.
@@ -358,6 +369,7 @@ impl CataloguedFeedback {
 /// What a deleted account or a forgotten guest submitted stays, naming nobody,
 /// unless they asked for their comments to go: then it is kept erased, saying nothing, its writer the system.
 /// A piece erased gave nothing of anyone's, so it is among no givers.
+/// `forget-old-feedback-tombstones` forgets a writer's tombstone later.
 #[async_trait]
 pub trait FeedbackCatalog: Send + Sync {
     /// Keeps a piece as it now stands, in place of what was kept of it before.
@@ -433,6 +445,31 @@ pub trait FeedbackCatalog: Send + Sync {
         after: Option<&FeedbackId>,
         at_most: usize,
     ) -> Result<Vec<FeedbackId>, CatalogError>;
+
+    /// Laid again, it keeps what was laid first.
+    async fn lay_tombstone_of_writer(
+        &self,
+        transaction: &mut Transaction,
+        writer: &Agent,
+        with_their_comments: WithTheirComments,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
+
+    /// Read from their tombstone; none for a writer who is not gone, or whose tombstone was forgotten already.
+    /// A caller holding a transaction passes it, so the read sees what it wrote and needs no second connection.
+    async fn what_gone_writer_asked_for_comments(
+        &self,
+        within: Option<&mut Transaction>,
+        writer: &Agent,
+    ) -> Result<Option<WithTheirComments>, CatalogError>;
+
+    /// Forgets the writers' tombstones laid before a time, the oldest first and no more than asked; it answers how many.
+    async fn forget_writer_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError>;
 
     /// Whoever submitted feedback in a project, in the order they first submitted any, what was erased left out.
     async fn givers_in(&self, project: &ProjectLink) -> Result<Vec<Agent>, CatalogError>;

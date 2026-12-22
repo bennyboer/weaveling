@@ -6,14 +6,17 @@ use crate::catalog::CataloguedFeedback;
 use crate::error::FeedbackError;
 use crate::feedback;
 use crate::feedback::FeedbackCore;
+use crate::feedback::sweeping::Settling;
 use crate::id::FeedbackId;
 use crate::piece::Deleter;
 
-/// What cataloguing a piece found: kept as it stands, or about something gone, to be erased.
+/// What cataloguing a piece found: kept as it stands, about something gone, to be erased,
+/// or written by a writer who is gone, to be settled as they asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Catalogued {
     Kept,
     Orphaned,
+    LeftByWriterGone,
 }
 
 impl FeedbackCore {
@@ -22,6 +25,8 @@ impl FeedbackCore {
     /// Whoever follows its project live is told once it is committed, where it was given and not a draft,
     /// so they ask again only once the catalog shows the change; a piece kept already as it stands changes nothing
     /// and is told to nobody, as several events of one change are each heard.
+    /// A piece of a writer who is gone, not settled yet as they asked, was missed by the sweep that went before:
+    /// words to be erased are not kept, and either way it is found to be settled.
     pub async fn catalogue(
         &self,
         within: Option<&mut Transaction>,
@@ -40,8 +45,32 @@ impl FeedbackCore {
                     Some(about) => self.what_it_is_about_is_gone(transaction, about).await?,
                     None => false,
                 };
+            let settling = match self
+                .feedback
+                .what_gone_writer_asked_for_comments(
+                    Some(&mut *transaction),
+                    standing.state.written_by(),
+                )
+                .await?
+            {
+                Some(with_their_comments) if !orphaned => {
+                    feedback::sweeping::how_to_settle_piece_of_gone_writer(
+                        &standing.state,
+                        with_their_comments,
+                    )
+                }
+                _ => None,
+            };
+            let found = if orphaned {
+                Catalogued::Orphaned
+            } else if settling.is_some() {
+                Catalogued::LeftByWriterGone
+            } else {
+                Catalogued::Kept
+            };
+            let withheld = orphaned || settling == Some(Settling::Erase);
             let Some(catalogued) = CataloguedFeedback::of(*piece, &standing.state)
-                .filter(|_| !standing.state.is_deleted() && !orphaned)
+                .filter(|_| !standing.state.is_deleted() && !withheld)
             else {
                 let forgotten = self.feedback.forget(transaction, piece).await?;
                 if !standing.state.is_draft()
@@ -55,11 +84,7 @@ impl FeedbackCore {
                     );
                 }
 
-                return Ok(if orphaned {
-                    Catalogued::Orphaned
-                } else {
-                    Catalogued::Kept
-                });
+                return Ok(found);
             };
             if self
                 .feedback
@@ -68,7 +93,7 @@ impl FeedbackCore {
                 .as_ref()
                 == Some(&catalogued)
             {
-                return Ok(Catalogued::Kept);
+                return Ok(found);
             }
             self.feedback.keep(transaction, &catalogued).await?;
             if !catalogued.is_draft() {
@@ -80,7 +105,7 @@ impl FeedbackCore {
                 );
             }
 
-            Ok(Catalogued::Kept)
+            Ok(found)
         })
     }
 

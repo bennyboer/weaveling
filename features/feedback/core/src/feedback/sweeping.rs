@@ -1,11 +1,14 @@
 use eventsourcing::{AccountId, Agent, GuestId};
+use time::OffsetDateTime;
+use transacting::Transaction;
 
 use crate::about::Subject;
+use crate::catalog::WithTheirComments;
 use crate::error::FeedbackError;
 use crate::feedback::{Asked, FeedbackCore};
 use crate::id::FeedbackId;
 use crate::link::ReadingCopyLink;
-use crate::piece::{Deleter, FeedbackCommand};
+use crate::piece::{Deleter, Feedback, FeedbackCommand};
 
 /// How many pieces of a deleted reading copy are found at once to be swept.
 pub(crate) const SWEPT_AT_ONCE: usize = 100;
@@ -17,7 +20,91 @@ pub(crate) enum Swept {
     Drafts,
 }
 
+/// What settling a piece of a writer who is gone does, as they asked: a draft dropped, a submission's words erased,
+/// or a guest's submission collapsed, so it keeps no name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Settling {
+    Drop,
+    Erase,
+    Collapse,
+}
+
+/// How a piece of a writer who is gone is settled as they asked; none once it is deleted or erased,
+/// or for an account's submission they asked to keep, which names nobody once its name is forgotten.
+pub(crate) fn how_to_settle_piece_of_gone_writer(
+    piece: &Feedback,
+    with_their_comments: WithTheirComments,
+) -> Option<Settling> {
+    if piece.is_deleted() || piece.is_erased() {
+        return None;
+    }
+    if piece.is_draft() {
+        return Some(Settling::Drop);
+    }
+    match (with_their_comments, piece.written_by()) {
+        (WithTheirComments::Erase, _) => Some(Settling::Erase),
+        (WithTheirComments::Keep, Agent::Guest(_)) => Some(Settling::Collapse),
+        (WithTheirComments::Keep, _) => None,
+    }
+}
+
 impl FeedbackCore {
+    /// Lays the tombstone of a writer who is gone, with what they asked of what they submitted,
+    /// before their pieces are swept, so a piece of theirs heard of only after that is settled as theirs were.
+    pub async fn lay_tombstone_of_writer(
+        &self,
+        within: Option<&mut Transaction>,
+        writer: &Agent,
+        with_their_comments: WithTheirComments,
+        at: OffsetDateTime,
+    ) -> Result<(), FeedbackError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.feedback
+                .lay_tombstone_of_writer(transaction, writer, with_their_comments, at)
+                .await?;
+
+            Ok(())
+        })
+    }
+
+    /// Settles, as the system, a piece of a writer who is gone that the sweep missed, as they asked.
+    /// A piece settled already, or one whose writer is not gone, changes nothing.
+    pub async fn settle_left_by_writer_gone(
+        &self,
+        piece: &FeedbackId,
+    ) -> Result<(), FeedbackError> {
+        let Some(standing) = self.service.latest_if_any(None, piece).await? else {
+            return Ok(());
+        };
+        let Some(with_their_comments) = self
+            .feedback
+            .what_gone_writer_asked_for_comments(None, standing.state.written_by())
+            .await?
+        else {
+            return Ok(());
+        };
+        let settled = match crate::feedback::sweeping::how_to_settle_piece_of_gone_writer(
+            &standing.state,
+            with_their_comments,
+        ) {
+            Some(Settling::Drop) => self.erase(*piece, Deleter::System, &Agent::System).await,
+            Some(Settling::Erase) => self.erase_words_of(*piece).await,
+            Some(Settling::Collapse) => {
+                transacting::retrying!(&*self.transactions, |transaction| {
+                    self.service
+                        .collapse(transaction, *piece, &Agent::System)
+                        .await
+                })
+            }
+            None => Ok(()),
+        };
+
+        match settled {
+            Ok(()) | Err(FeedbackError::FeedbackNotThere) => Ok(()),
+            Err(failure) => Err(failure),
+        }
+    }
+
     /// Deletes every piece given or drafted in a deleted reading copy, as the system, a batch at a time,
     /// each erased in a transaction of its own; once none is left, it is done. Asked again, it carries on where it was.
     pub async fn sweep_reading_copy(&self, copy: &ReadingCopyLink) -> Result<(), FeedbackError> {

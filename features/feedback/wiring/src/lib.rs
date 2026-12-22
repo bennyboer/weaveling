@@ -21,7 +21,7 @@ use feedback_messaging::{
     EraseCommentsOfGuestsForgottenListener, EraseOrphanedFeedbackListener,
     LetGuestsGiveFeedbackListener, RememberAccountNamesListener, RememberGuestNamesListener,
     RememberKnownProjectGuestsListener, RememberReadingCopiesListener, RememberRolesListener,
-    RememberStandingListener, StopWatchingDeletedThreadsListener,
+    RememberStandingListener, SettleLeftByWriterGoneListener, StopWatchingDeletedThreadsListener,
     StopWatchingOfMembersGoneListener, SweepFeedbackOfDeletedReadingCopyListener,
     WatchReadingCopiesMadeListener, WatchThreadsWrittenInListener,
 };
@@ -162,6 +162,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 context.clock.clone(),
             ))),
             Arc::new(EraseOrphanedFeedbackListener::new(feedback.clone())),
+            Arc::new(SettleLeftByWriterGoneListener::new(feedback.clone())),
             Arc::new(hearing.inboxed(CatalogueWatchesListener::new(feedback.clone()))),
             Arc::new(hearing.inboxed(WatchReadingCopiesMadeListener::new(feedback.clone()))),
             Arc::new(hearing.inboxed(StopWatchingOfMembersGoneListener::new(feedback.clone()))),

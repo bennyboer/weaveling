@@ -1,16 +1,19 @@
+use std::collections::HashMap;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
 use eventsourcing::Agent;
 use feedback_core::{
     Asked, CatalogError, CataloguedFeedback, Counted, FeedbackCatalog, FeedbackId, Order, Page,
-    Pending, ProjectLink, Status, Subject,
+    Pending, ProjectLink, Status, Subject, WithTheirComments,
 };
+use time::OffsetDateTime;
 use transacting::Transaction;
 
 #[derive(Debug, Default)]
 pub struct InMemoryFeedbackCatalog {
     pieces: Arc<RwLock<Vec<CataloguedFeedback>>>,
+    gone_writers: Arc<RwLock<HashMap<Agent, (WithTheirComments, OffsetDateTime)>>>,
 }
 
 impl InMemoryFeedbackCatalog {
@@ -26,12 +29,25 @@ impl InMemoryFeedbackCatalog {
         self.pieces.write().expect("feedback catalog lock poisoned")
     }
 
+    fn gone_writers(
+        &self,
+    ) -> RwLockWriteGuard<'_, HashMap<Agent, (WithTheirComments, OffsetDateTime)>> {
+        self.gone_writers
+            .write()
+            .expect("feedback catalog lock poisoned")
+    }
+
     fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
         let pieces = self.read().clone();
         let into_pieces = self.pieces.clone();
+        let gone_writers = self.gone_writers().clone();
+        let into_gone_writers = self.gone_writers.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
             *into_pieces.write().expect("feedback catalog lock poisoned") = pieces;
+            *into_gone_writers
+                .write()
+                .expect("feedback catalog lock poisoned") = gone_writers;
         })
         .map_err(CatalogError::backend)
     }
@@ -214,6 +230,54 @@ impl FeedbackCatalog for InMemoryFeedbackCatalog {
         found.truncate(at_most);
 
         Ok(found)
+    }
+
+    async fn lay_tombstone_of_writer(
+        &self,
+        transaction: &mut Transaction,
+        writer: &Agent,
+        with_their_comments: WithTheirComments,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.gone_writers()
+            .entry(writer.clone())
+            .or_insert((with_their_comments, at));
+
+        Ok(())
+    }
+
+    async fn what_gone_writer_asked_for_comments(
+        &self,
+        _within: Option<&mut Transaction>,
+        writer: &Agent,
+    ) -> Result<Option<WithTheirComments>, CatalogError> {
+        Ok(self
+            .gone_writers()
+            .get(writer)
+            .map(|(with_their_comments, _)| *with_their_comments))
+    }
+
+    async fn forget_writer_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        let mut gone_writers = self.gone_writers();
+        let mut old: Vec<(OffsetDateTime, Agent)> = gone_writers
+            .iter()
+            .filter(|(_, (_, laid_at))| *laid_at < before)
+            .map(|(writer, (_, laid_at))| (*laid_at, writer.clone()))
+            .collect();
+        old.sort_by_key(|(laid_at, _)| *laid_at);
+        old.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
+        for (_, writer) in &old {
+            gone_writers.remove(writer);
+        }
+
+        Ok(u64::try_from(old.len()).unwrap_or(u64::MAX))
     }
 
     async fn givers_in(&self, project: &ProjectLink) -> Result<Vec<Agent>, CatalogError> {
