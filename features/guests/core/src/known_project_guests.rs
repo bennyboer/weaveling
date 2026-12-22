@@ -218,7 +218,8 @@ impl GuestsCore {
         let Some(who) = crate::known_project_guests::known_as(joiner) else {
             return Ok(());
         };
-        let key = AggregateId::from(&KnownProjectGuestId::of(project, &who));
+        let known = KnownProjectGuestId::of(project, &who);
+        let key = AggregateId::from(&known);
         let Some(left) = self
             .known_project_guest_events
             .execute_if_any(
@@ -236,7 +237,7 @@ impl GuestsCore {
             .iter()
             .any(|recorded| recorded.event == KnownProjectGuestEvent::Forgotten)
         {
-            self.forget_known_whole(transaction, &key).await?;
+            self.forget_known_whole(transaction, &known).await?;
         }
 
         Ok(())
@@ -274,7 +275,7 @@ impl GuestsCore {
                 {
                     return Ok(false);
                 }
-                self.forget_known_whole(transaction, &key).await?;
+                self.forget_known_whole(transaction, known).await?;
 
                 Ok::<_, GuestsError>(true)
             })?;
@@ -320,17 +321,26 @@ impl GuestsCore {
         })
     }
 
-    /// Forgets a known guest's events, within the transaction, and what was published of them,
-    /// once they are forgotten.
+    /// Forgets a known guest's events, within the transaction, what was published of them,
+    /// and their row in the list, where a tombstone is laid, once they are forgotten.
+    /// Joining again starts their events over, so the row goes now rather than when the forgetting is heard,
+    /// as a row kept from before would stand in for them.
     pub(crate) async fn forget_known_whole(
         &self,
         transaction: &mut Transaction,
-        key: &AggregateId,
+        known: &KnownProjectGuestId,
     ) -> Result<(), GuestsError> {
         self.known_project_guest_store
-            .forget(transaction, key, KNOWN_PROJECT_GUEST_KIND)
+            .forget(
+                transaction,
+                &AggregateId::from(known),
+                KNOWN_PROJECT_GUEST_KIND,
+            )
             .await
             .map_err(ServiceError::<KnownProjectGuestRefused>::Store)?;
+        self.known_project_guests
+            .forget(transaction, known, self.clock.now())
+            .await?;
 
         Ok(())
     }

@@ -818,6 +818,50 @@ async fn a_known_guest_forgotten_only_from_the_list_keeps_reading_but_is_offered
 }
 
 #[tokio::test]
+async fn a_known_guest_forgotten_who_joins_again_is_listed_as_they_joined_again() {
+    // given: priya joined the loom, allowing to be invited again
+    let guests = guests().await;
+    let loom = a_link_to(&guests, "copy_loom").await;
+    joins(
+        &guests,
+        &loom,
+        "Priya",
+        Some("priya@example.org"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+    // and: she was contacted again and again, so she is known a while
+    contacted_last(&guests, "priya@example.org").await;
+    contacted_last(&guests, "priya@example.org").await;
+    let priya = known_around(&guests, "account_ada", "copy_loom").await[0]
+        .id
+        .clone();
+    // and: ada forgot her
+    guests
+        .as_("account_ada")
+        .delete(&format!("/guests/known/{priya}"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // when: she joins again under another name before her forgetting is heard
+    joins(
+        &guests,
+        &loom,
+        "Priyanka",
+        Some("priya@example.org"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+
+    // then: she is listed by the name she joined again with
+    assert_eq!(
+        names(&known_around(&guests, "account_ada", "copy_loom").await),
+        vec![Some("Priyanka".to_owned())],
+        "what was kept of her before she was forgotten must not stand in for her"
+    );
+}
+
+#[tokio::test]
 async fn a_guest_who_takes_back_being_invited_again_leaves_the_list_until_they_allow_it_again() {
     // given: priya joined the loom, allowing to be invited again
     let guests = guests().await;

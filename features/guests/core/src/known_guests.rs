@@ -114,7 +114,7 @@ impl GuestsCore {
             else {
                 return Ok(());
             };
-            self.forget_known_whole(transaction, &key).await
+            self.forget_known_whole(transaction, known).await
         })
     }
 
