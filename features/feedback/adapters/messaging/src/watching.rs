@@ -5,9 +5,8 @@ use std::str::FromStr;
 use feedback_contract::{
     DELETED, FeedbackEventDTO, STOPPED_WATCHING, SUBMITTED, SubjectDTO, WATCHED, WatchesEventDTO,
 };
-use feedback_core::{FeedbackCore, FeedbackId, ProjectLink};
+use feedback_core::{FeedbackCore, FeedbackId};
 use inbox::KeptHandler;
-use members_contract::{LEFT, MembersEventDTO, REMOVED};
 use messaging::{Failure, Handler, Message, WithoutInbox};
 use transacting::Transaction;
 
@@ -40,46 +39,6 @@ impl KeptHandler for CatalogueWatchesListener {
             .await?;
 
         Ok(())
-    }
-}
-
-/// Ends every watch a member held in a project once they left it or were removed, so nothing of a project
-/// they no longer read is kept for them.
-pub struct StopWatchingOfMembersGoneListener {
-    feedback: FeedbackCore,
-}
-
-impl StopWatchingOfMembersGoneListener {
-    pub fn new(feedback: FeedbackCore) -> Self {
-        Self { feedback }
-    }
-}
-
-#[async_trait]
-impl KeptHandler for StopWatchingOfMembersGoneListener {
-    const NAME: &'static str = "feedback-stop-watching-of-members-gone";
-    const LISTENS_TO: &'static [&'static str] = &[LEFT, REMOVED];
-
-    async fn take_in(
-        &self,
-        transaction: &mut Transaction,
-        message: &Message,
-    ) -> Result<(), Failure> {
-        let told = eventpublishing::published_in::<MembersEventDTO>(message)?;
-        let (MembersEventDTO::Left { account } | MembersEventDTO::Removed { account }) =
-            told.event.body
-        else {
-            return Err("this tells of no member gone".into());
-        };
-
-        Ok(self
-            .feedback
-            .stop_watching_in(
-                Some(transaction),
-                &AccountId::from(account),
-                &ProjectLink::from(told.aggregate.id),
-            )
-            .await?)
     }
 }
 

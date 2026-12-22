@@ -2,10 +2,11 @@ use axum::http::StatusCode;
 use std::str::FromStr;
 use std::sync::Arc;
 
-use eventsourcing::{AccountId, Agent};
+use access::{HearsAccess, Role};
+use eventsourcing::{AccountId, Agent, Version};
 use feedback_contract::{WatchingDTO, refused};
 use feedback_core::{FeedbackId, ReadingCopyLink, Subject};
-use feedback_messaging::{StopWatchingOfMembersGoneListener, WatchReadingCopiesMadeListener};
+use feedback_messaging::WatchReadingCopiesMadeListener;
 use inbox::{InMemoryInbox, Inboxed};
 use members_contract::REMOVED;
 use messaging::Listener;
@@ -378,30 +379,45 @@ async fn watchers_of_the_copy(feedback: &Fed) -> Vec<AccountId> {
 async fn a_member_removed_from_a_project_watches_nothing_in_it_any_more() {
     // given: the feedback, and bea and otto watching the loom's copy
     let feedback = wiring::a_workbench().await;
-    let bea = support::as_(&feedback, "account_bea");
-    bea.put(&watching_the_copy()).await;
+    support::as_(&feedback, "account_bea")
+        .put(&watching_the_copy())
+        .await;
     support::as_(&feedback, "account_otto")
         .put(&watching_the_copy())
         .await;
 
     // when: the members tell that bea was removed from the loom
-    Inboxed::new(
-        StopWatchingOfMembersGoneListener::new((*feedback).clone()),
-        Arc::new(InMemoryTransactions::new()),
-        Arc::new(InMemoryInbox::new(Arc::new(clock::FixedClock::new(
-            clock::at(1_700_000_000),
-        )))),
-    )
-    .handle(&bea_removed_from_the_loom())
-    .await
-    .expect("a member removed is taken in");
+    feedback.told(&bea_removed_from_the_loom()).await;
 
     // then: she watches the copy no more, and otto still does
-    assert!(!watches(&bea).await);
     assert_eq!(
         watchers_of_the_copy(&feedback).await,
         [AccountId::from("account_otto")]
     );
+}
+
+#[tokio::test]
+async fn a_removal_heard_after_joining_again_leaves_the_watches_as_they_are() {
+    // given: the feedback, and bea, who joined the loom again at 6, watching its copy
+    let feedback = wiring::a_workbench().await;
+    feedback
+        .remember_role(
+            None,
+            "project_loom",
+            &AccountId::from("account_bea"),
+            Version::of(6),
+            Some(Role::Reader),
+        )
+        .await
+        .expect("a role is remembered");
+    let bea = support::as_(&feedback, "account_bea");
+    bea.put(&watching_the_copy()).await;
+
+    // when: her removal at 5 is heard only now
+    feedback.told(&bea_removed_from_the_loom()).await;
+
+    // then: she still watches the copy
+    assert!(watches(&bea).await);
 }
 
 #[tokio::test]

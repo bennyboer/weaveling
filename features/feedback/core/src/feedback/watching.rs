@@ -121,8 +121,8 @@ impl FeedbackCore {
 
     /// Ends every watch an account held in a project it left or was removed from, as the system,
     /// so nothing of a project it no longer reads is kept for it; coming back, it starts with nothing watched.
-    /// Its listener calls this, in the transaction it hears in.
-    pub async fn stop_watching_in(
+    /// It is called in the transaction the leaving is kept in.
+    pub(crate) async fn stop_watching_in(
         &self,
         within: Option<&mut Transaction>,
         account: &AccountId,

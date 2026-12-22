@@ -22,8 +22,8 @@ use feedback_messaging::{
     LetGuestsGiveFeedbackListener, RememberAccountNamesListener, RememberGuestNamesListener,
     RememberKnownProjectGuestsListener, RememberReadingCopiesListener, RememberRolesListener,
     RememberStandingListener, SettleLeftByWriterGoneListener, StopWatchingDeletedThreadsListener,
-    StopWatchingOfMembersGoneListener, SweepFeedbackOfDeletedReadingCopyListener,
-    WatchReadingCopiesMadeListener, WatchThreadsWrittenInListener,
+    SweepFeedbackOfDeletedReadingCopyListener, WatchReadingCopiesMadeListener,
+    WatchThreadsWrittenInListener,
 };
 use feedback_rest::{GivenFeedbackChanges, TellingFollowers};
 use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
@@ -165,7 +165,6 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(SettleLeftByWriterGoneListener::new(feedback.clone())),
             Arc::new(hearing.inboxed(CatalogueWatchesListener::new(feedback.clone()))),
             Arc::new(hearing.inboxed(WatchReadingCopiesMadeListener::new(feedback.clone()))),
-            Arc::new(hearing.inboxed(StopWatchingOfMembersGoneListener::new(feedback.clone()))),
             Arc::new(hearing.inboxed(WatchThreadsWrittenInListener::new(feedback.clone()))),
             Arc::new(StopWatchingDeletedThreadsListener::new(feedback.clone())),
             Arc::new(hearing.inboxed(RememberReadingCopiesListener::new(
