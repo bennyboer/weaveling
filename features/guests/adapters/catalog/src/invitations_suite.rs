@@ -206,6 +206,7 @@ pub async fn the_invitations_an_account_issued_in_a_project_are_found_while_they
     let standing = catalog
         .invitations
         .standing_issued_before_leaving(
+            None,
             &AccountId::from("account_ada"),
             &ProjectLink::from("project_loom"),
             Version::of(5),
@@ -253,6 +254,7 @@ pub async fn a_leaving_finds_only_the_invitations_issued_before_it(
     let standing = catalog
         .invitations
         .standing_issued_before_leaving(
+            None,
             &AccountId::from("account_ada"),
             &ProjectLink::from("project_loom"),
             Version::of(4),
@@ -273,6 +275,68 @@ pub async fn a_leaving_finds_only_the_invitations_issued_before_it(
             .find(|listed| listed.id == after_joining_again.id)
             .map(|listed| listed.issuer_membership_version),
         Some(Some(Version::of(6)))
+    );
+}
+
+pub async fn a_member_gone_is_kept_at_the_highest_version_they_left_at_until_old(
+    catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
+) {
+    // given: ada left the loom project at 4 and at 8, a late word of a leaving at 6 heard after,
+    // and otto left it at 3 much later
+    let ada = AccountId::from("account_ada");
+    let loom = ProjectLink::from("project_loom");
+    catalog.member_gone(&ada, &loom, 4, 1_000).await;
+    catalog.member_gone(&ada, &loom, 8, 2_000).await;
+    catalog.member_gone(&ada, &loom, 6, 30_000).await;
+    catalog
+        .member_gone(&AccountId::from("account_otto"), &loom, 3, 40_000)
+        .await;
+
+    // when: her leaving is asked for
+    let left_at = catalog.leaving_version_of(&ada, &loom).await;
+
+    // then: the highest version she left at is told, not the late one, and nothing for another project
+    assert_eq!(left_at, Some(Version::of(8)));
+    assert_eq!(
+        catalog
+            .leaving_version_of(&ada, &ProjectLink::from("project_shuttle"))
+            .await,
+        None
+    );
+    // and: forgetting those kept before 35,000 forgets hers, kept at 2,000 though heard late again,
+    // and keeps otto's
+    assert_eq!(
+        catalog.forget_members_gone(clock::at(35_000), 10).await,
+        1
+    );
+    assert_eq!(catalog.leaving_version_of(&ada, &loom).await, None);
+    assert_eq!(
+        catalog
+            .leaving_version_of(&AccountId::from("account_otto"), &loom)
+            .await,
+        Some(Version::of(3))
+    );
+}
+
+pub async fn the_members_gone_are_forgotten_the_oldest_first_and_no_more_than_asked(
+    catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
+) {
+    // given: ada left the loom project kept at 2,000 and otto kept at 1,000
+    let ada = AccountId::from("account_ada");
+    let otto = AccountId::from("account_otto");
+    let loom = ProjectLink::from("project_loom");
+    catalog.member_gone(&ada, &loom, 4, 2_000).await;
+    catalog.member_gone(&otto, &loom, 5, 1_000).await;
+
+    // when: one of those kept before 3,000 is forgotten
+    let forgotten = catalog.forget_members_gone(clock::at(3_000), 1).await;
+
+    // then: otto's, the oldest, is forgotten and ada's is kept
+    assert_eq!(forgotten, 1);
+    assert_eq!(catalog.leaving_version_of(&otto, &loom).await, None);
+    assert_eq!(
+        catalog.leaving_version_of(&ada, &loom).await,
+        Some(Version::of(4))
     );
 }
 

@@ -54,6 +54,17 @@ CREATE TABLE guest_invitation_tombstones (
 
 CREATE INDEX guest_invitation_tombstones_by_laid_at ON guest_invitation_tombstones (laid_at);
 
+-- The accounts that left a project, with the version of the members they last left at.
+CREATE TABLE members_gone (
+    project          TEXT    NOT NULL,
+    account          TEXT    NOT NULL,
+    leaving_version  INTEGER NOT NULL,
+    laid_at          TEXT    NOT NULL,
+    PRIMARY KEY (project, account)
+);
+
+CREATE INDEX members_gone_by_laid_at ON members_gone (laid_at);
+
 CREATE TABLE subjects (
     subject_kind     TEXT    NOT NULL,
     subject_id       TEXT    NOT NULL,

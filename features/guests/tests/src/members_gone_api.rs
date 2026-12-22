@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use access::{HearsAccess, Role};
 use axum::http::StatusCode;
+use clock::Clock;
 use eventsourcing::{AccountId, Version};
+use guests_core::GuestInvitationId;
 use guests_contract::{ForWhomDTO, GuestInvitationDTO, MakeGuestInvitationsRequest};
 use guests_messaging::WithdrawLinksOfMembersGoneListener;
 use inbox::{InMemoryInbox, InboxedEffect};
@@ -97,6 +99,12 @@ async fn role_told(
 
 /// Hears what the members tell, as the guests' listener does.
 async fn heard(guests: &Guests, message: &Message) {
+    heard_before_settling(guests, message).await;
+    guests.settle().await;
+}
+
+/// Hears what the members tell, as the guests' listener does, leaving what it was told to the listeners.
+async fn heard_before_settling(guests: &Guests, message: &Message) {
     let listener = InboxedEffect::new(
         WithdrawLinksOfMembersGoneListener::new(guests.core.clone()),
         Arc::new(InMemoryTransactions::new()),
@@ -107,7 +115,6 @@ async fn heard(guests: &Guests, message: &Message) {
         .handle(message)
         .await
         .expect("a member gone is taken in");
-    guests.settle().await;
 }
 
 #[tokio::test]
@@ -223,5 +230,123 @@ async fn a_leaving_heard_after_joining_again_withdraws_only_the_links_shared_bef
             ("lena@example.org".to_owned(), true),
             ("mia@example.org".to_owned(), false),
         ]
+    );
+}
+
+#[tokio::test]
+async fn a_leaving_heard_before_the_links_are_listed_withdraws_them_once_they_are() {
+    // given: otto, an author of the loom project, sharing a link and mailing one, neither listed yet
+    let guests = guests().await;
+    role_told(
+        &guests,
+        "project_loom",
+        "account_otto",
+        2,
+        Some(Role::Author),
+    )
+    .await;
+    issued(&guests, "account_otto", "copy_loom", "Before leaving").await;
+    invited(&guests, "account_otto", "copy_loom", "mia@example.org").await;
+    // and: otto, who left and joined again, sharing another link, not listed yet either
+    role_told(&guests, "project_loom", "account_otto", 4, None).await;
+    role_told(
+        &guests,
+        "project_loom",
+        "account_otto",
+        6,
+        Some(Role::Author),
+    )
+    .await;
+    issued(&guests, "account_otto", "copy_loom", "After joining again").await;
+
+    // when: his leaving is heard before the links are listed, and they are listed after
+    heard(
+        &guests,
+        &told_at(
+            members_contract::LEFT,
+            "LEFT",
+            "project_loom",
+            "account_otto",
+            4,
+        ),
+    )
+    .await;
+
+    // then: the links shared before he left are withdrawn, and the one shared after he joined again still works
+    let mut links = links_on(&guests, "copy_loom").await;
+    links.sort();
+    assert_eq!(
+        links,
+        vec![
+            ("After joining again".to_owned(), true),
+            ("Before leaving".to_owned(), false),
+            ("mia@example.org".to_owned(), false),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_link_listed_after_its_issuer_left_is_listed_withdrawn_at_once() {
+    // given: otto, an author of the loom project, sharing a link, not listed yet
+    let guests = guests().await;
+    let link: GuestInvitationId = issued(&guests, "account_otto", "copy_loom", "Otto's group")
+        .await
+        .parse()
+        .expect("an invitation's id");
+    // and: his leaving heard before it is listed
+    heard_before_settling(
+        &guests,
+        &told(
+            members_contract::LEFT,
+            "LEFT",
+            "project_loom",
+            "account_otto",
+        ),
+    )
+    .await;
+
+    // when: it is listed
+    guests
+        .core
+        .catalogue(None, &link)
+        .await
+        .expect("a link is listed");
+
+    // then: it is listed withdrawn at once
+    assert_eq!(
+        links_on(&guests, "copy_loom").await,
+        vec![("Otto's group".to_owned(), false)]
+    );
+}
+
+#[tokio::test]
+async fn a_member_gone_forgotten_with_the_old_tombstones_withdraws_nothing_listed_after() {
+    // given: otto sharing a link, not listed yet, and his leaving heard
+    let guests = guests().await;
+    issued(&guests, "account_otto", "copy_loom", "Otto's group").await;
+    heard_before_settling(
+        &guests,
+        &told(
+            members_contract::LEFT,
+            "LEFT",
+            "project_loom",
+            "account_otto",
+        ),
+    )
+    .await;
+
+    // when: the tombstones laid until now are forgotten, and the link is listed after
+    let forgotten = guests
+        .core
+        .forget_tombstones_laid_before(guests.clock.now() + time::Duration::SECOND, 100)
+        .await
+        .expect("old tombstones are forgotten");
+    guests.settle().await;
+
+    // then: his leaving was forgotten with them, and the link still works
+    assert_eq!(forgotten, 1);
+    assert_eq!(
+        links_on(&guests, "copy_loom").await,
+        vec![("Otto's group".to_owned(), true)]
     );
 }

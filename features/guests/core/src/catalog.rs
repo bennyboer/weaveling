@@ -162,10 +162,13 @@ pub trait KnownProjectGuestCatalog: Send + Sync {
 /// Personal data: `guest_invitations` keeps the address an invitation is meant for.
 /// It also keeps the account that issued it, and what it is for.
 /// `guest_invitation_tombstones` keeps only ids and times.
+/// `members_gone` keeps the accounts that left a project, with the version of the members they left at.
 /// Kept so that invitations are listed, and found by their link.
+/// A member gone is kept so that a link they issued before leaving is withdrawn,
+/// even when it is listed only after they left.
 /// Cleaned up: `forget-deleted-guest-invitations` forgets an invitation's row.
 /// That is 30 days after the invitation was deleted.
-/// `forget-old-guests-tombstones` forgets its tombstone later.
+/// `forget-old-guests-tombstones` forgets its tombstone later, and a member gone too.
 #[async_trait]
 pub trait GuestInvitationCatalog: Send + Sync {
     /// Keeps an invitation as it stands at a version, unless a newer version is kept already.
@@ -193,10 +196,38 @@ pub trait GuestInvitationCatalog: Send + Sync {
     /// or a higher one was issued after joining again; one that told no membership counts as issued before.
     async fn standing_issued_before_leaving(
         &self,
+        within: Option<&mut Transaction>,
         account: &AccountId,
         project: &ProjectLink,
         leaving_version: Version,
     ) -> Result<Vec<GuestInvitationId>, CatalogError>;
+
+    /// Keeps that an account left a project at a version of the members, at a time,
+    /// unless it is kept already as leaving at that version or a higher one.
+    async fn remember_member_gone(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        project: &ProjectLink,
+        leaving_version: Version,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
+
+    /// The version of the members an account last left a project at, while it is kept.
+    async fn leaving_version_of(
+        &self,
+        within: Option<&mut Transaction>,
+        account: &AccountId,
+        project: &ProjectLink,
+    ) -> Result<Option<Version>, CatalogError>;
+
+    /// Forgets the members gone kept before a time, the oldest first and no more than asked; it answers how many.
+    async fn forget_members_gone_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError>;
 
     /// Some of the invitations withdrawn before a time and not deleted yet, no more than asked, to be deleted.
     async fn withdrawn_before(

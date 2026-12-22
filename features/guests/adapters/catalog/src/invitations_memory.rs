@@ -21,6 +21,8 @@ pub struct InMemoryGuestInvitationCatalog {
 struct Invitations {
     listed: HashMap<GuestInvitationId, GuestInvitationSummary>,
     forgotten: HashMap<GuestInvitationId, OffsetDateTime>,
+    members_gone: HashMap<(ProjectLink, AccountId), Version>,
+    members_gone_laid: HashMap<(ProjectLink, AccountId), OffsetDateTime>,
 }
 
 impl InMemoryGuestInvitationCatalog {
@@ -96,6 +98,7 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
 
     async fn standing_issued_before_leaving(
         &self,
+        _within: Option<&mut Transaction>,
         account: &AccountId,
         project: &ProjectLink,
         leaving_version: Version,
@@ -118,6 +121,62 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
         standing.sort();
 
         Ok(standing)
+    }
+
+    async fn remember_member_gone(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        project: &ProjectLink,
+        leaving_version: Version,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        crate::memory::undo_on_rollback(transaction, &self.kept)?;
+        let mut kept = self.held();
+        let gone = (project.clone(), account.clone());
+        if kept
+            .members_gone
+            .get(&gone)
+            .is_none_or(|known| *known < leaving_version)
+        {
+            kept.members_gone.insert(gone.clone(), leaving_version);
+            kept.members_gone_laid.insert(gone, at);
+        }
+
+        Ok(())
+    }
+
+    async fn leaving_version_of(
+        &self,
+        _within: Option<&mut Transaction>,
+        account: &AccountId,
+        project: &ProjectLink,
+    ) -> Result<Option<Version>, CatalogError> {
+        Ok(self
+            .held()
+            .members_gone
+            .get(&(project.clone(), account.clone()))
+            .copied())
+    }
+
+    async fn forget_members_gone_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        crate::memory::undo_on_rollback(transaction, &self.kept)?;
+        let mut kept = self.held();
+        let forgotten =
+            crate::memory::oldest_forgotten(&mut kept.members_gone_laid, before, at_most);
+        let Invitations {
+            members_gone,
+            members_gone_laid,
+            ..
+        } = &mut *kept;
+        members_gone.retain(|gone, _| members_gone_laid.contains_key(gone));
+
+        Ok(forgotten)
     }
 
     async fn withdrawn_before(

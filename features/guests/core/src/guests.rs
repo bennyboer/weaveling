@@ -310,11 +310,29 @@ impl GuestsCore {
         project: &ProjectLink,
         leaving_version: Version,
     ) -> Result<(), GuestsError> {
-        for invitation in self
-            .invitations
-            .standing_issued_before_leaving(account, project, leaving_version)
-            .await?
-        {
+        let standing = transacting::retrying!(&*self.transactions, |transaction| {
+            self.invitations
+                .remember_member_gone(
+                    transaction,
+                    account,
+                    project,
+                    leaving_version,
+                    self.clock.now(),
+                )
+                .await?;
+
+            Ok::<_, GuestsError>(
+                self.invitations
+                    .standing_issued_before_leaving(
+                        Some(transaction),
+                        account,
+                        project,
+                        leaving_version,
+                    )
+                    .await?,
+            )
+        })?;
+        for invitation in standing {
             let key = AggregateId::from(&invitation);
             transacting::retrying!(&*self.transactions, |transaction| {
                 self.invitation_events
@@ -611,8 +629,8 @@ impl GuestsCore {
     }
 
     /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:
-    /// those of invitations and guests forgotten, of subjects gone, of accounts deleted, of projects deleted
-    /// and of blocks forgotten.
+    /// those of invitations and guests forgotten, of members and subjects gone, of accounts deleted,
+    /// of projects deleted and of blocks forgotten.
     /// It answers how many it forgot.
     pub async fn forget_tombstones_laid_before(
         &self,
@@ -623,6 +641,10 @@ impl GuestsCore {
             let invitations = self
                 .invitations
                 .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
+            let members_gone = self
+                .invitations
+                .forget_members_gone_before(transaction, before, at_most)
                 .await?;
             let subjects = self
                 .subjects
@@ -656,7 +678,14 @@ impl GuestsCore {
                 .await?;
 
             Ok::<_, GuestsError>(
-                invitations + subjects + names + projects + guests + known_project_guests + blocks,
+                invitations
+                    + members_gone
+                    + subjects
+                    + names
+                    + projects
+                    + guests
+                    + known_project_guests
+                    + blocks,
             )
         })
     }
@@ -729,19 +758,39 @@ impl GuestsCore {
 
     /// Keeps an invitation in the list of the invitations to its subject, read back as it stands now;
     /// one forgotten already is not brought back.
+    /// One whose issuer left the project after issuing it is withdrawn first,
+    /// as their leaving was heard before the invitation was listed.
     pub async fn catalogue(
         &self,
         within: Option<&mut Transaction>,
         id: &GuestInvitationId,
     ) -> Result<(), GuestsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            let Some(standing) = self
+            let key = AggregateId::from(id);
+            let Some(mut standing) = self
                 .invitation_events
-                .latest_if_any(Some(&mut *transaction), &AggregateId::from(id))
+                .latest_if_any(Some(&mut *transaction), &key)
                 .await?
             else {
                 return Ok(());
             };
+            if self
+                .issuer_left_after_issuing(transaction, &standing.state)
+                .await?
+            {
+                self.invitation_events
+                    .execute(
+                        transaction,
+                        &key,
+                        GuestInvitationCommand::Withdraw,
+                        &Agent::System,
+                    )
+                    .await?;
+                standing = self
+                    .invitation_events
+                    .latest(Some(&mut *transaction), &key)
+                    .await?;
+            }
             self.invitations
                 .remember(
                     transaction,
@@ -751,6 +800,29 @@ impl GuestsCore {
 
             Ok(())
         })
+    }
+
+    /// Whether an invitation's issuer left the project after issuing it.
+    async fn issuer_left_after_issuing(
+        &self,
+        transaction: &mut Transaction,
+        invitation: &GuestInvitation,
+    ) -> Result<bool, GuestsError> {
+        let issued = invitation.issued();
+        let Some(issuer) = issued.issued_by.as_ref() else {
+            return Ok(false);
+        };
+        let Some(leaving_version) = self
+            .invitations
+            .leaving_version_of(Some(transaction), issuer, &issued.project)
+            .await?
+        else {
+            return Ok(false);
+        };
+
+        Ok(issued
+            .issuer_membership_version
+            .is_none_or(|version| version < leaving_version))
     }
 
     /// Keeps a guest in the list of the guests who joined, read back as they stand now,
