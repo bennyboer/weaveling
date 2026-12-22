@@ -94,7 +94,7 @@ impl FeedbackCore {
             accounts: self.names.names_of(&accounts).await?,
             guests: match guests.is_empty() {
                 true => HashMap::new(),
-                false => self.guest_names.names_of(&guests).await?,
+                false => self.guests.names_of(&guests).await?,
             },
         })
     }

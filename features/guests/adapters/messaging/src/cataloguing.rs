@@ -143,7 +143,7 @@ mod tests {
     use eventsourcing::{Agent, AggregateId, EventSourcingService, InMemoryEventStore};
     use guests_catalog::{
         InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
-        InMemoryProjectNameCatalog, InMemorySubjectCatalog,
+        InMemoryKnownProjects, InMemorySubjectCatalog,
     };
     use guests_core::{
         AccessToken, Guest, GuestCatalog, GuestCommand, GuestEvent, GuestName, Joiner, Joining,
@@ -186,7 +186,7 @@ mod tests {
                 },
                 Remembered {
                     names: Arc::new(InMemoryAccountNames::new()),
-                    project_names: Arc::new(InMemoryProjectNameCatalog::new()),
+                    projects: Arc::new(InMemoryKnownProjects::new()),
                     access: access.clone(),
                     blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new()),
                 },

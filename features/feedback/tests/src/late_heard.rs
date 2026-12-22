@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
-use feedback_catalog::InMemoryReadingCopyCatalog;
-use feedback_core::{CatalogError, KnownReadingCopy, ReadingCopyCatalog, ReadingCopyLink};
+use feedback_catalog::InMemoryKnownReadingCopies;
+use feedback_core::{CatalogError, KnownReadingCopies, KnownReadingCopy, ReadingCopyLink};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -11,7 +11,7 @@ use transacting::Transaction;
 /// So a test lets a copy be heard of just after a request looked for it and found nothing.
 #[derive(Default)]
 pub struct LateHeardCopies {
-    kept: InMemoryReadingCopyCatalog,
+    kept: InMemoryKnownReadingCopies,
     missing_once: AtomicBool,
 }
 
@@ -23,7 +23,7 @@ impl LateHeardCopies {
 }
 
 #[async_trait]
-impl ReadingCopyCatalog for LateHeardCopies {
+impl KnownReadingCopies for LateHeardCopies {
     async fn keep(
         &self,
         transaction: &mut Transaction,

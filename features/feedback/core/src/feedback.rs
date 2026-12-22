@@ -31,8 +31,8 @@ use transacting::Transactions;
 
 use crate::about::{About, Subject};
 use crate::catalog::{
-    FeedbackCatalog, GuestNameCatalog, KnownProjectGuestCatalog, PendingDraftCatalog,
-    ReadingCopyCatalog, WatchCatalog,
+    FeedbackCatalog, KnownGuests, KnownProjectGuests, KnownReadingCopies, PendingDraftCatalog,
+    WatchCatalog,
 };
 use crate::error::FeedbackError;
 use crate::following::FeedbackFollowers;
@@ -81,10 +81,10 @@ pub struct FeedbackStores {
 /// What feedback keeps from other features' messages: the reading copies, the names of accounts and guests,
 /// the guests a project knows, the guests let in, and access.
 pub struct Remembered {
-    pub reading_copies: Arc<dyn ReadingCopyCatalog>,
+    pub reading_copies: Arc<dyn KnownReadingCopies>,
     pub names: Arc<dyn AccountNameCatalog>,
-    pub guest_names: Arc<dyn GuestNameCatalog>,
-    pub known_guests: Arc<dyn KnownProjectGuestCatalog>,
+    pub guests: Arc<dyn KnownGuests>,
+    pub project_guests: Arc<dyn KnownProjectGuests>,
     pub guest_access: Arc<dyn KnownGuestAccess>,
     pub access: AccessAuthorizer,
 }
@@ -94,11 +94,11 @@ pub struct Remembered {
 pub struct FeedbackCore {
     pub(crate) service: FeedbackService,
     pub(crate) feedback: Arc<dyn FeedbackCatalog>,
-    pub(crate) reading_copies: Arc<dyn ReadingCopyCatalog>,
+    pub(crate) reading_copies: Arc<dyn KnownReadingCopies>,
     pub(crate) pending_drafts: Arc<dyn PendingDraftCatalog>,
     pub(crate) names: Arc<dyn AccountNameCatalog>,
-    pub(crate) guest_names: Arc<dyn GuestNameCatalog>,
-    pub(crate) known_guests: Arc<dyn KnownProjectGuestCatalog>,
+    pub(crate) guests: Arc<dyn KnownGuests>,
+    pub(crate) project_guests: Arc<dyn KnownProjectGuests>,
     pub(crate) guest_access: Arc<dyn KnownGuestAccess>,
     pub(crate) followers: Arc<dyn FeedbackFollowers>,
     pub(crate) watches: Arc<EventSourcingService<Watches>>,
@@ -129,8 +129,8 @@ impl FeedbackCore {
         let Remembered {
             reading_copies,
             names,
-            guest_names,
-            known_guests,
+            guests,
+            project_guests,
             guest_access,
             access,
         } = remembered;
@@ -141,8 +141,8 @@ impl FeedbackCore {
             reading_copies,
             pending_drafts,
             names,
-            guest_names,
-            known_guests,
+            guests,
+            project_guests,
             guest_access,
             followers,
             watches: Arc::new(EventSourcingService::new(watches.clone(), clock.clone())),

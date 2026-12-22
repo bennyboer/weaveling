@@ -40,14 +40,14 @@ impl<C> OnSqlite<C> {
 
 mod texts {
     use super::*;
-    use crate::scene_texts_sqlite::SqliteSceneTextCatalog;
+    use crate::scene_texts_sqlite::SqliteKnownSceneTexts;
 
     #[async_trait]
-    impl Workbench for OnSqlite<SqliteSceneTextCatalog> {
-        type Catalog = SqliteSceneTextCatalog;
+    impl Workbench for OnSqlite<SqliteKnownSceneTexts> {
+        type Catalog = SqliteKnownSceneTexts;
 
         async fn setup() -> Self {
-            OnSqlite::over(SqliteSceneTextCatalog::new).await
+            OnSqlite::over(SqliteKnownSceneTexts::new).await
         }
 
         fn catalog(&self) -> &Self::Catalog {
@@ -63,19 +63,19 @@ mod texts {
         }
     }
 
-    crate::scene_texts_suite::scene_texts_conformance_tests!(OnSqlite<SqliteSceneTextCatalog>);
+    crate::scene_texts_suite::scene_texts_conformance_tests!(OnSqlite<SqliteKnownSceneTexts>);
 }
 
 mod outlines {
     use super::*;
-    use crate::outline_sqlite::SqliteOutlineCatalog;
+    use crate::outline_sqlite::SqliteKnownBooks;
 
     #[async_trait]
-    impl Workbench for OnSqlite<SqliteOutlineCatalog> {
-        type Catalog = SqliteOutlineCatalog;
+    impl Workbench for OnSqlite<SqliteKnownBooks> {
+        type Catalog = SqliteKnownBooks;
 
         async fn setup() -> Self {
-            OnSqlite::over(SqliteOutlineCatalog::new).await
+            OnSqlite::over(SqliteKnownBooks::new).await
         }
 
         fn catalog(&self) -> &Self::Catalog {
@@ -91,7 +91,7 @@ mod outlines {
         }
     }
 
-    crate::outline_suite::outline_conformance_tests!(OnSqlite<SqliteOutlineCatalog>);
+    crate::outline_suite::outline_conformance_tests!(OnSqlite<SqliteKnownBooks>);
 }
 
 mod copies {

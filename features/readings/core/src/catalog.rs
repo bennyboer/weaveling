@@ -57,7 +57,7 @@ pub struct OutlinedSection {
 /// Both lay a tombstone.
 /// `forget-old-readings-tombstones` forgets old tombstones.
 #[async_trait]
-pub trait OutlineCatalog: Send + Sync {
+pub trait KnownBooks: Send + Sync {
     /// Keeps a book's sections, as the outline told them at a version.
     /// Sections older than the ones kept, or of a deleted project, are not kept.
     /// Returns whether they were.
@@ -123,7 +123,7 @@ pub trait OutlineCatalog: Send + Sync {
 /// A deleted project's scenes are deleted too, so their texts go the same way.
 /// `forget-old-readings-tombstones` forgets old tombstones.
 #[async_trait]
-pub trait SceneTextCatalog: Send + Sync {
+pub trait KnownSceneTexts: Send + Sync {
     /// Keeps a scene's text, read at its prose version.
     /// A text older than the one kept, or of a scene already deleted, is not kept.
     /// Returns whether it was.

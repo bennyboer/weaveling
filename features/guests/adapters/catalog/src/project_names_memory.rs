@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
-use guests_core::{CatalogError, ProjectLink, ProjectNameCatalog};
+use guests_core::{CatalogError, KnownProjects, ProjectLink};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -16,11 +16,11 @@ struct Names {
 
 /// The names projects go by, in memory.
 #[derive(Debug, Default)]
-pub struct InMemoryProjectNameCatalog {
+pub struct InMemoryKnownProjects {
     names: Arc<RwLock<Names>>,
 }
 
-impl InMemoryProjectNameCatalog {
+impl InMemoryKnownProjects {
     pub fn new() -> Self {
         Self::default()
     }
@@ -45,7 +45,7 @@ impl InMemoryProjectNameCatalog {
 }
 
 #[async_trait]
-impl ProjectNameCatalog for InMemoryProjectNameCatalog {
+impl KnownProjects for InMemoryKnownProjects {
     async fn remember(
         &self,
         transaction: &mut Transaction,
@@ -121,17 +121,14 @@ mod tests {
     use super::*;
     use crate::project_names_suite::Workbench;
 
-    struct InMemory(InMemoryProjectNameCatalog, InMemoryTransactions);
+    struct InMemory(InMemoryKnownProjects, InMemoryTransactions);
 
     #[async_trait]
     impl Workbench for InMemory {
-        type Catalog = InMemoryProjectNameCatalog;
+        type Catalog = InMemoryKnownProjects;
 
         async fn setup() -> Self {
-            Self(
-                InMemoryProjectNameCatalog::new(),
-                InMemoryTransactions::new(),
-            )
+            Self(InMemoryKnownProjects::new(), InMemoryTransactions::new())
         }
 
         fn catalog(&self) -> &Self::Catalog {

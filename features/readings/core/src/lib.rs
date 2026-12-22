@@ -16,8 +16,8 @@ mod reading_copy_tests;
 mod readings_tests;
 
 pub use catalog::{
-    BookOutline, CatalogError, OutlineCatalog, OutlinedSection, ReadingCopyCatalog,
-    ReadingCopyContents, ReadingCopySummary, SceneTextCatalog,
+    BookOutline, CatalogError, KnownBooks, KnownSceneTexts, OutlinedSection, ReadingCopyCatalog,
+    ReadingCopyContents, ReadingCopySummary,
 };
 pub use contents::{Block, Contents, FigureSize, Marks, Part, Run};
 pub use error::ReadingsError;

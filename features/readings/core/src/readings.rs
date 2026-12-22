@@ -11,8 +11,8 @@ use time::OffsetDateTime;
 use transacting::Transactions;
 
 use crate::catalog::{
-    BookOutline, OutlineCatalog, OutlinedSection, ReadingCopyCatalog, ReadingCopyContents,
-    SceneTextCatalog,
+    BookOutline, KnownBooks, KnownSceneTexts, OutlinedSection, ReadingCopyCatalog,
+    ReadingCopyContents,
 };
 use crate::contents::{Block, Contents, Part};
 use crate::error::ReadingsError;
@@ -43,8 +43,8 @@ pub struct ReadingStores {
 /// What readings keeps from other features' messages: the outlines, the scenes' texts, the names of accounts,
 /// the guests let in, and access.
 pub struct Remembered {
-    pub outlines: Arc<dyn OutlineCatalog>,
-    pub texts: Arc<dyn SceneTextCatalog>,
+    pub books: Arc<dyn KnownBooks>,
+    pub scene_texts: Arc<dyn KnownSceneTexts>,
     pub names: Arc<dyn AccountNameCatalog>,
     pub guest_access: Arc<dyn KnownGuestAccess>,
     pub access: AccessAuthorizer,
@@ -52,8 +52,8 @@ pub struct Remembered {
 
 #[derive(Clone)]
 pub struct ReadingsCore {
-    outlines: Arc<dyn OutlineCatalog>,
-    texts: Arc<dyn SceneTextCatalog>,
+    books: Arc<dyn KnownBooks>,
+    scene_texts: Arc<dyn KnownSceneTexts>,
     copies: Arc<dyn ReadingCopyCatalog>,
     names: Arc<dyn AccountNameCatalog>,
     guest_access: Arc<dyn KnownGuestAccess>,
@@ -81,16 +81,16 @@ impl ReadingsCore {
             transactions,
         } = stores;
         let Remembered {
-            outlines,
-            texts,
+            books,
+            scene_texts,
             names,
             guest_access,
             access,
         } = remembered;
 
         Self {
-            outlines,
-            texts,
+            books,
+            scene_texts,
             copies,
             names,
             guest_access,
@@ -121,7 +121,7 @@ impl ReadingsCore {
     ) -> Result<Vec<OutlinedSection>, ReadingsError> {
         self.assert_may_read_project(project, agent).await?;
 
-        self.outlines
+        self.books
             .outline_of(&ProjectLink::from(project))
             .await?
             .map(|outline| outline.sections)
@@ -130,7 +130,7 @@ impl ReadingsCore {
 
     /// The work as it is written now, for whoever already may read it.
     async fn work_as_it_is(&self, project: ProjectLink) -> Result<Contents, ReadingsError> {
-        let Some(outline) = self.outlines.outline_of(&project).await? else {
+        let Some(outline) = self.books.outline_of(&project).await? else {
             return Err(ReadingsError::ProjectNotThere);
         };
         let scenes = outline
@@ -138,7 +138,7 @@ impl ReadingsCore {
             .iter()
             .flat_map(|section| section.scenes.iter().cloned())
             .collect::<Vec<_>>();
-        let texts = self.texts.texts_of(&scenes).await?;
+        let texts = self.scene_texts.texts_of(&scenes).await?;
 
         Ok(put_together(project, outline, texts))
     }
@@ -191,11 +191,11 @@ impl ReadingsCore {
     ) -> Result<u64, ReadingsError> {
         transacting::retrying!(&*self.transactions, |transaction| {
             let texts = self
-                .texts
+                .scene_texts
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
             let books = self
-                .outlines
+                .books
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
             let access = self

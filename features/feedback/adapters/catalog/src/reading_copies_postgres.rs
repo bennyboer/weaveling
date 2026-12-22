@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use feedback_core::{
-    CatalogError, KnownReadingCopy, ProjectLink, ReadingCopyCatalog, ReadingCopyLink,
+    CatalogError, KnownReadingCopies, KnownReadingCopy, ProjectLink, ReadingCopyLink,
 };
 use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
@@ -49,18 +49,18 @@ const IS_DELETED: &str = "SELECT 1 FROM reading_copy_tombstones WHERE reading_co
 
 const KNOWN: &str = "SELECT reading_copy, project, open_until FROM reading_copies_heard WHERE reading_copy = ANY($1)";
 
-pub struct PostgresReadingCopyCatalog {
+pub struct PostgresKnownReadingCopies {
     pool: PgPool,
 }
 
-impl PostgresReadingCopyCatalog {
+impl PostgresKnownReadingCopies {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
 }
 
 #[async_trait]
-impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
+impl KnownReadingCopies for PostgresKnownReadingCopies {
     async fn keep(
         &self,
         transaction: &mut Transaction,

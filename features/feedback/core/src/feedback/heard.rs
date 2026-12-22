@@ -33,7 +33,7 @@ impl FeedbackCore {
         version: u64,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.guest_names
+            self.guests
                 .keep_name(transaction, guest, name, version)
                 .await?;
 
@@ -50,7 +50,7 @@ impl FeedbackCore {
         at: OffsetDateTime,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.guest_names.forget(transaction, guest, at).await?;
+            self.guests.forget(transaction, guest, at).await?;
 
             Ok(())
         })
@@ -65,7 +65,7 @@ impl FeedbackCore {
         at: OffsetDateTime,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.known_guests
+            self.project_guests
                 .keep_joined_guest(transaction, known, guest, at)
                 .await?;
 
@@ -84,7 +84,7 @@ impl FeedbackCore {
         version: u64,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.known_guests
+            self.project_guests
                 .keep_consent_to_mentions(transaction, known, consents, at, version)
                 .await?;
 
@@ -100,7 +100,7 @@ impl FeedbackCore {
         guest: &GuestId,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.known_guests
+            self.project_guests
                 .let_go_of_guest(transaction, known, guest)
                 .await?;
 
@@ -116,7 +116,7 @@ impl FeedbackCore {
         at: OffsetDateTime,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.known_guests.forget(transaction, known, at).await?;
+            self.project_guests.forget(transaction, known, at).await?;
 
             Ok(())
         })
@@ -186,21 +186,21 @@ impl FeedbackCore {
                 .access
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
-            let guests = self
+            let guest_access = self
                 .guest_access
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
-            let guest_names = self
-                .guest_names
+            let guests = self
+                .guests
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            let known_guests = self
-                .known_guests
+            let project_guests = self
+                .project_guests
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            Ok(reading_copies + names + access + guests + guest_names + known_guests)
+            Ok(reading_copies + names + access + guest_access + guests + project_guests)
         })
     }
 }

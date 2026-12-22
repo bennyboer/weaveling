@@ -72,7 +72,7 @@ pub use guests_memory::InMemoryGuestCatalog;
 pub use invitations_memory::InMemoryGuestInvitationCatalog;
 pub use known_memory::InMemoryKnownProjectGuestCatalog;
 pub use pending_memory::InMemoryPendingGuestInvitations;
-pub use project_names_memory::InMemoryProjectNameCatalog;
+pub use project_names_memory::InMemoryKnownProjects;
 pub use sessions_memory::InMemoryGuestSessions;
 pub use subjects_memory::InMemorySubjectCatalog;
 
@@ -87,7 +87,7 @@ pub use known_postgres::PostgresKnownProjectGuestCatalog;
 #[cfg(feature = "postgres")]
 pub use pending_postgres::PostgresPendingGuestInvitations;
 #[cfg(feature = "postgres")]
-pub use project_names_postgres::PostgresProjectNameCatalog;
+pub use project_names_postgres::PostgresKnownProjects;
 #[cfg(feature = "postgres")]
 pub use sessions_postgres::PostgresGuestSessions;
 #[cfg(feature = "postgres")]
@@ -104,7 +104,7 @@ pub use known_sqlite::SqliteKnownProjectGuestCatalog;
 #[cfg(feature = "sqlite")]
 pub use pending_sqlite::SqlitePendingGuestInvitations;
 #[cfg(feature = "sqlite")]
-pub use project_names_sqlite::SqliteProjectNameCatalog;
+pub use project_names_sqlite::SqliteKnownProjects;
 #[cfg(feature = "sqlite")]
 pub use sessions_sqlite::SqliteGuestSessions;
 #[cfg(feature = "sqlite")]

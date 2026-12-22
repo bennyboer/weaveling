@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use eventsourcing::GuestId;
-use feedback_core::{CatalogError, GuestNameCatalog};
+use feedback_core::{CatalogError, KnownGuests};
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -39,18 +39,18 @@ const NAMES_OF: &str = "
 ";
 
 /// The names guests go by, kept beside the feedback.
-pub struct PostgresGuestNameCatalog {
+pub struct PostgresKnownGuests {
     pool: PgPool,
 }
 
-impl PostgresGuestNameCatalog {
+impl PostgresKnownGuests {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
 }
 
 #[async_trait]
-impl GuestNameCatalog for PostgresGuestNameCatalog {
+impl KnownGuests for PostgresKnownGuests {
     async fn keep_name(
         &self,
         transaction: &mut Transaction,

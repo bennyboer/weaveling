@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
-use readings_core::{Block, CatalogError, SceneLink, SceneTextCatalog};
+use readings_core::{Block, CatalogError, KnownSceneTexts, SceneLink};
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -34,18 +34,18 @@ const FORGET_OLD_TOMBSTONES: &str = "
 
 const TEXTS_OF: &str = "SELECT scene, blocks FROM scene_texts WHERE scene = ANY($1)";
 
-pub struct PostgresSceneTextCatalog {
+pub struct PostgresKnownSceneTexts {
     pool: PgPool,
 }
 
-impl PostgresSceneTextCatalog {
+impl PostgresKnownSceneTexts {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
 }
 
 #[async_trait]
-impl SceneTextCatalog for PostgresSceneTextCatalog {
+impl KnownSceneTexts for PostgresKnownSceneTexts {
     async fn keep(
         &self,
         transaction: &mut Transaction,

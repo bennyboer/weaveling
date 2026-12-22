@@ -68,17 +68,17 @@ on_postgres!(
 );
 on_postgres!(
     reading_copies,
-    crate::PostgresReadingCopyCatalog,
+    crate::PostgresKnownReadingCopies,
     crate::reading_copies_suite::reading_copies_conformance_tests
 );
 on_postgres!(
     guest_names,
-    crate::PostgresGuestNameCatalog,
+    crate::PostgresKnownGuests,
     crate::guest_names_suite::guest_names_conformance_tests
 );
 on_postgres!(
     known_project_guests,
-    crate::PostgresKnownProjectGuestCatalog,
+    crate::PostgresKnownProjectGuests,
     crate::known_project_guests_suite::known_project_guests_conformance_tests
 );
 on_postgres!(

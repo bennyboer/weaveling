@@ -11,7 +11,7 @@ use axum::response::Response;
 use clock::{Clock, TickingClock};
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use feedback_catalog::{
-    InMemoryFeedbackCatalog, InMemoryGuestNameCatalog, InMemoryKnownProjectGuestCatalog,
+    InMemoryFeedbackCatalog, InMemoryKnownGuests, InMemoryKnownProjectGuests,
     InMemoryPendingDraftCatalog, InMemoryWatchCatalog,
 };
 use feedback_core::{
@@ -41,8 +41,8 @@ pub struct Fed {
     outbox: Arc<InMemoryOutbox>,
     consuming: Arc<DeliveryConsumer>,
     watchers: Arc<InMemoryWatchCatalog>,
-    guest_names: Arc<InMemoryGuestNameCatalog>,
-    known_guests: Arc<InMemoryKnownProjectGuestCatalog>,
+    guests: Arc<InMemoryKnownGuests>,
+    project_guests: Arc<InMemoryKnownProjectGuests>,
     guest_access: Arc<InMemoryGuestAccess>,
     access: Arc<CountedAccess>,
     copies: Arc<LateHeardCopies>,
@@ -94,8 +94,8 @@ fn wired(clock: Arc<dyn Clock>) -> Fed {
         feedback_messaging::message_for,
     ));
     let watchers = Arc::new(InMemoryWatchCatalog::new());
-    let guest_names = Arc::new(InMemoryGuestNameCatalog::new());
-    let known_guests = Arc::new(InMemoryKnownProjectGuestCatalog::new());
+    let guests = Arc::new(InMemoryKnownGuests::new());
+    let project_guests = Arc::new(InMemoryKnownProjectGuests::new());
     let guest_access = Arc::new(InMemoryGuestAccess::new());
     let access = Arc::new(CountedAccess::default());
     let copies = Arc::new(LateHeardCopies::default());
@@ -104,8 +104,8 @@ fn wired(clock: Arc<dyn Clock>) -> Fed {
         reading_copies: copies.clone(),
         pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),
         names: Arc::new(InMemoryAccountNames::new()),
-        guest_names: guest_names.clone(),
-        known_guests: known_guests.clone(),
+        guests: guests.clone(),
+        project_guests: project_guests.clone(),
         guest_access: guest_access.clone(),
         events: events.clone(),
         watches: Arc::new(InMemoryEventStore::enqueuing_to(
@@ -145,8 +145,8 @@ fn wired(clock: Arc<dyn Clock>) -> Fed {
             context.clock.clone(),
         )),
         watchers,
-        guest_names,
-        known_guests,
+        guests,
+        project_guests,
         guest_access,
         access,
         copies,
@@ -180,13 +180,13 @@ impl Fed {
     }
 
     /// The names guests go by, as the feature keeps them.
-    pub fn guest_names(&self) -> Arc<InMemoryGuestNameCatalog> {
-        self.guest_names.clone()
+    pub fn guests(&self) -> Arc<InMemoryKnownGuests> {
+        self.guests.clone()
     }
 
     /// The guests of each project, as the feature keeps them.
-    pub fn known_guests(&self) -> Arc<InMemoryKnownProjectGuestCatalog> {
-        self.known_guests.clone()
+    pub fn project_guests(&self) -> Arc<InMemoryKnownProjectGuests> {
+        self.project_guests.clone()
     }
 
     /// What each guest was let in to, as the feature keeps it.

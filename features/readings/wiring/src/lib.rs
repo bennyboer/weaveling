@@ -10,12 +10,12 @@ use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
 use live::Broadcaster;
 use outbox::Outbox;
 use readings_catalog::{
-    InMemoryOutlineCatalog, InMemoryReadingCopyCatalog, InMemoryReadingCopyContents,
-    InMemorySceneTextCatalog,
+    InMemoryKnownBooks, InMemoryKnownSceneTexts, InMemoryReadingCopyCatalog,
+    InMemoryReadingCopyContents,
 };
 use readings_core::{
-    OutlineCatalog, ReadingCopyCatalog, ReadingCopyContents, ReadingCopyEvent, ReadingStores,
-    ReadingsCore, Remembered, SceneTextCatalog,
+    KnownBooks, KnownSceneTexts, ReadingCopyCatalog, ReadingCopyContents, ReadingCopyEvent,
+    ReadingStores, ReadingsCore, Remembered,
 };
 use readings_messaging::{
     CatalogueReadingCopiesListener, DeleteCopiesOfDeletedProjectListener,
@@ -62,8 +62,8 @@ impl Chore for DeleteDueCopies {
 }
 
 pub struct Ports {
-    pub outlines: Arc<dyn OutlineCatalog>,
-    pub texts: Arc<dyn SceneTextCatalog>,
+    pub books: Arc<dyn KnownBooks>,
+    pub scene_texts: Arc<dyn KnownSceneTexts>,
     pub copies: Arc<dyn ReadingCopyCatalog>,
     pub names: Arc<dyn AccountNameCatalog>,
     pub guest_access: Arc<dyn KnownGuestAccess>,
@@ -86,15 +86,15 @@ pub fn core(
             copies: ports.copies.clone(),
             reading_copy_contents: ports.reading_copy_contents.clone(),
             followers: Arc::new(readings_rest::TellingFollowers::new(
-                ports.outlines.clone(),
-                ports.texts.clone(),
+                ports.books.clone(),
+                ports.scene_texts.clone(),
                 broadcaster.clone(),
             )),
             transactions: ports.transactions.clone(),
         },
         Remembered {
-            outlines: ports.outlines.clone(),
-            texts: ports.texts.clone(),
+            books: ports.books.clone(),
+            scene_texts: ports.scene_texts.clone(),
             names: ports.names.clone(),
             guest_access: ports.guest_access.clone(),
             access: ports.heard.access.clone(),
@@ -169,8 +169,8 @@ impl Feature for ReadingsFeature {
         } = EventSourced::in_memory(readings_messaging::message_for, context);
 
         Ports {
-            outlines: Arc::new(InMemoryOutlineCatalog::new()),
-            texts: Arc::new(InMemorySceneTextCatalog::new()),
+            books: Arc::new(InMemoryKnownBooks::new()),
+            scene_texts: Arc::new(InMemoryKnownSceneTexts::new()),
             copies: Arc::new(InMemoryReadingCopyCatalog::new()),
             names: Arc::new(InMemoryAccountNames::new()),
             guest_access: Arc::new(InMemoryGuestAccess::new()),
@@ -196,10 +196,8 @@ impl Feature for ReadingsFeature {
         );
 
         Ok(Ports {
-            outlines: Arc::new(readings_catalog::PostgresOutlineCatalog::new(pool.clone())),
-            texts: Arc::new(readings_catalog::PostgresSceneTextCatalog::new(
-                pool.clone(),
-            )),
+            books: Arc::new(readings_catalog::PostgresKnownBooks::new(pool.clone())),
+            scene_texts: Arc::new(readings_catalog::PostgresKnownSceneTexts::new(pool.clone())),
             copies: Arc::new(readings_catalog::PostgresReadingCopyCatalog::new(
                 pool.clone(),
             )),
@@ -243,8 +241,8 @@ impl Feature for ReadingsFeature {
         );
 
         Ok(Ports {
-            outlines: Arc::new(readings_catalog::SqliteOutlineCatalog::new(pool.clone())),
-            texts: Arc::new(readings_catalog::SqliteSceneTextCatalog::new(pool.clone())),
+            books: Arc::new(readings_catalog::SqliteKnownBooks::new(pool.clone())),
+            scene_texts: Arc::new(readings_catalog::SqliteKnownSceneTexts::new(pool.clone())),
             copies: Arc::new(readings_catalog::SqliteReadingCopyCatalog::new(
                 pool.clone(),
             )),

@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use eventsourcing::GuestId;
-use feedback_core::{CatalogError, KnownProjectGuestCatalog, KnownProjectGuestLink};
+use feedback_core::{CatalogError, KnownProjectGuestLink, KnownProjectGuests};
 use transacting::Tried;
 
 use crate::workbench::Committing;
@@ -14,7 +14,7 @@ enum Told {
     Forgotten(&'static str, i64),
 }
 
-impl<C: KnownProjectGuestCatalog> Committing<'_, C> {
+impl<C: KnownProjectGuests> Committing<'_, C> {
     async fn told_of_known(&self, told: &Told) -> Result<(), CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
             match told {
@@ -66,7 +66,7 @@ impl<C: KnownProjectGuestCatalog> Committing<'_, C> {
     }
 }
 
-async fn told(catalog: &Committing<'_, impl KnownProjectGuestCatalog>, told: Vec<Told>) {
+async fn told(catalog: &Committing<'_, impl KnownProjectGuests>, told: Vec<Told>) {
     for word in &told {
         catalog
             .told_of_known(word)
@@ -76,7 +76,7 @@ async fn told(catalog: &Committing<'_, impl KnownProjectGuestCatalog>, told: Vec
 }
 
 async fn told_of_mentions(
-    catalog: &Committing<'_, impl KnownProjectGuestCatalog>,
+    catalog: &Committing<'_, impl KnownProjectGuests>,
     asked: &[&str],
 ) -> HashSet<GuestId> {
     let asked: Vec<GuestId> = asked.iter().map(|guest| GuestId::from(*guest)).collect();
@@ -100,7 +100,7 @@ const ALL: [&str; 4] = [
 ];
 
 pub async fn a_guest_is_told_of_mentions_while_whom_their_project_knows_them_as_consents(
-    catalog: &Committing<'_, impl KnownProjectGuestCatalog>,
+    catalog: &Committing<'_, impl KnownProjectGuests>,
 ) {
     // given: priya joined two copies as whom the loom knows, consenting, and jonas one, not consenting
     told(
@@ -132,7 +132,7 @@ pub async fn a_guest_is_told_of_mentions_while_whom_their_project_knows_them_as_
 }
 
 pub async fn the_newest_consent_holds_whatever_order_it_is_heard_in(
-    catalog: &Committing<'_, impl KnownProjectGuestCatalog>,
+    catalog: &Committing<'_, impl KnownProjectGuests>,
 ) {
     // given: priya consenting, then withdrawing, the withdrawal heard first
     // and: jonas consenting heard before his joining, at the same time
@@ -156,7 +156,7 @@ pub async fn the_newest_consent_holds_whatever_order_it_is_heard_in(
 }
 
 pub async fn a_guest_who_left_is_told_of_mentions_no_more(
-    catalog: &Committing<'_, impl KnownProjectGuestCatalog>,
+    catalog: &Committing<'_, impl KnownProjectGuests>,
 ) {
     // given: priya joined two copies as whom the loom knows, consenting
     told(
@@ -187,7 +187,7 @@ pub async fn a_guest_who_left_is_told_of_mentions_no_more(
 }
 
 pub async fn whom_a_project_forgot_is_told_of_nothing_said_before_but_is_known_anew_after(
-    catalog: &Committing<'_, impl KnownProjectGuestCatalog>,
+    catalog: &Committing<'_, impl KnownProjectGuests>,
 ) {
     // given: priya known to the loom, consenting
     told(
@@ -246,7 +246,7 @@ pub async fn whom_a_project_forgot_is_told_of_nothing_said_before_but_is_known_a
 }
 
 pub async fn what_is_told_in_a_transaction_that_is_dropped_is_gone(
-    catalog: &Committing<'_, impl KnownProjectGuestCatalog>,
+    catalog: &Committing<'_, impl KnownProjectGuests>,
 ) {
     // given: priya joined and consenting, told in a transaction
     let known = KnownProjectGuestLink::from("known_priya");

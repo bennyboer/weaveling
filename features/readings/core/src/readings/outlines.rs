@@ -32,7 +32,7 @@ impl ReadingsCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             if self
-                .outlines
+                .books
                 .keep_outline(transaction, &project, &outlined, version)
                 .await?
             {
@@ -55,7 +55,7 @@ impl ReadingsCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             if self
-                .outlines
+                .books
                 .keep_title(transaction, &project, title, version)
                 .await?
             {
@@ -77,7 +77,7 @@ impl ReadingsCore {
         let project = ProjectLink::from(project);
 
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.outlines
+            self.books
                 .keep_language(transaction, &project, language, version)
                 .await?;
 
@@ -93,7 +93,7 @@ impl ReadingsCore {
         at: OffsetDateTime,
     ) -> Result<(), ReadingsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.outlines
+            self.books
                 .forget_book(transaction, &ProjectLink::from(project), at)
                 .await?;
 

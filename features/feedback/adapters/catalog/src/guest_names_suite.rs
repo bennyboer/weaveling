@@ -1,13 +1,13 @@
 use std::collections::HashMap;
 
 use eventsourcing::GuestId;
-use feedback_core::{CatalogError, GuestNameCatalog};
+use feedback_core::{CatalogError, KnownGuests};
 use time::OffsetDateTime;
 use transacting::Tried;
 
 use crate::workbench::Committing;
 
-impl<C: GuestNameCatalog> Committing<'_, C> {
+impl<C: KnownGuests> Committing<'_, C> {
     pub async fn remember_guest_name(
         &self,
         guest: &str,
@@ -27,11 +27,7 @@ impl<C: GuestNameCatalog> Committing<'_, C> {
 }
 
 /// Forgets a guest's name at a time, in a transaction of its own, as a listener does.
-async fn forgotten(
-    catalog: &Committing<'_, impl GuestNameCatalog>,
-    guest: &str,
-    at: OffsetDateTime,
-) {
+async fn forgotten(catalog: &Committing<'_, impl KnownGuests>, guest: &str, at: OffsetDateTime) {
     let mut transaction = catalog.begun().await;
     catalog
         .uncommitted()
@@ -44,12 +40,7 @@ async fn forgotten(
         .expect("finishing should succeed");
 }
 
-async fn named(
-    catalog: &Committing<'_, impl GuestNameCatalog>,
-    guest: &str,
-    name: &str,
-    version: u64,
-) {
+async fn named(catalog: &Committing<'_, impl KnownGuests>, guest: &str, name: &str, version: u64) {
     catalog
         .remember_guest_name(guest, name, version)
         .await
@@ -57,7 +48,7 @@ async fn named(
 }
 
 async fn names_of(
-    catalog: &Committing<'_, impl GuestNameCatalog>,
+    catalog: &Committing<'_, impl KnownGuests>,
     asked: &[&str],
 ) -> HashMap<GuestId, String> {
     let asked: Vec<GuestId> = asked.iter().map(|guest| GuestId::from(*guest)).collect();
@@ -74,7 +65,7 @@ fn a_name(guest: &str, name: &str) -> (GuestId, String) {
 }
 
 pub async fn the_guests_asked_for_are_named_as_they_were_told(
-    catalog: &Committing<'_, impl GuestNameCatalog>,
+    catalog: &Committing<'_, impl KnownGuests>,
 ) {
     // given: priya and jonas named
     named(catalog, "guest_priya", "Priya", 1).await;
@@ -91,7 +82,7 @@ pub async fn the_guests_asked_for_are_named_as_they_were_told(
 }
 
 pub async fn a_guest_goes_by_the_newest_name_whatever_order_it_is_heard_in(
-    catalog: &Committing<'_, impl GuestNameCatalog>,
+    catalog: &Committing<'_, impl KnownGuests>,
 ) {
     // given: priya named as she joined, then renamed twice, the second renaming heard before the first
     named(catalog, "guest_priya", "Priya", 1).await;
@@ -112,7 +103,7 @@ pub async fn a_guest_goes_by_the_newest_name_whatever_order_it_is_heard_in(
 }
 
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
-    catalog: &Committing<'_, impl GuestNameCatalog>,
+    catalog: &Committing<'_, impl KnownGuests>,
 ) {
     // given: priya named in a transaction
     let mut transaction = catalog.begun().await;
@@ -130,7 +121,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
 }
 
 pub async fn a_guest_forgotten_is_named_no_more_however_late_a_name_comes(
-    catalog: &Committing<'_, impl GuestNameCatalog>,
+    catalog: &Committing<'_, impl KnownGuests>,
 ) {
     // given: priya and jonas named
     named(catalog, "guest_priya", "Priya", 1).await;

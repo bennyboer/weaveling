@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use guests_core::{CatalogError, ProjectLink, ProjectNameCatalog};
+use guests_core::{CatalogError, KnownProjects, ProjectLink};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -33,18 +33,18 @@ const FORGET_OLD_TOMBSTONES: &str = "
 const NAME_OF: &str = "SELECT name FROM project_names WHERE project = $1";
 
 /// The names projects go by, on PostgreSQL.
-pub struct PostgresProjectNameCatalog {
+pub struct PostgresKnownProjects {
     pool: PgPool,
 }
 
-impl PostgresProjectNameCatalog {
+impl PostgresKnownProjects {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
 }
 
 #[async_trait]
-impl ProjectNameCatalog for PostgresProjectNameCatalog {
+impl KnownProjects for PostgresKnownProjects {
     async fn remember(
         &self,
         transaction: &mut Transaction,
@@ -121,13 +121,13 @@ mod tests {
 
     struct OnPostgres {
         fixture: PostgresFixture,
-        catalog: PostgresProjectNameCatalog,
+        catalog: PostgresKnownProjects,
         transactions: PostgresTransactions,
     }
 
     #[async_trait]
     impl Workbench for OnPostgres {
-        type Catalog = PostgresProjectNameCatalog;
+        type Catalog = PostgresKnownProjects;
 
         async fn setup() -> Self {
             let fixture = PostgresFixture::setup().await;
@@ -140,7 +140,7 @@ mod tests {
             Self {
                 fixture,
                 transactions: PostgresTransactions::new(pool.clone()),
-                catalog: PostgresProjectNameCatalog::new(pool),
+                catalog: PostgresKnownProjects::new(pool),
             }
         }
 

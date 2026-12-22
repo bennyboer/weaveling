@@ -35,7 +35,7 @@ impl GuestsCore {
                 None => None,
             };
             found.push(JoinedSubject {
-                work_name: self.project_names.name_of(&known.project).await?,
+                work_name: self.projects.name_of(&known.project).await?,
                 subject_name: self
                     .subjects
                     .name_of(None, &joined.subject)

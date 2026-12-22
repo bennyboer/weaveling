@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
-use feedback_core::{CatalogError, KnownReadingCopy, ReadingCopyCatalog, ReadingCopyLink};
+use feedback_core::{CatalogError, KnownReadingCopies, KnownReadingCopy, ReadingCopyLink};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -20,11 +20,11 @@ struct Copies {
 }
 
 #[derive(Debug, Default)]
-pub struct InMemoryReadingCopyCatalog {
+pub struct InMemoryKnownReadingCopies {
     copies: Arc<RwLock<Copies>>,
 }
 
-impl InMemoryReadingCopyCatalog {
+impl InMemoryKnownReadingCopies {
     pub fn new() -> Self {
         Self::default()
     }
@@ -49,7 +49,7 @@ impl InMemoryReadingCopyCatalog {
 }
 
 #[async_trait]
-impl ReadingCopyCatalog for InMemoryReadingCopyCatalog {
+impl KnownReadingCopies for InMemoryKnownReadingCopies {
     async fn keep(
         &self,
         transaction: &mut Transaction,
@@ -195,15 +195,15 @@ mod tests {
     use super::*;
     use crate::workbench::Workbench;
 
-    struct InMemory(InMemoryReadingCopyCatalog, InMemoryTransactions);
+    struct InMemory(InMemoryKnownReadingCopies, InMemoryTransactions);
 
     #[async_trait]
     impl Workbench for InMemory {
-        type Catalog = InMemoryReadingCopyCatalog;
+        type Catalog = InMemoryKnownReadingCopies;
 
         async fn setup() -> Self {
             Self(
-                InMemoryReadingCopyCatalog::new(),
+                InMemoryKnownReadingCopies::new(),
                 InMemoryTransactions::new(),
             )
         }

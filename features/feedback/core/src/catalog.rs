@@ -67,7 +67,7 @@ impl KnownReadingCopy {
 /// Cleaned up: `feedback-remember-reading-copies` forgets a copy once it is deleted.
 /// It lays a tombstone, which `forget-old-feedback-tombstones` forgets later.
 #[async_trait]
-pub trait ReadingCopyCatalog: Send + Sync {
+pub trait KnownReadingCopies: Send + Sync {
     /// Keeps a copy as a message told it at a version of the copy, unless a newer one was kept or the copy is deleted.
     /// It answers whether it was kept.
     async fn keep(
@@ -199,7 +199,7 @@ pub trait PendingDraftCatalog: Send + Sync {
 /// Cleaned up: `feedback-remember-guest-names` forgets a name once the guests forget the guest.
 /// `forget-old-feedback-tombstones` forgets the tombstone later.
 #[async_trait]
-pub trait GuestNameCatalog: Send + Sync {
+pub trait KnownGuests: Send + Sync {
     /// Keeps the name a guest goes by from a version of the guest on.
     async fn keep_name(
         &self,
@@ -244,7 +244,7 @@ pub trait GuestNameCatalog: Send + Sync {
 /// It lets go of a guest who left, and forgets whom the guests forget.
 /// `forget-old-feedback-tombstones` forgets the tombstone later.
 #[async_trait]
-pub trait KnownProjectGuestCatalog: Send + Sync {
+pub trait KnownProjectGuests: Send + Sync {
     /// Keeps that a guest joined as whom their project knows, as told at a time.
     async fn keep_joined_guest(
         &self,

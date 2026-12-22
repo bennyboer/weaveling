@@ -21,7 +21,7 @@ impl ReadingsCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             let kept = self
-                .texts
+                .scene_texts
                 .keep(transaction, &scene, blocks, version)
                 .await?;
             if let (true, Some(project)) = (kept, project) {
@@ -41,7 +41,7 @@ impl ReadingsCore {
         at: OffsetDateTime,
     ) -> Result<(), ReadingsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.texts
+            self.scene_texts
                 .forget_scene(transaction, &SceneLink::from(scene), at)
                 .await?;
 

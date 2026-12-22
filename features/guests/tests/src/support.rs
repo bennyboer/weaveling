@@ -12,7 +12,7 @@ use email::{AddressDigest, EmailAddress};
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, InMemoryEventStore, Version};
 use guests_catalog::{
     InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
-    InMemoryProjectNameCatalog, InMemorySubjectCatalog,
+    InMemoryKnownProjects, InMemorySubjectCatalog,
 };
 use guests_contract::{
     FORGOTTEN, ForWhomDTO, GUEST_SESSION_COOKIE, GuestEventDTO, GuestInvitationDTO,
@@ -286,7 +286,7 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
         names: Arc::new(InMemoryAccountNames::new()),
-        project_names: Arc::new(InMemoryProjectNameCatalog::new()),
+        projects: Arc::new(InMemoryKnownProjects::new()),
         guests: Arc::new(InMemoryGuestCatalog::new()),
         known_project_guests: Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new()),
         sessions: Arc::new(InMemoryGuestSessions::new()),

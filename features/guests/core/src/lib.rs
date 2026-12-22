@@ -36,7 +36,7 @@ pub use blocks_support::{
 };
 pub use catalog::{
     CatalogError, GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary, GuestSummary,
-    KnownProjectGuestCatalog, KnownProjectGuestSummary, ProjectNameCatalog, SubjectCatalog,
+    KnownProjectGuestCatalog, KnownProjectGuestSummary, KnownProjects, SubjectCatalog,
 };
 pub use coming_back::CameBack;
 pub use error::GuestsError;

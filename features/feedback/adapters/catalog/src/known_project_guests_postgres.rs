@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use async_trait::async_trait;
 use eventsourcing::GuestId;
-use feedback_core::{CatalogError, KnownProjectGuestCatalog, KnownProjectGuestLink};
+use feedback_core::{CatalogError, KnownProjectGuestLink, KnownProjectGuests};
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -62,18 +62,18 @@ const TOLD_OF_MENTIONS_AMONG: &str = "
 
 /// Whom their project knows the guests as, and whether they consent to be told of mentions by mail,
 /// kept beside the feedback.
-pub struct PostgresKnownProjectGuestCatalog {
+pub struct PostgresKnownProjectGuests {
     pool: PgPool,
 }
 
-impl PostgresKnownProjectGuestCatalog {
+impl PostgresKnownProjectGuests {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
 }
 
 #[async_trait]
-impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
+impl KnownProjectGuests for PostgresKnownProjectGuests {
     async fn keep_joined_guest(
         &self,
         transaction: &mut Transaction,

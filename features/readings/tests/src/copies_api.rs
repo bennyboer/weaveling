@@ -8,7 +8,7 @@ use eventsourcing::{AccountId, Agent, GuestId, Version};
 use guests_contract::{JOINED, LET_BACK_IN, SHUT_OUT};
 use guests_support::{KnownGuestAccess, Subject};
 use messaging::Message;
-use readings_catalog::InMemoryOutlineCatalog;
+use readings_catalog::InMemoryKnownBooks;
 use readings_contract::{
     ContentsDTO, ExtentDTO, ListedReadingCopyDTO, MakeReadingCopyRequest, PartDTO, ReadingCopyDTO,
     SharedDTO, refused,
@@ -44,7 +44,7 @@ async fn readings_keeping_books() -> Readings {
     let wired = Bench {
         access: Arc::new(InMemoryAccess::new()),
         with_accounts: true,
-        outlines: Arc::new(InMemoryOutlineCatalog::new()),
+        books: Arc::new(InMemoryKnownBooks::new()),
         ..Bench::sample(clock.clone())
     }
     .wired();

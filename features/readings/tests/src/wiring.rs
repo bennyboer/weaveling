@@ -12,7 +12,7 @@ use live::{Broadcaster, Topics};
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
 use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
-use readings_core::{OutlineCatalog, ReadingsCore, SceneTextCatalog};
+use readings_core::{KnownBooks, KnownSceneTexts, ReadingsCore};
 use transacting::InMemoryTransactions;
 use wiring::{Context, Heard, Secrets};
 
@@ -26,8 +26,8 @@ pub struct Bench {
     pub clock: Arc<dyn Clock>,
     pub access: Arc<dyn KnownAccess>,
     pub with_accounts: bool,
-    pub outlines: Arc<dyn OutlineCatalog>,
-    pub texts: Arc<dyn SceneTextCatalog>,
+    pub books: Arc<dyn KnownBooks>,
+    pub scene_texts: Arc<dyn KnownSceneTexts>,
 }
 
 impl Bench {
@@ -38,8 +38,8 @@ impl Bench {
             clock,
             access: Arc::new(InMemoryAccess::having_heard_of(STARTED)),
             with_accounts: false,
-            outlines: Arc::new(SampleBook),
-            texts: Arc::new(SampleBook),
+            books: Arc::new(SampleBook),
+            scene_texts: Arc::new(SampleBook),
         }
     }
 
@@ -51,8 +51,8 @@ impl Bench {
         let contents = Arc::new(InMemoryReadingCopyContents::new());
         let guest_access = Arc::new(InMemoryGuestAccess::new());
         let ports = readings_wiring::Ports {
-            outlines: self.outlines,
-            texts: self.texts,
+            books: self.books,
+            scene_texts: self.scene_texts,
             copies: Arc::new(InMemoryReadingCopyCatalog::new()),
             names: Arc::new(InMemoryAccountNames::new()),
             guest_access: guest_access.clone(),

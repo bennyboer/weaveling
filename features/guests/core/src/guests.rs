@@ -15,7 +15,7 @@ use transacting::{Transaction, Transactions};
 
 use crate::catalog::{
     GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary, GuestSummary,
-    KnownProjectGuestCatalog, ProjectNameCatalog, SubjectCatalog,
+    KnownProjectGuestCatalog, KnownProjects, SubjectCatalog,
 };
 use crate::error::GuestsError;
 use crate::guest::{GUEST_KIND, Guest, GuestCommand, GuestEvent, GuestRefused};
@@ -70,7 +70,7 @@ pub struct GuestStores {
 /// What guests keeps from other features' messages: account names, project names, access and kept blocks.
 pub struct Remembered {
     pub names: Arc<dyn AccountNameCatalog>,
-    pub project_names: Arc<dyn ProjectNameCatalog>,
+    pub projects: Arc<dyn KnownProjects>,
     pub access: AccessAuthorizer,
     /// The blocks the guests keep: only those of an address that blocks every mail from the instance,
     /// so that it is not mailed a guest's own link.
@@ -95,7 +95,7 @@ pub struct GuestsCore {
     pub(crate) invitations: Arc<dyn GuestInvitationCatalog>,
     pub(crate) subjects: Arc<dyn SubjectCatalog>,
     pub(crate) names: Arc<dyn AccountNameCatalog>,
-    pub(crate) project_names: Arc<dyn ProjectNameCatalog>,
+    pub(crate) projects: Arc<dyn KnownProjects>,
     pub(crate) guests: Arc<dyn GuestCatalog>,
     pub(crate) known_project_guests: Arc<dyn KnownProjectGuestCatalog>,
     pub(crate) sessions: Arc<dyn GuestSessions>,
@@ -131,7 +131,7 @@ impl GuestsCore {
         } = stores;
         let Remembered {
             names,
-            project_names,
+            projects,
             access,
             blocks,
         } = remembered;
@@ -160,7 +160,7 @@ impl GuestsCore {
             invitations,
             subjects,
             names,
-            project_names,
+            projects,
             guests,
             known_project_guests,
             sessions,
@@ -353,7 +353,7 @@ impl GuestsCore {
         version: u64,
     ) -> Result<(), GuestsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.project_names
+            self.projects
                 .remember(transaction, project, name, version)
                 .await?;
 
@@ -369,7 +369,7 @@ impl GuestsCore {
         at: OffsetDateTime,
     ) -> Result<(), GuestsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.project_names.forget(transaction, project, at).await?;
+            self.projects.forget(transaction, project, at).await?;
 
             Ok(())
         })
@@ -610,8 +610,8 @@ impl GuestsCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            let project_names = self
-                .project_names
+            let projects = self
+                .projects
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
@@ -631,13 +631,7 @@ impl GuestsCore {
                 .await?;
 
             Ok::<_, GuestsError>(
-                invitations
-                    + subjects
-                    + names
-                    + project_names
-                    + guests
-                    + known_project_guests
-                    + blocks,
+                invitations + subjects + names + projects + guests + known_project_guests + blocks,
             )
         })
     }

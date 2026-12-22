@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
-use readings_core::{Block, CatalogError, SceneLink, SceneTextCatalog};
+use readings_core::{Block, CatalogError, KnownSceneTexts, SceneLink};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -19,11 +19,11 @@ struct Texts {
 }
 
 #[derive(Debug, Default)]
-pub struct InMemorySceneTextCatalog {
+pub struct InMemoryKnownSceneTexts {
     texts: Arc<RwLock<Texts>>,
 }
 
-impl InMemorySceneTextCatalog {
+impl InMemoryKnownSceneTexts {
     pub fn new() -> Self {
         Self::default()
     }
@@ -52,7 +52,7 @@ impl InMemorySceneTextCatalog {
 }
 
 #[async_trait]
-impl SceneTextCatalog for InMemorySceneTextCatalog {
+impl KnownSceneTexts for InMemoryKnownSceneTexts {
     async fn keep(
         &self,
         transaction: &mut Transaction,
@@ -147,14 +147,14 @@ mod tests {
     use super::*;
     use crate::suite::Workbench;
 
-    struct InMemory(InMemorySceneTextCatalog, InMemoryTransactions);
+    struct InMemory(InMemoryKnownSceneTexts, InMemoryTransactions);
 
     #[async_trait]
     impl Workbench for InMemory {
-        type Catalog = InMemorySceneTextCatalog;
+        type Catalog = InMemoryKnownSceneTexts;
 
         async fn setup() -> Self {
-            Self(InMemorySceneTextCatalog::new(), InMemoryTransactions::new())
+            Self(InMemoryKnownSceneTexts::new(), InMemoryTransactions::new())
         }
 
         fn catalog(&self) -> &Self::Catalog {

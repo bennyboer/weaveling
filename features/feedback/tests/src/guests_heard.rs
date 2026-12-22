@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, GuestId};
-use feedback_core::{GuestNameCatalog, KnownProjectGuestCatalog, ReadingCopyLink};
+use feedback_core::{KnownGuests, KnownProjectGuests, ReadingCopyLink};
 use guests_contract::{FORGOTTEN, JOINED, LET_BACK_IN, RENAMED, SHUT_OUT, known_project_guest};
 use guests_support::{KnownGuestAccess, Subject};
 use messaging::{Message, RoutingKey};
@@ -27,7 +27,7 @@ impl Hearing {
         let priya = GuestId::from("guest_priya");
 
         self.feedback
-            .guest_names()
+            .guests()
             .names_of(std::slice::from_ref(&priya))
             .await
             .expect("asking should succeed")
@@ -38,7 +38,7 @@ impl Hearing {
     async fn told_of_mentions(&self) -> Vec<GuestId> {
         let mut told: Vec<GuestId> = self
             .feedback
-            .known_guests()
+            .project_guests()
             .told_of_mentions_among(&[
                 GuestId::from("guest_priya"),
                 GuestId::from("guest_priya_on_the_weft"),
@@ -193,7 +193,7 @@ async fn an_account_that_joined_is_let_in_as_itself_and_named_by_the_name_of_no_
     assert!(
         hearing
             .feedback
-            .guest_names()
+            .guests()
             .names_of(&[GuestId::from("guest_of_marta")])
             .await
             .expect("asking should succeed")

@@ -7,13 +7,12 @@ use async_trait::async_trait;
 use chores::{Chore, ForgetOldTombstones};
 use eventsourcing::{EventStore, InMemoryEventStore};
 use feedback_catalog::{
-    InMemoryFeedbackCatalog, InMemoryGuestNameCatalog, InMemoryKnownProjectGuestCatalog,
-    InMemoryPendingDraftCatalog, InMemoryReadingCopyCatalog, InMemoryWatchCatalog,
+    InMemoryFeedbackCatalog, InMemoryKnownGuests, InMemoryKnownProjectGuests,
+    InMemoryKnownReadingCopies, InMemoryPendingDraftCatalog, InMemoryWatchCatalog,
 };
 use feedback_core::{
-    FeedbackCatalog, FeedbackCore, FeedbackEvent, FeedbackStores, GuestNameCatalog,
-    KnownProjectGuestCatalog, PendingDraftCatalog, ReadingCopyCatalog, Remembered, WatchCatalog,
-    WatchesEvent,
+    FeedbackCatalog, FeedbackCore, FeedbackEvent, FeedbackStores, KnownGuests, KnownProjectGuests,
+    KnownReadingCopies, PendingDraftCatalog, Remembered, WatchCatalog, WatchesEvent,
 };
 use feedback_messaging::{
     CatalogueFeedbackListener, CatalogueWatchesListener, DropDraftsOfDeletedAccountListener,
@@ -105,11 +104,11 @@ impl Chore for SettlePendingDrafts {
 
 pub struct Ports {
     pub feedback: Arc<dyn FeedbackCatalog>,
-    pub reading_copies: Arc<dyn ReadingCopyCatalog>,
+    pub reading_copies: Arc<dyn KnownReadingCopies>,
     pub pending_drafts: Arc<dyn PendingDraftCatalog>,
     pub names: Arc<dyn AccountNameCatalog>,
-    pub guest_names: Arc<dyn GuestNameCatalog>,
-    pub known_guests: Arc<dyn KnownProjectGuestCatalog>,
+    pub guests: Arc<dyn KnownGuests>,
+    pub project_guests: Arc<dyn KnownProjectGuests>,
     pub guest_access: Arc<dyn KnownGuestAccess>,
     pub events: Arc<dyn EventStore<FeedbackEvent>>,
     pub watches: Arc<dyn EventStore<WatchesEvent>>,
@@ -138,8 +137,8 @@ pub fn core(
         Remembered {
             reading_copies: ports.reading_copies.clone(),
             names: ports.names.clone(),
-            guest_names: ports.guest_names.clone(),
-            known_guests: ports.known_guests.clone(),
+            guests: ports.guests.clone(),
+            project_guests: ports.project_guests.clone(),
             guest_access: ports.guest_access.clone(),
             access: ports.heard.access.clone(),
         },
@@ -224,11 +223,11 @@ fn kept_in_memory(context: &Context) -> Ports {
 
     Ports {
         feedback: Arc::new(InMemoryFeedbackCatalog::new()),
-        reading_copies: Arc::new(InMemoryReadingCopyCatalog::new()),
+        reading_copies: Arc::new(InMemoryKnownReadingCopies::new()),
         pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),
         names: Arc::new(InMemoryAccountNames::new()),
-        guest_names: Arc::new(InMemoryGuestNameCatalog::new()),
-        known_guests: Arc::new(InMemoryKnownProjectGuestCatalog::new()),
+        guests: Arc::new(InMemoryKnownGuests::new()),
+        project_guests: Arc::new(InMemoryKnownProjectGuests::new()),
         guest_access: Arc::new(InMemoryGuestAccess::new()),
         events: Arc::new(InMemoryEventStore::enqueuing_to(
             outbox.clone(),
@@ -271,17 +270,15 @@ impl Feature for FeedbackFeature {
 
         Ok(Ports {
             feedback: Arc::new(feedback_catalog::PostgresFeedbackCatalog::new(pool.clone())),
-            reading_copies: Arc::new(feedback_catalog::PostgresReadingCopyCatalog::new(
+            reading_copies: Arc::new(feedback_catalog::PostgresKnownReadingCopies::new(
                 pool.clone(),
             )),
             pending_drafts: Arc::new(feedback_catalog::PostgresPendingDraftCatalog::new(
                 pool.clone(),
             )),
             names: Arc::new(accounts_support::PostgresAccountNames::new(pool.clone())),
-            guest_names: Arc::new(feedback_catalog::PostgresGuestNameCatalog::new(
-                pool.clone(),
-            )),
-            known_guests: Arc::new(feedback_catalog::PostgresKnownProjectGuestCatalog::new(
+            guests: Arc::new(feedback_catalog::PostgresKnownGuests::new(pool.clone())),
+            project_guests: Arc::new(feedback_catalog::PostgresKnownProjectGuests::new(
                 pool.clone(),
             )),
             guest_access: Arc::new(guests_support::PostgresGuestAccess::new(pool.clone())),
@@ -327,15 +324,15 @@ impl Feature for FeedbackFeature {
 
         Ok(Ports {
             feedback: Arc::new(feedback_catalog::SqliteFeedbackCatalog::new(pool.clone())),
-            reading_copies: Arc::new(feedback_catalog::SqliteReadingCopyCatalog::new(
+            reading_copies: Arc::new(feedback_catalog::SqliteKnownReadingCopies::new(
                 pool.clone(),
             )),
             pending_drafts: Arc::new(feedback_catalog::SqlitePendingDraftCatalog::new(
                 pool.clone(),
             )),
             names: Arc::new(accounts_support::SqliteAccountNames::new(pool.clone())),
-            guest_names: Arc::new(feedback_catalog::SqliteGuestNameCatalog::new(pool.clone())),
-            known_guests: Arc::new(feedback_catalog::SqliteKnownProjectGuestCatalog::new(
+            guests: Arc::new(feedback_catalog::SqliteKnownGuests::new(pool.clone())),
+            project_guests: Arc::new(feedback_catalog::SqliteKnownProjectGuests::new(
                 pool.clone(),
             )),
             guest_access: Arc::new(guests_support::SqliteGuestAccess::new(pool.clone())),

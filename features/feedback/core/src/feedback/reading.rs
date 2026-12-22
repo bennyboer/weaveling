@@ -344,7 +344,7 @@ impl FeedbackCore {
                 Agent::Account(_) | Agent::Local | Agent::System => None,
             })
             .collect();
-        let consenting = self.known_guests.told_of_mentions_among(&guests).await?;
+        let consenting = self.project_guests.told_of_mentions_among(&guests).await?;
         let mut besides: Vec<Agent> = givers
             .into_iter()
             .filter(|giver| match giver {

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
-use readings_core::{Block, CatalogError, SceneLink, SceneTextCatalog};
+use readings_core::{Block, CatalogError, KnownSceneTexts, SceneLink};
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -35,18 +35,18 @@ const FORGET_OLD_TOMBSTONES: &str = "
 const TEXTS_OF: &str =
     "SELECT scene, blocks FROM scene_texts WHERE scene IN (SELECT value FROM json_each(?1))";
 
-pub struct SqliteSceneTextCatalog {
+pub struct SqliteKnownSceneTexts {
     pool: SqlitePool,
 }
 
-impl SqliteSceneTextCatalog {
+impl SqliteKnownSceneTexts {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
 }
 
 #[async_trait]
-impl SceneTextCatalog for SqliteSceneTextCatalog {
+impl KnownSceneTexts for SqliteKnownSceneTexts {
     async fn keep(
         &self,
         transaction: &mut Transaction,

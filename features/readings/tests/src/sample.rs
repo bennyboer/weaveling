@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use readings_core::{
-    Block, BookOutline, CatalogError, Marks, OutlineCatalog, OutlinedSection, ProjectLink, Run,
-    SceneLink, SceneTextCatalog, SectionLink,
+    Block, BookOutline, CatalogError, KnownBooks, KnownSceneTexts, Marks, OutlinedSection,
+    ProjectLink, Run, SceneLink, SectionLink,
 };
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -13,7 +13,7 @@ use transacting::Transaction;
 pub struct SampleBook;
 
 #[async_trait]
-impl OutlineCatalog for SampleBook {
+impl KnownBooks for SampleBook {
     async fn keep_outline(
         &self,
         _transaction: &mut Transaction,
@@ -91,7 +91,7 @@ impl OutlineCatalog for SampleBook {
 }
 
 #[async_trait]
-impl SceneTextCatalog for SampleBook {
+impl KnownSceneTexts for SampleBook {
     async fn keep(
         &self,
         _transaction: &mut Transaction,

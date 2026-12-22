@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
-use readings_core::{Block, CatalogError, Run, SceneLink, SceneTextCatalog};
+use readings_core::{Block, CatalogError, KnownSceneTexts, Run, SceneLink};
 use time::OffsetDateTime;
 use transacting::Tried;
 
 use crate::suite::Committing;
 
-impl<C: SceneTextCatalog> Committing<'_, C> {
+impl<C: KnownSceneTexts> Committing<'_, C> {
     pub async fn keep(
         &self,
         scene: &SceneLink,
@@ -68,7 +68,7 @@ fn saying(words: &str) -> Vec<Block> {
 }
 
 async fn kept(
-    catalog: &Committing<'_, impl SceneTextCatalog>,
+    catalog: &Committing<'_, impl KnownSceneTexts>,
     scene: &str,
     words: &str,
     version: u64,
@@ -80,7 +80,7 @@ async fn kept(
 }
 
 async fn texts_of(
-    catalog: &Committing<'_, impl SceneTextCatalog>,
+    catalog: &Committing<'_, impl KnownSceneTexts>,
     scenes: &[&str],
 ) -> HashMap<SceneLink, Vec<Block>> {
     let scenes: Vec<SceneLink> = scenes.iter().map(|scene| a_scene(scene)).collect();
@@ -96,7 +96,7 @@ fn at(seconds: i64) -> OffsetDateTime {
 }
 
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
-    catalog: &Committing<'_, impl SceneTextCatalog>,
+    catalog: &Committing<'_, impl KnownSceneTexts>,
 ) {
     // given: a scene's text kept
     kept(catalog, "scene_kept", "The boats came in.", 1).await;
@@ -129,7 +129,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     );
 }
 
-pub async fn a_scene_never_told_has_no_text(catalog: &Committing<'_, impl SceneTextCatalog>) {
+pub async fn a_scene_never_told_has_no_text(catalog: &Committing<'_, impl KnownSceneTexts>) {
     // when: the text of a scene nobody told is asked for
     let texts = texts_of(catalog, &["scene_untold"]).await;
 
@@ -137,7 +137,7 @@ pub async fn a_scene_never_told_has_no_text(catalog: &Committing<'_, impl SceneT
     assert!(texts.is_empty());
 }
 
-pub async fn only_the_texts_asked_for_come_back(catalog: &Committing<'_, impl SceneTextCatalog>) {
+pub async fn only_the_texts_asked_for_come_back(catalog: &Committing<'_, impl KnownSceneTexts>) {
     // given: the texts of three scenes
     kept(catalog, "scene_harbour", "The boats came in.", 1).await;
     kept(catalog, "scene_wall", "Hedy counted them.", 1).await;
@@ -157,7 +157,7 @@ pub async fn only_the_texts_asked_for_come_back(catalog: &Committing<'_, impl Sc
 }
 
 pub async fn a_newer_text_takes_the_place_of_an_older_one(
-    catalog: &Committing<'_, impl SceneTextCatalog>,
+    catalog: &Committing<'_, impl KnownSceneTexts>,
 ) {
     // given: a scene's text kept
     kept(catalog, "scene_harbour", "The boats came in.", 3).await;
@@ -175,9 +175,7 @@ pub async fn a_newer_text_takes_the_place_of_an_older_one(
     );
 }
 
-pub async fn a_late_text_does_not_undo_a_newer_one(
-    catalog: &Committing<'_, impl SceneTextCatalog>,
-) {
+pub async fn a_late_text_does_not_undo_a_newer_one(catalog: &Committing<'_, impl KnownSceneTexts>) {
     // given: a scene's text kept at a version
     kept(catalog, "scene_harbour", "The boats came in at dawn.", 4).await;
 
@@ -195,7 +193,7 @@ pub async fn a_late_text_does_not_undo_a_newer_one(
     );
 }
 
-pub async fn keeping_says_whether_it_kept(catalog: &Committing<'_, impl SceneTextCatalog>) {
+pub async fn keeping_says_whether_it_kept(catalog: &Committing<'_, impl KnownSceneTexts>) {
     // expect: a first text is kept, a newer one too, and a late one not
     assert!(
         catalog
@@ -217,7 +215,7 @@ pub async fn keeping_says_whether_it_kept(catalog: &Committing<'_, impl SceneTex
     );
 }
 
-pub async fn a_forgotten_scene_has_no_text(catalog: &Committing<'_, impl SceneTextCatalog>) {
+pub async fn a_forgotten_scene_has_no_text(catalog: &Committing<'_, impl KnownSceneTexts>) {
     // given: a scene's text kept
     kept(catalog, "scene_harbour", "The boats came in.", 1).await;
 
@@ -232,7 +230,7 @@ pub async fn a_forgotten_scene_has_no_text(catalog: &Committing<'_, impl SceneTe
 }
 
 pub async fn a_text_arriving_after_its_scene_was_forgotten_does_not_bring_it_back(
-    catalog: &Committing<'_, impl SceneTextCatalog>,
+    catalog: &Committing<'_, impl KnownSceneTexts>,
 ) {
     // given: a forgotten scene
     catalog
@@ -252,7 +250,7 @@ pub async fn a_text_arriving_after_its_scene_was_forgotten_does_not_bring_it_bac
 }
 
 pub async fn the_tombstone_of_a_scene_is_laid_once_when_it_first_went(
-    catalog: &Committing<'_, impl SceneTextCatalog>,
+    catalog: &Committing<'_, impl KnownSceneTexts>,
 ) {
     // given: a scene forgotten, and forgotten again later
     catalog
@@ -275,7 +273,7 @@ pub async fn the_tombstone_of_a_scene_is_laid_once_when_it_first_went(
 }
 
 pub async fn tombstones_are_forgotten_oldest_first_and_at_most_so_many(
-    catalog: &Committing<'_, impl SceneTextCatalog>,
+    catalog: &Committing<'_, impl KnownSceneTexts>,
 ) {
     // given: three tombstones, laid one after the other, and a young one
     for (scene, laid) in [

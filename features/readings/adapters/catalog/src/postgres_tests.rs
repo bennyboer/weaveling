@@ -40,14 +40,14 @@ impl<C> OnPostgres<C> {
 
 mod texts {
     use super::*;
-    use crate::scene_texts_postgres::PostgresSceneTextCatalog;
+    use crate::scene_texts_postgres::PostgresKnownSceneTexts;
 
     #[async_trait]
-    impl Workbench for OnPostgres<PostgresSceneTextCatalog> {
-        type Catalog = PostgresSceneTextCatalog;
+    impl Workbench for OnPostgres<PostgresKnownSceneTexts> {
+        type Catalog = PostgresKnownSceneTexts;
 
         async fn setup() -> Self {
-            OnPostgres::over(PostgresSceneTextCatalog::new).await
+            OnPostgres::over(PostgresKnownSceneTexts::new).await
         }
 
         fn catalog(&self) -> &Self::Catalog {
@@ -63,19 +63,19 @@ mod texts {
         }
     }
 
-    crate::scene_texts_suite::scene_texts_conformance_tests!(OnPostgres<PostgresSceneTextCatalog>);
+    crate::scene_texts_suite::scene_texts_conformance_tests!(OnPostgres<PostgresKnownSceneTexts>);
 }
 
 mod outlines {
     use super::*;
-    use crate::outline_postgres::PostgresOutlineCatalog;
+    use crate::outline_postgres::PostgresKnownBooks;
 
     #[async_trait]
-    impl Workbench for OnPostgres<PostgresOutlineCatalog> {
-        type Catalog = PostgresOutlineCatalog;
+    impl Workbench for OnPostgres<PostgresKnownBooks> {
+        type Catalog = PostgresKnownBooks;
 
         async fn setup() -> Self {
-            OnPostgres::over(PostgresOutlineCatalog::new).await
+            OnPostgres::over(PostgresKnownBooks::new).await
         }
 
         fn catalog(&self) -> &Self::Catalog {
@@ -91,7 +91,7 @@ mod outlines {
         }
     }
 
-    crate::outline_suite::outline_conformance_tests!(OnPostgres<PostgresOutlineCatalog>);
+    crate::outline_suite::outline_conformance_tests!(OnPostgres<PostgresKnownBooks>);
 }
 
 mod copies {

@@ -6,7 +6,7 @@ use eventsourcing::{Agent, AggregateContext};
 use live::testing::Subscriber;
 use messaging::{Message, RoutingKey};
 use projects_contract::context::PROJECT;
-use readings_catalog::{InMemoryOutlineCatalog, InMemorySceneTextCatalog};
+use readings_catalog::{InMemoryKnownBooks, InMemoryKnownSceneTexts};
 use readings_core::{Block, Run, SceneLink, SectionLink, ToldSection};
 use scenes_contract::{BlockDTO, MarksDTO, RunDTO, SceneTextStateDTO, TEXT_STATE_CHANGED};
 use serde_json::{Value, json};
@@ -24,8 +24,8 @@ struct Followed {
 /// The readings keeping the books they hear of, and a reader following the loom's.
 async fn a_book_followed() -> Followed {
     let wired = Bench {
-        outlines: Arc::new(InMemoryOutlineCatalog::new()),
-        texts: Arc::new(InMemorySceneTextCatalog::new()),
+        books: Arc::new(InMemoryKnownBooks::new()),
+        scene_texts: Arc::new(InMemoryKnownSceneTexts::new()),
         ..Bench::sample(Arc::new(FixedClock::new(clock::at(1_700_000_000))))
     }
     .wired();

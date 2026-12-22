@@ -3,14 +3,14 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
 use eventsourcing::GuestId;
-use feedback_core::{CatalogError, GuestNameCatalog};
+use feedback_core::{CatalogError, KnownGuests};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
 /// The names guests go by, each at the version of the guest it was told at, in memory,
 /// with a tombstone for each guest forgotten.
 #[derive(Debug, Default)]
-pub struct InMemoryGuestNameCatalog {
+pub struct InMemoryKnownGuests {
     names: Arc<RwLock<GuestNames>>,
 }
 
@@ -20,7 +20,7 @@ struct GuestNames {
     tombstones: HashMap<GuestId, OffsetDateTime>,
 }
 
-impl InMemoryGuestNameCatalog {
+impl InMemoryKnownGuests {
     pub fn new() -> Self {
         Self::default()
     }
@@ -45,7 +45,7 @@ impl InMemoryGuestNameCatalog {
 }
 
 #[async_trait]
-impl GuestNameCatalog for InMemoryGuestNameCatalog {
+impl KnownGuests for InMemoryKnownGuests {
     async fn keep_name(
         &self,
         transaction: &mut Transaction,
@@ -131,14 +131,14 @@ mod tests {
     use super::*;
     use crate::workbench::Workbench;
 
-    struct InMemory(InMemoryGuestNameCatalog, InMemoryTransactions);
+    struct InMemory(InMemoryKnownGuests, InMemoryTransactions);
 
     #[async_trait]
     impl Workbench for InMemory {
-        type Catalog = InMemoryGuestNameCatalog;
+        type Catalog = InMemoryKnownGuests;
 
         async fn setup() -> Self {
-            Self(InMemoryGuestNameCatalog::new(), InMemoryTransactions::new())
+            Self(InMemoryKnownGuests::new(), InMemoryTransactions::new())
         }
 
         fn catalog(&self) -> &Self::Catalog {

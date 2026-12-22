@@ -17,8 +17,8 @@ mod watches;
 pub use about::{About, ReadingCopyPlace, Subject};
 pub use block_path::BlockPath;
 pub use catalog::{
-    CatalogError, CataloguedFeedback, FeedbackCatalog, GuestNameCatalog, KnownProjectGuestCatalog,
-    KnownReadingCopy, PendingDraft, PendingDraftCatalog, ReadingCopyCatalog, WatchCatalog,
+    CatalogError, CataloguedFeedback, FeedbackCatalog, KnownGuests, KnownProjectGuests,
+    KnownReadingCopies, KnownReadingCopy, PendingDraft, PendingDraftCatalog, WatchCatalog,
 };
 pub use comment::{Comment, CommentBlock, CommentRun, InvalidComment, Mentioned};
 pub use error::FeedbackError;

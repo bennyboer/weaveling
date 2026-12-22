@@ -12,8 +12,8 @@ use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transaction};
 
 use crate::catalog::{
-    BookOutline, CatalogError, OutlineCatalog, OutlinedSection, ReadingCopyCatalog,
-    ReadingCopyContents, ReadingCopySummary, SceneTextCatalog,
+    BookOutline, CatalogError, KnownBooks, KnownSceneTexts, OutlinedSection, ReadingCopyCatalog,
+    ReadingCopyContents, ReadingCopySummary,
 };
 use crate::contents::{Block, Contents, Part, Run};
 use crate::error::ReadingsError;
@@ -94,7 +94,7 @@ impl ReadingCopyContents for NoContents {
 struct Outlines(HashMap<ProjectLink, BookOutline>);
 
 #[async_trait]
-impl OutlineCatalog for Outlines {
+impl KnownBooks for Outlines {
     async fn keep_outline(
         &self,
         _transaction: &mut Transaction,
@@ -151,7 +151,7 @@ impl OutlineCatalog for Outlines {
 struct Texts(HashMap<SceneLink, Vec<Block>>);
 
 #[async_trait]
-impl SceneTextCatalog for Texts {
+impl KnownSceneTexts for Texts {
     async fn keep(
         &self,
         _transaction: &mut Transaction,
@@ -220,11 +220,11 @@ fn readings(sections: Vec<OutlinedSection>, texts: &[(&str, &str)]) -> ReadingsC
             transactions: Arc::new(InMemoryTransactions::new()),
         },
         Remembered {
-            outlines: Arc::new(Outlines(HashMap::from([(
+            books: Arc::new(Outlines(HashMap::from([(
                 ProjectLink::from("project_loom"),
                 outline,
             )]))),
-            texts: Arc::new(Texts(
+            scene_texts: Arc::new(Texts(
                 texts
                     .iter()
                     .map(|(scene, words)| (SceneLink::from(*scene), text(words)))

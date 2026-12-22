@@ -57,7 +57,7 @@ mod tests {
     use eventsourcing::InMemoryEventStore;
     use guests_catalog::{
         InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
-        InMemoryProjectNameCatalog, InMemorySubjectCatalog,
+        InMemoryKnownProjects, InMemorySubjectCatalog,
     };
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
@@ -109,7 +109,7 @@ mod tests {
                 },
                 Remembered {
                     names: names.clone(),
-                    project_names: Arc::new(InMemoryProjectNameCatalog::new()),
+                    projects: Arc::new(InMemoryKnownProjects::new()),
                     access: access.clone(),
                     blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new()),
                 },

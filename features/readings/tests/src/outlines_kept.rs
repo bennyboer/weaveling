@@ -5,7 +5,7 @@ use eventsourcing::Agent;
 use messaging::{Message, RoutingKey};
 use outline_contract::{AttachmentDTO, OutlineStateDTO, STATE_CHANGED, SectionStateDTO};
 use projects_contract::{DELETED, RENAMED, STARTED};
-use readings_catalog::{InMemoryOutlineCatalog, InMemorySceneTextCatalog};
+use readings_catalog::{InMemoryKnownBooks, InMemoryKnownSceneTexts};
 use readings_core::{
     Block, Contents, Part, ProjectLink, ReadingsError, Run, SceneLink, SectionLink,
 };
@@ -22,8 +22,8 @@ const TITLES: &str = "readings-keep-book-titles";
 /// The readings keeping their books' outlines and titles as they hear them, where every scene has a text.
 async fn a_workbench() -> Wired {
     let wired = Bench {
-        outlines: Arc::new(InMemoryOutlineCatalog::new()),
-        texts: Arc::new(InMemorySceneTextCatalog::new()),
+        books: Arc::new(InMemoryKnownBooks::new()),
+        scene_texts: Arc::new(InMemoryKnownSceneTexts::new()),
         ..Bench::sample(Arc::new(FixedClock::new(clock::at(1_700_000_000))))
     }
     .wired();

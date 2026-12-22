@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
-use readings_core::{BookOutline, CatalogError, OutlineCatalog, OutlinedSection, ProjectLink};
+use readings_core::{BookOutline, CatalogError, KnownBooks, OutlinedSection, ProjectLink};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -20,11 +20,11 @@ struct Books {
 }
 
 #[derive(Debug, Default)]
-pub struct InMemoryOutlineCatalog {
+pub struct InMemoryKnownBooks {
     books: Arc<RwLock<Books>>,
 }
 
-impl InMemoryOutlineCatalog {
+impl InMemoryKnownBooks {
     pub fn new() -> Self {
         Self::default()
     }
@@ -53,7 +53,7 @@ fn is_newer<T>(kept: &Option<(T, u64)>, version: u64) -> bool {
 }
 
 #[async_trait]
-impl OutlineCatalog for InMemoryOutlineCatalog {
+impl KnownBooks for InMemoryKnownBooks {
     async fn keep_outline(
         &self,
         transaction: &mut Transaction,
@@ -184,14 +184,14 @@ mod tests {
     use super::*;
     use crate::suite::Workbench;
 
-    struct InMemory(InMemoryOutlineCatalog, InMemoryTransactions);
+    struct InMemory(InMemoryKnownBooks, InMemoryTransactions);
 
     #[async_trait]
     impl Workbench for InMemory {
-        type Catalog = InMemoryOutlineCatalog;
+        type Catalog = InMemoryKnownBooks;
 
         async fn setup() -> Self {
-            Self(InMemoryOutlineCatalog::new(), InMemoryTransactions::new())
+            Self(InMemoryKnownBooks::new(), InMemoryTransactions::new())
         }
 
         fn catalog(&self) -> &Self::Catalog {

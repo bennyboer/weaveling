@@ -1,10 +1,10 @@
-use guests_core::{CatalogError, ProjectLink, ProjectNameCatalog};
+use guests_core::{CatalogError, KnownProjects, ProjectLink};
 use time::OffsetDateTime;
 use transacting::{Transactions, Tried};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
-    type Catalog: ProjectNameCatalog;
+    type Catalog: KnownProjects;
 
     async fn setup() -> Self;
 

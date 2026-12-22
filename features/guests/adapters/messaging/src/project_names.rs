@@ -60,9 +60,9 @@ mod tests {
     use eventsourcing::InMemoryEventStore;
     use guests_catalog::{
         InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
-        InMemoryProjectNameCatalog, InMemorySubjectCatalog,
+        InMemoryKnownProjects, InMemorySubjectCatalog,
     };
-    use guests_core::ProjectNameCatalog;
+    use guests_core::KnownProjects;
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
     use serde_json::{Value, json};
@@ -94,7 +94,7 @@ mod tests {
         // given: the listener remembering project names
         let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
         let transactions = Arc::new(InMemoryTransactions::new());
-        let names = Arc::new(InMemoryProjectNameCatalog::new());
+        let names = Arc::new(InMemoryKnownProjects::new());
         let access = AccessAuthorizer::new(Arc::new(InMemoryAccess::new()));
         let listener = Inboxed::new(
             RememberProjectNamesListener::new(GuestsCore::new(
@@ -114,7 +114,7 @@ mod tests {
                 },
                 Remembered {
                     names: Arc::new(InMemoryAccountNames::new()),
-                    project_names: names.clone(),
+                    projects: names.clone(),
                     access: access.clone(),
                     blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new()),
                 },

@@ -364,7 +364,7 @@ pub trait SubjectCatalog: Send + Sync {
 /// Cleaned up: `guests-remember-project-names` forgets a name once its project is deleted.
 /// `forget-old-guests-tombstones` forgets the tombstone later.
 #[async_trait]
-pub trait ProjectNameCatalog: Send + Sync {
+pub trait KnownProjects: Send + Sync {
     /// Keeps the name a project goes by from a version of it on, unless a newer one is kept or it was deleted.
     async fn remember(
         &self,

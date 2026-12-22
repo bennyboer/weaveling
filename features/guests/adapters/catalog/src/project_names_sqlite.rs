@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use guests_core::{CatalogError, ProjectLink, ProjectNameCatalog};
+use guests_core::{CatalogError, KnownProjects, ProjectLink};
 use sqlx::SqlitePool;
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -33,18 +33,18 @@ const FORGET_OLD_TOMBSTONES: &str = "
 const NAME_OF: &str = "SELECT name FROM project_names WHERE project = ?1";
 
 /// The names projects go by, on SQLite.
-pub struct SqliteProjectNameCatalog {
+pub struct SqliteKnownProjects {
     pool: SqlitePool,
 }
 
-impl SqliteProjectNameCatalog {
+impl SqliteKnownProjects {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
 }
 
 #[async_trait]
-impl ProjectNameCatalog for SqliteProjectNameCatalog {
+impl KnownProjects for SqliteKnownProjects {
     async fn remember(
         &self,
         transaction: &mut Transaction,
@@ -121,13 +121,13 @@ mod tests {
 
     struct OnSqlite {
         fixture: SqliteFixture,
-        catalog: SqliteProjectNameCatalog,
+        catalog: SqliteKnownProjects,
         transactions: SqliteTransactions,
     }
 
     #[async_trait]
     impl Workbench for OnSqlite {
-        type Catalog = SqliteProjectNameCatalog;
+        type Catalog = SqliteKnownProjects;
 
         async fn setup() -> Self {
             let fixture = SqliteFixture::setup();
@@ -140,7 +140,7 @@ mod tests {
             Self {
                 fixture,
                 transactions: SqliteTransactions::new(pool.clone()),
-                catalog: SqliteProjectNameCatalog::new(pool),
+                catalog: SqliteKnownProjects::new(pool),
             }
         }
 

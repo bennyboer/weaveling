@@ -3,43 +3,43 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
 use eventsourcing::GuestId;
-use feedback_core::{CatalogError, KnownProjectGuestCatalog, KnownProjectGuestLink};
+use feedback_core::{CatalogError, KnownProjectGuestLink, KnownProjectGuests};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
 /// Whom their project knows the guests as, and whether they consent to be told of mentions by mail, in memory,
 /// with a tombstone for each forgotten.
 #[derive(Debug, Default)]
-pub struct InMemoryKnownProjectGuestCatalog {
-    known: Arc<RwLock<KnownProjectGuests>>,
+pub struct InMemoryKnownProjectGuests {
+    known: Arc<RwLock<Kept>>,
 }
 
 #[derive(Debug, Default, Clone)]
-struct KnownProjectGuests {
+struct Kept {
     consents: HashMap<KnownProjectGuestLink, (bool, OffsetDateTime, u64)>,
     guests: HashMap<GuestId, KnownProjectGuestLink>,
     tombstones: HashMap<KnownProjectGuestLink, OffsetDateTime>,
 }
 
-impl KnownProjectGuests {
+impl Kept {
     /// Whether whom a project knows was forgotten at or after the time something was told of them.
     fn forgotten_since(&self, known: &KnownProjectGuestLink, at: OffsetDateTime) -> bool {
         self.tombstones.get(known).is_some_and(|laid| *laid >= at)
     }
 }
 
-impl InMemoryKnownProjectGuestCatalog {
+impl InMemoryKnownProjectGuests {
     pub fn new() -> Self {
         Self::default()
     }
 
-    fn read(&self) -> RwLockReadGuard<'_, KnownProjectGuests> {
+    fn read(&self) -> RwLockReadGuard<'_, Kept> {
         self.known
             .read()
             .expect("known project guests lock poisoned")
     }
 
-    fn write(&self) -> RwLockWriteGuard<'_, KnownProjectGuests> {
+    fn write(&self) -> RwLockWriteGuard<'_, Kept> {
         self.known
             .write()
             .expect("known project guests lock poisoned")
@@ -57,7 +57,7 @@ impl InMemoryKnownProjectGuestCatalog {
 }
 
 #[async_trait]
-impl KnownProjectGuestCatalog for InMemoryKnownProjectGuestCatalog {
+impl KnownProjectGuests for InMemoryKnownProjectGuests {
     async fn keep_joined_guest(
         &self,
         transaction: &mut Transaction,
@@ -183,15 +183,15 @@ mod tests {
     use super::*;
     use crate::workbench::Workbench;
 
-    struct InMemory(InMemoryKnownProjectGuestCatalog, InMemoryTransactions);
+    struct InMemory(InMemoryKnownProjectGuests, InMemoryTransactions);
 
     #[async_trait]
     impl Workbench for InMemory {
-        type Catalog = InMemoryKnownProjectGuestCatalog;
+        type Catalog = InMemoryKnownProjectGuests;
 
         async fn setup() -> Self {
             Self(
-                InMemoryKnownProjectGuestCatalog::new(),
+                InMemoryKnownProjectGuests::new(),
                 InMemoryTransactions::new(),
             )
         }

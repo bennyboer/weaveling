@@ -1,12 +1,12 @@
 use readings_core::{
-    BookOutline, CatalogError, OutlineCatalog, OutlinedSection, ProjectLink, SceneLink, SectionLink,
+    BookOutline, CatalogError, KnownBooks, OutlinedSection, ProjectLink, SceneLink, SectionLink,
 };
 use time::OffsetDateTime;
 use transacting::Tried;
 
 use crate::suite::Committing;
 
-impl<C: OutlineCatalog> Committing<'_, C> {
+impl<C: KnownBooks> Committing<'_, C> {
     pub async fn keep_outline(
         &self,
         project: &ProjectLink,
@@ -120,7 +120,7 @@ fn evening() -> Vec<OutlinedSection> {
 }
 
 async fn outline_kept(
-    catalog: &Committing<'_, impl OutlineCatalog>,
+    catalog: &Committing<'_, impl KnownBooks>,
     project: &str,
     sections: &[OutlinedSection],
     version: u64,
@@ -132,7 +132,7 @@ async fn outline_kept(
 }
 
 async fn title_kept(
-    catalog: &Committing<'_, impl OutlineCatalog>,
+    catalog: &Committing<'_, impl KnownBooks>,
     project: &str,
     title: &str,
     version: u64,
@@ -144,7 +144,7 @@ async fn title_kept(
 }
 
 async fn book_forgotten(
-    catalog: &Committing<'_, impl OutlineCatalog>,
+    catalog: &Committing<'_, impl KnownBooks>,
     project: &str,
     at: OffsetDateTime,
 ) {
@@ -155,7 +155,7 @@ async fn book_forgotten(
 }
 
 async fn outline_of(
-    catalog: &Committing<'_, impl OutlineCatalog>,
+    catalog: &Committing<'_, impl KnownBooks>,
     project: &str,
 ) -> Option<BookOutline> {
     catalog
@@ -169,7 +169,7 @@ fn at(seconds: i64) -> OffsetDateTime {
 }
 
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
-    catalog: &Committing<'_, impl OutlineCatalog>,
+    catalog: &Committing<'_, impl KnownBooks>,
 ) {
     // given: a book kept
     title_kept(catalog, "project_kept", "The Loom", 1).await;
@@ -212,13 +212,13 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     assert_eq!(outline_of(catalog, "project_dropped").await, None);
 }
 
-pub async fn a_book_never_told_is_not_there(catalog: &Committing<'_, impl OutlineCatalog>) {
+pub async fn a_book_never_told_is_not_there(catalog: &Committing<'_, impl KnownBooks>) {
     // expect: no book for a project nobody told of
     assert_eq!(outline_of(catalog, "project_untold").await, None);
 }
 
 pub async fn a_book_is_its_title_and_its_sections_in_their_order(
-    catalog: &Committing<'_, impl OutlineCatalog>,
+    catalog: &Committing<'_, impl KnownBooks>,
 ) {
     // given: a project's title and outline, and another project's
     title_kept(catalog, "project_loom", "The Loom", 1).await;
@@ -241,7 +241,7 @@ pub async fn a_book_is_its_title_and_its_sections_in_their_order(
 }
 
 pub async fn a_book_with_only_a_title_has_no_sections_and_one_with_only_an_outline_no_title(
-    catalog: &Committing<'_, impl OutlineCatalog>,
+    catalog: &Committing<'_, impl KnownBooks>,
 ) {
     // given: one project of which only the title was told, and one of which only the outline
     title_kept(catalog, "project_titled", "The Loom", 1).await;
@@ -266,9 +266,7 @@ pub async fn a_book_with_only_a_title_has_no_sections_and_one_with_only_an_outli
     );
 }
 
-pub async fn a_late_outline_does_not_undo_a_newer_one(
-    catalog: &Committing<'_, impl OutlineCatalog>,
-) {
+pub async fn a_late_outline_does_not_undo_a_newer_one(catalog: &Committing<'_, impl KnownBooks>) {
     // given: an outline kept at a version
     outline_kept(catalog, "project_loom", &morning(), 4).await;
 
@@ -286,7 +284,7 @@ pub async fn a_late_outline_does_not_undo_a_newer_one(
 }
 
 pub async fn a_newer_outline_takes_the_place_of_an_older_one(
-    catalog: &Committing<'_, impl OutlineCatalog>,
+    catalog: &Committing<'_, impl KnownBooks>,
 ) {
     // given: an outline kept
     outline_kept(catalog, "project_loom", &morning(), 3).await;
@@ -303,7 +301,7 @@ pub async fn a_newer_outline_takes_the_place_of_an_older_one(
     );
 }
 
-pub async fn a_late_title_does_not_undo_a_newer_one(catalog: &Committing<'_, impl OutlineCatalog>) {
+pub async fn a_late_title_does_not_undo_a_newer_one(catalog: &Committing<'_, impl KnownBooks>) {
     // given: a title kept, and a newer one
     title_kept(catalog, "project_loom", "The Loom", 1).await;
     title_kept(catalog, "project_loom", "The Loom, Again", 2).await;
@@ -322,7 +320,7 @@ pub async fn a_late_title_does_not_undo_a_newer_one(catalog: &Committing<'_, imp
 }
 
 pub async fn a_book_is_in_the_language_last_named_and_counts_its_versions_apart(
-    catalog: &Committing<'_, impl OutlineCatalog>,
+    catalog: &Committing<'_, impl KnownBooks>,
 ) {
     // given: a book with its title kept at a high version
     title_kept(catalog, "project_loom", "The Loom", 9).await;
@@ -355,9 +353,7 @@ pub async fn a_book_is_in_the_language_last_named_and_counts_its_versions_apart(
     );
 }
 
-pub async fn a_book_holds_the_language_its_details_name(
-    catalog: &Committing<'_, impl OutlineCatalog>,
-) {
+pub async fn a_book_holds_the_language_its_details_name(catalog: &Committing<'_, impl KnownBooks>) {
     // given: a book's title
     title_kept(catalog, "project_loom", "Der Webstuhl", 1).await;
 
@@ -377,7 +373,7 @@ pub async fn a_book_holds_the_language_its_details_name(
 }
 
 pub async fn the_title_and_the_outline_each_count_their_own_versions(
-    catalog: &Committing<'_, impl OutlineCatalog>,
+    catalog: &Committing<'_, impl KnownBooks>,
 ) {
     // given: an outline kept at a high version
     outline_kept(catalog, "project_loom", &morning(), 9).await;
@@ -396,7 +392,7 @@ pub async fn the_title_and_the_outline_each_count_their_own_versions(
     );
 }
 
-pub async fn keeping_says_whether_it_kept(catalog: &Committing<'_, impl OutlineCatalog>) {
+pub async fn keeping_says_whether_it_kept(catalog: &Committing<'_, impl KnownBooks>) {
     // expect: a first outline and title are kept, newer ones too, and late ones not
     let project = a_project("project_loom");
     for (version, kept) in [(1, true), (2, true), (1, false)] {
@@ -420,7 +416,7 @@ pub async fn keeping_says_whether_it_kept(catalog: &Committing<'_, impl OutlineC
 }
 
 pub async fn a_forgotten_book_is_not_there_and_nothing_late_brings_it_back(
-    catalog: &Committing<'_, impl OutlineCatalog>,
+    catalog: &Committing<'_, impl KnownBooks>,
 ) {
     // given: a book kept, then forgotten
     title_kept(catalog, "project_loom", "The Loom", 1).await;
@@ -449,7 +445,7 @@ pub async fn a_forgotten_book_is_not_there_and_nothing_late_brings_it_back(
 }
 
 pub async fn the_tombstone_of_a_book_is_laid_once_when_it_first_went(
-    catalog: &Committing<'_, impl OutlineCatalog>,
+    catalog: &Committing<'_, impl KnownBooks>,
 ) {
     // given: a book forgotten, and forgotten again later
     book_forgotten(catalog, "project_loom", at(1_000)).await;
@@ -466,7 +462,7 @@ pub async fn the_tombstone_of_a_book_is_laid_once_when_it_first_went(
 }
 
 pub async fn tombstones_are_forgotten_oldest_first_and_at_most_so_many(
-    catalog: &Committing<'_, impl OutlineCatalog>,
+    catalog: &Committing<'_, impl KnownBooks>,
 ) {
     // given: three tombstones, laid one after the other, and a young one
     for (project, laid) in [

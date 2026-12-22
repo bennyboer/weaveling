@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use eventsourcing::GuestId;
-use feedback_core::{CatalogError, GuestNameCatalog};
+use feedback_core::{CatalogError, KnownGuests};
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -39,18 +39,18 @@ const NAMES_OF: &str = "
 ";
 
 /// The names guests go by, kept beside the feedback.
-pub struct SqliteGuestNameCatalog {
+pub struct SqliteKnownGuests {
     pool: SqlitePool,
 }
 
-impl SqliteGuestNameCatalog {
+impl SqliteKnownGuests {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
 }
 
 #[async_trait]
-impl GuestNameCatalog for SqliteGuestNameCatalog {
+impl KnownGuests for SqliteKnownGuests {
     async fn keep_name(
         &self,
         transaction: &mut Transaction,

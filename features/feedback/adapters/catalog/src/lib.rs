@@ -56,34 +56,34 @@ mod sqlite_tests;
 mod watches_sqlite;
 
 pub use feedback_memory::InMemoryFeedbackCatalog;
-pub use guest_names_memory::InMemoryGuestNameCatalog;
-pub use known_project_guests_memory::InMemoryKnownProjectGuestCatalog;
+pub use guest_names_memory::InMemoryKnownGuests;
+pub use known_project_guests_memory::InMemoryKnownProjectGuests;
 pub use pending_drafts_memory::InMemoryPendingDraftCatalog;
-pub use reading_copies_memory::InMemoryReadingCopyCatalog;
+pub use reading_copies_memory::InMemoryKnownReadingCopies;
 pub use watches_memory::InMemoryWatchCatalog;
 
 #[cfg(feature = "postgres")]
 pub use feedback_postgres::PostgresFeedbackCatalog;
 #[cfg(feature = "postgres")]
-pub use guest_names_postgres::PostgresGuestNameCatalog;
+pub use guest_names_postgres::PostgresKnownGuests;
 #[cfg(feature = "postgres")]
-pub use known_project_guests_postgres::PostgresKnownProjectGuestCatalog;
+pub use known_project_guests_postgres::PostgresKnownProjectGuests;
 #[cfg(feature = "postgres")]
 pub use pending_drafts_postgres::PostgresPendingDraftCatalog;
 #[cfg(feature = "postgres")]
-pub use reading_copies_postgres::PostgresReadingCopyCatalog;
+pub use reading_copies_postgres::PostgresKnownReadingCopies;
 #[cfg(feature = "postgres")]
 pub use watches_postgres::PostgresWatchCatalog;
 
 #[cfg(feature = "sqlite")]
 pub use feedback_sqlite::SqliteFeedbackCatalog;
 #[cfg(feature = "sqlite")]
-pub use guest_names_sqlite::SqliteGuestNameCatalog;
+pub use guest_names_sqlite::SqliteKnownGuests;
 #[cfg(feature = "sqlite")]
-pub use known_project_guests_sqlite::SqliteKnownProjectGuestCatalog;
+pub use known_project_guests_sqlite::SqliteKnownProjectGuests;
 #[cfg(feature = "sqlite")]
 pub use pending_drafts_sqlite::SqlitePendingDraftCatalog;
 #[cfg(feature = "sqlite")]
-pub use reading_copies_sqlite::SqliteReadingCopyCatalog;
+pub use reading_copies_sqlite::SqliteKnownReadingCopies;
 #[cfg(feature = "sqlite")]
 pub use watches_sqlite::SqliteWatchCatalog;

@@ -1,14 +1,14 @@
 use std::collections::HashMap;
 
 use feedback_core::{
-    CatalogError, KnownReadingCopy, ProjectLink, ReadingCopyCatalog, ReadingCopyLink,
+    CatalogError, KnownReadingCopies, KnownReadingCopy, ProjectLink, ReadingCopyLink,
 };
 use time::OffsetDateTime;
 use transacting::Tried;
 
 use crate::workbench::Committing;
 
-impl<C: ReadingCopyCatalog> Committing<'_, C> {
+impl<C: KnownReadingCopies> Committing<'_, C> {
     pub async fn keep(
         &self,
         copy: &ReadingCopyLink,
@@ -91,7 +91,7 @@ fn open_until(until: Option<i64>) -> KnownReadingCopy {
 }
 
 async fn kept(
-    catalog: &Committing<'_, impl ReadingCopyCatalog>,
+    catalog: &Committing<'_, impl KnownReadingCopies>,
     copy: &str,
     known: KnownReadingCopy,
     version: u64,
@@ -103,7 +103,7 @@ async fn kept(
 }
 
 async fn known(
-    catalog: &Committing<'_, impl ReadingCopyCatalog>,
+    catalog: &Committing<'_, impl KnownReadingCopies>,
     copies: &[&str],
 ) -> HashMap<ReadingCopyLink, KnownReadingCopy> {
     let asked: Vec<ReadingCopyLink> = copies.iter().map(|copy| a_copy(copy)).collect();
@@ -123,7 +123,7 @@ fn copies(pairs: &[(&str, KnownReadingCopy)]) -> HashMap<ReadingCopyLink, KnownR
 }
 
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
-    catalog: &Committing<'_, impl ReadingCopyCatalog>,
+    catalog: &Committing<'_, impl KnownReadingCopies>,
 ) {
     // given: a copy kept
     kept(catalog, "copy_loom", open_until(Some(100)), 1).await;
@@ -151,7 +151,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
 }
 
 pub async fn the_copies_asked_for_are_those_kept(
-    catalog: &Committing<'_, impl ReadingCopyCatalog>,
+    catalog: &Committing<'_, impl KnownReadingCopies>,
 ) {
     // given: two copies kept, one open without end
     kept(catalog, "copy_loom", open_until(Some(100)), 1).await;
@@ -165,7 +165,7 @@ pub async fn the_copies_asked_for_are_those_kept(
 }
 
 pub async fn a_copy_kept_in_a_transaction_is_known_there_before_it_commits(
-    catalog: &Committing<'_, impl ReadingCopyCatalog>,
+    catalog: &Committing<'_, impl KnownReadingCopies>,
 ) {
     // given: a copy kept in a transaction not finished yet
     let mut transaction = catalog.begun().await;
@@ -195,7 +195,7 @@ pub async fn a_copy_kept_in_a_transaction_is_known_there_before_it_commits(
 }
 
 pub async fn a_newer_version_replaces_what_was_kept_and_an_older_one_does_not(
-    catalog: &Committing<'_, impl ReadingCopyCatalog>,
+    catalog: &Committing<'_, impl KnownReadingCopies>,
 ) {
     // given: a copy kept as made
     assert!(kept(catalog, "copy_loom", open_until(Some(100)), 1).await);
@@ -222,7 +222,7 @@ pub async fn a_newer_version_replaces_what_was_kept_and_an_older_one_does_not(
 }
 
 pub async fn a_deleted_copy_is_forgotten_and_a_late_message_does_not_bring_it_back(
-    catalog: &Committing<'_, impl ReadingCopyCatalog>,
+    catalog: &Committing<'_, impl KnownReadingCopies>,
 ) {
     // given: a copy kept, then deleted
     kept(catalog, "copy_loom", open_until(Some(100)), 1).await;
@@ -241,7 +241,7 @@ pub async fn a_deleted_copy_is_forgotten_and_a_late_message_does_not_bring_it_ba
     assert_eq!(known(catalog, &["copy_loom"]).await, copies(&[]));
 }
 
-async fn is_deleted(catalog: &Committing<'_, impl ReadingCopyCatalog>, named: &str) -> bool {
+async fn is_deleted(catalog: &Committing<'_, impl KnownReadingCopies>, named: &str) -> bool {
     catalog
         .is_deleted(&a_copy(named))
         .await
@@ -249,7 +249,7 @@ async fn is_deleted(catalog: &Committing<'_, impl ReadingCopyCatalog>, named: &s
 }
 
 pub async fn a_copy_is_told_deleted_while_its_tombstone_lies_and_one_never_heard_of_is_not(
-    catalog: &Committing<'_, impl ReadingCopyCatalog>,
+    catalog: &Committing<'_, impl KnownReadingCopies>,
 ) {
     // given: a copy kept, and another deleted before it was ever kept
     kept(catalog, "copy_loom", open_until(None), 1).await;
@@ -274,7 +274,7 @@ pub async fn a_copy_is_told_deleted_while_its_tombstone_lies_and_one_never_heard
 }
 
 pub async fn old_tombstones_are_forgotten_oldest_first_and_no_more_than_asked(
-    catalog: &Committing<'_, impl ReadingCopyCatalog>,
+    catalog: &Committing<'_, impl KnownReadingCopies>,
 ) {
     // given: three copies deleted at different times
     for (copy, laid) in [("copy_late", 30), ("copy_early", 10), ("copy_middle", 20)] {
@@ -302,7 +302,7 @@ pub async fn old_tombstones_are_forgotten_oldest_first_and_no_more_than_asked(
     assert!(!kept(catalog, "copy_late", open_until(None), 1).await);
 }
 
-impl<C: ReadingCopyCatalog> Committing<'_, C> {
+impl<C: KnownReadingCopies> Committing<'_, C> {
     pub async fn mark_drafts_dropped(&self, copy: &ReadingCopyLink) -> Result<(), CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
             self.catalog
@@ -317,7 +317,7 @@ impl<C: ReadingCopyCatalog> Committing<'_, C> {
 }
 
 async fn closed_with_drafts_left(
-    catalog: &Committing<'_, impl ReadingCopyCatalog>,
+    catalog: &Committing<'_, impl KnownReadingCopies>,
     by: i64,
     at_most: usize,
 ) -> Vec<ReadingCopyLink> {
@@ -329,7 +329,7 @@ async fn closed_with_drafts_left(
 }
 
 pub async fn the_copies_closed_by_a_time_are_found_until_their_drafts_are_dropped(
-    catalog: &Committing<'_, impl ReadingCopyCatalog>,
+    catalog: &Committing<'_, impl KnownReadingCopies>,
 ) {
     // given: copies closing at 20 and 10, one closing at 50, and one open without end
     kept(catalog, "copy_late", open_until(Some(20)), 1).await;

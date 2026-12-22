@@ -68,17 +68,17 @@ on_sqlite!(
 );
 on_sqlite!(
     reading_copies,
-    crate::SqliteReadingCopyCatalog,
+    crate::SqliteKnownReadingCopies,
     crate::reading_copies_suite::reading_copies_conformance_tests
 );
 on_sqlite!(
     guest_names,
-    crate::SqliteGuestNameCatalog,
+    crate::SqliteKnownGuests,
     crate::guest_names_suite::guest_names_conformance_tests
 );
 on_sqlite!(
     known_project_guests,
-    crate::SqliteKnownProjectGuestCatalog,
+    crate::SqliteKnownProjectGuests,
     crate::known_project_guests_suite::known_project_guests_conformance_tests
 );
 on_sqlite!(

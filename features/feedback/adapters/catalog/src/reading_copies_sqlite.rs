@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use feedback_core::{
-    CatalogError, KnownReadingCopy, ProjectLink, ReadingCopyCatalog, ReadingCopyLink,
+    CatalogError, KnownReadingCopies, KnownReadingCopy, ProjectLink, ReadingCopyLink,
 };
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
@@ -49,18 +49,18 @@ const IS_DELETED: &str = "SELECT 1 FROM reading_copy_tombstones WHERE reading_co
 
 const KNOWN: &str = "SELECT reading_copy, project, open_until FROM reading_copies_heard WHERE reading_copy IN (SELECT value FROM json_each(?1))";
 
-pub struct SqliteReadingCopyCatalog {
+pub struct SqliteKnownReadingCopies {
     pool: SqlitePool,
 }
 
-impl SqliteReadingCopyCatalog {
+impl SqliteKnownReadingCopies {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
 }
 
 #[async_trait]
-impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
+impl KnownReadingCopies for SqliteKnownReadingCopies {
     async fn keep(
         &self,
         transaction: &mut Transaction,

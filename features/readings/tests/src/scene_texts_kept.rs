@@ -3,7 +3,7 @@ use std::sync::Arc;
 use clock::FixedClock;
 use eventsourcing::Agent;
 use messaging::{Message, RoutingKey};
-use readings_catalog::InMemorySceneTextCatalog;
+use readings_catalog::InMemoryKnownSceneTexts;
 use readings_core::{Block, Part, Run};
 use scenes_contract::{
     BlockDTO, DELETED, MarksDTO, RunDTO, SceneDeletedDTO, SceneTextStateDTO, TEXT_STATE_CHANGED,
@@ -16,7 +16,7 @@ const KEEPING: &str = "readings-keep-scene-texts";
 /// The readings around the sample outline, whose scenes' texts are kept as they are heard.
 fn a_workbench() -> Wired {
     Bench {
-        texts: Arc::new(InMemorySceneTextCatalog::new()),
+        scene_texts: Arc::new(InMemoryKnownSceneTexts::new()),
         ..Bench::sample(Arc::new(FixedClock::new(clock::at(1_700_000_000))))
     }
     .wired()

@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use readings_core::{BookOutline, CatalogError, OutlineCatalog, OutlinedSection, ProjectLink};
+use readings_core::{BookOutline, CatalogError, KnownBooks, OutlinedSection, ProjectLink};
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -50,18 +50,18 @@ const FORGET_OLD_TOMBSTONES: &str = "
 
 const OUTLINE_OF: &str = "SELECT title, language, sections FROM books WHERE project = ?1";
 
-pub struct SqliteOutlineCatalog {
+pub struct SqliteKnownBooks {
     pool: SqlitePool,
 }
 
-impl SqliteOutlineCatalog {
+impl SqliteKnownBooks {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
 }
 
 #[async_trait]
-impl OutlineCatalog for SqliteOutlineCatalog {
+impl KnownBooks for SqliteKnownBooks {
     async fn keep_outline(
         &self,
         transaction: &mut Transaction,
