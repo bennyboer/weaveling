@@ -149,7 +149,7 @@ The authorizer also leaves a trashed project out of `readable_by`.
 Once the listener's work has committed, it reports `access_changed`, so open sockets ask again and lose access.
 
 *This is an accepted gap, not a bug. Decided on 2026-11-02: the user chose members receiving the trash messages over an authorizer that wraps every mode.*
-Without accounts, the features other than the projects answer through `KeptAccess::without_accounts`, which hears the trash from the projects' messages.
+Without accounts, the features other than the projects answer through `AccessAuthorizer::without_accounts`, which hears the trash from the projects' messages.
 So a trashed project is refused there as well, and a project that was never started or was deleted is refused too (fixed 2026-11-21).
 
 *And forgotten once deleted (2026-11-02, at the user's request):*

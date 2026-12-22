@@ -6,7 +6,7 @@ use eventsourcing::Version;
 use time::OffsetDateTime;
 use transacting::Transaction;
 
-use crate::{Block, BlockLink, KeptBlocks, KeptBlocksError};
+use crate::{Block, BlockLink, KnownBlocks, KnownBlocksError};
 
 /// A block as kept: what it is, once heard, whether it is active, and as of which version.
 #[derive(Debug, Clone)]
@@ -24,23 +24,23 @@ struct Kept {
 
 /// The blocks a feature keeps a copy of, in memory.
 #[derive(Debug, Default)]
-pub struct InMemoryKeptBlocks {
+pub struct InMemoryKnownBlocks {
     kept: Arc<RwLock<Kept>>,
 }
 
-impl InMemoryKeptBlocks {
+impl InMemoryKnownBlocks {
     pub fn new() -> Self {
         Self::default()
     }
 
-    fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), KeptBlocksError> {
+    fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), KnownBlocksError> {
         let kept = self.kept.read().expect("kept blocks lock poisoned").clone();
         let into = self.kept.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("kept blocks lock poisoned") = kept;
         })
-        .map_err(KeptBlocksError::backend)
+        .map_err(KnownBlocksError::backend)
     }
 
     /// Keeps the block as told at the version given, unless it was forgotten;
@@ -52,7 +52,7 @@ impl InMemoryKeptBlocks {
         block: Option<&Block>,
         active: bool,
         version: Version,
-    ) -> Result<(), KeptBlocksError> {
+    ) -> Result<(), KnownBlocksError> {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.kept.write().expect("kept blocks lock poisoned");
         if kept.tombstones.contains_key(id) {
@@ -76,14 +76,14 @@ impl InMemoryKeptBlocks {
 }
 
 #[async_trait]
-impl KeptBlocks for InMemoryKeptBlocks {
+impl KnownBlocks for InMemoryKnownBlocks {
     async fn remember_blocked(
         &self,
         transaction: &mut Transaction,
         id: &BlockLink,
         block: &Block,
         version: Version,
-    ) -> Result<(), KeptBlocksError> {
+    ) -> Result<(), KnownBlocksError> {
         self.settle(transaction, id, Some(block), true, version)
     }
 
@@ -92,7 +92,7 @@ impl KeptBlocks for InMemoryKeptBlocks {
         transaction: &mut Transaction,
         id: &BlockLink,
         version: Version,
-    ) -> Result<(), KeptBlocksError> {
+    ) -> Result<(), KnownBlocksError> {
         self.settle(transaction, id, None, false, version)
     }
 
@@ -101,7 +101,7 @@ impl KeptBlocks for InMemoryKeptBlocks {
         transaction: &mut Transaction,
         id: &BlockLink,
         at: OffsetDateTime,
-    ) -> Result<(), KeptBlocksError> {
+    ) -> Result<(), KnownBlocksError> {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.kept.write().expect("kept blocks lock poisoned");
         kept.blocks.remove(id);
@@ -115,7 +115,7 @@ impl KeptBlocks for InMemoryKeptBlocks {
         transaction: &mut Transaction,
         before: OffsetDateTime,
         at_most: u64,
-    ) -> Result<u64, KeptBlocksError> {
+    ) -> Result<u64, KnownBlocksError> {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.kept.write().expect("kept blocks lock poisoned");
         let mut old: Vec<(OffsetDateTime, BlockLink)> = kept
@@ -137,7 +137,7 @@ impl KeptBlocks for InMemoryKeptBlocks {
         &self,
         _within: Option<&mut Transaction>,
         block: &Block,
-    ) -> Result<bool, KeptBlocksError> {
+    ) -> Result<bool, KnownBlocksError> {
         Ok(self
             .kept
             .read()
@@ -157,22 +157,22 @@ mod tests {
     use super::*;
 
     struct InMemory {
-        blocks: InMemoryKeptBlocks,
+        blocks: InMemoryKnownBlocks,
         transactions: InMemoryTransactions,
     }
 
     #[async_trait]
     impl Workbench for InMemory {
-        type Store = InMemoryKeptBlocks;
+        type Store = InMemoryKnownBlocks;
 
         async fn setup() -> Self {
             Self {
-                blocks: InMemoryKeptBlocks::new(),
+                blocks: InMemoryKnownBlocks::new(),
                 transactions: InMemoryTransactions::new(),
             }
         }
 
-        fn store(&self) -> &InMemoryKeptBlocks {
+        fn store(&self) -> &InMemoryKnownBlocks {
             &self.blocks
         }
 

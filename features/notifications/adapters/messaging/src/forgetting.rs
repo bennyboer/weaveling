@@ -47,11 +47,11 @@ mod tests {
     use eventsourcing::{Agent, AggregateId, EventStore, InMemoryEventStore, Version};
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
-    use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
+    use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
     use notifications_core::{
-        About, AccountPeople, AddressKey, Channel, Channels, InMemoryAccountPeople, KIND,
-        KnownAccounts, NoticeCatalog, NoticeEvent, NoticeId, NoticeKind, Person, ProjectLink,
-        Recipient, Role, SETTINGS_KIND, SettingsEvent,
+        About, AccountParts, AccountPeople, AddressKey, Channel, Channels, InMemoryAccountPeople,
+        KIND, NoticeCatalog, NoticeEvent, NoticeId, NoticeKind, Person, ProjectLink, Recipient,
+        Role, SETTINGS_KIND, SettingsEvent,
     };
     use serde_json::{Value, json};
     use time::OffsetDateTime;
@@ -83,9 +83,9 @@ mod tests {
                 settings_store: settings.clone(),
                 transactions: transactions.clone(),
                 catalog: catalog.clone(),
-                accounts: KnownAccounts::of(accounts.clone()),
+                accounts: AccountParts::of(accounts.clone()),
             },
-            Arc::new(InMemoryKeptBlocks::new()),
+            Arc::new(InMemoryKnownBlocks::new()),
             clock.clone(),
             AddressKey::drawn(),
         );

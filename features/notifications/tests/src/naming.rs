@@ -6,9 +6,9 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
-use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    About, AccountLanguages, AccountPeople, AddressKey, InMemoryAccountPeople, KnownAccounts,
+    About, AccountLanguages, AccountParts, AccountPeople, AddressKey, InMemoryAccountPeople,
     NoticeCatalog, NotificationStores, NotificationsCore, Person, ProjectLink, ProjectName,
     Recipient, Role,
 };
@@ -39,9 +39,9 @@ fn a_workbench() -> Naming {
             settings_store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: catalog.clone(),
-            accounts: KnownAccounts::of(accounts.clone()),
+            accounts: AccountParts::of(accounts.clone()),
         },
-        Arc::new(InMemoryKeptBlocks::new()),
+        Arc::new(InMemoryKnownBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         AddressKey::drawn(),
     );

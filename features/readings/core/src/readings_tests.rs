@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
+use access::{AccessAuthorizer, InMemoryAccess};
 use accounts_support::InMemoryAccountNames;
 use async_trait::async_trait;
 use authorizing::AllowingEverything;
@@ -232,7 +232,7 @@ fn readings(sections: Vec<OutlinedSection>, texts: &[(&str, &str)]) -> ReadingsC
             )),
             names: Arc::new(InMemoryAccountNames::new()),
             guest_access: Arc::new(InMemoryGuestAccess::new()),
-            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+            access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
         },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(clock::at(1_700_000_000))),

@@ -8,12 +8,12 @@ use transacting::{Transaction, Transactions};
 
 use crate::{
     AccountAddresses, AccountLanguages, AccountNameCatalog, AccountNames, AccountPeople,
-    KeptAccounts, Person,
+    KnownAccounts, Person,
 };
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
-    type Store: KeptAccounts + AccountPeople + AccountLanguages;
+    type Store: KnownAccounts + AccountPeople + AccountLanguages;
 
     async fn setup() -> Self;
 
@@ -49,7 +49,7 @@ async fn finished(transaction: Transaction) {
 
 async fn named<W: Workbench>(bench: &W, account: &str, name: &str) {
     let mut transaction = begun(bench).await;
-    KeptAccounts::remember_name(bench.store(), &mut transaction, &an_account(account), name)
+    KnownAccounts::remember_name(bench.store(), &mut transaction, &an_account(account), name)
         .await
         .expect("remembering should succeed");
     finished(transaction).await;
@@ -142,7 +142,7 @@ async fn tombstones_forgotten<W: Workbench>(
     at_most: u64,
 ) -> u64 {
     let mut transaction = begun(bench).await;
-    let forgotten = KeptAccounts::forget_tombstones_laid_before(
+    let forgotten = KnownAccounts::forget_tombstones_laid_before(
         bench.store(),
         &mut transaction,
         before,
@@ -177,7 +177,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone<W: Workbe
     // when: in a transaction that is dropped, another name is kept and the first forgotten
     {
         let mut transaction = begun(bench).await;
-        KeptAccounts::remember_name(
+        KnownAccounts::remember_name(
             bench.store(),
             &mut transaction,
             &an_account("account_ada"),
@@ -477,7 +477,7 @@ pub async fn a_language_older_than_the_one_kept_is_passed_over<W: Workbench>(ben
 pub async fn a_transaction_reads_what_it_wrote_before_it_commits<W: Workbench>(bench: &W) {
     // given: a transaction that keeps hedy's every part, not finished yet
     let mut transaction = begun(bench).await;
-    KeptAccounts::remember_name(
+    KnownAccounts::remember_name(
         bench.store(),
         &mut transaction,
         &an_account("account_hedy"),

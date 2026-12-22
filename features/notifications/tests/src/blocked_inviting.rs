@@ -3,12 +3,12 @@ use std::sync::Arc;
 use clock::FixedClock;
 use email::{AddressDigest, EmailAddress};
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
-use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    About, AddressKey, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject,
-    GuestInvitationLink, InMemoryAccountPeople, InvitationLink, InvitedInto, KeptBlocks,
-    KnownAccounts, NoticeId, NotificationStores, NotificationsCore, Person, ProjectLink,
-    ReadingCopyLink, Recipient, Role, Sharable, Shared, Undelivered,
+    About, AccountParts, AddressKey, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject,
+    GuestInvitationLink, InMemoryAccountPeople, InvitationLink, InvitedInto, KnownBlocks, NoticeId,
+    NotificationStores, NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role,
+    Sharable, Shared, Undelivered,
 };
 use speech::Language;
 use time::OffsetDateTime;
@@ -19,7 +19,7 @@ const THE_SHED: &str = "project_shed";
 
 struct Bench {
     notifications: NotificationsCore,
-    blocks: Arc<InMemoryKeptBlocks>,
+    blocks: Arc<InMemoryKnownBlocks>,
     transactions: Arc<InMemoryTransactions>,
     address_key: AddressKey,
 }
@@ -28,7 +28,7 @@ struct Bench {
 async fn a_workbench() -> Bench {
     let transactions = Arc::new(InMemoryTransactions::new());
     let catalog = Arc::new(InMemoryNoticeCatalog::new());
-    let blocks = Arc::new(InMemoryKeptBlocks::new());
+    let blocks = Arc::new(InMemoryKnownBlocks::new());
     let address_key = AddressKey::drawn();
     let notifications = NotificationsCore::new(
         NotificationStores {
@@ -36,7 +36,7 @@ async fn a_workbench() -> Bench {
             settings_store: Arc::new(InMemoryEventStore::new()),
             transactions: transactions.clone(),
             catalog: catalog.clone(),
-            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
         },
         blocks.clone(),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

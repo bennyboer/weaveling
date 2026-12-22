@@ -13,13 +13,13 @@ pub mod postgres;
 pub mod sqlite;
 
 pub use hearing::{HearsBlocks, KeepsBlocks};
-pub use memory::InMemoryKeptBlocks;
+pub use memory::InMemoryKnownBlocks;
 
 #[cfg(feature = "postgres")]
-pub use postgres::PostgresKeptBlocks;
+pub use postgres::PostgresKnownBlocks;
 
 #[cfg(feature = "sqlite")]
-pub use sqlite::SqliteKeptBlocks;
+pub use sqlite::SqliteKnownBlocks;
 
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
@@ -32,12 +32,12 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 
 #[derive(Debug, Error)]
-pub enum KeptBlocksError {
+pub enum KnownBlocksError {
     #[error("the blocks kept could not be reached")]
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
-impl KeptBlocksError {
+impl KnownBlocksError {
     /// The blocks kept could not be reached, for the reason given.
     pub fn backend(failure: impl Error + Send + Sync + 'static) -> Self {
         Self::Backend(Box::new(failure))
@@ -111,7 +111,7 @@ pub struct Block {
 /// Each feature's tombstones chore calls `forget_tombstones_laid_before` later,
 /// named like `forget-old-notification-tombstones`.
 #[async_trait]
-pub trait KeptBlocks: Send + Sync {
+pub trait KnownBlocks: Send + Sync {
     /// Keeps the block active, as of its version.
     /// A version older than the one kept leaves it as it is, but still tells what the block is.
     /// A block forgotten already is not kept again.
@@ -121,7 +121,7 @@ pub trait KeptBlocks: Send + Sync {
         id: &BlockLink,
         block: &Block,
         version: Version,
-    ) -> Result<(), KeptBlocksError>;
+    ) -> Result<(), KnownBlocksError>;
 
     /// Keeps the block lifted, as of its version, even before what it blocks is heard of.
     /// A version older than the one kept changes nothing, and a block forgotten already is not kept again.
@@ -130,7 +130,7 @@ pub trait KeptBlocks: Send + Sync {
         transaction: &mut Transaction,
         id: &BlockLink,
         version: Version,
-    ) -> Result<(), KeptBlocksError>;
+    ) -> Result<(), KnownBlocksError>;
 
     /// Lets go of the block, laying a tombstone by its id,
     /// so that nothing heard of it later keeps it again.
@@ -139,7 +139,7 @@ pub trait KeptBlocks: Send + Sync {
         transaction: &mut Transaction,
         id: &BlockLink,
         at: OffsetDateTime,
-    ) -> Result<(), KeptBlocksError>;
+    ) -> Result<(), KnownBlocksError>;
 
     /// Forgets at most `at_most` tombstones laid before the time given, the oldest first.
     async fn forget_tombstones_laid_before(
@@ -147,7 +147,7 @@ pub trait KeptBlocks: Send + Sync {
         transaction: &mut Transaction,
         before: OffsetDateTime,
         at_most: u64,
-    ) -> Result<u64, KeptBlocksError>;
+    ) -> Result<u64, KnownBlocksError>;
 
     /// Whether such a block is active now.
     /// It is read in the transaction given, if any, so it sees what that transaction wrote.
@@ -155,5 +155,5 @@ pub trait KeptBlocks: Send + Sync {
         &self,
         within: Option<&mut Transaction>,
         block: &Block,
-    ) -> Result<bool, KeptBlocksError>;
+    ) -> Result<bool, KnownBlocksError>;
 }

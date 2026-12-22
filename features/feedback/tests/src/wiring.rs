@@ -1,7 +1,7 @@
 use std::ops::Deref;
 use std::sync::Arc;
 
-use access::{HearsAccess, KeptAccess, Role};
+use access::{AccessAuthorizer, HearsAccess, Role};
 use accounts_support::{HearsAccountNames, InMemoryAccountNames};
 use admitting::Routes;
 use axum::Router;
@@ -115,7 +115,7 @@ fn wired(clock: Arc<dyn Clock>) -> Fed {
         watchers: watchers.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         heard: Heard {
-            access: KeptAccess::new(access.clone()),
+            access: AccessAuthorizer::new(access.clone()),
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),

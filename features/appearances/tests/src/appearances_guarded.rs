@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, KeptAccess, Role};
+use access::{AccessAuthorizer, AccessError, HearsAccess, InMemoryAccess, KnownAccess, Role};
 use appearances_catalog::InMemoryAppearanceCatalog;
 use appearances_contract::PlaceDTO;
 use appearances_core::{
@@ -42,7 +42,7 @@ impl Reachable {
 }
 
 #[async_trait]
-impl AccessCatalog for Reachable {
+impl KnownAccess for Reachable {
     async fn remember_role(
         &self,
         transaction: &mut Transaction,
@@ -178,7 +178,7 @@ async fn guarded() -> Guarded {
     let broadcaster = Broadcaster::new();
     let kept = Arc::new(InMemoryAppearanceCatalog::new());
     let access = Arc::new(Reachable::default());
-    let kept_access = KeptAccess::new(access.clone());
+    let kept_access = AccessAuthorizer::new(access.clone());
     let appearances = AppearancesCore::new(
         AppearanceStores {
             transactions: Arc::new(InMemoryTransactions::new()),

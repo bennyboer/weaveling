@@ -11,7 +11,7 @@ pub mod postgres;
 pub mod sqlite;
 
 pub use hearing::{HearsAccess, HearsOperators, KeepsAccess};
-pub use kept::KeptAccess;
+pub use kept::AccessAuthorizer;
 pub use memory::InMemoryAccess;
 
 #[cfg(feature = "postgres")]
@@ -71,7 +71,7 @@ impl Role {
 /// Each feature's tombstones chore calls `forget_tombstones_laid_before`.
 /// It is named like `forget-old-idea-tombstones`.
 #[async_trait]
-pub trait AccessCatalog: Send + Sync {
+pub trait KnownAccess: Send + Sync {
     /// Stores an account's role in a project, as of a version of the project's members.
     /// No role means the account is no longer a member, and `at` records since when.
     async fn remember_role(

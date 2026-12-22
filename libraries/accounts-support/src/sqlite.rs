@@ -11,7 +11,7 @@ use transacting::Transaction;
 use transacting::sqlite;
 
 use crate::{
-    AccountAddresses, AccountLanguages, AccountNames, AccountPeople, AccountsError, KeptAccounts,
+    AccountAddresses, AccountLanguages, AccountNames, AccountPeople, AccountsError, KnownAccounts,
     Person,
 };
 
@@ -112,7 +112,7 @@ fn read_address(raw: &str) -> Result<EmailAddress, AccountsError> {
 }
 
 #[async_trait]
-impl KeptAccounts for SqliteAccountPeople {
+impl KnownAccounts for SqliteAccountPeople {
     async fn remember_name(
         &self,
         transaction: &mut Transaction,

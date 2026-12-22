@@ -42,6 +42,6 @@ Every permission is asked there and nowhere else. The core hands on to `IdeaServ
 - `ideas-remember-roles` receives the members' events (`founded`, `joined`, `role.changed`, `left`, `removed`, `disbanded`).
 - `ideas-remember-standing` receives when projects are started, put in the trash, restored and deleted.
 
-`forget-old-idea-tombstones` deletes their old tombstones, together with the feature's own. If there are accounts, the core asks `KeptAccess`. After a change to a project's access is committed, `KeptAccess` tells everyone who follows that project live. Without accounts, everyone is allowed.
+`forget-old-idea-tombstones` deletes their old tombstones, together with the feature's own. If there are accounts, the core asks `AccessAuthorizer`. After a change to a project's access is committed, `AccessAuthorizer` tells everyone who follows that project live. Without accounts, everyone is allowed.
 
 **Crates:** `core` (`IdeasCore`, aggregate, catalog port, service) · `contract` · `adapters/store` (stored-event codec) · `adapters/catalog` (listings per project) · `adapters/messaging` (event publisher, catalog projector and who-may-do-what listeners) · `adapters/rest` · `wiring` · `tests`.

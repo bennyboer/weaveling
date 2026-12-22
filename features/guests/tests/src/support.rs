@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use access::{InMemoryAccess, KeptAccess};
+use access::{AccessAuthorizer, InMemoryAccess};
 use accounts_support::{HearsAccountNames, InMemoryAccountNames};
 use admitting::Routes;
 use async_trait::async_trait;
@@ -300,14 +300,14 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
             guests_messaging::known_project_guest_message_for,
         )),
         throttles: throttles.clone(),
-        kept_blocks: Arc::new(guests_catalog::InMemoryKeptBlocks::new()),
+        blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new()),
         pending: Arc::new(guests_catalog::InMemoryPendingGuestInvitations::new()),
         mailing: mails_each_hour.map(|each_hour| {
             guests_wiring::mailing(mailbox.clone(), SERVED_AT, each_hour, throttles.clone())
         }),
         transactions: Arc::new(InMemoryTransactions::new()),
         heard: Heard {
-            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+            access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),

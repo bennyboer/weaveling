@@ -2,11 +2,11 @@ use eventsourcing::{AccountId, Agent, GuestId};
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
-use crate::{GuestAccessCatalog, GuestAccessError, Subject};
+use crate::{GuestAccessError, KnownGuestAccess, Subject};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
-    type Store: GuestAccessCatalog;
+    type Store: KnownGuestAccess;
 
     async fn setup() -> Self;
 

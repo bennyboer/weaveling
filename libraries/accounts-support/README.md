@@ -6,7 +6,7 @@ Some features need to know something about an account. Feedback names whoever ga
 
 **The library shares the lifecycle, and a feature picks the parts.** This is decided in [ARCHITECTURE](../../ARCHITECTURE.md#a-support-library-shares-the-lifecycle-a-feature-picks-the-parts--decided). Every feature keeps what it heard in the same way: it keeps nothing of a deleted account, it keeps the newest it heard, and it forgets old tombstones later. But not every feature needs every part.
 
-- **`KeptAccounts` is how the parts are written.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message.
+- **`KnownAccounts` is how the parts are written.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message.
   - `remember_name(account, name)`, `remember_address(account, address)` and `remember_language(account, language, version)` each keep one part, unless the account is forgotten.
   - An address belongs to one account at a time. So another account kept with the same address loses it.
   - A language is kept only if it is newer than the one kept.

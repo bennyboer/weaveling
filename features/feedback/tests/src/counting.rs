@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use access::{AccessCatalog, AccessError, InMemoryAccess, Role};
+use access::{AccessError, InMemoryAccess, KnownAccess, Role};
 use async_trait::async_trait;
 use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
@@ -22,7 +22,7 @@ impl CountedAccess {
 }
 
 #[async_trait]
-impl AccessCatalog for CountedAccess {
+impl KnownAccess for CountedAccess {
     async fn remember_role(
         &self,
         transaction: &mut Transaction,

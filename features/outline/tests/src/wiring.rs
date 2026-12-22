@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, KeptAccess, Role};
+use access::{AccessAuthorizer, AccessError, HearsAccess, InMemoryAccess, KnownAccess, Role};
 use admitting::Routes;
 use async_trait::async_trait;
 use belonging::InMemoryBelongings;
@@ -68,7 +68,7 @@ impl WhoMayDoWhat {
 }
 
 #[async_trait]
-impl AccessCatalog for WhoMayDoWhat {
+impl KnownAccess for WhoMayDoWhat {
     async fn remember_role(
         &self,
         transaction: &mut Transaction,
@@ -289,7 +289,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         registry: registry.clone(),
         belongings: belongings.clone(),
         heard: Heard {
-            access: KeptAccess::new(access.clone()),
+            access: AccessAuthorizer::new(access.clone()),
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),

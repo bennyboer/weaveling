@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 use transacting::sqlite;
 
-use crate::{AccessCatalog, AccessError, Role};
+use crate::{AccessError, KnownAccess, Role};
 
 const ROLE: &str = "
     INSERT INTO access_roles (project, account, version, role, gone_at)
@@ -189,7 +189,7 @@ fn to_role(written: &str) -> Result<Role, AccessError> {
 }
 
 #[async_trait]
-impl AccessCatalog for SqliteAccess {
+impl KnownAccess for SqliteAccess {
     async fn remember_role(
         &self,
         transaction: &mut Transaction,

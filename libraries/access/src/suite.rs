@@ -2,11 +2,11 @@ use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
-use crate::{AccessCatalog, Role};
+use crate::{KnownAccess, Role};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
-    type Store: AccessCatalog;
+    type Store: KnownAccess;
 
     async fn setup() -> Self;
 

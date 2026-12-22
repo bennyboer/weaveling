@@ -43,7 +43,7 @@ impl Handler for KeepRefusalsListener {
 mod tests {
     use std::sync::Arc;
 
-    use access::{InMemoryAccess, KeptAccess};
+    use access::{AccessAuthorizer, InMemoryAccess};
     use clock::FixedClock;
     use messaging::{FakePublisher, ListenerName, RoutingKey};
     use outbox::InMemoryOutbox;
@@ -57,7 +57,7 @@ mod tests {
 
     fn kept_in(catalog: Arc<dyn RefusalCatalog>) -> KeepRefusalsListener {
         let clock = Arc::new(FixedClock::new(clock::at(2_000)));
-        let access = KeptAccess::new(Arc::new(InMemoryAccess::new())).without_accounts();
+        let access = AccessAuthorizer::new(Arc::new(InMemoryAccess::new())).without_accounts();
         let outbox = Arc::new(InMemoryOutbox::new(
             Arc::new(FakePublisher::default()),
             clock.clone(),

@@ -4,7 +4,7 @@ Who may do what, based on the events a feature has received so far.
 
 Some features need to know whether someone may read or change a project, or whether someone is an operator of the instance. Each such feature keeps its own copy of the answer in its own database. It builds that copy from the events of the members, projects and accounts features. It does not ask one central feature on every request. So at runtime it depends on none of those features. The price is that it learns of a change a few milliseconds after the change is made.
 
-**`AccessCatalog` is the port.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message. It is read on its own, outside any transaction.
+**`KnownAccess` is the port.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message. It is read on its own, outside any transaction.
 
 - `remember_role(project, account, version, role, at)`: stores an account's `Role` in a project: `Owner`, `Author` or `Reader`. With no role, it stores that the account is no longer a member. `Role::permits(act)` says which acts each role allows.
 - `remember_disbanded(project, version, at)`: stores that the project's members were disbanded, because the project was deleted. From then on nobody is a member of it, whatever messages about it arrive later.
@@ -28,7 +28,7 @@ if !authorizer.may(&agent, Act::Write, project).await? {
 }
 ```
 
-**`KeptAccess` is the `Authorizer` built on this catalog.** It answers the way the members feature itself would:
+**`AccessAuthorizer` is the `Authorizer` built on this catalog.** It answers the way the members feature itself would:
 
 - The system may do everything.
 - Someone who is not signed in may do nothing.
@@ -37,7 +37,7 @@ if !authorizer.may(&agent, Act::Write, project).await? {
 - An account can read the projects it is a member of.
 - An account is an operator if the last message about it said so (`Authorizer::operates`).
 
-**Without accounts, `KeptAccess::without_accounts` answers instead.** The one person working there may do everything an owner may, but only in a project the feature has heard of (`is_heard_of`), and only restore it while it is in the trash. They read everything and are the operator. So a feature refuses to start an outline, a board or a scene in a project that was never started or was deleted, as it would for an account that is no member. In tests, `InMemoryAccess::having_heard_of(projects)` starts a catalog that has already heard of the projects the tests work in.
+**Without accounts, `AccessAuthorizer::without_accounts` answers instead.** The one person working there may do everything an owner may, but only in a project the feature has heard of (`is_heard_of`), and only restore it while it is in the trash. They read everything and are the operator. So a feature refuses to start an outline, a board or a scene in a project that was never started or was deleted, as it would for an account that is no member. In tests, `InMemoryAccess::having_heard_of(projects)` starts a catalog that has already heard of the projects the tests work in.
 
 A feature's listener updates the catalog through `remember_role`, `remember_disbanded`, `remember_trash` and `remember_operator`, in the listener's transaction. Once that transaction is committed, everyone who follows the project live is notified that its access changed. So a live socket closes for someone who is no longer allowed. `share_a_project` answers whether two accounts are both members of some project. The assets feature asks this before it shows one account's own assets to another account.
 

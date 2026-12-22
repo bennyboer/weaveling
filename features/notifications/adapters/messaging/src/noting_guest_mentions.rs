@@ -87,7 +87,7 @@ mod tests {
     use guests_contract::SubjectDTO;
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{FakePublisher, Listener, RoutingKey};
-    use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
+    use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
     use notifications_contract::{AboutDTO, NOTED, NoticeEventDTO};
     use outbox::{InMemoryOutbox, Outbox};
     use serde_json::json;
@@ -98,7 +98,7 @@ mod tests {
 
     use super::*;
 
-    use notifications_core::{InMemoryAccountPeople, KnownAccounts, NotificationStores};
+    use notifications_core::{AccountParts, InMemoryAccountPeople, NotificationStores};
 
     struct Bench {
         told: Arc<InMemoryOutbox>,
@@ -120,9 +120,9 @@ mod tests {
                 settings_store: Arc::new(InMemoryEventStore::new()),
                 transactions: transactions.clone(),
                 catalog: Arc::new(InMemoryNoticeCatalog::new()),
-                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
             },
-            Arc::new(InMemoryKeptBlocks::new()),
+            Arc::new(InMemoryKnownBlocks::new()),
             clock.clone(),
             AddressKey::drawn(),
         );

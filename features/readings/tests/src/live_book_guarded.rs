@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, Role};
+use access::{AccessError, HearsAccess, InMemoryAccess, KnownAccess, Role};
 use async_trait::async_trait;
 use axum::http::StatusCode;
 use axum_test::TestServer;
@@ -35,7 +35,7 @@ impl Reachable {
 }
 
 #[async_trait]
-impl AccessCatalog for Reachable {
+impl KnownAccess for Reachable {
     async fn remember_role(
         &self,
         transaction: &mut Transaction,

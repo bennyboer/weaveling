@@ -6,7 +6,7 @@ use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
 use transacting::{Transaction, memory};
 
-use crate::{AccessCatalog, AccessError, Role};
+use crate::{AccessError, KnownAccess, Role};
 
 type Key = (String, String);
 
@@ -95,7 +95,7 @@ fn oldest<K: Clone + Ord>(
 }
 
 #[async_trait]
-impl AccessCatalog for InMemoryAccess {
+impl KnownAccess for InMemoryAccess {
     async fn remember_role(
         &self,
         transaction: &mut Transaction,

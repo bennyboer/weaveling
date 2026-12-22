@@ -1,5 +1,5 @@
 use accounts_support::AccountsError;
-use blocks_support::KeptBlocksError;
+use blocks_support::KnownBlocksError;
 use eventsourcing::ServiceError;
 use ids::InvalidId;
 use thiserror::Error;
@@ -20,7 +20,7 @@ pub enum NotificationsError {
     #[error(transparent)]
     Catalog(#[from] CatalogError),
     #[error(transparent)]
-    Blocks(#[from] KeptBlocksError),
+    Blocks(#[from] KnownBlocksError),
     #[error(transparent)]
     Accounts(#[from] AccountsError),
     #[error("the transaction around the change failed")]

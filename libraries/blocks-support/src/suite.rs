@@ -3,12 +3,12 @@ use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
-use crate::{Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, KeptBlocks};
+use crate::{Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, KnownBlocks};
 
 /// Where the conformance cases on the blocks kept run: the copy on one backend, and its transactions.
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
-    type Store: KeptBlocks;
+    type Store: KnownBlocks;
 
     async fn setup() -> Self;
 
@@ -32,7 +32,7 @@ pub struct Committing<'a, B> {
     transactions: &'a dyn Transactions,
 }
 
-impl<B: KeptBlocks> Committing<'_, B> {
+impl<B: KnownBlocks> Committing<'_, B> {
     pub async fn begun(&self) -> Transaction {
         self.transactions
             .begin()
@@ -109,7 +109,7 @@ fn by_account(account: &str, project: &str) -> Block {
 }
 
 pub async fn a_block_is_active_for_who_blocks_what_and_nothing_else(
-    kept: &Committing<'_, impl KeptBlocks>,
+    kept: &Committing<'_, impl KnownBlocks>,
 ) {
     // given: ada blocking the loom from inviting her
     kept.blocked(
@@ -137,7 +137,7 @@ pub async fn a_block_is_active_for_who_blocks_what_and_nothing_else(
 }
 
 pub async fn a_block_by_an_address_is_told_apart_from_one_by_an_account(
-    kept: &Committing<'_, impl KeptBlocks>,
+    kept: &Committing<'_, impl KnownBlocks>,
 ) {
     // given: an address blocking the loom from inviting it, by its digest
     let by_the_address = Block {
@@ -156,7 +156,7 @@ pub async fn a_block_by_an_address_is_told_apart_from_one_by_an_account(
 }
 
 pub async fn an_address_blocking_mail_from_the_instance_is_told_apart_from_its_project_blocks(
-    kept: &Committing<'_, impl KeptBlocks>,
+    kept: &Committing<'_, impl KnownBlocks>,
 ) {
     // given: an address blocking mail from the instance, by its digest
     let lena = BlockedBy::Address(AddressDigest::kept("digest_lena".to_owned()));
@@ -180,7 +180,7 @@ pub async fn an_address_blocking_mail_from_the_instance_is_told_apart_from_its_p
 }
 
 pub async fn a_block_lifted_is_not_active_until_blocked_again(
-    kept: &Committing<'_, impl KeptBlocks>,
+    kept: &Committing<'_, impl KnownBlocks>,
 ) {
     // given: ada blocking the loom, then lifting it
     let block = crate::suite::by_account("account_ada", "project_loom");
@@ -197,7 +197,7 @@ pub async fn a_block_lifted_is_not_active_until_blocked_again(
     assert!(kept.is_blocked(&block).await);
 }
 
-pub async fn what_is_heard_late_changes_nothing_newer(kept: &Committing<'_, impl KeptBlocks>) {
+pub async fn what_is_heard_late_changes_nothing_newer(kept: &Committing<'_, impl KnownBlocks>) {
     // given: ada's block lifted, heard before the block it lifts
     let block = crate::suite::by_account("account_ada", "project_loom");
     kept.lifted("block_1", 2).await;
@@ -217,7 +217,7 @@ pub async fn what_is_heard_late_changes_nothing_newer(kept: &Committing<'_, impl
 }
 
 pub async fn a_block_forgotten_is_not_kept_again_by_what_is_heard_late(
-    kept: &Committing<'_, impl KeptBlocks>,
+    kept: &Committing<'_, impl KnownBlocks>,
 ) {
     // given: ada's block forgotten
     let block = crate::suite::by_account("account_ada", "project_loom");
@@ -235,7 +235,7 @@ pub async fn a_block_forgotten_is_not_kept_again_by_what_is_heard_late(
 }
 
 pub async fn tombstones_are_forgotten_oldest_first_and_no_more_than_asked(
-    kept: &Committing<'_, impl KeptBlocks>,
+    kept: &Committing<'_, impl KnownBlocks>,
 ) {
     // given: three blocks forgotten at different moments, and one later than asked about
     for (id, seconds) in [
@@ -266,7 +266,7 @@ pub async fn tombstones_are_forgotten_oldest_first_and_no_more_than_asked(
 }
 
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
-    kept: &Committing<'_, impl KeptBlocks>,
+    kept: &Committing<'_, impl KnownBlocks>,
 ) {
     // given: ada's block remembered in a transaction that is dropped
     let block = crate::suite::by_account("account_ada", "project_loom");
@@ -287,7 +287,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
 }
 
 pub async fn a_transaction_reads_the_blocks_it_wrote_before_it_commits(
-    kept: &Committing<'_, impl KeptBlocks>,
+    kept: &Committing<'_, impl KnownBlocks>,
 ) {
     // given: ada's block remembered in a transaction not yet committed
     let block = crate::suite::by_account("account_ada", "project_loom");

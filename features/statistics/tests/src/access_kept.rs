@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
+use access::{AccessAuthorizer, InMemoryAccess};
 use axum_test::TestServer;
 use eventsourcing::{AccountId, Agent};
 use inbox::{InMemoryInbox, Inboxed, KeptHandler};
@@ -35,7 +35,7 @@ fn inboxed<H: KeptHandler>(handler: H) -> Inboxed<H> {
 
 /// The feature with accounts, where no member has been heard of yet.
 fn heard() -> Heard {
-    let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
+    let access = AccessAuthorizer::new(Arc::new(InMemoryAccess::new()));
     let statistics = StatisticsCore::new(
         StatisticsStores {
             transactions: Arc::new(InMemoryTransactions::new()),

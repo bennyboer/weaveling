@@ -118,7 +118,7 @@ through [`access`](../../libraries/access/README.md), stored in the scenes' own 
 `RememberTrashListener` receives the messages about projects put in the trash and restored.
 Both run through the inbox.
 A chore forgets the tombstones.
-Where there are accounts, the core asks `KeptAccess` who may do what. The editing socket asks through the core.
+Where there are accounts, the core asks `AccessAuthorizer` who may do what. The editing socket asks through the core.
 A joined connection asks again once the listener's change is committed.
 Without accounts, everyone is allowed.
 

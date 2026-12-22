@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use ::access::KeptAccess;
+use ::access::AccessAuthorizer;
 use accounts_support::AccountNameCatalog;
 use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
-use guests_support::GuestAccessCatalog;
+use guests_support::KnownGuestAccess;
 use time::OffsetDateTime;
 use transacting::Transactions;
 
@@ -46,8 +46,8 @@ pub struct Remembered {
     pub outlines: Arc<dyn OutlineCatalog>,
     pub texts: Arc<dyn SceneTextCatalog>,
     pub names: Arc<dyn AccountNameCatalog>,
-    pub guest_access: Arc<dyn GuestAccessCatalog>,
-    pub access: KeptAccess,
+    pub guest_access: Arc<dyn KnownGuestAccess>,
+    pub access: AccessAuthorizer,
 }
 
 #[derive(Clone)]
@@ -56,12 +56,12 @@ pub struct ReadingsCore {
     texts: Arc<dyn SceneTextCatalog>,
     copies: Arc<dyn ReadingCopyCatalog>,
     names: Arc<dyn AccountNameCatalog>,
-    guest_access: Arc<dyn GuestAccessCatalog>,
+    guest_access: Arc<dyn KnownGuestAccess>,
     reading_copy_contents: Arc<dyn ReadingCopyContents>,
     events: Arc<EventSourcingService<ReadingCopy>>,
     followers: Arc<dyn BookFollowers>,
     transactions: Arc<dyn Transactions>,
-    access: KeptAccess,
+    access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
 }

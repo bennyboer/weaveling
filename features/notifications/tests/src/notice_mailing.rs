@@ -8,12 +8,12 @@ use eventsourcing::{AccountId, Agent, Version};
 use inbox::{Hearing, InMemoryInbox};
 use mailing::{FakeMailbox, Mail, Mailer, Unsent};
 use messaging::Listener;
-use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
 use notifications_contract::NOTED;
 use notifications_core::{
-    About, AddressDigest, AddressKey, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject,
-    Channel, FeedbackLink, GuestInvitationLink, GuestLink, HearsBlocks, InMemoryAccountPeople,
-    KnownAccounts, NoticeId, NoticeMailing, NotificationStores, NotificationsCore, Person,
+    About, AccountParts, AddressDigest, AddressKey, Block, BlockLink, BlockedBy, BlockedFrom,
+    BlockedSubject, Channel, FeedbackLink, GuestInvitationLink, GuestLink, HearsBlocks,
+    InMemoryAccountPeople, NoticeId, NoticeMailing, NotificationStores, NotificationsCore, Person,
     ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared, SpokenLanguage, Undelivered,
     UnsubscribeToken,
 };
@@ -43,9 +43,9 @@ fn unmailing_under(key: AddressKey) -> NotificationsCore {
             settings_store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryNoticeCatalog::new()),
-            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
         },
-        Arc::new(InMemoryKeptBlocks::new()),
+        Arc::new(InMemoryKnownBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         key,
     )
@@ -247,9 +247,9 @@ async fn a_notice_heard_once_is_mailed_once_even_when_a_commit_loses_its_race_an
             settings_store: Arc::new(InMemoryEventStore::new()),
             transactions: transactions.clone(),
             catalog: Arc::new(InMemoryNoticeCatalog::new()),
-            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
         },
-        Arc::new(InMemoryKeptBlocks::new()),
+        Arc::new(InMemoryKnownBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         AddressKey::drawn(),
     )

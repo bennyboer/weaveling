@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
+use access::{AccessAuthorizer, InMemoryAccess};
 use authorizing::AllowingEverything;
 use clock::Clock;
 use eventsourcing::{Agent, AggregateId, EventStore, Version};
 use inbox::Inboxed;
-use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKeptBlocks};
+use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKnownBlocks};
 use invitations_contract::{ACCEPTED, DECLINED, ISSUED, RETIRED, WITHDRAWN};
 use invitations_core::{
-    DeclineReason, Guards, InMemoryAccountPeople, InvitationCatalog, InvitationEvent, InvitationId,
-    InvitationStores, InvitationSummary, InvitationsCore, KIND, KnownAccounts, Outcome, Remembered,
+    AccountParts, DeclineReason, Guards, InMemoryAccountPeople, InvitationCatalog, InvitationEvent,
+    InvitationId, InvitationStores, InvitationSummary, InvitationsCore, KIND, Outcome, Remembered,
 };
 use invitations_messaging::CatalogueInvitationsListener;
 use messaging::{Listener, Message, RoutingKey};
@@ -54,9 +54,9 @@ fn listing() -> Listing {
             keys: wired.keys.clone(),
         },
         Remembered {
-            kept_blocks: Arc::new(InMemoryKeptBlocks::new()),
-            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
-            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+            blocks: Arc::new(InMemoryKnownBlocks::new()),
+            access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
         },
         Guards {
             authorizer: Arc::new(AllowingEverything),

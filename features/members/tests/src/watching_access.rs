@@ -6,7 +6,7 @@ use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore};
 use members_catalog::InMemoryMembershipCatalog;
 use members_core::{
-    InMemoryAccountPeople, KnownAccounts, MembersAuthorizer, MembersCore, MembersStores,
+    AccountParts, InMemoryAccountPeople, MembersAuthorizer, MembersCore, MembersStores,
     ProjectLink, Role,
 };
 use time::OffsetDateTime;
@@ -34,7 +34,7 @@ async fn a_change_to_the_members_is_told_once_the_list_shows_it() {
             store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog,
-            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
         },
         authorizer.clone(),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

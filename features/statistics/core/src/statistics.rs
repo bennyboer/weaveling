@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use access::{KeepsAccess, KeptAccess};
+use access::{AccessAuthorizer, KeepsAccess};
 use authorizing::{AccessWatch, Act, Authorizer};
 use clock::Clock;
 use eventsourcing::Agent;
@@ -22,7 +22,7 @@ pub struct StatisticsStores {
 pub struct StatisticsCore {
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn WordCountCatalog>,
-    access: KeptAccess,
+    access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
 }
@@ -30,7 +30,7 @@ pub struct StatisticsCore {
 impl StatisticsCore {
     pub fn new(
         stores: StatisticsStores,
-        access: KeptAccess,
+        access: AccessAuthorizer,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
@@ -137,7 +137,7 @@ impl StatisticsCore {
 impl KeepsAccess for StatisticsCore {
     type Refused = StatisticsError;
 
-    fn kept_access(&self) -> &KeptAccess {
+    fn kept_access(&self) -> &AccessAuthorizer {
         &self.access
     }
 

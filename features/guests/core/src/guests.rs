@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use access::KeptAccess;
+use access::AccessAuthorizer;
 use accounts_support::AccountNameCatalog;
 use authorizing::{Act, Authorizer, Verdict};
-use blocks_support::{KeepsBlocks, KeptBlocks};
+use blocks_support::{KeepsBlocks, KnownBlocks};
 use clock::Clock;
 use email::{AddressDigest, AddressKey};
 use eventsourcing::{
@@ -71,10 +71,10 @@ pub struct GuestStores {
 pub struct Remembered {
     pub names: Arc<dyn AccountNameCatalog>,
     pub project_names: Arc<dyn ProjectNameCatalog>,
-    pub access: KeptAccess,
+    pub access: AccessAuthorizer,
     /// The blocks the guests keep: only those of an address that blocks every mail from the instance,
     /// so that it is not mailed a guest's own link.
-    pub kept_blocks: Arc<dyn KeptBlocks>,
+    pub blocks: Arc<dyn KnownBlocks>,
 }
 
 /// What decides who may do what, and how often: the authorizer, the throttles, and the key addresses are digested with.
@@ -100,10 +100,10 @@ pub struct GuestsCore {
     pub(crate) known_project_guests: Arc<dyn KnownProjectGuestCatalog>,
     pub(crate) sessions: Arc<dyn GuestSessions>,
     pub(crate) transactions: Arc<dyn Transactions>,
-    pub(crate) access: KeptAccess,
+    pub(crate) access: AccessAuthorizer,
     pub(crate) authorizer: Arc<dyn Authorizer>,
     pub(crate) throttles: Arc<dyn Throttles>,
-    pub(crate) kept_blocks: Arc<dyn KeptBlocks>,
+    pub(crate) blocks: Arc<dyn KnownBlocks>,
     pub(crate) pending: Arc<dyn PendingGuestInvitations>,
     pub(crate) mailing: Option<GuestMailing>,
     pub(crate) clock: Arc<dyn Clock>,
@@ -133,7 +133,7 @@ impl GuestsCore {
             names,
             project_names,
             access,
-            kept_blocks,
+            blocks,
         } = remembered;
         let Guards {
             authorizer,
@@ -168,7 +168,7 @@ impl GuestsCore {
             access,
             authorizer,
             throttles,
-            kept_blocks,
+            blocks,
             pending,
             mailing: None,
             clock,
@@ -626,7 +626,7 @@ impl GuestsCore {
                 .await?;
 
             let blocks = self
-                .kept_blocks
+                .blocks
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
@@ -764,8 +764,8 @@ impl GuestsCore {
 impl KeepsBlocks for GuestsCore {
     type Refused = GuestsError;
 
-    fn kept_blocks(&self) -> &dyn KeptBlocks {
-        &*self.kept_blocks
+    fn blocks(&self) -> &dyn KnownBlocks {
+        &*self.blocks
     }
 
     fn transactions(&self) -> &dyn Transactions {

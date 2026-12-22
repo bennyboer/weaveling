@@ -11,13 +11,13 @@ pub use in_use::ReadingCopyMade;
 
 use std::sync::Arc;
 
-use access::KeptAccess;
+use access::AccessAuthorizer;
 use authorizing::{Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
 };
-use guests_support::GuestAccessCatalog;
+use guests_support::KnownGuestAccess;
 use transacting::{Transaction, Transactions};
 
 use crate::account_limits::AccountLimits;
@@ -46,9 +46,9 @@ pub struct AssetStores {
 
 /// What assets keeps from other features' messages: access, what uses each asset, and the guests let in.
 pub struct Remembered {
-    pub access: KeptAccess,
+    pub access: AccessAuthorizer,
     pub uses: Arc<dyn AssetUses>,
-    pub guest_access: Arc<dyn GuestAccessCatalog>,
+    pub guest_access: Arc<dyn KnownGuestAccess>,
 }
 
 /// What decides who may do what with assets, and how much: the authorizer and the limits given to accounts.
@@ -65,13 +65,13 @@ pub struct AssetsCore {
     events: Arc<EventSourcingService<Asset>>,
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn AssetCatalog>,
-    access: KeptAccess,
+    access: AccessAuthorizer,
     account_limits: Arc<dyn AccountLimits>,
     contents: Arc<dyn Contents>,
     images: Arc<dyn Images>,
     authorizer: Arc<dyn Authorizer>,
     uses: Arc<dyn AssetUses>,
-    guest_access: Arc<dyn GuestAccessCatalog>,
+    guest_access: Arc<dyn KnownGuestAccess>,
     clock: Arc<dyn Clock>,
     limits: Limits,
 }

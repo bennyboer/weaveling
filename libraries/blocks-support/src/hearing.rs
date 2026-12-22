@@ -5,7 +5,7 @@ use eventsourcing::Version;
 use time::OffsetDateTime;
 use transacting::{Failure, LostRace, Transaction, Transactions};
 
-use crate::{Block, BlockLink, KeptBlocks, KeptBlocksError};
+use crate::{Block, BlockLink, KnownBlocks, KnownBlocksError};
 
 /// The blocks a feature's core hears from the blocks feature.
 ///
@@ -47,9 +47,9 @@ pub trait HearsBlocks: Send + Sync {
 /// Then it hears every block through them in the same way, so no core writes the hearing again.
 pub trait KeepsBlocks: Send + Sync {
     /// The core's own refusal, which a failure of the blocks or of a transaction becomes.
-    type Refused: Error + From<KeptBlocksError> + From<Failure> + LostRace + Send + Sync + 'static;
+    type Refused: Error + From<KnownBlocksError> + From<Failure> + LostRace + Send + Sync + 'static;
 
-    fn kept_blocks(&self) -> &dyn KeptBlocks;
+    fn blocks(&self) -> &dyn KnownBlocks;
 
     fn transactions(&self) -> &dyn Transactions;
 }
@@ -66,7 +66,7 @@ impl<T: KeepsBlocks> HearsBlocks for T {
         version: Version,
     ) -> Result<(), T::Refused> {
         transacting::joining!(self.transactions(), within, |transaction| {
-            self.kept_blocks()
+            self.blocks()
                 .remember_blocked(transaction, id, block, version)
                 .await?;
 
@@ -81,7 +81,7 @@ impl<T: KeepsBlocks> HearsBlocks for T {
         version: Version,
     ) -> Result<(), T::Refused> {
         transacting::joining!(self.transactions(), within, |transaction| {
-            self.kept_blocks()
+            self.blocks()
                 .remember_lifted(transaction, id, version)
                 .await?;
 
@@ -96,7 +96,7 @@ impl<T: KeepsBlocks> HearsBlocks for T {
         at: OffsetDateTime,
     ) -> Result<(), T::Refused> {
         transacting::joining!(self.transactions(), within, |transaction| {
-            self.kept_blocks().forget(transaction, id, at).await?;
+            self.blocks().forget(transaction, id, at).await?;
 
             Ok::<_, T::Refused>(())
         })

@@ -58,7 +58,7 @@ The upload's own limit is checked before anything is made from the upload. So an
 - `RememberTrashListener` receives when projects are put in the trash and restored.
 - `RememberOperatorsListener` receives when accounts become operators, stop being operators, or are deleted.
 
-A chore deletes old tombstones. If there are accounts, the core asks `KeptAccess` who may do what. Without accounts, everyone is allowed. **An account's own asset is seen by the account and by whoever shares a project with it.** If there are no accounts, nobody sees it.
+A chore deletes old tombstones. If there are accounts, the core asks `AccessAuthorizer` who may do what. Without accounts, everyone is allowed. **An account's own asset is seen by the account and by whoever shares a project with it.** If there are no accounts, nobody sees it.
 
 **The names of accounts and projects are kept by the feature too,** so that an operator can find what each account and project holds by its name. Two listeners receive their messages through the inbox:
 

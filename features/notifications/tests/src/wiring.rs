@@ -6,10 +6,10 @@ use eventsourcing::{AggregateId, EventStore, InMemoryEventStore, Version};
 use inbox::InMemoryInbox;
 use mailing::{FakeMailbox, Mailer};
 use messaging::{FakePublisher, Listener, Message, RoutingKey};
-use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
 use notifications_contract::{NOTED, NoticeEventDTO};
 use notifications_core::{
-    InMemoryAccountPeople, KIND, KnownAccounts, NoticeEvent, NoticeId, NoticeMailing,
+    AccountParts, InMemoryAccountPeople, KIND, NoticeEvent, NoticeId, NoticeMailing,
     NotificationsCore,
 };
 use notifications_wiring::Ports;
@@ -63,9 +63,9 @@ fn a_workbench_with(mailing: bool) -> Wired {
         events: store.clone(),
         settings: Arc::new(InMemoryEventStore::new()),
         transactions: Arc::new(InMemoryTransactions::new()),
-        accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
         catalog: Arc::new(InMemoryNoticeCatalog::new()),
-        kept_blocks: Arc::new(InMemoryKeptBlocks::new()),
+        blocks: Arc::new(InMemoryKnownBlocks::new()),
         inbox: Arc::new(InMemoryInbox::new(clock)),
         outbox: outbox.clone(),
         mailing: mailing.then(|| {

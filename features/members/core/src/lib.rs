@@ -9,7 +9,7 @@ mod service;
 mod members_tests;
 
 pub use accounts_support::{
-    AccountPeople, AccountsError, InMemoryAccountPeople, KeptAccounts, Person,
+    AccountPeople, AccountsError, InMemoryAccountPeople, KnownAccounts, Person,
 };
 pub use authorizer::MembersAuthorizer;
 pub use catalog::{CatalogError, Leaving, Membership, MembershipCatalog, Pictured, ProjectMembers};
@@ -17,4 +17,4 @@ pub use error::MembersCoreError;
 pub use members::{
     KIND, Member, Members, MembersCommand, MembersError, MembersEvent, ProjectLink, Role,
 };
-pub use members_core::{KnownAccounts, ListedMember, MembersCore, MembersStores};
+pub use members_core::{AccountParts, ListedMember, MembersCore, MembersStores};

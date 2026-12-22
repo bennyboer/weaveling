@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use access::{HearsOperators, InMemoryAccess, KeptAccess};
+use access::{AccessAuthorizer, HearsOperators, InMemoryAccess};
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use clock::FixedClock;
@@ -50,7 +50,7 @@ impl Refused {
     /// Where there are no accounts, so everyone may see the refusals.
     fn nothing_yet() -> Self {
         Self::seen_by(
-            KeptAccess::new(Arc::new(InMemoryAccess::new())).without_accounts(),
+            AccessAuthorizer::new(Arc::new(InMemoryAccess::new())).without_accounts(),
             Agent::Local,
         )
     }
@@ -58,12 +58,12 @@ impl Refused {
     /// Where there are accounts, seen by ada, who is no operator until she is told to be one.
     fn with_accounts() -> Self {
         Self::seen_by(
-            KeptAccess::new(Arc::new(InMemoryAccess::new())),
+            AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
             Agent::Account(AccountId::from(ADA)),
         )
     }
 
-    fn seen_by(access: KeptAccess, agent: Agent) -> Self {
+    fn seen_by(access: AccessAuthorizer, agent: Agent) -> Self {
         let broadcaster = Broadcaster::new();
         let transactions: Arc<dyn Transactions> = Arc::new(InMemoryTransactions::new());
         let catalog: Arc<dyn RefusalCatalog> = Arc::new(TellingRefusals::around(

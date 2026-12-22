@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use access::{KeepsAccess, KeptAccess};
+use access::{AccessAuthorizer, KeepsAccess};
 use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, AggregateId, EventStore, ServiceError, Standing, Version};
@@ -26,14 +26,14 @@ pub struct IdeasCore {
     service: IdeaService,
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn IdeaCatalog>,
-    access: KeptAccess,
+    access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
 }
 
 impl IdeasCore {
     pub fn new(
         stores: IdeaStores,
-        access: KeptAccess,
+        access: AccessAuthorizer,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
@@ -295,7 +295,7 @@ impl IdeasCore {
 impl KeepsAccess for IdeasCore {
     type Refused = IdeasError;
 
-    fn kept_access(&self) -> &KeptAccess {
+    fn kept_access(&self) -> &AccessAuthorizer {
         &self.access
     }
 

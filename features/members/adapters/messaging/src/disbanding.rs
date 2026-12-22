@@ -43,7 +43,7 @@ mod tests {
     use eventsourcing::{AccountId, Agent, AggregateId, EventStore, InMemoryEventStore, Version};
     use members_catalog::InMemoryMembershipCatalog;
     use members_core::{
-        InMemoryAccountPeople, KIND, KnownAccounts, MembersEvent, ProjectLink, Role,
+        AccountParts, InMemoryAccountPeople, KIND, MembersEvent, ProjectLink, Role,
     };
     use messaging::{Listener, RoutingKey};
     use serde_json::json;
@@ -73,7 +73,7 @@ mod tests {
                 store: store.clone(),
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: Arc::new(InMemoryMembershipCatalog::new()),
-                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
             },
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

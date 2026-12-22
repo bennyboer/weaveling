@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use access::{KeepsAccess, KeptAccess};
+use access::{AccessAuthorizer, KeepsAccess};
 use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use belonging::Belongings;
 use clock::Clock;
@@ -29,7 +29,7 @@ pub struct OutlineStores {
 /// What outline keeps from other features' messages: what the scenes belong to, and access.
 pub struct Remembered {
     pub belongings: Arc<dyn Belongings>,
-    pub access: KeptAccess,
+    pub access: AccessAuthorizer,
 }
 
 #[derive(Clone)]
@@ -39,7 +39,7 @@ pub struct OutlinesCore {
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn OutlineCatalog>,
     belongings: Arc<dyn Belongings>,
-    access: KeptAccess,
+    access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
 }
 
@@ -643,7 +643,7 @@ impl OutlinesCore {
 impl KeepsAccess for OutlinesCore {
     type Refused = OutlinesError;
 
-    fn kept_access(&self) -> &KeptAccess {
+    fn kept_access(&self) -> &AccessAuthorizer {
         &self.access
     }
 

@@ -52,9 +52,9 @@ mod tests {
     use eventsourcing::{AccountId, Agent, InMemoryEventStore};
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
-    use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
+    use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
     use notifications_core::{
-        About, AddressKey, Channel, InMemoryAccountPeople, KnownAccounts, NoticeId, ProjectLink,
+        About, AccountParts, AddressKey, Channel, InMemoryAccountPeople, NoticeId, ProjectLink,
         Recipient,
     };
     use serde_json::{Value, json};
@@ -79,9 +79,9 @@ mod tests {
                 settings_store: Arc::new(InMemoryEventStore::new()),
                 transactions: transactions.clone(),
                 catalog: Arc::new(InMemoryNoticeCatalog::new()),
-                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
             },
-            Arc::new(InMemoryKeptBlocks::new()),
+            Arc::new(InMemoryKnownBlocks::new()),
             clock.clone(),
             AddressKey::drawn(),
         );

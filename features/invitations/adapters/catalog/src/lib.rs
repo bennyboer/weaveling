@@ -2,7 +2,7 @@ mod invitations_memory;
 pub mod invitations_suite;
 mod keys_memory;
 
-pub use blocks_support::InMemoryKeptBlocks;
+pub use blocks_support::InMemoryKnownBlocks;
 pub use invitations_memory::InMemoryInvitationCatalog;
 pub use keys_memory::InMemoryTokenKeys;
 
@@ -18,7 +18,7 @@ pub mod postgres;
 #[cfg(all(test, feature = "postgres"))]
 mod postgres_tests;
 #[cfg(feature = "postgres")]
-pub use blocks_support::PostgresKeptBlocks;
+pub use blocks_support::PostgresKnownBlocks;
 #[cfg(feature = "postgres")]
 pub use invitations_postgres::PostgresInvitationCatalog;
 #[cfg(feature = "postgres")]
@@ -33,7 +33,7 @@ pub mod sqlite;
 #[cfg(all(test, feature = "sqlite"))]
 mod sqlite_tests;
 #[cfg(feature = "sqlite")]
-pub use blocks_support::SqliteKeptBlocks;
+pub use blocks_support::SqliteKnownBlocks;
 #[cfg(feature = "sqlite")]
 pub use invitations_sqlite::SqliteInvitationCatalog;
 #[cfg(feature = "sqlite")]

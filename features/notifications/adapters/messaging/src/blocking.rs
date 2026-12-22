@@ -98,8 +98,8 @@ mod tests {
     use eventsourcing::InMemoryEventStore;
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
-    use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
-    use notifications_core::{AddressKey, InMemoryAccountPeople, KeptBlocks, KnownAccounts};
+    use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
+    use notifications_core::{AccountParts, AddressKey, InMemoryAccountPeople, KnownBlocks};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use transacting::InMemoryTransactions;
@@ -109,21 +109,21 @@ mod tests {
     use notifications_core::NotificationStores;
 
     struct Bench {
-        blocks: Arc<InMemoryKeptBlocks>,
+        blocks: Arc<InMemoryKnownBlocks>,
         listener: Inboxed<RememberBlocksListener>,
     }
 
     fn a_workbench() -> Bench {
         let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
         let transactions = Arc::new(InMemoryTransactions::new());
-        let blocks = Arc::new(InMemoryKeptBlocks::new());
+        let blocks = Arc::new(InMemoryKnownBlocks::new());
         let notifications = NotificationsCore::new(
             NotificationStores {
                 notice_store: Arc::new(InMemoryEventStore::new()),
                 settings_store: Arc::new(InMemoryEventStore::new()),
                 transactions: transactions.clone(),
                 catalog: Arc::new(InMemoryNoticeCatalog::new()),
-                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
             },
             blocks.clone(),
             clock.clone(),

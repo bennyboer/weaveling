@@ -9,7 +9,7 @@ use live::{BroadcastChangesListener, Broadcaster};
 use members_catalog::InMemoryMembershipCatalog;
 use members_contract::EVERY_MEMBERS;
 use members_core::{
-    InMemoryAccountPeople, KnownAccounts, MembersAuthorizer, MembersCore, MembersEvent,
+    AccountParts, InMemoryAccountPeople, MembersAuthorizer, MembersCore, MembersEvent,
     MembersStores, MembershipCatalog,
 };
 use members_messaging::{
@@ -26,7 +26,7 @@ use wiring::{Assembled, Context, EventSourced, Feature, Secrets, Storage, Unprep
 pub const LIVE: &str = "broadcast-membership-changes";
 
 pub struct Ports {
-    pub accounts: KnownAccounts,
+    pub accounts: AccountParts,
     pub events: Arc<dyn EventStore<MembersEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn MembershipCatalog>,
@@ -94,7 +94,7 @@ impl Feature for MembersFeature {
             transactions,
             outbox,
         } = EventSourced::in_memory(members_messaging::message_for, context);
-        let accounts = KnownAccounts::of(Arc::new(InMemoryAccountPeople::new()));
+        let accounts = AccountParts::of(Arc::new(InMemoryAccountPeople::new()));
         let catalog: Arc<dyn MembershipCatalog> = Arc::new(InMemoryMembershipCatalog::new());
 
         Ports {
@@ -120,7 +120,7 @@ impl Feature for MembersFeature {
             members_messaging::message_for,
             context,
         );
-        let accounts = KnownAccounts::of(Arc::new(accounts_support::PostgresAccountPeople::new(
+        let accounts = AccountParts::of(Arc::new(accounts_support::PostgresAccountPeople::new(
             pool.clone(),
         )));
         let catalog: Arc<dyn MembershipCatalog> =
@@ -160,7 +160,7 @@ impl Feature for MembersFeature {
             members_messaging::message_for,
             context,
         );
-        let accounts = KnownAccounts::of(Arc::new(accounts_support::SqliteAccountPeople::new(
+        let accounts = AccountParts::of(Arc::new(accounts_support::SqliteAccountPeople::new(
             pool.clone(),
         )));
         let catalog: Arc<dyn MembershipCatalog> =

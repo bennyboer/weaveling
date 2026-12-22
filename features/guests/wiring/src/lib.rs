@@ -8,12 +8,12 @@ use chores::ForgetOldTombstones;
 use eventsourcing::{EventStore, InMemoryEventStore};
 use guests_catalog::{
     InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
-    InMemoryKeptBlocks, InMemoryKnownProjectGuestCatalog, InMemoryPendingGuestInvitations,
+    InMemoryKnownBlocks, InMemoryKnownProjectGuestCatalog, InMemoryPendingGuestInvitations,
     InMemoryProjectNameCatalog, InMemorySubjectCatalog,
 };
 use guests_core::{
     Guards, GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent, GuestMailing,
-    GuestSessions, GuestStores, GuestsCore, KeptBlocks, KnownProjectGuestCatalog,
+    GuestSessions, GuestStores, GuestsCore, KnownBlocks, KnownProjectGuestCatalog,
     KnownProjectGuestEvent, PendingGuestInvitations, ProjectNameCatalog, Remembered,
     SubjectCatalog,
 };
@@ -52,7 +52,7 @@ pub struct Ports {
     pub known_project_guest_events: Arc<dyn EventStore<KnownProjectGuestEvent>>,
     pub throttles: Arc<dyn Throttles>,
     /// The blocks the guests keep: only those of an address that blocks every mail from the instance.
-    pub kept_blocks: Arc<dyn KeptBlocks>,
+    pub blocks: Arc<dyn KnownBlocks>,
     pub pending: Arc<dyn PendingGuestInvitations>,
     /// How guests are mailed; none where the instance mails nothing to guests.
     pub mailing: Option<GuestMailing>,
@@ -81,7 +81,7 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
             names: ports.names.clone(),
             project_names: ports.project_names.clone(),
             access: ports.heard.access.clone(),
-            kept_blocks: ports.kept_blocks.clone(),
+            blocks: ports.blocks.clone(),
         },
         Guards {
             authorizer,
@@ -183,7 +183,7 @@ fn kept_in_memory(context: &Context) -> Ports {
             guests_messaging::known_project_guest_message_for,
         )),
         throttles: Arc::new(InMemoryThrottles::default()),
-        kept_blocks: Arc::new(InMemoryKeptBlocks::new()),
+        blocks: Arc::new(InMemoryKnownBlocks::new()),
         pending: Arc::new(InMemoryPendingGuestInvitations::new()),
         mailing: None,
         transactions: Arc::new(InMemoryTransactions::new()),
@@ -304,7 +304,7 @@ impl Feature for GuestsFeature {
                 guests_messaging::known_project_guest_message_for,
             )),
             throttles: Arc::new(throttling::PostgresThrottles::new(pool.clone())),
-            kept_blocks: Arc::new(guests_catalog::PostgresKeptBlocks::new(pool.clone())),
+            blocks: Arc::new(guests_catalog::PostgresKnownBlocks::new(pool.clone())),
             pending: Arc::new(guests_catalog::PostgresPendingGuestInvitations::new(
                 pool.clone(),
             )),
@@ -367,7 +367,7 @@ impl Feature for GuestsFeature {
                 guests_messaging::known_project_guest_message_for,
             )),
             throttles: Arc::new(throttling::SqliteThrottles::new(pool.clone())),
-            kept_blocks: Arc::new(guests_catalog::SqliteKeptBlocks::new(pool.clone())),
+            blocks: Arc::new(guests_catalog::SqliteKnownBlocks::new(pool.clone())),
             pending: Arc::new(guests_catalog::SqlitePendingGuestInvitations::new(
                 pool.clone(),
             )),

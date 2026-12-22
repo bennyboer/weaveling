@@ -21,12 +21,12 @@ mod watching;
 
 use std::sync::Arc;
 
-use ::access::KeptAccess;
+use ::access::AccessAuthorizer;
 use accounts_support::AccountNameCatalog;
 use authorizing::{AccessWatch, Act, Authorizer};
 use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
-use guests_support::GuestAccessCatalog;
+use guests_support::KnownGuestAccess;
 use transacting::Transactions;
 
 use crate::about::{About, Subject};
@@ -85,8 +85,8 @@ pub struct Remembered {
     pub names: Arc<dyn AccountNameCatalog>,
     pub guest_names: Arc<dyn GuestNameCatalog>,
     pub known_guests: Arc<dyn KnownProjectGuestCatalog>,
-    pub guest_access: Arc<dyn GuestAccessCatalog>,
-    pub access: KeptAccess,
+    pub guest_access: Arc<dyn KnownGuestAccess>,
+    pub access: AccessAuthorizer,
 }
 
 /// The feedback feature's only way in.
@@ -99,13 +99,13 @@ pub struct FeedbackCore {
     pub(crate) names: Arc<dyn AccountNameCatalog>,
     pub(crate) guest_names: Arc<dyn GuestNameCatalog>,
     pub(crate) known_guests: Arc<dyn KnownProjectGuestCatalog>,
-    pub(crate) guest_access: Arc<dyn GuestAccessCatalog>,
+    pub(crate) guest_access: Arc<dyn KnownGuestAccess>,
     pub(crate) followers: Arc<dyn FeedbackFollowers>,
     pub(crate) watches: Arc<EventSourcingService<Watches>>,
     pub(crate) watch_store: Arc<dyn EventStore<WatchesEvent>>,
     pub(crate) watchers: Arc<dyn WatchCatalog>,
     pub(crate) transactions: Arc<dyn Transactions>,
-    pub(crate) access: KeptAccess,
+    pub(crate) access: AccessAuthorizer,
     pub(crate) authorizer: Arc<dyn Authorizer>,
     pub(crate) clock: Arc<dyn Clock>,
 }

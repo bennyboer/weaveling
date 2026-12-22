@@ -53,7 +53,7 @@ impl KeptHandler for RememberProjectNamesListener {
 mod tests {
     use std::sync::Arc;
 
-    use access::{InMemoryAccess, KeptAccess};
+    use access::{AccessAuthorizer, InMemoryAccess};
     use accounts_support::InMemoryAccountNames;
     use clock::FixedClock;
     use email::AddressKey;
@@ -95,7 +95,7 @@ mod tests {
         let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
         let transactions = Arc::new(InMemoryTransactions::new());
         let names = Arc::new(InMemoryProjectNameCatalog::new());
-        let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
+        let access = AccessAuthorizer::new(Arc::new(InMemoryAccess::new()));
         let listener = Inboxed::new(
             RememberProjectNamesListener::new(GuestsCore::new(
                 GuestStores {
@@ -116,7 +116,7 @@ mod tests {
                     names: Arc::new(InMemoryAccountNames::new()),
                     project_names: names.clone(),
                     access: access.clone(),
-                    kept_blocks: Arc::new(guests_catalog::InMemoryKeptBlocks::new()),
+                    blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new()),
                 },
                 Guards {
                     authorizer: Arc::new(access),

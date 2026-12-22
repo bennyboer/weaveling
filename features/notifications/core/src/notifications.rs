@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use accounts_support::{AccountLanguages, AccountPeople, KeptAccounts, Person};
-use blocks_support::{Block, BlockedBy, BlockedFrom, BlockedSubject, KeepsBlocks, KeptBlocks};
+use accounts_support::{AccountLanguages, AccountPeople, KnownAccounts, Person};
+use blocks_support::{Block, BlockedBy, BlockedFrom, BlockedSubject, KeepsBlocks, KnownBlocks};
 use clock::Clock;
 use email::EmailAddress;
 use eventsourcing::{
@@ -48,21 +48,23 @@ pub struct NotificationStores {
     pub settings_store: Arc<dyn EventStore<SettingsEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn NoticeCatalog>,
-    pub accounts: KnownAccounts,
+    pub accounts: AccountParts,
 }
 
 /// What notifications keeps of the accounts: how it is written,
 /// and the parts it reads, their names, addresses and languages.
 #[derive(Clone)]
-pub struct KnownAccounts {
-    pub kept: Arc<dyn KeptAccounts>,
+pub struct AccountParts {
+    pub kept: Arc<dyn KnownAccounts>,
     pub people: Arc<dyn AccountPeople>,
     pub languages: Arc<dyn AccountLanguages>,
 }
 
-impl KnownAccounts {
+impl AccountParts {
     /// One store of what is kept of the accounts, handed over as each part notifications reads.
-    pub fn of<T: KeptAccounts + AccountPeople + AccountLanguages + 'static>(store: Arc<T>) -> Self {
+    pub fn of<T: KnownAccounts + AccountPeople + AccountLanguages + 'static>(
+        store: Arc<T>,
+    ) -> Self {
         Self {
             kept: store.clone(),
             people: store.clone(),
@@ -80,8 +82,8 @@ pub struct NotificationsCore {
     settings_events: Arc<EventSourcingService<NotificationSettings>>,
     address_key: AddressKey,
     catalog: Arc<dyn NoticeCatalog>,
-    accounts: KnownAccounts,
-    kept_blocks: Arc<dyn KeptBlocks>,
+    accounts: AccountParts,
+    blocks: Arc<dyn KnownBlocks>,
     clock: Arc<dyn Clock>,
     pub(crate) mailing: Option<NoticeMailing>,
 }
@@ -89,7 +91,7 @@ pub struct NotificationsCore {
 impl NotificationsCore {
     pub fn new(
         stores: NotificationStores,
-        kept_blocks: Arc<dyn KeptBlocks>,
+        blocks: Arc<dyn KnownBlocks>,
         clock: Arc<dyn Clock>,
         address_key: AddressKey,
     ) -> Self {
@@ -116,7 +118,7 @@ impl NotificationsCore {
             transactions,
             catalog,
             accounts,
-            kept_blocks,
+            blocks,
             clock,
             mailing: None,
         }
@@ -473,7 +475,7 @@ impl NotificationsCore {
                     return Ok(false);
                 };
                 if self
-                    .kept_blocks
+                    .blocks
                     .is_blocked(Some(&mut *transaction), &block)
                     .await?
                 {
@@ -492,7 +494,7 @@ impl NotificationsCore {
         };
 
         Ok(self
-            .kept_blocks
+            .blocks
             .is_blocked(Some(&mut *transaction), &block)
             .await?)
     }
@@ -740,7 +742,7 @@ impl NotificationsCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
             let blocks = self
-                .kept_blocks
+                .blocks
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
@@ -847,7 +849,7 @@ impl NotificationsCore {
         };
         if let Recipient::Account(account) = recipient
             && self
-                .kept_blocks
+                .blocks
                 .is_blocked(None, &no_mail(BlockedBy::Account(account.clone())))
                 .await?
         {
@@ -855,7 +857,7 @@ impl NotificationsCore {
         }
         let digest = AddressDigest::of(address, &self.address_key);
         if self
-            .kept_blocks
+            .blocks
             .is_blocked(None, &no_mail(BlockedBy::Address(digest)))
             .await?
         {
@@ -907,8 +909,8 @@ fn not_found(notice: &NoticeId) -> NotificationsError {
 impl KeepsBlocks for NotificationsCore {
     type Refused = NotificationsError;
 
-    fn kept_blocks(&self) -> &dyn KeptBlocks {
-        &*self.kept_blocks
+    fn blocks(&self) -> &dyn KnownBlocks {
+        &*self.blocks
     }
 
     fn transactions(&self) -> &dyn Transactions {

@@ -2,7 +2,7 @@ use guests_support::InMemoryGuestAccess;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use access::{HearsAccess, HearsOperators, InMemoryAccess, KeptAccess, Role};
+use access::{AccessAuthorizer, HearsAccess, HearsOperators, InMemoryAccess, Role};
 use assets_catalog::{InMemoryAccountLimits, InMemoryAssetCatalog, InMemoryAssetUses};
 use assets_contents::InMemoryContents;
 use assets_core::{
@@ -177,7 +177,7 @@ async fn a_workbench_of(
     });
     let catalog = Arc::new(InMemoryAssetCatalog::new());
     let transactions = Arc::new(InMemoryTransactions::new());
-    let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
+    let access = AccessAuthorizer::new(Arc::new(InMemoryAccess::new()));
     let account_limits = Arc::new(InMemoryAccountLimits::new());
     let uses = Arc::new(InMemoryAssetUses::new());
     let guest_access = Arc::new(InMemoryGuestAccess::new());

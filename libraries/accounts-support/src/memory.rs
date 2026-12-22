@@ -9,7 +9,7 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::{
-    AccountAddresses, AccountLanguages, AccountNames, AccountPeople, AccountsError, KeptAccounts,
+    AccountAddresses, AccountLanguages, AccountNames, AccountPeople, AccountsError, KnownAccounts,
     Person,
 };
 
@@ -69,7 +69,7 @@ impl InMemoryAccountPeople {
 }
 
 #[async_trait]
-impl KeptAccounts for InMemoryAccountPeople {
+impl KnownAccounts for InMemoryAccountPeople {
     async fn remember_name(
         &self,
         transaction: &mut Transaction,

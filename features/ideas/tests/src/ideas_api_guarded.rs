@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, Role};
+use access::{AccessError, HearsAccess, InMemoryAccess, KnownAccess, Role};
 use async_trait::async_trait;
 use axum::http::StatusCode;
 use axum_test::TestServer;
@@ -37,7 +37,7 @@ impl Faltering {
 }
 
 #[async_trait]
-impl AccessCatalog for Faltering {
+impl KnownAccess for Faltering {
     async fn remember_role(
         &self,
         transaction: &mut Transaction,

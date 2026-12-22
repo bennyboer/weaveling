@@ -1,4 +1,4 @@
-use guests_support::{GuestAccessCatalog, InMemoryGuestAccess};
+use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -63,7 +63,7 @@ pub struct Ports {
     pub catalog: Arc<dyn AssetCatalog>,
     pub account_limits: Arc<dyn AccountLimits>,
     pub uses: Arc<dyn AssetUses>,
-    pub guest_access: Arc<dyn GuestAccessCatalog>,
+    pub guest_access: Arc<dyn KnownGuestAccess>,
     pub contents: Arc<dyn Contents>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,

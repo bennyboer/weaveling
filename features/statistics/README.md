@@ -17,7 +17,7 @@ It owns no aggregate and takes no command. It is a read model only:
 - `statistics-remember-roles` receives the members' events (`founded`, `joined`, `role.changed`, `left`, `removed`, `disbanded`).
 - `statistics-remember-standing` receives when projects are started, put in the trash, restored and deleted.
 
-The chore `forget-old-statistics-tombstones` deletes their old tombstones, together with the feature's own. If there are accounts, the core asks `KeptAccess`. If a follower leaves the project, its live connection is closed once that change is committed. Without accounts, everyone is allowed.
+The chore `forget-old-statistics-tombstones` deletes their old tombstones, together with the feature's own. If there are accounts, the core asks `AccessAuthorizer`. If a follower leaves the project, its live connection is closed once that change is committed. Without accounts, everyone is allowed.
 
 **A deleted scene stays gone.** Its count is deleted, and a tombstone is stored in `scene_tombstones`. So a count that arrives late, or is retried, does not bring the scene back. On PostgreSQL, storing a count may read no tombstone just before the deletion commits one. Then storing the count loses the race and is tried again. (*The lock was removed on 2026-11-04, when every PostgreSQL transaction became serializable.* Before that, there was a lock on the scene.) On SQLite, only one writer at a time keeps them apart. A count is only stored if it is not older than the stored one, judged by when it was counted.
 

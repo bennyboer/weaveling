@@ -6,7 +6,7 @@ A guest reads one subject, such as a reading copy, and comments on it, without b
 
 A guest is either someone without an account (`Agent::Guest`), or an account outside the project that joined as itself (`Agent::Account`). Nobody else is let in as a guest. A subject (`Subject`) is named by its kind and its id, kept apart as the guest's are, such as `reading_copy` and the copy's id.
 
-**`GuestAccessCatalog` is the port.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message. It is read on its own, outside any transaction.
+**`KnownGuestAccess` is the port.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message. It is read on its own, outside any transaction.
 
 - `let_in(guest, subject, version, told_at)` and `shut_out(guest, subject, version, told_at)`: let a guest in to a subject, as they join or are let back in, and out again, as they are shut out, each as of the version of the guest that told it and the time it was told. The newest word holds whatever order the words come in, and a guest shut out is kept so, so a late letting in does not bring them back.
 - `forget_guest(guest, subject, at)`: forgets a guest on a subject, as the guests forgot them with the invitation they joined through, and lays a tombstone telling when. A word told before brings them back nowhere; one told after does, as an account that joins the same subject again is the same guest again. Forgotten again, the tombstone tells the later time. *Since G8f2, 2026-12-07.*

@@ -67,7 +67,7 @@ mod sqlite_tests;
 #[cfg(feature = "sqlite")]
 mod subjects_sqlite;
 
-pub use blocks_support::InMemoryKeptBlocks;
+pub use blocks_support::InMemoryKnownBlocks;
 pub use guests_memory::InMemoryGuestCatalog;
 pub use invitations_memory::InMemoryGuestInvitationCatalog;
 pub use known_memory::InMemoryKnownProjectGuestCatalog;
@@ -77,7 +77,7 @@ pub use sessions_memory::InMemoryGuestSessions;
 pub use subjects_memory::InMemorySubjectCatalog;
 
 #[cfg(feature = "postgres")]
-pub use blocks_support::PostgresKeptBlocks;
+pub use blocks_support::PostgresKnownBlocks;
 #[cfg(feature = "postgres")]
 pub use guests_postgres::PostgresGuestCatalog;
 #[cfg(feature = "postgres")]
@@ -94,7 +94,7 @@ pub use sessions_postgres::PostgresGuestSessions;
 pub use subjects_postgres::PostgresSubjectCatalog;
 
 #[cfg(feature = "sqlite")]
-pub use blocks_support::SqliteKeptBlocks;
+pub use blocks_support::SqliteKnownBlocks;
 #[cfg(feature = "sqlite")]
 pub use guests_sqlite::SqliteGuestCatalog;
 #[cfg(feature = "sqlite")]

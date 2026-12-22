@@ -65,7 +65,7 @@ mod tests {
 
     use super::*;
 
-    use members_core::{AccountPeople, InMemoryAccountPeople, KnownAccounts, MembersStores};
+    use members_core::{AccountParts, AccountPeople, InMemoryAccountPeople, MembersStores};
 
     struct Bench {
         accounts: Arc<InMemoryAccountPeople>,
@@ -79,7 +79,7 @@ mod tests {
                 store: Arc::new(InMemoryEventStore::new()),
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: Arc::new(InMemoryMembershipCatalog::new()),
-                accounts: KnownAccounts::of(accounts.clone()),
+                accounts: AccountParts::of(accounts.clone()),
             },
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

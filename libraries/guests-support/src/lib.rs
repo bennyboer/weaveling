@@ -55,7 +55,7 @@ pub enum GuestAccessError {
 /// Each feature's tombstones chore calls `forget_tombstones_laid_before`.
 /// It is named like `forget-old-readings-tombstones`.
 #[async_trait]
-pub trait GuestAccessCatalog: Send + Sync {
+pub trait KnownGuestAccess: Send + Sync {
     /// Lets a guest in to a subject as of a version of the guest, told at a time, unless a newer word about them
     /// is kept; a subject gone lets nobody in, nor does a word told before the guest was forgotten there.
     async fn let_in(

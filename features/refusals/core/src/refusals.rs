@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use access::KeptAccess;
+use access::AccessAuthorizer;
 use authorizing::Authorizer;
 use clock::Clock;
 use eventsourcing::Agent;
@@ -23,7 +23,7 @@ pub struct RefusalsCore {
     pub(crate) transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn RefusalCatalog>,
     redelivering: Arc<dyn Redelivering>,
-    pub(crate) access: KeptAccess,
+    pub(crate) access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
     pub(crate) clock: Arc<dyn Clock>,
 }
@@ -32,7 +32,7 @@ impl RefusalsCore {
     pub fn new(
         stores: RefusalsStores,
         redelivering: Arc<dyn Redelivering>,
-        access: KeptAccess,
+        access: AccessAuthorizer,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
     ) -> Self {

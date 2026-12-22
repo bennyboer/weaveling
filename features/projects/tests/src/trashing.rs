@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess, Role};
+use access::{AccessAuthorizer, InMemoryAccess, Role};
 use authorizing::AllowingEverything;
 use axum::http::StatusCode;
 use axum_test::TestServer;
@@ -186,7 +186,7 @@ async fn a_trashing_that_does_not_commit_leaves_neither_the_event_nor_the_entry(
                 catalog: Arc::new(InMemoryProjectCatalog::new()),
                 trash: trash.clone(),
             },
-            KeptAccess::new(Arc::new(InMemoryAccess::new())),
+            AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(clock::at(1_000))),
         )

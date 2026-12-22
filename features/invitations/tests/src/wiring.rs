@@ -1,19 +1,19 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, KeptAccess, Role};
+use access::{AccessAuthorizer, AccessError, HearsAccess, InMemoryAccess, KnownAccess, Role};
 use acting::Acting;
 use async_trait::async_trait;
 use authorizing::{AllowingEverything, Authorizer};
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use inbox::{InMemoryInbox, Inboxed, KeptHandler};
-use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKeptBlocks, InMemoryTokenKeys};
+use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKnownBlocks, InMemoryTokenKeys};
 use invitations_contract::{ISSUED, InvitationEventDTO};
 use invitations_core::{
-    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, Guards, InMemoryAccountPeople,
-    InvitationEvent, InvitationStores, InvitationToken, InvitationsCore, KeptBlocks, KnownAccounts,
-    Remembered,
+    AccountParts, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, Guards,
+    InMemoryAccountPeople, InvitationEvent, InvitationStores, InvitationToken, InvitationsCore,
+    KnownBlocks, Remembered,
 };
 use messaging::{FakePublisher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
@@ -27,7 +27,7 @@ pub struct Wired {
     pub invitations: InvitationsCore,
     pub store: Arc<InMemoryEventStore<InvitationEvent>>,
     pub catalog: Arc<InMemoryInvitationCatalog>,
-    pub blocks: Arc<InMemoryKeptBlocks>,
+    pub blocks: Arc<InMemoryKnownBlocks>,
     pub accounts: Arc<InMemoryAccountPeople>,
     pub clock: Arc<FixedClock>,
     pub outbox: Arc<InMemoryOutbox>,
@@ -62,7 +62,7 @@ impl Unreliable {
 }
 
 #[async_trait]
-impl AccessCatalog for Unreliable {
+impl KnownAccess for Unreliable {
     async fn remember_role(
         &self,
         transaction: &mut Transaction,
@@ -203,12 +203,12 @@ fn a_workbench_with(with_accounts: bool) -> Wired {
     ));
     let keys = Arc::new(InMemoryTokenKeys::new());
     let catalog = Arc::new(InMemoryInvitationCatalog::new());
-    let blocks = Arc::new(InMemoryKeptBlocks::new());
+    let blocks = Arc::new(InMemoryKnownBlocks::new());
     let accounts = Arc::new(InMemoryAccountPeople::new());
     let published = Arc::new(FakePublisher::default());
     let outbox = Arc::new(InMemoryOutbox::new(published.clone(), clock.clone()));
     let access = Arc::new(Unreliable::default());
-    let kept = KeptAccess::new(access.clone());
+    let kept = AccessAuthorizer::new(access.clone());
     let authorizer: Arc<dyn Authorizer> = if with_accounts {
         Arc::new(kept.clone())
     } else {
@@ -223,9 +223,9 @@ fn a_workbench_with(with_accounts: bool) -> Wired {
             keys: keys.clone(),
         },
         Remembered {
-            kept_blocks: blocks.clone(),
+            blocks: blocks.clone(),
             access: kept,
-            accounts: KnownAccounts::of(accounts.clone()),
+            accounts: AccountParts::of(accounts.clone()),
         },
         Guards {
             authorizer,

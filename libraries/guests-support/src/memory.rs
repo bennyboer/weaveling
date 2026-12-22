@@ -7,7 +7,7 @@ use eventsourcing::Agent;
 use time::OffsetDateTime;
 use transacting::{Transaction, memory};
 
-use crate::{GuestAccessCatalog, GuestAccessError, Subject, kept_as};
+use crate::{GuestAccessError, KnownGuestAccess, Subject, kept_as};
 
 #[derive(Debug, Clone, Default)]
 struct Kept {
@@ -104,7 +104,7 @@ impl InMemoryGuestAccess {
 }
 
 #[async_trait]
-impl GuestAccessCatalog for InMemoryGuestAccess {
+impl KnownGuestAccess for InMemoryGuestAccess {
     async fn let_in(
         &self,
         transaction: &mut Transaction,

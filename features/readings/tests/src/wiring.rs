@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use access::{AccessCatalog, InMemoryAccess, KeptAccess};
+use access::{AccessAuthorizer, InMemoryAccess, KnownAccess};
 use accounts_support::InMemoryAccountNames;
 use admitting::Routes;
 use axum_test::TestServer;
@@ -24,7 +24,7 @@ pub const STARTED: &[&str] = &["project_1", "project_2", "project_loom"];
 /// How the readings are set up: who may do what, and where their books come from.
 pub struct Bench {
     pub clock: Arc<dyn Clock>,
-    pub access: Arc<dyn AccessCatalog>,
+    pub access: Arc<dyn KnownAccess>,
     pub with_accounts: bool,
     pub outlines: Arc<dyn OutlineCatalog>,
     pub texts: Arc<dyn SceneTextCatalog>,
@@ -63,7 +63,7 @@ impl Bench {
             )),
             transactions: Arc::new(InMemoryTransactions::new()),
             heard: Heard {
-                access: KeptAccess::new(self.access),
+                access: AccessAuthorizer::new(self.access),
                 inbox: Arc::new(InMemoryInbox::new(self.clock.clone())),
             },
             outbox: outbox.clone(),

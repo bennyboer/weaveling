@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, KeptAccess, Role};
+use access::{AccessAuthorizer, AccessError, HearsAccess, InMemoryAccess, KnownAccess, Role};
 use admitting::Routes;
 use async_trait::async_trait;
 use belonging::InMemoryBelongings;
@@ -69,7 +69,7 @@ pub fn a_workbench_with_accounts(clock: Arc<dyn Clock>) -> Wired {
 
 pub fn a_workbench_keeping(
     clock: Arc<dyn Clock>,
-    access: Arc<dyn AccessCatalog>,
+    access: Arc<dyn KnownAccess>,
     with_accounts: bool,
 ) -> Wired {
     let deliveries = Arc::new(InMemoryDeliveries::new());
@@ -88,7 +88,7 @@ pub fn a_workbench_keeping(
         registry: registry.clone(),
         belongings: Arc::new(InMemoryBelongings::new()),
         heard: Heard {
-            access: KeptAccess::new(access),
+            access: AccessAuthorizer::new(access),
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),
@@ -194,7 +194,7 @@ impl Faltering {
 }
 
 #[async_trait]
-impl AccessCatalog for Faltering {
+impl KnownAccess for Faltering {
     async fn remember_role(
         &self,
         transaction: &mut Transaction,

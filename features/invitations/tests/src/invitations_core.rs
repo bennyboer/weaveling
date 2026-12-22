@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
+use access::{AccessAuthorizer, InMemoryAccess};
 use authorizing::AllowingEverything;
 use eventsourcing::{
     AggregateId, EventStore, FailsAppending, RefusesAppending, ServiceError, StoreError, Version,
 };
 use invitations_core::{
-    Guards, InMemoryAccountPeople, InvitationEvent, InvitationStores, InvitationsCore,
-    InvitationsError, KIND, KnownAccounts, ProjectLink, Remembered,
+    AccountParts, Guards, InMemoryAccountPeople, InvitationEvent, InvitationStores,
+    InvitationsCore, InvitationsError, KIND, ProjectLink, Remembered,
 };
 use throttling::InMemoryThrottles;
 use transacting::InMemoryTransactions;
@@ -32,9 +32,9 @@ fn core_committing_with(
             keys: wired.keys.clone(),
         },
         Remembered {
-            kept_blocks: wired.blocks.clone(),
-            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
-            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+            blocks: wired.blocks.clone(),
+            access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
         },
         Guards {
             authorizer: Arc::new(AllowingEverything),

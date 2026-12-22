@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use access::{AccessCatalog, InMemoryAccess, KeptAccess};
+use access::{AccessAuthorizer, InMemoryAccess, KnownAccess};
 use admitting::Routes;
 use clock::Clock;
 use eventsourcing::InMemoryEventStore;
@@ -43,7 +43,7 @@ pub fn a_workbench_with_accounts(clock: Arc<dyn Clock>) -> Wired {
 
 pub fn a_workbench_keeping(
     clock: Arc<dyn Clock>,
-    access: Arc<dyn AccessCatalog>,
+    access: Arc<dyn KnownAccess>,
     with_accounts: bool,
 ) -> Wired {
     let deliveries = Arc::new(InMemoryDeliveries::new());
@@ -59,7 +59,7 @@ pub fn a_workbench_keeping(
         transactions: Arc::new(InMemoryTransactions::new()),
         catalog: catalog.clone(),
         heard: Heard {
-            access: KeptAccess::new(access),
+            access: AccessAuthorizer::new(access),
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),

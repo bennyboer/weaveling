@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
+use access::{AccessAuthorizer, InMemoryAccess};
 use appearances_catalog::InMemoryAppearanceCatalog;
 use appearances_core::{
     AppearanceStores, AppearancesCore, AppearancesError, IdeaLink, Place, ProjectLink, SceneLink,
@@ -55,7 +55,7 @@ async fn heard() -> Heard {
         )
         .await
         .expect("remembering should succeed");
-    let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
+    let access = AccessAuthorizer::new(Arc::new(InMemoryAccess::new()));
     let appearances = AppearancesCore::new(
         AppearanceStores {
             transactions: Arc::new(InMemoryTransactions::new()),

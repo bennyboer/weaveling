@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 use transacting::postgres;
 
-use crate::{GuestAccessCatalog, GuestAccessError, Subject, kept_as};
+use crate::{GuestAccessError, KnownGuestAccess, Subject, kept_as};
 
 const TOLD: &str = "
     INSERT INTO guest_access (subject_kind, subject_id, guest_kind, guest_id, version, let_in)
@@ -128,7 +128,7 @@ async fn told(
 }
 
 #[async_trait]
-impl GuestAccessCatalog for PostgresGuestAccess {
+impl KnownGuestAccess for PostgresGuestAccess {
     async fn let_in(
         &self,
         transaction: &mut Transaction,

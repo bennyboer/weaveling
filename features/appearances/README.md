@@ -115,7 +115,7 @@ through [`access`](../../libraries/access/README.md), stored in the appearances'
 `appearances-remember-standing` receives the messages about projects started, put in the trash, restored and deleted.
 Both run through the inbox.
 The chore `forget-old-appearance-tombstones` forgets their tombstones, beside the feature's own.
-Where there are accounts, the core asks `KeptAccess`. Without accounts, it allows everyone.
+Where there are accounts, the core asks `AccessAuthorizer`. Without accounts, it allows everyone.
 
 **Route:** `GET /api/appearances?idea={id}` or `?asset={id}` → `[{ "type": "scene" | "section", "id" }]`, in one stable order.
 It asks about one idea or one asset; neither or both is refused as `unreadable`.

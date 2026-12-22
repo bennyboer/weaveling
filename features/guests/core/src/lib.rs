@@ -31,8 +31,8 @@ mod subject;
 mod who_joined;
 
 pub use blocks_support::{
-    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks, KeptBlocks,
-    KeptBlocksError,
+    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks, KnownBlocks,
+    KnownBlocksError,
 };
 pub use catalog::{
     CatalogError, GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary, GuestSummary,

@@ -14,7 +14,7 @@ The members feature says who is in which project. The projects feature stores th
 
 - `projects-remember-roles` receives the members' events.
 - `projects-remember-standing` receives when the projects themselves are started, put in the trash, restored and deleted.
-- If there are accounts, the `KeptAccess` built on this data is the projects' `Authorizer`. Without accounts, everyone is allowed.
+- If there are accounts, the `AccessAuthorizer` built on this data is the projects' `Authorizer`. Without accounts, everyone is allowed.
 - A project's founder can use the project once the founding message has been received. That is a few milliseconds after the start.
 - `forget-old-project-tombstones` deletes what ended, together with the feature's own tombstones.
 

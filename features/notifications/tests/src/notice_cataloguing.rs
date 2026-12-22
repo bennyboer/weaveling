@@ -4,10 +4,10 @@ use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, InMemoryEventStore, Version};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, RoutingKey};
-use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
 use notifications_contract::{DELIVERED, DISMISSED, NOT_DELIVERED, NOTED};
 use notifications_core::{
-    About, AddressKey, Channel, InMemoryAccountPeople, KIND, KnownAccounts, NoticeEvent, NoticeId,
+    About, AccountParts, AddressKey, Channel, InMemoryAccountPeople, KIND, NoticeEvent, NoticeId,
     NotificationStores, NotificationsCore, ProjectLink, Recipient, Role,
 };
 use notifications_messaging::CatalogueNoticeListener;
@@ -32,9 +32,9 @@ fn a_workbench() -> Listed {
             settings_store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryNoticeCatalog::new()),
-            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
         },
-        Arc::new(InMemoryKeptBlocks::new()),
+        Arc::new(InMemoryKnownBlocks::new()),
         clock.clone(),
         AddressKey::drawn(),
     );

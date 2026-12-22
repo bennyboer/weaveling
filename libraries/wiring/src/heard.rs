@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
+use access::{AccessAuthorizer, InMemoryAccess};
 use authorizing::Authorizer;
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use transacting::Transactions;
@@ -11,14 +11,14 @@ use crate::Context;
 /// and which messages it has taken in already.
 /// Built beside `EventSourced` on the same backend, it spares each feature the same lines.
 pub struct Heard {
-    pub access: KeptAccess,
+    pub access: AccessAuthorizer,
     pub inbox: Arc<dyn Inbox>,
 }
 
 impl Heard {
     pub fn in_memory(context: &Context) -> Self {
         Self {
-            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+            access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
         }
     }
@@ -26,7 +26,7 @@ impl Heard {
     #[cfg(feature = "postgres")]
     pub fn on_postgres(pool: &sqlx::PgPool, context: &Context) -> Self {
         Self {
-            access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool.clone()))),
+            access: AccessAuthorizer::new(Arc::new(access::PostgresAccess::new(pool.clone()))),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
         }
     }
@@ -43,7 +43,7 @@ impl Heard {
     #[cfg(feature = "sqlite")]
     pub fn on_sqlite(pool: &sqlx::SqlitePool, context: &Context) -> Self {
         Self {
-            access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool.clone()))),
+            access: AccessAuthorizer::new(Arc::new(access::SqliteAccess::new(pool.clone()))),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
         }
     }

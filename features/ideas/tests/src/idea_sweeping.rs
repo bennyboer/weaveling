@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use access::{InMemoryAccess, KeptAccess};
+use access::{AccessAuthorizer, InMemoryAccess};
 use async_trait::async_trait;
 use authorizing::{Act, Authorizer, AuthorizerError, Readable};
 use clock::FixedClock;
@@ -64,7 +64,7 @@ fn a_workbench(at_most: usize) -> Wired {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: catalog.clone(),
         },
-        KeptAccess::new(Arc::new(InMemoryAccess::new())),
+        AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
         authorizer.clone(),
         clock.clone(),
     );

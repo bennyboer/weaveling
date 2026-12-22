@@ -7,7 +7,7 @@ use transacting::Transaction;
 use transacting::postgres;
 
 use crate::columns;
-use crate::{Block, BlockLink, KeptBlocks, KeptBlocksError};
+use crate::{Block, BlockLink, KnownBlocks, KnownBlocksError};
 
 const LEDGER: &str = "_sqlx_migrations_kept_blocks";
 
@@ -61,11 +61,11 @@ const IS_BLOCKED: &str = "
 ";
 
 /// The blocks a feature keeps a copy of, in PostgreSQL.
-pub struct PostgresKeptBlocks {
+pub struct PostgresKnownBlocks {
     pool: PgPool,
 }
 
-impl PostgresKeptBlocks {
+impl PostgresKnownBlocks {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
@@ -78,7 +78,7 @@ impl PostgresKeptBlocks {
         block: Option<&Block>,
         active: bool,
         version: Version,
-    ) -> Result<(), KeptBlocksError> {
+    ) -> Result<(), KnownBlocksError> {
         let blocker = block.map(|block| columns::to_blocker_columns(&block.by));
         let subject = block.map(|block| columns::to_subject_columns(&block.subject));
         sqlx::query(REMEMBER)
@@ -90,23 +90,23 @@ impl PostgresKeptBlocks {
             .bind(block.map(|block| columns::to_from_column(block.from)))
             .bind(active)
             .bind(i64::try_from(version.count()).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(KeptBlocksError::backend)?)
+            .execute(postgres::connection(transaction).map_err(KnownBlocksError::backend)?)
             .await
-            .map_err(KeptBlocksError::backend)?;
+            .map_err(KnownBlocksError::backend)?;
 
         Ok(())
     }
 }
 
 #[async_trait]
-impl KeptBlocks for PostgresKeptBlocks {
+impl KnownBlocks for PostgresKnownBlocks {
     async fn remember_blocked(
         &self,
         transaction: &mut Transaction,
         id: &BlockLink,
         block: &Block,
         version: Version,
-    ) -> Result<(), KeptBlocksError> {
+    ) -> Result<(), KnownBlocksError> {
         self.settle(transaction, id, Some(block), true, version)
             .await
     }
@@ -116,7 +116,7 @@ impl KeptBlocks for PostgresKeptBlocks {
         transaction: &mut Transaction,
         id: &BlockLink,
         version: Version,
-    ) -> Result<(), KeptBlocksError> {
+    ) -> Result<(), KnownBlocksError> {
         self.settle(transaction, id, None, false, version).await
     }
 
@@ -125,18 +125,18 @@ impl KeptBlocks for PostgresKeptBlocks {
         transaction: &mut Transaction,
         id: &BlockLink,
         at: OffsetDateTime,
-    ) -> Result<(), KeptBlocksError> {
+    ) -> Result<(), KnownBlocksError> {
         sqlx::query(LAY_TOMBSTONE)
             .bind(id.as_str())
             .bind(at)
-            .execute(postgres::connection(transaction).map_err(KeptBlocksError::backend)?)
+            .execute(postgres::connection(transaction).map_err(KnownBlocksError::backend)?)
             .await
-            .map_err(KeptBlocksError::backend)?;
+            .map_err(KnownBlocksError::backend)?;
         sqlx::query(FORGET)
             .bind(id.as_str())
-            .execute(postgres::connection(transaction).map_err(KeptBlocksError::backend)?)
+            .execute(postgres::connection(transaction).map_err(KnownBlocksError::backend)?)
             .await
-            .map_err(KeptBlocksError::backend)?;
+            .map_err(KnownBlocksError::backend)?;
 
         Ok(())
     }
@@ -146,13 +146,13 @@ impl KeptBlocks for PostgresKeptBlocks {
         transaction: &mut Transaction,
         before: OffsetDateTime,
         at_most: u64,
-    ) -> Result<u64, KeptBlocksError> {
+    ) -> Result<u64, KnownBlocksError> {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(KeptBlocksError::backend)?)
+            .execute(postgres::connection(transaction).map_err(KnownBlocksError::backend)?)
             .await
-            .map_err(KeptBlocksError::backend)?
+            .map_err(KnownBlocksError::backend)?
             .rows_affected())
     }
 
@@ -160,7 +160,7 @@ impl KeptBlocks for PostgresKeptBlocks {
         &self,
         within: Option<&mut Transaction>,
         block: &Block,
-    ) -> Result<bool, KeptBlocksError> {
+    ) -> Result<bool, KnownBlocksError> {
         let (blocker_kind, blocker) = columns::to_blocker_columns(&block.by);
         let (subject_kind, subject) = columns::to_subject_columns(&block.subject);
         sqlx::query_scalar(IS_BLOCKED)
@@ -169,9 +169,9 @@ impl KeptBlocks for PostgresKeptBlocks {
             .bind(subject_kind)
             .bind(subject)
             .bind(columns::to_from_column(block.from))
-            .fetch_one(postgres::reader(within, &self.pool).map_err(KeptBlocksError::backend)?)
+            .fetch_one(postgres::reader(within, &self.pool).map_err(KnownBlocksError::backend)?)
             .await
-            .map_err(KeptBlocksError::backend)
+            .map_err(KnownBlocksError::backend)
     }
 }
 
@@ -187,12 +187,12 @@ mod tests {
     struct OnPostgres {
         fixture: PostgresFixture,
         transactions: PostgresTransactions,
-        blocks: PostgresKeptBlocks,
+        blocks: PostgresKnownBlocks,
     }
 
     #[async_trait]
     impl Workbench for OnPostgres {
-        type Store = PostgresKeptBlocks;
+        type Store = PostgresKnownBlocks;
 
         async fn setup() -> Self {
             let fixture = PostgresFixture::setup().await;
@@ -205,11 +205,11 @@ mod tests {
             Self {
                 fixture,
                 transactions: PostgresTransactions::new(pool.clone()),
-                blocks: PostgresKeptBlocks::new(pool),
+                blocks: PostgresKnownBlocks::new(pool),
             }
         }
 
-        fn store(&self) -> &PostgresKeptBlocks {
+        fn store(&self) -> &PostgresKnownBlocks {
             &self.blocks
         }
 

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, KeptAccess, Role};
+use access::{AccessAuthorizer, AccessError, HearsAccess, InMemoryAccess, KnownAccess, Role};
 use admitting::Routes;
 use async_trait::async_trait;
 use chores::Chore;
@@ -60,7 +60,7 @@ impl Unreliable {
 }
 
 #[async_trait]
-impl AccessCatalog for Unreliable {
+impl KnownAccess for Unreliable {
     async fn remember_role(
         &self,
         transaction: &mut Transaction,
@@ -208,7 +208,7 @@ fn a_workbench_with(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         catalog: catalog.clone(),
         trash: trash.clone(),
         heard: Heard {
-            access: KeptAccess::new(access.clone()),
+            access: AccessAuthorizer::new(access.clone()),
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),

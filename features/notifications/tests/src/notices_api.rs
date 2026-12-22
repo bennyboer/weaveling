@@ -6,14 +6,14 @@ use axum_test::TestServer;
 use clock::FixedClock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
-use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
 use notifications_contract::{
     AboutDTO, ChannelDTO, ChooseChannelsRequest, InvitedIntoDTO, NoticeDTO, NotificationSettingDTO,
     NotificationSettingsDTO, OpenNoticesResponse, SharedDTO, refused, role,
 };
 use notifications_core::{
-    About, AddressKey, Channels, FeedbackLink, GuestInvitationLink, InMemoryAccountPeople,
-    InvitationLink, InvitedInto, KnownAccounts, NoticeId, NoticeKind, NotificationStores,
+    About, AccountParts, AddressKey, Channels, FeedbackLink, GuestInvitationLink,
+    InMemoryAccountPeople, InvitationLink, InvitedInto, NoticeId, NoticeKind, NotificationStores,
     NotificationsCore, Person, ProjectLink, ProjectName, ReadingCopyLink, Recipient, Role,
     Sharable, Shared, Undelivered,
 };
@@ -83,9 +83,9 @@ fn a_workbench() -> Served {
                 settings_store: Arc::new(InMemoryEventStore::new()),
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: Arc::new(InMemoryNoticeCatalog::new()),
-                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
             },
-            Arc::new(InMemoryKeptBlocks::new()),
+            Arc::new(InMemoryKnownBlocks::new()),
             Arc::new(FixedClock::new(
                 OffsetDateTime::from_unix_timestamp(1_700_000_000).expect("a plausible moment"),
             )),

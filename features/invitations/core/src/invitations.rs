@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use access::{KeepsAccess, KeptAccess};
-use accounts_support::{AccountPeople, KeptAccounts, Person};
+use access::{AccessAuthorizer, KeepsAccess};
+use accounts_support::{AccountPeople, KnownAccounts, Person};
 use acting::Acting;
 use authorizing::{Act, Authorizer, Verdict};
-use blocks_support::{Block, BlockedBy, BlockedFrom, BlockedSubject, KeepsBlocks, KeptBlocks};
+use blocks_support::{Block, BlockedBy, BlockedFrom, BlockedSubject, KeepsBlocks, KnownBlocks};
 use clock::Clock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, ServiceError, Version};
@@ -33,21 +33,21 @@ pub struct InvitationStores {
 
 /// What invitations keeps from other features' messages: the blocks, access, and the accounts' people.
 pub struct Remembered {
-    pub kept_blocks: Arc<dyn KeptBlocks>,
-    pub access: KeptAccess,
-    pub accounts: KnownAccounts,
+    pub blocks: Arc<dyn KnownBlocks>,
+    pub access: AccessAuthorizer,
+    pub accounts: AccountParts,
 }
 
 /// What invitations keeps of the accounts: how it is written, and the names and addresses it reads.
 #[derive(Clone)]
-pub struct KnownAccounts {
-    pub kept: Arc<dyn KeptAccounts>,
+pub struct AccountParts {
+    pub kept: Arc<dyn KnownAccounts>,
     pub people: Arc<dyn AccountPeople>,
 }
 
-impl KnownAccounts {
+impl AccountParts {
     /// One store of what is kept of the accounts, handed over as each part invitations reads.
-    pub fn of<T: KeptAccounts + AccountPeople + 'static>(store: Arc<T>) -> Self {
+    pub fn of<T: KnownAccounts + AccountPeople + 'static>(store: Arc<T>) -> Self {
         Self {
             kept: store.clone(),
             people: store,
@@ -67,9 +67,9 @@ pub struct InvitationsCore {
     transactions: Arc<dyn Transactions>,
     keys: Arc<dyn TokenKeys>,
     pub(crate) catalog: Arc<dyn InvitationCatalog>,
-    kept_blocks: Arc<dyn KeptBlocks>,
-    pub(crate) access: KeptAccess,
-    pub(crate) accounts: KnownAccounts,
+    blocks: Arc<dyn KnownBlocks>,
+    pub(crate) access: AccessAuthorizer,
+    pub(crate) accounts: AccountParts,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
     links_to: Option<String>,
@@ -89,7 +89,7 @@ impl InvitationsCore {
             keys,
         } = stores;
         let Remembered {
-            kept_blocks,
+            blocks,
             access,
             accounts,
         } = remembered;
@@ -103,7 +103,7 @@ impl InvitationsCore {
             transactions,
             keys,
             catalog,
-            kept_blocks,
+            blocks,
             access,
             accounts,
             authorizer,
@@ -244,7 +244,7 @@ impl InvitationsCore {
         };
 
         Ok(self
-            .kept_blocks
+            .blocks
             .is_blocked(
                 None,
                 &Block {
@@ -501,7 +501,7 @@ impl InvitationsCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
             let blocks = self
-                .kept_blocks
+                .blocks
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
@@ -649,7 +649,7 @@ impl InvitationsCore {
 impl KeepsAccess for InvitationsCore {
     type Refused = InvitationsError;
 
-    fn kept_access(&self) -> &KeptAccess {
+    fn kept_access(&self) -> &AccessAuthorizer {
         &self.access
     }
 
@@ -694,8 +694,8 @@ fn settled(outcome: Result<(), InvitationsError>) -> Result<(), InvitationsError
 impl KeepsBlocks for InvitationsCore {
     type Refused = InvitationsError;
 
-    fn kept_blocks(&self) -> &dyn KeptBlocks {
-        &*self.kept_blocks
+    fn blocks(&self) -> &dyn KnownBlocks {
+        &*self.blocks
     }
 
     fn transactions(&self) -> &dyn Transactions {

@@ -4,7 +4,7 @@ A copy of the blocks, as a feature heard them from the blocks feature.
 
 Some features keep from someone what they blocked: invitations lists no invitation into a project an account blocks, and notifications neither notes nor mails what a project invites someone to or shares with them once they block it, nor mails an address that stopped mail from the instance; guests mails no guest's own link on joining to an address that stopped mail from the instance. Each such feature keeps its own copy of the blocks in its own database, built from the events of the blocks feature, so at runtime it asks no other feature.
 
-**`KeptBlocks` is the port.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message. It is read on its own, outside any transaction.
+**`KnownBlocks` is the port.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message. It is read on its own, outside any transaction.
 
 - `remember_blocked(id, block, version)`: keeps the block active, as of its version, unless it was forgotten.
 - `remember_lifted(id, version)`: keeps it lifted, as of its version, even before what it blocks is heard of.

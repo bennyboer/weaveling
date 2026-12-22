@@ -26,7 +26,7 @@ use feedback_messaging::{
     WatchReadingCopiesMadeListener, WatchThreadsWrittenInListener,
 };
 use feedback_rest::{GivenFeedbackChanges, TellingFollowers};
-use guests_support::{GuestAccessCatalog, InMemoryGuestAccess};
+use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
 use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};
 use transacting::{InMemoryTransactions, Transactions};
@@ -110,7 +110,7 @@ pub struct Ports {
     pub names: Arc<dyn AccountNameCatalog>,
     pub guest_names: Arc<dyn GuestNameCatalog>,
     pub known_guests: Arc<dyn KnownProjectGuestCatalog>,
-    pub guest_access: Arc<dyn GuestAccessCatalog>,
+    pub guest_access: Arc<dyn KnownGuestAccess>,
     pub events: Arc<dyn EventStore<FeedbackEvent>>,
     pub watches: Arc<dyn EventStore<WatchesEvent>>,
     pub watchers: Arc<dyn WatchCatalog>,

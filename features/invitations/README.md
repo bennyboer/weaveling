@@ -247,7 +247,7 @@ An invitation has a scope:
 
 The invitations feature keeps its own record of who owns what, through [`access`](../../libraries/access/README.md).
 `invitations-remember-roles` receives the members' messages, and `invitations-remember-standing` the projects' messages.
-Where there are accounts, the `KeptAccess` over that record is the feature's `Authorizer`.
+Where there are accounts, the `AccessAuthorizer` over that record is the feature's `Authorizer`.
 Where there are no accounts, everyone is allowed.
 `forget-old-invitation-tombstones` also forgets what has ended there, beside the feature's own tombstones.
 

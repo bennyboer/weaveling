@@ -190,7 +190,7 @@ pub trait PendingDraftCatalog: Send + Sync {
 
 /// The names guests without an account go by, as the guests told them, so feedback names them.
 /// A name told at an older version of the guest than the one kept changes nothing, whatever the order the messages come in.
-/// Where a guest may give and see feedback is the [guest access](guests_support::GuestAccessCatalog)'s to tell.
+/// Where a guest may give and see feedback is the [guest access](guests_support::KnownGuestAccess)'s to tell.
 /// A guest forgotten leaves a tombstone, so a late name does not bring theirs back. A guest without an account
 /// never joins again under the same id, so the tombstone needs no time of its own to tell a late name from a new one.
 /// Personal data: `guest_names` keeps the name each guest without an account goes by.

@@ -8,11 +8,11 @@ mod notifications;
 mod settings;
 
 pub use accounts_support::{
-    AccountLanguages, AccountPeople, AccountsError, InMemoryAccountPeople, KeptAccounts, Person,
+    AccountLanguages, AccountPeople, AccountsError, InMemoryAccountPeople, KnownAccounts, Person,
 };
 pub use blocks_support::{
-    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks, KeptBlocks,
-    KeptBlocksError,
+    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks, KnownBlocks,
+    KnownBlocksError,
 };
 pub use catalog::{CatalogError, NoticeCatalog, NoticeSummary, ProjectName, SpokenLanguage};
 pub use email::{AddressDigest, AddressKey, UnsubscribeToken};
@@ -25,7 +25,7 @@ pub use notice::{
     ReadingCopyLink, Recipient, Role, Sharable, Shared, Subject, SubmissionLink, Undelivered,
 };
 pub use notifications::{
-    DISMISSED_KEPT_FOR, KnownAccounts, Names, NotificationStores, NotificationsCore,
+    AccountParts, DISMISSED_KEPT_FOR, Names, NotificationStores, NotificationsCore,
     OPEN_LISTED_AT_MOST, UNDISMISSED_KEPT_FOR,
 };
 pub use settings::{

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use access::{HearsOperators, KeepsAccess, KeptAccess};
+use access::{AccessAuthorizer, HearsOperators, KeepsAccess};
 use async_trait::async_trait;
 use clock::Clock;
 use eventsourcing::{AccountId, Version};
@@ -127,7 +127,7 @@ impl AssetsCore {
 impl KeepsAccess for AssetsCore {
     type Refused = AssetsError;
 
-    fn kept_access(&self) -> &KeptAccess {
+    fn kept_access(&self) -> &AccessAuthorizer {
         &self.access
     }
 

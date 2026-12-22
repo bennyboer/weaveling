@@ -39,7 +39,7 @@ A board removes only one gone idea per message, because two unpins on one board 
 - `boards-remember-roles` receives the members' events (`founded`, `joined`, `role.changed`, `left`, `removed`, `disbanded`).
 - `boards-remember-standing` receives when projects are started, put in the trash, restored and deleted.
 
-`forget-old-board-tombstones` deletes their old tombstones, together with the feature's own. If there are accounts, the core asks `KeptAccess`. After a change to a project's access is committed, `KeptAccess` tells everyone who follows a board of that project live. Without accounts, everyone is allowed.
+`forget-old-board-tombstones` deletes their old tombstones, together with the feature's own. If there are accounts, the core asks `AccessAuthorizer`. After a change to a project's access is committed, `AccessAuthorizer` tells everyone who follows a board of that project live. Without accounts, everyone is allowed.
 
 **A discarded idea leaves a tombstone.** `idea_tombstones` stores every idea that was discarded. So a pin that is indexed after the discard is still removed. The tombstone stores `laid_at`, which is the `occurred_at` of the discard. The chore `forget-old-board-tombstones`, a [`ForgetOldTombstones`](../../libraries/chores), deletes the tombstone in batches once no message about the idea can arrive anymore. After that, a pin of an idea discarded that long ago, from an outdated or forged request, is no longer removed. The board keeps it. The client does not show it, because it only draws ideas it knows.
 

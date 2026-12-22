@@ -12,11 +12,11 @@ mod token;
 mod invitation_tests;
 
 pub use accounts_support::{
-    AccountPeople, AccountsError, InMemoryAccountPeople, KeptAccounts, Person,
+    AccountPeople, AccountsError, InMemoryAccountPeople, KnownAccounts, Person,
 };
 pub use blocks_support::{
-    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks, KeptBlocks,
-    KeptBlocksError,
+    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks, KnownBlocks,
+    KnownBlocksError,
 };
 pub use catalog::{
     CatalogError, InvitationCatalog, InvitationSummary, InvitationToYou, ListedInvitation,
@@ -27,7 +27,7 @@ pub use id::InvitationId;
 pub use invitation::{
     DeclineReason, Invitation, InvitationCommand, InvitationError, InvitationEvent, KIND, Outcome,
 };
-pub use invitations::{Guards, InvitationStores, InvitationsCore, KnownAccounts, Remembered};
+pub use invitations::{AccountParts, Guards, InvitationStores, InvitationsCore, Remembered};
 pub use inviting_people::{MOST_INVITED_AT_ONCE, WorkedWith};
 pub use scope::{ProjectLink, Role, Scope};
 pub use service::INVITATIONS_EACH_HOUR;

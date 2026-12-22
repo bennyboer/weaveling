@@ -77,7 +77,7 @@ pub struct Person {
 /// Cleaned up: each feature's listener of the accounts forgets an account once it is deleted.
 /// Each feature's tombstones chore calls `forget_tombstones_laid_before` later.
 #[async_trait]
-pub trait KeptAccounts: Send + Sync {
+pub trait KnownAccounts: Send + Sync {
     /// Keeps the name an account signed up with, unless the account is forgotten.
     async fn remember_name(
         &self,
@@ -174,7 +174,7 @@ pub trait AccountPeople: AccountNames + AccountAddresses {
     ) -> Result<Vec<Person>, AccountsError>;
 }
 
-// TODO A1c: readings, feedback and guests ask for `KeptAccounts` and `AccountNames`, and this goes.
+// TODO A1c: readings, feedback and guests ask for `KnownAccounts` and `AccountNames`, and this goes.
 #[async_trait]
 pub trait AccountNameCatalog: Send + Sync {
     async fn remember_name(
@@ -213,14 +213,14 @@ pub trait AccountNameCatalog: Send + Sync {
 }
 
 #[async_trait]
-impl<T: KeptAccounts + AccountNames> AccountNameCatalog for T {
+impl<T: KnownAccounts + AccountNames> AccountNameCatalog for T {
     async fn remember_name(
         &self,
         transaction: &mut Transaction,
         account: &AccountId,
         name: &str,
     ) -> Result<(), AccountsError> {
-        KeptAccounts::remember_name(self, transaction, account, name).await
+        KnownAccounts::remember_name(self, transaction, account, name).await
     }
 
     async fn forget_name(
@@ -229,7 +229,7 @@ impl<T: KeptAccounts + AccountNames> AccountNameCatalog for T {
         account: &AccountId,
         at: OffsetDateTime,
     ) -> Result<(), AccountsError> {
-        KeptAccounts::forget(self, transaction, account, at).await
+        KnownAccounts::forget(self, transaction, account, at).await
     }
 
     async fn forget_tombstones_laid_before(
@@ -238,7 +238,7 @@ impl<T: KeptAccounts + AccountNames> AccountNameCatalog for T {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, AccountsError> {
-        KeptAccounts::forget_tombstones_laid_before(self, transaction, before, at_most).await
+        KnownAccounts::forget_tombstones_laid_before(self, transaction, before, at_most).await
     }
 
     async fn names_of(

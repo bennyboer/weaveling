@@ -6,7 +6,7 @@ use accounts_support::{AccountNameCatalog, InMemoryAccountNames};
 use async_trait::async_trait;
 use chores::{Chore, ForgetOldTombstones};
 use eventsourcing::EventStore;
-use guests_support::{GuestAccessCatalog, InMemoryGuestAccess};
+use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
 use live::Broadcaster;
 use outbox::Outbox;
 use readings_catalog::{
@@ -66,7 +66,7 @@ pub struct Ports {
     pub texts: Arc<dyn SceneTextCatalog>,
     pub copies: Arc<dyn ReadingCopyCatalog>,
     pub names: Arc<dyn AccountNameCatalog>,
-    pub guest_access: Arc<dyn GuestAccessCatalog>,
+    pub guest_access: Arc<dyn KnownGuestAccess>,
     pub reading_copy_contents: Arc<dyn ReadingCopyContents>,
     pub events: Arc<dyn EventStore<ReadingCopyEvent>>,
     pub transactions: Arc<dyn Transactions>,

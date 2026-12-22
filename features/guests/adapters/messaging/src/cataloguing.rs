@@ -136,7 +136,7 @@ impl KeptHandler for CatalogueKnownProjectGuestListener {
 mod tests {
     use std::sync::Arc;
 
-    use access::{InMemoryAccess, KeptAccess};
+    use access::{AccessAuthorizer, InMemoryAccess};
     use accounts_support::InMemoryAccountNames;
     use clock::FixedClock;
     use email::{AddressKey, EmailAddress};
@@ -167,7 +167,7 @@ mod tests {
         let transactions = Arc::new(InMemoryTransactions::new());
         let guest_store = Arc::new(InMemoryEventStore::<GuestEvent>::new());
         let listed = Arc::new(InMemoryGuestCatalog::new());
-        let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
+        let access = AccessAuthorizer::new(Arc::new(InMemoryAccess::new()));
         let listener = Inboxed::new(
             CatalogueGuestListener::new(GuestsCore::new(
                 GuestStores {
@@ -188,7 +188,7 @@ mod tests {
                     names: Arc::new(InMemoryAccountNames::new()),
                     project_names: Arc::new(InMemoryProjectNameCatalog::new()),
                     access: access.clone(),
-                    kept_blocks: Arc::new(guests_catalog::InMemoryKeptBlocks::new()),
+                    blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new()),
                 },
                 Guards {
                     authorizer: Arc::new(access),

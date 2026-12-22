@@ -111,7 +111,7 @@ impl KeptHandler for RememberReadingCopiesListener {
 
 #[cfg(test)]
 mod tests {
-    use access::{InMemoryAccess, KeptAccess};
+    use access::{AccessAuthorizer, InMemoryAccess};
     use accounts_support::InMemoryAccountNames;
     use clock::FixedClock;
     use email::AddressKey;
@@ -142,7 +142,7 @@ mod tests {
         let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
         let transactions = Arc::new(InMemoryTransactions::new());
         let subjects = Arc::new(InMemorySubjectCatalog::new());
-        let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
+        let access = AccessAuthorizer::new(Arc::new(InMemoryAccess::new()));
         let guests = GuestsCore::new(
             GuestStores {
                 invitation_store: Arc::new(InMemoryEventStore::new()),
@@ -162,7 +162,7 @@ mod tests {
                 names: Arc::new(InMemoryAccountNames::new()),
                 project_names: Arc::new(InMemoryProjectNameCatalog::new()),
                 access: access.clone(),
-                kept_blocks: Arc::new(guests_catalog::InMemoryKeptBlocks::new()),
+                blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new()),
             },
             Guards {
                 authorizer: Arc::new(access),

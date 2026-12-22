@@ -52,7 +52,7 @@ mod tests {
     use inbox::{InMemoryInbox, Inboxed};
     use members_catalog::InMemoryMembershipCatalog;
     use members_core::{
-        AccountPeople, InMemoryAccountPeople, KIND, KnownAccounts, MembersEvent, MembershipCatalog,
+        AccountParts, AccountPeople, InMemoryAccountPeople, KIND, MembersEvent, MembershipCatalog,
         Person, ProjectLink, Role,
     };
     use messaging::{Listener, RoutingKey};
@@ -83,7 +83,7 @@ mod tests {
                 store: store.clone(),
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: catalog.clone(),
-                accounts: KnownAccounts::of(accounts.clone()),
+                accounts: AccountParts::of(accounts.clone()),
             },
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

@@ -43,7 +43,7 @@ An outline removes only one gone attachment per message, because two detaches on
 - `RememberRolesListener` receives the members' events (`founded`, `joined`, `role.changed`, `left`, `removed`, `disbanded`).
 - `RememberTrashListener` receives when projects are put in the trash and restored.
 
-A chore deletes old tombstones. If there are accounts, the core asks `KeptAccess` who may do what. If a follower loses access, the live connection is closed once the listener's change is committed. Without accounts, everyone is allowed.
+A chore deletes old tombstones. If there are accounts, the core asks `AccessAuthorizer` who may do what. If a follower loses access, the live connection is closed once the listener's change is committed. Without accounts, everyone is allowed.
 
 **An outline attaches only ideas and scenes of its own project.** `outline-remember-projects-of-attachments` receives `idea.captured` and `scene.created`. It stores the project of each idea and scene in the [`belonging`](../../libraries/belonging/README.md) store. `detach-discarded-idea` and `detach-deleted-scene` remove that entry when they store the tombstone. So nothing of a deleted project's ideas and scenes remains. `attach` refuses an idea or a scene that is known to belong to another project with 404 `not-found`, and the answer tells nothing about it. An idea or scene the outline has not heard of yet is attached. This is because it may have been created a moment ago, before the message about its creation arrives (*13c-2d, 2026-11-11*).
 

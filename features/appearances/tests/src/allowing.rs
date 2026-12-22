@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
+use access::{AccessAuthorizer, InMemoryAccess};
 use appearances_core::{AppearanceCatalog, AppearanceStores, AppearancesCore};
 use authorizing::AllowingEverything;
 use clock::FixedClock;
@@ -17,7 +17,7 @@ pub fn everyone(
             transactions,
             catalog,
         },
-        KeptAccess::new(Arc::new(InMemoryAccess::new())),
+        AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(clock::at(1_700_000_000))),
     )

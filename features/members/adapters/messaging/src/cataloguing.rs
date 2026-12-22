@@ -46,7 +46,7 @@ mod tests {
     };
     use members_catalog::InMemoryMembershipCatalog;
     use members_core::{
-        InMemoryAccountPeople, KnownAccounts, Members, MembersCommand, MembersEvent,
+        AccountParts, InMemoryAccountPeople, Members, MembersCommand, MembersEvent,
         MembershipCatalog, Role,
     };
     use messaging::{Listener, RoutingKey};
@@ -88,7 +88,7 @@ mod tests {
                         store,
                         transactions: transactions.clone(),
                         catalog: catalog.clone(),
-                        accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+                        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
                     },
                     Arc::new(AllowingEverything),
                     clock.clone(),

@@ -1,16 +1,16 @@
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
+use access::{AccessAuthorizer, InMemoryAccess};
 use acting::Acting;
 use authorizing::AllowingEverything;
 use axum_test::TestServer;
 use clock::FixedClock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
-use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKeptBlocks, InMemoryTokenKeys};
+use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKnownBlocks, InMemoryTokenKeys};
 use invitations_core::{
-    Guards, InMemoryAccountPeople, InvitationCatalog, InvitationId, InvitationStores,
-    InvitationsCore, KnownAccounts, Person, ProjectLink, ProjectName, Remembered, Role,
+    AccountParts, Guards, InMemoryAccountPeople, InvitationCatalog, InvitationId, InvitationStores,
+    InvitationsCore, Person, ProjectLink, ProjectName, Remembered, Role,
 };
 use invitations_rest::{InvitationChanges, TellingInvitations};
 use live::Broadcaster;
@@ -41,9 +41,9 @@ fn a_workbench() -> Told {
                 keys: Arc::new(InMemoryTokenKeys::new()),
             },
             Remembered {
-                kept_blocks: Arc::new(InMemoryKeptBlocks::new()),
-                access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
-                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+                blocks: Arc::new(InMemoryKnownBlocks::new()),
+                access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
+                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
             },
             Guards {
                 authorizer: Arc::new(AllowingEverything),

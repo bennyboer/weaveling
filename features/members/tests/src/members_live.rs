@@ -9,7 +9,7 @@ use live::Broadcaster;
 use live::testing::Subscriber;
 use members_catalog::InMemoryMembershipCatalog;
 use members_core::{
-    InMemoryAccountPeople, KnownAccounts, MembersAuthorizer, MembersCore, MembersStores,
+    AccountParts, InMemoryAccountPeople, MembersAuthorizer, MembersCore, MembersStores,
     ProjectLink, Role,
 };
 use members_rest::{MembersTopic, MembershipChanges};
@@ -59,7 +59,7 @@ async fn a_project_of_two() -> Followed {
             store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: catalog.clone(),
-            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
         },
         Arc::new(MembersAuthorizer::new(catalog)),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -187,7 +187,7 @@ async fn whom_to_let_follow_not_being_known_is_a_failure_not_a_no() {
             store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryMembershipCatalog::new()),
-            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
         },
         Arc::new(Unreachable),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

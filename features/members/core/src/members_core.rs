@@ -1,7 +1,7 @@
 use std::slice;
 use std::sync::Arc;
 
-use accounts_support::{AccountPeople, KeptAccounts, Person};
+use accounts_support::{AccountPeople, KnownAccounts, Person};
 use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::{AccountId, Agent, EventStore, ServiceError, Standing, Version};
@@ -28,19 +28,19 @@ pub struct MembersStores {
     pub store: Arc<dyn EventStore<MembersEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn MembershipCatalog>,
-    pub accounts: KnownAccounts,
+    pub accounts: AccountParts,
 }
 
 /// What members keeps of the accounts: how it is written, and the names and addresses it reads.
 #[derive(Clone)]
-pub struct KnownAccounts {
-    pub kept: Arc<dyn KeptAccounts>,
+pub struct AccountParts {
+    pub kept: Arc<dyn KnownAccounts>,
     pub people: Arc<dyn AccountPeople>,
 }
 
-impl KnownAccounts {
+impl AccountParts {
     /// One store of what is kept of the accounts, handed over as each part members reads.
-    pub fn of<T: KeptAccounts + AccountPeople + 'static>(store: Arc<T>) -> Self {
+    pub fn of<T: KnownAccounts + AccountPeople + 'static>(store: Arc<T>) -> Self {
         Self {
             kept: store.clone(),
             people: store,
@@ -53,7 +53,7 @@ pub struct MembersCore {
     service: MembersService,
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn MembershipCatalog>,
-    accounts: KnownAccounts,
+    accounts: AccountParts,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
 }

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, KeptAccess, Role};
+use access::{AccessAuthorizer, AccessError, HearsAccess, InMemoryAccess, KnownAccess, Role};
 use async_trait::async_trait;
 use authorizing::Authorizer;
 use eventsourcing::{AccountId, Version};
@@ -28,7 +28,7 @@ impl WhoMayDoWhat {
 }
 
 #[async_trait]
-impl AccessCatalog for WhoMayDoWhat {
+impl KnownAccess for WhoMayDoWhat {
     async fn remember_role(
         &self,
         transaction: &mut Transaction,
@@ -154,7 +154,7 @@ impl AccessCatalog for WhoMayDoWhat {
 #[derive(Clone)]
 pub struct Kept {
     pub who: Arc<WhoMayDoWhat>,
-    pub access: KeptAccess,
+    pub access: AccessAuthorizer,
     told: Arc<AtomicU64>,
 }
 
@@ -163,7 +163,7 @@ impl Default for Kept {
         let who = Arc::new(WhoMayDoWhat::default());
 
         Self {
-            access: KeptAccess::new(who.clone()),
+            access: AccessAuthorizer::new(who.clone()),
             who,
             told: Arc::new(AtomicU64::new(0)),
         }
@@ -200,6 +200,6 @@ impl Kept {
 
 /// Access records where nobody has been given a role yet.
 /// Used for scenes that allow everyone.
-pub fn heard_of_nobody() -> KeptAccess {
-    KeptAccess::new(Arc::new(InMemoryAccess::new()))
+pub fn heard_of_nobody() -> AccessAuthorizer {
+    AccessAuthorizer::new(Arc::new(InMemoryAccess::new()))
 }

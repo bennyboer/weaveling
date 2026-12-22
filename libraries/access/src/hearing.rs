@@ -5,7 +5,7 @@ use clock::Clock;
 use eventsourcing::{AccountId, Version};
 use transacting::{Failure, LostRace, Transaction, Transactions};
 
-use crate::{AccessError, KeptAccess, Role};
+use crate::{AccessAuthorizer, AccessError, Role};
 
 /// The access updates a feature's core receives: who may do what in its projects.
 ///
@@ -69,7 +69,7 @@ pub trait KeepsAccess: Send + Sync {
     /// The core's own refusal, which an access store's failure and a transaction's failure become.
     type Refused: Error + From<AccessError> + From<Failure> + LostRace + Send + Sync + 'static;
 
-    fn kept_access(&self) -> &KeptAccess;
+    fn kept_access(&self) -> &AccessAuthorizer;
 
     fn transactions(&self) -> &dyn Transactions;
 

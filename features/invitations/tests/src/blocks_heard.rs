@@ -1,6 +1,6 @@
 use blocks_contract::{BLOCKED, FORGOTTEN, LIFTED};
 use eventsourcing::{AccountId, Agent};
-use invitations_core::{Block, BlockedBy, BlockedFrom, BlockedSubject, KeptBlocks};
+use invitations_core::{Block, BlockedBy, BlockedFrom, BlockedSubject, KnownBlocks};
 use invitations_messaging::RememberBlocksListener;
 use messaging::{Listener, Message};
 use serde_json::{Value, json};

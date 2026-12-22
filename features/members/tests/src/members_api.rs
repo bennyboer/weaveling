@@ -14,7 +14,7 @@ use inbox::{InMemoryInbox, Inboxed, KeptHandler};
 use members_catalog::InMemoryMembershipCatalog;
 use members_contract::{ChangeRoleRequest, MemberDTO, MembershipDTO, refused, role};
 use members_core::{
-    InMemoryAccountPeople, KIND, KnownAccounts, MembersAuthorizer, MembersCore, MembersCoreError,
+    AccountParts, InMemoryAccountPeople, KIND, MembersAuthorizer, MembersCore, MembersCoreError,
     MembersError, MembersEvent, MembersStores, MembershipCatalog, Person, ProjectLink, Role,
 };
 use members_messaging::{LetGoOfDeletedAccountListener, RememberPicturesListener};
@@ -65,7 +65,7 @@ async fn a_project_of_three() -> Members {
             store: store.clone(),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: catalog.clone(),
-            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
         },
         Arc::new(MembersAuthorizer::new(catalog.clone())),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -437,7 +437,7 @@ async fn leaving_asks_whether_one_is_a_member_not_whether_one_may_read() {
             store,
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryMembershipCatalog::new()),
-            accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
         },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

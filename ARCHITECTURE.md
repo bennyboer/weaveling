@@ -107,7 +107,7 @@ Live updates stay out of the core. The core only answers whether an agent may fo
 - the projects that were started, and which of them are disbanded or in the trash,
 - the operators.
 
-The feature learns these from the events of the members, projects and accounts features. It receives them with listeners of its own. Its core then asks `KeptAccess`, which is the `Authorizer` built on this copy. When accounts are turned off, the wiring gives the core `KeptAccess::without_accounts` instead (`Context::with_accounts`): the one person working there may do everything an owner may, but only in projects the feature heard were started and not deleted, and only restore one in the trash. So nothing is written into a project that does not exist. The projects feature alone keeps `AllowingEverything` without accounts, since it knows its own projects.
+The feature learns these from the events of the members, projects and accounts features. It receives them with listeners of its own. Its core then asks `AccessAuthorizer`, which is the `Authorizer` built on this copy. When accounts are turned off, the wiring gives the core `AccessAuthorizer::without_accounts` instead (`Context::with_accounts`): the one person working there may do everything an owner may, but only in projects the feature heard were started and not deleted, and only restore one in the trash. So nothing is written into a project that does not exist. The projects feature alone keeps `AllowingEverything` without accounts, since it knows its own projects.
 
 The members feature is where roles are decided. It keeps its own `MembersAuthorizer`, built on its own catalog.
 

@@ -1,4 +1,4 @@
-use ::access::{KeepsAccess, KeptAccess};
+use ::access::{AccessAuthorizer, KeepsAccess};
 use clock::Clock;
 use transacting::Transactions;
 
@@ -9,7 +9,7 @@ use crate::guests::GuestsCore;
 impl KeepsAccess for GuestsCore {
     type Refused = GuestsError;
 
-    fn kept_access(&self) -> &KeptAccess {
+    fn kept_access(&self) -> &AccessAuthorizer {
         &self.access
     }
 

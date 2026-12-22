@@ -83,9 +83,9 @@ The core method a listener calls is named the same way, for what it does: `catal
 
 ### A copy of what another feature owns is `Known<Things>`
 
-A feature's own read model is a `<Thing>Catalog`: `NoticeCatalog`, `MembershipCatalog`. A copy of what another feature owns, kept by listening to it, is named `Known<Things>`, plural, for what it copies: `KnownProjects` and `KnownAccounts` in blocks, `KnownAccounts` in notifications, members and invitations. The name tells two things a `Catalog` does not. The feature does not own what it holds, so it never decides what is true about it, only follows what it hears. And it says whose things they are. The field that holds it is named for the things too: `accounts`, `projects`.
+A feature's own read model, over what the feature owns, is a `<Thing>Catalog`: `NoticeCatalog`, `MembershipCatalog`. A copy of what another feature owns, kept by listening to it, is named `Known<Things>`, plural, for what it copies. The name tells two things a `Catalog` does not: the feature does not own what it holds, so it only follows what it hears and never decides what is true about it; and whose things they are. This holds whether the feature keeps the copy itself, as blocks' `KnownProjects`, or through a support library, as `KnownBlocks`, `KnownGuestAccess`, `KnownAccess` and `KnownAccounts`. The field that holds it is named for the things: `accounts`, `projects`.
 
-A support library's port that listeners write through is `Kept<Things>`, as `KeptAccounts` and `KeptBlocks`. Its read parts are named for the part, as `AccountNames` and `AccountAddresses`. A feature that asks for several parts bundles them in its own `Known<Things>` struct, holding only the parts it reads.
+A support library that splits its copy into parts names each read part for what it reads, as `AccountNames` and `AccountAddresses` beside `KnownAccounts`, through which listeners remember and forget. A feature that asks for several parts bundles only those it reads in a struct of its own, `AccountParts`, held as `accounts`.
 
 Where the domain itself says "known", as the guests' known project guests, the owner keeps its `Catalog`, `KnownProjectGuestCatalog`, and the copy elsewhere is `KnownProjectGuests`. *Decided with the user 2026-12-22.*
 

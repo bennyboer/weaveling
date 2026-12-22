@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use access::{KeepsAccess, KeptAccess};
+use access::{AccessAuthorizer, KeepsAccess};
 use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use belonging::Belongings;
 use clock::Clock;
@@ -34,7 +34,7 @@ pub struct SceneStores {
 /// What scenes keeps from other features' messages: what the scenes belong to, and access.
 pub struct Remembered {
     pub belongings: Arc<dyn Belongings>,
-    pub access: KeptAccess,
+    pub access: AccessAuthorizer,
 }
 
 #[derive(Clone)]
@@ -44,7 +44,7 @@ pub struct ScenesCore {
     catalog: Arc<dyn SceneCatalog>,
     tasks: Arc<dyn QuotationRestylingTasks>,
     belongings: Arc<dyn Belongings>,
-    access: KeptAccess,
+    access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
 }
@@ -637,7 +637,7 @@ impl ScenesCore {
 impl KeepsAccess for ScenesCore {
     type Refused = ScenesError;
 
-    fn kept_access(&self) -> &KeptAccess {
+    fn kept_access(&self) -> &AccessAuthorizer {
         &self.access
     }
 

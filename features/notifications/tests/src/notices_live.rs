@@ -5,9 +5,9 @@ use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use live::Broadcaster;
 use live::testing::Subscriber;
-use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    About, AddressKey, Channel, Channels, InMemoryAccountPeople, KnownAccounts, NoticeCatalog,
+    About, AccountParts, AddressKey, Channel, Channels, InMemoryAccountPeople, NoticeCatalog,
     NoticeId, NoticeSummary, NotificationStores, NotificationsCore, ProjectLink, Recipient, Role,
 };
 use notifications_rest::{NoticeChanges, NotificationsTopic, TellingNotices};
@@ -32,9 +32,9 @@ fn a_workbench() -> Told {
                     Arc::new(InMemoryNoticeCatalog::new()),
                     broadcaster.clone(),
                 )),
-                accounts: KnownAccounts::of(Arc::new(InMemoryAccountPeople::new())),
+                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
             },
-            Arc::new(InMemoryKeptBlocks::new()),
+            Arc::new(InMemoryKnownBlocks::new()),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
             AddressKey::drawn(),
         ),

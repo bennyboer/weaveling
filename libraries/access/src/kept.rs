@@ -6,19 +6,19 @@ use eventsourcing::{AccountId, Agent, Version};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
-use crate::{AccessCatalog, AccessError, Role};
+use crate::{AccessError, KnownAccess, Role};
 
 /// Answers who may do what, from the access updates the feature has received itself.
 ///
-/// It is the `Authorizer` backed by the feature's own `AccessCatalog`.
+/// It is the `Authorizer` backed by the feature's own `KnownAccess`.
 /// Each update is written in the listener's transaction.
 /// Once that transaction has committed, everyone who follows the project live is told that its access changed.
 ///
 /// On an instance without accounts, the one person working there may do everything an owner may,
 /// but only in projects the feature has heard were started and not deleted since.
 #[derive(Clone)]
-pub struct KeptAccess {
-    catalog: Arc<dyn AccessCatalog>,
+pub struct AccessAuthorizer {
+    catalog: Arc<dyn KnownAccess>,
     changes: AccessChanges,
     without_accounts: bool,
 }
@@ -27,8 +27,8 @@ fn unreachable(failure: AccessError) -> AuthorizerError {
     AuthorizerError::Unreachable(Box::new(failure))
 }
 
-impl KeptAccess {
-    pub fn new(catalog: Arc<dyn AccessCatalog>) -> Self {
+impl AccessAuthorizer {
+    pub fn new(catalog: Arc<dyn KnownAccess>) -> Self {
         Self {
             catalog,
             changes: AccessChanges::new(),
@@ -178,7 +178,7 @@ impl KeptAccess {
 }
 
 #[async_trait]
-impl Authorizer for KeptAccess {
+impl Authorizer for AccessAuthorizer {
     async fn may(
         &self,
         mut within: Option<&mut Transaction>,
@@ -287,14 +287,14 @@ mod tests {
     }
 
     struct Kept {
-        access: KeptAccess,
+        access: AccessAuthorizer,
         transactions: InMemoryTransactions,
     }
 
     impl Kept {
         fn new() -> Self {
             Self {
-                access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+                access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
                 transactions: InMemoryTransactions::new(),
             }
         }

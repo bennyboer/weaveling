@@ -4,7 +4,7 @@ use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, GuestId};
 use feedback_core::{GuestNameCatalog, KnownProjectGuestCatalog, ReadingCopyLink};
 use guests_contract::{FORGOTTEN, JOINED, LET_BACK_IN, RENAMED, SHUT_OUT, known_project_guest};
-use guests_support::{GuestAccessCatalog, Subject};
+use guests_support::{KnownGuestAccess, Subject};
 use messaging::{Message, RoutingKey};
 use serde_json::{Value, json};
 
