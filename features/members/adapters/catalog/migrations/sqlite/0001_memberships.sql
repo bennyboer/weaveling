@@ -16,7 +16,8 @@ CREATE INDEX memberships_by_account ON memberships (account, project);
 CREATE TABLE project_trash (
     project          TEXT    PRIMARY KEY,
     version          INTEGER NOT NULL,
-    in_the_trash     INTEGER NOT NULL
+    in_the_trash     INTEGER NOT NULL,
+    gone_at          TEXT
 );
 
 CREATE TABLE leaving_accounts (

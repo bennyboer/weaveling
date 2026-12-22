@@ -32,6 +32,7 @@ impl CatalogError {
 /// `forget-appearances-of-discarded-idea` forgets a discarded idea.
 /// `follow-assets-for-appearances` forgets a deleted asset.
 /// `forget-appearances-of-deleted-project` forgets every place of a deleted project.
+/// It leaves a tombstone of the project, so places of it heard late are not kept.
 /// `forget-old-appearance-tombstones` forgets old tombstones.
 #[async_trait]
 pub trait AppearanceCatalog: Send + Sync {
@@ -97,6 +98,7 @@ pub trait AppearanceCatalog: Send + Sync {
     async fn project_of(&self, subject: &Subject) -> Result<Option<ProjectLink>, CatalogError>;
 
     /// Forgets every place of a deleted project, the same way `forget_place` forgets one.
+    /// It lays a tombstone of the project, which `forget_tombstones_laid_before` forgets with the others.
     /// Returns the subjects that appeared in those places.
     async fn forget_places_of_project(
         &self,
@@ -104,6 +106,14 @@ pub trait AppearanceCatalog: Send + Sync {
         project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<Vec<Subject>, CatalogError>;
+
+    /// Whether the project's places were forgotten because it was deleted.
+    /// Read in the transaction given, so a caller sees the tombstone it laid itself.
+    async fn is_project_forgotten(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError>;
 
     /// Stores which project a place belongs to, until the place is forgotten.
     /// Does nothing for a place that is already forgotten.

@@ -63,7 +63,7 @@ Leases are still measured by the app's clock, not the database's. Each instance 
 
 **A delivery waits only once.** `deliveries` is unique per listener and message id. Enqueueing a message that is already waiting for that listener does nothing. The same is true for a message tried again on `redeliver.<listener>` while it still waits. So a message that was relayed twice is handled once while it waits. That happens when it was published again after a failure between publishing and marking it as published. Once the message is handled, its row is gone. A later duplicate must then be recognised by the [inbox](../inbox/README.md).
 
-**The [refusals feature](../../features/refusals) keeps what was given up.** Its listener `keep-refusals` hears `refusal.given-up` and keeps a refusal under that message's id, so hearing it twice keeps it once. The feature serves the refusals at `/api/refusals`, tries them again on `redeliver.<listener>`, and forgets old ones with its chore `forget-old-refusals`.
+**The [refusals feature](../../features/refusals) keeps what was given up.** Its listener `keep-refusals` hears `refusal.given-up` and keeps a refusal under that message's id. It hears through the inbox, so a refusal tried again does not come back from a late copy. The feature serves the refusals at `/api/refusals`, tries them again on `redeliver.<listener>`, and forgets old ones with its chore `forget-old-refusals`.
 
 A message older than **`RETRIABLE_FOR`** (30 days) must not be tried again. The reason: features delete their tombstones a day after that. So the thing such a message is about may be gone for good.
 

@@ -12,7 +12,7 @@ use transacting::Transaction;
 
 type Kept = BTreeMap<String, ProjectMembers>;
 
-type Trash = BTreeMap<String, (Version, bool)>;
+type Trash = BTreeMap<String, (Version, bool, Option<OffsetDateTime>)>;
 
 type LeavingAccounts = BTreeMap<String, (Version, Option<OffsetDateTime>, Option<OffsetDateTime>)>;
 
@@ -151,9 +151,9 @@ impl MembershipCatalog for InMemoryMembershipCatalog {
             .expect("membership catalog lock poisoned");
         if trash
             .get(project.as_str())
-            .is_none_or(|(known, _)| *known < version)
+            .is_none_or(|(known, _, _)| *known < version)
         {
-            trash.insert(project.to_string(), (version, in_the_trash));
+            trash.insert(project.to_string(), (version, in_the_trash, None));
         }
 
         Ok(())
@@ -163,14 +163,50 @@ impl MembershipCatalog for InMemoryMembershipCatalog {
         &self,
         transaction: &mut Transaction,
         project: &ProjectLink,
+        version: Version,
+        at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.trash
+        let mut trash = self
+            .trash
             .write()
-            .expect("membership catalog lock poisoned")
-            .remove(project.as_str());
+            .expect("membership catalog lock poisoned");
+        if trash
+            .get(project.as_str())
+            .is_none_or(|(known, _, _)| *known < version)
+        {
+            trash.insert(project.to_string(), (version, false, Some(at)));
+        }
 
         Ok(())
+    }
+
+    async fn forget_trash_gone_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        let mut trash = self
+            .trash
+            .write()
+            .expect("membership catalog lock poisoned");
+        let mut gone: Vec<(OffsetDateTime, String)> = trash
+            .iter()
+            .filter_map(|(project, (_, _, gone_at))| {
+                gone_at
+                    .filter(|at| *at < before)
+                    .map(|at| (at, project.clone()))
+            })
+            .collect();
+        gone.sort();
+        gone.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
+        for (_, project) in &gone {
+            trash.remove(project);
+        }
+
+        Ok(u64::try_from(gone.len()).unwrap_or(u64::MAX))
     }
 
     async fn is_in_the_trash(
@@ -183,7 +219,7 @@ impl MembershipCatalog for InMemoryMembershipCatalog {
             .read()
             .expect("membership catalog lock poisoned")
             .get(project.as_str())
-            .is_some_and(|(_, in_the_trash)| *in_the_trash))
+            .is_some_and(|(_, in_the_trash, _)| *in_the_trash))
     }
 
     async fn remember_leaving(

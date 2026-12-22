@@ -60,7 +60,8 @@ impl CatalogError {
 /// `let-go-of-deleted-account` forgets a deleted account's name, address and picture.
 /// It marks the account as no longer leaving.
 /// `forget-old-member-tombstones` then forgets the settled leaving and picture rows.
-/// `members-remember-trashed-projects` forgets a project's trash state once it is deleted.
+/// `members-remember-trashed-projects` marks a deleted project's trash state as gone.
+/// `forget-old-member-tombstones` then forgets it.
 /// `project_member_lists` keeps each project's last version for good.
 // TODO D2: forget a project's member list 90 days after it is disbanded
 #[async_trait]
@@ -94,11 +95,24 @@ pub trait MembershipCatalog: Send + Sync {
         in_the_trash: bool,
     ) -> Result<(), CatalogError>;
 
+    /// Remembers that a project was deleted at a version, as of a given time.
+    /// The project is then out of the trash, and an older trashing arriving late changes nothing.
     async fn forget_trash(
         &self,
         transaction: &mut Transaction,
         project: &ProjectLink,
+        version: Version,
+        at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
+
+    /// Forgets the trash state of projects deleted before the given time, at most `at_most` of them.
+    /// Once no message about their trash can be retried any more, there is nothing left to guard against.
+    async fn forget_trash_gone_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError>;
 
     /// A caller holding a transaction passes it, so the read sees what it wrote
     /// and needs no second connection.

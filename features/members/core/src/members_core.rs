@@ -307,8 +307,8 @@ impl MembersCore {
         })
     }
 
-    /// Forgets the accounts that stopped leaving before the given time.
-    /// By then, no message about their leaving can be retried any more.
+    /// Forgets the accounts that stopped leaving, and the trash of projects deleted, before the given time.
+    /// By then, no message about their leaving or their trash can be retried any more.
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,
@@ -323,6 +323,10 @@ impl MembersCore {
                 .catalog
                 .forget_pictures_settled_before(transaction, before, at_most)
                 .await?;
+            let trash = self
+                .catalog
+                .forget_trash_gone_before(transaction, before, at_most)
+                .await?;
 
             let accounts = self
                 .accounts
@@ -330,7 +334,7 @@ impl MembersCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            Ok::<_, MembersCoreError>(leaving + pictures + accounts)
+            Ok::<_, MembersCoreError>(leaving + pictures + trash + accounts)
         })
     }
 
@@ -469,9 +473,12 @@ impl MembersCore {
         &self,
         within: Option<&mut Transaction>,
         project: &ProjectLink,
+        version: Version,
     ) -> Result<(), MembersCoreError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog.forget_trash(transaction, project).await?;
+            self.catalog
+                .forget_trash(transaction, project, version, self.clock.now())
+                .await?;
 
             Ok(())
         })

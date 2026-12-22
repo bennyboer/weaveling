@@ -138,9 +138,11 @@ A role that was changed or taken away counts once the list has received the chan
 
 **A project in the trash is read and written by nobody.**
 The listener `members-remember-trashed-projects` is run through [`inbox::Inboxed`](../../libraries/inbox/README.md).
-It receives `project.trashed` and `project.restored`.
+It receives `project.trashed`, `project.restored` and `project.deleted`.
 It stores, by the project's version, whether the project is in the trash (`remember_trash`, `is_in_the_trash`, in `project_trash` on PostgreSQL and SQLite).
 An older trashing that arrives after a newer restoring changes nothing.
+A deletion marks the row gone (`forget_trash`, `gone_at`), so a trashing heard late changes nothing either.
+`forget-old-member-tombstones` forgets the row once nothing can come late (*E, 2026-12-22*).
 For a project in the trash, `MembersAuthorizer` lets no account `Read`, `Write` or `Manage`.
 It lets the project's owners `Restore`, so they can restore it and see it in the trash list.
 *`Restore` has been an act of its own since 2026-11-02. The user asked whether an owner could still change a trashed project. The project already refused changes to its details. But `Manage` would have let an owner change its members' roles, remove them and invite into it.*

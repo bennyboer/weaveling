@@ -75,7 +75,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     ))
     .followed_live(vec![refusals_rest::topic(refusals.clone(), broadcaster)])
     .listening(vec![
-        Arc::new(KeepRefusalsListener::new(refusals.clone())),
+        Arc::new(hearing.inboxed(KeepRefusalsListener::new(refusals.clone()))),
         Arc::new(hearing.inboxed(RememberOperatorsListener::new(refusals.clone()))),
     ])
     .doing_chores(vec![

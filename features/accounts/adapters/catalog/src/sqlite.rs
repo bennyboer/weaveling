@@ -143,7 +143,22 @@ const REMEMBER_TRASH: &str = "
     WHERE trashed_projects.version < excluded.version
 ";
 
-const FORGET_TRASH: &str = "DELETE FROM trashed_projects WHERE project = ?1";
+const FORGET_TRASH: &str = "
+    INSERT INTO trashed_projects (project, version, in_the_trash, gone_at)
+    VALUES (?1, ?2, FALSE, ?3)
+    ON CONFLICT (project) DO UPDATE
+    SET version = excluded.version, in_the_trash = FALSE, gone_at = excluded.gone_at
+    WHERE trashed_projects.version < excluded.version
+";
+
+const FORGET_OLD_TRASH: &str = "
+    DELETE FROM trashed_projects WHERE project IN (
+        SELECT project FROM trashed_projects
+        WHERE gone_at < ?1
+        ORDER BY gone_at, project
+        LIMIT ?2
+    )
+";
 
 const IN_THE_TRASH: &str = "SELECT in_the_trash FROM trashed_projects WHERE project = ?1";
 
@@ -363,8 +378,15 @@ impl AccountCatalog for SqliteAccountCatalog {
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
+        let trash = sqlx::query(FORGET_OLD_TRASH)
+            .bind(text::to_text(before))
+            .bind(at_most)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?
+            .rows_affected();
 
-        Ok(u64::try_from(disbanded).map_err(CatalogError::backend)? + gone)
+        Ok(u64::try_from(disbanded).map_err(CatalogError::backend)? + gone + trash)
     }
 
     async fn remember_trash(
@@ -389,9 +411,13 @@ impl AccountCatalog for SqliteAccountCatalog {
         &self,
         transaction: &mut Transaction,
         project: &str,
+        version: Version,
+        at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_TRASH)
             .bind(project)
+            .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
+            .bind(text::to_text(at))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;

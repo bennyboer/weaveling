@@ -4,7 +4,7 @@ use access::AccessAuthorizer;
 use authorizing::Authorizer;
 use clock::Clock;
 use eventsourcing::Agent;
-use transacting::Transactions;
+use transacting::{Transaction, Transactions};
 
 use crate::catalog::RefusalCatalog;
 use crate::error::RefusalsError;
@@ -73,9 +73,15 @@ impl RefusalsCore {
     }
 
     /// Keeps a listener giving up on a message as the refusal `refusal`.
-    /// Hearing the same one twice keeps it once, so it needs no inbox.
-    pub async fn keep(&self, refusal: RefusalId, given_up: &GivenUp) -> Result<(), RefusalsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+    /// Keeping the same one twice keeps it once.
+    /// Once it was tried again and is gone, only the inbox keeps a late copy from bringing it back.
+    pub async fn keep(
+        &self,
+        within: Option<&mut Transaction>,
+        refusal: RefusalId,
+        given_up: &GivenUp,
+    ) -> Result<(), RefusalsError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
             self.catalog.keep(transaction, refusal, given_up).await?;
 
             Ok::<_, RefusalsError>(())

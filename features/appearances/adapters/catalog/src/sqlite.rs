@@ -123,6 +123,23 @@ const FORGET_APPEARANCES_OF_PROJECT: &str = "
 
 const FORGET_PLACE_PROJECTS_OF_PROJECT: &str = "DELETE FROM place_projects WHERE project = ?1";
 
+const LAY_PROJECT_TOMBSTONE: &str = "
+    INSERT INTO project_tombstones (project, laid_at)
+    VALUES (?1, ?2)
+    ON CONFLICT DO NOTHING
+";
+
+const FORGET_OLD_PROJECT_TOMBSTONES: &str = "
+    DELETE FROM project_tombstones WHERE project IN (
+        SELECT project FROM project_tombstones
+        WHERE laid_at < ?1
+        ORDER BY laid_at, project
+        LIMIT ?2
+    )
+";
+
+const PROJECT_FORGOTTEN: &str = "SELECT 1 FROM project_tombstones WHERE project = ?1";
+
 const FORGET_PLACE_PROJECT: &str =
     "DELETE FROM place_projects WHERE place_type = ?1 AND place_id = ?2";
 
@@ -383,7 +400,11 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
-        for long_gone in [FORGET_OLD_SUBJECT_TOMBSTONES, FORGET_OLD_PLACE_TOMBSTONES] {
+        for long_gone in [
+            FORGET_OLD_SUBJECT_TOMBSTONES,
+            FORGET_OLD_PLACE_TOMBSTONES,
+            FORGET_OLD_PROJECT_TOMBSTONES,
+        ] {
             forgotten += sqlx::query(long_gone)
                 .bind(&before)
                 .bind(at_most)
@@ -448,6 +469,12 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
         project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<Vec<Subject>, CatalogError> {
+        sqlx::query(LAY_PROJECT_TOMBSTONE)
+            .bind(project.as_str())
+            .bind(clock::text::to_text(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
         sqlx::query(LAY_TOMBSTONES_OF_PROJECT)
             .bind(project.as_str())
             .bind(clock::text::to_text(at))
@@ -478,6 +505,19 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
         appeared.dedup();
 
         Ok(appeared)
+    }
+
+    async fn is_project_forgotten(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError> {
+        Ok(sqlx::query(PROJECT_FORGOTTEN)
+            .bind(project.as_str())
+            .fetch_optional(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?
+            .is_some())
     }
 
     async fn remember_place_project(

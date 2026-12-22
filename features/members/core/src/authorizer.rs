@@ -147,8 +147,19 @@ mod tests {
             &self,
             _transaction: &mut Transaction,
             _project: &ProjectLink,
+            _version: Version,
+            _at: OffsetDateTime,
         ) -> Result<(), CatalogError> {
             Ok(())
+        }
+
+        async fn forget_trash_gone_before(
+            &self,
+            _transaction: &mut Transaction,
+            _before: OffsetDateTime,
+            _at_most: u64,
+        ) -> Result<u64, CatalogError> {
+            Ok(0)
         }
 
         async fn remember_leaving(

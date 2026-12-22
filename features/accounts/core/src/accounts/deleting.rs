@@ -176,6 +176,8 @@ impl AccountsCore {
 
     /// Remembers what an account is in a project, as the project's members report it.
     /// It is none if the account is no longer in the project.
+    /// Nothing is remembered for an account that was deleted.
+    /// Its holdings were forgotten with it, and a word heard late must not bring one back.
     pub async fn remember_holding(
         &self,
         within: Option<&mut Transaction>,
@@ -185,6 +187,14 @@ impl AccountsCore {
         held: Option<InProject>,
     ) -> Result<(), AccountsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
+            if self
+                .events
+                .latest_if_any(Some(&mut *transaction), &AggregateId::from(account))
+                .await?
+                .is_some_and(|standing| standing.state.is_gone())
+            {
+                return Ok(());
+            }
             self.catalog
                 .remember_holding(
                     transaction,

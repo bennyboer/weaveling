@@ -192,3 +192,55 @@ async fn the_operator_is_refused_too_while_there_is_a_project_to_hand_over() {
         Err(AccountsError::ProjectsToHandOver(_))
     ));
 }
+
+#[tokio::test]
+async fn a_deleted_account_heard_joining_late_is_nobody_to_hand_over_to() {
+    // given: ada alone in a project she founded, and grace's account deleted
+    let wired = wiring::a_workbench();
+    let ada = a_verified_account(&wired, ADA).await;
+    let grace = a_verified_account(&wired, GRACE).await;
+    let listener = heard_by(&wired);
+    hear(
+        &listener,
+        told(
+            FOUNDED,
+            1,
+            json!({ "version": 1, "name": "FOUNDED", "owner": ada.to_string() }),
+        ),
+    )
+    .await;
+    let until = wired
+        .accounts
+        .ask_deletion(&grace, HER_PASSWORD, false)
+        .await
+        .expect("her password asks for it")
+        .until;
+    wired.clock.set(until);
+    wired
+        .chores
+        .iter()
+        .find(|chore| chore.named() == "sweep-deleted-accounts")
+        .expect("accounts sweep those deleted")
+        .carry_out()
+        .await
+        .expect("sweeping should succeed");
+    wired.settle().await;
+
+    // when: grace joining the project is heard only now
+    hear(
+        &listener,
+        told(
+            JOINED,
+            2,
+            json!({ "version": 2, "name": "JOINED", "account": grace.to_string(), "role": role::AUTHOR }),
+        ),
+    )
+    .await;
+
+    // then: ada may ask for her account to be deleted
+    wired
+        .accounts
+        .ask_deletion(&ada, HER_PASSWORD, false)
+        .await
+        .expect("a deleted account is in no project");
+}

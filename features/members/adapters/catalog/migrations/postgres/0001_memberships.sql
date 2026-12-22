@@ -16,7 +16,8 @@ CREATE INDEX memberships_by_account ON memberships (account, project);
 CREATE TABLE project_trash (
     project          TEXT COLLATE "C" PRIMARY KEY,
     version          BIGINT           NOT NULL,
-    in_the_trash     BOOLEAN          NOT NULL
+    in_the_trash     BOOLEAN          NOT NULL,
+    gone_at          TIMESTAMPTZ
 );
 
 CREATE TABLE leaving_accounts (

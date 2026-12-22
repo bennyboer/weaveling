@@ -54,7 +54,7 @@ impl CatalogError {
 /// Kept so that operators can list accounts, and to know who must hand over a project.
 /// Cleaned up: `catalogue-account` forgets an account's summary and holdings once it is deleted.
 /// `forget-old-account-tombstones` forgets removed holdings and disbanded projects after a while.
-/// `accounts-remember-trashed-projects` forgets a project's trash state once it is deleted.
+/// `forget-old-account-tombstones` also forgets the trash state of projects deleted a while ago.
 #[async_trait]
 pub trait AccountCatalog: Send + Sync {
     async fn remember(
@@ -122,12 +122,15 @@ pub trait AccountCatalog: Send + Sync {
         in_the_trash: bool,
     ) -> Result<(), CatalogError>;
 
-    /// Forgets everything about a deleted project's trash state.
-    /// So the remembered trash state only covers projects that are in the trash.
+    /// Remembers that a project was deleted at a version, as of a given time.
+    /// The project is then out of the trash, and an older trashing arriving late changes nothing.
+    /// The tombstone is forgotten with the others by `forget_tombstones_laid_before`.
     async fn forget_trash(
         &self,
         transaction: &mut Transaction,
         project: &str,
+        version: Version,
+        at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
     /// Whether the project is in the trash, read in the transaction given.

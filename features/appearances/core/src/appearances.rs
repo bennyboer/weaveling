@@ -112,6 +112,7 @@ impl AppearancesCore {
     /// Stores that an idea appears in a place.
     /// The given project is the place's project.
     /// So an idea linked from another project is stored, but not shown anywhere.
+    /// Nothing is stored for a place of a project that was deleted.
     pub async fn remember_appearance(
         &self,
         within: Option<&mut Transaction>,
@@ -121,6 +122,9 @@ impl AppearancesCore {
         project: Option<&str>,
     ) -> Result<(), AppearancesError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
+            if self.is_of_a_deleted_project(transaction, project).await? {
+                return Ok(());
+            }
             if let Some(project) = project {
                 self.catalog
                     .remember_place_project(transaction, place, &ProjectLink::from(project))
@@ -154,6 +158,7 @@ impl AppearancesCore {
     /// Stores the assets a scene holds in its text, as the scene told them at a version.
     /// They replace the assets it told before.
     /// The given project is the scene's project.
+    /// Nothing is stored for a scene of a project that was deleted.
     pub async fn remember_place_assets(
         &self,
         within: Option<&mut Transaction>,
@@ -168,6 +173,9 @@ impl AppearancesCore {
             .collect();
 
         transacting::joining!(&*self.transactions, within, |transaction| {
+            if self.is_of_a_deleted_project(transaction, project).await? {
+                return Ok(());
+            }
             if let Some(project) = project {
                 self.catalog
                     .remember_place_project(transaction, place, &ProjectLink::from(project))
@@ -179,6 +187,21 @@ impl AppearancesCore {
 
             Ok(())
         })
+    }
+
+    async fn is_of_a_deleted_project(
+        &self,
+        transaction: &mut Transaction,
+        project: Option<&str>,
+    ) -> Result<bool, AppearancesError> {
+        let Some(project) = project else {
+            return Ok(false);
+        };
+
+        Ok(self
+            .catalog
+            .is_project_forgotten(transaction, &ProjectLink::from(project))
+            .await?)
     }
 
     pub async fn forget_appearance(

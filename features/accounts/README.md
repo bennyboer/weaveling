@@ -166,7 +166,9 @@ It receives `project.trashed`, `project.restored` and `project.deleted`.
 It stores in the accounts catalog whether a project is in the trash (`remember_trash`, `forget_trash`, `is_in_the_trash`, in the table `trashed_projects` on PostgreSQL and SQLite).
 It stores this by the project's version, and only ever moves forward.
 *Until 2026-11-10 this was kept beside the invitation tickets. The user asked to move it to the catalog, because it is a read model of another feature's messages, just like the projects' members.*
-Once a project is deleted, its row is forgotten completely, as members do.
+Once a project is deleted, its row is marked gone at the deletion's version (`gone_at`), as members do.
+So a trashing heard late does not put a deleted project back in the trash.
+`forget-old-account-tombstones` forgets the row once nothing can come late (*E, 2026-12-22*).
 Three actions check, inside their transaction and before the ticket is taken, whether the invitation's project is in the trash:
 taking up an invitation into a project by its link, taking it up by its id, and signing up by one.
 If the project is in the trash, they refuse with `InvitationPaused`, 409 `invitation-paused`.
@@ -205,6 +207,7 @@ The listener `remember-project-members` receives `members.founded`, `joined`, `r
 The catalog stores, for each account, what it is in each project: owner or member.
 It stores this by the members' version for each account (`remember_holding`, `remember_disbanded`, `projects_to_hand_over`, in the tables `project_holdings` and `disbanded_projects`).
 A member who is gone is stored as gone.
+An account that was deleted gets no holding at all, so a `joined` heard after the deletion brings none back (*E, 2026-12-22*).
 So a change that arrives late, as a retried delivery may, never undoes a newer one.
 **The guards are forgotten once nothing can come late:**
 a gone member stores when it went (`gone_at`), and a disbanded project stores when it was disbanded (`laid_at`).

@@ -11,12 +11,14 @@ type Listed = BTreeMap<AccountId, AccountSummary>;
 
 type Holdings = BTreeMap<(String, String), (Version, Option<InProject>, Option<OffsetDateTime>)>;
 
+type Trash = BTreeMap<String, (Version, bool, Option<OffsetDateTime>)>;
+
 #[derive(Debug, Default)]
 pub struct InMemoryAccountCatalog {
     listed: Arc<RwLock<Listed>>,
     holdings: Arc<RwLock<Holdings>>,
     disbanded: Arc<RwLock<BTreeMap<String, (Version, OffsetDateTime)>>>,
-    trash: Arc<RwLock<BTreeMap<String, (Version, bool)>>>,
+    trash: Arc<RwLock<Trash>>,
 }
 
 impl InMemoryAccountCatalog {
@@ -207,7 +209,22 @@ impl AccountCatalog for InMemoryAccountCatalog {
             holdings.remove(key);
         }
 
-        Ok(u64::try_from(old.len() + gone.len()).unwrap_or(u64::MAX))
+        let mut trash = self.trash.write().expect("account catalog lock poisoned");
+        let mut trash_gone: Vec<(OffsetDateTime, String)> = trash
+            .iter()
+            .filter_map(|(project, (_, _, gone_at))| {
+                gone_at
+                    .filter(|at| *at < before)
+                    .map(|at| (at, project.clone()))
+            })
+            .collect();
+        trash_gone.sort();
+        trash_gone.truncate(at_most);
+        for (_, project) in &trash_gone {
+            trash.remove(project);
+        }
+
+        Ok(u64::try_from(old.len() + gone.len() + trash_gone.len()).unwrap_or(u64::MAX))
     }
 
     async fn remember_trash(
@@ -219,8 +236,11 @@ impl AccountCatalog for InMemoryAccountCatalog {
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
         let mut trash = self.trash.write().expect("account catalog lock poisoned");
-        if trash.get(project).is_none_or(|(known, _)| *known < version) {
-            trash.insert(project.to_owned(), (version, in_the_trash));
+        if trash
+            .get(project)
+            .is_none_or(|(known, _, _)| *known < version)
+        {
+            trash.insert(project.to_owned(), (version, in_the_trash, None));
         }
 
         Ok(())
@@ -230,12 +250,17 @@ impl AccountCatalog for InMemoryAccountCatalog {
         &self,
         transaction: &mut Transaction,
         project: &str,
+        version: Version,
+        at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.trash
-            .write()
-            .expect("account catalog lock poisoned")
-            .remove(project);
+        let mut trash = self.trash.write().expect("account catalog lock poisoned");
+        if trash
+            .get(project)
+            .is_none_or(|(known, _, _)| *known < version)
+        {
+            trash.insert(project.to_owned(), (version, false, Some(at)));
+        }
 
         Ok(())
     }
@@ -250,7 +275,7 @@ impl AccountCatalog for InMemoryAccountCatalog {
             .read()
             .expect("account catalog lock poisoned")
             .get(project)
-            .is_some_and(|(_, in_the_trash)| *in_the_trash))
+            .is_some_and(|(_, in_the_trash, _)| *in_the_trash))
     }
 
     async fn projects_to_hand_over(
@@ -281,7 +306,7 @@ impl AccountCatalog for InMemoryAccountCatalog {
                     && !disbanded.contains_key(project)
                     && !trash
                         .get(project)
-                        .is_some_and(|(_, in_the_trash)| *in_the_trash)
+                        .is_some_and(|(_, in_the_trash, _)| *in_the_trash)
                     && others
                         .get(project.as_str())
                         .is_some_and(|others| others.iter().all(|other| *other != InProject::Owner))
@@ -314,7 +339,7 @@ impl AccountCatalog for InMemoryAccountCatalog {
                 && !disbanded.contains_key(project)
                 && !trash
                     .get(project)
-                    .is_some_and(|(_, in_the_trash)| *in_the_trash)
+                    .is_some_and(|(_, in_the_trash, _)| *in_the_trash)
         }))
     }
 }

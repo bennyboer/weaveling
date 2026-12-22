@@ -914,3 +914,41 @@ async fn a_deleted_scene_takes_its_assets_with_it() {
     // then: the asset appears nowhere
     assert!(wired.places_of_asset("asset_1").await.is_empty());
 }
+
+#[tokio::test]
+async fn places_of_a_deleted_project_heard_late_are_not_kept() {
+    // given: an idea and an asset of a project that is deleted
+    let wired = a_workbench();
+    wired
+        .hears(&wired.projects, captured("idea_1", PROJECT))
+        .await;
+    wired
+        .hears(&wired.assets, uploaded_into_the_project("asset_1"))
+        .await;
+    wired
+        .hears(
+            &wired.deletions,
+            published(
+                projects_contract::DELETED,
+                PROJECT,
+                "project",
+                json!({ "name": "DELETED" }),
+            ),
+        )
+        .await;
+
+    // when: a scene of it linking the idea and holding the asset is heard only now
+    wired
+        .hears(&wired.scenes, linked("idea_1", "scene_late", 1))
+        .await;
+    wired
+        .hears(&wired.scenes, holding("scene_late", &["asset_1"], 1))
+        .await;
+
+    // then: neither appears there
+    assert!(
+        wired.places_of_as_known("idea_1").await.is_empty(),
+        "a place of a deleted project is not kept, even one never heard of before"
+    );
+    assert!(wired.places_of_asset("asset_1").await.is_empty());
+}

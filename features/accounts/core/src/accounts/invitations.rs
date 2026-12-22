@@ -247,9 +247,12 @@ impl AccountsCore {
         &self,
         within: Option<&mut Transaction>,
         project: &str,
+        version: u64,
     ) -> Result<(), AccountsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog.forget_trash(transaction, project).await?;
+            self.catalog
+                .forget_trash(transaction, project, Version::of(version), self.clock.now())
+                .await?;
 
             Ok(())
         })

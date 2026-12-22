@@ -67,6 +67,9 @@ It does not matter whether `CAPTURED` or a link arrives first, because the two a
 It removes every place of that project (`forget_places_of_project`), using the index on `place_projects (project)`.
 Each place gets its tombstone, as a removed section or a deleted scene would.
 Each place loses its appearances and its project.
+The project gets a tombstone too, in `project_tombstones`.
+A link or the assets of a scene of that project, heard after the deletion, are then not stored, even for a place never heard of before (*E, 2026-12-22*).
+`forget-old-appearance-tombstones` forgets the project's tombstone with the others.
 So nothing of the project stays here once an account and its projects are gone.
 
 A discarded idea's project is kept as long as the idea's tombstone in `subject_tombstones`.

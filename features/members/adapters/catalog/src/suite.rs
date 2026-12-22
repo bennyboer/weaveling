@@ -79,10 +79,20 @@ impl<C: MembershipCatalog> Committing<'_, C> {
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
-    pub async fn forget_trash(&self, project: &str) -> Result<(), CatalogError> {
+    pub async fn forget_trash(
+        &self,
+        project: &str,
+        version: u64,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
             self.catalog
-                .forget_trash(transaction, &ProjectLink::from(project))
+                .forget_trash(
+                    transaction,
+                    &ProjectLink::from(project),
+                    Version::of(version),
+                    at,
+                )
                 .await
                 .map_err(Tried::Refused)?;
 
@@ -160,6 +170,23 @@ impl<C: MembershipCatalog> Committing<'_, C> {
                 .map_err(Tried::Refused)?;
 
             Ok(())
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
+
+    pub async fn forget_trash_gone_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            let forgotten = self
+                .catalog
+                .forget_trash_gone_before(transaction, before, at_most)
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(forgotten)
         })
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
@@ -574,7 +601,7 @@ pub async fn a_trashing_in_a_dropped_transaction_was_never_heard(
     assert!(!in_the_trash(catalog.uncommitted(), "project_1").await);
 }
 
-pub async fn the_trash_of_a_deleted_project_is_forgotten_whole(
+pub async fn a_deleted_project_leaves_the_trash_and_a_late_trashing_brings_it_not_back(
     catalog: &Committing<'_, impl MembershipCatalog>,
 ) {
     // given: two projects told trashed
@@ -587,9 +614,9 @@ pub async fn the_trash_of_a_deleted_project_is_forgotten_whole(
         .await
         .expect("remembering should succeed");
 
-    // when: the trash of one is forgotten
+    // when: one of them is deleted
     catalog
-        .forget_trash("project_1")
+        .forget_trash("project_1", 7, clock::at(1_000))
         .await
         .expect("forgetting should succeed");
 
@@ -600,17 +627,64 @@ pub async fn the_trash_of_a_deleted_project_is_forgotten_whole(
         in_the_trash(catalog.uncommitted(), "project_2").await,
         "each project for itself"
     );
+    // when: an older trashing of the deleted one is told late
+    catalog
+        .remember_trash("project_1", 6, true)
+        .await
+        .expect("remembering should succeed");
+    // then: it is still not in the trash
+    assert!(!in_the_trash(catalog.uncommitted(), "project_1").await);
+}
 
-    // when: the forgotten one is told trashed at its first version
+pub async fn the_trash_of_projects_deleted_long_ago_is_forgotten_no_more_than_asked_at_a_time(
+    catalog: &Committing<'_, impl MembershipCatalog>,
+) {
+    // given: three projects deleted long ago, one lately and one only in the trash
+    for (project, seconds) in [
+        ("project_1", 1_000),
+        ("project_2", 2_000),
+        ("project_3", 3_000),
+        ("project_lately", 8_000),
+    ] {
+        catalog
+            .forget_trash(project, 7, clock::at(seconds))
+            .await
+            .expect("forgetting should succeed");
+    }
+    catalog
+        .remember_trash("project_trashed", 5, true)
+        .await
+        .expect("remembering should succeed");
+
+    // when: what was deleted before a moment between is forgotten two at a time
+    let first = catalog
+        .forget_trash_gone_before(clock::at(5_000), 2)
+        .await
+        .expect("forgetting should succeed");
+    let second = catalog
+        .forget_trash_gone_before(clock::at(5_000), 2)
+        .await
+        .expect("forgetting should succeed");
+
+    // then: the three deleted long ago are forgotten
+    assert_eq!((first, second), (2, 1));
+    // and: a trashing of one of them told after that is taken in from its first version
     catalog
         .remember_trash("project_1", 1, true)
         .await
         .expect("remembering should succeed");
-    // then: it is in the trash
     assert!(
         in_the_trash(catalog.uncommitted(), "project_1").await,
         "nothing of it is left, not even the version it reached"
     );
+    // and: the one deleted lately still guards against a late trashing
+    catalog
+        .remember_trash("project_lately", 6, true)
+        .await
+        .expect("remembering should succeed");
+    assert!(!in_the_trash(catalog.uncommitted(), "project_lately").await);
+    // and: the one only in the trash is kept
+    assert!(in_the_trash(catalog.uncommitted(), "project_trashed").await);
 }
 
 fn on_the_day(seconds: i64) -> OffsetDateTime {
@@ -1018,7 +1092,11 @@ macro_rules! conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            the_trash_of_a_deleted_project_is_forgotten_whole
+            a_deleted_project_leaves_the_trash_and_a_late_trashing_brings_it_not_back
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            the_trash_of_projects_deleted_long_ago_is_forgotten_no_more_than_asked_at_a_time
         );
         $crate::catalog_conformance_case!(
             $workbench,

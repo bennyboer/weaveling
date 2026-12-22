@@ -89,10 +89,10 @@ impl<C: AccountCatalog> Committing<'_, C> {
         .expect("remembering should succeed");
     }
 
-    pub async fn forget_trash(&self, project: &str) {
+    pub async fn forget_trash(&self, project: &str, version: u64, at: OffsetDateTime) {
         transacting::retrying!(self.transactions, |transaction| {
             self.catalog
-                .forget_trash(transaction, project)
+                .forget_trash(transaction, project, Version::of(version), at)
                 .await
                 .map_err(Tried::Refused)?;
 
@@ -739,15 +739,17 @@ pub async fn an_older_trashing_heard_after_a_newer_restoring_changes_nothing(
     assert!(!in_the_trash(catalog, "project_loom").await);
 }
 
-pub async fn the_trash_of_a_deleted_project_is_forgotten_whole(
+pub async fn a_deleted_project_leaves_the_trash_and_a_late_trashing_brings_it_not_back(
     catalog: &Committing<'_, impl AccountCatalog>,
 ) {
     // given: two trashed projects
     catalog.trash("project_loom", 5, true).await;
     catalog.trash("project_quilt", 5, true).await;
 
-    // when: one of them is forgotten
-    catalog.forget_trash("project_loom").await;
+    // when: one of them is deleted
+    catalog
+        .forget_trash("project_loom", 7, clock::at(1_000))
+        .await;
 
     // then: it is not in the trash
     assert!(!in_the_trash(catalog, "project_loom").await);
@@ -756,13 +758,47 @@ pub async fn the_trash_of_a_deleted_project_is_forgotten_whole(
         in_the_trash(catalog, "project_quilt").await,
         "each project for itself"
     );
-    // when: the forgotten one is trashed again from its first version
+    // when: an older trashing of the deleted one is heard late
+    catalog.trash("project_loom", 6, true).await;
+    // then: it is still not in the trash
+    assert!(!in_the_trash(catalog, "project_loom").await);
+}
+
+pub async fn the_trash_of_projects_deleted_long_ago_is_forgotten_no_more_than_asked_at_a_time(
+    catalog: &Committing<'_, impl AccountCatalog>,
+) {
+    // given: three projects deleted long ago, one lately and one only in the trash
+    for (project, seconds) in [
+        ("project_loom", 1_000),
+        ("project_quilt", 2_000),
+        ("project_weft", 3_000),
+        ("project_lately", 8_000),
+    ] {
+        catalog.forget_trash(project, 7, clock::at(seconds)).await;
+    }
+    catalog.trash("project_trashed", 5, true).await;
+
+    // when: what was laid before a moment between is forgotten two at a time
+    let first = catalog
+        .forget_tombstones_laid_before(clock::at(5_000), 2)
+        .await;
+    let second = catalog
+        .forget_tombstones_laid_before(clock::at(5_000), 2)
+        .await;
+
+    // then: the three deleted long ago are forgotten
+    assert_eq!((first, second), (2, 1));
+    // and: a trashing of one of them heard after that is taken in from its first version
     catalog.trash("project_loom", 1, true).await;
-    // then: it is in the trash
     assert!(
         in_the_trash(catalog, "project_loom").await,
         "nothing of it is left, not even the version it reached"
     );
+    // and: the one deleted lately still guards against a late trashing
+    catalog.trash("project_lately", 6, true).await;
+    assert!(!in_the_trash(catalog, "project_lately").await);
+    // and: the one only in the trash is kept
+    assert!(in_the_trash(catalog, "project_trashed").await);
 }
 
 pub async fn a_trashing_in_a_dropped_transaction_leaves_nothing(
@@ -958,7 +994,14 @@ macro_rules! conformance_tests {
             $workbench,
             an_older_trashing_heard_after_a_newer_restoring_changes_nothing
         );
-        $crate::catalog_conformance_case!($workbench, the_trash_of_a_deleted_project_is_forgotten_whole);
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_deleted_project_leaves_the_trash_and_a_late_trashing_brings_it_not_back
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            the_trash_of_projects_deleted_long_ago_is_forgotten_no_more_than_asked_at_a_time
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             a_trashing_in_a_dropped_transaction_leaves_nothing

@@ -34,7 +34,11 @@ impl KeptHandler for RememberTrashedProjectsListener {
             ProjectEventDTO::Deleted => {
                 return Ok(self
                     .members
-                    .forget_trash(Some(transaction), &project)
+                    .forget_trash(
+                        Some(transaction),
+                        &project,
+                        Version::of(told.aggregate.version),
+                    )
                     .await?);
             }
             _ => return Err("this tells neither a trashing, a restoring nor a deletion".into()),

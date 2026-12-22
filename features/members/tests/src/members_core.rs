@@ -4,12 +4,13 @@ use authorizing::AllowingEverything;
 use clock::FixedClock;
 use eventsourcing::{
     AccountId, Agent, EventStore, FailsAppending, InMemoryEventStore, ServiceError, StoreError,
+    Version,
 };
 use inbox::{InMemoryInbox, Inboxed};
 use members_catalog::InMemoryMembershipCatalog;
 use members_core::{
     AccountParts, InMemoryAccountPeople, MembersCore, MembersCoreError, MembersError, MembersEvent,
-    MembersStores, Role,
+    MembersStores, MembershipCatalog, ProjectLink, Role,
 };
 use members_messaging::DisbandMembersOfDeletedProjectListener;
 use messaging::Listener;
@@ -235,4 +236,54 @@ async fn an_owner_stepped_down_removes_nobody() {
             MembersError::NotAnOwner
         )))
     ));
+}
+
+#[tokio::test]
+async fn the_trash_of_a_deleted_project_guards_against_a_late_trashing_until_its_tombstone_is_forgotten()
+ {
+    // given: a project deleted at version 7
+    let catalog = Arc::new(InMemoryMembershipCatalog::new());
+    let members = MembersCore::new(
+        MembersStores {
+            store: Arc::new(InMemoryEventStore::new()),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            catalog: catalog.clone(),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+        },
+        Arc::new(AllowingEverything),
+        Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
+    );
+    let project = ProjectLink::from("project_1");
+    members
+        .forget_trash(None, &project, Version::of(7))
+        .await
+        .expect("forgetting should succeed");
+    let in_the_trash = || async {
+        catalog
+            .is_in_the_trash(None, &project)
+            .await
+            .expect("asking should succeed")
+    };
+
+    // when: an older trashing is heard late
+    members
+        .remember_trash(None, &project, Version::of(6), true)
+        .await
+        .expect("remembering should succeed");
+    // then: the project is not in the trash
+    assert!(!in_the_trash().await);
+
+    // when: the tombstones laid before a moment after the deletion are forgotten
+    let forgotten = members
+        .forget_tombstones_laid_before(OffsetDateTime::UNIX_EPOCH + time::Duration::SECOND, 10)
+        .await
+        .expect("forgetting should succeed");
+    // then: the deleted project's trash is among them
+    assert_eq!(forgotten, 1);
+    // and: a trashing heard after that is taken in from its first version
+    members
+        .remember_trash(None, &project, Version::of(1), true)
+        .await
+        .expect("remembering should succeed");
+    assert!(in_the_trash().await);
 }

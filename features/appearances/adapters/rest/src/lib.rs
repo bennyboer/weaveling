@@ -231,6 +231,14 @@ impl AppearanceCatalog for TellingAppearances {
         Ok(appeared)
     }
 
+    async fn is_project_forgotten(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError> {
+        self.kept.is_project_forgotten(transaction, project).await
+    }
+
     async fn remember_place_project(
         &self,
         transaction: &mut Transaction,

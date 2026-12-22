@@ -34,5 +34,6 @@ CREATE TABLE disbanded_projects (
 CREATE TABLE trashed_projects (
     project       TEXT    PRIMARY KEY,
     version       INTEGER NOT NULL,
-    in_the_trash  INTEGER NOT NULL
+    in_the_trash  INTEGER NOT NULL,
+    gone_at       TEXT
 );

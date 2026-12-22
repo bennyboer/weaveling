@@ -31,6 +31,13 @@ CREATE TABLE place_tombstones (
 
 CREATE INDEX gone_places_by_laid_at ON place_tombstones (laid_at);
 
+CREATE TABLE project_tombstones (
+    project  TEXT NOT NULL PRIMARY KEY,
+    laid_at  TEXT NOT NULL
+);
+
+CREATE INDEX gone_projects_by_laid_at ON project_tombstones (laid_at);
+
 CREATE TABLE subject_projects (
     subject_type  TEXT NOT NULL,
     subject_id    TEXT NOT NULL,
