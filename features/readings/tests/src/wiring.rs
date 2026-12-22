@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use access::{AccessAuthorizer, InMemoryAccess, KnownAccess};
-use accounts_support::InMemoryAccountNames;
+use accounts_support::InMemoryAccountPeople;
 use admitting::Routes;
 use axum_test::TestServer;
 use clock::Clock;
@@ -12,7 +12,7 @@ use live::{Broadcaster, Topics};
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
 use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
-use readings_core::{KnownBooks, KnownSceneTexts, ReadingsCore};
+use readings_core::{AccountParts, KnownBooks, KnownSceneTexts, ReadingsCore};
 use transacting::InMemoryTransactions;
 use wiring::{Context, Heard, Secrets};
 
@@ -54,7 +54,7 @@ impl Bench {
             books: self.books,
             scene_texts: self.scene_texts,
             copies: Arc::new(InMemoryReadingCopyCatalog::new()),
-            names: Arc::new(InMemoryAccountNames::new()),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
             guest_access: guest_access.clone(),
             reading_copy_contents: contents.clone(),
             events: Arc::new(InMemoryEventStore::enqueuing_to(

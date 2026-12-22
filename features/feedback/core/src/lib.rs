@@ -23,7 +23,7 @@ pub use catalog::{
 pub use comment::{Comment, CommentBlock, CommentRun, InvalidComment, Mentioned};
 pub use error::FeedbackError;
 pub use feedback::{
-    Asked, COUNTED_AT_ONCE, Catalogued, Counted, FeedbackCore, FeedbackStores, Giver,
+    AccountParts, Asked, COUNTED_AT_ONCE, Catalogued, Counted, FeedbackCore, FeedbackStores, Giver,
     ListedFeedback, Mentionable, MentionedAs, Order, Page, Pending, Places, Remembered, Status,
 };
 pub use following::{FeedbackFollowers, NobodyFollows};

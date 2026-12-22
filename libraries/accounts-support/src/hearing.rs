@@ -5,7 +5,7 @@ use eventsourcing::AccountId;
 use time::OffsetDateTime;
 use transacting::{Failure, LostRace, Transaction, Transactions};
 
-use crate::{AccountNameCatalog, AccountNameError};
+use crate::{AccountsError, KnownAccounts};
 
 /// The names a feature's core hears from the accounts.
 ///
@@ -38,9 +38,9 @@ pub trait HearsAccountNames: Send + Sync {
 /// Then it hears every name through them in the same way, so no core writes the hearing again.
 pub trait KeepsAccountNames: Send + Sync {
     /// The core's own refusal, which a failure of the names or of a transaction becomes.
-    type Refused: Error + From<AccountNameError> + From<Failure> + LostRace + Send + Sync + 'static;
+    type Refused: Error + From<AccountsError> + From<Failure> + LostRace + Send + Sync + 'static;
 
-    fn kept_names(&self) -> &dyn AccountNameCatalog;
+    fn kept_accounts(&self) -> &dyn KnownAccounts;
 
     fn transactions(&self) -> &dyn Transactions;
 }
@@ -57,7 +57,7 @@ impl<T: KeepsAccountNames> HearsAccountNames for T {
         name: &str,
     ) -> Result<(), T::Refused> {
         transacting::joining!(self.transactions(), within, |transaction| {
-            self.kept_names()
+            self.kept_accounts()
                 .remember_name(transaction, account, name)
                 .await?;
 
@@ -73,8 +73,8 @@ impl<T: KeepsAccountNames> HearsAccountNames for T {
         at: OffsetDateTime,
     ) -> Result<(), T::Refused> {
         transacting::joining!(self.transactions(), within, |transaction| {
-            self.kept_names()
-                .forget_name(transaction, account, at)
+            self.kept_accounts()
+                .forget(transaction, account, at)
                 .await?;
 
             Ok::<_, T::Refused>(())

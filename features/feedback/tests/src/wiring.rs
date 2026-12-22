@@ -2,7 +2,7 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 use access::{AccessAuthorizer, HearsAccess, Role};
-use accounts_support::{HearsAccountNames, InMemoryAccountNames};
+use accounts_support::{HearsAccountNames, InMemoryAccountPeople};
 use admitting::Routes;
 use axum::Router;
 use axum::extract::{Request, State};
@@ -15,7 +15,8 @@ use feedback_catalog::{
     InMemoryPendingDraftCatalog, InMemoryWatchCatalog,
 };
 use feedback_core::{
-    FeedbackCore, FeedbackEvent, KnownReadingCopy, ProjectLink, ReadingCopyLink, WatchCatalog,
+    AccountParts, FeedbackCore, FeedbackEvent, KnownReadingCopy, ProjectLink, ReadingCopyLink,
+    WatchCatalog,
 };
 use guests_support::InMemoryGuestAccess;
 use inbox::InMemoryInbox;
@@ -103,7 +104,7 @@ fn wired(clock: Arc<dyn Clock>) -> Fed {
         feedback: Arc::new(InMemoryFeedbackCatalog::new()),
         reading_copies: copies.clone(),
         pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),
-        names: Arc::new(InMemoryAccountNames::new()),
+        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
         guests: guests.clone(),
         project_guests: project_guests.clone(),
         guest_access: guest_access.clone(),

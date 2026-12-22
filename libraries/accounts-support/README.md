@@ -12,15 +12,17 @@ Some features need to know something about an account. Feedback names whoever ga
   - A language is kept only if it is newer than the one kept.
   - `forget(account, at)` forgets everything of a deleted account, and lays a tombstone at `at`.
 - **Each part is read through a trait of its own**, with the part's own types:
-  - `AccountNames`: `names_of(accounts)`.
+  - `AccountNames`: `names_of(accounts)` and `name_of(account)`.
   - `AccountAddresses`: `address_of(account)` and `account_at(address)`.
   - `AccountLanguages`: `language_of(account)`.
   - `AccountPeople`: `people(accounts)`, those with both a name and an address, for a feature that needs both.
-  - A feature's core asks only for the traits it reads. A read takes the caller's transaction if it has one, so it sees what that transaction wrote.
+  - A feature's core asks only for the traits it reads, bundled in a struct of its own, `AccountParts`, with `KnownAccounts` as `kept`. A read takes the caller's transaction if it has one, so it sees what that transaction wrote.
 
 **A deleted account leaves a tombstone.** So a message that arrives after the deletion, late or twice, brings back no part of it, and takes no address from whoever has it now. `forget_tombstones_laid_before(before, at_most)` deletes old tombstones, the oldest first. Each feature's tombstone chore calls it once no late message can arrive any more.
 
-**The listeners pass what they hear to the core through `HearsAccountNames`** (`remember_account_name`, `forget_account_name`). A core does not write these itself. It implements `KeepsAccountNames` instead, which hands over where it keeps the names (`kept_names()`) and its transactions (`transactions()`). The blanket implementation then hears every name in the same way, as `access`'s `KeepsAccess` does for who may do what. `AccountNameCatalog` is what readings, feedback and guests still use for the names; it goes once they ask for the parts.
+**The listeners pass what they hear to the core through `HearsAccountNames`** (`remember_account_name`, `forget_account_name`). A core does not write these itself. It implements `KeepsAccountNames` instead, which hands over how it keeps the accounts (`kept_accounts()`) and its transactions (`transactions()`). The blanket implementation then hears every name in the same way, as `access`'s `KeepsAccess` does for who may do what. Readings, feedback and guests hear names this way; notifications, members and invitations hear more parts and write them through their own cores.
+
+**The code is split by side:** `keeping.rs` holds `KnownAccounts`, `parts.rs` the read parts and `Person`, `error.rs` `AccountsError`.
 
 **The library knows no feature's contract.** Each feature's listener reads the accounts' events itself.
 

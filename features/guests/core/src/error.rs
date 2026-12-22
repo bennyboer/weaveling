@@ -1,5 +1,5 @@
 use access::AccessError;
-use accounts_support::AccountNameError;
+use accounts_support::AccountsError;
 use authorizing::AuthorizerError;
 use blocks_support::KnownBlocksError;
 use email::InvalidEmailAddress;
@@ -63,7 +63,7 @@ pub enum GuestsError {
     #[error(transparent)]
     Access(#[from] AccessError),
     #[error(transparent)]
-    AccountNames(#[from] AccountNameError),
+    AccountNames(#[from] AccountsError),
     #[error(transparent)]
     Catalog(#[from] CatalogError),
     #[error(transparent)]

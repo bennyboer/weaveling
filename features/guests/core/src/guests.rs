@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use access::AccessAuthorizer;
-use accounts_support::AccountNameCatalog;
+use accounts_support::{AccountNames, KnownAccounts};
 use authorizing::{Act, Authorizer, Verdict};
 use blocks_support::{KeepsBlocks, KnownBlocks};
 use clock::Clock;
@@ -69,12 +69,29 @@ pub struct GuestStores {
 
 /// What guests keeps from other features' messages: account names, project names, access and kept blocks.
 pub struct Remembered {
-    pub names: Arc<dyn AccountNameCatalog>,
+    pub accounts: AccountParts,
     pub projects: Arc<dyn KnownProjects>,
     pub access: AccessAuthorizer,
     /// The blocks the guests keep: only those of an address that blocks every mail from the instance,
     /// so that it is not mailed a guest's own link.
     pub blocks: Arc<dyn KnownBlocks>,
+}
+
+/// What guests keeps of the accounts: how it is written, and the names it reads.
+#[derive(Clone)]
+pub struct AccountParts {
+    pub kept: Arc<dyn KnownAccounts>,
+    pub names: Arc<dyn AccountNames>,
+}
+
+impl AccountParts {
+    /// One store of what is kept of the accounts, handed over as each part guests reads.
+    pub fn of<T: KnownAccounts + AccountNames + 'static>(store: Arc<T>) -> Self {
+        Self {
+            kept: store.clone(),
+            names: store,
+        }
+    }
 }
 
 /// What decides who may do what, and how often: the authorizer, the throttles, and the key addresses are digested with.
@@ -94,7 +111,7 @@ pub struct GuestsCore {
     pub(crate) known_project_guest_events: Arc<EventSourcingService<KnownProjectGuest>>,
     pub(crate) invitations: Arc<dyn GuestInvitationCatalog>,
     pub(crate) subjects: Arc<dyn SubjectCatalog>,
-    pub(crate) names: Arc<dyn AccountNameCatalog>,
+    pub(crate) accounts: AccountParts,
     pub(crate) projects: Arc<dyn KnownProjects>,
     pub(crate) guests: Arc<dyn GuestCatalog>,
     pub(crate) known_project_guests: Arc<dyn KnownProjectGuestCatalog>,
@@ -130,7 +147,7 @@ impl GuestsCore {
             transactions,
         } = stores;
         let Remembered {
-            names,
+            accounts,
             projects,
             access,
             blocks,
@@ -159,7 +176,7 @@ impl GuestsCore {
             invitation_store,
             invitations,
             subjects,
-            names,
+            accounts,
             projects,
             guests,
             known_project_guests,
@@ -606,7 +623,8 @@ impl GuestsCore {
                 .await?;
 
             let names = self
-                .names
+                .accounts
+                .kept
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 

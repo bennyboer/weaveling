@@ -1,5 +1,5 @@
 use access::AccessError;
-use accounts_support::AccountNameError;
+use accounts_support::AccountsError;
 use authorizing::AuthorizerError;
 use eventsourcing::ServiceError;
 use guests_support::GuestAccessError;
@@ -23,7 +23,7 @@ pub enum ReadingsError {
     #[error(transparent)]
     Access(#[from] AccessError),
     #[error(transparent)]
-    AccountNames(#[from] AccountNameError),
+    AccountNames(#[from] AccountsError),
     #[error(transparent)]
     GuestAccess(#[from] GuestAccessError),
     #[error("there is no such project")]

@@ -1,4 +1,4 @@
-use accounts_support::{AccountNameCatalog, KeepsAccountNames};
+use accounts_support::{KeepsAccountNames, KnownAccounts};
 use transacting::Transactions;
 
 use crate::error::GuestsError;
@@ -8,8 +8,8 @@ use crate::guests::GuestsCore;
 impl KeepsAccountNames for GuestsCore {
     type Refused = GuestsError;
 
-    fn kept_names(&self) -> &dyn AccountNameCatalog {
-        &*self.names
+    fn kept_accounts(&self) -> &dyn KnownAccounts {
+        &*self.accounts.kept
     }
 
     fn transactions(&self) -> &dyn Transactions {

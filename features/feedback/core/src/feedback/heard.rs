@@ -1,4 +1,4 @@
-use accounts_support::{AccountNameCatalog, KeepsAccountNames};
+use accounts_support::{KeepsAccountNames, KnownAccounts};
 use eventsourcing::GuestId;
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
@@ -13,8 +13,8 @@ use crate::link::{KnownProjectGuestLink, ReadingCopyLink};
 impl KeepsAccountNames for FeedbackCore {
     type Refused = FeedbackError;
 
-    fn kept_names(&self) -> &dyn AccountNameCatalog {
-        &*self.names
+    fn kept_accounts(&self) -> &dyn KnownAccounts {
+        &*self.accounts.kept
     }
 
     fn transactions(&self) -> &dyn Transactions {
@@ -179,7 +179,8 @@ impl FeedbackCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
             let names = self
-                .names
+                .accounts
+                .kept
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
             let access = self

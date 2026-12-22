@@ -2,7 +2,7 @@ use std::error::Error;
 use std::sync::Arc;
 use std::time::Duration;
 
-use accounts_support::{AccountNameCatalog, InMemoryAccountNames};
+use accounts_support::InMemoryAccountPeople;
 use async_trait::async_trait;
 use chores::{Chore, ForgetOldTombstones};
 use eventsourcing::{EventStore, InMemoryEventStore};
@@ -11,8 +11,9 @@ use feedback_catalog::{
     InMemoryKnownReadingCopies, InMemoryPendingDraftCatalog, InMemoryWatchCatalog,
 };
 use feedback_core::{
-    FeedbackCatalog, FeedbackCore, FeedbackEvent, FeedbackStores, KnownGuests, KnownProjectGuests,
-    KnownReadingCopies, PendingDraftCatalog, Remembered, WatchCatalog, WatchesEvent,
+    AccountParts, FeedbackCatalog, FeedbackCore, FeedbackEvent, FeedbackStores, KnownGuests,
+    KnownProjectGuests, KnownReadingCopies, PendingDraftCatalog, Remembered, WatchCatalog,
+    WatchesEvent,
 };
 use feedback_messaging::{
     CatalogueFeedbackListener, CatalogueWatchesListener, DropDraftsOfDeletedAccountListener,
@@ -106,7 +107,7 @@ pub struct Ports {
     pub feedback: Arc<dyn FeedbackCatalog>,
     pub reading_copies: Arc<dyn KnownReadingCopies>,
     pub pending_drafts: Arc<dyn PendingDraftCatalog>,
-    pub names: Arc<dyn AccountNameCatalog>,
+    pub accounts: AccountParts,
     pub guests: Arc<dyn KnownGuests>,
     pub project_guests: Arc<dyn KnownProjectGuests>,
     pub guest_access: Arc<dyn KnownGuestAccess>,
@@ -136,7 +137,7 @@ pub fn core(
         },
         Remembered {
             reading_copies: ports.reading_copies.clone(),
-            names: ports.names.clone(),
+            accounts: ports.accounts.clone(),
             guests: ports.guests.clone(),
             project_guests: ports.project_guests.clone(),
             guest_access: ports.guest_access.clone(),
@@ -225,7 +226,7 @@ fn kept_in_memory(context: &Context) -> Ports {
         feedback: Arc::new(InMemoryFeedbackCatalog::new()),
         reading_copies: Arc::new(InMemoryKnownReadingCopies::new()),
         pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),
-        names: Arc::new(InMemoryAccountNames::new()),
+        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
         guests: Arc::new(InMemoryKnownGuests::new()),
         project_guests: Arc::new(InMemoryKnownProjectGuests::new()),
         guest_access: Arc::new(InMemoryGuestAccess::new()),
@@ -276,7 +277,9 @@ impl Feature for FeedbackFeature {
             pending_drafts: Arc::new(feedback_catalog::PostgresPendingDraftCatalog::new(
                 pool.clone(),
             )),
-            names: Arc::new(accounts_support::PostgresAccountNames::new(pool.clone())),
+            accounts: AccountParts::of(Arc::new(accounts_support::PostgresAccountPeople::new(
+                pool.clone(),
+            ))),
             guests: Arc::new(feedback_catalog::PostgresKnownGuests::new(pool.clone())),
             project_guests: Arc::new(feedback_catalog::PostgresKnownProjectGuests::new(
                 pool.clone(),
@@ -330,7 +333,9 @@ impl Feature for FeedbackFeature {
             pending_drafts: Arc::new(feedback_catalog::SqlitePendingDraftCatalog::new(
                 pool.clone(),
             )),
-            names: Arc::new(accounts_support::SqliteAccountNames::new(pool.clone())),
+            accounts: AccountParts::of(Arc::new(accounts_support::SqliteAccountPeople::new(
+                pool.clone(),
+            ))),
             guests: Arc::new(feedback_catalog::SqliteKnownGuests::new(pool.clone())),
             project_guests: Arc::new(feedback_catalog::SqliteKnownProjectGuests::new(
                 pool.clone(),

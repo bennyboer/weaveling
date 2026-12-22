@@ -51,7 +51,7 @@ mod tests {
     use std::sync::Arc;
 
     use access::{AccessAuthorizer, InMemoryAccess};
-    use accounts_support::{AccountNameCatalog, InMemoryAccountNames};
+    use accounts_support::{AccountNames, InMemoryAccountPeople};
     use clock::FixedClock;
     use email::AddressKey;
     use eventsourcing::InMemoryEventStore;
@@ -68,7 +68,7 @@ mod tests {
 
     use super::*;
 
-    use guests_core::{Guards, GuestStores, Remembered};
+    use guests_core::{AccountParts, Guards, GuestStores, Remembered};
 
     fn told(key: &str, body: Value, version: u64) -> Message {
         Message::opening(
@@ -89,7 +89,7 @@ mod tests {
         // given: the listener remembering account names
         let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
         let transactions = Arc::new(InMemoryTransactions::new());
-        let names = Arc::new(InMemoryAccountNames::new());
+        let names = Arc::new(InMemoryAccountPeople::new());
         let access = AccessAuthorizer::new(Arc::new(InMemoryAccess::new()));
         let listener = Inboxed::new(
             RememberAccountNamesListener::new(GuestsCore::new(
@@ -108,7 +108,7 @@ mod tests {
                     transactions: transactions.clone(),
                 },
                 Remembered {
-                    names: names.clone(),
+                    accounts: AccountParts::of(names.clone()),
                     projects: Arc::new(InMemoryKnownProjects::new()),
                     access: access.clone(),
                     blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new()),

@@ -2,7 +2,7 @@ use std::error::Error;
 use std::sync::Arc;
 use std::time::Duration;
 
-use accounts_support::{AccountNameCatalog, InMemoryAccountNames};
+use accounts_support::InMemoryAccountPeople;
 use async_trait::async_trait;
 use chores::{Chore, ForgetOldTombstones};
 use eventsourcing::EventStore;
@@ -14,8 +14,8 @@ use readings_catalog::{
     InMemoryReadingCopyContents,
 };
 use readings_core::{
-    KnownBooks, KnownSceneTexts, ReadingCopyCatalog, ReadingCopyContents, ReadingCopyEvent,
-    ReadingStores, ReadingsCore, Remembered,
+    AccountParts, KnownBooks, KnownSceneTexts, ReadingCopyCatalog, ReadingCopyContents,
+    ReadingCopyEvent, ReadingStores, ReadingsCore, Remembered,
 };
 use readings_messaging::{
     CatalogueReadingCopiesListener, DeleteCopiesOfDeletedProjectListener,
@@ -65,7 +65,7 @@ pub struct Ports {
     pub books: Arc<dyn KnownBooks>,
     pub scene_texts: Arc<dyn KnownSceneTexts>,
     pub copies: Arc<dyn ReadingCopyCatalog>,
-    pub names: Arc<dyn AccountNameCatalog>,
+    pub accounts: AccountParts,
     pub guest_access: Arc<dyn KnownGuestAccess>,
     pub reading_copy_contents: Arc<dyn ReadingCopyContents>,
     pub events: Arc<dyn EventStore<ReadingCopyEvent>>,
@@ -95,7 +95,7 @@ pub fn core(
         Remembered {
             books: ports.books.clone(),
             scene_texts: ports.scene_texts.clone(),
-            names: ports.names.clone(),
+            accounts: ports.accounts.clone(),
             guest_access: ports.guest_access.clone(),
             access: ports.heard.access.clone(),
         },
@@ -172,7 +172,7 @@ impl Feature for ReadingsFeature {
             books: Arc::new(InMemoryKnownBooks::new()),
             scene_texts: Arc::new(InMemoryKnownSceneTexts::new()),
             copies: Arc::new(InMemoryReadingCopyCatalog::new()),
-            names: Arc::new(InMemoryAccountNames::new()),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
             guest_access: Arc::new(InMemoryGuestAccess::new()),
             reading_copy_contents: Arc::new(InMemoryReadingCopyContents::new()),
             events,
@@ -201,7 +201,9 @@ impl Feature for ReadingsFeature {
             copies: Arc::new(readings_catalog::PostgresReadingCopyCatalog::new(
                 pool.clone(),
             )),
-            names: Arc::new(accounts_support::PostgresAccountNames::new(pool.clone())),
+            accounts: AccountParts::of(Arc::new(accounts_support::PostgresAccountPeople::new(
+                pool.clone(),
+            ))),
             guest_access: Arc::new(guests_support::PostgresGuestAccess::new(pool.clone())),
             reading_copy_contents: Arc::new(readings_catalog::PostgresReadingCopyContents::new(
                 pool.clone(),
@@ -246,7 +248,9 @@ impl Feature for ReadingsFeature {
             copies: Arc::new(readings_catalog::SqliteReadingCopyCatalog::new(
                 pool.clone(),
             )),
-            names: Arc::new(accounts_support::SqliteAccountNames::new(pool.clone())),
+            accounts: AccountParts::of(Arc::new(accounts_support::SqliteAccountPeople::new(
+                pool.clone(),
+            ))),
             guest_access: Arc::new(guests_support::SqliteGuestAccess::new(pool.clone())),
             reading_copy_contents: Arc::new(readings_catalog::SqliteReadingCopyContents::new(
                 pool.clone(),

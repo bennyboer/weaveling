@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use access::{AccessAuthorizer, InMemoryAccess};
-use accounts_support::{HearsAccountNames, InMemoryAccountNames};
+use accounts_support::{HearsAccountNames, InMemoryAccountPeople};
 use admitting::Routes;
 use async_trait::async_trait;
 use axum::http::StatusCode;
@@ -20,8 +20,8 @@ use guests_contract::{
     MakeGuestInvitationsRequest, SubjectDTO,
 };
 use guests_core::{
-    GuestInvitationEvent, GuestsCore, KIND, KnownSubject, ProjectLink, ReadingCopyLink, SharedAs,
-    Subject,
+    AccountParts, GuestInvitationEvent, GuestsCore, KIND, KnownSubject, ProjectLink,
+    ReadingCopyLink, SharedAs, Subject,
 };
 use inbox::InMemoryInbox;
 use mailing::FakeMailbox;
@@ -285,7 +285,7 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
     let ports = guests_wiring::Ports {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
-        names: Arc::new(InMemoryAccountNames::new()),
+        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
         projects: Arc::new(InMemoryKnownProjects::new()),
         guests: Arc::new(InMemoryGuestCatalog::new()),
         known_project_guests: Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new()),

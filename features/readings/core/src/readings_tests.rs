@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use access::{AccessAuthorizer, InMemoryAccess};
-use accounts_support::InMemoryAccountNames;
+use accounts_support::InMemoryAccountPeople;
 use async_trait::async_trait;
 use authorizing::AllowingEverything;
 use clock::FixedClock;
@@ -21,7 +21,7 @@ use crate::following::NobodyFollows;
 use crate::id::ReadingCopyId;
 use crate::link::{ProjectLink, SceneLink, SectionLink};
 use crate::readings::ReadingsCore;
-use crate::{ReadingStores, Remembered};
+use crate::{AccountParts, ReadingStores, Remembered};
 
 /// No reading copies, as these cases are about the live book.
 struct NoCopies;
@@ -230,7 +230,7 @@ fn readings(sections: Vec<OutlinedSection>, texts: &[(&str, &str)]) -> ReadingsC
                     .map(|(scene, words)| (SceneLink::from(*scene), text(words)))
                     .collect(),
             )),
-            names: Arc::new(InMemoryAccountNames::new()),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
             guest_access: Arc::new(InMemoryGuestAccess::new()),
             access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
         },

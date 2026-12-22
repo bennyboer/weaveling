@@ -137,7 +137,7 @@ mod tests {
     use std::sync::Arc;
 
     use access::{AccessAuthorizer, InMemoryAccess};
-    use accounts_support::InMemoryAccountNames;
+    use accounts_support::InMemoryAccountPeople;
     use clock::FixedClock;
     use email::{AddressKey, EmailAddress};
     use eventsourcing::{Agent, AggregateId, EventSourcingService, InMemoryEventStore};
@@ -158,7 +158,7 @@ mod tests {
 
     use super::*;
 
-    use guests_core::{Guards, GuestStores, Remembered};
+    use guests_core::{AccountParts, Guards, GuestStores, Remembered};
 
     #[tokio::test]
     async fn a_guest_who_joined_is_listed_and_found_by_their_access_token() {
@@ -185,7 +185,7 @@ mod tests {
                     transactions: transactions.clone(),
                 },
                 Remembered {
-                    names: Arc::new(InMemoryAccountNames::new()),
+                    accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
                     projects: Arc::new(InMemoryKnownProjects::new()),
                     access: access.clone(),
                     blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new()),

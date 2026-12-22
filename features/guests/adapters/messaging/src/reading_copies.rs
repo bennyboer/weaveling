@@ -112,7 +112,7 @@ impl KeptHandler for RememberReadingCopiesListener {
 #[cfg(test)]
 mod tests {
     use access::{AccessAuthorizer, InMemoryAccess};
-    use accounts_support::InMemoryAccountNames;
+    use accounts_support::InMemoryAccountPeople;
     use clock::FixedClock;
     use email::AddressKey;
     use eventsourcing::InMemoryEventStore;
@@ -131,7 +131,7 @@ mod tests {
 
     use super::*;
 
-    use guests_core::{Guards, GuestStores, Remembered};
+    use guests_core::{AccountParts, Guards, GuestStores, Remembered};
 
     struct Bench {
         subjects: Arc<InMemorySubjectCatalog>,
@@ -159,7 +159,7 @@ mod tests {
                 transactions: transactions.clone(),
             },
             Remembered {
-                names: Arc::new(InMemoryAccountNames::new()),
+                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
                 projects: Arc::new(InMemoryKnownProjects::new()),
                 access: access.clone(),
                 blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new()),

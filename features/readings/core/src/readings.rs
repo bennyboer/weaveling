@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use ::access::AccessAuthorizer;
-use accounts_support::AccountNameCatalog;
+use accounts_support::{AccountNames, KnownAccounts};
 use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
@@ -45,9 +45,26 @@ pub struct ReadingStores {
 pub struct Remembered {
     pub books: Arc<dyn KnownBooks>,
     pub scene_texts: Arc<dyn KnownSceneTexts>,
-    pub names: Arc<dyn AccountNameCatalog>,
+    pub accounts: AccountParts,
     pub guest_access: Arc<dyn KnownGuestAccess>,
     pub access: AccessAuthorizer,
+}
+
+/// What readings keeps of the accounts: how it is written, and the names it reads.
+#[derive(Clone)]
+pub struct AccountParts {
+    pub kept: Arc<dyn KnownAccounts>,
+    pub names: Arc<dyn AccountNames>,
+}
+
+impl AccountParts {
+    /// One store of what is kept of the accounts, handed over as each part readings reads.
+    pub fn of<T: KnownAccounts + AccountNames + 'static>(store: Arc<T>) -> Self {
+        Self {
+            kept: store.clone(),
+            names: store,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -55,7 +72,7 @@ pub struct ReadingsCore {
     books: Arc<dyn KnownBooks>,
     scene_texts: Arc<dyn KnownSceneTexts>,
     copies: Arc<dyn ReadingCopyCatalog>,
-    names: Arc<dyn AccountNameCatalog>,
+    accounts: AccountParts,
     guest_access: Arc<dyn KnownGuestAccess>,
     reading_copy_contents: Arc<dyn ReadingCopyContents>,
     events: Arc<EventSourcingService<ReadingCopy>>,
@@ -83,7 +100,7 @@ impl ReadingsCore {
         let Remembered {
             books,
             scene_texts,
-            names,
+            accounts,
             guest_access,
             access,
         } = remembered;
@@ -92,7 +109,7 @@ impl ReadingsCore {
             books,
             scene_texts,
             copies,
-            names,
+            accounts,
             guest_access,
             reading_copy_contents,
             events: Arc::new(EventSourcingService::new(events, clock.clone())),
@@ -203,7 +220,8 @@ impl ReadingsCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
             let names = self
-                .names
+                .accounts
+                .kept
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
             let copies_gone = self

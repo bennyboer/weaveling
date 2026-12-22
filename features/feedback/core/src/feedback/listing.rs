@@ -91,7 +91,7 @@ impl FeedbackCore {
         guests.dedup();
 
         Ok(Names {
-            accounts: self.names.names_of(&accounts).await?,
+            accounts: self.accounts.names.names_of(&accounts).await?,
             guests: match guests.is_empty() {
                 true => HashMap::new(),
                 false => self.guests.names_of(&guests).await?,

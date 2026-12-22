@@ -7,8 +7,7 @@ use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
 use crate::{
-    AccountAddresses, AccountLanguages, AccountNameCatalog, AccountNames, AccountPeople,
-    KnownAccounts, Person,
+    AccountAddresses, AccountLanguages, AccountNames, AccountPeople, KnownAccounts, Person,
 };
 
 #[async_trait::async_trait]
@@ -224,7 +223,7 @@ pub async fn one_name_asked_for_is_the_one_kept_or_none<W: Workbench>(bench: &W)
 
     // expect: the name of the account asked for
     assert_eq!(
-        AccountNameCatalog::name_of(bench.store(), &an_account("account_hedy"))
+        AccountNames::name_of(bench.store(), &an_account("account_hedy"))
             .await
             .expect("asking should succeed")
             .as_deref(),
@@ -232,7 +231,7 @@ pub async fn one_name_asked_for_is_the_one_kept_or_none<W: Workbench>(bench: &W)
     );
     // and: none for an account never heard of
     assert_eq!(
-        AccountNameCatalog::name_of(bench.store(), &an_account("account_unheard"))
+        AccountNames::name_of(bench.store(), &an_account("account_unheard"))
             .await
             .expect("asking should succeed"),
         None

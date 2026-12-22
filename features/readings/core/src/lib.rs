@@ -29,4 +29,4 @@ pub use reading_copy::{
     KIND, ReadingCopy, ReadingCopyCommand, ReadingCopyError, ReadingCopyEvent, Times,
 };
 pub use reading_copy_name::{InvalidReadingCopyName, ReadingCopyName};
-pub use readings::{ReadingStores, ReadingsCore, Remembered, ToldSection};
+pub use readings::{AccountParts, ReadingStores, ReadingsCore, Remembered, ToldSection};

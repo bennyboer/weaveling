@@ -342,7 +342,7 @@ impl ReadingsCore {
                 _ => None,
             })
             .collect();
-        let names = self.names.names_of(&makers).await?;
+        let names = self.accounts.names.names_of(&makers).await?;
         let now = self.clock.now();
 
         Ok(summaries

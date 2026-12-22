@@ -134,7 +134,7 @@ impl GuestsCore {
         &self,
         account: &AccountId,
     ) -> Result<Option<String>, GuestsError> {
-        Ok(self.names.name_of(account).await?)
+        Ok(self.accounts.names.name_of(account).await?)
     }
 
     pub(crate) async fn known_project_guest(
@@ -156,7 +156,7 @@ impl GuestsCore {
         in_subject: Option<InSubject>,
     ) -> Result<KnownGuest, GuestsError> {
         let name = match &known.who {
-            KnownAs::Account(account) => self.names.name_of(account).await?,
+            KnownAs::Account(account) => self.accounts.names.name_of(account).await?,
             KnownAs::Address(_) => known.name.map(|name| name.as_str().to_owned()),
         };
 

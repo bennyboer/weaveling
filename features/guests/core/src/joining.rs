@@ -129,7 +129,7 @@ impl GuestsCore {
             return Ok(InvitedTo::Full);
         }
         let shared_by = match &invitation.issued_by {
-            Some(account) => self.names.name_of(account).await?,
+            Some(account) => self.accounts.names.name_of(account).await?,
             None => None,
         };
 

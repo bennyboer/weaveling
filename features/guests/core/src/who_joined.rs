@@ -39,7 +39,7 @@ impl GuestsCore {
         let mut found = Vec::new();
         for joined in self.guests.guests_on(subject).await? {
             let name = match &joined.who {
-                Joiner::Account(account) => self.names.name_of(account).await?,
+                Joiner::Account(account) => self.accounts.names.name_of(account).await?,
                 Joiner::Named { name, .. } => Some(name.as_str().to_owned()),
             };
             found.push(JoinedGuest {

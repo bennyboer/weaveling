@@ -54,7 +54,7 @@ mod tests {
     use std::sync::Arc;
 
     use access::{AccessAuthorizer, InMemoryAccess};
-    use accounts_support::InMemoryAccountNames;
+    use accounts_support::InMemoryAccountPeople;
     use clock::FixedClock;
     use email::AddressKey;
     use eventsourcing::InMemoryEventStore;
@@ -72,7 +72,7 @@ mod tests {
 
     use super::*;
 
-    use guests_core::{Guards, GuestStores, Remembered};
+    use guests_core::{AccountParts, Guards, GuestStores, Remembered};
 
     fn told(key: &str, body: Value, version: u64) -> Message {
         Message::opening(
@@ -113,7 +113,7 @@ mod tests {
                     transactions: transactions.clone(),
                 },
                 Remembered {
-                    names: Arc::new(InMemoryAccountNames::new()),
+                    accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
                     projects: names.clone(),
                     access: access.clone(),
                     blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new()),

@@ -31,7 +31,7 @@ impl GuestsCore {
                 continue;
             };
             let shared_by = match self.invitation_issuer(&joined).await? {
-                Some(issuer) => self.names.name_of(&issuer).await?,
+                Some(issuer) => self.accounts.names.name_of(&issuer).await?,
                 None => None,
             };
             found.push(JoinedSubject {

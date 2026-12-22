@@ -22,7 +22,7 @@ mod watching;
 use std::sync::Arc;
 
 use ::access::AccessAuthorizer;
-use accounts_support::AccountNameCatalog;
+use accounts_support::{AccountNames, KnownAccounts};
 use authorizing::{AccessWatch, Act, Authorizer};
 use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
@@ -82,11 +82,28 @@ pub struct FeedbackStores {
 /// the guests a project knows, the guests let in, and access.
 pub struct Remembered {
     pub reading_copies: Arc<dyn KnownReadingCopies>,
-    pub names: Arc<dyn AccountNameCatalog>,
+    pub accounts: AccountParts,
     pub guests: Arc<dyn KnownGuests>,
     pub project_guests: Arc<dyn KnownProjectGuests>,
     pub guest_access: Arc<dyn KnownGuestAccess>,
     pub access: AccessAuthorizer,
+}
+
+/// What feedback keeps of the accounts: how it is written, and the names it reads.
+#[derive(Clone)]
+pub struct AccountParts {
+    pub kept: Arc<dyn KnownAccounts>,
+    pub names: Arc<dyn AccountNames>,
+}
+
+impl AccountParts {
+    /// One store of what is kept of the accounts, handed over as each part feedback reads.
+    pub fn of<T: KnownAccounts + AccountNames + 'static>(store: Arc<T>) -> Self {
+        Self {
+            kept: store.clone(),
+            names: store,
+        }
+    }
 }
 
 /// The feedback feature's only way in.
@@ -96,7 +113,7 @@ pub struct FeedbackCore {
     pub(crate) feedback: Arc<dyn FeedbackCatalog>,
     pub(crate) reading_copies: Arc<dyn KnownReadingCopies>,
     pub(crate) pending_drafts: Arc<dyn PendingDraftCatalog>,
-    pub(crate) names: Arc<dyn AccountNameCatalog>,
+    pub(crate) accounts: AccountParts,
     pub(crate) guests: Arc<dyn KnownGuests>,
     pub(crate) project_guests: Arc<dyn KnownProjectGuests>,
     pub(crate) guest_access: Arc<dyn KnownGuestAccess>,
@@ -128,7 +145,7 @@ impl FeedbackCore {
         } = stores;
         let Remembered {
             reading_copies,
-            names,
+            accounts,
             guests,
             project_guests,
             guest_access,
@@ -140,7 +157,7 @@ impl FeedbackCore {
             feedback,
             reading_copies,
             pending_drafts,
-            names,
+            accounts,
             guests,
             project_guests,
             guest_access,

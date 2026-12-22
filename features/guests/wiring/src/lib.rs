@@ -2,7 +2,7 @@ mod forgetting;
 
 use std::sync::Arc;
 
-use accounts_support::{AccountNameCatalog, InMemoryAccountNames};
+use accounts_support::InMemoryAccountPeople;
 use authorizing::Authorizer;
 use chores::ForgetOldTombstones;
 use eventsourcing::{EventStore, InMemoryEventStore};
@@ -12,8 +12,8 @@ use guests_catalog::{
     InMemoryPendingGuestInvitations, InMemorySubjectCatalog,
 };
 use guests_core::{
-    Guards, GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent, GuestMailing,
-    GuestSessions, GuestStores, GuestsCore, KnownBlocks, KnownProjectGuestCatalog,
+    AccountParts, Guards, GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent,
+    GuestMailing, GuestSessions, GuestStores, GuestsCore, KnownBlocks, KnownProjectGuestCatalog,
     KnownProjectGuestEvent, KnownProjects, PendingGuestInvitations, Remembered, SubjectCatalog,
 };
 use guests_messaging::{
@@ -41,7 +41,7 @@ use crate::forgetting::{
 pub struct Ports {
     pub invitations: Arc<dyn GuestInvitationCatalog>,
     pub subjects: Arc<dyn SubjectCatalog>,
-    pub names: Arc<dyn AccountNameCatalog>,
+    pub accounts: AccountParts,
     pub projects: Arc<dyn KnownProjects>,
     pub guests: Arc<dyn GuestCatalog>,
     pub known_project_guests: Arc<dyn KnownProjectGuestCatalog>,
@@ -77,7 +77,7 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
             transactions: ports.transactions.clone(),
         },
         Remembered {
-            names: ports.names.clone(),
+            accounts: ports.accounts.clone(),
             projects: ports.projects.clone(),
             access: ports.heard.access.clone(),
             blocks: ports.blocks.clone(),
@@ -164,7 +164,7 @@ fn kept_in_memory(context: &Context) -> Ports {
     Ports {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
-        names: Arc::new(InMemoryAccountNames::new()),
+        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
         projects: Arc::new(InMemoryKnownProjects::new()),
         guests: Arc::new(InMemoryGuestCatalog::new()),
         known_project_guests: Arc::new(InMemoryKnownProjectGuestCatalog::new()),
@@ -282,7 +282,9 @@ impl Feature for GuestsFeature {
                 pool.clone(),
             )),
             subjects: Arc::new(guests_catalog::PostgresSubjectCatalog::new(pool.clone())),
-            names: Arc::new(accounts_support::PostgresAccountNames::new(pool.clone())),
+            accounts: AccountParts::of(Arc::new(accounts_support::PostgresAccountPeople::new(
+                pool.clone(),
+            ))),
             projects: Arc::new(guests_catalog::PostgresKnownProjects::new(pool.clone())),
             guests: Arc::new(guests_catalog::PostgresGuestCatalog::new(pool.clone())),
             known_project_guests: Arc::new(guests_catalog::PostgresKnownProjectGuestCatalog::new(
@@ -345,7 +347,9 @@ impl Feature for GuestsFeature {
                 pool.clone(),
             )),
             subjects: Arc::new(guests_catalog::SqliteSubjectCatalog::new(pool.clone())),
-            names: Arc::new(accounts_support::SqliteAccountNames::new(pool.clone())),
+            accounts: AccountParts::of(Arc::new(accounts_support::SqliteAccountPeople::new(
+                pool.clone(),
+            ))),
             projects: Arc::new(guests_catalog::SqliteKnownProjects::new(pool.clone())),
             guests: Arc::new(guests_catalog::SqliteGuestCatalog::new(pool.clone())),
             known_project_guests: Arc::new(guests_catalog::SqliteKnownProjectGuestCatalog::new(
