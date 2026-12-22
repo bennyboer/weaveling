@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
 use email::EmailAddress;
@@ -58,6 +58,9 @@ const FORGET_OLD_TOMBSTONES: &str = "
         LIMIT ?2
     )
 ";
+
+const DELETED_AMONG: &str =
+    "SELECT account FROM account_tombstones WHERE account IN (SELECT value FROM json_each(?1))";
 
 const NAMES_OF: &str = "
     SELECT account, name FROM account_people
@@ -186,6 +189,21 @@ impl KnownAccounts for SqliteAccountPeople {
             .map_err(AccountsError::backend)?;
 
         Ok(())
+    }
+
+    async fn deleted_among(
+        &self,
+        within: Option<&mut Transaction>,
+        accounts: &[AccountId],
+    ) -> Result<HashSet<AccountId>, AccountsError> {
+        Ok(sqlx::query_scalar::<_, String>(DELETED_AMONG)
+            .bind(asked(accounts))
+            .fetch_all(sqlite::reader(within, &self.pool).map_err(AccountsError::backend)?)
+            .await
+            .map_err(AccountsError::backend)?
+            .into_iter()
+            .map(AccountId::from)
+            .collect())
     }
 
     async fn forget_tombstones_laid_before(

@@ -138,6 +138,13 @@ pub trait KnownProjects: Send + Sync {
         project: &ProjectLink,
     ) -> Result<Option<String>, CatalogError>;
 
+    /// Whether the project was heard deleted, while its tombstone is kept.
+    async fn has_tombstone(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError>;
+
     /// The names of those projects that are known and not deleted, asked for all at once.
     async fn names_of(
         &self,
@@ -148,14 +155,16 @@ pub trait KnownProjects: Send + Sync {
 /// Personal data: each account's id beside its address's digest, never the address itself.
 /// `known_accounts` keeps them, so that whatever an address blocks, while it is an account's,
 /// is that account's, shown and lifted where the account finds its blocks.
+/// Two accounts are known at one address only while the deletion of one of them is not heard yet,
+/// as no two accounts there are hold the same address.
 /// `known_account_tombstones` keeps the id of each account deleted, and since when,
 /// so a sign-up heard late does not remember it again.
 /// Cleaned up: an account's address is forgotten when it is deleted, leaving a tombstone;
 /// `forget-old-blocks-tombstones` forgets those once no message about the account can arrive.
 #[async_trait]
 pub trait KnownAccounts: Send + Sync {
-    /// Remembers the digest of an account's address; an account remembered already keeps the one it had,
-    /// and one forgotten is not remembered again.
+    /// Remembers the digest of an account's address, even one another account is known at;
+    /// an account remembered already keeps the one it had, and one forgotten is not remembered again.
     async fn remember(
         &self,
         transaction: &mut Transaction,
@@ -164,12 +173,13 @@ pub trait KnownAccounts: Send + Sync {
     ) -> Result<(), CatalogError>;
 
     /// Forgets an account's address, leaving a tombstone laid at `at`.
+    /// Tells the address forgotten, if the account was known at one.
     async fn forget(
         &self,
         transaction: &mut Transaction,
         account: &AccountId,
         at: OffsetDateTime,
-    ) -> Result<(), CatalogError>;
+    ) -> Result<Option<AddressDigest>, CatalogError>;
 
     /// Forgets at most `at_most` tombstones laid before `before`, the oldest first, telling how many.
     async fn forget_tombstones_laid_before(
@@ -179,7 +189,7 @@ pub trait KnownAccounts: Send + Sync {
         at_most: u64,
     ) -> Result<u64, CatalogError>;
 
-    /// The account whose address the digest is, if any.
+    /// The account whose address the digest is, if it is the only one known there.
     async fn account_at(
         &self,
         within: Option<&mut Transaction>,

@@ -153,10 +153,11 @@ impl KnownAccounts for InMemoryKnownAccounts {
         {
             return Ok(());
         }
-        let mut known = self.known.write().expect("known accounts lock poisoned");
-        if !known.contains_key(account) && !known.values().any(|held| held == address) {
-            known.insert(account.clone(), address.clone());
-        }
+        self.known
+            .write()
+            .expect("known accounts lock poisoned")
+            .entry(account.clone())
+            .or_insert_with(|| address.clone());
 
         Ok(())
     }
@@ -166,9 +167,10 @@ impl KnownAccounts for InMemoryKnownAccounts {
         transaction: &mut Transaction,
         account: &AccountId,
         at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
+    ) -> Result<Option<AddressDigest>, CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.known
+        let forgotten = self
+            .known
             .write()
             .expect("known accounts lock poisoned")
             .remove(account);
@@ -178,7 +180,7 @@ impl KnownAccounts for InMemoryKnownAccounts {
             .entry(account.clone())
             .or_insert(at);
 
-        Ok(())
+        Ok(forgotten)
     }
 
     async fn forget_tombstones_laid_before(
@@ -214,13 +216,16 @@ impl KnownAccounts for InMemoryKnownAccounts {
         _within: Option<&mut Transaction>,
         address: &AddressDigest,
     ) -> Result<Option<AccountId>, CatalogError> {
-        Ok(self
-            .known
-            .read()
-            .expect("known accounts lock poisoned")
+        let known = self.known.read().expect("known accounts lock poisoned");
+        let mut there = known
             .iter()
-            .find(|(_, held)| *held == address)
-            .map(|(account, _)| account.clone()))
+            .filter(|(_, held)| *held == address)
+            .map(|(account, _)| account);
+
+        Ok(match (there.next(), there.next()) {
+            (Some(account), None) => Some(account.clone()),
+            _ => None,
+        })
     }
 }
 
@@ -431,6 +436,20 @@ impl KnownProjects for InMemoryKnownProjects {
                 Some(KnownProject::Deleted { .. }) | None => None,
             },
         )
+    }
+
+    async fn has_tombstone(
+        &self,
+        _within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError> {
+        Ok(matches!(
+            self.known
+                .read()
+                .expect("known projects lock poisoned")
+                .get(project),
+            Some(KnownProject::Deleted { .. })
+        ))
     }
 }
 

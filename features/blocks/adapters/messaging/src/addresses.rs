@@ -228,6 +228,18 @@ mod tests {
         }
     }
 
+    fn lena_signed_up_as(account: &str) -> Message {
+        crate::addresses::tests::signed_up(SIGNED_UP, "SIGNED_UP", account, "lena@example.org")
+    }
+
+    async fn deleted(wired: &Wired, account: &str) {
+        wired
+            .blocks
+            .forget_account_address(None, &AccountId::from(account), OffsetDateTime::UNIX_EPOCH)
+            .await
+            .expect("the deletion is taken in");
+    }
+
     async fn blocked_by(wired: &Wired, account: &str) -> Vec<ListedSubject> {
         wired
             .blocks
@@ -271,9 +283,60 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_address_preventing_a_project_not_known_from_inviting_it_blocks_nothing() {
-        // given: lena's address preventing the shed from inviting it again, the shed not known
+    async fn an_address_preventing_a_project_not_known_yet_is_refused_until_the_project_is_known() {
+        // given: lena's address preventing the shed from inviting it again, the shed not known yet
         let wired = a_workbench().await;
+        let prevented = prevented_by_lena(&wired, "project_shed");
+        assert!(
+            wired.blocked_for_address.handle(&prevented).await.is_err(),
+            "a block dropped now would never be made"
+        );
+
+        // when: the shed is heard started, the block tried again, and lena signs up
+        wired
+            .blocks
+            .remember_project_name(
+                None,
+                &ProjectLink::from("project_shed"),
+                Version::of(1),
+                "The Shed",
+            )
+            .await
+            .expect("the shed is remembered");
+        wired
+            .blocked_for_address
+            .handle(&prevented)
+            .await
+            .expect("the block is taken in");
+        wired
+            .handed
+            .handle(&crate::addresses::tests::lena_signed_up_as("account_lena"))
+            .await
+            .expect("the sign-up is taken in");
+
+        // then: her account finds the shed blocked
+        assert_eq!(
+            blocked_by(&wired, "account_lena").await,
+            [ListedSubject::Project {
+                id: ProjectLink::from("project_shed"),
+                name: Some("The Shed".to_owned()),
+            }]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_address_preventing_a_project_deleted_from_inviting_it_blocks_nothing() {
+        // given: lena's address preventing the shed from inviting it again, the shed deleted
+        let wired = a_workbench().await;
+        wired
+            .blocks
+            .lay_project_tombstone(
+                None,
+                &ProjectLink::from("project_shed"),
+                OffsetDateTime::UNIX_EPOCH,
+            )
+            .await
+            .expect("the shed's tombstone is laid");
         wired
             .blocked_for_address
             .handle(&prevented_by_lena(&wired, "project_shed"))
@@ -320,6 +383,71 @@ mod tests {
 
         // then: his account finds nothing blocked
         assert_eq!(blocked_by(&wired, "account_bo").await, []);
+    }
+
+    #[tokio::test]
+    async fn an_address_signed_up_with_again_is_the_newer_accounts_once_the_older_is_heard_deleted()
+    {
+        // given: ada and then bo signed up with lena's address, ada's deletion not heard yet
+        let wired = a_workbench().await;
+        for account in ["account_ada", "account_bo"] {
+            wired
+                .handed
+                .handle(&crate::addresses::tests::lena_signed_up_as(account))
+                .await
+                .expect("the sign-up is taken in");
+        }
+
+        // when: the address prevents the loom from inviting it again
+        wired
+            .blocked_for_address
+            .handle(&prevented_by_lena(&wired, "project_loom"))
+            .await
+            .expect("the block is taken in");
+
+        // then: neither account finds it, as which of them the address is, is not known yet
+        assert_eq!(blocked_by(&wired, "account_ada").await, []);
+        assert_eq!(blocked_by(&wired, "account_bo").await, []);
+
+        // when: ada's deletion is heard
+        crate::addresses::tests::deleted(&wired, "account_ada").await;
+
+        // then: bo finds the loom blocked
+        assert_eq!(
+            blocked_by(&wired, "account_bo").await,
+            [crate::addresses::tests::the_loom()]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_account_heard_deleted_before_its_sign_up_takes_over_no_block() {
+        // given: lena's address preventing the loom from inviting it again, her account heard deleted
+        let wired = a_workbench().await;
+        wired
+            .blocked_for_address
+            .handle(&prevented_by_lena(&wired, "project_loom"))
+            .await
+            .expect("the block is taken in");
+        crate::addresses::tests::deleted(&wired, "account_lena").await;
+
+        // when: her sign-up is heard late
+        wired
+            .handed
+            .handle(&crate::addresses::tests::lena_signed_up_as("account_lena"))
+            .await
+            .expect("the sign-up is taken in");
+
+        // then: her account finds nothing, and the address keeps the loom for the next to sign up with it
+        assert_eq!(blocked_by(&wired, "account_lena").await, []);
+        wired
+            .handed
+            .handle(&crate::addresses::tests::lena_signed_up_as("account_bo"))
+            .await
+            .expect("the sign-up is taken in");
+        assert_eq!(
+            blocked_by(&wired, "account_bo").await,
+            [crate::addresses::tests::the_loom()]
+        );
     }
 
     #[tokio::test]

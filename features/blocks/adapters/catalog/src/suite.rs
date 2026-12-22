@@ -75,13 +75,14 @@ impl<A: KnownAccounts> Accounting<'_, A> {
             .expect("committing should succeed");
     }
 
-    pub async fn forget(&self, account: &str, at: OffsetDateTime) {
+    pub async fn forget(&self, account: &str, at: OffsetDateTime) -> Option<String> {
         let mut transaction = self
             .transactions
             .begin()
             .await
             .expect("beginning should succeed");
-        self.accounts
+        let forgotten = self
+            .accounts
             .forget(&mut transaction, &AccountId::from(account), at)
             .await
             .expect("forgetting should succeed");
@@ -89,6 +90,8 @@ impl<A: KnownAccounts> Accounting<'_, A> {
             .finish()
             .await
             .expect("committing should succeed");
+
+        forgotten.map(|address| address.as_str().to_owned())
     }
 
     pub async fn forget_tombstones_laid_before(&self, before: OffsetDateTime, at_most: u64) -> u64 {
@@ -132,19 +135,40 @@ pub async fn an_account_address_names_the_account_and_no_other_address_does(
     assert_eq!(known.at("digest_lena").await, None);
 }
 
-pub async fn an_account_remembered_again_keeps_its_address_and_no_other_takes_it(
+pub async fn an_account_remembered_again_keeps_its_address(
     known: &Accounting<'_, impl KnownAccounts>,
 ) {
     // given: ada's address remembered
     known.remember("account_ada", "digest_ada").await;
 
-    // when: ada is heard again with another, and bo with hers
+    // when: ada is heard again with another
     known.remember("account_ada", "digest_other").await;
-    known.remember("account_bo", "digest_ada").await;
 
-    // then: her address still names her alone
+    // then: her address still names her, and the other none
     assert_eq!(known.at("digest_ada").await.as_deref(), Some("account_ada"));
     assert_eq!(known.at("digest_other").await, None);
+}
+
+pub async fn an_address_two_accounts_are_known_at_names_neither_until_one_is_forgotten(
+    known: &Accounting<'_, impl KnownAccounts>,
+) {
+    // given: ada and bo remembered at lena's address, as ada's deletion is not heard yet
+    known.remember("account_ada", "digest_lena").await;
+    known.remember("account_bo", "digest_lena").await;
+    assert_eq!(
+        known.at("digest_lena").await,
+        None,
+        "which of the two the address is, is not known yet"
+    );
+
+    // when: ada is forgotten, twice
+    let forgotten = known.forget("account_ada", day(1)).await;
+    let forgotten_again = known.forget("account_ada", day(1)).await;
+
+    // then: the address forgotten is told once, and it names bo
+    assert_eq!(forgotten.as_deref(), Some("digest_lena"));
+    assert_eq!(forgotten_again, None);
+    assert_eq!(known.at("digest_lena").await.as_deref(), Some("account_bo"));
 }
 
 pub async fn an_account_forgotten_is_at_its_address_no_more(
@@ -382,6 +406,13 @@ impl<C: BlockCatalog, P: KnownProjects> Committing<'_, C, P> {
             .named(None, &ProjectLink::from(project))
             .await
             .expect("the name is read")
+    }
+
+    pub async fn has_tombstone(&self, project: &str) -> bool {
+        self.projects
+            .has_tombstone(None, &ProjectLink::from(project))
+            .await
+            .expect("the tombstone is looked for")
     }
 
     pub async fn of(&self, by: &BlockedBy) -> Vec<BlockId> {
@@ -651,6 +682,26 @@ pub async fn a_project_deleted_is_named_no_more_even_by_a_name_heard_late(
     assert_eq!(catalog.named("project_loom").await, None);
 }
 
+pub async fn only_a_project_deleted_has_a_tombstone_until_it_is_forgotten(
+    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+) {
+    // given: the loom and the shed known, the shed deleted
+    catalog.name("project_loom", "The Loom", 1).await;
+    catalog.name("project_shed", "The Shed", 1).await;
+    catalog.lay_tombstone("project_shed", day(1)).await;
+
+    // expect: the shed alone has a tombstone, and a project never heard of none
+    assert!(!catalog.has_tombstone("project_loom").await);
+    assert!(catalog.has_tombstone("project_shed").await);
+    assert!(!catalog.has_tombstone("project_mill").await);
+
+    // when: the shed's tombstone is forgotten
+    catalog.forget_tombstones_laid_before(day(2), 10).await;
+
+    // then: it has none
+    assert!(!catalog.has_tombstone("project_shed").await);
+}
+
 pub async fn the_names_asked_for_at_once_are_those_of_the_projects_known_and_not_deleted(
     catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
 ) {
@@ -816,7 +867,11 @@ macro_rules! conformance_tests {
         );
         $crate::accounts_conformance_case!(
             $workbench,
-            an_account_remembered_again_keeps_its_address_and_no_other_takes_it
+            an_account_remembered_again_keeps_its_address
+        );
+        $crate::accounts_conformance_case!(
+            $workbench,
+            an_address_two_accounts_are_known_at_names_neither_until_one_is_forgotten
         );
         $crate::accounts_conformance_case!(
             $workbench,
@@ -870,6 +925,10 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             a_project_deleted_is_named_no_more_even_by_a_name_heard_late
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            only_a_project_deleted_has_a_tombstone_until_it_is_forgotten
         );
         $crate::catalog_conformance_case!(
             $workbench,

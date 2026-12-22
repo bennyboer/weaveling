@@ -85,7 +85,7 @@ const REMEMBER_ACCOUNT: &str = "
     ON CONFLICT DO NOTHING
 ";
 
-const FORGET_ACCOUNT: &str = "DELETE FROM known_accounts WHERE account = ?1";
+const FORGET_ACCOUNT: &str = "DELETE FROM known_accounts WHERE account = ?1 RETURNING address";
 
 const LAY_ACCOUNT_TOMBSTONE: &str = "
     INSERT INTO known_account_tombstones (account, laid_at) VALUES (?1, ?2)
@@ -101,7 +101,13 @@ const FORGET_OLD_ACCOUNT_TOMBSTONES: &str = "
     )
 ";
 
-const ACCOUNT_AT: &str = "SELECT account FROM known_accounts WHERE address = ?1";
+const ACCOUNT_AT: &str = "
+    SELECT MIN(account) FROM known_accounts WHERE address = ?1
+    HAVING COUNT(*) = 1
+";
+
+const HAS_PROJECT_TOMBSTONE: &str =
+    "SELECT EXISTS (SELECT 1 FROM known_project_tombstones WHERE project = ?1)";
 
 const NAMES_OF: &str = "
     SELECT project, name FROM known_projects
@@ -360,6 +366,18 @@ impl KnownProjects for SqliteKnownProjects {
             .map_err(CatalogError::backend)
     }
 
+    async fn has_tombstone(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError> {
+        sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
+            .bind(project.as_str())
+            .fetch_one(sqlite::reader(within, &self.pool).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)
+    }
+
     async fn names_of(
         &self,
         projects: &[ProjectLink],
@@ -417,10 +435,10 @@ impl KnownAccounts for SqliteKnownAccounts {
         transaction: &mut Transaction,
         account: &AccountId,
         at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(FORGET_ACCOUNT)
+    ) -> Result<Option<AddressDigest>, CatalogError> {
+        let forgotten: Option<String> = sqlx::query_scalar(FORGET_ACCOUNT)
             .bind(account.as_str())
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_optional(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(LAY_ACCOUNT_TOMBSTONE)
@@ -430,7 +448,7 @@ impl KnownAccounts for SqliteKnownAccounts {
             .await
             .map_err(CatalogError::backend)?;
 
-        Ok(())
+        Ok(forgotten.map(AddressDigest::kept))
     }
 
     async fn forget_tombstones_laid_before(

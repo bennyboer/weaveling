@@ -241,6 +241,75 @@ mod tests {
         );
     }
 
+    fn bo() -> AccountId {
+        AccountId::from("account_bo")
+    }
+
+    #[tokio::test]
+    async fn an_account_deleted_before_it_joins_is_not_let_in() {
+        // given: ada's project, and bo's account heard deleted
+        let bench = bench();
+        in_project(&bench, "project_shared", &[]).await;
+        bench
+            .members
+            .let_go_of(None, &bo(), Version::of(3))
+            .await
+            .expect("letting go should succeed");
+
+        // when: his acceptance of an invitation into it is heard late
+        bench
+            .members
+            .join(None, "project_shared", "account_bo", Role::Reader)
+            .await
+            .expect("joining should succeed");
+
+        // then: nobody joined
+        assert!(
+            told_since_founding(&bench, "project_shared", 0)
+                .await
+                .is_empty()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_member_not_listed_yet_when_their_account_is_deleted_is_let_go_once_listed() {
+        // given: ada's project, and bo joined it, not listed yet
+        let bench = bench();
+        in_project(&bench, "project_shared", &[]).await;
+        bench
+            .members
+            .join(None, "project_shared", "account_bo", Role::Reader)
+            .await
+            .expect("joining should succeed");
+        // and: his account heard deleted before he is listed
+        bench
+            .members
+            .let_go_of(None, &bo(), Version::of(3))
+            .await
+            .expect("letting go should succeed");
+
+        // when: the project's members are listed
+        bench
+            .members
+            .catalogue(None, &ProjectLink::from("project_shared"))
+            .await
+            .expect("cataloguing should succeed");
+
+        // then: he is let go of it, and listed nowhere
+        assert_eq!(
+            told_since_founding(&bench, "project_shared", 1).await,
+            vec![MembersEvent::Removed { account: bo() }]
+        );
+        assert!(
+            bench
+                .catalog
+                .memberships_of(None, &bo())
+                .await
+                .expect("asking should succeed")
+                .is_empty()
+        );
+    }
+
     #[tokio::test]
     async fn what_tells_no_deletion_is_refused() {
         // given: the listener

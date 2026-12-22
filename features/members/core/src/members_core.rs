@@ -177,15 +177,22 @@ impl MembersCore {
         role: Role,
     ) -> Result<(), MembersCoreError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
+            let account = AccountId::from(account);
+            if !self
+                .accounts
+                .kept
+                .deleted_among(Some(&mut *transaction), std::slice::from_ref(&account))
+                .await?
+                .is_empty()
+            {
+                return Ok(());
+            }
             match self
                 .service
                 .carry_out(
                     transaction,
                     &ProjectLink::from(project),
-                    MembersCommand::Join {
-                        account: AccountId::from(account),
-                        role,
-                    },
+                    MembersCommand::Join { account, role },
                     None,
                     &Agent::System,
                 )
@@ -343,26 +350,8 @@ impl MembersCore {
                 .memberships_of(Some(&mut *transaction), account)
                 .await?;
             for membership in &memberships {
-                match self
-                    .service
-                    .carry_out(
-                        transaction,
-                        &membership.project,
-                        MembersCommand::LetGo {
-                            account: account.clone(),
-                        },
-                        None,
-                        &Agent::System,
-                    )
-                    .await
-                {
-                    Err(MembersCoreError::Events(ServiceError::Refused(
-                        MembersError::Disbanded,
-                    ))) => {}
-                    let_go => {
-                        let_go?;
-                    }
-                }
+                self.let_go_in(transaction, &membership.project, account)
+                    .await?;
             }
             self.accounts
                 .kept
@@ -379,16 +368,70 @@ impl MembersCore {
         })
     }
 
+    /// Lets a deleted account go of one project, as the system; a project disbanded already lets nobody go.
+    async fn let_go_in(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+        account: &AccountId,
+    ) -> Result<(), MembersCoreError> {
+        match self
+            .service
+            .carry_out(
+                transaction,
+                project,
+                MembersCommand::LetGo {
+                    account: account.clone(),
+                },
+                None,
+                &Agent::System,
+            )
+            .await
+        {
+            Err(MembersCoreError::Events(ServiceError::Refused(MembersError::Disbanded))) => {}
+            let_go => {
+                let_go?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Keeps a project's members in the list as they stand now.
+    /// A member whose account was deleted is let go first, as the deletion was heard before they were listed.
     pub async fn catalogue(
         &self,
         within: Option<&mut Transaction>,
         project: &ProjectLink,
     ) -> Result<(), MembersCoreError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            let standing = self
+            let mut standing = self
                 .service
                 .latest(Some(&mut *transaction), project)
                 .await?;
+            let members: Vec<AccountId> = standing
+                .state
+                .members()
+                .into_iter()
+                .map(|member| member.account)
+                .collect();
+            let mut deleted: Vec<AccountId> = self
+                .accounts
+                .kept
+                .deleted_among(Some(&mut *transaction), &members)
+                .await?
+                .into_iter()
+                .collect();
+            if !deleted.is_empty() {
+                deleted.sort_by_key(ToString::to_string);
+                for account in &deleted {
+                    self.let_go_in(transaction, project, account).await?;
+                }
+                standing = self
+                    .service
+                    .latest(Some(&mut *transaction), project)
+                    .await?;
+            }
             self.catalog
                 .remember(
                     transaction,

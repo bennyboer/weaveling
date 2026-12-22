@@ -299,8 +299,9 @@ impl BlocksCore {
 
     /// Blocks the subject from what is named for an address, known by its digest alone,
     /// as the system does once the address asked.
-    /// Only a subject that is there is blocked, for a project one known here and not deleted;
-    /// asked for another, nothing is blocked. Asked again, the block is found active.
+    /// Only a subject that is there is blocked, for a project one known here and not deleted:
+    /// asked for one deleted, nothing is blocked, and for one not known yet, it is refused, to be tried again.
+    /// Asked again, the block is found active.
     pub async fn block_for_address(
         &self,
         within: Option<&mut Transaction>,
@@ -318,7 +319,15 @@ impl BlocksCore {
                     .await?
                     .is_none()
             {
-                return Ok(());
+                return if self
+                    .projects
+                    .has_tombstone(Some(&mut *transaction), project)
+                    .await?
+                {
+                    Ok(())
+                } else {
+                    Err(BlocksError::ProjectNotKnownYet)
+                };
             }
             let by = self.blocker_at(Some(&mut *transaction), address).await?;
             self.activate(transaction, &by, &subject, from, &Agent::System)
@@ -329,40 +338,27 @@ impl BlocksCore {
     }
 
     /// Remembers an account's address, by its digest, as the account signs up with it,
-    /// so whatever the address blocks from now on is the account's:
-    /// and makes what the address blocked before the account's own, found active where the account has it already,
-    /// the address's forgotten.
+    /// so whatever the address blocks from now on is the account's, while it is the only one known there.
+    /// What the address blocked before is then handed to the account.
+    /// An account deleted already is not remembered, and nothing is handed to it.
     pub async fn remember_account_address(
         &self,
         within: Option<&mut Transaction>,
         account: &AccountId,
         address: &AddressDigest,
     ) -> Result<(), BlocksError> {
-        let to = BlockedBy::Account(account.clone());
-
         transacting::joining!(&*self.transactions, within, |transaction| {
-            let handed = self
-                .catalog
-                .of(
-                    Some(&mut *transaction),
-                    &BlockedBy::Address(address.clone()),
-                )
-                .await?;
             self.accounts
                 .remember(transaction, account, address)
                 .await?;
-            for block in &handed {
-                self.activate(transaction, &to, &block.subject, block.from, &Agent::System)
-                    .await?;
-                self.forget_within(transaction, &block.id).await?;
-            }
-
-            Ok(())
+            self.hand_address_blocks(transaction, address).await
         })
     }
 
     /// Forgets an account's address, as the account is heard deleted at `at`, leaving a tombstone,
     /// so a sign-up heard late does not bring it back; its blocks are swept apart.
+    /// An account that signed up with the same address meanwhile is then the only one known there,
+    /// and what the address blocked is handed to it.
     pub async fn forget_account_address(
         &self,
         within: Option<&mut Transaction>,
@@ -370,10 +366,43 @@ impl BlocksCore {
         at: OffsetDateTime,
     ) -> Result<(), BlocksError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.accounts.forget(transaction, account, at).await?;
-
-            Ok(())
+            let Some(address) = self.accounts.forget(transaction, account, at).await? else {
+                return Ok(());
+            };
+            self.hand_address_blocks(transaction, &address).await
         })
+    }
+
+    /// Makes what the address blocks the own of the only account known at it,
+    /// found active where the account has it already, the address's forgotten.
+    /// With no account known there, or two, the address keeps its blocks.
+    async fn hand_address_blocks(
+        &self,
+        transaction: &mut Transaction,
+        address: &AddressDigest,
+    ) -> Result<(), BlocksError> {
+        let Some(account) = self
+            .accounts
+            .account_at(Some(&mut *transaction), address)
+            .await?
+        else {
+            return Ok(());
+        };
+        let to = BlockedBy::Account(account);
+        let handed = self
+            .catalog
+            .of(
+                Some(&mut *transaction),
+                &BlockedBy::Address(address.clone()),
+            )
+            .await?;
+        for block in &handed {
+            self.activate(transaction, &to, &block.subject, block.from, &Agent::System)
+                .await?;
+            self.forget_within(transaction, &block.id).await?;
+        }
+
+        Ok(())
     }
 
     /// The active blocks of the account signed in, each named where it is known.

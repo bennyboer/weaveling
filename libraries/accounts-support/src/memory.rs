@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
@@ -140,6 +140,20 @@ impl KnownAccounts for InMemoryAccountPeople {
         kept.tombstones.entry(account.clone()).or_insert(at);
 
         Ok(())
+    }
+
+    async fn deleted_among(
+        &self,
+        _within: Option<&mut Transaction>,
+        accounts: &[AccountId],
+    ) -> Result<HashSet<AccountId>, AccountsError> {
+        let kept = self.read();
+
+        Ok(accounts
+            .iter()
+            .filter(|account| kept.tombstones.contains_key(*account))
+            .cloned()
+            .collect())
     }
 
     async fn forget_tombstones_laid_before(

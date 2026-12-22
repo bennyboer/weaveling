@@ -33,8 +33,10 @@ CREATE INDEX lifted_blocks_by_lifted_at ON lifted_blocks (lifted_at, block);
 
 CREATE TABLE known_accounts (
     account     TEXT COLLATE "C" PRIMARY KEY,
-    address     TEXT COLLATE "C" NOT NULL UNIQUE
+    address     TEXT COLLATE "C" NOT NULL
 );
+
+CREATE INDEX known_accounts_by_address ON known_accounts (address, account);
 
 CREATE TABLE known_account_tombstones (
     account     TEXT COLLATE "C" PRIMARY KEY,

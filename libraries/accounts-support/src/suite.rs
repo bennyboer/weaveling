@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
@@ -473,6 +473,53 @@ pub async fn a_language_older_than_the_one_kept_is_passed_over<W: Workbench>(ben
     );
 }
 
+pub async fn the_accounts_deleted_are_told_among_those_asked_while_their_tombstones_last<
+    W: Workbench,
+>(
+    bench: &W,
+) {
+    // given: ada deleted at 100, and grace known
+    named(bench, "account_grace", "Grace").await;
+    gone(bench, "account_ada", at(100)).await;
+
+    // when: bo is deleted in a transaction not finished yet
+    let mut transaction = begun(bench).await;
+    bench
+        .store()
+        .forget(&mut transaction, &an_account("account_bo"), at(200))
+        .await
+        .expect("forgetting should succeed");
+
+    // then: within it ada and bo are told deleted, and grace is not
+    let asked = [
+        an_account("account_ada"),
+        an_account("account_bo"),
+        an_account("account_grace"),
+    ];
+    assert_eq!(
+        bench
+            .store()
+            .deleted_among(Some(&mut transaction), &asked)
+            .await
+            .expect("asking should succeed"),
+        HashSet::from([an_account("account_ada"), an_account("account_bo")])
+    );
+    finished(transaction).await;
+
+    // when: the tombstones laid before 300 are forgotten
+    tombstones_forgotten(bench, at(300), 10).await;
+
+    // then: nobody is told deleted any more
+    assert!(
+        bench
+            .store()
+            .deleted_among(None, &asked)
+            .await
+            .expect("asking should succeed")
+            .is_empty()
+    );
+}
+
 pub async fn a_transaction_reads_what_it_wrote_before_it_commits<W: Workbench>(bench: &W) {
     // given: a transaction that keeps hedy's every part, not finished yet
     let mut transaction = begun(bench).await;
@@ -598,6 +645,10 @@ macro_rules! conformance_tests {
         $crate::conformance_case!(
             $workbench,
             a_transaction_reads_what_it_wrote_before_it_commits
+        );
+        $crate::conformance_case!(
+            $workbench,
+            the_accounts_deleted_are_told_among_those_asked_while_their_tombstones_last
         );
     };
 }

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use async_trait::async_trait;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
@@ -53,6 +55,14 @@ pub trait KnownAccounts: Send + Sync {
         account: &AccountId,
         at: OffsetDateTime,
     ) -> Result<(), AccountsError>;
+
+    /// Those of the accounts asked for that were deleted, while their tombstones are kept.
+    /// A caller holding a transaction passes it, so the read sees what it wrote.
+    async fn deleted_among(
+        &self,
+        within: Option<&mut Transaction>,
+        accounts: &[AccountId],
+    ) -> Result<HashSet<AccountId>, AccountsError>;
 
     /// Forgets the tombstones laid before a time, the oldest first.
     /// It forgets no more than `at_most`, and answers how many it forgot.

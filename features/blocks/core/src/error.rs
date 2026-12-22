@@ -21,6 +21,8 @@ pub enum BlocksError {
     Registry(#[from] RegistryError),
     #[error("there is no such project")]
     ProjectNotThere,
+    #[error("the project is not known here yet")]
+    ProjectNotKnownYet,
     #[error("there is no such block")]
     BlockNotThere,
     #[error("only an account signed in blocks")]
