@@ -5,7 +5,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use eventsourcing::AccountId;
 use notifications_core::{
-    CatalogError, Channel, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, ProjectLink,
+    CatalogError, Channel, Gone, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, ProjectLink,
     ProjectName, Subject,
 };
 use time::OffsetDateTime;
@@ -17,6 +17,7 @@ pub struct InMemoryNoticeCatalog {
     project_names: Arc<RwLock<HashMap<ProjectLink, ProjectName>>>,
     tombstones: Arc<RwLock<HashMap<ProjectLink, OffsetDateTime>>>,
     forgotten: Arc<RwLock<HashMap<NoticeId, OffsetDateTime>>>,
+    gone: Arc<RwLock<HashMap<Gone, OffsetDateTime>>>,
 }
 
 impl InMemoryNoticeCatalog {
@@ -81,8 +82,14 @@ impl InMemoryNoticeCatalog {
             .read()
             .expect("notice catalog lock poisoned")
             .clone();
+        let gone = self
+            .gone
+            .read()
+            .expect("notice catalog lock poisoned")
+            .clone();
         let into_tombstones = self.tombstones.clone();
         let into_forgotten = self.forgotten.clone();
+        let into_gone = self.gone.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
             *into_kept.write().expect("notice catalog lock poisoned") = kept;
@@ -95,6 +102,7 @@ impl InMemoryNoticeCatalog {
             *into_forgotten
                 .write()
                 .expect("notice catalog lock poisoned") = forgotten;
+            *into_gone.write().expect("notice catalog lock poisoned") = gone;
         })
         .map_err(CatalogError::backend)
     }
@@ -261,6 +269,33 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
     ) -> Result<bool, CatalogError> {
         Ok(self.buried(project))
     }
+    async fn lay_tombstone_of(
+        &self,
+        transaction: &mut Transaction,
+        gone: &Gone,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.gone
+            .write()
+            .expect("notice catalog lock poisoned")
+            .entry(gone.clone())
+            .or_insert(at);
+
+        Ok(())
+    }
+
+    async fn has_tombstone_of(
+        &self,
+        _within: Option<&mut Transaction>,
+        gone: &Gone,
+    ) -> Result<bool, CatalogError> {
+        Ok(self
+            .gone
+            .read()
+            .expect("notice catalog lock poisoned")
+            .contains_key(gone))
+    }
 
     async fn accounts_noticed_about(
         &self,
@@ -364,6 +399,28 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         old.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
         for (_, project) in &old {
             tombstones.remove(project);
+        }
+
+        Ok(old.len() as u64)
+    }
+
+    async fn forget_subject_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        let mut gone = self.gone.write().expect("notice catalog lock poisoned");
+        let mut old: Vec<(OffsetDateTime, Gone)> = gone
+            .iter()
+            .filter(|(_, laid_at)| **laid_at < before)
+            .map(|(what, laid_at)| (*laid_at, what.clone()))
+            .collect();
+        old.sort_by_key(|(laid_at, _)| *laid_at);
+        old.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
+        for (_, key) in &old {
+            gone.remove(key);
         }
 
         Ok(old.len() as u64)

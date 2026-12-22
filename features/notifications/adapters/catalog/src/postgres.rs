@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    CatalogError, Channel, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, ProjectLink,
+    CatalogError, Channel, Gone, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, ProjectLink,
     ProjectName, Subject,
 };
 use sqlx::migrate::Migrator;
@@ -124,6 +124,24 @@ const FORGET_OLD_PROJECT_TOMBSTONES: &str = "
         SELECT project FROM project_tombstones
         WHERE laid_at < $1
         ORDER BY laid_at, project
+        LIMIT $2
+    )
+";
+
+const LAY_SUBJECT_TOMBSTONE: &str = "
+    INSERT INTO subject_tombstones (subject_kind, subject_id, laid_at) VALUES ($1, $2, $3)
+    ON CONFLICT DO NOTHING
+";
+
+const HAS_SUBJECT_TOMBSTONE: &str = "
+    SELECT EXISTS (SELECT 1 FROM subject_tombstones WHERE subject_kind = $1 AND subject_id = $2)
+";
+
+const FORGET_OLD_SUBJECT_TOMBSTONES: &str = "
+    DELETE FROM subject_tombstones WHERE (subject_kind, subject_id) IN (
+        SELECT subject_kind, subject_id FROM subject_tombstones
+        WHERE laid_at < $1
+        ORDER BY laid_at, subject_kind, subject_id
         LIMIT $2
     )
 ";
@@ -459,4 +477,68 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .map_err(CatalogError::backend)?
             .rows_affected())
     }
+    async fn lay_tombstone_of(
+        &self,
+        transaction: &mut Transaction,
+        gone: &Gone,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        crate::postgres::lay_gone(transaction, gone, at).await
+    }
+
+    async fn has_tombstone_of(
+        &self,
+        within: Option<&mut Transaction>,
+        gone: &Gone,
+    ) -> Result<bool, CatalogError> {
+        crate::postgres::is_gone(within, &self.pool, gone).await
+    }
+
+    async fn forget_subject_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        Ok(sqlx::query(FORGET_OLD_SUBJECT_TOMBSTONES)
+            .bind(before)
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?
+            .rows_affected())
+    }
+}
+
+/// Lays the tombstone of what is gone.
+async fn lay_gone(
+    transaction: &mut Transaction,
+    gone: &Gone,
+    at: OffsetDateTime,
+) -> Result<(), CatalogError> {
+    let (kind, id) = kept::columns_of(gone);
+    sqlx::query(LAY_SUBJECT_TOMBSTONE)
+        .bind(kind)
+        .bind(id)
+        .bind(at)
+        .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+        .await
+        .map_err(CatalogError::backend)?;
+
+    Ok(())
+}
+
+/// Whether what is gone has a tombstone.
+async fn is_gone(
+    within: Option<&mut Transaction>,
+    pool: &PgPool,
+    gone: &Gone,
+) -> Result<bool, CatalogError> {
+    let (kind, id) = kept::columns_of(gone);
+    sqlx::query_scalar(HAS_SUBJECT_TOMBSTONE)
+        .bind(kind)
+        .bind(id)
+        .fetch_one(postgres::reader(within, pool).map_err(CatalogError::backend)?)
+        .await
+        .map_err(CatalogError::backend)
 }

@@ -1,7 +1,7 @@
 use email::EmailAddress;
 use eventsourcing::AccountId;
 use notifications_core::{
-    About, CatalogError, Channel, Channels, FeedbackLink, GuestGiver, GuestInvitationLink,
+    About, CatalogError, Channel, Channels, FeedbackLink, Gone, GuestGiver, GuestInvitationLink,
     GuestLink, InvitationLink, InvitedInto, ProjectLink, ReadingCopyLink, Role, Sharable, Shared,
     Subject, SubmissionLink, Undelivered,
 };
@@ -174,6 +174,15 @@ pub fn project_of(about: &About) -> Option<&str> {
 const A_FEEDBACK: &str = "feedback";
 const A_GUEST_INVITATION: &str = "guest-invitation";
 const AN_INVITATION: &str = "invitation";
+const A_GUEST: &str = "guest";
+
+/// What is gone as the two columns of its tombstone: its kind, `guest` for a guest, and its id.
+pub fn columns_of(gone: &Gone) -> (&'static str, &str) {
+    match gone {
+        Gone::Subject(subject) => subject_columns(subject),
+        Gone::Guest(guest) => (A_GUEST, guest.as_str()),
+    }
+}
 
 /// A subject as its two columns: its kind and its id.
 pub fn subject_columns(subject: &Subject) -> (&'static str, &str) {

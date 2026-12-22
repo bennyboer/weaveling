@@ -85,6 +85,14 @@ pub enum Subject {
     Invitation(InvitationLink),
 }
 
+/// What a notice is about that may be gone: a subject that ended, or a guest who asked to be forgotten.
+/// What is gone leaves a tombstone, so no notice about it is noted, mailed or listed any more.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Gone {
+    Subject(Subject),
+    Guest(GuestLink),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Owner,

@@ -4,7 +4,7 @@ use guests_contract::{FORGOTTEN, GuestMentionToldDTO, MENTION_TOLD, SubjectDTO, 
 use messaging::{Message, RoutingKey};
 use notifications_core::{
     About, Channel, GuestInvitationLink, ProjectLink, ReadingCopyLink, Recipient, Sharable, Shared,
-    Undelivered,
+    Subject, Undelivered,
 };
 use serde_json::json;
 use speech::Language;
@@ -171,6 +171,92 @@ async fn the_notices_of_a_forgotten_guest_go_with_what_they_published() {
         wired.mailbox.sent_to("priya@example.org").is_empty(),
         "a guest forgotten is mailed nothing more"
     );
+}
+
+#[tokio::test]
+async fn a_guest_forgotten_before_their_mention_is_heard_is_noted_nothing() {
+    // given: the feature as wired, mailing
+    let wired = a_workbench();
+    // and: a guest without an account who asked to be forgotten
+    wired.hearing(&priya_forgotten()).await;
+
+    // when: their mention is heard late, and all that follows
+    wired.hearing(&priya_mentioned()).await;
+    wired.settled().await;
+
+    // then: nothing is noted for them, and nothing is mailed
+    assert!(wired.noted().await.is_empty());
+    assert!(wired.mailbox.sent_to("priya@example.org").is_empty());
+}
+
+#[tokio::test]
+async fn a_notice_noted_before_its_guest_was_forgotten_but_not_listed_yet_goes_once_it_is() {
+    // given: the feature as wired, mailing
+    let wired = a_workbench();
+    // and: a guest without an account mentioned, the notice noted but neither listed nor mailed yet
+    wired.hearing(&priya_mentioned()).await;
+    let noticed = wired.noted().await;
+
+    // when: the guest asks to be forgotten, before the notice is listed
+    wired.hearing(&priya_forgotten()).await;
+    // and: all that was told is heard
+    wired.settled().await;
+
+    // then: nothing is kept of the notice
+    assert!(!wired.keeps_events_of(&noticed[0]).await);
+    // and: no mail goes out to the guest who asked to be forgotten
+    assert!(wired.mailbox.sent_to("priya@example.org").is_empty());
+}
+
+#[tokio::test]
+async fn a_notice_whose_guest_was_forgotten_is_not_mailed_even_before_it_is_listed() {
+    // given: the feature as wired, mailing
+    let wired = a_workbench();
+    // and: a guest without an account mentioned, then forgotten before the notice is listed
+    wired.hearing(&priya_mentioned()).await;
+    wired.hearing(&priya_forgotten()).await;
+
+    // when: the mailing hears the notice was noted before the listing does
+    for message in wired.published_messages().await {
+        wired.hearing_by("mail-notice", &message).await;
+    }
+
+    // then: no mail goes out to the guest who asked to be forgotten
+    assert!(wired.mailbox.sent_to("priya@example.org").is_empty());
+}
+
+#[tokio::test]
+async fn an_invitation_of_guests_ended_before_it_is_heard_of_is_noted_nothing() {
+    // given: the feature as wired, mailing
+    let wired = a_workbench();
+    // and: the invitation of guests lena would be told of, ended already
+    wired
+        .notifications
+        .forget_notices_about(
+            None,
+            &Subject::GuestInvitation(GuestInvitationLink::from("guest_invitation_1")),
+        )
+        .await
+        .expect("forgetting should succeed");
+
+    // when: it is shared with lena's address late
+    let noted = wired
+        .notifications
+        .note(
+            None,
+            Recipient::Address {
+                email: address_of_lena(),
+                language: Language::English,
+            },
+            shared_with_lena(),
+        )
+        .await
+        .expect("noting should succeed");
+    wired.settled().await;
+
+    // then: nothing is noted, and nothing is mailed
+    assert_eq!(noted, None);
+    assert!(wired.mailbox.sent_to("lena@example.org").is_empty());
 }
 
 #[tokio::test]

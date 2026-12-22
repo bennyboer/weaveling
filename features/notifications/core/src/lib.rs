@@ -20,8 +20,8 @@ pub use error::NotificationsError;
 pub use id::NoticeId;
 pub use mailing::NoticeMailing;
 pub use notice::{
-    About, FeedbackLink, GuestGiver, GuestInvitationLink, GuestLink, InvitationLink, InvitedInto,
-    KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Quote, Quoted,
+    About, FeedbackLink, Gone, GuestGiver, GuestInvitationLink, GuestLink, InvitationLink,
+    InvitedInto, KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Quote, Quoted,
     ReadingCopyLink, Recipient, Role, Sharable, Shared, Subject, SubmissionLink, Undelivered,
 };
 pub use notifications::{

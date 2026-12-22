@@ -20,7 +20,7 @@ use crate::error::NotificationsError;
 use crate::id::NoticeId;
 use crate::mailing::NoticeMailing;
 use crate::notice::{
-    About, GuestLink, KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink,
+    About, Gone, GuestLink, KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink,
     Recipient, Subject, Undelivered,
 };
 use crate::settings::{
@@ -197,6 +197,12 @@ impl NotificationsCore {
                     .catalog
                     .has_project_tombstone(Some(&mut *transaction), project)
                     .await?
+            {
+                return Ok(None);
+            }
+            if self
+                .is_about_what_is_gone(Some(&mut *transaction), &about)
+                .await?
             {
                 return Ok(None);
             }
@@ -383,6 +389,9 @@ impl NotificationsCore {
             return Ok(None);
         }
         let about = standing.state.about();
+        if self.is_about_what_is_gone(None, about).await? {
+            return Ok(None);
+        }
         let (to, language) = match standing.state.recipient() {
             Recipient::Account(account) => (
                 self.address_of(None, account).await?,
@@ -443,6 +452,31 @@ impl NotificationsCore {
 
     /// Forgets a notice completely: its events, the messages it published that are out already,
     /// and its row in the list, where a tombstone keeps a change heard late from bringing it back.
+    /// Whether a notice is about a subject that is gone, or for a guest who asked to be forgotten.
+    /// Its forgetting may have been heard before the notice was noted or listed,
+    /// so the notice is not noted, mailed or listed any more, as it would lead to what is not there.
+    async fn is_about_what_is_gone(
+        &self,
+        mut within: Option<&mut Transaction>,
+        about: &About,
+    ) -> Result<bool, NotificationsError> {
+        let gone = [
+            about.subject().map(Gone::Subject),
+            about.guest().cloned().map(Gone::Guest),
+        ];
+        for gone in gone.iter().flatten() {
+            if self
+                .catalog
+                .has_tombstone_of(within.as_deref_mut(), gone)
+                .await?
+            {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+
     async fn forget_notice(
         &self,
         transaction: &mut Transaction,
@@ -694,6 +728,9 @@ impl NotificationsCore {
         let now = self.clock.now();
 
         transacting::joining!(&*self.transactions, within, |transaction| {
+            self.catalog
+                .lay_tombstone_of(transaction, &Gone::Subject(subject.clone()), now)
+                .await?;
             let notices = self.catalog.notices_about(transaction, subject).await?;
             for notice in &notices {
                 self.forget_notice(transaction, notice, now).await?;
@@ -713,6 +750,9 @@ impl NotificationsCore {
         let now = self.clock.now();
 
         transacting::joining!(&*self.transactions, within, |transaction| {
+            self.catalog
+                .lay_tombstone_of(transaction, &Gone::Guest(guest.clone()), now)
+                .await?;
             let notices = self.catalog.notices_of_guest(transaction, guest).await?;
             for notice in &notices {
                 self.forget_notice(transaction, notice, now).await?;
@@ -736,6 +776,10 @@ impl NotificationsCore {
                 .catalog
                 .forget_notice_tombstones_laid_before(transaction, before, at_most)
                 .await?;
+            let subjects = self
+                .catalog
+                .forget_subject_tombstones_laid_before(transaction, before, at_most)
+                .await?;
             let accounts = self
                 .accounts
                 .kept
@@ -746,7 +790,7 @@ impl NotificationsCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            Ok(projects + notices + accounts + blocks)
+            Ok(projects + notices + subjects + accounts + blocks)
         })
     }
 
@@ -763,6 +807,14 @@ impl NotificationsCore {
             else {
                 return Ok(());
             };
+            if self
+                .is_about_what_is_gone(Some(&mut *transaction), standing.state.about())
+                .await?
+            {
+                return self
+                    .forget_notice(transaction, notice, self.clock.now())
+                    .await;
+            }
             self.catalog
                 .remember(
                     transaction,

@@ -41,3 +41,12 @@ CREATE TABLE notice_tombstones (
 );
 
 CREATE INDEX notice_tombstones_by_laid_at ON notice_tombstones (laid_at);
+
+CREATE TABLE subject_tombstones (
+    subject_kind     TEXT    NOT NULL,
+    subject_id       TEXT    NOT NULL,
+    laid_at          TEXT    NOT NULL,
+    PRIMARY KEY (subject_kind, subject_id)
+);
+
+CREATE INDEX subject_tombstones_by_laid_at ON subject_tombstones (laid_at);

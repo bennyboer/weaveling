@@ -6,7 +6,7 @@ use transacting::{Transaction, Transactions, Tried};
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, GuestLink,
+    About, CatalogError, Channel, Channels, FeedbackLink, Gone, GuestInvitationLink, GuestLink,
     InvitationLink, InvitedInto, NoticeCatalog, NoticeId, NoticeSummary, ProjectLink, ProjectName,
     ReadingCopyLink, Role, Sharable, Shared, Subject, Undelivered,
 };
@@ -164,6 +164,38 @@ impl<C: NoticeCatalog> Committing<'_, C> {
             let done = self
                 .catalog
                 .forget_project_tombstones_laid_before(transaction, before, at_most)
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(done)
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
+    pub async fn lay_tombstone_of(
+        &self,
+        gone: &Gone,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            self.catalog
+                .lay_tombstone_of(transaction, gone, at)
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(())
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
+
+    pub async fn forget_subject_tombstones_laid_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            let done = self
+                .catalog
+                .forget_subject_tombstones_laid_before(transaction, before, at_most)
                 .await
                 .map_err(Tried::Refused)?;
 
@@ -996,6 +1028,126 @@ pub async fn old_project_tombstones_are_forgotten_oldest_first_and_no_more_than_
     }
 }
 
+pub async fn a_subject_or_a_guest_with_a_tombstone_is_told_apart_from_one_without(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: an invitation gone and a guest forgotten, both by the id "one"
+    catalog
+        .lay_tombstone_of(
+            &Gone::Subject(Subject::Invitation(InvitationLink::from("one"))),
+            clock::at(1_000),
+        )
+        .await
+        .expect("laying a tombstone should succeed");
+    catalog
+        .lay_tombstone_of(&Gone::Guest(GuestLink::from("one")), clock::at(1_000))
+        .await
+        .expect("laying a tombstone should succeed");
+
+    // when: each kind of subject and guest is asked after
+    let invitation = catalog
+        .has_tombstone_of(
+            None,
+            &Gone::Subject(Subject::Invitation(InvitationLink::from("one"))),
+        )
+        .await
+        .expect("asking should succeed");
+    let feedback = catalog
+        .has_tombstone_of(
+            None,
+            &Gone::Subject(Subject::Feedback(FeedbackLink::from("one"))),
+        )
+        .await
+        .expect("asking should succeed");
+    let guest_invitation = catalog
+        .has_tombstone_of(
+            None,
+            &Gone::Subject(Subject::GuestInvitation(GuestInvitationLink::from("one"))),
+        )
+        .await
+        .expect("asking should succeed");
+    let guest = catalog
+        .has_tombstone_of(None, &Gone::Guest(GuestLink::from("one")))
+        .await
+        .expect("asking should succeed");
+    let other_guest = catalog
+        .has_tombstone_of(None, &Gone::Guest(GuestLink::from("two")))
+        .await
+        .expect("asking should succeed");
+
+    // then: only what was laid has a tombstone, told apart by its kind as well as its id
+    assert_eq!(
+        (invitation, feedback, guest_invitation, guest, other_guest),
+        (true, false, false, true, false)
+    );
+}
+
+pub async fn old_subject_tombstones_are_forgotten_oldest_first_and_no_more_than_asked(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: an invitation, a guest and feedback gone at different moments
+    catalog
+        .lay_tombstone_of(
+            &Gone::Subject(Subject::Invitation(InvitationLink::from("a"))),
+            clock::at(1_000),
+        )
+        .await
+        .expect("laying a tombstone should succeed");
+    catalog
+        .lay_tombstone_of(&Gone::Guest(GuestLink::from("b")), clock::at(2_000))
+        .await
+        .expect("laying a tombstone should succeed");
+    catalog
+        .lay_tombstone_of(
+            &Gone::Subject(Subject::Feedback(FeedbackLink::from("c"))),
+            clock::at(9_000),
+        )
+        .await
+        .expect("laying a tombstone should succeed");
+
+    // when: at most one laid before a moment is forgotten, and then the rest
+    let first = catalog
+        .forget_subject_tombstones_laid_before(clock::at(5_000), 1)
+        .await
+        .expect("forgetting should succeed");
+    let oldest_gone_first = !catalog
+        .has_tombstone_of(
+            None,
+            &Gone::Subject(Subject::Invitation(InvitationLink::from("a"))),
+        )
+        .await
+        .expect("asking should succeed")
+        && catalog
+            .has_tombstone_of(None, &Gone::Guest(GuestLink::from("b")))
+            .await
+            .expect("asking should succeed");
+    let rest = catalog
+        .forget_subject_tombstones_laid_before(clock::at(5_000), 10)
+        .await
+        .expect("forgetting should succeed");
+
+    // then: one is forgotten each time
+    assert_eq!((first, rest), (1, 1));
+    // and: the oldest first
+    assert!(oldest_gone_first, "the oldest goes first");
+    // and: the one laid after the moment stands
+    assert!(
+        catalog
+            .has_tombstone_of(
+                None,
+                &Gone::Subject(Subject::Feedback(FeedbackLink::from("c")))
+            )
+            .await
+            .expect("asking should succeed")
+    );
+    assert!(
+        !catalog
+            .has_tombstone_of(None, &Gone::Guest(GuestLink::from("b")))
+            .await
+            .expect("asking should succeed")
+    );
+}
+
 pub async fn a_forgotten_notice_heard_of_late_is_not_remembered_again(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
@@ -1330,6 +1482,14 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             old_project_tombstones_are_forgotten_oldest_first_and_no_more_than_asked
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_subject_or_a_guest_with_a_tombstone_is_told_apart_from_one_without
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            old_subject_tombstones_are_forgotten_oldest_first_and_no_more_than_asked
         );
         $crate::catalog_conformance_case!(
             $workbench,

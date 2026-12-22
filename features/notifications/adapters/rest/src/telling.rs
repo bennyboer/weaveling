@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use eventsourcing::AccountId;
 use live::{Broadcaster, Teller};
 use notifications_core::{
-    CatalogError, Channel, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, ProjectLink,
+    CatalogError, Channel, Gone, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, ProjectLink,
     ProjectName, Subject,
 };
 use time::OffsetDateTime;
@@ -181,6 +181,33 @@ impl NoticeCatalog for TellingNotices {
     ) -> Result<u64, CatalogError> {
         self.kept
             .forget_project_tombstones_laid_before(transaction, before, at_most)
+            .await
+    }
+    async fn lay_tombstone_of(
+        &self,
+        transaction: &mut Transaction,
+        gone: &Gone,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        self.kept.lay_tombstone_of(transaction, gone, at).await
+    }
+
+    async fn has_tombstone_of(
+        &self,
+        within: Option<&mut Transaction>,
+        gone: &Gone,
+    ) -> Result<bool, CatalogError> {
+        self.kept.has_tombstone_of(within, gone).await
+    }
+
+    async fn forget_subject_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        self.kept
+            .forget_subject_tombstones_laid_before(transaction, before, at_most)
             .await
     }
 }

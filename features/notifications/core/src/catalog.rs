@@ -8,7 +8,7 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::id::NoticeId;
-use crate::notice::{About, GuestLink, Notice, ProjectLink, Recipient, Subject};
+use crate::notice::{About, Gone, GuestLink, Notice, ProjectLink, Recipient, Subject};
 use crate::settings::{Channel, Channels};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,12 +59,15 @@ impl CatalogError {
 /// `notices` lists each notice: its account, or the guest without an account it is for, its project,
 /// its subject, and what it is about.
 /// `project_names` keeps each project's name.
-/// `notice_tombstones` and `project_tombstones` keep what is gone, and since when.
+/// `notice_tombstones`, `project_tombstones` and `subject_tombstones` keep what is gone, and since when.
+/// `subject_tombstones` keeps the invitations, guest invitations and feedback that are gone,
+/// and the guests without an account who asked to be forgotten, by their id alone.
 /// Kept to show the bell, and to name people and projects in notices and mail.
 /// Cleaned up: a notice's row goes with the notice and leaves a tombstone.
 /// `forget-notices-of-deleted-account` forgets a deleted account's name, address and language.
 /// `notifications-remember-project-names` forgets a deleted project's name.
 /// It lays a tombstone for that project.
+/// The listeners that forget the notices about a subject or of a guest lay its tombstone.
 /// `forget-old-notification-tombstones` forgets tombstones after a while.
 #[async_trait]
 pub trait NoticeCatalog: Send + Sync {
@@ -140,6 +143,22 @@ pub trait NoticeCatalog: Send + Sync {
         project: &ProjectLink,
     ) -> Result<bool, CatalogError>;
 
+    /// Lays a tombstone for what is gone, so no notice about it is noted or listed any more.
+    async fn lay_tombstone_of(
+        &self,
+        transaction: &mut Transaction,
+        gone: &Gone,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
+
+    /// Whether what a notice may be about has a tombstone, as it is gone.
+    /// A caller holding a transaction passes it, so the read sees what it wrote.
+    async fn has_tombstone_of(
+        &self,
+        within: Option<&mut Transaction>,
+        gone: &Gone,
+    ) -> Result<bool, CatalogError>;
+
     /// The accounts with a notice about the project not dismissed yet,
     /// read in the transaction its tombstone is laid in.
     async fn accounts_noticed_about(
@@ -170,6 +189,15 @@ pub trait NoticeCatalog: Send + Sync {
     ) -> Result<u64, CatalogError>;
 
     async fn forget_project_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError>;
+
+    /// Forgets the tombstones of what is gone laid before a time, the oldest first,
+    /// no more than `at_most`, and answers how many it forgot.
+    async fn forget_subject_tombstones_laid_before(
         &self,
         transaction: &mut Transaction,
         before: OffsetDateTime,
