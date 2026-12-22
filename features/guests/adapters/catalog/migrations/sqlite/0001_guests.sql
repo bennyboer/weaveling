@@ -5,6 +5,8 @@ CREATE TABLE guest_invitations (
     subject_id       TEXT    NOT NULL,
     project          TEXT    NOT NULL,
     issued_by        TEXT,
+    -- The version of the project's members the issuer's membership was last told at when it was issued.
+    issuer_membership_version INTEGER,
     purpose          TEXT,
     token            TEXT    NOT NULL,
     joined           INTEGER NOT NULL,

@@ -166,6 +166,17 @@ impl AccessAuthorizer {
         self.catalog.projects_of(account).await
     }
 
+    /// The version of the project's members an account's membership was last told at, while it is a member.
+    pub async fn membership_version_of(
+        &self,
+        project: &str,
+        account: &AccountId,
+    ) -> Result<Option<Version>, AccessError> {
+        self.catalog
+            .membership_version_of(None, project, account)
+            .await
+    }
+
     /// The account ids of a project's owners, unless the project is disbanded.
     pub async fn owners_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError> {
         self.catalog.owners_of(project).await

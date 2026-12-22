@@ -5,6 +5,8 @@ CREATE TABLE guest_invitations (
     subject_id       TEXT COLLATE "C" NOT NULL,
     project          TEXT COLLATE "C" NOT NULL,
     issued_by        TEXT COLLATE "C",
+    -- The version of the project's members the issuer's membership was last told at when it was issued.
+    issuer_membership_version BIGINT,
     purpose          TEXT,
     token            TEXT COLLATE "C" NOT NULL,
     joined           INTEGER          NOT NULL,

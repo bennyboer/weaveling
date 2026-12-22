@@ -136,6 +136,16 @@ pub trait KnownAccess: Send + Sync {
         account: &AccountId,
     ) -> Result<Option<Role>, AccessError>;
 
+    /// The version of the project's members an account's membership was last told at,
+    /// while it is a member and the project is not disbanded.
+    /// Leaving and joining again tell a higher version, so what was done before leaving tells a lower one.
+    async fn membership_version_of(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+        account: &AccountId,
+    ) -> Result<Option<Version>, AccessError>;
+
     async fn is_in_the_trash(
         &self,
         within: Option<&mut Transaction>,

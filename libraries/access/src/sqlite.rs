@@ -42,6 +42,12 @@ const ROLE_OF: &str = "
       AND NOT EXISTS (SELECT 1 FROM access_disbanded WHERE access_disbanded.project = access_roles.project)
 ";
 
+const MEMBERSHIP_VERSION_OF: &str = "
+    SELECT version FROM access_roles
+    WHERE project = ?1 AND account = ?2 AND role IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM access_disbanded WHERE access_disbanded.project = access_roles.project)
+";
+
 const IN_THE_TRASH: &str = "SELECT in_the_trash FROM access_trash WHERE project = ?1";
 
 const HEARD_OF: &str = "
@@ -321,6 +327,26 @@ impl KnownAccess for SqliteAccess {
             .await
             .map_err(unreachable)?
             .map(|written| to_role(&written))
+            .transpose()
+    }
+
+    async fn membership_version_of(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+        account: &AccountId,
+    ) -> Result<Option<Version>, AccessError> {
+        sqlx::query_scalar::<_, i64>(MEMBERSHIP_VERSION_OF)
+            .bind(project)
+            .bind(account.to_string())
+            .fetch_optional(sqlite::reader(within, &self.pool).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?
+            .map(|version| {
+                u64::try_from(version)
+                    .map(Version::of)
+                    .map_err(|_| AccessError::Backend("a version below zero".into()))
+            })
             .transpose()
     }
 

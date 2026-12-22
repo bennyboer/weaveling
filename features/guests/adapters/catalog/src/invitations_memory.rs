@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
-use eventsourcing::AccountId;
+use eventsourcing::{AccountId, Version};
 use guests_core::{
     CatalogError, GuestInvitationCatalog, GuestInvitationId, GuestInvitationSummary, LinkToken,
     ProjectLink, Subject,
@@ -94,10 +94,11 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
             .cloned())
     }
 
-    async fn standing_issued_by(
+    async fn standing_issued_before_leaving(
         &self,
         account: &AccountId,
         project: &ProjectLink,
+        leaving_version: Version,
     ) -> Result<Vec<GuestInvitationId>, CatalogError> {
         let mut standing: Vec<GuestInvitationId> = self
             .held()
@@ -108,6 +109,9 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
                     && summary.issued_by.as_ref() == Some(account)
                     && summary.withdrawn_at.is_none()
                     && summary.deleted_at.is_none()
+                    && summary
+                        .issuer_membership_version
+                        .is_none_or(|version| version < leaving_version)
             })
             .map(|summary| summary.id)
             .collect();

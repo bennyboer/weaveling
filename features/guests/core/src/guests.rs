@@ -8,6 +8,7 @@ use clock::Clock;
 use email::{AddressDigest, AddressKey};
 use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
+    Version,
 };
 use throttling::Throttles;
 use time::{Duration, OffsetDateTime};
@@ -222,6 +223,9 @@ impl GuestsCore {
             .map(InvitationPassword::new)
             .transpose()?;
         let known = self.subject_open_to_invite(subject, agent).await?;
+        let issuer_membership_version = self
+            .issuer_membership_version(agent, &known.project)
+            .await?;
         let password = match password {
             Some(password) => Some(password.digested().await),
             None => None,
@@ -235,6 +239,7 @@ impl GuestsCore {
             subject: subject.clone(),
             project: known.project,
             issued_by: crate::guests::issued_by(agent),
+            issuer_membership_version,
             meant: Meant::ForAnyone {
                 purpose,
                 at_most: asked.at_most,
@@ -295,17 +300,19 @@ impl GuestsCore {
         })
     }
 
-    /// Withdraws, as the system, the invitations an account issued in a project it is no longer a member of,
-    /// each in a transaction of its own; one withdrawn or deleted in the meantime changes nothing.
+    /// Withdraws, as the system, the invitations an account issued in a project before it left at a version
+    /// of the members, each in a transaction of its own; one withdrawn or deleted in the meantime changes nothing.
+    /// Those it issued after joining again are left alone, however late the leaving is heard.
     /// Its guests keep what they gave, and those who joined stay; only nobody else joins through them.
     pub async fn withdraw_invitations_issued_by(
         &self,
         account: &AccountId,
         project: &ProjectLink,
+        leaving_version: Version,
     ) -> Result<(), GuestsError> {
         for invitation in self
             .invitations
-            .standing_issued_by(account, project)
+            .standing_issued_before_leaving(account, project, leaving_version)
             .await?
         {
             let key = AggregateId::from(&invitation);
@@ -786,6 +793,24 @@ impl KeepsBlocks for GuestsCore {
 }
 
 /// The account an invitation is issued by, so whoever follows its link is told who shares it; none for anyone else.
+impl GuestsCore {
+    /// The version of the project's members the agent's membership was last told at, where it is an account.
+    pub(crate) async fn issuer_membership_version(
+        &self,
+        agent: &Agent,
+        project: &ProjectLink,
+    ) -> Result<Option<Version>, GuestsError> {
+        Ok(match agent {
+            Agent::Account(account) => {
+                self.access
+                    .membership_version_of(project.as_str(), account)
+                    .await?
+            }
+            Agent::Local | Agent::System | Agent::Guest(_) => None,
+        })
+    }
+}
+
 pub(crate) fn issued_by(agent: &Agent) -> Option<AccountId> {
     match agent {
         Agent::Account(account) => Some(account.clone()),

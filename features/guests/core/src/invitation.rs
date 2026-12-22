@@ -81,6 +81,10 @@ pub struct Issuing {
     pub project: ProjectLink,
     /// The account that issued it, so whoever follows its link is told who shares it.
     pub issued_by: Option<AccountId>,
+    /// The version of the project's members the issuer's membership was last told at when it was issued.
+    /// A leaving told at a higher version came after it, so it withdraws the invitation;
+    /// one heard late, after they joined again, leaves the invitations issued since alone.
+    pub issuer_membership_version: Option<Version>,
     pub meant: Meant,
     pub token: LinkToken,
     /// The token a mail forgets whoever it was meant for with; only for an invitation made for an address.
@@ -444,6 +448,7 @@ mod tests {
             subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             project: ProjectLink::from("project_loom"),
             issued_by: Some(AccountId::from("account_ada")),
+            issuer_membership_version: Some(Version::of(1)),
             meant: Meant::ForAnyone {
                 purpose: Purpose::new("For Lena").expect("a purpose is fine"),
                 at_most: Some(1),

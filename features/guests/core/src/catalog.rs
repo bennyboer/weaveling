@@ -24,6 +24,8 @@ pub struct GuestInvitationSummary {
     pub subject: Subject,
     pub project: ProjectLink,
     pub issued_by: Option<AccountId>,
+    /// The version of the project's members the issuer's membership was last told at when it was issued.
+    pub issuer_membership_version: Option<Version>,
     pub meant: Meant,
     pub token: LinkToken,
     /// How many joined through it.
@@ -186,11 +188,14 @@ pub trait GuestInvitationCatalog: Send + Sync {
         token: &LinkToken,
     ) -> Result<Option<GuestInvitationSummary>, CatalogError>;
 
-    /// The invitations an account issued in a project that still stand, neither withdrawn nor deleted.
-    async fn standing_issued_by(
+    /// The invitations an account issued in a project before it left at a version of the members,
+    /// that still stand, neither withdrawn nor deleted. One issued while its membership was told at that version
+    /// or a higher one was issued after joining again; one that told no membership counts as issued before.
+    async fn standing_issued_before_leaving(
         &self,
         account: &AccountId,
         project: &ProjectLink,
+        leaving_version: Version,
     ) -> Result<Vec<GuestInvitationId>, CatalogError>;
 
     /// Some of the invitations withdrawn before a time and not deleted yet, no more than asked, to be deleted.
@@ -404,6 +409,7 @@ impl GuestInvitationSummary {
             subject: issued.subject.clone(),
             project: issued.project.clone(),
             issued_by: issued.issued_by.clone(),
+            issuer_membership_version: issued.issuer_membership_version,
             meant: issued.meant.clone(),
             token: issued.token.clone(),
             joined: invitation.joined(),

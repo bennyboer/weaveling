@@ -17,9 +17,10 @@ const REMEMBER: &str = "
     INSERT INTO guest_invitations (
         invitation, version, subject_kind, subject_id, project, issued_by, purpose, token, joined,
         at_most, asks_password, issued_at, withdrawn_at, deleted_at, email, meant, known,
-        address_told, account
+        address_told, account, issuer_membership_version
     )
-    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19
+    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19,
+           ?20
     WHERE NOT EXISTS (SELECT 1 FROM guest_invitation_tombstones WHERE invitation = ?1)
     ON CONFLICT (invitation) DO UPDATE
     SET version       = excluded.version,
@@ -35,7 +36,7 @@ const REMEMBER: &str = "
 const INVITATIONS_ON: &str = "
     SELECT invitation, version, subject_kind, subject_id, project, issued_by, purpose, token, joined,
            at_most, asks_password, issued_at, withdrawn_at, deleted_at, email, meant, known,
-           address_told, account
+           address_told, account, issuer_membership_version
     FROM guest_invitations
     WHERE subject_kind = ?1 AND subject_id = ?2 AND deleted_at IS NULL
     ORDER BY withdrawn_at IS NOT NULL, issued_at DESC, invitation DESC
@@ -44,14 +45,15 @@ const INVITATIONS_ON: &str = "
 const WITH_TOKEN: &str = "
     SELECT invitation, version, subject_kind, subject_id, project, issued_by, purpose, token, joined,
            at_most, asks_password, issued_at, withdrawn_at, deleted_at, email, meant, known,
-           address_told, account
+           address_told, account, issuer_membership_version
     FROM guest_invitations
     WHERE token = ?1
 ";
 
-const STANDING_ISSUED_BY: &str = "
+const STANDING_ISSUED_BEFORE_LEAVING: &str = "
     SELECT invitation FROM guest_invitations
     WHERE project = ?1 AND issued_by = ?2 AND withdrawn_at IS NULL AND deleted_at IS NULL
+      AND (issuer_membership_version IS NULL OR issuer_membership_version < ?3)
     ORDER BY invitation
 ";
 
@@ -112,6 +114,13 @@ fn to_summary(row: &SqliteRow) -> Result<GuestInvitationSummary, CatalogError> {
         subject: kept::subjects::to_subject(&kind, &subject)?,
         project: ProjectLink::from(project.as_str()),
         issued_by: issued_by.map(AccountId::from),
+        issuer_membership_version: row
+            .try_get::<Option<i64>, _>("issuer_membership_version")
+            .map_err(CatalogError::backend)?
+            .map(u64::try_from)
+            .transpose()
+            .map_err(CatalogError::backend)?
+            .map(Version::of),
         meant: kept::guest_invitations::to_meant(
             row.try_get::<String, _>("meant")
                 .map_err(CatalogError::backend)?
@@ -187,6 +196,13 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
             )
             .bind(summary.known.as_ref().map(|invited| invited.address_told))
             .bind(meant.account)
+            .bind(
+                summary
+                    .issuer_membership_version
+                    .map(|version| i64::try_from(version.count()))
+                    .transpose()
+                    .map_err(CatalogError::backend)?,
+            )
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -226,15 +242,17 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
             .transpose()
     }
 
-    async fn standing_issued_by(
+    async fn standing_issued_before_leaving(
         &self,
         account: &AccountId,
         project: &ProjectLink,
+        leaving_version: Version,
     ) -> Result<Vec<GuestInvitationId>, CatalogError> {
         to_invitation_ids(
-            sqlx::query_scalar::<_, String>(STANDING_ISSUED_BY)
+            sqlx::query_scalar::<_, String>(STANDING_ISSUED_BEFORE_LEAVING)
                 .bind(project.as_str())
                 .bind(account.as_str())
+                .bind(i64::try_from(leaving_version.count()).map_err(CatalogError::backend)?)
                 .fetch_all(&self.pool)
                 .await
                 .map_err(CatalogError::backend)?,

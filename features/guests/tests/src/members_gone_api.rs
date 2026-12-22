@@ -1,13 +1,16 @@
 use std::sync::Arc;
 
-use guests_contract::{GuestInvitationDTO, MakeGuestInvitationsRequest};
+use access::{HearsAccess, Role};
+use axum::http::StatusCode;
+use eventsourcing::{AccountId, Version};
+use guests_contract::{ForWhomDTO, GuestInvitationDTO, MakeGuestInvitationsRequest};
 use guests_messaging::WithdrawLinksOfMembersGoneListener;
 use inbox::{InMemoryInbox, InboxedEffect};
 use messaging::{Listener, Message, RoutingKey};
 use serde_json::json;
 use transacting::InMemoryTransactions;
 
-use crate::support::{Guests, IssuingAnswer, an_invitation, guests};
+use crate::support::{Guests, IssuingAnswer, an_invitation, guests, on};
 
 /// Issues an invitation to a copy as an account, and answers its id.
 async fn issued(guests: &Guests, account: &str, copy: &str, purpose: &str) -> String {
@@ -22,6 +25,24 @@ async fn issued(guests: &Guests, account: &str, copy: &str, purpose: &str) -> St
         .id
 }
 
+/// Invites an address to a copy as an account; its link is mailed there.
+async fn invited(guests: &Guests, account: &str, copy: &str, email: &str) {
+    guests
+        .as_(account)
+        .post("/guests/invitations")
+        .json(&MakeGuestInvitationsRequest {
+            subject: on(copy),
+            password: None,
+            for_whom: ForWhomDTO::People {
+                emails: vec![email.to_owned()],
+                language: None,
+                known: Vec::new(),
+            },
+        })
+        .await
+        .assert_status(StatusCode::CREATED);
+}
+
 /// Each invitation to a copy by what it is for, and whether it still works, as ada finds them.
 async fn links_on(guests: &Guests, copy: &str) -> Vec<(String, bool)> {
     guests
@@ -34,18 +55,44 @@ async fn links_on(guests: &Guests, copy: &str) -> Vec<(String, bool)> {
         .collect()
 }
 
-/// The members telling that an account left a project, or was removed from it.
-fn told(key: &str, name: &str, project: &str, account: &str) -> Message {
+/// The members telling, at a version, that an account left a project, or was removed from it.
+fn told_at(key: &str, name: &str, project: &str, account: &str, version: u64) -> Message {
     Message::opening(
         RoutingKey::parse(key).expect("a declared key"),
         json!({
             "event": { "version": 0, "name": name, "account": account },
-            "aggregate": { "id": project, "kind": "members", "version": 9 },
+            "aggregate": { "id": project, "kind": "members", "version": version },
             "agent": { "kind": "account", "id": account },
             "occurred_at": "2023-11-14T22:13:20Z",
         }),
         clock::at(1_700_000_000),
     )
+}
+
+/// The members telling that an account left a project, or was removed from it.
+fn told(key: &str, name: &str, project: &str, account: &str) -> Message {
+    told_at(key, name, project, account, 9)
+}
+
+/// The account's role in a project, as the members told the guests at a version; none once it left.
+async fn role_told(
+    guests: &Guests,
+    project: &str,
+    account: &str,
+    version: u64,
+    role: Option<Role>,
+) {
+    guests
+        .core
+        .remember_role(
+            None,
+            project,
+            &AccountId::from(account),
+            Version::of(version),
+            role,
+        )
+        .await
+        .expect("a role is remembered");
 }
 
 /// Hears what the members tell, as the guests' listener does.
@@ -121,5 +168,60 @@ async fn a_member_removed_from_one_project_keeps_the_links_they_shared_in_anothe
     assert_eq!(
         links_on(&guests, "copy_loom").await,
         vec![("For Lena".to_owned(), true)]
+    );
+}
+
+#[tokio::test]
+async fn a_leaving_heard_after_joining_again_withdraws_only_the_links_shared_before_it() {
+    // given: otto, an author of the loom project, sharing a link and mailing one to an address
+    let guests = guests().await;
+    role_told(
+        &guests,
+        "project_loom",
+        "account_otto",
+        2,
+        Some(Role::Author),
+    )
+    .await;
+    issued(&guests, "account_otto", "copy_loom", "Before leaving").await;
+    invited(&guests, "account_otto", "copy_loom", "mia@example.org").await;
+    // and: otto, who left and joined again, sharing another link and mailing another
+    role_told(&guests, "project_loom", "account_otto", 4, None).await;
+    role_told(
+        &guests,
+        "project_loom",
+        "account_otto",
+        6,
+        Some(Role::Author),
+    )
+    .await;
+    issued(&guests, "account_otto", "copy_loom", "After joining again").await;
+    invited(&guests, "account_otto", "copy_loom", "lena@example.org").await;
+    guests.settle().await;
+
+    // when: his leaving is heard only now
+    heard(
+        &guests,
+        &told_at(
+            members_contract::LEFT,
+            "LEFT",
+            "project_loom",
+            "account_otto",
+            4,
+        ),
+    )
+    .await;
+
+    // then: the links shared before he left are withdrawn, and those shared after he joined again still work
+    let mut links = links_on(&guests, "copy_loom").await;
+    links.sort();
+    assert_eq!(
+        links,
+        vec![
+            ("After joining again".to_owned(), true),
+            ("Before leaving".to_owned(), false),
+            ("lena@example.org".to_owned(), true),
+            ("mia@example.org".to_owned(), false),
+        ]
     );
 }

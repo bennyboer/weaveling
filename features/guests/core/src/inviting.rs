@@ -100,6 +100,8 @@ impl GuestsCore {
     ) -> Result<Vec<GuestInvitationSummary>, GuestsError> {
         let typed = &invitees.emails;
         let open = self.subject_open_to_invite(subject, agent).await?;
+        let issuer_membership_version =
+            self.issuer_membership_version(agent, &open.project).await?;
         let picked = self
             .known_guests_picked(&open.project, &invitees.known)
             .await?;
@@ -130,6 +132,7 @@ impl GuestsCore {
                     subject: subject.clone(),
                     project: open.project.clone(),
                     issued_by: crate::guests::issued_by(agent),
+                    issuer_membership_version,
                     meant,
                     token: LinkToken::drawn(),
                     forget_token: (!for_account).then(|| ForgetToken::drawn(id)),
@@ -454,6 +457,7 @@ mod tests {
             subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             project: ProjectLink::from("project_loom"),
             issued_by: Some(AccountId::from("account_ada")),
+            issuer_membership_version: Some(Version::of(1)),
             meant,
             token: LinkToken::drawn(),
             forget_token: None,
@@ -475,6 +479,7 @@ mod tests {
             subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             project: ProjectLink::from("project_loom"),
             issued_by: Some(AccountId::from("account_ada")),
+            issuer_membership_version: Some(Version::of(1)),
             meant: Meant::ForAddress(address("lena@example.org")),
             token: LinkToken::drawn(),
             joined,

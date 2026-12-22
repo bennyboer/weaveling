@@ -193,6 +193,7 @@ mod tests {
             subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             project: ProjectLink::from("project_loom"),
             issued_by: Some(AccountId::from("account_ada")),
+            issuer_membership_version: Some(Version::of(1)),
             meant,
             token: LinkToken::kept("the-secret-token".to_owned()),
             forget_token,

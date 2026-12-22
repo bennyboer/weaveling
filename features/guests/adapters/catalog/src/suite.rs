@@ -212,6 +212,11 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             invitations_suite,
+            a_leaving_finds_only_the_invitations_issued_before_it
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            invitations_suite,
             an_invitation_forgotten_is_not_listed_again_and_its_tombstone_goes_once_old
         );
         $crate::catalog_conformance_case!(

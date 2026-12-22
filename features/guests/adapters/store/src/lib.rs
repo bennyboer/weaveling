@@ -2,7 +2,7 @@ mod guest;
 mod known_project_guest;
 
 use email::{AddressDigest, EmailAddress};
-use eventsourcing::{AccountId, Codec};
+use eventsourcing::{AccountId, Codec, Version};
 use guests_core::{
     ForgetToken, GuestId, GuestInvitationEvent, InvitedKnownGuest, Issuing, KnownProjectGuestId,
     LinkToken, Meant, PasswordDigest, ProjectLink, Purpose, ReadingCopyLink, SharedAs, Subject,
@@ -41,6 +41,8 @@ struct StoredIssuing {
     project: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     issued_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    issuer_membership_version: Option<u64>,
     meant: StoredMeant,
     token: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -197,6 +199,9 @@ impl From<&Issuing> for StoredIssuing {
             },
             project: issued.project.to_string(),
             issued_by: issued.issued_by.as_ref().map(ToString::to_string),
+            issuer_membership_version: issued
+                .issuer_membership_version
+                .map(|version| version.count()),
             meant: match &issued.meant {
                 Meant::ForAnyone { purpose, at_most } => StoredMeant::Anyone {
                     purpose: purpose.as_str().to_owned(),
@@ -251,6 +256,7 @@ impl TryFrom<StoredIssuing> for Issuing {
             },
             project: ProjectLink::from(stored.project.as_str()),
             issued_by: stored.issued_by.map(AccountId::from),
+            issuer_membership_version: stored.issuer_membership_version.map(Version::of),
             meant,
             token: LinkToken::kept(stored.token),
             forget_token: stored
@@ -299,6 +305,7 @@ mod tests {
             subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             project: ProjectLink::from("project_loom"),
             issued_by: Some(AccountId::from("account_ada")),
+            issuer_membership_version: Some(Version::of(1)),
             meant: Meant::ForAnyone {
                 purpose: Purpose::new("Beta readers").expect("a purpose is fine"),
                 at_most: Some(5),
@@ -328,6 +335,7 @@ mod tests {
                     at_most: None,
                 },
                 issued_by: None,
+                issuer_membership_version: None,
                 ..issuing(None)
             }),
             GuestInvitationEvent::Issued(Issuing {

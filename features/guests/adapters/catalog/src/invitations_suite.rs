@@ -15,6 +15,7 @@ fn an_invitation(copy: &str, issued_at: i64, version: u64) -> GuestInvitationSum
         subject: crate::suite::a_copy(copy),
         project: ProjectLink::from("project_loom"),
         issued_by: Some(AccountId::from("account_ada")),
+        issuer_membership_version: Some(Version::of(1)),
         meant: Meant::ForAnyone {
             purpose: Purpose::new("For Lena").expect("a purpose is fine"),
             at_most: Some(3),
@@ -204,9 +205,10 @@ pub async fn the_invitations_an_account_issued_in_a_project_are_found_while_they
     // when: those ada issued in the loom project are asked for
     let standing = catalog
         .invitations
-        .standing_issued_by(
+        .standing_issued_before_leaving(
             &AccountId::from("account_ada"),
             &ProjectLink::from("project_loom"),
+            Version::of(5),
         )
         .await
         .expect("asking should succeed");
@@ -215,6 +217,63 @@ pub async fn the_invitations_an_account_issued_in_a_project_are_found_while_they
     let mut expected = vec![first.id, second.id];
     expected.sort();
     assert_eq!(standing, expected);
+}
+
+pub async fn a_leaving_finds_only_the_invitations_issued_before_it(
+    catalog: &Committing<'_, impl GuestInvitationCatalog, impl SubjectCatalog>,
+) {
+    // given: ada's invitations issued while her membership was told at 2, at 6 after she joined again,
+    // and at none
+    let before = GuestInvitationSummary {
+        issuer_membership_version: Some(Version::of(2)),
+        ..an_invitation("copy_loom", 1_000, 1)
+    };
+    let after_joining_again = GuestInvitationSummary {
+        issuer_membership_version: Some(Version::of(6)),
+        ..an_invitation("copy_loom", 2_000, 1)
+    };
+    let told_nothing = GuestInvitationSummary {
+        issuer_membership_version: None,
+        ..an_invitation("copy_loom", 3_000, 1)
+    };
+    let at_the_leaving = GuestInvitationSummary {
+        issuer_membership_version: Some(Version::of(4)),
+        ..an_invitation("copy_loom", 4_000, 1)
+    };
+    for summary in [
+        &before,
+        &after_joining_again,
+        &told_nothing,
+        &at_the_leaving,
+    ] {
+        catalog.remember(summary).await;
+    }
+
+    // when: those issued before her leaving at 4 are asked for
+    let standing = catalog
+        .invitations
+        .standing_issued_before_leaving(
+            &AccountId::from("account_ada"),
+            &ProjectLink::from("project_loom"),
+            Version::of(4),
+        )
+        .await
+        .expect("asking should succeed");
+
+    // then: the one issued before and the one that told nothing are found, not those told at 4 or later
+    let mut expected = vec![before.id, told_nothing.id];
+    expected.sort();
+    assert_eq!(standing, expected);
+    // and: what each told is read back
+    assert_eq!(
+        catalog
+            .on("copy_loom")
+            .await
+            .into_iter()
+            .find(|listed| listed.id == after_joining_again.id)
+            .map(|listed| listed.issuer_membership_version),
+        Some(Some(Version::of(6)))
+    );
 }
 
 pub async fn an_invitation_forgotten_is_not_listed_again_and_its_tombstone_goes_once_old(

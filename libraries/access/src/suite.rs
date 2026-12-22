@@ -126,6 +126,15 @@ async fn role<W: Workbench>(bench: &W, project: &str, account: &AccountId) -> Op
         .expect("asking should succeed")
 }
 
+async fn membership<W: Workbench>(bench: &W, project: &str, account: &AccountId) -> Option<u64> {
+    bench
+        .store()
+        .membership_version_of(None, project, account)
+        .await
+        .expect("asking should succeed")
+        .map(|version| version.count())
+}
+
 async fn projects<W: Workbench>(bench: &W, account: &AccountId) -> Vec<String> {
     let mut projects = bench
         .store()
@@ -289,6 +298,43 @@ pub async fn one_who_left_has_no_role_and_a_joining_heard_late_does_not_bring_th
     .await;
     // then: he is a reader again
     assert_eq!(role(bench, THE_LOOM, &bo()).await, Some(Role::Reader));
+}
+
+pub async fn a_membership_tells_the_version_it_was_last_told_while_it_lasts<W: Workbench>(
+    bench: &W,
+) {
+    // given: the members, and Bo made a reader
+    told(bench, the_members()).await;
+    told(
+        bench,
+        vec![Word::Role(THE_LOOM, bo(), 3, Some(Role::Reader), 0)],
+    )
+    .await;
+
+    // expect: each membership tells the version it was last told at
+    assert_eq!(membership(bench, THE_LOOM, &ada()).await, Some(1));
+    assert_eq!(membership(bench, THE_LOOM, &bo()).await, Some(3));
+    // and: none where they are no member
+    assert_eq!(membership(bench, THE_WEFT, &ada()).await, None);
+
+    // when: Bo leaves
+    told(bench, vec![Word::Role(THE_LOOM, bo(), 4, None, 1_000)]).await;
+    // then: he has no membership
+    assert_eq!(membership(bench, THE_LOOM, &bo()).await, None);
+
+    // when: he joins again
+    told(
+        bench,
+        vec![Word::Role(THE_LOOM, bo(), 5, Some(Role::Author), 0)],
+    )
+    .await;
+    // then: his membership tells the version he joined again at
+    assert_eq!(membership(bench, THE_LOOM, &bo()).await, Some(5));
+
+    // when: the loom is disbanded
+    told(bench, vec![Word::Disbanded(THE_LOOM, 6, 1_000)]).await;
+    // then: nobody has a membership of it
+    assert_eq!(membership(bench, THE_LOOM, &ada()).await, None);
 }
 
 pub async fn a_project_disbanded_holds_nobody_whatever_is_heard_of_it_late<W: Workbench>(
@@ -596,6 +642,10 @@ macro_rules! conformance_case {
 macro_rules! conformance_tests {
     ($workbench:ty) => {
         $crate::conformance_case!($workbench, nothing_heard_is_no_access);
+        $crate::conformance_case!(
+            $workbench,
+            a_membership_tells_the_version_it_was_last_told_while_it_lasts
+        );
         $crate::conformance_case!(
             $workbench,
             a_project_is_heard_of_once_started_in_the_trash_or_out_and_no_more_once_disbanded

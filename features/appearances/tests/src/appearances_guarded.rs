@@ -115,6 +115,18 @@ impl KnownAccess for Reachable {
         self.heard.role_of(within, project, account).await
     }
 
+    async fn membership_version_of(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+        account: &AccountId,
+    ) -> Result<Option<Version>, AccessError> {
+        self.reached()?;
+        self.heard
+            .membership_version_of(within, project, account)
+            .await
+    }
+
     async fn is_in_the_trash(
         &self,
         within: Option<&mut Transaction>,

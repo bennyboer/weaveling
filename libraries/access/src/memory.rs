@@ -237,6 +237,24 @@ impl KnownAccess for InMemoryAccess {
             .and_then(|(_, role, _)| *role))
     }
 
+    async fn membership_version_of(
+        &self,
+        _within: Option<&mut Transaction>,
+        project: &str,
+        account: &AccountId,
+    ) -> Result<Option<Version>, AccessError> {
+        let kept = self.kept();
+        if kept.disbanded.contains_key(project) {
+            return Ok(None);
+        }
+
+        Ok(kept
+            .roles
+            .get(&(project.to_owned(), account.to_string()))
+            .filter(|(_, role, _)| role.is_some())
+            .map(|(version, _, _)| Version::of(*version)))
+    }
+
     async fn is_in_the_trash(
         &self,
         _within: Option<&mut Transaction>,
