@@ -43,7 +43,7 @@ impl ConcurrencyLimit {
     }
 
     /// Waits until the limit leaves room, and keeps that room until what it gives is dropped.
-    pub(crate) async fn room(&self) -> OwnedSemaphorePermit {
+    pub async fn room(&self) -> OwnedSemaphorePermit {
         self.0
             .clone()
             .acquire_owned()

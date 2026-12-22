@@ -13,6 +13,18 @@ Weaveling's messages on a NATS server with JetStream, for the served version. Lo
 
 **`JetStreamPublisher` hands messages over.** Each message is stored whole as JSON, under its message id as `Nats-Msg-Id`. `publish_all` sends the whole batch without waiting, then waits for the stream to take each, in order, so a batch costs about one round trip. It stops at the first message refused.
 
+**`JetStreamConsumer` takes each kept listener's messages from a durable consumer of its own**, named after the listener. `declare()` declares them, or brings their filters up to date: the subjects the listener's subscriptions hear, those another one covers dropped, and `redeliver.<listener>`. JetStream never gives up on a message by itself. The listener's own count does:
+
+- **Handled, a message is acked**, and the ack waits for the server's answer.
+- **Refused, it is offered again** after `messaging::again_after`, 0.2 seconds at first and longer each time.
+- **Refused on the last attempt, `refusal.given-up` is published first** and the message acked only then. If that cannot be published, the message is offered again. A message telling of giving up is never given up on.
+- **A long handling keeps its message.** Every third of `ACK_WAIT` the consumer tells JetStream the message is still in hand, so it is not offered to another. It stops telling so after `IN_HAND_AT_MOST`, five minutes, so a handler that hangs does not keep its message forever: JetStream offers it again once `ACK_WAIT` ran out.
+- **A redelivery goes only to the listener it names**, which is handed the message it refused. Another listener hearing it, such as one hearing `#`, passes over it.
+- **A listener held up holds up no other**, as each pulls from its own consumer. A message waits without holding the feature's connections or a place among those handled at once.
+- **Stopped, it pulls nothing more** and settles what it holds before it returns.
+
+Fleeting listeners have no durable consumer here.
+
 **Tests run against a real NATS server**, the one `compose.yaml` starts, or `NATS_URL`. `test_harness::NatsFixture` gives each test a root and a stream of its own, and deletes it afterwards.
 
 **Personal data:** what the messages carry, such as names and addresses in their payloads. A message goes once every listener that hears it has taken it.

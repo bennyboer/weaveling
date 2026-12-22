@@ -10,10 +10,13 @@ futures-util = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 time = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tracing = { workspace = true }
+
+clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
 
 messaging = { version = "0.1.0", path = "../messaging", package = "weaveling-messaging" }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }
-clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
 test-harness = { version = "0.1.0", path = "../test-harness", package = "weaveling-test-harness", features = ["nats"] }

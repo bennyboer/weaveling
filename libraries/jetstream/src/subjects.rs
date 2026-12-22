@@ -3,6 +3,7 @@ use thiserror::Error;
 
 const SEPARATOR: char = '.';
 const REST: &str = "#";
+const ONE: &str = "*";
 const NATS_REST: &str = ">";
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -41,6 +42,43 @@ pub(crate) fn heard_by(
         format!("{root}{SEPARATOR}{leading}"),
         format!("{root}{SEPARATOR}{leading}{SEPARATOR}{NATS_REST}"),
     ])
+}
+
+/// The subjects left once every one another already hears is dropped, in the order given.
+/// NATS refuses a consumer whose filters overlap.
+pub(crate) fn without_overlaps(subjects: Vec<String>) -> Vec<String> {
+    let mut kept: Vec<String> = Vec::new();
+    for (at, subject) in subjects.iter().enumerate() {
+        let heard_elsewhere = subjects.iter().enumerate().any(|(other_at, other)| {
+            other_at != at
+                && crate::subjects::covers(other, subject)
+                && (other != subject || other_at < at)
+        });
+        if !heard_elsewhere {
+            kept.push(subject.clone());
+        }
+    }
+
+    kept
+}
+
+/// Whether every subject `subject` hears is heard by `pattern` too.
+fn covers(pattern: &str, subject: &str) -> bool {
+    let pattern: Vec<&str> = pattern.split(SEPARATOR).collect();
+    let subject: Vec<&str> = subject.split(SEPARATOR).collect();
+    let mut at = 0;
+    for part in &pattern {
+        if *part == NATS_REST {
+            return subject.len() > at;
+        }
+        match subject.get(at) {
+            Some(heard) if *heard == NATS_REST => return false,
+            Some(heard) if *part == ONE || part == heard => at += 1,
+            _ => return false,
+        }
+    }
+
+    at == subject.len()
 }
 
 #[cfg(test)]
@@ -92,6 +130,51 @@ mod tests {
     fn a_hash_alone_hears_everything_beneath_the_root() {
         // expect: `#` hears every subject beneath the root
         assert_eq!(heard("#"), Ok(vec!["weaveling.>".to_owned()]));
+    }
+
+    fn kept(subjects: &[&str]) -> Vec<String> {
+        crate::subjects::without_overlaps(
+            subjects
+                .iter()
+                .map(|subject| (*subject).to_owned())
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn subjects_another_hears_already_are_dropped() {
+        // expect: what `>` and `*` hear already goes, and what they do not stays
+        assert_eq!(
+            kept(&[
+                "w.idea.captured",
+                "w.idea.>",
+                "w.scene.*",
+                "w.scene.created",
+                "w.board"
+            ]),
+            vec!["w.idea.>", "w.scene.*", "w.board"]
+        );
+        // and: everything goes beneath a `>` at the root
+        assert_eq!(kept(&["w.redeliver.loom", "w.>"]), vec!["w.>"]);
+    }
+
+    #[test]
+    fn a_subject_given_twice_is_kept_once() {
+        // expect: the first stays
+        assert_eq!(kept(&["w.idea.*", "w.idea.*"]), vec!["w.idea.*"]);
+    }
+
+    #[test]
+    fn a_wider_subject_is_not_dropped_for_a_narrower_one() {
+        // expect: `*` hears one part only, so it does not cover `>` nor a longer subject
+        assert_eq!(
+            kept(&["w.idea.*", "w.idea.>", "w.idea"]),
+            vec!["w.idea.>", "w.idea"]
+        );
+        assert_eq!(
+            kept(&["w.*", "w.idea.captured"]),
+            vec!["w.*", "w.idea.captured"]
+        );
     }
 
     #[test]

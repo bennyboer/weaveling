@@ -27,7 +27,8 @@ pub const CONSUMERS_FOR_EACH_LISTENER: usize = 1;
 
 pub const HANDLED_AT_ONCE: usize = 16;
 
-fn down_to_the_cause(refused: &NotHandled) -> String {
+/// What a listener said when it refused a message, with every cause beneath it, as one line.
+pub fn down_to_the_cause(refused: &NotHandled) -> String {
     let mut saying = refused.to_string();
     let mut cause = Error::source(refused);
 
@@ -282,7 +283,7 @@ impl DeliveryConsumer {
 
             let spent =
                 queued.attempts + 1 >= self.attempts && !queued.message.tells_of_giving_up();
-            let why = down_to_the_cause(&refused);
+            let why = crate::down_to_the_cause(&refused);
 
             if spent {
                 tracing::error!(

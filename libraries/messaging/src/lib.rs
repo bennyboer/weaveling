@@ -21,7 +21,10 @@ pub mod postgres;
 pub mod sqlite;
 
 pub use concurrency_limit::{ConcurrencyLimit, LISTENERS_SHARE_OF_POOL};
-pub use consuming::{CONSUMERS_FOR_EACH_LISTENER, DeliveryConsumer, HANDLED_AT_ONCE};
+pub use consuming::{
+    AT_MOST, CONSUMERS_FOR_EACH_LISTENER, DeliveryConsumer, HANDLED_AT_ONCE, LOOK_EVERY,
+    down_to_the_cause,
+};
 pub use deliveries::InMemoryDeliveries;
 pub use delivering::{
     ATTEMPTS, BACKOFF, CLAIM_FOR, Claim, Deliveries, DeliveryError, Queued, RETRIABLE_FOR,
