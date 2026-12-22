@@ -87,6 +87,8 @@ A feature's own read model, over what the feature owns, is a `<Thing>Catalog`: `
 
 A support library that splits its copy into parts names each read part for what it reads, as `AccountNames` and `AccountAddresses` beside `KnownAccounts`, through which listeners remember and forget. A feature that asks for several parts bundles only those it reads in a struct of its own, `AccountParts`, held as `accounts`.
 
+**Where a copy lives: the rule of two.** A copy lives in the one feature that keeps it. Once a second feature keeps the same copy, it moves to a library named for its owner, `{owner}-support`, as `accounts-support`, `blocks-support` and `guests-support`. The library keeps the port, its stores and its conformance suite. The listener that fills it stays in the owner's contract, as a macro, so the library depends on no contract. A copy that combines what several owners tell is named for what it answers, as `access` keeps roles, trash and operators. A feature that only reacts to events, keeping nothing, needs the contract alone. *Decided with the user 2026-12-23.*
+
 Where the domain itself says "known", as the guests' known project guests, the owner keeps its `Catalog`, `KnownProjectGuestCatalog`, and the copy elsewhere is `KnownProjectGuests`. *Decided with the user 2026-12-22.*
 
 ### A reading copy is named in full

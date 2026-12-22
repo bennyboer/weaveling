@@ -13,6 +13,7 @@ type Key = (String, String);
 #[derive(Debug, Clone, Default)]
 struct Kept {
     roles: HashMap<Key, (u64, Option<Role>, Option<OffsetDateTime>)>,
+    leavings: HashMap<Key, u64>,
     disbanded: HashMap<String, (u64, OffsetDateTime)>,
     trash: HashMap<String, (u64, bool)>,
     operators: HashMap<String, (u64, bool, Option<OffsetDateTime>)>,
@@ -115,6 +116,11 @@ impl KnownAccess for InMemoryAccess {
         if held.0 < version.count() {
             *held = (version.count(), role, gone_at);
         }
+        if role.is_none() {
+            let key = (project.to_owned(), account.to_string());
+            let left = kept.leavings.entry(key).or_insert(version.count());
+            *left = (*left).max(version.count());
+        }
 
         Ok(())
     }
@@ -216,6 +222,10 @@ impl KnownAccess for InMemoryAccess {
         for account in &stopped {
             kept.operators.remove(account);
         }
+        let Kept {
+            roles, leavings, ..
+        } = &mut *kept;
+        leavings.retain(|key, _| roles.contains_key(key));
 
         Ok((disbanded.len() + gone.len() + stopped.len()) as u64)
     }
@@ -253,6 +263,20 @@ impl KnownAccess for InMemoryAccess {
             .get(&(project.to_owned(), account.to_string()))
             .filter(|(_, role, _)| role.is_some())
             .map(|(version, _, _)| Version::of(*version)))
+    }
+
+    async fn leaving_version_of(
+        &self,
+        _within: Option<&mut Transaction>,
+        project: &str,
+        account: &AccountId,
+    ) -> Result<Option<Version>, AccessError> {
+        Ok(self
+            .kept()
+            .leavings
+            .get(&(project.to_owned(), account.to_string()))
+            .copied()
+            .map(Version::of))
     }
 
     async fn is_in_the_trash(

@@ -337,6 +337,75 @@ pub async fn a_membership_tells_the_version_it_was_last_told_while_it_lasts<W: W
     assert_eq!(membership(bench, THE_LOOM, &ada()).await, None);
 }
 
+async fn leaving<W: Workbench>(bench: &W, project: &str, account: &AccountId) -> Option<u64> {
+    bench
+        .store()
+        .leaving_version_of(None, project, account)
+        .await
+        .expect("asking should succeed")
+        .map(|version| version.count())
+}
+
+pub async fn a_leaving_is_kept_at_the_highest_version_even_heard_late_until_its_tombstone_goes<
+    W: Workbench,
+>(
+    bench: &W,
+) {
+    // given: the members, and Bo made a reader
+    told(bench, the_members()).await;
+    told(
+        bench,
+        vec![Word::Role(THE_LOOM, bo(), 3, Some(Role::Reader), 0)],
+    )
+    .await;
+    // expect: no leaving while he never left
+    assert_eq!(leaving(bench, THE_LOOM, &bo()).await, None);
+
+    // when: Bo leaves at 4 and joins again at 6
+    told(
+        bench,
+        vec![
+            Word::Role(THE_LOOM, bo(), 4, None, 1_000),
+            Word::Role(THE_LOOM, bo(), 6, Some(Role::Author), 0),
+        ],
+    )
+    .await;
+    // then: his leaving at 4 is kept though he joined again
+    assert_eq!(leaving(bench, THE_LOOM, &bo()).await, Some(4));
+
+    // when: a leaving at 5 is heard late, and one at 2 later still
+    told(
+        bench,
+        vec![
+            Word::Role(THE_LOOM, bo(), 5, None, 2_000),
+            Word::Role(THE_LOOM, bo(), 2, None, 3_000),
+        ],
+    )
+    .await;
+    // then: the highest leaving is kept, and he is an author still
+    assert_eq!(leaving(bench, THE_LOOM, &bo()).await, Some(5));
+    assert_eq!(role(bench, THE_LOOM, &bo()).await, Some(Role::Author));
+    // and: nobody else left, nor did he leave the weft
+    assert_eq!(leaving(bench, THE_LOOM, &ada()).await, None);
+    assert_eq!(leaving(bench, THE_WEFT, &bo()).await, None);
+
+    // when: he leaves at 7, and the tombstones laid before 10,000 are forgotten
+    told(bench, vec![Word::Role(THE_LOOM, bo(), 7, None, 5_000)]).await;
+    assert_eq!(leaving(bench, THE_LOOM, &bo()).await, Some(7));
+    tombstones_forgotten(bench, 10_000, 10).await;
+    // then: his leaving goes with his role
+    assert_eq!(leaving(bench, THE_LOOM, &bo()).await, None);
+
+    // when: he joins again after
+    told(
+        bench,
+        vec![Word::Role(THE_LOOM, bo(), 8, Some(Role::Reader), 0)],
+    )
+    .await;
+    // then: no leaving comes back with him
+    assert_eq!(leaving(bench, THE_LOOM, &bo()).await, None);
+}
+
 pub async fn a_project_disbanded_holds_nobody_whatever_is_heard_of_it_late<W: Workbench>(
     bench: &W,
 ) {
@@ -645,6 +714,10 @@ macro_rules! conformance_tests {
         $crate::conformance_case!(
             $workbench,
             a_membership_tells_the_version_it_was_last_told_while_it_lasts
+        );
+        $crate::conformance_case!(
+            $workbench,
+            a_leaving_is_kept_at_the_highest_version_even_heard_late_until_its_tombstone_goes
         );
         $crate::conformance_case!(
             $workbench,

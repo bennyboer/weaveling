@@ -74,6 +74,7 @@ impl Role {
 pub trait KnownAccess: Send + Sync {
     /// Stores an account's role in a project, as of a version of the project's members.
     /// No role means the account is no longer a member, and `at` records since when.
+    /// A leaving is kept as the highest version left at even when it is heard late.
     async fn remember_role(
         &self,
         transaction: &mut Transaction,
@@ -140,6 +141,16 @@ pub trait KnownAccess: Send + Sync {
     /// while it is a member and the project is not disbanded.
     /// Leaving and joining again tell a higher version, so what was done before leaving tells a lower one.
     async fn membership_version_of(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+        account: &AccountId,
+    ) -> Result<Option<Version>, AccessError>;
+
+    /// The highest version of the project's members an account was told gone at,
+    /// whether it joined again since or not, while its role is kept.
+    /// What was done while a member at a lower version was done before that leaving.
+    async fn leaving_version_of(
         &self,
         within: Option<&mut Transaction>,
         project: &str,

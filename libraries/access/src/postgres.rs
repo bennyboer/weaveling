@@ -36,6 +36,16 @@ const OPERATOR: &str = "
     WHERE access_operators.version < excluded.version
 ";
 
+const LEAVING: &str = "
+    UPDATE access_roles SET leaving_version = GREATEST(COALESCE(leaving_version, $3), $3)
+    WHERE project = $1 AND account = $2
+";
+
+const LEAVING_VERSION_OF: &str = "
+    SELECT leaving_version FROM access_roles
+    WHERE project = $1 AND account = $2 AND leaving_version IS NOT NULL
+";
+
 const ROLE_OF: &str = "
     SELECT role FROM access_roles
     WHERE project = $1 AND account = $2 AND role IS NOT NULL
@@ -214,6 +224,15 @@ impl KnownAccess for PostgresAccess {
             .execute(postgres::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
+        if role.is_none() {
+            sqlx::query(LEAVING)
+                .bind(project)
+                .bind(account.to_string())
+                .bind(to_version_column(version)?)
+                .execute(postgres::connection(transaction).map_err(unreachable)?)
+                .await
+                .map_err(unreachable)?;
+        }
 
         Ok(())
     }
@@ -337,6 +356,26 @@ impl KnownAccess for PostgresAccess {
         account: &AccountId,
     ) -> Result<Option<Version>, AccessError> {
         sqlx::query_scalar::<_, i64>(MEMBERSHIP_VERSION_OF)
+            .bind(project)
+            .bind(account.to_string())
+            .fetch_optional(postgres::reader(within, &self.pool).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?
+            .map(|version| {
+                u64::try_from(version)
+                    .map(Version::of)
+                    .map_err(|_| AccessError::Backend("a version below zero".into()))
+            })
+            .transpose()
+    }
+
+    async fn leaving_version_of(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+        account: &AccountId,
+    ) -> Result<Option<Version>, AccessError> {
+        sqlx::query_scalar::<_, i64>(LEAVING_VERSION_OF)
             .bind(project)
             .bind(account.to_string())
             .fetch_optional(postgres::reader(within, &self.pool).map_err(unreachable)?)

@@ -147,6 +147,16 @@ impl KnownAccess for Unreliable {
             .await
     }
 
+    async fn leaving_version_of(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+        account: &AccountId,
+    ) -> Result<Option<Version>, AccessError> {
+        self.reachable()?;
+        self.kept.leaving_version_of(within, project, account).await
+    }
+
     async fn is_in_the_trash(
         &self,
         within: Option<&mut Transaction>,

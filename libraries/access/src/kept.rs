@@ -177,6 +177,18 @@ impl AccessAuthorizer {
             .await
     }
 
+    /// The highest version of the project's members an account was told gone at, while its role is kept.
+    pub async fn leaving_version_of(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+        account: &AccountId,
+    ) -> Result<Option<Version>, AccessError> {
+        self.catalog
+            .leaving_version_of(within, project, account)
+            .await
+    }
+
     /// The account ids of a project's owners, unless the project is disbanded.
     pub async fn owners_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError> {
         self.catalog.owners_of(project).await

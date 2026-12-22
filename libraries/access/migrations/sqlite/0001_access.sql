@@ -4,6 +4,8 @@ CREATE TABLE access_roles (
     version  INTEGER NOT NULL,
     role     TEXT   ,
     gone_at  TEXT   ,
+    -- The highest version of the members the account was told gone at, kept after joining again.
+    leaving_version  INTEGER,
     PRIMARY KEY (project, account)
 );
 

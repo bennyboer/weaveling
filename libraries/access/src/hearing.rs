@@ -65,6 +65,7 @@ pub trait HearsOperators: Send + Sync {
 ///
 /// It hands over where it keeps access, its transactions and its clock, and hears every access update
 /// through them in the same way, so no core writes the hearing again.
+#[async_trait]
 pub trait KeepsAccess: Send + Sync {
     /// The core's own refusal, which an access store's failure and a transaction's failure become.
     type Refused: Error + From<AccessError> + From<Failure> + LostRace + Send + Sync + 'static;
@@ -74,6 +75,18 @@ pub trait KeepsAccess: Send + Sync {
     fn transactions(&self) -> &dyn Transactions;
 
     fn clock(&self) -> &dyn Clock;
+
+    /// What the core undoes when an account is told gone from a project at a version, in the transaction
+    /// that keeps the leaving, even when it is heard after the account joined again. Nothing, unless the core says.
+    async fn membership_ended(
+        &self,
+        _transaction: &mut Transaction,
+        _project: &str,
+        _account: &AccountId,
+        _version: Version,
+    ) -> Result<(), Self::Refused> {
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -101,6 +114,10 @@ impl<T: KeepsAccess> HearsAccess for T {
                     self.clock().now(),
                 )
                 .await?;
+            if role.is_none() {
+                self.membership_ended(transaction, project, account, version)
+                    .await?;
+            }
 
             Ok::<_, T::Refused>(())
         })
@@ -138,5 +155,112 @@ impl<T: KeepsAccess> HearsAccess for T {
 
             Ok::<_, T::Refused>(())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use clock::FixedClock;
+    use transacting::InMemoryTransactions;
+
+    use super::*;
+    use crate::InMemoryAccess;
+
+    #[derive(Debug, thiserror::Error)]
+    enum Refused {
+        #[error(transparent)]
+        Access(#[from] AccessError),
+        #[error(transparent)]
+        Failed(#[from] Failure),
+    }
+
+    impl LostRace for Refused {
+        fn lost_race(&self) -> bool {
+            matches!(self, Refused::Failed(failure) if failure.lost_race())
+        }
+    }
+
+    /// A core that notes each membership it is told ended.
+    struct NotingCore {
+        access: AccessAuthorizer,
+        transactions: InMemoryTransactions,
+        clock: FixedClock,
+        ended: Mutex<Vec<(String, AccountId, u64)>>,
+    }
+
+    #[async_trait]
+    impl KeepsAccess for NotingCore {
+        type Refused = Refused;
+
+        fn kept_access(&self) -> &AccessAuthorizer {
+            &self.access
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.transactions
+        }
+
+        fn clock(&self) -> &dyn Clock {
+            &self.clock
+        }
+
+        async fn membership_ended(
+            &self,
+            _transaction: &mut Transaction,
+            project: &str,
+            account: &AccountId,
+            version: Version,
+        ) -> Result<(), Refused> {
+            self.ended.lock().expect("a lock poisoned").push((
+                project.to_owned(),
+                account.clone(),
+                version.count(),
+            ));
+
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_core_hears_each_leaving_even_one_heard_after_joining_again() {
+        // given: a core that keeps access, and Bo an author of the loom
+        let core = NotingCore {
+            access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
+            transactions: InMemoryTransactions::new(),
+            clock: FixedClock::new(time::OffsetDateTime::UNIX_EPOCH),
+            ended: Mutex::new(Vec::new()),
+        };
+        let bo = AccountId::from("account_bo");
+        core.remember_role(
+            None,
+            "project_loom",
+            &bo,
+            Version::of(2),
+            Some(Role::Author),
+        )
+        .await
+        .expect("a role is kept");
+
+        // when: he joins again at 6, and his leaving at 4 is heard after
+        core.remember_role(
+            None,
+            "project_loom",
+            &bo,
+            Version::of(6),
+            Some(Role::Author),
+        )
+        .await
+        .expect("a role is kept");
+        core.remember_role(None, "project_loom", &bo, Version::of(4), None)
+            .await
+            .expect("a leaving is kept");
+
+        // then: the core heard of that leaving alone, though it came late
+        assert_eq!(
+            *core.ended.lock().expect("a lock poisoned"),
+            vec![("project_loom".to_owned(), bo, 4)]
+        );
     }
 }

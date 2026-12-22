@@ -4,6 +4,8 @@ CREATE TABLE access_roles (
     version  BIGINT           NOT NULL,
     role     TEXT COLLATE "C",
     gone_at  TIMESTAMPTZ     ,
+    -- The highest version of the members the account was told gone at, kept after joining again.
+    leaving_version  BIGINT ,
     PRIMARY KEY (project, account)
 );
 

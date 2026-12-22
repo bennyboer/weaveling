@@ -305,10 +305,7 @@ pub async fn a_member_gone_is_kept_at_the_highest_version_they_left_at_until_old
     );
     // and: forgetting those kept before 35,000 forgets hers, kept at 2,000 though heard late again,
     // and keeps otto's
-    assert_eq!(
-        catalog.forget_members_gone(clock::at(35_000), 10).await,
-        1
-    );
+    assert_eq!(catalog.forget_members_gone(clock::at(35_000), 10).await, 1);
     assert_eq!(catalog.leaving_version_of(&ada, &loom).await, None);
     assert_eq!(
         catalog
