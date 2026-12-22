@@ -1,4 +1,4 @@
-use eventsourcing::{AccountId, Agent, GuestId};
+use eventsourcing::{AccountId, Agent, GuestId, ServiceError};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -8,7 +8,7 @@ use crate::error::FeedbackError;
 use crate::feedback::{Asked, FeedbackCore};
 use crate::id::FeedbackId;
 use crate::link::ReadingCopyLink;
-use crate::piece::{Deleter, Feedback, FeedbackCommand};
+use crate::piece::{Deleter, Feedback, FeedbackCommand, FeedbackRefused};
 
 /// How many pieces of a deleted reading copy are found at once to be swept.
 pub(crate) const SWEPT_AT_ONCE: usize = 100;
@@ -87,7 +87,7 @@ impl FeedbackCore {
             &standing.state,
             with_their_comments,
         ) {
-            Some(Settling::Drop) => self.erase(*piece, Deleter::System, &Agent::System).await,
+            Some(Settling::Drop) => self.drop_draft(*piece).await,
             Some(Settling::Erase) => self.erase_words_of(*piece).await,
             Some(Settling::Collapse) => {
                 transacting::retrying!(&*self.transactions, |transaction| {
@@ -225,13 +225,36 @@ impl FeedbackCore {
     async fn drop_drafts(&self, writer: &Agent, asked: &Asked) -> Result<(), FeedbackError> {
         let drafts = self.feedback.drafts_of(asked, writer).await?;
         for draft in drafts {
-            match self.erase(draft.id, Deleter::System, &Agent::System).await {
-                Ok(()) | Err(FeedbackError::FeedbackNotThere) => {}
-                Err(failure) => return Err(failure),
-            }
+            self.drop_draft(draft.id).await?;
         }
 
         Ok(())
+    }
+
+    /// Deletes a draft and erases its words, as the system, in one transaction.
+    /// The catalog may still list a piece as a draft that was submitted meanwhile.
+    /// The piece itself refuses then, and it is passed by, so a submission stays.
+    /// A draft has no replies, so none are erased first.
+    async fn drop_draft(&self, piece: FeedbackId) -> Result<(), FeedbackError> {
+        let dropped = transacting::retrying!(&*self.transactions, |transaction| {
+            self.service
+                .erase(
+                    transaction,
+                    piece,
+                    FeedbackCommand::Delete(Deleter::DraftSweep),
+                    &Agent::System,
+                )
+                .await
+        });
+
+        match dropped {
+            Ok(())
+            | Err(
+                FeedbackError::FeedbackNotThere
+                | FeedbackError::Events(ServiceError::Refused(FeedbackRefused::NoLongerADraft)),
+            ) => Ok(()),
+            Err(failure) => Err(failure),
+        }
     }
 
     /// Erases a subject's pieces as the system, a batch at a time, walking them once in the order of their ids,
@@ -259,9 +282,14 @@ impl FeedbackCore {
                 return Ok(());
             };
             for piece in batch {
-                match self.erase(piece, Deleter::System, &Agent::System).await {
-                    Ok(()) | Err(FeedbackError::FeedbackNotThere) => {}
-                    Err(failure) => return Err(failure),
+                match swept {
+                    Swept::Everything => {
+                        match self.erase(piece, Deleter::System, &Agent::System).await {
+                            Ok(()) | Err(FeedbackError::FeedbackNotThere) => {}
+                            Err(failure) => return Err(failure),
+                        }
+                    }
+                    Swept::Drafts => self.drop_draft(piece).await?,
                 }
             }
             after = Some(last);

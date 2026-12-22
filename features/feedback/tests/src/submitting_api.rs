@@ -1051,3 +1051,83 @@ async fn only_the_drafts_named_are_submitted_and_one_by_someone_else_or_given_al
     // then: it is refused
     too_many.assert_status(StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn a_draft_submitted_just_before_its_writers_drafts_are_dropped_stays_given() {
+    // given: ada's draft, listed as a draft
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let bea = support::as_(&feedback, "account_bea");
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
+    // and: submitted, before the catalog heard of it
+    support::submitting_on(
+        &support::unsettled_as(&feedback, "account_ada"),
+        READING_COPY,
+    )
+    .await
+    .assert_status_ok();
+
+    // when: ada's drafts are dropped, as her account is deleted keeping her comments
+    feedback
+        .drop_drafts_of(&AccountId::from("account_ada"))
+        .await
+        .expect("dropping should succeed");
+    feedback.settle().await;
+
+    // then: what she submitted stays, for the authors to read
+    let given = bea
+        .get("/feedback/on?project=project_loom")
+        .await
+        .json::<Vec<FeedbackDTO>>();
+    assert_eq!(
+        given.len(),
+        1,
+        "a submission is not the drafts sweep's to delete"
+    );
+    assert!(!given[0].comment.is_empty(), "its words stay");
+}
+
+#[tokio::test]
+async fn a_draft_submitted_just_before_its_copy_closes_stays_given() {
+    // given: ada's draft in the copy closing a day from now, listed as a draft
+    let clock = Arc::new(TickingClock::at(clock::at(NOW)));
+    let feedback = wiring::a_workbench_on(clock.clone()).await;
+    let ada = support::as_(&feedback, "account_ada");
+    support::drafted(
+        &ada,
+        AboutDTO::ReadingCopy {
+            reading_copy: CLOSING_COPY.to_owned(),
+            place: ReadingCopyPlaceDTO::Whole,
+        },
+        support::saying("Lovely."),
+    )
+    .await;
+    // and: submitted, before the catalog heard of it
+    support::submitting_on(
+        &support::unsettled_as(&feedback, "account_ada"),
+        CLOSING_COPY,
+    )
+    .await
+    .assert_status_ok();
+
+    // when: two days pass, and the drafts of closed copies are dropped
+    clock.set(clock::at(NOW + 2 * 24 * 60 * 60));
+    feedback
+        .drop_drafts_of_closed_copies(10)
+        .await
+        .expect("dropping should succeed");
+    feedback.settle().await;
+
+    // then: what she submitted stays
+    let given = ada
+        .get(&format!(
+            "/feedback/on?subjects=reading_copy:{CLOSING_COPY}"
+        ))
+        .await
+        .json::<Vec<FeedbackDTO>>();
+    assert_eq!(
+        given.len(),
+        1,
+        "a submission is not the drafts sweep's to delete"
+    );
+}

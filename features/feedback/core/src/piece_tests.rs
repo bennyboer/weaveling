@@ -536,6 +536,24 @@ fn the_system_deletes_drafts_and_feedback_given_alike() {
     }
 }
 
+#[test]
+fn the_drafts_sweep_deletes_a_draft_but_no_piece_submitted() {
+    // when: the sweep of drafts deletes ada's draft
+    let deleted = decided(
+        &a_draft(),
+        FeedbackCommand::Delete(Deleter::DraftSweep),
+        &Agent::System,
+    )
+    .expect("dropping a draft should succeed");
+    // then: it is deleted
+    assert!(deleted.is_deleted());
+
+    // when: it deletes what ada submitted meanwhile
+    let refused = given().decide(FeedbackCommand::Delete(Deleter::DraftSweep), &Agent::System);
+    // then: it is refused, as a submission is no draft to drop
+    assert_eq!(refused, Err(FeedbackRefused::NoLongerADraft));
+}
+
 /// A piece given, erased by the system as its writer left, asking for their comments to go.
 fn erased(feedback: &Feedback) -> Feedback {
     decided(feedback, FeedbackCommand::Erase, &Agent::System).expect("erasing should succeed")

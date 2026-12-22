@@ -130,6 +130,9 @@ pub enum Deleter {
     Owner,
     /// The system, as the reading copy it was given in, or the project, is deleted with it, drafts and all.
     System,
+    /// The system, dropping a draft its writer left unsubmitted.
+    /// It is refused once the piece is submitted, as a submission is not the sweep's to delete.
+    DraftSweep,
 }
 
 /// The submission a piece was submitted in, as whoever watches its subject is told of it, once for all its pieces:
@@ -279,6 +282,8 @@ pub enum FeedbackRefused {
     NotSubmitted,
     #[error("a deleted piece of feedback accepts no changes")]
     Deleted,
+    #[error("a piece of feedback submitted is no draft to drop")]
+    NoLongerADraft,
     #[error("an erased piece of feedback has no writer left to change it")]
     Erased,
     #[error("a reply is sent at once, never drafted")]
@@ -341,7 +346,7 @@ impl Feedback {
         self.erased
     }
 
-    fn by_its_writer(&self, agent: &Agent) -> Result<(), FeedbackRefused> {
+    fn assert_by_its_writer(&self, agent: &Agent) -> Result<(), FeedbackRefused> {
         if self.erased {
             return Err(FeedbackRefused::Erased);
         }
@@ -363,7 +368,7 @@ impl Feedback {
         self.about().and_then(About::passage)
     }
 
-    fn not_a_reply(&self) -> Result<(), FeedbackRefused> {
+    fn assert_not_a_reply(&self) -> Result<(), FeedbackRefused> {
         if self.is_reply() {
             Err(FeedbackRefused::ReplyNotMarked)
         } else {
@@ -371,11 +376,19 @@ impl Feedback {
         }
     }
 
-    fn submitted(&self) -> Result<(), FeedbackRefused> {
+    fn assert_submitted(&self) -> Result<(), FeedbackRefused> {
         if self.is_draft() {
             Err(FeedbackRefused::NotSubmitted)
         } else {
             Ok(())
+        }
+    }
+
+    fn assert_still_a_draft(&self) -> Result<(), FeedbackRefused> {
+        if self.is_draft() {
+            Ok(())
+        } else {
+            Err(FeedbackRefused::NoLongerADraft)
         }
     }
 }
@@ -559,7 +572,7 @@ impl Aggregate for Feedback {
                 mentioned_as_guests,
                 thread_passage,
             } => {
-                self.by_its_writer(agent)?;
+                self.assert_by_its_writer(agent)?;
                 if self.comment() == Some(&to) {
                     return Ok(vec![]);
                 }
@@ -582,7 +595,7 @@ impl Aggregate for Feedback {
                 mentioned_as_guests,
                 submission,
             } => {
-                self.by_its_writer(agent)?;
+                self.assert_by_its_writer(agent)?;
                 if !self.is_draft() {
                     return Ok(vec![]);
                 }
@@ -603,8 +616,8 @@ impl Aggregate for Feedback {
                 .collect())
             }
             FeedbackCommand::MarkDone => {
-                self.not_a_reply()?;
-                self.submitted()?;
+                self.assert_not_a_reply()?;
+                self.assert_submitted()?;
                 if self.done {
                     return Ok(vec![]);
                 }
@@ -612,8 +625,8 @@ impl Aggregate for Feedback {
                 Ok(vec![FeedbackEvent::MarkedDone])
             }
             FeedbackCommand::MarkNotDone => {
-                self.not_a_reply()?;
-                self.submitted()?;
+                self.assert_not_a_reply()?;
+                self.assert_submitted()?;
                 if !self.done {
                     return Ok(vec![]);
                 }
@@ -622,15 +635,16 @@ impl Aggregate for Feedback {
             }
             FeedbackCommand::Delete(by) => {
                 match by {
-                    Deleter::Writer => self.by_its_writer(agent)?,
-                    Deleter::Owner => self.submitted()?,
+                    Deleter::Writer => self.assert_by_its_writer(agent)?,
+                    Deleter::Owner => self.assert_submitted()?,
                     Deleter::System => {}
+                    Deleter::DraftSweep => self.assert_still_a_draft()?,
                 }
 
                 Ok(vec![FeedbackEvent::Deleted])
             }
             FeedbackCommand::Erase => {
-                self.submitted()?;
+                self.assert_submitted()?;
                 if self.erased {
                     return Ok(vec![]);
                 }
