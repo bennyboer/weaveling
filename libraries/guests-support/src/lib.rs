@@ -107,7 +107,13 @@ pub trait KnownGuestAccess: Send + Sync {
     ) -> Result<u64, GuestAccessError>;
 
     /// Whether the agent was let in to the subject as a guest, and not shut out since.
-    async fn lets_in(&self, guest: &Agent, subject: &Subject) -> Result<bool, GuestAccessError>;
+    /// Read in the transaction given, if any, so it sees what that transaction wrote.
+    async fn lets_in(
+        &self,
+        within: Option<&mut Transaction>,
+        guest: &Agent,
+        subject: &Subject,
+    ) -> Result<bool, GuestAccessError>;
 
     /// The subjects the agent was let in to as a guest and not shut out of since, by their kind, then their id.
     async fn subjects_of(&self, guest: &Agent) -> Result<Vec<Subject>, GuestAccessError>;

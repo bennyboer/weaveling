@@ -162,7 +162,7 @@ impl FeedbackCore {
     ) -> Result<bool, FeedbackError> {
         Ok(self
             .guest_access
-            .lets_in(guest, &feedback::letting_in::as_subject(copy))
+            .lets_in(None, guest, &feedback::letting_in::as_subject(copy))
             .await?)
     }
 

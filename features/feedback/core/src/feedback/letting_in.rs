@@ -45,7 +45,8 @@ impl HearsGuestAccess for FeedbackCore {
     }
 
     /// Shuts a guest out of what they joined, as the guests tell it; a subject other than a reading copy is passed by,
-    /// as nobody is let in to one here. An account shut out watches the threads in the copy no more.
+    /// as nobody is let in to one here. An account shut out watches the threads in the copy no more,
+    /// unless a newer word let it back in, so a shut-out heard late ends nothing.
     async fn shut_guest_out(
         &self,
         within: Option<&mut Transaction>,
@@ -62,6 +63,14 @@ impl HearsGuestAccess for FeedbackCore {
             self.guest_access
                 .shut_out(transaction, guest, subject, version, told_at)
                 .await?;
+            if self
+                .guest_access
+                .lets_in(Some(&mut *transaction), guest, subject)
+                .await?
+            {
+                return Ok(());
+            }
+
             self.stop_watching_as_guest(transaction, guest, subject)
                 .await
         })

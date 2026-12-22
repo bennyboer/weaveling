@@ -81,7 +81,7 @@ async fn gone<W: Workbench>(bench: &W, subject: &Subject, when: i64) {
 async fn lets_in<W: Workbench>(bench: &W, guest: &Agent, subject: &Subject) -> bool {
     bench
         .store()
-        .lets_in(guest, subject)
+        .lets_in(None, guest, subject)
         .await
         .expect("asking should succeed")
 }
@@ -214,6 +214,29 @@ pub async fn tombstones_laid_before_are_forgotten_the_oldest_first_at_most_so_ma
     assert_eq!(rest, 1);
     let_in(bench, &priya(), &the_shuttle()).await;
     assert!(!lets_in(bench, &priya(), &the_shuttle()).await);
+}
+
+pub async fn a_shut_out_is_read_within_the_transaction_it_is_kept_in<W: Workbench>(bench: &W) {
+    // given: priya let in to the loom
+    let_in(bench, &priya(), &the_loom()).await;
+
+    // when: she is shut out in a transaction not finished yet
+    let mut transaction = begun(bench).await;
+    bench
+        .store()
+        .shut_out(&mut transaction, &priya(), &the_loom(), 2, at(200))
+        .await
+        .expect("shutting out should succeed");
+
+    // then: within it she is let in no more
+    assert!(
+        !bench
+            .store()
+            .lets_in(Some(&mut transaction), &priya(), &the_loom())
+            .await
+            .expect("asking should succeed")
+    );
+    finished(transaction).await;
 }
 
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone<W: Workbench>(bench: &W) {
@@ -418,6 +441,10 @@ macro_rules! conformance_tests {
         $crate::conformance_case!(
             $workbench,
             what_was_written_in_a_transaction_that_is_dropped_is_gone
+        );
+        $crate::conformance_case!(
+            $workbench,
+            a_shut_out_is_read_within_the_transaction_it_is_kept_in
         );
         $crate::conformance_case!($workbench, nobody_but_a_guest_or_an_account_is_let_in);
         $crate::conformance_case!(

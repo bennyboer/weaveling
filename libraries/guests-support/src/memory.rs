@@ -173,7 +173,12 @@ impl KnownGuestAccess for InMemoryGuestAccess {
         Ok(gone + forgotten)
     }
 
-    async fn lets_in(&self, guest: &Agent, subject: &Subject) -> Result<bool, GuestAccessError> {
+    async fn lets_in(
+        &self,
+        _within: Option<&mut Transaction>,
+        guest: &Agent,
+        subject: &Subject,
+    ) -> Result<bool, GuestAccessError> {
         let Some((kind, id)) = kept_as(guest) else {
             return Ok(false);
         };

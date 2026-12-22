@@ -349,6 +349,36 @@ async fn an_account_shut_out_of_its_copy_or_forgotten_there_watches_its_threads_
 }
 
 #[tokio::test]
+async fn a_shut_out_heard_after_being_let_back_in_leaves_the_watches_as_they_are() {
+    // given: the feedback, and marta, let back in to the copy at 3, watching the thread of her comment
+    let feedback = guests_joined().await;
+    let marta = Agent::Account(AccountId::from("account_marta"));
+    feedback
+        .let_guest_in(None, &marta, &the_copy_shared(), 3, clock::at(3_000))
+        .await
+        .expect("hearing a guest let back in should succeed");
+    let comment = comment_by_marta(&feedback).await;
+    let thread = Subject::Feedback(FeedbackId::from_str(&comment.id).expect("a piece's id"));
+
+    // when: her being shut out at 2 is heard only now
+    feedback
+        .shut_guest_out(None, &marta, &the_copy_shared(), 2, clock::at(2_000))
+        .await
+        .expect("hearing a guest shut out should succeed");
+    feedback.settle().await;
+
+    // then: she still watches her thread
+    assert_eq!(
+        feedback
+            .watchers()
+            .watchers_of(&thread)
+            .await
+            .expect("asking should succeed"),
+        [AccountId::from("account_marta")]
+    );
+}
+
+#[tokio::test]
 async fn the_submission_and_reply_of_a_guest_name_them_as_a_guest() {
     // given: the feedback, otto watching the copy, and priya and marta, guests on it
     let feedback = guests_joined().await;

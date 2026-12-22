@@ -281,7 +281,7 @@ impl ReadingsCore {
 
         Ok(self
             .guest_access
-            .lets_in(agent, &guests::as_subject(id))
+            .lets_in(None, agent, &guests::as_subject(id))
             .await?)
     }
 

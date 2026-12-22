@@ -223,7 +223,12 @@ impl KnownGuestAccess for PostgresGuestAccess {
         Ok(forgotten)
     }
 
-    async fn lets_in(&self, guest: &Agent, subject: &Subject) -> Result<bool, GuestAccessError> {
+    async fn lets_in(
+        &self,
+        within: Option<&mut Transaction>,
+        guest: &Agent,
+        subject: &Subject,
+    ) -> Result<bool, GuestAccessError> {
         let Some((kind, id)) = kept_as(guest) else {
             return Ok(false);
         };
@@ -233,7 +238,7 @@ impl KnownGuestAccess for PostgresGuestAccess {
             .bind(&subject.id)
             .bind(kind)
             .bind(id)
-            .fetch_one(&self.pool)
+            .fetch_one(postgres::reader(within, &self.pool).map_err(unreachable)?)
             .await
             .map_err(unreachable)
     }
