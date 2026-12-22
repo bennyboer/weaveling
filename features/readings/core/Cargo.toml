@@ -8,6 +8,7 @@ context = { version = "0.1.0", path = "../../../libraries/context", package = "w
 async-trait = { workspace = true }
 thiserror = { workspace = true }
 time = { workspace = true }
+tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 
 accounts-support = { version = "0.1.0", path = "../../../libraries/accounts-support", package = "weaveling-accounts-support" }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }

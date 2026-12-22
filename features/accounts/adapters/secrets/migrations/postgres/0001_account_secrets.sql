@@ -1,7 +1,7 @@
 CREATE TABLE account_email_addresses (
     email       TEXT COLLATE "C" PRIMARY KEY,
     account     TEXT COLLATE "C" NOT NULL,
-    claimed_at  TIMESTAMPTZ      NOT NULL
+    claimed_at  BIGINT           NOT NULL
 );
 
 CREATE TABLE account_passwords (
@@ -13,7 +13,7 @@ CREATE TABLE account_codes (
     account  TEXT COLLATE "C" NOT NULL,
     purpose  TEXT             NOT NULL,
     digest   TEXT             NOT NULL,
-    until    TIMESTAMPTZ      NOT NULL,
+    until    BIGINT           NOT NULL,
     tried    INTEGER          NOT NULL,
     PRIMARY KEY (account, purpose)
 );
@@ -24,8 +24,8 @@ CREATE TABLE account_sessions (
     digest   TEXT COLLATE "C" PRIMARY KEY,
     account  TEXT COLLATE "C" NOT NULL,
     stage    TEXT             NOT NULL,
-    begun    TIMESTAMPTZ      NOT NULL,
-    until    TIMESTAMPTZ      NOT NULL
+    begun    BIGINT           NOT NULL,
+    until    BIGINT           NOT NULL
 );
 
 CREATE INDEX account_sessions_by_until ON account_sessions (until);
@@ -44,12 +44,12 @@ CREATE TABLE account_invitation_tickets (
     invitation  TEXT COLLATE "C" PRIMARY KEY,
     digest      TEXT COLLATE "C" UNIQUE,
     email       TEXT COLLATE "C",
-    until       TIMESTAMPTZ,
+    until       BIGINT,
     project     TEXT COLLATE "C",
     by_an_operator BOOLEAN       NOT NULL DEFAULT FALSE,
     ended       BOOLEAN          NOT NULL DEFAULT FALSE,
     -- Set once the invitation is retired: the row is then only a tombstone, its address erased.
-    retired_at  TIMESTAMPTZ
+    retired_at  BIGINT
 );
 
 CREATE INDEX retired_invitation_tickets_by_retired_at ON account_invitation_tickets (retired_at)

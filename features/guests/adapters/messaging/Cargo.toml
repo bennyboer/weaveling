@@ -31,6 +31,7 @@ projects-contract = { version = "0.1.0", path = "../../../projects/contract", pa
 readings-contract = { version = "0.1.0", path = "../../../readings/contract", package = "weaveling-readings-contract" }
 
 [dev-dependencies]
+tombstones = { version = "0.1.0", path = "../../../../libraries/tombstones", package = "weaveling-tombstones" }
 speech = { version = "0.1.0", path = "../../../../libraries/speech", package = "weaveling-speech" }
 throttling = { version = "0.1.0", path = "../../../../libraries/throttling", package = "weaveling-throttling" }
 guests-catalog = { version = "0.1.0", path = "../catalog", package = "weaveling-guests-catalog" }

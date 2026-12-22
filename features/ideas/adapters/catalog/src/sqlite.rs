@@ -5,13 +5,14 @@ use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
+use tombstones::{SqliteTombstones, Tombstones};
 use transacting::Transaction;
 use transacting::sqlite;
 
 const REMEMBER: &str = "
     INSERT INTO idea_summaries (idea, version, project, title)
     SELECT ?1, ?2, ?3, ?4
-    WHERE NOT EXISTS (SELECT 1 FROM idea_tombstones WHERE idea = ?1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'idea' AND id = ?1)
     ON CONFLICT (idea) DO UPDATE
     SET version = excluded.version,
         project = excluded.project,
@@ -20,18 +21,6 @@ const REMEMBER: &str = "
 ";
 
 const FORGET: &str = "DELETE FROM idea_summaries WHERE idea = ?1";
-
-const LAY_TOMBSTONE: &str =
-    "INSERT INTO idea_tombstones (idea, laid_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING";
-
-const FORGET_OLD_SUMMARY_TOMBSTONES: &str = "
-    DELETE FROM idea_tombstones WHERE idea IN (
-        SELECT idea FROM idea_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, idea
-        LIMIT ?2
-    )
-";
 
 const IN_PROJECT_AFTER: &str = "
     SELECT idea, version, project, title
@@ -54,11 +43,15 @@ pub fn migrations() -> Migrator {
 
 pub struct SqliteIdeaCatalog {
     pool: SqlitePool,
+    tombstones: SqliteTombstones,
 }
 
 impl SqliteIdeaCatalog {
     pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
+        Self {
+            tombstones: SqliteTombstones::new(pool.clone()),
+            pool,
+        }
     }
 }
 
@@ -101,10 +94,8 @@ impl IdeaCatalog for SqliteIdeaCatalog {
         id: &IdeaId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        sqlx::query(LAY_TOMBSTONE)
-            .bind(id.to_string())
-            .bind(clock::text::to_text(at))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+        self.tombstones
+            .lay(transaction, crate::TOMBSTONE_KIND, &id.to_string(), at)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
@@ -114,23 +105,6 @@ impl IdeaCatalog for SqliteIdeaCatalog {
             .map_err(CatalogError::backend)?;
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        let ideas = sqlx::query(FORGET_OLD_SUMMARY_TOMBSTONES)
-            .bind(clock::text::to_text(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected();
-
-        Ok(ideas)
     }
 
     async fn in_project_after(

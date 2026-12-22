@@ -6,6 +6,9 @@ pub use blocks_support::InMemoryKnownBlocks;
 pub use invitations_memory::InMemoryInvitationCatalog;
 pub use keys_memory::InMemoryTokenKeys;
 
+/// The kind of the tombstone a retired invitation leaves in the feature's database.
+pub const TOMBSTONE_KIND: &str = "invitation";
+
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 mod kept;
 

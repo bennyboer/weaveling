@@ -7,8 +7,8 @@ CREATE TABLE notices (
     subject_id       TEXT,
     about            TEXT    NOT NULL,
     channels         TEXT    NOT NULL,
-    noted_at         TEXT    NOT NULL,
-    dismissed_at     TEXT,
+    noted_at         INTEGER NOT NULL,
+    dismissed_at     INTEGER,
     guest            TEXT
 );
 
@@ -22,27 +22,11 @@ CREATE INDEX notices_by_subject ON notices (subject_kind, subject_id)
     WHERE subject_id IS NOT NULL;
 
 
-CREATE TABLE notice_tombstones (
-    notice           TEXT    PRIMARY KEY,
-    laid_at          TEXT    NOT NULL
-);
-
-CREATE INDEX notice_tombstones_by_laid_at ON notice_tombstones (laid_at);
-
 CREATE TABLE delivery_claims (
     notice           TEXT NOT NULL,
     channel          TEXT NOT NULL,
-    claimed_at       TEXT NOT NULL,
+    claimed_at       INTEGER NOT NULL,
     PRIMARY KEY (notice, channel)
 );
 
 CREATE INDEX delivery_claims_by_claimed_at ON delivery_claims (claimed_at);
-
-CREATE TABLE subject_tombstones (
-    subject_kind     TEXT    NOT NULL,
-    subject_id       TEXT    NOT NULL,
-    laid_at          TEXT    NOT NULL,
-    PRIMARY KEY (subject_kind, subject_id)
-);
-
-CREATE INDEX subject_tombstones_by_laid_at ON subject_tombstones (laid_at);

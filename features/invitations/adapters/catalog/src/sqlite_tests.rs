@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use invitations_core::{CatalogError, InvitationCatalog, InvitationId, TokenKeys};
 use sqlx::SqlitePool;
 use test_harness::SqliteFixture;
+use tombstones::{SqliteTombstones, Tombstones};
 use transacting::{SqliteTransactions, Transactions};
 
 use crate::invitations_sqlite::SqliteInvitationCatalog;
@@ -17,6 +18,7 @@ struct OnSqlite {
     pool: SqlitePool,
     transactions: SqliteTransactions,
     store: SqliteInvitationCatalog,
+    tombstones: SqliteTombstones,
 }
 
 #[async_trait]
@@ -26,6 +28,10 @@ impl Workbench for OnSqlite {
     async fn setup() -> Self {
         let fixture = SqliteFixture::setup();
         let pool = fixture.create_database("invitations").await;
+        tombstones::sqlite::migrations()
+            .run(&pool)
+            .await
+            .expect("the tombstones should lay down beside the catalog");
         sqlite::migrations()
             .run(&pool)
             .await
@@ -35,12 +41,17 @@ impl Workbench for OnSqlite {
             fixture,
             transactions: SqliteTransactions::new(pool.clone()),
             store: SqliteInvitationCatalog::new(pool.clone()),
+            tombstones: SqliteTombstones::new(pool.clone()),
             pool,
         }
     }
 
     fn store(&self) -> &Self::Store {
         &self.store
+    }
+
+    fn tombstones(&self) -> &dyn Tombstones {
+        &self.tombstones
     }
 
     fn transactions(&self) -> &dyn Transactions {

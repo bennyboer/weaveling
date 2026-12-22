@@ -4,6 +4,7 @@ use access::{AccessAuthorizer, InMemoryAccess};
 use appearances_core::{AppearanceCatalog, AppearanceStores, AppearancesCore, Remembered};
 use authorizing::AllowingEverything;
 use clock::FixedClock;
+use tombstones::InMemoryTombstones;
 use transacting::Transactions;
 
 /// Builds the core as it runs without accounts, where everyone may do everything.
@@ -11,14 +12,16 @@ use transacting::Transactions;
 pub fn everyone(
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn AppearanceCatalog>,
+    tombstones: InMemoryTombstones,
 ) -> AppearancesCore {
     AppearancesCore::new(
         AppearanceStores {
             transactions,
             catalog,
+            tombstones: Arc::new(tombstones.clone()),
         },
         Remembered {
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new(tombstones)),
             access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
         },
         Arc::new(AllowingEverything),

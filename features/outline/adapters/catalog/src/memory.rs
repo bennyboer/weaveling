@@ -6,6 +6,7 @@ use outline_core::{
     Attachment, CatalogError, OutlineCatalog, OutlineId, OutlineSummary, ProjectLink,
 };
 use time::OffsetDateTime;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
 type Listed = HashMap<OutlineId, OutlineSummary>;
@@ -14,20 +15,23 @@ type Listed = HashMap<OutlineId, OutlineSummary>;
 struct Attachments {
     by_outline: HashMap<OutlineId, Vec<Attachment>>,
     by_attachment: HashMap<Attachment, BTreeSet<OutlineId>>,
-    tombstones: HashMap<Attachment, OffsetDateTime>,
     indexed_as_of: HashMap<OutlineId, u64>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct InMemoryOutlineCatalog {
-    forgotten: Arc<RwLock<HashMap<OutlineId, OffsetDateTime>>>,
+    tombstones: InMemoryTombstones,
     listed: Arc<RwLock<Listed>>,
     attached: Arc<RwLock<Attachments>>,
 }
 
 impl InMemoryOutlineCatalog {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            tombstones,
+            listed: Arc::default(),
+            attached: Arc::default(),
+        }
     }
 
     fn read(&self) -> RwLockReadGuard<'_, Listed> {
@@ -80,11 +84,6 @@ impl InMemoryOutlineCatalog {
     }
 
     fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
-        let forgotten = self
-            .forgotten
-            .read()
-            .expect("outline catalog lock poisoned")
-            .clone();
         let listed = self
             .listed
             .read()
@@ -95,14 +94,10 @@ impl InMemoryOutlineCatalog {
             .read()
             .expect("outline catalog lock poisoned")
             .clone();
-        let into_forgotten = self.forgotten.clone();
         let into_listed = self.listed.clone();
         let into_attached = self.attached.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
-            *into_forgotten
-                .write()
-                .expect("outline catalog lock poisoned") = forgotten;
             *into_listed.write().expect("outline catalog lock poisoned") = listed;
             *into_attached
                 .write()
@@ -120,8 +115,16 @@ impl OutlineCatalog for InMemoryOutlineCatalog {
         summary: &OutlineSummary,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        let forgotten = self.forgotten.read().expect("the catalog is not poisoned");
-        if forgotten.contains_key(&summary.id) {
+        if self
+            .tombstones
+            .is_laid(
+                Some(transaction),
+                crate::OUTLINE_TOMBSTONE_KIND,
+                &summary.id.to_string(),
+            )
+            .await
+            .map_err(CatalogError::backend)?
+        {
             return Ok(());
         }
         self.write().insert(summary.id, summary.clone());
@@ -136,11 +139,15 @@ impl OutlineCatalog for InMemoryOutlineCatalog {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.forgotten
-            .write()
-            .expect("the catalog is not poisoned")
-            .entry(*outline)
-            .or_insert(at);
+        self.tombstones
+            .lay(
+                transaction,
+                crate::OUTLINE_TOMBSTONE_KIND,
+                &outline.to_string(),
+                at,
+            )
+            .await
+            .map_err(CatalogError::backend)?;
         self.write().remove(outline);
         self.held(*outline, &[]);
 
@@ -202,75 +209,45 @@ impl OutlineCatalog for InMemoryOutlineCatalog {
         attachment: &Attachment,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        self.write_attachments()
-            .tombstones
-            .entry(attachment.clone())
-            .or_insert(at);
+        self.tombstones
+            .lay(
+                transaction,
+                crate::tombstone_kind_of(attachment),
+                attachment.as_str(),
+                at,
+            )
+            .await
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
 
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut attached = self.write_attachments();
-        let mut long_gone: Vec<(OffsetDateTime, Attachment)> = attached
-            .tombstones
-            .iter()
-            .filter(|(_, laid)| **laid < before)
-            .map(|(attachment, laid)| (*laid, attachment.clone()))
-            .collect();
-        long_gone.sort_by(|(one_laid, one), (other_laid, other)| {
-            one_laid
-                .cmp(other_laid)
-                .then_with(|| one.as_str().cmp(other.as_str()))
-        });
-        long_gone.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
-
-        for (_, attachment) in &long_gone {
-            attached.tombstones.remove(attachment);
-        }
-
-        let pieces = u64::try_from(long_gone.len()).expect("a count of tombstones fits");
-        drop(attached);
-
-        let summaries = {
-            let mut forgotten = self.forgotten.write().expect("the catalog is not poisoned");
-            let mut summaries_gone: Vec<(OffsetDateTime, OutlineId)> = forgotten
-                .iter()
-                .filter(|(_, laid)| **laid < before)
-                .map(|(id, laid)| (*laid, *id))
-                .collect();
-            summaries_gone.sort();
-            summaries_gone.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
-            for (_, id) in &summaries_gone {
-                forgotten.remove(id);
-            }
-            u64::try_from(summaries_gone.len()).expect("a count of tombstones fits")
-        };
-
-        Ok(pieces + summaries)
-    }
-
     async fn held_though_tombstoned(
         &self,
-        _transaction: &mut Transaction,
+        transaction: &mut Transaction,
         outline: OutlineId,
     ) -> Result<Vec<Attachment>, CatalogError> {
-        let attached = self.read_attachments();
-        let mut found: Vec<Attachment> = attached
+        let held: Vec<Attachment> = self
+            .read_attachments()
             .by_outline
             .get(&outline)
-            .into_iter()
-            .flatten()
-            .filter(|held| attached.tombstones.contains_key(held))
             .cloned()
-            .collect();
+            .unwrap_or_default();
+        let mut found = Vec::new();
+        for attachment in held {
+            if self
+                .tombstones
+                .is_laid(
+                    Some(&mut *transaction),
+                    crate::tombstone_kind_of(&attachment),
+                    attachment.as_str(),
+                )
+                .await
+                .map_err(CatalogError::backend)?
+            {
+                found.push(attachment);
+            }
+        }
         found.sort_by(|one, other| one.as_str().cmp(other.as_str()));
 
         Ok(found)
@@ -285,14 +262,24 @@ mod tests {
 
     use crate::suite::Workbench;
 
-    struct InMemory(InMemoryOutlineCatalog, InMemoryTransactions);
+    struct InMemory(
+        InMemoryOutlineCatalog,
+        InMemoryTransactions,
+        InMemoryTombstones,
+    );
 
     #[async_trait]
     impl Workbench for InMemory {
         type Store = InMemoryOutlineCatalog;
 
         async fn setup() -> Self {
-            Self(InMemoryOutlineCatalog::new(), InMemoryTransactions::new())
+            let tombstones = InMemoryTombstones::new();
+
+            Self(
+                InMemoryOutlineCatalog::new(tombstones.clone()),
+                InMemoryTransactions::new(),
+                tombstones,
+            )
         }
 
         fn store(&self) -> &Self::Store {
@@ -301,6 +288,10 @@ mod tests {
 
         fn transactions(&self) -> &dyn Transactions {
             &self.1
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.2
         }
 
         async fn cleanup(self) {}

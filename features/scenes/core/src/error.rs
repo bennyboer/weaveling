@@ -5,6 +5,7 @@ use eventsourcing::Version;
 use ids::InvalidId;
 use projects_support::ProjectsError;
 use thiserror::Error;
+use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 
 use crate::{CatalogError, InvalidSceneTitle, QuotationRestylingTaskError, SceneId, StoreError};
@@ -29,6 +30,8 @@ pub enum ScenesError {
     Belongings(#[from] BelongingsError),
     #[error(transparent)]
     Projects(#[from] ProjectsError),
+    #[error(transparent)]
+    Tombstones(#[from] TombstonesError),
     #[error("there is no such project")]
     ProjectNotThere,
     #[error("there is no such idea in the scene's project")]

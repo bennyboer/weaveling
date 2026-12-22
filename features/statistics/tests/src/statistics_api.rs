@@ -5,6 +5,7 @@ use eventsourcing::Agent;
 use statistics_catalog::InMemoryWordCountCatalog;
 use statistics_contract::WordCountDTO;
 use statistics_core::{ProjectLink, SceneLink, WordCountCatalog};
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transactions};
 
 #[tokio::test]
@@ -13,7 +14,8 @@ async fn a_project_nobody_counted_answers_with_nothing() {
     let server = TestServer::new(
         statistics_rest::router(crate::allowing::everyone(
             Arc::new(InMemoryTransactions::new()),
-            Arc::new(InMemoryWordCountCatalog::new()),
+            Arc::new(InMemoryWordCountCatalog::new(InMemoryTombstones::new())),
+            Arc::new(InMemoryTombstones::new()),
         ))
         .served_as(Agent::Local),
     );
@@ -31,7 +33,7 @@ async fn a_project_nobody_counted_answers_with_nothing() {
 #[tokio::test]
 async fn a_project_answers_with_the_count_of_each_of_its_scenes() {
     // given: counts of scenes in two projects
-    let catalog = Arc::new(InMemoryWordCountCatalog::new());
+    let catalog = Arc::new(InMemoryWordCountCatalog::new(InMemoryTombstones::new()));
     for (scene, project, words) in [
         ("scene_1", "project_1", 42),
         ("scene_2", "project_1", 7),
@@ -60,6 +62,7 @@ async fn a_project_answers_with_the_count_of_each_of_its_scenes() {
         statistics_rest::router(crate::allowing::everyone(
             Arc::new(InMemoryTransactions::new()),
             catalog,
+            Arc::new(InMemoryTombstones::new()),
         ))
         .served_as(Agent::Local),
     );
@@ -92,7 +95,8 @@ async fn asking_without_a_project_is_a_bad_request() {
     let server = TestServer::new(
         statistics_rest::router(crate::allowing::everyone(
             Arc::new(InMemoryTransactions::new()),
-            Arc::new(InMemoryWordCountCatalog::new()),
+            Arc::new(InMemoryWordCountCatalog::new(InMemoryTombstones::new())),
+            Arc::new(InMemoryTombstones::new()),
         ))
         .served_as(Agent::Local),
     );

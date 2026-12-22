@@ -114,6 +114,7 @@ mod tests {
     use outbox::{InMemoryOutbox, Outbox};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
+    use tombstones::InMemoryTombstones;
     use transacting::InMemoryTransactions;
 
     use notifications_core::AddressKey;
@@ -130,6 +131,7 @@ mod tests {
     }
 
     fn a_workbench() -> Bench {
+        let tombstones = InMemoryTombstones::new();
         let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
         let heard = Arc::new(FakePublisher::default());
         let told = Arc::new(InMemoryOutbox::new(heard.clone(), clock.clone()));
@@ -142,11 +144,16 @@ mod tests {
                 )),
                 settings_store: Arc::new(InMemoryEventStore::new()),
                 transactions: transactions.clone(),
-                catalog: Arc::new(InMemoryNoticeCatalog::new()),
-                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-                projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+                catalog: Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
+                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(
+                    tombstones.clone(),
+                ))),
+                projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(
+                    tombstones.clone(),
+                ))),
+                tombstones: Arc::new(tombstones.clone()),
             },
-            Arc::new(InMemoryKnownBlocks::new()),
+            Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
             clock.clone(),
             AddressKey::drawn(),
         );

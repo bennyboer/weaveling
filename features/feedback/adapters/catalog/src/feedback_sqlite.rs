@@ -267,8 +267,8 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
             )
             .bind(writer_kind)
             .bind(&writer_id)
-            .bind(kept::moments::to_column(piece.written_at))
-            .bind(piece.submitted_at.map(kept::moments::to_column))
+            .bind(clock::in_microseconds(piece.written_at))
+            .bind(piece.submitted_at.map(clock::in_microseconds))
             .bind(piece.edited)
             .bind(piece.done)
             .bind(kept::feedback::to_kind_column(piece.kind))
@@ -537,7 +537,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
             .bind(kept::writers::to_with_their_comments_column(
                 with_their_comments,
             ))
-            .bind(kept::moments::to_column(at))
+            .bind(clock::in_microseconds(at))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -572,7 +572,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_WRITER_TOMBSTONES)
-            .bind(kept::moments::to_column(before))
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await

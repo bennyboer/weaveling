@@ -4,6 +4,7 @@ use projects_support::{KnownProjects, PostgresKnownProjects};
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
 use time::OffsetDateTime;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::{Failure, PostgresTransactions, Transactions, Tried};
 
 use crate::postgres;
@@ -16,6 +17,7 @@ struct OnPostgres {
     pool: PgPool,
     transactions: PostgresTransactions,
     store: PostgresIdeaCatalog,
+    tombstones: PostgresTombstones,
 }
 
 #[async_trait]
@@ -29,11 +31,16 @@ impl Workbench for OnPostgres {
             .run(&pool)
             .await
             .expect("the schema should lay down in an empty namespace");
+        tombstones::postgres::migrations()
+            .run(&pool)
+            .await
+            .expect("the tombstones should lay down beside the catalog");
 
         Self {
             fixture,
             transactions: PostgresTransactions::new(pool.clone()),
             store: PostgresIdeaCatalog::new(pool.clone()),
+            tombstones: PostgresTombstones::new(pool.clone()),
             pool,
         }
     }
@@ -44,6 +51,10 @@ impl Workbench for OnPostgres {
 
     fn transactions(&self) -> &dyn Transactions {
         &self.transactions
+    }
+
+    fn tombstones(&self) -> &dyn Tombstones {
+        &self.tombstones
     }
 
     async fn cleanup(self) {

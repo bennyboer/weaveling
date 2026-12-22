@@ -8,10 +8,10 @@ CREATE TABLE outbox (
     caused_by       TEXT,
     routing_key     TEXT    NOT NULL,
     payload         TEXT    NOT NULL,
-    occurred_at     TEXT    NOT NULL,
-    written_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    claimed_until   TEXT,
-    published_at    TEXT
+    occurred_at     INTEGER NOT NULL,
+    written_at      INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER) * 1000000 + CAST(substr(strftime('%f', 'now'), 4) AS INTEGER) * 1000),
+    claimed_until   INTEGER,
+    published_at    INTEGER
 );
 
 CREATE INDEX outbox_waiting ON outbox (entry) WHERE published_at IS NULL;

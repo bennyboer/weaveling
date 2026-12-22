@@ -33,7 +33,7 @@ impl CatalogError {
 
 /// Personal data: each idea's title, which someone wrote.
 /// `idea_summaries` keeps each idea's project and title.
-/// `idea_tombstones` keeps what is gone, and since when.
+/// The tombstone of an idea gone, of kind `idea`, is laid in the shared `tombstones` table.
 /// Kept to list the ideas of a project.
 /// Cleaned up: `catalogue-idea` forgets a discarded idea and leaves a tombstone.
 /// `forget-old-idea-tombstones` forgets tombstones after a while.
@@ -51,13 +51,6 @@ pub trait IdeaCatalog: Send + Sync {
         id: &IdeaId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
 
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<IdeaSummary>, CatalogError>;
 

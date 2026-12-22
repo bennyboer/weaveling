@@ -303,24 +303,9 @@ pub async fn an_invitation_forgotten_is_not_listed_again_and_its_tombstone_goes_
             .is_empty()
     );
     // and: the tombstones laid before 15,000 go, no more than asked, the older first
-    assert_eq!(
-        catalog
-            .forget_invitation_tombstones(clock::at(30_000), 1)
-            .await,
-        1
-    );
-    assert_eq!(
-        catalog
-            .forget_invitation_tombstones(clock::at(15_000), 10)
-            .await,
-        0
-    );
-    assert_eq!(
-        catalog
-            .forget_invitation_tombstones(clock::at(30_000), 10)
-            .await,
-        1
-    );
+    assert_eq!(catalog.forget_tombstones(clock::at(30_000), 1).await, 1);
+    assert_eq!(catalog.forget_tombstones(clock::at(15_000), 10).await, 0);
+    assert_eq!(catalog.forget_tombstones(clock::at(30_000), 10).await, 1);
 }
 
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(

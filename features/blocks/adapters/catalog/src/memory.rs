@@ -8,6 +8,7 @@ use blocks_core::{
 };
 use eventsourcing::AccountId;
 use time::OffsetDateTime;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
 /// The active blocks, and since when each lifted one is lifted, kept in memory.
@@ -67,16 +68,22 @@ impl InMemoryBlockCatalog {
     }
 }
 
+const ACCOUNT: &str = "account";
+
 /// Each account's address, by its digest, kept in memory.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct InMemoryKnownAccounts {
     known: Arc<RwLock<HashMap<AccountId, AddressDigest>>>,
-    tombstones: Arc<RwLock<HashMap<AccountId, OffsetDateTime>>>,
+    tombstones: InMemoryTombstones,
 }
 
 impl InMemoryKnownAccounts {
-    pub fn new() -> Self {
-        Self::default()
+    /// Keeps the accounts' addresses in memory, and lays the tombstones of deleted accounts among the feature's own.
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            known: Arc::default(),
+            tombstones,
+        }
     }
 
     fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
@@ -86,18 +93,9 @@ impl InMemoryKnownAccounts {
             .expect("known accounts lock poisoned")
             .clone();
         let into = self.known.clone();
-        let tombstones_before = self
-            .tombstones
-            .read()
-            .expect("known accounts lock poisoned")
-            .clone();
-        let into_tombstones = self.tombstones.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("known accounts lock poisoned") = before;
-            *into_tombstones
-                .write()
-                .expect("known accounts lock poisoned") = tombstones_before;
         })
         .map_err(CatalogError::backend)
     }
@@ -111,15 +109,15 @@ impl KnownAccounts for InMemoryKnownAccounts {
         account: &AccountId,
         address: &AddressDigest,
     ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
         if self
             .tombstones
-            .read()
-            .expect("known accounts lock poisoned")
-            .contains_key(account)
+            .is_laid(Some(&mut *transaction), ACCOUNT, account.as_str())
+            .await
+            .map_err(CatalogError::backend)?
         {
             return Ok(());
         }
+        self.undo_on_rollback(transaction)?;
         self.known
             .write()
             .expect("known accounts lock poisoned")
@@ -142,40 +140,11 @@ impl KnownAccounts for InMemoryKnownAccounts {
             .expect("known accounts lock poisoned")
             .remove(account);
         self.tombstones
-            .write()
-            .expect("known accounts lock poisoned")
-            .entry(account.clone())
-            .or_insert(at);
+            .lay(transaction, ACCOUNT, account.as_str(), at)
+            .await
+            .map_err(CatalogError::backend)?;
 
         Ok(forgotten)
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut tombstones = self
-            .tombstones
-            .write()
-            .expect("known accounts lock poisoned");
-        let mut due: Vec<(OffsetDateTime, AccountId)> = tombstones
-            .iter()
-            .filter(|(_, laid)| **laid < before)
-            .map(|(account, laid)| (*laid, account.clone()))
-            .collect();
-        due.sort_by(|(one, first), (other, second)| {
-            one.cmp(other)
-                .then_with(|| first.as_str().cmp(second.as_str()))
-        });
-        due.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
-        for (_, account) in &due {
-            tombstones.remove(account);
-        }
-
-        Ok(due.len() as u64)
     }
 
     async fn account_at(
@@ -312,6 +281,7 @@ mod tests {
     struct InMemory {
         catalog: InMemoryBlockCatalog,
         accounts: InMemoryKnownAccounts,
+        tombstones: InMemoryTombstones,
         transactions: InMemoryTransactions,
     }
 
@@ -321,9 +291,12 @@ mod tests {
         type Accounts = InMemoryKnownAccounts;
 
         async fn setup() -> Self {
+            let tombstones = InMemoryTombstones::new();
+
             Self {
                 catalog: InMemoryBlockCatalog::new(),
-                accounts: InMemoryKnownAccounts::new(),
+                accounts: InMemoryKnownAccounts::new(tombstones.clone()),
+                tombstones,
                 transactions: InMemoryTransactions::new(),
             }
         }
@@ -334,6 +307,10 @@ mod tests {
 
         fn accounts(&self) -> &Self::Accounts {
             &self.accounts
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
         }
 
         fn transactions(&self) -> &dyn Transactions {

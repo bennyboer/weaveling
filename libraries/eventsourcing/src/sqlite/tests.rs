@@ -78,7 +78,8 @@ impl Workbench for OnSqlite {
     }
 
     async fn publish_waiting(&self) {
-        sqlx::query("UPDATE outbox SET published_at = '2026-11-10T00:00:00.000000000Z' WHERE published_at IS NULL")
+        sqlx::query("UPDATE outbox SET published_at = ?1 WHERE published_at IS NULL")
+            .bind(clock::in_microseconds(clock::at(1_794_268_800)))
             .execute(&self.pool)
             .await
             .expect("publishing by hand should succeed");
@@ -119,7 +120,7 @@ impl Tables for OnSqlite {
         sqlx::query(
             "INSERT INTO events
                 (aggregate, kind, version, name, body, body_version, agent, occurred_at, is_snapshot)
-             VALUES (?1, ?2, ?3, 'CREATED', ?4, 0, 'system', '1970-01-01T00:00:00.000000000Z', 0)",
+             VALUES (?1, ?2, ?3, 'CREATED', ?4, 0, 'system', 0, 0)",
         )
         .bind(aggregate.as_str())
         .bind(SAMPLE.as_str())
@@ -181,7 +182,7 @@ fn at(aggregate: &AggregateId, version: u64, event: SampleEvent) -> Recorded<Sam
             agent: Agent::System,
             occurred_at: OffsetDateTime::UNIX_EPOCH
                 + Duration::seconds(1_759_000_000)
-                + Duration::nanoseconds(123_456_789),
+                + Duration::nanoseconds(123_456_000),
             is_snapshot: event.is_snapshot(),
             context: AggregateContext::default(),
         },
@@ -216,8 +217,8 @@ async fn titles_in(store: &SqliteEventStore<SampleEvent>, aggregate: &AggregateI
 }
 
 #[tokio::test]
-async fn an_event_keeps_the_instant_it_happened_to_the_nanosecond() {
-    // given: an event of an instant to the nanosecond
+async fn an_event_keeps_the_instant_it_happened_to_the_microsecond() {
+    // given: an event of an instant to the microsecond
     let bench = OnSqlite::setup().await;
     let aggregate = AggregateId::from("sample_instant");
     let written = at(&aggregate, 1, a_creation());
@@ -319,7 +320,7 @@ async fn a_writer_kept_waiting_by_another_is_told_it_is_stale_not_that_the_file_
     sqlx::query(
         "INSERT INTO events
             (aggregate, kind, version, name, body, body_version, agent, occurred_at, is_snapshot)
-         VALUES (?1, ?2, 2, 'TITLE_UPDATED', ?3, 0, 'system', '1970-01-01T00:00:00.000000000Z', 0)",
+         VALUES (?1, ?2, 2, 'TITLE_UPDATED', ?3, 0, 'system', 0, 0)",
     )
     .bind(aggregate.as_str())
     .bind(SAMPLE.as_str())

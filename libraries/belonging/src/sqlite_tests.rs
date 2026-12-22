@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use sqlx::SqlitePool;
 use test_harness::SqliteFixture;
-
+use tombstones::{SqliteTombstones, Tombstones};
 use transacting::{SqliteTransactions, Transactions};
 
 use crate::sqlite;
@@ -11,6 +11,7 @@ use crate::suite::Workbench;
 struct OnSqlite {
     fixture: SqliteFixture,
     store: SqliteBelongings,
+    tombstones: SqliteTombstones,
     transactions: SqliteTransactions,
 }
 
@@ -26,15 +27,25 @@ impl Workbench for OnSqlite {
             .await
             .expect("the schema should lay down in an empty file");
 
+        tombstones::sqlite::migrations()
+            .run(&pool)
+            .await
+            .expect("the tombstones should lay down beside it");
+
         Self {
             fixture,
             store: SqliteBelongings::new(pool.clone()),
+            tombstones: SqliteTombstones::new(pool.clone()),
             transactions: SqliteTransactions::new(pool),
         }
     }
 
     fn store(&self) -> &Self::Store {
         &self.store
+    }
+
+    fn tombstones(&self) -> &dyn Tombstones {
+        &self.tombstones
     }
 
     fn transactions(&self) -> &dyn Transactions {

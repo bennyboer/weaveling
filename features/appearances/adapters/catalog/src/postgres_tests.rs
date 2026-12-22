@@ -4,6 +4,7 @@ use appearances_core::{AppearanceCatalog, CatalogError, IdeaLink, Place, SceneLi
 use async_trait::async_trait;
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::{PostgresTransactions, Transactions, Tried};
 
 use crate::postgres;
@@ -15,6 +16,7 @@ struct OnPostgres {
     pool: PgPool,
     transactions: PostgresTransactions,
     catalog: PostgresAppearanceCatalog,
+    tombstones: PostgresTombstones,
 }
 
 #[async_trait]
@@ -28,11 +30,16 @@ impl Workbench for OnPostgres {
             .run(&pool)
             .await
             .expect("the schema should lay down in an empty namespace");
+        tombstones::postgres::migrations()
+            .run(&pool)
+            .await
+            .expect("the tombstones should lay down beside the catalog");
 
         Self {
             fixture,
             transactions: PostgresTransactions::new(pool.clone()),
             catalog: PostgresAppearanceCatalog::new(pool.clone()),
+            tombstones: PostgresTombstones::new(pool.clone()),
             pool,
         }
     }
@@ -43,6 +50,10 @@ impl Workbench for OnPostgres {
 
     fn transactions(&self) -> &dyn Transactions {
         &self.transactions
+    }
+
+    fn tombstones(&self) -> &dyn Tombstones {
+        &self.tombstones
     }
 
     async fn cleanup(self) {

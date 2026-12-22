@@ -7,24 +7,27 @@ use guests_core::{
     ProjectLink,
 };
 use time::OffsetDateTime;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
 #[derive(Debug, Clone, Default)]
 struct Known {
     kept: HashMap<KnownProjectGuestId, KnownProjectGuestSummary>,
-    /// The known guests forgotten, and when their tombstones were laid.
-    forgotten: HashMap<KnownProjectGuestId, OffsetDateTime>,
 }
 
-/// The guests each project knows, in memory.
-#[derive(Debug, Default)]
+/// The guests each project knows, in memory, with a tombstone for each one forgotten among the feature's tombstones.
+#[derive(Debug)]
 pub struct InMemoryKnownProjectGuestCatalog {
     known: Arc<RwLock<Known>>,
+    tombstones: InMemoryTombstones,
 }
 
 impl InMemoryKnownProjectGuestCatalog {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            known: Arc::default(),
+            tombstones,
+        }
     }
 
     fn read(&self) -> RwLockReadGuard<'_, Known> {
@@ -57,15 +60,20 @@ impl KnownProjectGuestCatalog for InMemoryKnownProjectGuestCatalog {
         transaction: &mut Transaction,
         summary: &KnownProjectGuestSummary,
     ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut known = self.write();
-        if known
-            .forgotten
-            .get(&summary.id)
-            .is_some_and(|forgotten_at| summary.last_contacted_at < *forgotten_at)
-        {
+        let forgotten_at = self
+            .tombstones
+            .laid_at(
+                Some(transaction),
+                crate::tombstone_kinds::KNOWN_PROJECT_GUEST,
+                &summary.id.to_string(),
+            )
+            .await
+            .map_err(CatalogError::backend)?;
+        if forgotten_at.is_some_and(|forgotten_at| summary.last_contacted_at < forgotten_at) {
             return Ok(());
         }
+        self.undo_on_rollback(transaction)?;
+        let mut known = self.write();
         if known
             .kept
             .get(&summary.id)
@@ -84,34 +92,17 @@ impl KnownProjectGuestCatalog for InMemoryKnownProjectGuestCatalog {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        let mut held = self.write();
-        held.kept.remove(known);
-        held.forgotten.insert(*known, at);
+        self.write().kept.remove(known);
 
-        Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut held = self.write();
-        let mut due: Vec<(OffsetDateTime, KnownProjectGuestId)> = held
-            .forgotten
-            .iter()
-            .filter(|(_, laid_at)| **laid_at < before)
-            .map(|(known, laid_at)| (*laid_at, *known))
-            .collect();
-        due.sort();
-        due.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
-        for (_, known) in &due {
-            held.forgotten.remove(known);
-        }
-
-        Ok(u64::try_from(due.len()).unwrap_or(u64::MAX))
+        self.tombstones
+            .lay_again(
+                transaction,
+                crate::tombstone_kinds::KNOWN_PROJECT_GUEST,
+                &known.to_string(),
+                at,
+            )
+            .await
+            .map_err(CatalogError::backend)
     }
 
     async fn guestless_contacted_before(
@@ -157,15 +148,22 @@ mod tests {
     use super::*;
     use crate::known_suite::Workbench;
 
-    struct InMemory(InMemoryKnownProjectGuestCatalog, InMemoryTransactions);
+    struct InMemory(
+        InMemoryKnownProjectGuestCatalog,
+        InMemoryTombstones,
+        InMemoryTransactions,
+    );
 
     #[async_trait]
     impl Workbench for InMemory {
         type Catalog = InMemoryKnownProjectGuestCatalog;
 
         async fn setup() -> Self {
+            let tombstones = InMemoryTombstones::new();
+
             Self(
-                InMemoryKnownProjectGuestCatalog::new(),
+                InMemoryKnownProjectGuestCatalog::new(tombstones.clone()),
+                tombstones,
                 InMemoryTransactions::new(),
             )
         }
@@ -174,8 +172,12 @@ mod tests {
             &self.0
         }
 
-        fn transactions(&self) -> &dyn Transactions {
+        fn tombstones(&self) -> &dyn Tombstones {
             &self.1
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.2
         }
 
         async fn cleanup(self) {}

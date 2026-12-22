@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use accounts_support::InMemoryAccountPeople;
 use async_trait::async_trait;
-use chores::{Chore, ForgetOldTombstones};
+use chores::Chore;
 use eventsourcing::EventStore;
 use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
 use live::Broadcaster;
@@ -24,6 +24,8 @@ use readings_messaging::{
     RememberRolesListener, RememberStandingListener, SweepCopiesOfDeletedProjectListener,
 };
 use readings_rest::BookChanges;
+use tombstones::ForgetOldTombstones;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
 use wiring::{Context, EventSourced, Feature, Heard, Wired};
 
@@ -69,6 +71,7 @@ pub struct Ports {
     pub guest_access: Arc<dyn KnownGuestAccess>,
     pub reading_copy_contents: Arc<dyn ReadingCopyContents>,
     pub events: Arc<dyn EventStore<ReadingCopyEvent>>,
+    pub tombstones: Arc<dyn Tombstones>,
     pub transactions: Arc<dyn Transactions>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
@@ -90,6 +93,7 @@ pub fn core(
                 ports.scene_texts.clone(),
                 broadcaster.clone(),
             )),
+            tombstones: ports.tombstones.clone(),
             transactions: ports.transactions.clone(),
         },
         Remembered {
@@ -168,14 +172,17 @@ impl Feature for ReadingsFeature {
             outbox,
         } = EventSourced::in_memory(readings_messaging::message_for, context);
 
+        let tombstones = InMemoryTombstones::new();
+
         Ports {
-            books: Arc::new(InMemoryKnownBooks::new()),
-            scene_texts: Arc::new(InMemoryKnownSceneTexts::new()),
+            books: Arc::new(InMemoryKnownBooks::new(tombstones.clone())),
+            scene_texts: Arc::new(InMemoryKnownSceneTexts::new(tombstones.clone())),
             copies: Arc::new(InMemoryReadingCopyCatalog::new()),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-            guest_access: Arc::new(InMemoryGuestAccess::new()),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
+            guest_access: Arc::new(InMemoryGuestAccess::new(tombstones.clone())),
             reading_copy_contents: Arc::new(InMemoryReadingCopyContents::new()),
             events,
+            tombstones: Arc::new(tombstones),
             transactions,
             heard: Heard::in_memory(context),
             outbox,
@@ -209,6 +216,7 @@ impl Feature for ReadingsFeature {
                 pool.clone(),
             )),
             events,
+            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             transactions,
             heard: Heard::on_postgres(&pool, context),
             outbox,
@@ -223,6 +231,7 @@ impl Feature for ReadingsFeature {
             readings_catalog::postgres::migrations(),
             accounts_support::postgres::migrations(),
             guests_support::postgres::migrations(),
+            tombstones::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -256,6 +265,7 @@ impl Feature for ReadingsFeature {
                 pool.clone(),
             )),
             events,
+            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             transactions,
             heard: Heard::on_sqlite(&pool, context),
             outbox,
@@ -270,6 +280,7 @@ impl Feature for ReadingsFeature {
             readings_catalog::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
             guests_support::sqlite::migrations(),
+            tombstones::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())
@@ -289,11 +300,12 @@ impl Feature for ReadingsFeature {
 mod tests {
     use std::sync::Arc;
 
-    use chores::TOMBSTONES_KEPT_FOR;
     use clock::FixedClock;
     use eventsourcing::{AccountId, Version};
     use messaging::{InMemoryDeliveries, InProcessDispatcher};
+    use readings_core::SceneLink;
     use time::{Duration, OffsetDateTime};
+    use tombstones::TOMBSTONES_KEPT_FOR;
 
     use wiring::Secrets;
 
@@ -317,6 +329,26 @@ mod tests {
         };
         let ports = ReadingsFeature::in_memory(&context);
         let wired = ReadingsFeature::wire(&ports, &context);
+        // and: one scene deleted long ago and one just now
+        for (scene, laid) in [
+            ("scene_long_gone", NOW),
+            ("scene_just_gone", NOW + Duration::SECOND),
+        ] {
+            let mut transaction = ports
+                .transactions
+                .begin()
+                .await
+                .expect("beginning should succeed");
+            ports
+                .scene_texts
+                .forget_scene(&mut transaction, &SceneLink::from(scene), laid)
+                .await
+                .expect("forgetting should succeed");
+            transaction
+                .finish()
+                .await
+                .expect("finishing should succeed");
+        }
         // and: one account that left long ago and one just now
         for (account, laid) in [
             ("account_long_gone", NOW),
@@ -355,13 +387,13 @@ mod tests {
         assert_eq!(due.named(), "delete-due-reading-copies");
         assert_eq!(tombstones.named(), "forget-old-readings-tombstones");
         assert_eq!(hearings.named(), "forget-old-readings-hearings");
-        // and: the tombstones chore forgets only the long gone account
+        // and: the tombstones chore forgets only the long gone scene and the long gone account
         assert_eq!(
             tombstones
                 .carry_out()
                 .await
                 .expect("the chore should be carried out"),
-            1
+            2
         );
     }
 }

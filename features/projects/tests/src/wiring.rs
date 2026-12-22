@@ -14,6 +14,7 @@ use outbox::{InMemoryOutbox, Outbox};
 use projects_catalog::InMemoryProjectCatalog;
 use projects_core::ProjectsCore;
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};
 use trash::InMemoryTrash;
 use wiring::{Context, Heard, Secrets};
@@ -221,7 +222,8 @@ fn a_workbench_with(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         outbox.clone(),
         projects_messaging::message_for,
     ));
-    let catalog = Arc::new(InMemoryProjectCatalog::new());
+    let tombstones = InMemoryTombstones::new();
+    let catalog = Arc::new(InMemoryProjectCatalog::new(tombstones.clone()));
     let trash = Arc::new(InMemoryTrash::new());
     let access = Arc::new(Unreliable::default());
     let ports = projects_wiring::Ports {
@@ -229,6 +231,7 @@ fn a_workbench_with(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         transactions: Arc::new(InMemoryTransactions::new()),
         catalog: catalog.clone(),
         trash: trash.clone(),
+        tombstones: Arc::new(tombstones),
         heard: Heard {
             access: AccessAuthorizer::new(access.clone()),
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),

@@ -1,6 +1,9 @@
 use std::ops::Deref;
 
-use transacting::{Transaction, Transactions};
+use readings_core::CatalogError;
+use time::OffsetDateTime;
+use tombstones::Tombstones;
+use transacting::{Transaction, Transactions, Tried};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -10,11 +13,14 @@ pub trait Workbench: Sized {
 
     fn catalog(&self) -> &Self::Catalog;
 
+    fn tombstones(&self) -> &dyn Tombstones;
+
     fn transactions(&self) -> &dyn Transactions;
 
     fn committing(&self) -> Committing<'_, Self::Catalog> {
         Committing {
             catalog: self.catalog(),
+            tombstones: self.tombstones(),
             transactions: self.transactions(),
         }
     }
@@ -24,6 +30,7 @@ pub trait Workbench: Sized {
 
 pub struct Committing<'a, C> {
     pub(crate) catalog: &'a C,
+    pub(crate) tombstones: &'a dyn Tombstones,
     pub(crate) transactions: &'a dyn Transactions,
 }
 
@@ -37,6 +44,25 @@ impl<C> Committing<'_, C> {
 
     pub fn uncommitted(&self) -> &C {
         self.catalog
+    }
+
+    /// Forgets the feature's tombstones laid before a time, as its chore does.
+    pub async fn forget_tombstones_laid_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            let forgotten = self
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
+                .await
+                .map_err(CatalogError::backend)
+                .map_err(Tried::Refused)?;
+
+            Ok(forgotten)
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 }
 

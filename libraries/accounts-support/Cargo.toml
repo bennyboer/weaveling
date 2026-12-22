@@ -13,13 +13,14 @@ time = { workspace = true }
 email = { version = "0.1.0", path = "../email", package = "weaveling-email" }
 eventsourcing = { version = "0.1.0", path = "../eventsourcing", package = "weaveling-eventsourcing" }
 speech = { version = "0.1.0", path = "../speech", package = "weaveling-speech" }
+tombstones = { version = "0.1.0", path = "../tombstones", package = "weaveling-tombstones" }
 transacting = { version = "0.1.0", path = "../transacting", package = "weaveling-transacting" }
 
+clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
 [features]
-postgres = ["dep:sqlx", "transacting/postgres"]
-sqlite = ["dep:sqlx", "dep:serde_json", "sqlx/sqlite", "transacting/sqlite"]
+postgres = ["dep:sqlx", "tombstones/postgres", "transacting/postgres"]
+sqlite = ["dep:sqlx", "dep:serde_json", "sqlx/sqlite", "tombstones/sqlite", "transacting/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }
-clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
 test-harness = { version = "0.1.0", path = "../test-harness", package = "weaveling-test-harness" }

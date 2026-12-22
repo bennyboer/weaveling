@@ -4,6 +4,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use speech::Language;
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 use crate::{
@@ -17,6 +18,8 @@ pub trait Workbench: Sized {
     async fn setup() -> Self;
 
     fn store(&self) -> &Self::Store;
+
+    fn tombstones(&self) -> &dyn Tombstones;
 
     fn transactions(&self) -> &dyn Transactions;
 
@@ -141,14 +144,11 @@ async fn tombstones_forgotten<W: Workbench>(
     at_most: u64,
 ) -> u64 {
     let mut transaction = begun(bench).await;
-    let forgotten = KnownAccounts::forget_tombstones_laid_before(
-        bench.store(),
-        &mut transaction,
-        before,
-        at_most,
-    )
-    .await
-    .expect("forgetting should succeed");
+    let forgotten = bench
+        .tombstones()
+        .forget_laid_before(&mut transaction, before, at_most)
+        .await
+        .expect("forgetting should succeed");
     finished(transaction).await;
 
     forgotten
@@ -281,40 +281,22 @@ pub async fn a_deletion_heard_before_the_sign_up_keeps_the_name_away<W: Workbenc
     assert_eq!(names_of(bench, &["account_hedy"]).await, names(&[]));
 }
 
-pub async fn old_tombstones_are_forgotten_oldest_first_and_no_more_than_asked<W: Workbench>(
-    bench: &W,
-) {
-    // given: three accounts deleted one after another, and one more lately
-    for (account, laid) in [
-        ("account_first", 10),
-        ("account_second", 20),
-        ("account_third", 30),
-        ("account_late", 1_000),
-    ] {
-        gone(bench, account, at(laid)).await;
-    }
+pub async fn an_account_deleted_twice_keeps_the_tombstone_laid_first<W: Workbench>(bench: &W) {
+    // given: an account deleted, and its deletion heard again later
+    gone(bench, "account_hedy", at(10)).await;
+    gone(bench, "account_hedy", at(1_000)).await;
 
-    // when: tombstones laid before the late one are forgotten, two at a time
-    let first = tombstones_forgotten(bench, at(500), 2).await;
+    // when: the tombstones laid before the second time are forgotten
+    let forgotten = tombstones_forgotten(bench, at(500), 10).await;
 
-    // then: the two oldest are forgotten, so those accounts may be named again, and the third not
-    assert_eq!(first, 2);
-    for account in ["account_first", "account_second", "account_third"] {
-        named(bench, account, "Again").await;
-    }
+    // then: its tombstone is forgotten, as it keeps the time it was first laid
+    assert_eq!(forgotten, 1);
+    // and: the account may be named again
+    named(bench, "account_hedy", "Again").await;
     assert_eq!(
-        names_of(bench, &["account_first", "account_second", "account_third"]).await,
-        names(&[("account_first", "Again"), ("account_second", "Again")])
+        names_of(bench, &["account_hedy"]).await,
+        names(&[("account_hedy", "Again")])
     );
-
-    // when: they are forgotten once more
-    let then = tombstones_forgotten(bench, at(500), 2).await;
-
-    // then: only the one left before the late one is
-    assert_eq!(then, 1);
-    // and: the late tombstone still keeps its account's name away
-    named(bench, "account_late", "Late").await;
-    assert_eq!(names_of(bench, &["account_late"]).await, names(&[]));
 }
 
 pub async fn the_parts_heard_one_by_one_make_up_one_person<W: Workbench>(bench: &W) {
@@ -621,7 +603,7 @@ macro_rules! conformance_tests {
         );
         $crate::conformance_case!(
             $workbench,
-            old_tombstones_are_forgotten_oldest_first_and_no_more_than_asked
+            an_account_deleted_twice_keeps_the_tombstone_laid_first
         );
         $crate::conformance_case!($workbench, the_parts_heard_one_by_one_make_up_one_person);
         $crate::conformance_case!($workbench, people_are_ordered_by_account);

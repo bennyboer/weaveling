@@ -14,6 +14,7 @@ eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", 
 live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 
 feedback-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-feedback-catalog" }
@@ -23,5 +24,5 @@ feedback-rest = { version = "0.1.0", path = "../adapters/rest", package = "weave
 feedback-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-feedback-messaging" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "feedback-catalog/postgres", "transacting/postgres", "accounts-support/postgres", "guests-support/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "feedback-catalog/sqlite", "transacting/sqlite", "accounts-support/sqlite", "guests-support/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "feedback-catalog/postgres", "transacting/postgres", "accounts-support/postgres", "guests-support/postgres", "tombstones/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "feedback-catalog/sqlite", "transacting/sqlite", "accounts-support/sqlite", "guests-support/sqlite", "tombstones/sqlite"]

@@ -1,5 +1,4 @@
 use async_trait::async_trait;
-use clock::text;
 use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
@@ -55,7 +54,7 @@ impl Trash for SqliteTrash {
         sqlx::query(KEEP)
             .bind(kind)
             .bind(id)
-            .bind(text::to_text(until))
+            .bind(clock::in_microseconds(until))
             .execute(sqlite::connection(transaction)?)
             .await
             .map_err(unreachable)?;
@@ -81,7 +80,7 @@ impl Trash for SqliteTrash {
 
     async fn due(&self, at: OffsetDateTime, at_most: u64) -> Result<Vec<Trashed>, TrashError> {
         let due: Vec<(String, String)> = sqlx::query_as(DUE)
-            .bind(text::to_text(at))
+            .bind(clock::in_microseconds(at))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await

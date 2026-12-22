@@ -7,6 +7,7 @@ use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
+use tombstones::{SqliteTombstones, Tombstones};
 use transacting::Transaction;
 use transacting::sqlite;
 
@@ -20,29 +21,17 @@ const MARK: &str = "
     INSERT INTO appearances (subject_type, subject_id, place_type, place_id, version, present)
     SELECT ?1, ?2, ?3, ?4, ?5, ?6
     WHERE NOT EXISTS (
-            SELECT 1 FROM subject_tombstones WHERE subject_type = ?1 AND subject_id = ?2
+            SELECT 1 FROM tombstones WHERE kind = ?1 AND id = ?2
         )
         AND NOT EXISTS (
-            SELECT 1 FROM place_tombstones WHERE place_type = ?3 AND place_id = ?4
+            SELECT 1 FROM tombstones WHERE kind = ?3 AND id = ?4
         )
     ON CONFLICT (subject_type, subject_id, place_type, place_id) DO UPDATE
     SET version = excluded.version, present = excluded.present
     WHERE appearances.version <= excluded.version
 ";
 
-const LAY_SUBJECT_TOMBSTONE: &str = "
-    INSERT INTO subject_tombstones (subject_type, subject_id, laid_at)
-    VALUES (?1, ?2, ?3)
-    ON CONFLICT DO NOTHING
-";
-
 const FORGET_SUBJECT: &str = "DELETE FROM appearances WHERE subject_type = ?1 AND subject_id = ?2";
-
-const LAY_PLACE_TOMBSTONE: &str = "
-    INSERT INTO place_tombstones (place_type, place_id, laid_at)
-    VALUES (?1, ?2, ?3)
-    ON CONFLICT DO NOTHING
-";
 
 const FORGET_PLACE: &str = "
     DELETE FROM appearances WHERE place_type = ?1 AND place_id = ?2
@@ -50,35 +39,19 @@ const FORGET_PLACE: &str = "
 ";
 
 const REMEMBER_PROJECT: &str = "
-    INSERT INTO subject_projects (subject_type, subject_id, project)
-    VALUES (?1, ?2, ?3)
+    INSERT INTO subject_projects (subject_type, subject_id, project, gone)
+    VALUES (?1, ?2, ?3, EXISTS (SELECT 1 FROM tombstones WHERE kind = ?1 AND id = ?2))
     ON CONFLICT (subject_type, subject_id) DO UPDATE SET project = excluded.project
 ";
 
-const FORGET_PROJECTS_OF_OLD_TOMBSTONES: &str = "
-    DELETE FROM subject_projects WHERE (subject_type, subject_id) IN (
-        SELECT subject_type, subject_id FROM subject_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, subject_type, subject_id
-        LIMIT ?2
-    )
-";
+const MARK_PROJECT_GONE: &str =
+    "UPDATE subject_projects SET gone = TRUE WHERE subject_type = ?1 AND subject_id = ?2";
 
-const FORGET_OLD_SUBJECT_TOMBSTONES: &str = "
-    DELETE FROM subject_tombstones WHERE (subject_type, subject_id) IN (
-        SELECT subject_type, subject_id FROM subject_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, subject_type, subject_id
-        LIMIT ?2
-    )
-";
-
-const FORGET_OLD_PLACE_TOMBSTONES: &str = "
-    DELETE FROM place_tombstones WHERE (place_type, place_id) IN (
-        SELECT place_type, place_id FROM place_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at
-        LIMIT ?2
+const FORGET_PROJECTS_OF_SUBJECTS_LONG_GONE: &str = "
+    DELETE FROM subject_projects
+    WHERE gone AND NOT EXISTS (
+        SELECT 1 FROM tombstones
+        WHERE kind = subject_projects.subject_type AND id = subject_projects.subject_id
     )
 ";
 
@@ -103,13 +76,13 @@ const REMEMBER_PLACE_PROJECT: &str = "
     INSERT INTO place_projects (place_type, place_id, project)
     SELECT ?1, ?2, ?3
     WHERE NOT EXISTS (
-        SELECT 1 FROM place_tombstones WHERE place_type = ?1 AND place_id = ?2
+        SELECT 1 FROM tombstones WHERE kind = ?1 AND id = ?2
     )
     ON CONFLICT (place_type, place_id) DO UPDATE SET project = excluded.project
 ";
 
 const LAY_TOMBSTONES_OF_PROJECT: &str = "
-    INSERT INTO place_tombstones (place_type, place_id, laid_at)
+    INSERT INTO tombstones (kind, id, laid_at)
     SELECT place_type, place_id, ?2 FROM place_projects WHERE project = ?1
     ON CONFLICT DO NOTHING
 ";
@@ -130,7 +103,7 @@ const TELL_ASSETS: &str = "
     INSERT INTO assets_told (place_type, place_id, version)
     SELECT ?1, ?2, ?3
     WHERE NOT EXISTS (
-        SELECT 1 FROM place_tombstones WHERE place_type = ?1 AND place_id = ?2
+        SELECT 1 FROM tombstones WHERE kind = ?1 AND id = ?2
     )
     ON CONFLICT (place_type, place_id) DO UPDATE
     SET version = excluded.version
@@ -156,11 +129,15 @@ pub fn migrations() -> Migrator {
 
 pub struct SqliteAppearanceCatalog {
     pool: SqlitePool,
+    tombstones: SqliteTombstones,
 }
 
 impl SqliteAppearanceCatalog {
     pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
+        Self {
+            tombstones: SqliteTombstones::new(pool.clone()),
+            pool,
+        }
     }
     async fn mark(
         &self,
@@ -307,14 +284,17 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
     ) -> Result<(), CatalogError> {
         let (subject_type, subject_id) = subject_type_and_id(subject);
 
-        sqlx::query(LAY_SUBJECT_TOMBSTONE)
-            .bind(subject_type)
-            .bind(subject_id)
-            .bind(clock::text::to_text(at))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+        self.tombstones
+            .lay(transaction, subject_type, subject_id, at)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_SUBJECT)
+            .bind(subject_type)
+            .bind(subject_id)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+        sqlx::query(MARK_PROJECT_GONE)
             .bind(subject_type)
             .bind(subject_id)
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
@@ -332,11 +312,8 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
     ) -> Result<Vec<Subject>, CatalogError> {
         let (place_type, place_id) = place_type_and_id(place);
 
-        sqlx::query(LAY_PLACE_TOMBSTONE)
-            .bind(place_type)
-            .bind(place_id)
-            .bind(clock::text::to_text(at))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+        self.tombstones
+            .lay(transaction, place_type, place_id, at)
             .await
             .map_err(CatalogError::backend)?;
         let forgotten = sqlx::query(FORGET_PLACE)
@@ -367,33 +344,16 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
         Ok(appeared)
     }
 
-    async fn forget_tombstones_laid_before(
+    async fn forget_projects_of_subjects_long_gone(
         &self,
         transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        let before = clock::text::to_text(before);
-        let at_most = i64::try_from(at_most).unwrap_or(i64::MAX);
-        let mut forgotten = 0;
-
-        sqlx::query(FORGET_PROJECTS_OF_OLD_TOMBSTONES)
-            .bind(&before)
-            .bind(at_most)
+    ) -> Result<(), CatalogError> {
+        sqlx::query(FORGET_PROJECTS_OF_SUBJECTS_LONG_GONE)
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
-        for long_gone in [FORGET_OLD_SUBJECT_TOMBSTONES, FORGET_OLD_PLACE_TOMBSTONES] {
-            forgotten += sqlx::query(long_gone)
-                .bind(&before)
-                .bind(at_most)
-                .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-                .await
-                .map_err(CatalogError::backend)?
-                .rows_affected();
-        }
 
-        Ok(forgotten)
+        Ok(())
     }
 
     async fn places_of(&self, subject: &Subject) -> Result<Vec<Place>, CatalogError> {
@@ -450,7 +410,7 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
     ) -> Result<Vec<Subject>, CatalogError> {
         sqlx::query(LAY_TOMBSTONES_OF_PROJECT)
             .bind(project.as_str())
-            .bind(clock::text::to_text(at))
+            .bind(clock::in_microseconds(at))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;

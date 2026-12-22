@@ -3,6 +3,7 @@ use authorizing::AuthorizerError;
 use eventsourcing::ServiceError;
 use projects_support::ProjectsError;
 use thiserror::Error;
+use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 
 use crate::catalog::CatalogError;
@@ -18,6 +19,8 @@ pub enum MembersCoreError {
     Accounts(#[from] AccountsError),
     #[error(transparent)]
     Projects(#[from] ProjectsError),
+    #[error(transparent)]
+    Tombstones(#[from] TombstonesError),
     #[error(transparent)]
     Authorizer(#[from] AuthorizerError),
     #[error("there is no such project")]

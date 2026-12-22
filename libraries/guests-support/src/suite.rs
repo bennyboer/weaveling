@@ -1,5 +1,6 @@
 use eventsourcing::{AccountId, Agent, GuestId};
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 use crate::{GuestAccessError, KnownGuestAccess, Subject};
@@ -12,6 +13,8 @@ pub trait Workbench: Sized {
 
     fn store(&self) -> &Self::Store;
 
+    fn tombstones(&self) -> &dyn Tombstones;
+
     fn transactions(&self) -> &dyn Transactions;
 
     async fn cleanup(self);
@@ -23,10 +26,6 @@ fn the_loom() -> Subject {
 
 fn the_weft() -> Subject {
     Subject::new("reading_copy", "copy_weft")
-}
-
-fn the_shuttle() -> Subject {
-    Subject::new("reading_copy", "copy_shuttle")
 }
 
 fn priya() -> Agent {
@@ -178,42 +177,44 @@ pub async fn once_a_subject_is_gone_nobody_is_let_in_and_a_late_letting_in_bring
     assert_eq!(subjects_of(bench, &marta()).await, vec![the_weft()]);
 }
 
-pub async fn tombstones_laid_before_are_forgotten_the_oldest_first_at_most_so_many<W: Workbench>(
+pub async fn a_subject_whose_tombstone_is_forgotten_lets_guests_in_again<W: Workbench>(bench: &W) {
+    // given: the loom gone, and its going heard again later
+    gone(bench, &the_loom(), 1_000).await;
+    gone(bench, &the_loom(), 5_000).await;
+
+    // when: the tombstones laid before the second time are forgotten
+    let mut transaction = begun(bench).await;
+    let forgotten = bench
+        .tombstones()
+        .forget_laid_before(&mut transaction, at(3_000), 10)
+        .await
+        .expect("forgetting should succeed");
+    finished(transaction).await;
+
+    // then: its tombstone is forgotten, as it keeps the time it was first laid
+    assert_eq!(forgotten, 1);
+    // and: a guest heard of later is let in to it again
+    let_in(bench, &priya(), &the_loom()).await;
+    assert!(lets_in(bench, &priya(), &the_loom()).await);
+}
+
+pub async fn a_tombstone_the_feature_lays_for_a_subject_itself_shuts_nobody_out<W: Workbench>(
     bench: &W,
 ) {
-    // given: the loom gone first, the weft later, and a third copy last
-    gone(bench, &the_loom(), 1_000).await;
-    gone(bench, &the_weft(), 2_000).await;
-    gone(bench, &the_shuttle(), 5_000).await;
+    // given: a tombstone of the feature's own, of the loom's kind and id
+    let mut transaction = begun(bench).await;
+    bench
+        .tombstones()
+        .lay(&mut transaction, "reading_copy", "copy_loom", at(1_000))
+        .await
+        .expect("laying should succeed");
+    finished(transaction).await;
 
-    // when: the tombstones laid before the third are forgotten, one at a time
-    let forget = |at_most| async move {
-        let mut transaction = begun(bench).await;
-        let forgotten = bench
-            .store()
-            .forget_tombstones_laid_before(&mut transaction, at(3_000), at_most)
-            .await
-            .expect("forgetting should succeed");
-        finished(transaction).await;
-
-        forgotten
-    };
-    let first = forget(1).await;
-
-    // then: the loom's alone is forgotten, so a guest heard of later is let in to it again
-    assert_eq!(first, 1);
+    // when: priya is let in to the loom
     let_in(bench, &priya(), &the_loom()).await;
-    let_in(bench, &priya(), &the_weft()).await;
+
+    // then: she is let in, as only the subject's going shuts guests out
     assert!(lets_in(bench, &priya(), &the_loom()).await);
-    assert!(!lets_in(bench, &priya(), &the_weft()).await);
-
-    // when: the rest laid before the third are forgotten
-    let rest = forget(10).await;
-
-    // then: the weft's is forgotten too, and the third copy's is kept
-    assert_eq!(rest, 1);
-    let_in(bench, &priya(), &the_shuttle()).await;
-    assert!(!lets_in(bench, &priya(), &the_shuttle()).await);
 }
 
 pub async fn a_shut_out_is_read_within_the_transaction_it_is_kept_in<W: Workbench>(bench: &W) {
@@ -394,7 +395,7 @@ pub async fn a_guest_forgotten_is_let_in_again_only_by_a_word_told_after<W: Work
     let mut transaction = begun(bench).await;
     let let_go = bench
         .store()
-        .forget_tombstones_laid_before(&mut transaction, at(5_000), 10)
+        .forget_guest_tombstones_laid_before(&mut transaction, at(5_000), 10)
         .await
         .expect("forgetting should succeed");
     finished(transaction).await;
@@ -436,7 +437,11 @@ macro_rules! conformance_tests {
         );
         $crate::conformance_case!(
             $workbench,
-            tombstones_laid_before_are_forgotten_the_oldest_first_at_most_so_many
+            a_subject_whose_tombstone_is_forgotten_lets_guests_in_again
+        );
+        $crate::conformance_case!(
+            $workbench,
+            a_tombstone_the_feature_lays_for_a_subject_itself_shuts_nobody_out
         );
         $crate::conformance_case!(
             $workbench,

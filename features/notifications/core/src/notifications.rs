@@ -12,6 +12,7 @@ use eventsourcing::{
 use projects_support::{KeepsProjects, KnownProjects, ProjectNames};
 use speech::Language;
 use time::{Duration, OffsetDateTime};
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 use email::{AddressDigest, AddressKey};
@@ -48,7 +49,7 @@ pub const CLAIMS_HELD_AT_MOST: Duration = Duration::hours(1);
 pub const OPEN_LISTED_AT_MOST: u64 = 50;
 
 /// What notifications keeps of its own: the events of notices and of settings, the list of notices,
-/// what it keeps of the accounts, and the transactions they are written in.
+/// what it keeps of the accounts and the projects, the tombstones of what is gone, and the transactions they are written in.
 pub struct NotificationStores {
     pub notice_store: Arc<dyn EventStore<NoticeEvent>>,
     pub settings_store: Arc<dyn EventStore<SettingsEvent>>,
@@ -56,6 +57,7 @@ pub struct NotificationStores {
     pub catalog: Arc<dyn NoticeCatalog>,
     pub accounts: AccountParts,
     pub projects: ProjectParts,
+    pub tombstones: Arc<dyn Tombstones>,
 }
 
 /// What notifications keeps of the accounts: how it is written,
@@ -108,6 +110,7 @@ pub struct NotificationsCore {
     catalog: Arc<dyn NoticeCatalog>,
     accounts: AccountParts,
     projects: ProjectParts,
+    tombstones: Arc<dyn Tombstones>,
     blocks: Arc<dyn KnownBlocks>,
     clock: Arc<dyn Clock>,
     pub(crate) mailing: Option<NoticeMailing>,
@@ -127,6 +130,7 @@ impl NotificationsCore {
             catalog,
             accounts,
             projects,
+            tombstones,
         } = stores;
 
         Self {
@@ -145,6 +149,7 @@ impl NotificationsCore {
             catalog,
             accounts,
             projects,
+            tombstones,
             blocks,
             clock,
             mailing: None,
@@ -865,30 +870,10 @@ impl NotificationsCore {
         at_most: u64,
     ) -> Result<u64, NotificationsError> {
         transacting::retrying!(&*self.transactions, |transaction| {
-            let projects = self
-                .projects
-                .kept
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-            let notices = self
-                .catalog
-                .forget_notice_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-            let subjects = self
-                .catalog
-                .forget_subject_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-            let accounts = self
-                .accounts
-                .kept
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-            let blocks = self
-                .blocks
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-
-            Ok(projects + notices + subjects + accounts + blocks)
+            Ok(self
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
+                .await?)
         })
     }
 

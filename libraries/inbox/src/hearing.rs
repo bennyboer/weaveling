@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use chores::ForgetOldTombstones;
 use clock::Clock;
+use tombstones::ForgetOldTombstones;
 use transacting::Transactions;
 
 use crate::{EffectHandler, HeardMessages, Inbox, Inboxed, InboxedEffect, KeptHandler};
@@ -29,12 +29,12 @@ impl Hearing {
     }
 
     pub fn forgetting(&self, named: &'static str, clock: Arc<dyn Clock>) -> ForgetOldTombstones {
-        ForgetOldTombstones::new(
+        ForgetOldTombstones::of(
             named,
-            Arc::new(HeardMessages::of(
-                self.inbox.clone(),
-                self.transactions.clone(),
-            )),
+            HeardMessages::of(self.inbox.clone(), self.transactions.clone()),
+            |heard: HeardMessages, before, at_most| async move {
+                heard.forget_heard_before(before, at_most).await
+            },
             clock,
         )
     }

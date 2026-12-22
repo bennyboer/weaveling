@@ -6,6 +6,7 @@ use clock::Clock;
 use eventsourcing::Agent;
 use projects_support::KnownProjects;
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 use crate::appearance::{Place, Subject};
@@ -13,10 +14,11 @@ use crate::catalog::AppearanceCatalog;
 use crate::error::AppearancesError;
 use crate::link::{AssetLink, IdeaLink, ProjectLink};
 
-/// What appearances keeps of its own: its list, and the transactions it is written in.
+/// What appearances keeps of its own: its list, the tombstones of what is gone, and the transactions they are written in.
 pub struct AppearanceStores {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn AppearanceCatalog>,
+    pub tombstones: Arc<dyn Tombstones>,
 }
 
 /// What appearances keeps from other features' messages: which projects were deleted, and access.
@@ -29,6 +31,7 @@ pub struct Remembered {
 pub struct AppearancesCore {
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn AppearanceCatalog>,
+    tombstones: Arc<dyn Tombstones>,
     projects: Arc<dyn KnownProjects>,
     access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
@@ -45,12 +48,14 @@ impl AppearancesCore {
         let AppearanceStores {
             transactions,
             catalog,
+            tombstones,
         } = stores;
         let Remembered { projects, access } = remembered;
 
         Self {
             transactions,
             catalog,
+            tombstones,
             projects,
             access,
             authorizer,
@@ -297,13 +302,12 @@ impl AppearancesCore {
     ) -> Result<u64, AppearancesError> {
         transacting::retrying!(&*self.transactions, |transaction| {
             let forgotten = self
-                .catalog
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?
-                + self
-                    .projects
-                    .forget_tombstones_laid_before(transaction, before, at_most)
-                    .await?;
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
+                .await?;
+            self.catalog
+                .forget_projects_of_subjects_long_gone(transaction)
+                .await?;
             let access = self
                 .access
                 .forget_tombstones_laid_before(transaction, before, at_most)

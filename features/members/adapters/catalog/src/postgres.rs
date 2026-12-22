@@ -186,8 +186,8 @@ impl MembershipCatalog for PostgresMembershipCatalog {
         sqlx::query(REMEMBER_LEAVING)
             .bind(account.as_str())
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
-            .bind(until)
-            .bind(until.is_none().then_some(at))
+            .bind(until.map(clock::in_microseconds))
+            .bind(until.is_none().then(|| clock::in_microseconds(at)))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -202,7 +202,7 @@ impl MembershipCatalog for PostgresMembershipCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_SETTLED_LEAVING)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
@@ -221,10 +221,15 @@ impl MembershipCatalog for PostgresMembershipCatalog {
         rows.iter()
             .map(|row| {
                 let account: String = row.try_get("account").map_err(CatalogError::backend)?;
+                let until: i64 = row.try_get("until").map_err(CatalogError::backend)?;
 
                 Ok(Leaving {
                     account: AccountId::from(account),
-                    until: row.try_get("until").map_err(CatalogError::backend)?,
+                    until: clock::from_microseconds(until).ok_or_else(|| {
+                        CatalogError::Backend(
+                            format!("until holds {until}, which is no time").into(),
+                        )
+                    })?,
                 })
             })
             .collect()
@@ -242,7 +247,7 @@ impl MembershipCatalog for PostgresMembershipCatalog {
             .bind(account.as_str())
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(picture)
-            .bind(picture.is_none().then_some(at))
+            .bind(picture.is_none().then(|| clock::in_microseconds(at)))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -257,7 +262,7 @@ impl MembershipCatalog for PostgresMembershipCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_SETTLED_PICTURES)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await

@@ -14,6 +14,7 @@ clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
 messaging = { version = "0.1.0", path = "../messaging", package = "weaveling-messaging" }
 transacting = { version = "0.1.0", path = "../transacting", package = "weaveling-transacting" }
 
+tombstones = { version = "0.1.0", path = "../tombstones", package = "weaveling-tombstones" }
 [features]
 postgres = ["dep:sqlx", "transacting/postgres"]
 sqlite = ["dep:sqlx", "sqlx/sqlite", "transacting/sqlite"]

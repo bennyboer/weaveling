@@ -6,6 +6,7 @@ use appearances_core::{
 };
 use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions, Tried};
 
 const LAID: OffsetDateTime = datetime!(2026-10-25 12:00 UTC);
@@ -24,10 +25,13 @@ pub trait Workbench: Sized {
 
     fn transactions(&self) -> &dyn Transactions;
 
+    fn tombstones(&self) -> &dyn Tombstones;
+
     fn committing(&self) -> Committing<'_, Self::Catalog> {
         Committing {
             catalog: self.catalog(),
             transactions: self.transactions(),
+            tombstones: self.tombstones(),
         }
     }
 
@@ -37,6 +41,7 @@ pub trait Workbench: Sized {
 pub struct Committing<'a, C> {
     catalog: &'a C,
     transactions: &'a dyn Transactions,
+    tombstones: &'a dyn Tombstones,
 }
 
 impl<C: AppearanceCatalog> Committing<'_, C> {
@@ -49,6 +54,10 @@ impl<C: AppearanceCatalog> Committing<'_, C> {
 
     pub fn uncommitted(&self) -> &C {
         self.catalog
+    }
+
+    pub fn tombstones(&self) -> &dyn Tombstones {
+        self.tombstones
     }
 
     /// Stores a subject as appearing in a place, both of `PROJECT`.
@@ -170,8 +179,12 @@ impl<C: AppearanceCatalog> Committing<'_, C> {
     ) -> Result<u64, CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
             let done = self
-                .catalog
-                .forget_tombstones_laid_before(transaction, before, at_most)
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
+                .await
+                .map_err(|failed| Tried::Refused(CatalogError::backend(failed)))?;
+            self.catalog
+                .forget_projects_of_subjects_long_gone(transaction)
                 .await
                 .map_err(Tried::Refused)?;
 
@@ -816,7 +829,7 @@ pub async fn the_project_of_a_long_gone_idea_is_forgotten_with_its_tombstone(
     }
 }
 
-pub async fn tombstones_are_forgotten_oldest_first_and_at_most_so_many_of_each_kind(
+pub async fn tombstones_are_forgotten_oldest_first_and_at_most_so_many(
     catalog: &Committing<'_, impl AppearanceCatalog>,
 ) {
     // given: three ideas and sections forgotten at different moments, each idea of a project
@@ -838,16 +851,16 @@ pub async fn tombstones_are_forgotten_oldest_first_and_at_most_so_many_of_each_k
             .await
             .expect("forgetting should succeed");
     }
-    // when: tombstones are forgotten at most two of each kind at a time
+    // when: tombstones are forgotten at most four at a time
     let before = LAID + Duration::DAY;
 
     let forgotten = catalog
-        .forget_tombstones_laid_before(before, 2)
+        .forget_tombstones_laid_before(before, 4)
         .await
         .expect("forgetting tombstones should succeed");
 
-    // then: two of each kind are forgotten
-    assert_eq!(forgotten, 4, "two of each kind");
+    // then: the four oldest are forgotten, two of each kind
+    assert_eq!(forgotten, 4, "the oldest and the older idea and section");
     // and: the oldest ideas lose their project
     for (idea, project) in [
         ("idea_newest", Some(ProjectLink::from("project_1"))),
@@ -895,7 +908,7 @@ pub async fn tombstones_are_forgotten_oldest_first_and_at_most_so_many_of_each_k
     for left in [2, 0] {
         assert_eq!(
             catalog
-                .forget_tombstones_laid_before(before, 2)
+                .forget_tombstones_laid_before(before, 4)
                 .await
                 .expect("forgetting tombstones should succeed"),
             left
@@ -1151,8 +1164,8 @@ pub async fn tombstones_forgotten_in_a_transaction_that_is_dropped_still_stand(
     // and: a transaction forgetting its tombstone
     let mut transaction = catalog.begun().await;
     catalog
-        .uncommitted()
-        .forget_tombstones_laid_before(&mut transaction, LAID + Duration::seconds(1), ALL_AT_ONCE)
+        .tombstones()
+        .forget_laid_before(&mut transaction, LAID + Duration::seconds(1), ALL_AT_ONCE)
         .await
         .expect("forgetting tombstones should succeed");
 
@@ -1397,7 +1410,7 @@ macro_rules! conformance_tests {
         );
         $crate::suite::conformance_case!(
             $workbench,
-            tombstones_are_forgotten_oldest_first_and_at_most_so_many_of_each_kind
+            tombstones_are_forgotten_oldest_first_and_at_most_so_many
         );
         $crate::suite::conformance_case!($workbench, assets_told_replace_those_a_place_held);
         $crate::suite::conformance_case!($workbench, assets_told_late_change_nothing);

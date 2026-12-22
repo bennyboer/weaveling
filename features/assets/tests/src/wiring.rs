@@ -16,6 +16,7 @@ use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use messaging::{FakePublisher, Message};
 use outbox::{InMemoryOutbox, Outbox};
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transactions};
 
 pub const THE_LOOM: &str = "project_loom";
@@ -181,8 +182,9 @@ async fn a_workbench_of(
     let access = AccessAuthorizer::new(Arc::new(InMemoryAccess::new()));
     let account_limits = Arc::new(InMemoryAccountLimits::new());
     let uses = Arc::new(InMemoryAssetUses::new());
-    let guest_access = Arc::new(InMemoryGuestAccess::new());
-    let projects = Arc::new(InMemoryKnownProjects::new());
+    let tombstones = InMemoryTombstones::new();
+    let guest_access = Arc::new(InMemoryGuestAccess::new(tombstones.clone()));
+    let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
     let authorizer: Arc<dyn Authorizer> = match instance {
         Instance::WithAccounts => Arc::new(access.clone()),
         Instance::WithoutAccounts => Arc::new(AllowingEverything),
@@ -194,6 +196,7 @@ async fn a_workbench_of(
         assets: AssetsCore::new(
             AssetStores {
                 store: Arc::new(InMemoryEventStore::new()),
+                tombstones: Arc::new(tombstones),
                 transactions: transactions.clone(),
                 catalog: catalog.clone(),
                 contents: contents.clone(),

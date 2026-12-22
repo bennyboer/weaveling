@@ -49,8 +49,8 @@ impl PostgresGuestSessions {
 
 fn to_session(row: &PgRow) -> Result<GuestSession, CatalogError> {
     let guest: String = row.try_get("guest").map_err(CatalogError::backend)?;
-    let begun_at: OffsetDateTime = row.try_get("begun_at").map_err(CatalogError::backend)?;
-    let runs_until: OffsetDateTime = row.try_get("runs_until").map_err(CatalogError::backend)?;
+    let begun_at = kept::to_moment(row.try_get("begun_at").map_err(CatalogError::backend)?)?;
+    let runs_until = kept::to_moment(row.try_get("runs_until").map_err(CatalogError::backend)?)?;
 
     Ok(GuestSession {
         guest: guest
@@ -72,8 +72,8 @@ impl GuestSessions for PostgresGuestSessions {
         sqlx::query(OPEN)
             .bind(digest.as_str())
             .bind(session.guest.to_string())
-            .bind(session.begun)
-            .bind(session.until)
+            .bind(clock::in_microseconds(session.begun))
+            .bind(clock::in_microseconds(session.until))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -103,7 +103,7 @@ impl GuestSessions for PostgresGuestSessions {
     ) -> Result<(), CatalogError> {
         sqlx::query(EXTEND)
             .bind(digest.as_str())
-            .bind(until)
+            .bind(clock::in_microseconds(until))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -148,7 +148,7 @@ impl GuestSessions for PostgresGuestSessions {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_RUN_OUT)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await

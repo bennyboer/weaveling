@@ -3,6 +3,7 @@ use authorizing::AuthorizerError;
 use eventsourcing::ServiceError;
 use ids::InvalidId;
 use thiserror::Error;
+use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 use trash::TrashError;
 
@@ -27,6 +28,8 @@ pub enum ProjectsError {
     Events(#[from] ServiceError<ProjectError>),
     #[error(transparent)]
     Catalog(#[from] CatalogError),
+    #[error(transparent)]
+    Tombstones(#[from] TombstonesError),
     #[error(transparent)]
     Authorizer(#[from] AuthorizerError),
     #[error(transparent)]

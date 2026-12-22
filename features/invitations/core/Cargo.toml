@@ -22,4 +22,5 @@ blocks-support = { version = "0.1.0", path = "../../../libraries/blocks-support"
 projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling-ids" }
 throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }
+tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }

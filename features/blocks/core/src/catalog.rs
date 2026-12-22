@@ -103,7 +103,7 @@ pub trait BlockCatalog: Send + Sync {
 /// is that account's, shown and lifted where the account finds its blocks.
 /// Two accounts are known at one address only while the deletion of one of them is not heard yet,
 /// as no two accounts there are hold the same address.
-/// `known_account_tombstones` keeps the id of each account deleted, and since when,
+/// A deleted account's tombstone, of the kind `account`, keeps its id and since when,
 /// so a sign-up heard late does not remember it again.
 /// Cleaned up: an account's address is forgotten when it is deleted, leaving a tombstone;
 /// `forget-old-blocks-tombstones` forgets those once no message about the account can arrive.
@@ -126,14 +126,6 @@ pub trait KnownAccounts: Send + Sync {
         account: &AccountId,
         at: OffsetDateTime,
     ) -> Result<Option<AddressDigest>, CatalogError>;
-
-    /// Forgets at most `at_most` tombstones laid before `before`, the oldest first, telling how many.
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
 
     /// The account whose address the digest is, if it is the only one known there.
     async fn account_at(

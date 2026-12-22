@@ -1427,14 +1427,16 @@ It would also make every feature hear every event that fills any of it.
 
 So a `<feature>-support` library shares the lifecycle, and a feature picks the parts it needs:
 
-- **One table for what is kept, one for the tombstones.** A part is a column of that table, not a table of its own. For accounts that is `account_people (account, name, email, language, language_version)` beside `account_tombstones`. A column whose part a feature does not wire stays empty.
+- **One table for what is kept, and the feature's tombstones.** A part is a column of that table, not a table of its own. For accounts that is `account_people (account, name, email, language, language_version)`. A deleted account is a tombstone of kind `account` in the feature's one `tombstones` table, from the [tombstones](./libraries/tombstones/README.md) library. A column whose part a feature does not wire stays empty.
 - **One trait per part, with the part's own types.** `AccountNames`, `AccountAddresses` and `AccountLanguages`, and `AccountPeople` for a feature that needs a name and an address together. No field is an `Option` outside the library. An `Option` only says that an account is not known, or not any more. The row with its empty columns stays inside the library.
 - **A core asks only for the traits it reads.** Readings takes `AccountNames`, and notifications takes `AccountPeople` and `AccountLanguages`. A core cannot see a part it did not ask for.
 - **A port comes only together with the listener that fills it.** The wiring asks the library for a part and gets the port and its listener together. So no core can read a column that nothing fills.
 - **Forgetting is one listener, whatever is wired.** On deletion it deletes the row and lays the tombstone, in one transaction. Every part's write checks the tombstone. The library's conformance suite proves *heard late after forgetting* once for each part, instead of once in each feature.
 
+**Every feature keeps its tombstones in one table.** `tombstones (kind, id, laid_at)` holds what the feature and its support libraries laid, each kind named for what died (`idea`, `scene`, `reading-copy`, `project`). The support libraries' SQL guards read it in the same statement, memory stores share one `InMemoryTombstones`, and the feature's tombstone chore forgets them all with one `forget_laid_before`. A tombstone whose time a guard compares, such as a guest forgotten who may join again, is laid with `lay_again`, which keeps the later time. What keeps more than a time stays in a table of its own: `writer_tombstones`, `guest_access_forgotten`, and the versioned `gone_at` rows.
+
 `blocks-support` and `guests-support` keep one kind of data that every user reads whole, so they have no parts yet.
-`projects-support` keeps `known_projects` with the parts names and trash beside `project_tombstones`; a feature that needs only to know which projects were deleted wires no part.
+`projects-support` keeps `known_projects` with the parts names and trash, and lays tombstones of kind `project`; a feature that needs only to know which projects were deleted wires no part.
 
 ## Frontend — Full-Stack Rust
 

@@ -1,5 +1,4 @@
 use async_trait::async_trait;
-use clock::text;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use guests_core::{
@@ -9,6 +8,7 @@ use guests_core::{
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
+use tombstones::{SqliteTombstones, Tombstones};
 use transacting::Transaction;
 use transacting::sqlite;
 
@@ -21,7 +21,7 @@ const REMEMBER: &str = "
     )
     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16
     WHERE NOT EXISTS (
-        SELECT 1 FROM guest_tombstones WHERE guest = ?1 AND laid_at > ?12
+        SELECT 1 FROM tombstones WHERE kind = 'guest' AND id = ?1 AND laid_at > ?12
     )
     ON CONFLICT (guest) DO UPDATE
     SET version      = excluded.version,
@@ -68,20 +68,6 @@ const JOINED_THROUGH: &str = "SELECT guest FROM guests WHERE invitation = ?1 ORD
 
 const FORGET_GUEST: &str = "DELETE FROM guests WHERE guest = ?1";
 
-const LAY_GUEST_TOMBSTONE: &str = "
-    INSERT INTO guest_tombstones (guest, laid_at) VALUES (?1, ?2)
-    ON CONFLICT (guest) DO UPDATE SET laid_at = excluded.laid_at
-";
-
-const FORGET_OLD_GUEST_TOMBSTONES: &str = "
-    DELETE FROM guest_tombstones WHERE guest IN (
-        SELECT guest FROM guest_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, guest
-        LIMIT ?2
-    )
-";
-
 const SHUT_OUT_UNSETTLED_BEFORE: &str = "
     SELECT guest FROM guests
     WHERE shut_out_at < ?1 AND NOT shut_out_settled
@@ -92,11 +78,15 @@ const SHUT_OUT_UNSETTLED_BEFORE: &str = "
 /// The guests who joined, on SQLite.
 pub struct SqliteGuestCatalog {
     pool: SqlitePool,
+    tombstones: SqliteTombstones,
 }
 
 impl SqliteGuestCatalog {
     pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
+        Self {
+            tombstones: SqliteTombstones::new(pool.clone()),
+            pool,
+        }
     }
 }
 
@@ -107,8 +97,6 @@ fn to_summary(row: &SqliteRow) -> Result<GuestSummary, CatalogError> {
     let kind: String = row.try_get("subject_kind").map_err(CatalogError::backend)?;
     let subject: String = row.try_get("subject_id").map_err(CatalogError::backend)?;
     let project: String = row.try_get("project").map_err(CatalogError::backend)?;
-    let joined_at: String = row.try_get("joined_at").map_err(CatalogError::backend)?;
-    let shut_out_at: Option<String> = row.try_get("shut_out_at").map_err(CatalogError::backend)?;
 
     Ok(GuestSummary {
         id: id
@@ -130,14 +118,10 @@ fn to_summary(row: &SqliteRow) -> Result<GuestSummary, CatalogError> {
                 .map_err(CatalogError::backend)?,
         )?,
         who: to_joiner(row)?,
-        joined_at: text::read(&joined_at)
-            .ok_or_else(|| kept::unreadable(format!("{joined_at:?} is no moment")))?,
-        shut_out_at: shut_out_at
-            .as_deref()
-            .map(|at| {
-                text::read(at).ok_or_else(|| kept::unreadable(format!("{at:?} is no moment")))
-            })
-            .transpose()?,
+        joined_at: kept::to_moment(row.try_get("joined_at").map_err(CatalogError::backend)?)?,
+        shut_out_at: kept::to_optional_moment(
+            row.try_get("shut_out_at").map_err(CatalogError::backend)?,
+        )?,
         shut_out_settled: row
             .try_get("shut_out_settled")
             .map_err(CatalogError::backend)?,
@@ -191,8 +175,8 @@ impl GuestCatalog for SqliteGuestCatalog {
             .bind(summary.who.name().map(GuestName::as_str))
             .bind(summary.who.email().map(EmailAddress::as_str))
             .bind(summary.who.access_token().map(AccessTokenDigest::as_str))
-            .bind(text::to_text(summary.joined_at))
-            .bind(summary.shut_out_at.map(text::to_text))
+            .bind(clock::in_microseconds(summary.joined_at))
+            .bind(summary.shut_out_at.map(clock::in_microseconds))
             .bind(summary.shut_out_settled)
             .bind(through.meant)
             .bind(through.email)
@@ -263,29 +247,15 @@ impl GuestCatalog for SqliteGuestCatalog {
             .execute(&mut *connection)
             .await
             .map_err(CatalogError::backend)?;
-        sqlx::query(LAY_GUEST_TOMBSTONE)
-            .bind(guest.to_string())
-            .bind(text::to_text(at))
-            .execute(&mut *connection)
+        self.tombstones
+            .lay_again(
+                transaction,
+                crate::tombstone_kinds::GUEST,
+                &guest.to_string(),
+                at,
+            )
             .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_GUEST_TOMBSTONES)
-            .bind(text::to_text(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
+            .map_err(CatalogError::backend)
     }
 
     async fn shut_out_unsettled_before(
@@ -294,7 +264,7 @@ impl GuestCatalog for SqliteGuestCatalog {
         at_most: usize,
     ) -> Result<Vec<GuestId>, CatalogError> {
         sqlx::query_scalar::<_, String>(SHUT_OUT_UNSETTLED_BEFORE)
-            .bind(text::to_text(before))
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
@@ -337,6 +307,7 @@ impl GuestCatalog for SqliteGuestCatalog {
 mod tests {
     use async_trait::async_trait;
     use test_harness::SqliteFixture;
+    use tombstones::{SqliteTombstones, Tombstones};
     use transacting::{SqliteTransactions, Transactions};
 
     use super::SqliteGuestCatalog;
@@ -347,6 +318,7 @@ mod tests {
         fixture: SqliteFixture,
         transactions: SqliteTransactions,
         catalog: SqliteGuestCatalog,
+        tombstones: SqliteTombstones,
     }
 
     #[async_trait]
@@ -356,6 +328,10 @@ mod tests {
         async fn setup() -> Self {
             let fixture = SqliteFixture::setup();
             let pool = fixture.create_database("guests").await;
+            tombstones::sqlite::migrations()
+                .run(&pool)
+                .await
+                .expect("the tombstones should lay down beside");
             sqlite::migrations()
                 .run(&pool)
                 .await
@@ -364,12 +340,17 @@ mod tests {
             Self {
                 fixture,
                 transactions: SqliteTransactions::new(pool.clone()),
-                catalog: SqliteGuestCatalog::new(pool),
+                catalog: SqliteGuestCatalog::new(pool.clone()),
+                tombstones: SqliteTombstones::new(pool),
             }
         }
 
         fn catalog(&self) -> &Self::Catalog {
             &self.catalog
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
         }
 
         fn transactions(&self) -> &dyn Transactions {

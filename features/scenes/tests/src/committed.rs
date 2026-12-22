@@ -45,12 +45,6 @@ pub trait Committed {
     ) -> Result<(), CatalogError>;
 
     async fn forget_committed(&self, id: SceneId, at: OffsetDateTime) -> Result<(), CatalogError>;
-
-    async fn forget_tombstones_laid_before_committed(
-        &self,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
 }
 
 #[async_trait]
@@ -103,20 +97,6 @@ impl<C: SceneCatalog + ?Sized> Committed for C {
         finished(transaction).await;
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before_committed(
-        &self,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        let mut transaction = begun().await;
-        let forgotten = self
-            .forget_tombstones_laid_before(&mut transaction, before, at_most)
-            .await?;
-        finished(transaction).await;
-
-        Ok(forgotten)
     }
 }
 

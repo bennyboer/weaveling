@@ -4,8 +4,7 @@ CREATE TABLE scenes (
     title       TEXT             NOT NULL,
     version     BIGINT           NOT NULL DEFAULT 0,
     prose_version BIGINT         NOT NULL DEFAULT 0,
-    untold   BOOLEAN          NOT NULL DEFAULT FALSE,
-    created_at  TIMESTAMPTZ      NOT NULL DEFAULT NOW()
+    untold   BOOLEAN          NOT NULL DEFAULT FALSE
 );
 
 CREATE INDEX scenes_by_project ON scenes (project, scene);
@@ -15,8 +14,7 @@ CREATE TABLE scene_updates (
     seq         BIGSERIAL   PRIMARY KEY,
     scene     TEXT        NOT NULL REFERENCES scenes (scene) ON DELETE CASCADE,
     is_snapshot BOOLEAN     NOT NULL,
-    bytes       BYTEA       NOT NULL,
-    written_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    bytes       BYTEA       NOT NULL
 );
 
 CREATE INDEX scene_updates_reading ON scene_updates (scene, seq);

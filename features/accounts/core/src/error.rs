@@ -4,6 +4,7 @@ use projects_support::ProjectsError;
 use thiserror::Error;
 use throttling::ThrottlesError;
 use time::Duration;
+use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 use trash::TrashError;
 
@@ -107,6 +108,8 @@ pub enum AccountsError {
     Catalog(#[from] CatalogError),
     #[error(transparent)]
     Projects(#[from] ProjectsError),
+    #[error(transparent)]
+    Tombstones(#[from] TombstonesError),
     #[error(transparent)]
     Throttles(#[from] ThrottlesError),
     #[error(transparent)]

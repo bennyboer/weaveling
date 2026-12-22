@@ -17,7 +17,7 @@ const ENQUEUE_ALL: &str = "
     INSERT INTO deliveries
         (listener, message_id, conversation, caused_by, routing_key, payload, occurred_at, due_at)
     SELECT listener, message_id, conversation, caused_by, routing_key, payload, occurred_at, occurred_at
-    FROM UNNEST($1::text[], $2::uuid[], $3::uuid[], $4::uuid[], $5::text[], $6::jsonb[], $7::timestamptz[])
+    FROM UNNEST($1::text[], $2::uuid[], $3::uuid[], $4::uuid[], $5::text[], $6::jsonb[], $7::bigint[])
         WITH ORDINALITY
         AS batch (listener, message_id, conversation, caused_by, routing_key, payload, occurred_at, place)
     ORDER BY place
@@ -106,7 +106,7 @@ fn message_in(row: &PgRow, delivery: i64) -> Result<(ListenerName, Message, i32)
     let caused_by: Option<Uuid> = row.try_get("caused_by").map_err(unreachable)?;
     let routing: String = row.try_get("routing_key").map_err(unreachable)?;
     let payload: Value = row.try_get("payload").map_err(unreachable)?;
-    let occurred_at: OffsetDateTime = row.try_get("occurred_at").map_err(unreachable)?;
+    let occurred_at: i64 = row.try_get("occurred_at").map_err(unreachable)?;
     let attempts: i32 = row.try_get("attempts").map_err(unreachable)?;
 
     Ok((
@@ -116,7 +116,8 @@ fn message_in(row: &PgRow, delivery: i64) -> Result<(ListenerName, Message, i32)
             routing: RoutingKey::parse(&routing).map_err(|why| unreadable(delivery, why))?,
             conversation: Conversation::begun_by(MessageId::of(conversation)),
             caused_by: caused_by.map(MessageId::of),
-            occurred_at,
+            occurred_at: clock::from_microseconds(occurred_at)
+                .ok_or_else(|| unreadable(delivery, format!("occurred_at: {occurred_at}")))?,
             payload,
         },
         attempts,
@@ -175,7 +176,9 @@ async fn enqueued_within(
             message.routing.to_string()
         }))
         .bind(column(deliveries, |(_, message)| message.payload.clone()))
-        .bind(column(deliveries, |(_, message)| message.occurred_at))
+        .bind(column(deliveries, |(_, message)| {
+            clock::in_microseconds(message.occurred_at)
+        }))
         .execute(&mut *transaction)
         .await?;
     let waiting: Vec<String> = crate::delivering::waiting_listeners(deliveries)
@@ -231,8 +234,8 @@ impl Deliveries for PostgresDeliveries {
         let claim = Claim::drawn();
         let claimed = transacting::postgres::retried(|| {
             sqlx::query(CLAIM_DUE)
-                .bind(now)
-                .bind(now + CLAIM_FOR)
+                .bind(clock::in_microseconds(now))
+                .bind(clock::in_microseconds(now + CLAIM_FOR))
                 .bind(at_most)
                 .bind(claim.as_uuid())
                 .bind(listener.as_str())
@@ -283,7 +286,7 @@ impl Deliveries for PostgresDeliveries {
         transacting::postgres::retried(|| {
             sqlx::query(REFUSED)
                 .bind(queued.id)
-                .bind(again_at)
+                .bind(clock::in_microseconds(again_at))
                 .bind(why)
                 .bind(queued.claim.as_uuid())
                 .execute(&self.pool)

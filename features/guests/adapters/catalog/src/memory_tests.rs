@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::{InMemoryTransactions, Transactions};
 
 use crate::invitations_memory::InMemoryGuestInvitationCatalog;
@@ -9,6 +10,7 @@ struct InMemory {
     transactions: InMemoryTransactions,
     invitations: InMemoryGuestInvitationCatalog,
     subjects: InMemorySubjectCatalog,
+    tombstones: InMemoryTombstones,
 }
 
 #[async_trait]
@@ -17,10 +19,13 @@ impl Workbench for InMemory {
     type Subjects = InMemorySubjectCatalog;
 
     async fn setup() -> Self {
+        let tombstones = InMemoryTombstones::new();
+
         Self {
             transactions: InMemoryTransactions::new(),
-            invitations: InMemoryGuestInvitationCatalog::new(),
-            subjects: InMemorySubjectCatalog::new(),
+            invitations: InMemoryGuestInvitationCatalog::new(tombstones.clone()),
+            subjects: InMemorySubjectCatalog::new(tombstones.clone()),
+            tombstones,
         }
     }
 
@@ -30,6 +35,10 @@ impl Workbench for InMemory {
 
     fn subjects(&self) -> &Self::Subjects {
         &self.subjects
+    }
+
+    fn tombstones(&self) -> &dyn Tombstones {
+        &self.tombstones
     }
 
     fn transactions(&self) -> &dyn Transactions {

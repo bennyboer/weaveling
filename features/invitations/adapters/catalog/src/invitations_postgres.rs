@@ -8,16 +8,18 @@ use invitations_core::{
 use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::Transaction;
 use transacting::postgres;
 
+use crate::TOMBSTONE_KIND;
 use crate::kept::{outcome, scope};
 
 const REMEMBER: &str = "
     INSERT INTO invitation_summaries
         (invitation, version, email, issued_at, until, outcome, declined_for, retire_after, project, project_role, issued_by, digest, for_account)
     SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
-    WHERE NOT EXISTS (SELECT 1 FROM invitation_tombstones WHERE invitation = $1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'invitation' AND id = $1)
     ON CONFLICT (invitation) DO UPDATE
     SET version      = EXCLUDED.version,
         email        = EXCLUDED.email,
@@ -81,33 +83,34 @@ const DUE_FOR_RETIRING: &str = "
 
 const FORGET: &str = "DELETE FROM invitation_summaries WHERE invitation = $1";
 
-const LAY_INVITATION_TOMBSTONE: &str = "INSERT INTO invitation_tombstones (invitation, laid_at) VALUES ($1, $2) ON CONFLICT DO NOTHING";
-
-const FORGET_OLD_INVITATION_TOMBSTONES: &str = "
-    DELETE FROM invitation_tombstones WHERE invitation IN (
-        SELECT invitation FROM invitation_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, invitation
-        LIMIT $2
-    )
-";
-
 pub struct PostgresInvitationCatalog {
     pool: PgPool,
+    tombstones: PostgresTombstones,
 }
 
 impl PostgresInvitationCatalog {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            tombstones: PostgresTombstones::new(pool.clone()),
+            pool,
+        }
     }
+}
+
+fn moment(row: &PgRow, column: &str) -> Result<OffsetDateTime, CatalogError> {
+    let stored: i64 = row.try_get(column).map_err(CatalogError::backend)?;
+
+    clock::from_microseconds(stored).ok_or_else(|| {
+        CatalogError::Backend(format!("{column} holds {stored}, which is no time").into())
+    })
 }
 
 fn to_summary(row: &PgRow) -> Result<InvitationSummary, CatalogError> {
     let invitation: String = row.try_get("invitation").map_err(CatalogError::backend)?;
     let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
     let email: String = row.try_get("email").map_err(CatalogError::backend)?;
-    let issued_at: OffsetDateTime = row.try_get("issued_at").map_err(CatalogError::backend)?;
-    let until: OffsetDateTime = row.try_get("until").map_err(CatalogError::backend)?;
+    let issued_at = crate::invitations_postgres::moment(row, "issued_at")?;
+    let until = crate::invitations_postgres::moment(row, "until")?;
     let kept: String = row.try_get("outcome").map_err(CatalogError::backend)?;
     let declined_for: Option<String> =
         row.try_get("declined_for").map_err(CatalogError::backend)?;
@@ -117,8 +120,7 @@ fn to_summary(row: &PgRow) -> Result<InvitationSummary, CatalogError> {
     let issued_by: Option<String> = row.try_get("issued_by").map_err(CatalogError::backend)?;
     let for_account: Option<String> = row.try_get("for_account").map_err(CatalogError::backend)?;
     let digest: String = row.try_get("digest").map_err(CatalogError::backend)?;
-    let retire_after: OffsetDateTime =
-        row.try_get("retire_after").map_err(CatalogError::backend)?;
+    let retire_after = crate::invitations_postgres::moment(row, "retire_after")?;
 
     Ok(InvitationSummary {
         id: invitation.parse().map_err(CatalogError::backend)?,
@@ -149,11 +151,11 @@ impl InvitationCatalog for PostgresInvitationCatalog {
             .bind(summary.id.to_string())
             .bind(i64::try_from(summary.version.count()).map_err(CatalogError::backend)?)
             .bind(summary.to.as_str())
-            .bind(summary.issued_at)
-            .bind(summary.until)
+            .bind(clock::in_microseconds(summary.issued_at))
+            .bind(clock::in_microseconds(summary.until))
             .bind(kept)
             .bind(declined_for)
-            .bind(summary.retire_after)
+            .bind(clock::in_microseconds(summary.retire_after))
             .bind(project)
             .bind(project_role)
             .bind(summary.issued_by.as_ref().map(AccountId::as_str))
@@ -241,7 +243,7 @@ impl InvitationCatalog for PostgresInvitationCatalog {
         at_most: usize,
     ) -> Result<Vec<InvitationId>, CatalogError> {
         let due: Vec<String> = sqlx::query_scalar(DUE_FOR_RETIRING)
-            .bind(now)
+            .bind(clock::in_microseconds(now))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .fetch_all(&self.pool)
             .await
@@ -258,10 +260,8 @@ impl InvitationCatalog for PostgresInvitationCatalog {
         invitation: &InvitationId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        sqlx::query(LAY_INVITATION_TOMBSTONE)
-            .bind(invitation.to_string())
-            .bind(at)
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+        self.tombstones
+            .lay(transaction, TOMBSTONE_KIND, &invitation.to_string(), at)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
@@ -271,20 +271,5 @@ impl InvitationCatalog for PostgresInvitationCatalog {
             .map_err(CatalogError::backend)?;
 
         Ok(())
-    }
-
-    async fn forget_invitation_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_INVITATION_TOMBSTONES)
-            .bind(before)
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
     }
 }

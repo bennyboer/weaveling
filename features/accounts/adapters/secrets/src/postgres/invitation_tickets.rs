@@ -63,7 +63,10 @@ fn to_ticket(row: &PgRow) -> Result<InvitationTicket, SecretsError> {
     Ok(InvitationTicket {
         invitation: row.try_get("invitation").map_err(SecretsError::backend)?,
         to: EmailAddress::new(&email).map_err(SecretsError::backend)?,
-        until: row.try_get("until").map_err(SecretsError::backend)?,
+        until: crate::moments::read(
+            "until",
+            row.try_get("until").map_err(SecretsError::backend)?,
+        )?,
         scope: match row.try_get("project").map_err(SecretsError::backend)? {
             None => InvitationScope::Instance,
             Some(project) => InvitationScope::Project { project },
@@ -86,7 +89,7 @@ impl InvitationTickets for PostgresSecrets {
             .bind(digest.as_str())
             .bind(&ticket.invitation)
             .bind(ticket.to.as_str())
-            .bind(ticket.until)
+            .bind(clock::in_microseconds(ticket.until))
             .bind(match &ticket.scope {
                 InvitationScope::Instance => None,
                 InvitationScope::Project { project } => Some(project.as_str()),
@@ -163,7 +166,7 @@ impl InvitationTickets for PostgresSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(RETIRE_TICKET)
             .bind(invitation)
-            .bind(at)
+            .bind(clock::in_microseconds(at))
             .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
@@ -178,7 +181,7 @@ impl InvitationTickets for PostgresSecrets {
         at_most: u64,
     ) -> Result<u64, SecretsError> {
         Ok(sqlx::query(FORGET_OLD_RETIRED_TICKETS)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await

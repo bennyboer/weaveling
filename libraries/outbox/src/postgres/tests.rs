@@ -61,20 +61,18 @@ impl Workbench for OnPostgres {
     }
 
     async fn published(&self) -> Vec<bool> {
-        sqlx::query_scalar::<_, Option<OffsetDateTime>>(
-            "SELECT published_at FROM outbox ORDER BY entry",
-        )
-        .fetch_all(&self.pool)
-        .await
-        .expect("reading the outbox should succeed")
-        .iter()
-        .map(Option::is_some)
-        .collect()
+        sqlx::query_scalar::<_, Option<i64>>("SELECT published_at FROM outbox ORDER BY entry")
+            .fetch_all(&self.pool)
+            .await
+            .expect("reading the outbox should succeed")
+            .iter()
+            .map(Option::is_some)
+            .collect()
     }
 
     async fn all_published_at(&self, when: OffsetDateTime) {
         sqlx::query("UPDATE outbox SET published_at = $1")
-            .bind(when)
+            .bind(clock::in_microseconds(when))
             .execute(&self.pool)
             .await
             .expect("ageing an entry should succeed");

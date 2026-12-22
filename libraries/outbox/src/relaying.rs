@@ -219,7 +219,7 @@ mod in_memory_tests {
 mod tests {
     use std::sync::Arc;
 
-    use clock::SystemClock;
+    use clock::{Clock, SystemClock};
     use messaging::{FakePublisher, Message, RoutingKey};
     use sqlx::PgPool;
     use test_harness::PostgresFixture;
@@ -370,7 +370,10 @@ mod tests {
         for _ in 0..40 {
             a_waiting_message(&pool).await;
         }
-        sqlx::query("UPDATE outbox SET published_at = NOW() - INTERVAL '200 days'")
+        sqlx::query("UPDATE outbox SET published_at = $1")
+            .bind(clock::in_microseconds(
+                SystemClock.now() - Duration::days(200),
+            ))
             .execute(&pool)
             .await
             .expect("ageing the entries should succeed");
@@ -423,7 +426,10 @@ mod tests {
         for _ in 0..10 {
             a_waiting_message(&pool).await;
         }
-        sqlx::query("UPDATE outbox SET published_at = NOW() - INTERVAL '200 days'")
+        sqlx::query("UPDATE outbox SET published_at = $1")
+            .bind(clock::in_microseconds(
+                SystemClock.now() - Duration::days(200),
+            ))
             .execute(&pool)
             .await
             .expect("ageing the entries should succeed");
@@ -463,7 +469,10 @@ mod tests {
         for _ in 0..3 {
             a_waiting_message(&pool).await;
         }
-        sqlx::query("UPDATE outbox SET published_at = NOW() - INTERVAL '200 days'")
+        sqlx::query("UPDATE outbox SET published_at = $1")
+            .bind(clock::in_microseconds(
+                SystemClock.now() - Duration::days(200),
+            ))
             .execute(&pool)
             .await
             .expect("ageing the entries should succeed");

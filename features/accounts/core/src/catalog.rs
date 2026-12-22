@@ -55,7 +55,7 @@ impl CatalogError {
 /// Kept so that operators can list accounts, and to know who must hand over a project.
 /// Cleaned up: `catalogue-account` forgets an account's summary and holdings once it is deleted.
 /// `forget-old-account-tombstones` forgets removed holdings and disbanded projects after a while.
-/// It also forgets the tombstones of deleted projects.
+/// It also forgets the tombstones the feature laid in its `tombstones`, such as those of deleted projects.
 #[async_trait]
 pub trait AccountCatalog: Send + Sync {
     async fn remember(

@@ -5,13 +5,13 @@ use async_trait::async_trait;
 use feedback_catalog::InMemoryKnownReadingCopies;
 use feedback_core::{CatalogError, KnownReadingCopies, KnownReadingCopy, ReadingCopyLink};
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::Transaction;
 
 /// The reading copies heard of, kept in memory, which can be told to miss the next lookup.
 /// So a test lets a copy be heard of just after a request looked for it and found nothing.
 /// They can also be told to read as closed inside a transaction,
 /// so a test lets a copy close just after a request looked at it outside one.
-#[derive(Default)]
 pub struct LateHeardCopies {
     kept: InMemoryKnownReadingCopies,
     missing_once: AtomicBool,
@@ -19,6 +19,15 @@ pub struct LateHeardCopies {
 }
 
 impl LateHeardCopies {
+    /// The copies, their tombstones laid among the feature's own.
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            kept: InMemoryKnownReadingCopies::new(tombstones),
+            missing_once: AtomicBool::default(),
+            closed_within: AtomicBool::default(),
+        }
+    }
+
     /// Lets the next lookup find none of the copies asked for, as if they were not heard of yet.
     pub fn miss_the_next_lookup(&self) {
         self.missing_once.store(true, Ordering::SeqCst);
@@ -49,17 +58,6 @@ impl KnownReadingCopies for LateHeardCopies {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.kept.forget(transaction, copy, at).await
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.kept
-            .forget_tombstones_laid_before(transaction, before, at_most)
-            .await
     }
 
     async fn closed_with_drafts_left(

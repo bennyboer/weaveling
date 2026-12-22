@@ -4,6 +4,7 @@ use std::sync::{Arc, RwLock};
 use async_trait::async_trait;
 use eventsourcing::Version;
 use time::OffsetDateTime;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
 use crate::{Block, BlockLink, KnownBlocks, KnownBlocksError};
@@ -19,18 +20,22 @@ struct KeptBlock {
 #[derive(Debug, Clone, Default)]
 struct Kept {
     blocks: HashMap<BlockLink, KeptBlock>,
-    tombstones: HashMap<BlockLink, OffsetDateTime>,
 }
 
 /// The blocks a feature keeps a copy of, in memory.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct InMemoryKnownBlocks {
     kept: Arc<RwLock<Kept>>,
+    tombstones: InMemoryTombstones,
 }
 
 impl InMemoryKnownBlocks {
-    pub fn new() -> Self {
-        Self::default()
+    /// Keeps the blocks in memory, and lays their tombstones among the feature's own.
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            kept: Arc::default(),
+            tombstones,
+        }
     }
 
     fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), KnownBlocksError> {
@@ -45,7 +50,7 @@ impl InMemoryKnownBlocks {
 
     /// Keeps the block as told at the version given, unless it was forgotten;
     /// only a newer version changes whether it is active.
-    fn settle(
+    async fn settle(
         &self,
         transaction: &mut Transaction,
         id: &BlockLink,
@@ -54,10 +59,15 @@ impl InMemoryKnownBlocks {
         version: Version,
     ) -> Result<(), KnownBlocksError> {
         self.undo_on_rollback(transaction)?;
-        let mut kept = self.kept.write().expect("kept blocks lock poisoned");
-        if kept.tombstones.contains_key(id) {
+        if self
+            .tombstones
+            .is_laid(None, crate::TOMBSTONE_KIND, id.as_str())
+            .await
+            .map_err(KnownBlocksError::backend)?
+        {
             return Ok(());
         }
+        let mut kept = self.kept.write().expect("kept blocks lock poisoned");
         let told = kept.blocks.entry(id.clone()).or_insert(KeptBlock {
             block: None,
             active,
@@ -85,6 +95,7 @@ impl KnownBlocks for InMemoryKnownBlocks {
         version: Version,
     ) -> Result<(), KnownBlocksError> {
         self.settle(transaction, id, Some(block), true, version)
+            .await
     }
 
     async fn remember_lifted(
@@ -93,7 +104,7 @@ impl KnownBlocks for InMemoryKnownBlocks {
         id: &BlockLink,
         version: Version,
     ) -> Result<(), KnownBlocksError> {
-        self.settle(transaction, id, None, false, version)
+        self.settle(transaction, id, None, false, version).await
     }
 
     async fn forget(
@@ -103,34 +114,17 @@ impl KnownBlocks for InMemoryKnownBlocks {
         at: OffsetDateTime,
     ) -> Result<(), KnownBlocksError> {
         self.undo_on_rollback(transaction)?;
-        let mut kept = self.kept.write().expect("kept blocks lock poisoned");
-        kept.blocks.remove(id);
-        kept.tombstones.entry(id.clone()).or_insert(at);
+        self.tombstones
+            .lay(transaction, crate::TOMBSTONE_KIND, id.as_str(), at)
+            .await
+            .map_err(KnownBlocksError::backend)?;
+        self.kept
+            .write()
+            .expect("kept blocks lock poisoned")
+            .blocks
+            .remove(id);
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, KnownBlocksError> {
-        self.undo_on_rollback(transaction)?;
-        let mut kept = self.kept.write().expect("kept blocks lock poisoned");
-        let mut old: Vec<(OffsetDateTime, BlockLink)> = kept
-            .tombstones
-            .iter()
-            .filter(|(_, laid)| **laid < before)
-            .map(|(block, laid)| (*laid, block.clone()))
-            .collect();
-        old.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.as_str().cmp(b.1.as_str())));
-        old.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
-        for (_, block) in &old {
-            kept.tombstones.remove(block);
-        }
-
-        Ok(old.len() as u64)
     }
 
     async fn is_blocked(
@@ -158,6 +152,7 @@ mod tests {
 
     struct InMemory {
         blocks: InMemoryKnownBlocks,
+        tombstones: InMemoryTombstones,
         transactions: InMemoryTransactions,
     }
 
@@ -166,14 +161,21 @@ mod tests {
         type Store = InMemoryKnownBlocks;
 
         async fn setup() -> Self {
+            let tombstones = InMemoryTombstones::new();
+
             Self {
-                blocks: InMemoryKnownBlocks::new(),
+                blocks: InMemoryKnownBlocks::new(tombstones.clone()),
+                tombstones,
                 transactions: InMemoryTransactions::new(),
             }
         }
 
         fn store(&self) -> &InMemoryKnownBlocks {
             &self.blocks
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
         }
 
         fn transactions(&self) -> &dyn Transactions {

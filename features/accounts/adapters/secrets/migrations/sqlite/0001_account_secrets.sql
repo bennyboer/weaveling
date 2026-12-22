@@ -1,7 +1,7 @@
 CREATE TABLE account_email_addresses (
     email       TEXT PRIMARY KEY,
     account     TEXT NOT NULL,
-    claimed_at  TEXT NOT NULL
+    claimed_at  INTEGER NOT NULL
 );
 
 CREATE TABLE account_passwords (
@@ -13,7 +13,7 @@ CREATE TABLE account_codes (
     account  TEXT    NOT NULL,
     purpose  TEXT    NOT NULL,
     digest   TEXT    NOT NULL,
-    until    TEXT    NOT NULL,
+    until    INTEGER NOT NULL,
     tried    INTEGER NOT NULL,
     PRIMARY KEY (account, purpose)
 );
@@ -24,8 +24,8 @@ CREATE TABLE account_sessions (
     digest   TEXT PRIMARY KEY,
     account  TEXT NOT NULL,
     stage    TEXT NOT NULL,
-    begun    TEXT NOT NULL,
-    until    TEXT NOT NULL
+    begun    INTEGER NOT NULL,
+    until    INTEGER NOT NULL
 );
 
 CREATE INDEX account_sessions_by_until ON account_sessions (until);
@@ -44,12 +44,12 @@ CREATE TABLE account_invitation_tickets (
     invitation  TEXT    PRIMARY KEY,
     digest      TEXT    UNIQUE,
     email       TEXT,
-    until       TEXT,
+    until       INTEGER,
     project     TEXT,
     by_an_operator BOOLEAN NOT NULL DEFAULT FALSE,
     ended       BOOLEAN NOT NULL DEFAULT FALSE,
     -- Set once the invitation is retired: the row is then only a tombstone, its address erased.
-    retired_at  TEXT
+    retired_at  INTEGER
 );
 
 CREATE INDEX retired_invitation_tickets_by_retired_at ON account_invitation_tickets (retired_at)

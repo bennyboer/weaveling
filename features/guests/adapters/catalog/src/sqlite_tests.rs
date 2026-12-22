@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use test_harness::SqliteFixture;
+use tombstones::{SqliteTombstones, Tombstones};
 use transacting::{SqliteTransactions, Transactions};
 
 use crate::invitations_sqlite::SqliteGuestInvitationCatalog;
@@ -11,6 +12,7 @@ struct OnSqlite {
     fixture: SqliteFixture,
     transactions: SqliteTransactions,
     invitations: SqliteGuestInvitationCatalog,
+    tombstones: SqliteTombstones,
     subjects: SqliteSubjectCatalog,
 }
 
@@ -22,6 +24,10 @@ impl Workbench for OnSqlite {
     async fn setup() -> Self {
         let fixture = SqliteFixture::setup();
         let pool = fixture.create_database("guests").await;
+        tombstones::sqlite::migrations()
+            .run(&pool)
+            .await
+            .expect("the tombstones should lay down beside");
         sqlite::migrations()
             .run(&pool)
             .await
@@ -31,7 +37,8 @@ impl Workbench for OnSqlite {
             fixture,
             transactions: SqliteTransactions::new(pool.clone()),
             invitations: SqliteGuestInvitationCatalog::new(pool.clone()),
-            subjects: SqliteSubjectCatalog::new(pool),
+            subjects: SqliteSubjectCatalog::new(pool.clone()),
+            tombstones: SqliteTombstones::new(pool),
         }
     }
 
@@ -41,6 +48,10 @@ impl Workbench for OnSqlite {
 
     fn subjects(&self) -> &Self::Subjects {
         &self.subjects
+    }
+
+    fn tombstones(&self) -> &dyn Tombstones {
+        &self.tombstones
     }
 
     fn transactions(&self) -> &dyn Transactions {

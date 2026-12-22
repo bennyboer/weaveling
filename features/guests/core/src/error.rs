@@ -8,6 +8,7 @@ use projects_support::ProjectsError;
 use thiserror::Error;
 use throttling::ThrottlesError;
 use time::Duration;
+use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 
 use crate::catalog::CatalogError;
@@ -71,6 +72,8 @@ pub enum GuestsError {
     Catalog(#[from] CatalogError),
     #[error(transparent)]
     Blocks(#[from] KnownBlocksError),
+    #[error(transparent)]
+    Tombstones(#[from] TombstonesError),
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
     #[error(transparent)]

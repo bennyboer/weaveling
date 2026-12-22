@@ -1,5 +1,4 @@
 use async_trait::async_trait;
-use clock::text;
 use messaging::{ListenerName, Message};
 use refusals_core::{
     CatalogError, GivenUp, Refusal, RefusalCatalog, RefusalFilter, RefusalId, RefusalsFound,
@@ -106,8 +105,8 @@ fn refusal_in(row: &SqliteRow) -> Result<Refusal, CatalogError> {
     let id: String = row.try_get("refusal").map_err(CatalogError::backend)?;
     let listener: String = row.try_get("listener").map_err(CatalogError::backend)?;
     let message: String = row.try_get("message").map_err(CatalogError::backend)?;
-    let given_up_at: String = row.try_get("given_up_at").map_err(CatalogError::backend)?;
-    let acknowledged_at: Option<String> = row
+    let given_up_at: i64 = row.try_get("given_up_at").map_err(CatalogError::backend)?;
+    let acknowledged_at: Option<i64> = row
         .try_get("acknowledged_at")
         .map_err(CatalogError::backend)?;
 
@@ -117,17 +116,14 @@ fn refusal_in(row: &SqliteRow) -> Result<Refusal, CatalogError> {
         message: serde_json::from_str::<Message>(&message).map_err(CatalogError::backend)?,
         attempts: row.try_get("attempts").map_err(CatalogError::backend)?,
         why: row.try_get("why").map_err(CatalogError::backend)?,
-        given_up_at: crate::sqlite::moment(&given_up_at)?,
-        acknowledged_at: acknowledged_at
-            .as_deref()
-            .map(crate::sqlite::moment)
-            .transpose()?,
+        given_up_at: crate::sqlite::moment(given_up_at)?,
+        acknowledged_at: acknowledged_at.map(crate::sqlite::moment).transpose()?,
     })
 }
 
-fn moment(written: &str) -> Result<OffsetDateTime, CatalogError> {
-    text::read(written).ok_or_else(|| {
-        CatalogError::backend(std::io::Error::other(format!("not a moment: {written}")))
+fn moment(stored: i64) -> Result<OffsetDateTime, CatalogError> {
+    clock::from_microseconds(stored).ok_or_else(|| {
+        CatalogError::backend(std::io::Error::other(format!("not a moment: {stored}")))
     })
 }
 
@@ -152,10 +148,10 @@ impl RefusalCatalog for SqliteRefusalCatalog {
             .bind(refusal.to_string())
             .bind(given_up.listener.as_str())
             .bind(serde_json::to_string(&given_up.message).map_err(CatalogError::backend)?)
-            .bind(text::to_text(given_up.message.occurred_at))
+            .bind(clock::in_microseconds(given_up.message.occurred_at))
             .bind(given_up.attempts)
             .bind(&given_up.why)
-            .bind(text::to_text(given_up.at))
+            .bind(clock::in_microseconds(given_up.at))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -182,7 +178,7 @@ impl RefusalCatalog for SqliteRefusalCatalog {
         let counted = sqlx::query(COUNTED)
             .bind(listener)
             .bind(filter.acknowledged_too)
-            .bind(text::to_text(refusals_core::retriable_since(now)))
+            .bind(clock::in_microseconds(refusals_core::retriable_since(now)))
             .fetch_one(&mut *connection)
             .await
             .map_err(CatalogError::backend)?;
@@ -232,7 +228,7 @@ impl RefusalCatalog for SqliteRefusalCatalog {
         let taken = sqlx::query(TAKE_BACK_ALL)
             .bind(filter.listener.as_ref().map(ListenerName::as_str))
             .bind(filter.acknowledged_too)
-            .bind(text::to_text(refusals_core::retriable_since(now)))
+            .bind(clock::in_microseconds(refusals_core::retriable_since(now)))
             .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -269,7 +265,7 @@ impl RefusalCatalog for SqliteRefusalCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(ACKNOWLEDGE)
             .bind(refusal.to_string())
-            .bind(text::to_text(at))
+            .bind(clock::in_microseconds(at))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -283,19 +279,19 @@ impl RefusalCatalog for SqliteRefusalCatalog {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
-        let before = text::to_text(before);
+        let before = clock::in_microseconds(before);
         let at_most = i64::try_from(at_most).unwrap_or(i64::MAX);
         let connection = sqlite::connection(transaction).map_err(CatalogError::backend)?;
 
         let deleted = sqlx::query(FORGET_OLD_ACKNOWLEDGED)
-            .bind(&before)
+            .bind(before)
             .bind(at_most)
             .execute(&mut *connection)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
         let blanked = sqlx::query(FORGET_WHAT_OLD_UNACKNOWLEDGED_TOLD)
-            .bind(&before)
+            .bind(before)
             .bind(at_most)
             .execute(&mut *connection)
             .await

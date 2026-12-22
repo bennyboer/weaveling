@@ -1,11 +1,12 @@
 use email::AddressDigest;
 use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 use crate::{Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, KnownBlocks};
 
-/// Where the conformance cases on the blocks kept run: the copy on one backend, and its transactions.
+/// Where the conformance cases on the blocks kept run: the copy on one backend, its tombstones and its transactions.
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
     type Store: KnownBlocks;
@@ -14,11 +15,14 @@ pub trait Workbench: Sized {
 
     fn store(&self) -> &Self::Store;
 
+    fn tombstones(&self) -> &dyn Tombstones;
+
     fn transactions(&self) -> &dyn Transactions;
 
     fn committing(&self) -> Committing<'_, Self::Store> {
         Committing {
             blocks: self.store(),
+            tombstones: self.tombstones(),
             transactions: self.transactions(),
         }
     }
@@ -29,6 +33,7 @@ pub trait Workbench: Sized {
 /// The blocks kept, each write committed in a transaction of its own unless a case hands one over.
 pub struct Committing<'a, B> {
     pub blocks: &'a B,
+    tombstones: &'a dyn Tombstones,
     transactions: &'a dyn Transactions,
 }
 
@@ -75,8 +80,8 @@ impl<B: KnownBlocks> Committing<'_, B> {
     pub async fn tombstones_forgotten(&self, before: OffsetDateTime, at_most: u64) -> u64 {
         let mut transaction = self.begun().await;
         let forgotten = self
-            .blocks
-            .forget_tombstones_laid_before(&mut transaction, before, at_most)
+            .tombstones
+            .forget_laid_before(&mut transaction, before, at_most)
             .await
             .expect("forgetting tombstones should succeed");
         crate::suite::committed(transaction).await;
@@ -234,35 +239,22 @@ pub async fn a_block_forgotten_is_not_kept_again_by_what_is_heard_late(
     assert!(!kept.is_blocked(&block).await);
 }
 
-pub async fn tombstones_are_forgotten_oldest_first_and_no_more_than_asked(
+pub async fn a_block_whose_tombstone_is_forgotten_is_kept_again_when_heard_of(
     kept: &Committing<'_, impl KnownBlocks>,
 ) {
-    // given: three blocks forgotten at different moments, and one later than asked about
-    for (id, seconds) in [
-        ("block_b", 3_000),
-        ("block_a", 1_000),
-        ("block_c", 2_000),
-        ("block_d", 9_000),
-    ] {
-        kept.forgotten(id, clock::at(seconds)).await;
-    }
+    // given: a block forgotten, and its forgetting heard again later
+    kept.forgotten("block_1", clock::at(1_000)).await;
+    kept.forgotten("block_1", clock::at(9_000)).await;
 
-    // when: at most two of those laid before 5_000 are forgotten
-    let forgotten = kept.tombstones_forgotten(clock::at(5_000), 2).await;
+    // when: the tombstones laid before the second time are forgotten
+    let forgotten = kept.tombstones_forgotten(clock::at(5_000), 10).await;
 
-    // then: two are
-    assert_eq!(forgotten, 2);
-    // and: the blocks whose tombstones are gone, the oldest two, are kept again when heard of
-    for (id, project, kept_again) in [
-        ("block_a", "project_a", true),
-        ("block_b", "project_b", false),
-        ("block_c", "project_c", true),
-        ("block_d", "project_d", false),
-    ] {
-        let block = crate::suite::by_account("account_ada", project);
-        kept.blocked(id, &block, 1).await;
-        assert_eq!(kept.is_blocked(&block).await, kept_again, "{id}");
-    }
+    // then: its tombstone is forgotten, as it keeps the time it was first laid
+    assert_eq!(forgotten, 1);
+    // and: the block is kept again when heard of
+    let block = crate::suite::by_account("account_ada", "project_loom");
+    kept.blocked("block_1", &block, 1).await;
+    assert!(kept.is_blocked(&block).await);
 }
 
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
@@ -360,7 +352,7 @@ macro_rules! conformance_tests {
         );
         $crate::conformance_case!(
             $workbench,
-            tombstones_are_forgotten_oldest_first_and_no_more_than_asked
+            a_block_whose_tombstone_is_forgotten_is_kept_again_when_heard_of
         );
         $crate::conformance_case!(
             $workbench,

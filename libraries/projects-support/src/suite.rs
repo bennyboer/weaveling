@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use eventsourcing::Version;
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 use crate::{KnownProjects, ProjectNames, ProjectTrash};
@@ -13,6 +14,8 @@ pub trait Workbench: Sized {
     async fn setup() -> Self;
 
     fn store(&self) -> &Self::Store;
+
+    fn tombstones(&self) -> &dyn Tombstones;
 
     fn transactions(&self) -> &dyn Transactions;
 
@@ -80,8 +83,8 @@ async fn tombstones_forgotten<W: Workbench>(
 ) -> u64 {
     let mut transaction = begun(bench).await;
     let forgotten = bench
-        .store()
-        .forget_tombstones_laid_before(&mut transaction, before, at_most)
+        .tombstones()
+        .forget_laid_before(&mut transaction, before, at_most)
         .await
         .expect("forgetting should succeed");
     finished(transaction).await;
@@ -368,34 +371,17 @@ pub async fn the_projects_deleted_are_told_among_those_asked_while_their_tombsto
     );
 }
 
-pub async fn old_tombstones_are_forgotten_oldest_first_and_no_more_than_asked<W: Workbench>(
-    bench: &W,
-) {
-    // given: three projects deleted at different times, one deleted twice
-    gone(bench, "project_loom", at(30)).await;
+pub async fn a_project_deleted_twice_keeps_the_tombstone_laid_first<W: Workbench>(bench: &W) {
+    // given: a project deleted, and its deletion heard again later
     gone(bench, "project_mill", at(10)).await;
-    gone(bench, "project_dyer", at(20)).await;
     gone(bench, "project_mill", at(40)).await;
 
-    // when: at most one tombstone laid before the newest is forgotten
-    let forgotten = tombstones_forgotten(bench, at(30), 1).await;
+    // when: the tombstones laid before the second time are forgotten
+    let forgotten = tombstones_forgotten(bench, at(20), 10).await;
 
-    // then: only the oldest is forgotten, as a tombstone keeps the time it was first laid
+    // then: its tombstone is forgotten, as it keeps the time it was first laid
     assert_eq!(forgotten, 1);
-    assert_eq!(
-        deleted_among(bench, &["project_loom", "project_mill", "project_dyer"]).await,
-        projects(&["project_loom", "project_dyer"])
-    );
-
-    // when: every tombstone laid before the newest is forgotten
-    let forgotten = tombstones_forgotten(bench, at(30), 10).await;
-
-    // then: the one at that time stays
-    assert_eq!(forgotten, 1);
-    assert_eq!(
-        deleted_among(bench, &["project_loom", "project_mill", "project_dyer"]).await,
-        projects(&["project_loom"])
-    );
+    assert!(!is_deleted(bench, "project_mill").await);
 }
 
 pub async fn a_project_whose_tombstone_is_forgotten_can_be_heard_again<W: Workbench>(bench: &W) {
@@ -506,7 +492,7 @@ macro_rules! conformance_tests {
         );
         $crate::conformance_case!(
             $workbench,
-            old_tombstones_are_forgotten_oldest_first_and_no_more_than_asked
+            a_project_deleted_twice_keeps_the_tombstone_laid_first
         );
         $crate::conformance_case!(
             $workbench,

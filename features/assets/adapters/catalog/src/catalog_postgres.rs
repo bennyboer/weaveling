@@ -176,7 +176,7 @@ impl AssetCatalog for PostgresAssetCatalog {
             .bind(i64::from(summary.height))
             .bind(crate::kept::to_size_column(summary.original_size)?)
             .bind(total_size)
-            .bind(summary.uploaded_at)
+            .bind(clock::in_microseconds(summary.uploaded_at))
             .execute(&mut *connection)
             .await
             .map_err(CatalogError::backend)?;
@@ -348,7 +348,7 @@ impl AssetCatalog for PostgresAssetCatalog {
                 UploadsSorted::Largest => {
                     asking.bind(crate::kept::to_size_column(last.total_size)?)
                 }
-                UploadsSorted::Newest => asking.bind(last.uploaded_at),
+                UploadsSorted::Newest => asking.bind(clock::in_microseconds(last.uploaded_at)),
             };
             asking = asking.bind(last.id.to_string());
         }
@@ -375,7 +375,9 @@ impl AssetCatalog for PostgresAssetCatalog {
                     width: u32::try_from(width).map_err(CatalogError::backend)?,
                     height: u32::try_from(height).map_err(CatalogError::backend)?,
                     total_size: u64::try_from(total_size).map_err(CatalogError::backend)?,
-                    uploaded_at: row.try_get("uploaded_at").map_err(CatalogError::backend)?,
+                    uploaded_at: crate::kept::to_moment(
+                        row.try_get("uploaded_at").map_err(CatalogError::backend)?,
+                    )?,
                 })
             })
             .collect()
@@ -419,7 +421,7 @@ impl AssetCatalog for PostgresAssetCatalog {
                 &person.name,
                 &person.email,
             ))
-            .bind(None::<OffsetDateTime>)
+            .bind(None::<i64>)
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -440,7 +442,7 @@ impl AssetCatalog for PostgresAssetCatalog {
             .bind(None::<String>)
             .bind(None::<String>)
             .bind(None::<String>)
-            .bind(Some(at))
+            .bind(Some(clock::in_microseconds(at)))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -488,7 +490,7 @@ impl AssetCatalog for PostgresAssetCatalog {
         let mut forgotten = 0;
         for forgetting in [FORGET_OLD_PEOPLE] {
             forgotten += sqlx::query(forgetting)
-                .bind(before)
+                .bind(clock::in_microseconds(before))
                 .bind(at_most)
                 .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
                 .await

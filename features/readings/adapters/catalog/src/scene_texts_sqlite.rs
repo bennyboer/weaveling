@@ -7,30 +7,22 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::kept;
-use crate::sqlite;
 
 const KEEP: &str = "
     INSERT INTO scene_texts (scene, version, blocks)
     SELECT ?1, ?2, ?3
-    WHERE NOT EXISTS (SELECT 1 FROM scene_text_tombstones WHERE scene = ?1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'scene' AND id = ?1)
     ON CONFLICT (scene) DO UPDATE
     SET version = excluded.version, blocks = excluded.blocks
     WHERE scene_texts.version < excluded.version
 ";
 
-const LAY_TOMBSTONE: &str =
-    "INSERT INTO scene_text_tombstones (scene, laid_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING";
+const LAY_TOMBSTONE: &str = "
+    INSERT INTO tombstones (kind, id, laid_at) VALUES ('scene', ?1, ?2)
+    ON CONFLICT DO NOTHING
+";
 
 const FORGET: &str = "DELETE FROM scene_texts WHERE scene = ?1";
-
-const FORGET_OLD_TOMBSTONES: &str = "
-    DELETE FROM scene_text_tombstones WHERE scene IN (
-        SELECT scene FROM scene_text_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, scene
-        LIMIT ?2
-    )
-";
 
 const TEXTS_OF: &str =
     "SELECT scene, blocks FROM scene_texts WHERE scene IN (SELECT value FROM json_each(?1))";
@@ -73,7 +65,7 @@ impl KnownSceneTexts for SqliteKnownSceneTexts {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_TOMBSTONE)
             .bind(scene.as_str())
-            .bind(sqlite::in_microseconds(at))
+            .bind(clock::in_microseconds(at))
             .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -84,21 +76,6 @@ impl KnownSceneTexts for SqliteKnownSceneTexts {
             .map_err(CatalogError::backend)?;
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(sqlite::in_microseconds(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
     }
 
     async fn texts_of(

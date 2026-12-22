@@ -62,10 +62,10 @@ impl KnownReadingCopy {
 /// What the feedback feature keeps of the reading copies it heard of, so it knows each copy's project and whether it is still open.
 /// Personal data: none.
 /// `reading_copies_heard` keeps each reading copy's project and when it closes.
-/// `reading_copy_tombstones` keeps only ids and times.
+/// A copy's tombstone, of the kind `reading-copy`, keeps only its id and a time.
 /// Kept so that feedback knows a copy's project, and whether it is still open.
 /// Cleaned up: `feedback-remember-reading-copies` forgets a copy once it is deleted.
-/// It lays a tombstone, which `forget-old-feedback-tombstones` forgets later.
+/// It lays a tombstone among the feature's own, which `forget-old-feedback-tombstones` forgets later.
 #[async_trait]
 pub trait KnownReadingCopies: Send + Sync {
     /// Keeps a copy as a message told it at a version of the copy, unless a newer one was kept or the copy is deleted.
@@ -85,14 +85,6 @@ pub trait KnownReadingCopies: Send + Sync {
         reading_copy: &ReadingCopyLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
-
-    /// Forgets the tombstones laid before a time, the oldest first and no more than asked; it answers how many.
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
 
     /// Some of the copies closed by a time whose drafts are not dropped yet, no more than asked.
     /// A copy whose times are kept anew, as when it is extended, has its drafts dropped again once it closes again.
@@ -194,7 +186,7 @@ pub trait PendingDraftCatalog: Send + Sync {
 /// A guest forgotten leaves a tombstone, so a late name does not bring theirs back. A guest without an account
 /// never joins again under the same id, so the tombstone needs no time of its own to tell a late name from a new one.
 /// Personal data: `guest_names` keeps the name each guest without an account goes by.
-/// `guest_name_tombstones` keeps only ids and times.
+/// A guest's tombstone, of the kind `guest`, among the feature's own, keeps only their id and a time.
 /// Kept so that feedback names the guest who gave it.
 /// Cleaned up: `feedback-remember-guest-names` forgets a name once the guests forget the guest.
 /// `forget-old-feedback-tombstones` forgets the tombstone later.
@@ -219,14 +211,6 @@ pub trait KnownGuests: Send + Sync {
         guest: &GuestId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
-
-    /// Forgets the tombstones laid before a time, the oldest first and no more than asked; it answers how many.
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
 }
 
 /// Whom their project knows the guests as, and whether they consent there to be told of mentions by mail,
@@ -240,7 +224,7 @@ pub trait KnownGuests: Send + Sync {
 /// `known_project_guests` keeps that id, and whether they consent to mentions by mail.
 /// `known_project_guest_guests` keeps the guests they joined as, and those let go of,
 /// with since when and at which version of whom they are known as.
-/// `known_project_guest_tombstones` keeps only ids and times.
+/// Their tombstone, of kind `known-project-guest` among the feature's tombstones, keeps only an id and a time.
 /// Kept so that only a guest who consents is offered for mentions.
 /// Cleaned up: `feedback-remember-known-project-guests` follows the guests.
 /// It marks a guest who left as let go of, so a late word of their joining does not bring them back,
@@ -289,14 +273,6 @@ pub trait KnownProjectGuests: Send + Sync {
         known: &KnownProjectGuestLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
-
-    /// Forgets the tombstones laid before a time, the oldest first and no more than asked; it answers how many.
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
 
     /// Those of the guests asked for whom their project knows as consenting to be told of mentions by mail.
     async fn told_of_mentions_among(

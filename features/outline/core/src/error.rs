@@ -6,6 +6,7 @@ use ids::InvalidId;
 use projects_support::ProjectsError;
 use registry::RegistryError;
 use thiserror::Error;
+use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 
 use crate::catalog::CatalogError;
@@ -29,6 +30,8 @@ pub enum OutlinesError {
     Belongings(#[from] BelongingsError),
     #[error(transparent)]
     Projects(#[from] ProjectsError),
+    #[error(transparent)]
+    Tombstones(#[from] TombstonesError),
     #[error("there is no such project")]
     ProjectNotThere,
     #[error("there is no such idea or scene in the outline's project")]

@@ -5,6 +5,7 @@ use authorizing::{AccessWatch, Act, Authorizer, Readable, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, EventStore, ServiceError, Standing, Version};
 use time::{Duration, OffsetDateTime};
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 use trash::Trash;
 
@@ -17,12 +18,13 @@ use crate::service::{self, ProjectService, RawDetails};
 pub const KEPT_IN_THE_TRASH_FOR: Duration = Duration::days(30);
 
 /// What projects keeps of its own: its events, its list, the trash deleted projects wait in,
-/// and the transactions they are written in.
+/// the tombstones of deleted projects, and the transactions they are written in.
 pub struct ProjectStores {
     pub store: Arc<dyn EventStore<ProjectEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn ProjectCatalog>,
     pub trash: Arc<dyn Trash>,
+    pub tombstones: Arc<dyn Tombstones>,
 }
 
 #[derive(Clone)]
@@ -32,6 +34,7 @@ pub struct ProjectsCore {
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn ProjectCatalog>,
     trash: Arc<dyn Trash>,
+    tombstones: Arc<dyn Tombstones>,
     access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
 }
@@ -48,6 +51,7 @@ impl ProjectsCore {
             transactions,
             catalog,
             trash,
+            tombstones,
         } = stores;
 
         Self {
@@ -56,6 +60,7 @@ impl ProjectsCore {
             clock,
             catalog,
             trash,
+            tombstones,
             access,
             authorizer,
         }
@@ -268,8 +273,8 @@ impl ProjectsCore {
     ) -> Result<u64, ProjectsError> {
         transacting::retrying!(&*self.transactions, |transaction| {
             let forgotten = self
-                .catalog
-                .forget_tombstones_laid_before(transaction, before, at_most)
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
                 .await?;
             let access = self
                 .access

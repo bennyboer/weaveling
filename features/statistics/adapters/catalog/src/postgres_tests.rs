@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use sqlx::PgPool;
 use statistics_core::{CatalogError, ProjectLink, SceneLink, WordCountCatalog};
 use test_harness::PostgresFixture;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::{PostgresTransactions, Transactions, Tried};
 
 use crate::postgres;
@@ -15,6 +16,7 @@ struct OnPostgres {
     pool: PgPool,
     transactions: PostgresTransactions,
     catalog: PostgresWordCountCatalog,
+    tombstones: PostgresTombstones,
 }
 
 #[async_trait]
@@ -24,21 +26,28 @@ impl Workbench for OnPostgres {
     async fn setup() -> Self {
         let fixture = PostgresFixture::setup().await;
         let pool: PgPool = fixture.create_schema("statistics").await;
-        postgres::migrations()
-            .run(&pool)
-            .await
-            .expect("the schema should lay down in an empty namespace");
+        for migrations in [postgres::migrations(), tombstones::postgres::migrations()] {
+            migrations
+                .run(&pool)
+                .await
+                .expect("the schema should lay down in an empty namespace");
+        }
 
         Self {
             fixture,
             transactions: PostgresTransactions::new(pool.clone()),
             catalog: PostgresWordCountCatalog::new(pool.clone()),
+            tombstones: PostgresTombstones::new(pool.clone()),
             pool,
         }
     }
 
     fn catalog(&self) -> &Self::Catalog {
         &self.catalog
+    }
+
+    fn tombstones(&self) -> &dyn Tombstones {
+        &self.tombstones
     }
 
     fn transactions(&self) -> &dyn Transactions {

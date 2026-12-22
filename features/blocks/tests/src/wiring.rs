@@ -12,6 +12,7 @@ use outbox::{InMemoryOutbox, Outbox};
 use projects_support::{InMemoryKnownProjects, KnownProjects};
 use registry::InMemoryRegistry;
 use throttling::InMemoryThrottles;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transactions};
 
 pub const THE_LOOM: &str = "project_loom";
@@ -32,7 +33,8 @@ pub struct Wired {
 pub async fn a_workbench() -> Wired {
     let clock = Arc::new(FixedClock::new(clock::at(1_000)));
     let transactions = Arc::new(InMemoryTransactions::new());
-    let projects = Arc::new(InMemoryKnownProjects::new());
+    let tombstones = InMemoryTombstones::new();
+    let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
     let address_key = AddressKey::drawn();
     let throttles = Arc::new(InMemoryThrottles::default());
     let events = Arc::new(InMemoryEventStore::new());
@@ -42,10 +44,11 @@ pub async fn a_workbench() -> Wired {
             transactions: transactions.clone(),
             registry: Arc::new(InMemoryRegistry::new()),
             catalog: Arc::new(InMemoryBlockCatalog::new()),
+            tombstones: Arc::new(tombstones.clone()),
         },
         Remembered {
             projects: ProjectParts::of(projects.clone()),
-            accounts: Arc::new(InMemoryKnownAccounts::new()),
+            accounts: Arc::new(InMemoryKnownAccounts::new(tombstones)),
         },
         Guards {
             throttles: throttles.clone(),

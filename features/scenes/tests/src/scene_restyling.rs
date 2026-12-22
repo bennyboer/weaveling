@@ -19,6 +19,7 @@ use scenes_messaging::RestyleOnQuotationChangedListener;
 use scenes_store::InMemorySceneStore;
 use scenes_sync::LiveScenes;
 use serde_json::json;
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use yrs::types::Attrs;
 use yrs::{
@@ -100,16 +101,20 @@ struct Wired {
 
 fn a_workbench(at_most: usize) -> Wired {
     let tasks = Arc::new(InMemoryQuotationRestylingTasks::new());
+    let tombstones = InMemoryTombstones::new();
     let scenes = ScenesCore::new(
         SceneStores {
             store: Arc::new(InMemorySceneStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones.clone()),
             tasks: tasks.clone(),
         },
         Remembered {
-            belongings: Arc::new(InMemoryBelongings::new()),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
+                tombstones.clone(),
+            )),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),

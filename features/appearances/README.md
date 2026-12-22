@@ -37,13 +37,13 @@ Two messages that mark the same ideas at once can conflict.
 PostgreSQL then refuses one of them, and it is tried again.
 
 **Gone for good lasts as long as a late message can.**
-Each tombstone in `subject_tombstones` and `place_tombstones` stores `laid_at`: when the thing it marks went.
+Each tombstone stores `laid_at`: when the thing it marks went. They are laid in the shared [`tombstones`](../../libraries/tombstones/README.md) table, of the kinds `idea`, `asset`, `scene` and `section`.
 That is the `occurred_at` of the message saying so. The first such message sets it.
 The chore `forget-old-appearance-tombstones`, a [`ForgetOldTombstones`](../../libraries/chores), runs hourly.
 It forgets the tombstones laid more than `TOMBSTONES_KEPT_FOR` ago.
 That is a day longer than a refused message may be retried.
 So no message that could still bring one back is left.
-A discarded idea's project is forgotten together with its tombstone.
+A discarded idea's project is forgotten in the same transaction as its tombstone.
 The rows marked absent stay.
 There is one of them per idea and place that ever met, and they go when the idea or the place goes.
 
@@ -67,15 +67,15 @@ It does not matter whether `CAPTURED` or a link arrives first, because the two a
 It removes every place of that project (`forget_places_of_project`), using the index on `place_projects (project)`.
 Each place gets its tombstone, as a removed section or a deleted scene would.
 Each place loses its appearances and its project.
-The project gets a tombstone too, through [`projects-support`](../../libraries/projects-support/README.md), in `project_tombstones`.
+The project gets a tombstone too, through [`projects-support`](../../libraries/projects-support/README.md), in the same `tombstones` table.
 A link or the assets of a scene of that project, heard after the deletion, are then not stored, even for a place never heard of before (*E, 2026-12-22*).
 `forget-old-appearance-tombstones` forgets the project's tombstone with the others.
 So nothing of the project stays here once an account and its projects are gone.
 
-A discarded idea's project is kept as long as the idea's tombstone in `subject_tombstones`.
+A discarded idea's project is kept as long as the idea's tombstone. `subject_projects` marks it `gone` when the idea goes.
 That is because whoever followed the idea is told that it now appears nowhere.
 Only those who may read its project may receive that frame.
-The project and the tombstone are forgotten together.
+Once the chore has forgotten the tombstone, it forgets each project marked `gone` whose tombstone is no longer there, in the same transaction.
 
 Where an idea appears is told only to those who may read its project: `Read` is asked of the [`Authorizer`](../../libraries/authorizing).
 `GET /api/appearances?idea=` answers 404 to anyone else, as if there were nothing.

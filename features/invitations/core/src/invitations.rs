@@ -11,6 +11,7 @@ use eventsourcing::{AccountId, Agent, AggregateId, EventStore, ServiceError, Ver
 use projects_support::{KeepsProjects, KnownProjects, ProjectNames, ProjectTrash};
 use throttling::Throttles;
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 use crate::catalog::{
@@ -24,12 +25,13 @@ use crate::service::InvitationService;
 use crate::token::{InvitationToken, TokenKeys};
 
 /// What invitations keeps of its own: its events, its list, the key its links are made with,
-/// and the transactions they are written in.
+/// the tombstones of what died, and the transactions they are written in.
 pub struct InvitationStores {
     pub store: Arc<dyn EventStore<InvitationEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn InvitationCatalog>,
     pub keys: Arc<dyn TokenKeys>,
+    pub tombstones: Arc<dyn Tombstones>,
 }
 
 /// What invitations keeps from other features' messages: the blocks, access, the accounts' people and the projects.
@@ -88,6 +90,7 @@ pub struct InvitationsCore {
     transactions: Arc<dyn Transactions>,
     keys: Arc<dyn TokenKeys>,
     pub(crate) catalog: Arc<dyn InvitationCatalog>,
+    tombstones: Arc<dyn Tombstones>,
     blocks: Arc<dyn KnownBlocks>,
     pub(crate) access: AccessAuthorizer,
     pub(crate) accounts: AccountParts,
@@ -109,6 +112,7 @@ impl InvitationsCore {
             transactions,
             catalog,
             keys,
+            tombstones,
         } = stores;
         let Remembered {
             blocks,
@@ -126,6 +130,7 @@ impl InvitationsCore {
             transactions,
             keys,
             catalog,
+            tombstones,
             blocks,
             access,
             accounts,
@@ -475,31 +480,16 @@ impl InvitationsCore {
         at_most: u64,
     ) -> Result<u64, InvitationsError> {
         transacting::retrying!(&*self.transactions, |transaction| {
-            let projects = self
-                .projects
-                .kept
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-            let invitations = self
-                .catalog
-                .forget_invitation_tombstones_laid_before(transaction, before, at_most)
+            let laid = self
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
                 .await?;
             let access = self
                 .access
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
-            let blocks = self
-                .blocks
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
 
-            let accounts = self
-                .accounts
-                .kept
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-
-            Ok(projects + invitations + access + blocks + accounts)
+            Ok(laid + access)
         })
     }
 

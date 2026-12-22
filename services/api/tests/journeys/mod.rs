@@ -2461,7 +2461,7 @@ async fn forget_token_mailed_to(drop: &Path, address: &str) -> Option<String> {
 
 /// The token of the link leading past `leading` in a mail sent to the address, once it is there.
 async fn link_mailed_to(drop: &Path, address: &str, leading: &str) -> Option<String> {
-    for _ in 0..1_000 {
+    for _ in 0..3_000 {
         if let Some(token) = crate::journeys::link_dropped_for(drop, address, leading) {
             return Some(token);
         }

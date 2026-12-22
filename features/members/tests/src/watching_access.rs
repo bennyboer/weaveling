@@ -6,8 +6,8 @@ use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore};
 use members_catalog::InMemoryMembershipCatalog;
 use members_core::{
-    AccountParts, InMemoryAccountPeople, MembersAuthorizer, MembersCore, MembersStores,
-    ProjectLink, Role,
+    AccountParts, InMemoryAccountPeople, InMemoryTombstones, MembersAuthorizer, MembersCore,
+    MembersStores, ProjectLink, Role,
 };
 use time::OffsetDateTime;
 use transacting::InMemoryTransactions;
@@ -28,7 +28,8 @@ fn grace() -> Agent {
 async fn a_change_to_the_members_is_told_once_the_list_shows_it() {
     // given: a project with an owner and an author, as the list shows it
     let catalog = Arc::new(InMemoryMembershipCatalog::new());
-    let projects = Arc::new(members_core::InMemoryKnownProjects::new());
+    let tombstones = InMemoryTombstones::new();
+    let projects = Arc::new(members_core::InMemoryKnownProjects::new(tombstones.clone()));
     let authorizer = Arc::new(MembersAuthorizer::new(
         catalog.clone(),
         projects.clone(),
@@ -39,8 +40,9 @@ async fn a_change_to_the_members_is_told_once_the_list_shows_it() {
             store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog,
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
             projects,
+            tombstones: Arc::new(tombstones),
         },
         authorizer.clone(),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

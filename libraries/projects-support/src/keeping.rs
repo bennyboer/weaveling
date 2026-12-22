@@ -15,10 +15,10 @@ use crate::ProjectsError;
 /// A feature that only needs to know which projects were deleted fills no part at all.
 /// A deleted project's row is forgotten, and a tombstone is laid for it.
 /// So nothing heard of that project later is kept again.
+/// The tombstones are laid among the feature's own, of the kind `project`.
 /// Personal data: `known_projects` keeps the names of projects.
-/// `project_tombstones` keeps only ids and times.
 /// Cleaned up: each feature's listener of the projects forgets a project once it is deleted.
-/// Each feature's tombstones chore calls `forget_tombstones_laid_before` later.
+/// Each feature's tombstones chore forgets the old tombstones later.
 #[async_trait]
 pub trait KnownProjects: Send + Sync {
     /// Keeps the name a project goes by as of a version of it,
@@ -66,13 +66,4 @@ pub trait KnownProjects: Send + Sync {
     ) -> Result<bool, ProjectsError> {
         Ok(!self.deleted_among(within, &[project]).await?.is_empty())
     }
-
-    /// Forgets the tombstones laid before a time, the oldest first.
-    /// It forgets no more than `at_most`, and answers how many it forgot.
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, ProjectsError>;
 }

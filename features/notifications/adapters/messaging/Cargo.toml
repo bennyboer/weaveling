@@ -28,6 +28,7 @@ members-contract = { version = "0.1.0", path = "../../../members/contract", pack
 projects-contract = { version = "0.1.0", path = "../../../projects/contract", package = "weaveling-projects-contract" }
 
 [dev-dependencies]
+tombstones = { version = "0.1.0", path = "../../../../libraries/tombstones", package = "weaveling-tombstones" }
 outbox = { version = "0.1.0", path = "../../../../libraries/outbox", package = "weaveling-outbox" }
 notifications-catalog = { version = "0.1.0", path = "../catalog", package = "weaveling-notifications-catalog" }
 serde_json = { workspace = true }

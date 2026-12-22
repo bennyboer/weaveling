@@ -16,6 +16,7 @@ use scenes_messaging::CatalogueScenesListener;
 use scenes_store::InMemorySceneStore;
 use serde_json::json;
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};
 
 use crate::committed::Committed;
@@ -30,10 +31,14 @@ fn a_title(saying: &str) -> SceneTitle {
 
 struct Wired {
     catalog: Arc<InMemorySceneCatalog>,
+    tombstones: InMemoryTombstones,
     catalogue: Inboxed<CatalogueScenesListener>,
 }
 
-fn a_listener_cataloguing_in(catalog: Arc<dyn SceneCatalog>) -> Inboxed<CatalogueScenesListener> {
+fn a_listener_cataloguing_in(
+    catalog: Arc<dyn SceneCatalog>,
+    tombstones: &InMemoryTombstones,
+) -> Inboxed<CatalogueScenesListener> {
     let transactions = Arc::new(InMemoryTransactions::new());
     let clock = Arc::new(FixedClock::new(clock::at(1_000)));
 
@@ -43,11 +48,14 @@ fn a_listener_cataloguing_in(catalog: Arc<dyn SceneCatalog>) -> Inboxed<Catalogu
                 store: Arc::new(InMemorySceneStore::new()),
                 transactions: transactions.clone(),
                 catalog,
+                tombstones: Arc::new(tombstones.clone()),
                 tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
             },
             Remembered {
-                belongings: Arc::new(InMemoryBelongings::new()),
-                projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+                belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
+                projects: Arc::new(projects_support::InMemoryKnownProjects::new(
+                    tombstones.clone(),
+                )),
                 access: crate::kept::heard_of_nobody(),
             },
             Arc::new(AllowingEverything),
@@ -59,11 +67,13 @@ fn a_listener_cataloguing_in(catalog: Arc<dyn SceneCatalog>) -> Inboxed<Catalogu
 }
 
 fn a_workbench() -> Wired {
-    let catalog = Arc::new(InMemorySceneCatalog::new());
+    let tombstones = InMemoryTombstones::new();
+    let catalog = Arc::new(InMemorySceneCatalog::new(tombstones.clone()));
 
     Wired {
-        catalogue: a_listener_cataloguing_in(catalog.clone()),
+        catalogue: a_listener_cataloguing_in(catalog.clone(), &tombstones),
         catalog,
+        tombstones,
     }
 }
 
@@ -112,15 +122,6 @@ impl SceneCatalog for OutOfReach {
         _id: SceneId,
         _at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        Err(out_of_reach())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        _transaction: &mut Transaction,
-        _before: OffsetDateTime,
-        _at_most: u64,
-    ) -> Result<u64, CatalogError> {
         Err(out_of_reach())
     }
 
@@ -245,7 +246,7 @@ async fn a_title_heard_again_at_the_version_the_catalog_holds_changes_nothing() 
 #[tokio::test]
 async fn a_catalog_out_of_reach_fails_the_listener_so_the_message_is_tried_again() {
     // given: a catalog out of reach
-    let catalogue = a_listener_cataloguing_in(Arc::new(OutOfReach));
+    let catalogue = a_listener_cataloguing_in(Arc::new(OutOfReach), &InMemoryTombstones::new());
     let scene = a_scene();
 
     // then: hearing any change of a scene fails
@@ -361,11 +362,14 @@ async fn the_tombstone_of_a_deleted_scene_is_laid_when_it_was_deleted() {
             store: Arc::new(InMemorySceneStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: bench.catalog.clone(),
+            tombstones: Arc::new(bench.tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
         },
         Remembered {
-            belongings: Arc::new(InMemoryBelongings::new()),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            belongings: Arc::new(InMemoryBelongings::new(bench.tombstones.clone())),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
+                bench.tombstones.clone(),
+            )),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),

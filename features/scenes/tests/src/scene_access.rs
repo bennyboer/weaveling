@@ -13,6 +13,7 @@ use scenes_core::{Access, Remembered, Scene, SceneStores, ScenesCore};
 use scenes_messaging::{RememberRolesListener, RememberStandingListener};
 use scenes_store::InMemorySceneStore;
 use serde_json::{Value, json};
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 
 use crate::kept::Kept;
@@ -38,16 +39,20 @@ fn inboxed<L: KeptHandler>(listener: L) -> Inboxed<L> {
 
 fn a_workbench() -> Heard {
     let kept = Kept::default();
+    let tombstones = InMemoryTombstones::new();
     let scenes = ScenesCore::new(
         SceneStores {
             store: Arc::new(InMemorySceneStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
         },
         Remembered {
-            belongings: Arc::new(InMemoryBelongings::new()),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
+                tombstones.clone(),
+            )),
             access: kept.access.clone(),
         },
         kept.authorizer(),

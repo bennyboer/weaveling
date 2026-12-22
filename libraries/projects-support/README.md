@@ -9,9 +9,9 @@ Many features need to know something about a project they do not own. Guests, in
 - **`KnownProjects` is how the parts are written.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message.
   - `remember_name(project, name, version)` and `remember_trash(project, in_the_trash, version)` each keep one part, unless the project is forgotten.
   - Each part keeps the version of the project it was heard at. A part older than the one kept changes nothing, so a rename or a trashing heard late does not undo a newer one.
-  - `forget(project, at)` forgets everything of a deleted project, and lays a tombstone at `at`. A tombstone laid already keeps its first time.
+  - `forget(project, at)` forgets everything of a deleted project, and lays a tombstone at `at` among the feature's own [tombstones](../tombstones/README.md), of the kind `project` (`TOMBSTONE_KIND`). A tombstone laid already keeps its first time.
   - `deleted_among(within, projects)` and `is_deleted(within, project)` tell which projects were deleted, while their tombstones last.
-  - `forget_tombstones_laid_before(before, at_most)` deletes old tombstones, the oldest first. Each feature's tombstone chore calls it once no late message can arrive any more.
+  - Old tombstones are forgotten by the feature's tombstone chore, with all of the feature's own, through `Tombstones::forget_laid_before`.
 - **Each part is read through a trait of its own:**
   - `ProjectNames`: `names_of(within, projects)` and `name_of(within, project)`.
   - `ProjectTrash`: `in_the_trash_among(within, projects)` and `is_in_the_trash(within, project)`. A project never heard of is not in the trash.
@@ -25,6 +25,6 @@ Many features need to know something about a project they do not own. Guests, in
 
 **The library knows no feature's contract.** Each feature's listener reads the projects' events itself.
 
-**Each feature creates the tables in its own database.** The tables are `known_projects`, one row per project with a column per part and its version, and `project_tombstones`. A part a feature does not hear stays empty. They have their own migration ledger, `_sqlx_migrations_known_projects`, set up by `postgres::migrations()` and `sqlite::migrations()` beside the feature's own. A feature's own queries may join `project_tombstones`, as notifications does to hide the notices of a deleted project. The tombstones keep their time as microseconds since the Unix epoch. There are implementations in memory, on PostgreSQL and on SQLite, and all three must pass one conformance suite. On PostgreSQL, a deletion and a part written at the same time do not both commit, so a part is never kept for a deleted project.
+**Each feature creates the table in its own database.** The table is `known_projects`, one row per project with a column per part and its version. A part a feature does not hear stays empty. It has its own migration ledger, `_sqlx_migrations_known_projects`, set up by `postgres::migrations()` and `sqlite::migrations()` beside the feature's own. The tombstones lie in the feature's `tombstones` table, which the feature lays with `tombstones::postgres::migrations()` or `tombstones::sqlite::migrations()`. A feature's own queries may join `tombstones` with `kind = 'project'`, as notifications does to hide the notices of a deleted project. In memory, `InMemoryKnownProjects::new(tombstones)` takes the feature's `InMemoryTombstones`. There are implementations in memory, on PostgreSQL and on SQLite, and all three must pass one conformance suite. On PostgreSQL, a deletion and a part written at the same time do not both commit, so a part is never kept for a deleted project.
 
-**Personal data:** `known_projects` keeps the names of projects. `project_tombstones` keeps only ids and times.
+**Personal data:** `known_projects` keeps the names of projects. The tombstones keep only ids and times.

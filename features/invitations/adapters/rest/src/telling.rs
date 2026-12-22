@@ -112,17 +112,6 @@ impl InvitationCatalog for TellingInvitations {
         self.kept.forget(transaction, invitation, at).await
     }
 
-    async fn forget_invitation_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.kept
-            .forget_invitation_tombstones_laid_before(transaction, before, at_most)
-            .await
-    }
-
     async fn open_into(&self, project: &ProjectLink) -> Result<Vec<EmailAddress>, CatalogError> {
         self.kept.open_into(project).await
     }
@@ -197,18 +186,6 @@ impl KnownProjects for TellingProjects {
         projects: &[&str],
     ) -> Result<HashSet<String>, ProjectsError> {
         self.kept.kept.deleted_among(within, projects).await
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, ProjectsError> {
-        self.kept
-            .kept
-            .forget_tombstones_laid_before(transaction, before, at_most)
-            .await
     }
 }
 

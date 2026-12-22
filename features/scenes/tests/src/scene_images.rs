@@ -12,6 +12,7 @@ use scenes_contract::{ASSETS_CHANGED, SceneAssetsChangedDTO};
 use scenes_core::{FRAGMENT, Remembered, SceneId, SceneStores, ScenesCore};
 use scenes_store::InMemorySceneStore;
 use scenes_sync::{LiveScenes, Message, Presence};
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use yrs::types::xml::XmlOut;
 use yrs::{
@@ -32,6 +33,7 @@ pub(crate) fn a_workbench() -> Wired {
     let clock = Arc::new(FixedClock::new(clock::at(1_000)));
     let published = Arc::new(FakePublisher::default());
     let outbox = Arc::new(InMemoryOutbox::new(published.clone(), clock.clone()));
+    let tombstones = InMemoryTombstones::new();
     let scenes = ScenesCore::new(
         SceneStores {
             store: Arc::new(InMemorySceneStore::new().enqueuing_to(
@@ -40,12 +42,15 @@ pub(crate) fn a_workbench() -> Wired {
                 scenes_messaging::message_for,
             )),
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
         },
         Remembered {
-            belongings: Arc::new(InMemoryBelongings::new()),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
+                tombstones.clone(),
+            )),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),

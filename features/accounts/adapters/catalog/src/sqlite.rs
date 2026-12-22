@@ -3,7 +3,6 @@ use accounts_core::{
     EmailAddress, InProject, PendingDeletion,
 };
 use async_trait::async_trait;
-use clock::text;
 use eventsourcing::Version;
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteRow;
@@ -152,19 +151,13 @@ fn to_summary(row: &SqliteRow) -> Result<AccountSummary, CatalogError> {
     let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
     let name: String = row.try_get("name").map_err(CatalogError::backend)?;
     let email: String = row.try_get("email").map_err(CatalogError::backend)?;
-    let signed_up_at: String = row.try_get("signed_up_at").map_err(CatalogError::backend)?;
+    let signed_up_at: i64 = row.try_get("signed_up_at").map_err(CatalogError::backend)?;
     let kept_locks: String = row.try_get("locks").map_err(CatalogError::backend)?;
-    let deletion_until = row
-        .try_get::<Option<String>, _>("deletion_until")
-        .map_err(CatalogError::backend)?
-        .map(|until| {
-            text::read(&until).ok_or_else(|| {
-                CatalogError::Backend(
-                    format!("deletion_until holds {until:?}, which is no time").into(),
-                )
-            })
-        })
-        .transpose()?;
+    let deletion_until = crate::moments::read_if_any(
+        "deletion_until",
+        row.try_get("deletion_until")
+            .map_err(CatalogError::backend)?,
+    )?;
     let deletion_asked_by: Option<String> = row
         .try_get("deletion_asked_by")
         .map_err(CatalogError::backend)?;
@@ -179,11 +172,7 @@ fn to_summary(row: &SqliteRow) -> Result<AccountSummary, CatalogError> {
         second_factor: row
             .try_get("second_factor")
             .map_err(CatalogError::backend)?,
-        signed_up_at: text::read(&signed_up_at).ok_or_else(|| {
-            CatalogError::Backend(
-                format!("signed_up_at holds {signed_up_at:?}, which is no time").into(),
-            )
-        })?,
+        signed_up_at: crate::moments::read("signed_up_at", signed_up_at)?,
         locks: locks::read(&kept_locks)?,
         deletion: deletion_until
             .zip(deletion_asked_by)
@@ -228,10 +217,14 @@ impl AccountCatalog for SqliteAccountCatalog {
             .bind(summary.email.to_string())
             .bind(summary.verified)
             .bind(summary.operator)
-            .bind(text::to_text(summary.signed_up_at))
+            .bind(clock::in_microseconds(summary.signed_up_at))
             .bind(locks::to_column(&summary.locks))
             .bind(summary.second_factor)
-            .bind(summary.deletion.map(|pending| text::to_text(pending.until)))
+            .bind(
+                summary
+                    .deletion
+                    .map(|pending| clock::in_microseconds(pending.until)),
+            )
             .bind(
                 summary
                     .deletion
@@ -289,7 +282,7 @@ impl AccountCatalog for SqliteAccountCatalog {
             .bind(account.to_string())
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(to_held_name(held))
-            .bind(held.is_none().then(|| text::to_text(at)))
+            .bind(held.is_none().then(|| clock::in_microseconds(at)))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -307,7 +300,7 @@ impl AccountCatalog for SqliteAccountCatalog {
         sqlx::query(REMEMBER_DISBANDED)
             .bind(project)
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
-            .bind(text::to_text(at))
+            .bind(clock::in_microseconds(at))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -323,7 +316,7 @@ impl AccountCatalog for SqliteAccountCatalog {
     ) -> Result<u64, CatalogError> {
         let at_most = i64::try_from(at_most).map_err(CatalogError::backend)?;
         let disbanded = sqlx::query_scalar::<_, String>(OLD_DISBANDED)
-            .bind(text::to_text(before))
+            .bind(clock::in_microseconds(before))
             .bind(at_most)
             .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
@@ -331,14 +324,14 @@ impl AccountCatalog for SqliteAccountCatalog {
             .len();
         for forgetting in [FORGET_HOLDINGS_IN_OLD_DISBANDED, FORGET_OLD_DISBANDED] {
             sqlx::query(forgetting)
-                .bind(text::to_text(before))
+                .bind(clock::in_microseconds(before))
                 .bind(at_most)
                 .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
                 .await
                 .map_err(CatalogError::backend)?;
         }
         let gone = sqlx::query(FORGET_OLD_GONE)
-            .bind(text::to_text(before))
+            .bind(clock::in_microseconds(before))
             .bind(at_most)
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await

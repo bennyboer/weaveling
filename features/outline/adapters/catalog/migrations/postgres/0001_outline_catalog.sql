@@ -15,23 +15,6 @@ CREATE TABLE outline_attachments (
 
 CREATE INDEX outline_attachments_by_attachment ON outline_attachments (attachment_type, attachment_id, outline);
 
-CREATE TABLE attachment_tombstones (
-    attachment_type TEXT COLLATE "C" NOT NULL,
-    attachment_id   TEXT COLLATE "C" NOT NULL,
-    laid_at         TIMESTAMPTZ      NOT NULL,
-
-    PRIMARY KEY (attachment_type, attachment_id)
-);
-
-CREATE INDEX gone_attachments_by_laid_at ON attachment_tombstones (laid_at);
-
-CREATE TABLE outline_tombstones (
-    outline          TEXT COLLATE "C" PRIMARY KEY,
-    laid_at          TIMESTAMPTZ      NOT NULL
-);
-
-CREATE INDEX outline_tombstones_by_laid_at ON outline_tombstones (laid_at);
-
 CREATE TABLE outline_index_versions (
     outline     TEXT COLLATE "C" PRIMARY KEY,
     version     BIGINT           NOT NULL

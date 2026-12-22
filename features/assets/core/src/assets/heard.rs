@@ -110,7 +110,8 @@ impl AssetsCore {
         })
     }
 
-    /// Deletes old tombstones, from the access tables, the stored names, the projects and the uses of assets.
+    /// Deletes old tombstones: those among the feature's own, of the projects deleted and the reading copies guests were let in to,
+    /// and those kept apart, in the access tables, the stored names and the uses of assets.
     /// A tombstone keeps a late, outdated message from bringing deleted data back.
     /// Once it is old enough, no such message can arrive any more.
     /// Returns how many tombstones were deleted.
@@ -128,21 +129,20 @@ impl AssetsCore {
                 .catalog
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
-            let projects = self
-                .projects
-                .kept
-                .forget_tombstones_laid_before(transaction, before, at_most)
+            let laid = self
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
                 .await?;
             let uses = self
                 .uses
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
-            let copies = self
+            let guests_forgotten = self
                 .guest_access
-                .forget_tombstones_laid_before(transaction, before, at_most)
+                .forget_guest_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            Ok::<_, AssetsError>(access + names + projects + uses + copies)
+            Ok::<_, AssetsError>(access + names + laid + uses + guests_forgotten)
         })
     }
 }

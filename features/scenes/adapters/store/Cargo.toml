@@ -27,3 +27,4 @@ yrs = { workspace = true }
 
 test-harness = { version = "0.1.0", path = "../../../../libraries/test-harness", package = "weaveling-test-harness" }
 projects-support = { version = "0.1.0", path = "../../../../libraries/projects-support", package = "weaveling-projects-support", features = ["postgres"] }
+tombstones = { version = "0.1.0", path = "../../../../libraries/tombstones", package = "weaveling-tombstones", features = ["postgres"] }

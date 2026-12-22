@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use belonging::{Belongings, InMemoryBelongings};
-use chores::ForgetOldTombstones;
 use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};
 use projects_support::{InMemoryKnownProjects, KnownProjects};
@@ -19,6 +18,8 @@ use scenes_messaging::{
 };
 use scenes_store::InMemorySceneStore;
 use scenes_sync::LiveScenes;
+use tombstones::ForgetOldTombstones;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::{InMemoryTransactions, Transactions};
 use wiring::{Context, Feature, Heard, Settling, Wired};
 
@@ -28,6 +29,7 @@ pub struct Ports {
     pub store: Arc<dyn SceneStore>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn SceneCatalog>,
+    pub tombstones: Arc<dyn Tombstones>,
     pub quotation_restyling_tasks: Arc<dyn QuotationRestylingTasks>,
     pub belongings: Arc<dyn Belongings>,
     pub projects: Arc<dyn KnownProjects>,
@@ -53,6 +55,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             store: ports.store.clone(),
             transactions: ports.transactions.clone(),
             catalog,
+            tombstones: ports.tombstones.clone(),
             tasks,
         },
         Remembered {
@@ -133,6 +136,7 @@ impl Feature for SceneFeature {
     type Ports = Ports;
 
     fn in_memory(context: &Context) -> Ports {
+        let tombstones = InMemoryTombstones::new();
         let outbox = Arc::new(InMemoryOutbox::new(
             context.publisher.clone(),
             context.clock.clone(),
@@ -145,10 +149,11 @@ impl Feature for SceneFeature {
                 context.clock.clone(),
                 scenes_messaging::message_for,
             )),
-            catalog: Arc::new(InMemorySceneCatalog::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones.clone()),
             quotation_restyling_tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
-            belongings: Arc::new(InMemoryBelongings::new()),
-            projects: Arc::new(InMemoryKnownProjects::new()),
+            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
+            projects: Arc::new(InMemoryKnownProjects::new(tombstones)),
             heard: Heard::in_memory(context),
             outbox,
         }
@@ -163,6 +168,7 @@ impl Feature for SceneFeature {
                     .enqueuing(context.clock.clone(), scenes_messaging::message_for),
             ),
             catalog: Arc::new(scenes_catalog::PostgresSceneCatalog::new(pool.clone())),
+            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             quotation_restyling_tasks: Arc::new(
                 scenes_catalog::PostgresQuotationRestylingTasks::new(pool.clone()),
             ),
@@ -183,6 +189,7 @@ impl Feature for SceneFeature {
             outbox::postgres::migrations(),
             scenes_store::postgres::migrations(),
             scenes_catalog::postgres::migrations(),
+            tombstones::postgres::migrations(),
             belonging::postgres::migrations(),
             projects_support::postgres::migrations(),
         ]
@@ -200,6 +207,7 @@ impl Feature for SceneFeature {
                     .enqueuing(context.clock.clone(), scenes_messaging::message_for),
             ),
             catalog: Arc::new(scenes_catalog::SqliteSceneCatalog::new(pool.clone())),
+            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             quotation_restyling_tasks: Arc::new(
                 scenes_catalog::SqliteQuotationRestylingTasks::new(pool.clone()),
             ),
@@ -220,6 +228,7 @@ impl Feature for SceneFeature {
             outbox::sqlite::migrations(),
             scenes_store::sqlite::migrations(),
             scenes_catalog::sqlite::migrations(),
+            tombstones::sqlite::migrations(),
             belonging::sqlite::migrations(),
             projects_support::sqlite::migrations(),
         ]
@@ -241,11 +250,11 @@ impl Feature for SceneFeature {
 mod tests {
     use std::sync::Arc;
 
-    use chores::TOMBSTONES_KEPT_FOR;
     use clock::FixedClock;
     use messaging::{InMemoryDeliveries, InProcessDispatcher};
     use scenes_core::SceneId;
     use time::{Duration, OffsetDateTime};
+    use tombstones::TOMBSTONES_KEPT_FOR;
 
     use wiring::Secrets;
 

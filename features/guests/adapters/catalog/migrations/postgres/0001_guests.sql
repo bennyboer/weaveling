@@ -12,9 +12,9 @@ CREATE TABLE guest_invitations (
     joined           INTEGER          NOT NULL,
     at_most          INTEGER,
     asks_password    BOOLEAN          NOT NULL,
-    issued_at        TIMESTAMPTZ      NOT NULL,
-    withdrawn_at     TIMESTAMPTZ,
-    deleted_at       TIMESTAMPTZ,
+    issued_at        BIGINT      NOT NULL,
+    withdrawn_at     BIGINT,
+    deleted_at       BIGINT,
     email            TEXT,
     meant            TEXT NOT NULL CHECK (meant IN ('anyone', 'address', 'account')),
     account          TEXT COLLATE "C",
@@ -47,32 +47,16 @@ CREATE INDEX guest_invitations_withdrawn ON guest_invitations (withdrawn_at)
 CREATE INDEX guest_invitations_deleted ON guest_invitations (deleted_at)
     WHERE deleted_at IS NOT NULL;
 
-CREATE TABLE guest_invitation_tombstones (
-    invitation       TEXT COLLATE "C" PRIMARY KEY,
-    laid_at          TIMESTAMPTZ      NOT NULL
-);
-
-CREATE INDEX guest_invitation_tombstones_by_laid_at ON guest_invitation_tombstones (laid_at);
-
 CREATE TABLE subjects (
     subject_kind     TEXT COLLATE "C" NOT NULL,
     subject_id       TEXT COLLATE "C" NOT NULL,
     project          TEXT COLLATE "C" NOT NULL,
-    open_until       TIMESTAMPTZ,
+    open_until       BIGINT,
     version          BIGINT           NOT NULL,
     PRIMARY KEY (subject_kind, subject_id)
 );
 
 CREATE INDEX subjects_closing ON subjects (open_until) WHERE open_until IS NOT NULL;
-
-CREATE TABLE subject_tombstones (
-    subject_kind     TEXT COLLATE "C" NOT NULL,
-    subject_id       TEXT COLLATE "C" NOT NULL,
-    laid_at          TIMESTAMPTZ      NOT NULL,
-    PRIMARY KEY (subject_kind, subject_id)
-);
-
-CREATE INDEX subject_tombstones_by_laid_at ON subject_tombstones (laid_at);
 
 CREATE TABLE subject_names (
     subject_kind     TEXT COLLATE "C" NOT NULL,
@@ -94,8 +78,8 @@ CREATE TABLE guests (
     name             TEXT,
     email            TEXT COLLATE "C",
     access_token     TEXT COLLATE "C",
-    joined_at        TIMESTAMPTZ      NOT NULL,
-    shut_out_at      TIMESTAMPTZ     ,
+    joined_at        BIGINT      NOT NULL,
+    shut_out_at      BIGINT     ,
     shut_out_settled BOOLEAN          NOT NULL DEFAULT FALSE,
     through_meant    TEXT NOT NULL CHECK (through_meant IN ('anyone', 'address', 'account')),
     through_email    TEXT,
@@ -115,18 +99,11 @@ CREATE INDEX guests_by_account ON guests (account, joined_at) WHERE account IS N
 
 CREATE INDEX guests_by_subject ON guests (subject_kind, subject_id, joined_at);
 
-CREATE TABLE guest_tombstones (
-    guest            TEXT COLLATE "C" PRIMARY KEY,
-    laid_at          TIMESTAMPTZ      NOT NULL
-);
-
-CREATE INDEX guest_tombstones_by_laid_at ON guest_tombstones (laid_at);
-
 CREATE TABLE guest_sessions (
     digest           TEXT COLLATE "C" PRIMARY KEY,
     guest            TEXT COLLATE "C" NOT NULL,
-    begun_at         TIMESTAMPTZ      NOT NULL,
-    runs_until       TIMESTAMPTZ      NOT NULL
+    begun_at         BIGINT      NOT NULL,
+    runs_until       BIGINT      NOT NULL
 );
 
 CREATE INDEX guest_sessions_by_runs_until ON guest_sessions (runs_until);
@@ -143,7 +120,7 @@ CREATE TABLE known_project_guests (
     invited_address   TEXT,
     with_guests       BOOLEAN NOT NULL,
     reachable         BOOLEAN NOT NULL,
-    last_contacted_at TIMESTAMPTZ NOT NULL
+    last_contacted_at BIGINT NOT NULL
 );
 
 CREATE INDEX known_project_guests_reachable ON known_project_guests (project, last_contacted_at)
@@ -151,13 +128,6 @@ CREATE INDEX known_project_guests_reachable ON known_project_guests (project, la
 
 CREATE INDEX known_project_guests_guestless ON known_project_guests (last_contacted_at)
     WHERE NOT with_guests;
-
-CREATE TABLE known_project_guest_tombstones (
-    known             TEXT COLLATE "C" PRIMARY KEY,
-    laid_at           TIMESTAMPTZ NOT NULL
-);
-
-CREATE INDEX known_project_guest_tombstones_by_laid_at ON known_project_guest_tombstones (laid_at);
 
 CREATE TABLE pending_guest_invitations (
     pending           TEXT COLLATE "C" PRIMARY KEY,
@@ -168,7 +138,7 @@ CREATE TABLE pending_guest_invitations (
     known             TEXT NOT NULL,
     password          TEXT,
     language          TEXT NOT NULL,
-    asked_at          TIMESTAMPTZ NOT NULL
+    asked_at          BIGINT NOT NULL
 );
 
 CREATE INDEX pending_guest_invitations_by_subject

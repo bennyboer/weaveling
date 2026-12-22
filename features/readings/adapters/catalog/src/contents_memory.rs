@@ -87,20 +87,28 @@ impl ReadingCopyContents for InMemoryReadingCopyContents {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
+    use tombstones::{InMemoryTombstones, Tombstones};
     use transacting::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;
 
-    struct InMemory(InMemoryReadingCopyContents, InMemoryTransactions);
+    struct InMemory(
+        InMemoryReadingCopyContents,
+        InMemoryTombstones,
+        InMemoryTransactions,
+    );
 
     #[async_trait]
     impl Workbench for InMemory {
         type Catalog = InMemoryReadingCopyContents;
 
         async fn setup() -> Self {
+            let tombstones = InMemoryTombstones::new();
+
             Self(
                 InMemoryReadingCopyContents::new(),
+                tombstones,
                 InMemoryTransactions::new(),
             )
         }
@@ -109,8 +117,12 @@ mod tests {
             &self.0
         }
 
-        fn transactions(&self) -> &dyn Transactions {
+        fn tombstones(&self) -> &dyn Tombstones {
             &self.1
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.2
         }
 
         async fn cleanup(self) {}

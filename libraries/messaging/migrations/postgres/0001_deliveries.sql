@@ -6,10 +6,10 @@ CREATE TABLE deliveries (
     caused_by       UUID,
     routing_key     TEXT        NOT NULL,
     payload         JSONB       NOT NULL,
-    occurred_at     TIMESTAMPTZ NOT NULL,
+    occurred_at     BIGINT      NOT NULL,
     attempts        INTEGER     NOT NULL DEFAULT 0,
-    due_at          TIMESTAMPTZ NOT NULL,
-    claimed_until   TIMESTAMPTZ,
+    due_at          BIGINT      NOT NULL,
+    claimed_until   BIGINT,
     claim           UUID,
     last_refusal    TEXT,
     UNIQUE (listener, message_id)

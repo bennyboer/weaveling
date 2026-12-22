@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use test_harness::PostgresFixture;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::{PostgresTransactions, Transactions};
 
 use crate::invitations_postgres::PostgresGuestInvitationCatalog;
@@ -11,6 +12,7 @@ struct OnPostgres {
     fixture: PostgresFixture,
     transactions: PostgresTransactions,
     invitations: PostgresGuestInvitationCatalog,
+    tombstones: PostgresTombstones,
     subjects: PostgresSubjectCatalog,
 }
 
@@ -22,6 +24,10 @@ impl Workbench for OnPostgres {
     async fn setup() -> Self {
         let fixture = PostgresFixture::setup().await;
         let pool = fixture.create_schema("guests").await;
+        tombstones::postgres::migrations()
+            .run(&pool)
+            .await
+            .expect("the tombstones should lay down beside");
         postgres::migrations()
             .run(&pool)
             .await
@@ -31,7 +37,8 @@ impl Workbench for OnPostgres {
             fixture,
             transactions: PostgresTransactions::new(pool.clone()),
             invitations: PostgresGuestInvitationCatalog::new(pool.clone()),
-            subjects: PostgresSubjectCatalog::new(pool),
+            subjects: PostgresSubjectCatalog::new(pool.clone()),
+            tombstones: PostgresTombstones::new(pool),
         }
     }
 
@@ -41,6 +48,10 @@ impl Workbench for OnPostgres {
 
     fn subjects(&self) -> &Self::Subjects {
         &self.subjects
+    }
+
+    fn tombstones(&self) -> &dyn Tombstones {
+        &self.tombstones
     }
 
     fn transactions(&self) -> &dyn Transactions {

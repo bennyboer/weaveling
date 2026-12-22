@@ -8,6 +8,7 @@ use eventsourcing::{Agent, EventStore, ServiceError, Standing, Version};
 use projects_support::{KeepsProjects, KnownProjects};
 use registry::Registry;
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 use crate::catalog::{OutlineCatalog, OutlineSummary};
@@ -24,6 +25,7 @@ pub struct OutlineStores {
     pub store: Arc<dyn EventStore<OutlineEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn OutlineCatalog>,
+    pub tombstones: Arc<dyn Tombstones>,
     pub registry: Arc<dyn Registry>,
 }
 
@@ -40,6 +42,7 @@ pub struct OutlinesCore {
     service: OutlineService,
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn OutlineCatalog>,
+    tombstones: Arc<dyn Tombstones>,
     belongings: Arc<dyn Belongings>,
     projects: Arc<dyn KnownProjects>,
     access: AccessAuthorizer,
@@ -59,6 +62,7 @@ impl OutlinesCore {
             store,
             transactions,
             catalog,
+            tombstones,
             registry,
         } = stores;
         let Remembered {
@@ -72,6 +76,7 @@ impl OutlinesCore {
             transactions,
             clock,
             catalog,
+            tombstones,
             belongings,
             projects,
             access,
@@ -463,17 +468,9 @@ impl OutlinesCore {
     ) -> Result<u64, OutlinesError> {
         transacting::retrying!(&*self.transactions, |transaction| {
             let forgotten = self
-                .catalog
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?
-                + self
-                    .belongings
-                    .forget_tombstones_laid_before(transaction, before, at_most)
-                    .await?
-                + self
-                    .projects
-                    .forget_tombstones_laid_before(transaction, before, at_most)
-                    .await?;
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
+                .await?;
             let access = self
                 .access
                 .forget_tombstones_laid_before(transaction, before, at_most)

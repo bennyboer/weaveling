@@ -16,6 +16,7 @@ use outbox::{InMemoryOutbox, Outbox};
 use projects_support::InMemoryKnownProjects;
 use registry::InMemoryRegistry;
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};
 use wiring::{Context, Heard, Secrets};
 
@@ -35,6 +36,7 @@ pub struct Wired {
     pub consuming: DeliveryConsumer,
     pub registry: Arc<InMemoryRegistry>,
     pub catalog: Arc<InMemoryBoardCatalog>,
+    pub tombstones: InMemoryTombstones,
     pub projects: Arc<InMemoryKnownProjects>,
     pub projector: Arc<dyn Listener>,
     pub indexer: Arc<dyn Listener>,
@@ -82,14 +84,16 @@ pub fn a_workbench_keeping(
         boards_messaging::message_for,
     ));
     let registry = Arc::new(InMemoryRegistry::new());
-    let catalog = Arc::new(InMemoryBoardCatalog::new());
-    let projects = Arc::new(InMemoryKnownProjects::new());
+    let tombstones = InMemoryTombstones::new();
+    let catalog = Arc::new(InMemoryBoardCatalog::new(tombstones.clone()));
+    let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
     let ports = boards_wiring::Ports {
         events: store.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         catalog: catalog.clone(),
+        tombstones: Arc::new(tombstones.clone()),
         registry: registry.clone(),
-        belongings: Arc::new(InMemoryBelongings::new()),
+        belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
         projects: projects.clone(),
         heard: Heard {
             access: AccessAuthorizer::new(access),
@@ -135,6 +139,7 @@ pub fn a_workbench_keeping(
         consuming: DeliveryConsumer::new(dispatcher.clone(), deliveries, context.clock.clone()),
         registry,
         catalog,
+        tombstones,
         projects,
         projector,
         indexer,

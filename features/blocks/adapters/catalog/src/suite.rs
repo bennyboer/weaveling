@@ -4,6 +4,7 @@ use blocks_core::{
 };
 use eventsourcing::AccountId;
 use time::{Duration, OffsetDateTime};
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 /// Where the conformance cases run: the catalogs on one backend, and its transactions.
@@ -18,6 +19,8 @@ pub trait Workbench: Sized {
 
     fn accounts(&self) -> &Self::Accounts;
 
+    fn tombstones(&self) -> &dyn Tombstones;
+
     fn transactions(&self) -> &dyn Transactions;
 
     fn committing(&self) -> Committing<'_, Self::Catalog> {
@@ -30,6 +33,7 @@ pub trait Workbench: Sized {
     fn accounts_committing(&self) -> Accounting<'_, Self::Accounts> {
         Accounting {
             accounts: self.accounts(),
+            tombstones: self.tombstones(),
             transactions: self.transactions(),
         }
     }
@@ -46,6 +50,7 @@ pub struct Committing<'a, C> {
 /// The accounts' addresses known, each write committed in a transaction of its own unless a case hands one over.
 pub struct Accounting<'a, A> {
     pub accounts: &'a A,
+    tombstones: &'a dyn Tombstones,
     transactions: &'a dyn Transactions,
 }
 
@@ -96,8 +101,8 @@ impl<A: KnownAccounts> Accounting<'_, A> {
             .await
             .expect("beginning should succeed");
         let forgotten = self
-            .accounts
-            .forget_tombstones_laid_before(&mut transaction, before, at_most)
+            .tombstones
+            .forget_laid_before(&mut transaction, before, at_most)
             .await
             .expect("forgetting should succeed");
         transaction

@@ -18,6 +18,7 @@ eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", 
 projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling-ids" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 
 
 [dev-dependencies]

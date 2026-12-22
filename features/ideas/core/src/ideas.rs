@@ -6,6 +6,7 @@ use clock::Clock;
 use eventsourcing::{Agent, AggregateId, EventStore, ServiceError, Standing, Version};
 use projects_support::{KeepsProjects, KnownProjects};
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 use crate::catalog::{IdeaCatalog, IdeaSummary};
@@ -14,11 +15,12 @@ use crate::id::IdeaId;
 use crate::idea::{Idea, IdeaError, IdeaEvent, KIND, ProjectLink};
 use crate::service::IdeaService;
 
-/// What ideas keeps of its own: its events, its list, and the transactions they are written in.
+/// What ideas keeps of its own: its events, its list, the tombstones of what died, and the transactions they are written in.
 pub struct IdeaStores {
     pub store: Arc<dyn EventStore<IdeaEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn IdeaCatalog>,
+    pub tombstones: Arc<dyn Tombstones>,
 }
 
 /// What ideas keeps from other features' messages: which projects were deleted, and access.
@@ -33,6 +35,7 @@ pub struct IdeasCore {
     service: IdeaService,
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn IdeaCatalog>,
+    tombstones: Arc<dyn Tombstones>,
     projects: Arc<dyn KnownProjects>,
     access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
@@ -49,6 +52,7 @@ impl IdeasCore {
             store,
             transactions,
             catalog,
+            tombstones,
         } = stores;
         let Remembered { projects, access } = remembered;
 
@@ -57,6 +61,7 @@ impl IdeasCore {
             transactions,
             clock,
             catalog,
+            tombstones,
             projects,
             access,
             authorizer,
@@ -168,20 +173,16 @@ impl IdeasCore {
         at_most: u64,
     ) -> Result<u64, IdeasError> {
         transacting::retrying!(&*self.transactions, |transaction| {
-            let ideas = self
-                .catalog
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?
-                + self
-                    .projects
-                    .forget_tombstones_laid_before(transaction, before, at_most)
-                    .await?;
+            let laid = self
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
+                .await?;
             let access = self
                 .access
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            Ok::<_, IdeasError>(ideas + access)
+            Ok::<_, IdeasError>(laid + access)
         })
     }
 

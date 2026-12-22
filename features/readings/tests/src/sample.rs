@@ -53,15 +53,6 @@ impl KnownBooks for SampleBook {
         Ok(())
     }
 
-    async fn forget_tombstones_laid_before(
-        &self,
-        _transaction: &mut Transaction,
-        _before: OffsetDateTime,
-        _at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(0)
-    }
-
     async fn outline_of(
         &self,
         _project: &ProjectLink,
@@ -109,15 +100,6 @@ impl KnownSceneTexts for SampleBook {
         _at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        _transaction: &mut Transaction,
-        _before: OffsetDateTime,
-        _at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(0)
     }
 
     async fn texts_of(

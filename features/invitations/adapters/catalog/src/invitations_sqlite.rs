@@ -1,5 +1,4 @@
 use async_trait::async_trait;
-use clock::text;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use invitations_core::{
@@ -9,16 +8,18 @@ use invitations_core::{
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
+use tombstones::{SqliteTombstones, Tombstones};
 use transacting::Transaction;
 use transacting::sqlite;
 
+use crate::TOMBSTONE_KIND;
 use crate::kept::{outcome, scope};
 
 const REMEMBER: &str = "
     INSERT INTO invitation_summaries
         (invitation, version, email, issued_at, until, outcome, declined_for, retire_after, project, project_role, issued_by, digest, for_account)
     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13
-    WHERE NOT EXISTS (SELECT 1 FROM invitation_tombstones WHERE invitation = ?1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'invitation' AND id = ?1)
     ON CONFLICT (invitation) DO UPDATE
     SET version      = excluded.version,
         email        = excluded.email,
@@ -82,32 +83,25 @@ const DUE_FOR_RETIRING: &str = "
 
 const FORGET: &str = "DELETE FROM invitation_summaries WHERE invitation = ?1";
 
-const LAY_INVITATION_TOMBSTONE: &str = "INSERT INTO invitation_tombstones (invitation, laid_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING";
-
-const FORGET_OLD_INVITATION_TOMBSTONES: &str = "
-    DELETE FROM invitation_tombstones WHERE invitation IN (
-        SELECT invitation FROM invitation_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, invitation
-        LIMIT ?2
-    )
-";
-
 pub struct SqliteInvitationCatalog {
     pool: SqlitePool,
+    tombstones: SqliteTombstones,
 }
 
 impl SqliteInvitationCatalog {
     pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
+        Self {
+            tombstones: SqliteTombstones::new(pool.clone()),
+            pool,
+        }
     }
 }
 
 fn moment(row: &SqliteRow, column: &str) -> Result<OffsetDateTime, CatalogError> {
-    let written: String = row.try_get(column).map_err(CatalogError::backend)?;
+    let stored: i64 = row.try_get(column).map_err(CatalogError::backend)?;
 
-    text::read(&written).ok_or_else(|| {
-        CatalogError::Backend(format!("{column} holds {written:?}, which is no time").into())
+    clock::from_microseconds(stored).ok_or_else(|| {
+        CatalogError::Backend(format!("{column} holds {stored}, which is no time").into())
     })
 }
 
@@ -154,11 +148,11 @@ impl InvitationCatalog for SqliteInvitationCatalog {
             .bind(summary.id.to_string())
             .bind(i64::try_from(summary.version.count()).map_err(CatalogError::backend)?)
             .bind(summary.to.as_str())
-            .bind(text::to_text(summary.issued_at))
-            .bind(text::to_text(summary.until))
+            .bind(clock::in_microseconds(summary.issued_at))
+            .bind(clock::in_microseconds(summary.until))
             .bind(kept)
             .bind(declined_for)
-            .bind(text::to_text(summary.retire_after))
+            .bind(clock::in_microseconds(summary.retire_after))
             .bind(project)
             .bind(project_role)
             .bind(summary.issued_by.as_ref().map(AccountId::as_str))
@@ -246,7 +240,7 @@ impl InvitationCatalog for SqliteInvitationCatalog {
         at_most: usize,
     ) -> Result<Vec<InvitationId>, CatalogError> {
         let due: Vec<String> = sqlx::query_scalar(DUE_FOR_RETIRING)
-            .bind(text::to_text(now))
+            .bind(clock::in_microseconds(now))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .fetch_all(&self.pool)
             .await
@@ -263,10 +257,8 @@ impl InvitationCatalog for SqliteInvitationCatalog {
         invitation: &InvitationId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        sqlx::query(LAY_INVITATION_TOMBSTONE)
-            .bind(invitation.to_string())
-            .bind(text::to_text(at))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+        self.tombstones
+            .lay(transaction, TOMBSTONE_KIND, &invitation.to_string(), at)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
@@ -276,20 +268,5 @@ impl InvitationCatalog for SqliteInvitationCatalog {
             .map_err(CatalogError::backend)?;
 
         Ok(())
-    }
-
-    async fn forget_invitation_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_INVITATION_TOMBSTONES)
-            .bind(text::to_text(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
     }
 }

@@ -220,7 +220,7 @@ impl KnownAccess for SqliteAccess {
             .bind(account.to_string())
             .bind(to_version_column(version)?)
             .bind(role.map(to_role_column))
-            .bind(role.is_none().then_some(at))
+            .bind(role.is_none().then_some(clock::in_microseconds(at)))
             .execute(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
@@ -247,7 +247,7 @@ impl KnownAccess for SqliteAccess {
         sqlx::query(DISBANDED)
             .bind(project)
             .bind(to_version_column(version)?)
-            .bind(at)
+            .bind(clock::in_microseconds(at))
             .execute(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
@@ -285,7 +285,7 @@ impl KnownAccess for SqliteAccess {
             .bind(account.to_string())
             .bind(to_version_column(version)?)
             .bind(operator)
-            .bind((!operator).then_some(at))
+            .bind((!operator).then_some(clock::in_microseconds(at)))
             .execute(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
@@ -301,7 +301,7 @@ impl KnownAccess for SqliteAccess {
     ) -> Result<u64, AccessError> {
         let at_most = i64::try_from(at_most).map_err(unreachable)?;
         let disbanded = sqlx::query_scalar::<_, String>(OLD_DISBANDED)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(at_most)
             .fetch_all(sqlite::connection(transaction).map_err(unreachable)?)
             .await
@@ -313,7 +313,7 @@ impl KnownAccess for SqliteAccess {
             FORGET_OLD_DISBANDED,
         ] {
             sqlx::query(forgetting)
-                .bind(before)
+                .bind(clock::in_microseconds(before))
                 .bind(at_most)
                 .execute(sqlite::connection(transaction).map_err(unreachable)?)
                 .await
@@ -322,7 +322,7 @@ impl KnownAccess for SqliteAccess {
         let mut ended = u64::try_from(disbanded).map_err(unreachable)?;
         for forgetting in [FORGET_OLD_GONE, FORGET_OLD_STOPPED] {
             ended += sqlx::query(forgetting)
-                .bind(before)
+                .bind(clock::in_microseconds(before))
                 .bind(at_most)
                 .execute(sqlite::connection(transaction).map_err(unreachable)?)
                 .await

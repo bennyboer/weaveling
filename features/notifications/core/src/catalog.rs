@@ -53,9 +53,10 @@ impl CatalogError {
 /// its subject, and what it is about.
 /// Names of projects, and the tombstones of deleted projects, are kept by `projects-support`.
 /// The notices of a deleted project are listed no more, and are due for forgetting.
-/// `notice_tombstones` and `subject_tombstones` keep what is gone, and since when.
+/// The feature's `tombstones` keep what is gone, and since when: a notice of the kind `notice`,
+/// and a subject or a guest of its own kind.
 /// `delivery_claims` keeps each delivery claimed and not yet recorded, with when it was claimed.
-/// `subject_tombstones` keeps the invitations, guest invitations and feedback that are gone,
+/// They keep the invitations, guest invitations and feedback that are gone,
 /// and the guests without an account who asked to be forgotten, by their id alone.
 /// Kept to show the bell, and to name people and projects in notices and mail.
 /// Cleaned up: a notice's row goes with the notice and leaves a tombstone.
@@ -175,22 +176,6 @@ pub trait NoticeCatalog: Send + Sync {
         before: OffsetDateTime,
         at_most: usize,
     ) -> Result<Vec<(NoticeId, Channel)>, CatalogError>;
-
-    async fn forget_notice_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
-
-    /// Forgets the tombstones of what is gone laid before a time, the oldest first,
-    /// no more than `at_most`, and answers how many it forgot.
-    async fn forget_subject_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
 }
 
 impl NoticeSummary {

@@ -12,9 +12,28 @@ pub trait Clock: Send + Sync {
 pub struct SystemClock;
 
 impl Clock for SystemClock {
+    /// The present, to the microsecond, as every database keeps it.
     fn now(&self) -> OffsetDateTime {
-        OffsetDateTime::now_utc()
+        crate::to_the_microsecond(OffsetDateTime::now_utc())
     }
+}
+
+/// A moment without what lies below a microsecond.
+pub fn to_the_microsecond(at: OffsetDateTime) -> OffsetDateTime {
+    at.replace_nanosecond(at.nanosecond() / 1_000 * 1_000)
+        .expect("a nanosecond rounded down is still a nanosecond")
+}
+
+/// A moment as it is stored: the microseconds since the Unix epoch.
+/// What lies below a microsecond is dropped.
+pub fn in_microseconds(at: OffsetDateTime) -> i64 {
+    i64::try_from(at.unix_timestamp_nanos().div_euclid(1_000))
+        .expect("a moment fits a signed 64-bit column")
+}
+
+/// The moment stored as microseconds since the Unix epoch, or none if no moment is that far away.
+pub fn from_microseconds(microseconds: i64) -> Option<OffsetDateTime> {
+    OffsetDateTime::from_unix_timestamp_nanos(i128::from(microseconds) * 1_000).ok()
 }
 
 #[derive(Debug)]
@@ -83,6 +102,41 @@ mod tests {
     fn the_system_clock_reports_a_plausible_present() {
         // expect: the system clock reports a moment after its writing
         assert!(SystemClock.now().unix_timestamp() > 1_700_000_000);
+    }
+
+    #[test]
+    fn the_system_clock_reports_whole_microseconds() {
+        // expect: nothing below a microsecond
+        assert_eq!(SystemClock.now().nanosecond() % 1_000, 0);
+    }
+
+    #[test]
+    fn a_moment_is_stored_as_microseconds_and_read_back() {
+        // given: a moment with a part below a microsecond, before and after the epoch
+        let after = at(1_000) + Duration::nanoseconds(1_234_567);
+        let before = at(-1_000) + Duration::nanoseconds(1_234_567);
+
+        // when: they are stored
+        let stored = (in_microseconds(after), in_microseconds(before));
+
+        // then: they are kept to the microsecond, rounded down
+        assert_eq!(stored, (1_000_001_234, -999_998_766));
+        // and: read back as that microsecond
+        assert_eq!(from_microseconds(stored.0), Some(to_the_microsecond(after)));
+        assert_eq!(
+            from_microseconds(stored.1),
+            Some(to_the_microsecond(before))
+        );
+        assert_eq!(
+            to_the_microsecond(after),
+            at(1_000) + Duration::nanoseconds(1_234_000)
+        );
+    }
+
+    #[test]
+    fn microseconds_past_any_moment_are_read_as_none() {
+        // expect: a value past any moment is none
+        assert_eq!(from_microseconds(i64::MAX), None);
     }
 
     #[test]

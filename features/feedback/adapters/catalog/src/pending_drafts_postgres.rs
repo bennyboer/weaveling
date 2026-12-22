@@ -91,7 +91,7 @@ impl PendingDraftCatalog for PostgresPendingDraftCatalog {
             .bind(kept::feedback::to_comment_column(&draft.comment))
             .bind(writer_kind)
             .bind(writer_id)
-            .bind(kept::moments::to_column(draft.written_at))
+            .bind(clock::in_microseconds(draft.written_at))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -145,7 +145,7 @@ impl PendingDraftCatalog for PostgresPendingDraftCatalog {
         at_most: usize,
     ) -> Result<Vec<PendingDraft>, CatalogError> {
         sqlx::query(BEGUN_BEFORE)
-            .bind(kept::moments::to_column(before))
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await

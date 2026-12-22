@@ -151,12 +151,16 @@ fn to_summary(row: &PgRow) -> Result<AccountSummary, CatalogError> {
     let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
     let name: String = row.try_get("name").map_err(CatalogError::backend)?;
     let email: String = row.try_get("email").map_err(CatalogError::backend)?;
-    let signed_up_at: OffsetDateTime =
-        row.try_get("signed_up_at").map_err(CatalogError::backend)?;
+    let signed_up_at = crate::moments::read(
+        "signed_up_at",
+        row.try_get("signed_up_at").map_err(CatalogError::backend)?,
+    )?;
     let kept_locks: String = row.try_get("locks").map_err(CatalogError::backend)?;
-    let deletion_until: Option<OffsetDateTime> = row
-        .try_get("deletion_until")
-        .map_err(CatalogError::backend)?;
+    let deletion_until = crate::moments::read_if_any(
+        "deletion_until",
+        row.try_get("deletion_until")
+            .map_err(CatalogError::backend)?,
+    )?;
     let deletion_asked_by: Option<String> = row
         .try_get("deletion_asked_by")
         .map_err(CatalogError::backend)?;
@@ -216,10 +220,14 @@ impl AccountCatalog for PostgresAccountCatalog {
             .bind(summary.email.to_string())
             .bind(summary.verified)
             .bind(summary.operator)
-            .bind(summary.signed_up_at)
+            .bind(clock::in_microseconds(summary.signed_up_at))
             .bind(locks::to_column(&summary.locks))
             .bind(summary.second_factor)
-            .bind(summary.deletion.map(|pending| pending.until))
+            .bind(
+                summary
+                    .deletion
+                    .map(|pending| clock::in_microseconds(pending.until)),
+            )
             .bind(
                 summary
                     .deletion
@@ -277,7 +285,7 @@ impl AccountCatalog for PostgresAccountCatalog {
             .bind(account.to_string())
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(to_held_name(held))
-            .bind(held.is_none().then_some(at))
+            .bind(held.is_none().then(|| clock::in_microseconds(at)))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -295,7 +303,7 @@ impl AccountCatalog for PostgresAccountCatalog {
         sqlx::query(REMEMBER_DISBANDED)
             .bind(project)
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
-            .bind(at)
+            .bind(clock::in_microseconds(at))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -311,7 +319,7 @@ impl AccountCatalog for PostgresAccountCatalog {
     ) -> Result<u64, CatalogError> {
         let at_most = i64::try_from(at_most).map_err(CatalogError::backend)?;
         let disbanded = sqlx::query_scalar::<_, String>(OLD_DISBANDED)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(at_most)
             .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
@@ -319,14 +327,14 @@ impl AccountCatalog for PostgresAccountCatalog {
             .len();
         for forgetting in [FORGET_HOLDINGS_IN_OLD_DISBANDED, FORGET_OLD_DISBANDED] {
             sqlx::query(forgetting)
-                .bind(before)
+                .bind(clock::in_microseconds(before))
                 .bind(at_most)
                 .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
                 .await
                 .map_err(CatalogError::backend)?;
         }
         let gone = sqlx::query(FORGET_OLD_GONE)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(at_most)
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await

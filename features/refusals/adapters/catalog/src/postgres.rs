@@ -113,10 +113,20 @@ fn refusal_in(row: &PgRow) -> Result<Refusal, CatalogError> {
         message,
         attempts: row.try_get("attempts").map_err(CatalogError::backend)?,
         why: row.try_get("why").map_err(CatalogError::backend)?,
-        given_up_at: row.try_get("given_up_at").map_err(CatalogError::backend)?,
+        given_up_at: crate::postgres::moment(
+            row.try_get("given_up_at").map_err(CatalogError::backend)?,
+        )?,
         acknowledged_at: row
-            .try_get("acknowledged_at")
-            .map_err(CatalogError::backend)?,
+            .try_get::<Option<i64>, _>("acknowledged_at")
+            .map_err(CatalogError::backend)?
+            .map(crate::postgres::moment)
+            .transpose()?,
+    })
+}
+
+fn moment(stored: i64) -> Result<OffsetDateTime, CatalogError> {
+    clock::from_microseconds(stored).ok_or_else(|| {
+        CatalogError::backend(std::io::Error::other(format!("not a moment: {stored}")))
     })
 }
 
@@ -141,10 +151,10 @@ impl RefusalCatalog for PostgresRefusalCatalog {
             .bind(refusal.to_string())
             .bind(given_up.listener.as_str())
             .bind(Json(&given_up.message))
-            .bind(given_up.message.occurred_at)
+            .bind(clock::in_microseconds(given_up.message.occurred_at))
             .bind(given_up.attempts)
             .bind(&given_up.why)
-            .bind(given_up.at)
+            .bind(clock::in_microseconds(given_up.at))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -171,7 +181,7 @@ impl RefusalCatalog for PostgresRefusalCatalog {
         let counted = sqlx::query(COUNTED)
             .bind(listener)
             .bind(filter.acknowledged_too)
-            .bind(refusals_core::retriable_since(now))
+            .bind(clock::in_microseconds(refusals_core::retriable_since(now)))
             .fetch_one(&mut *connection)
             .await
             .map_err(CatalogError::backend)?;
@@ -221,7 +231,7 @@ impl RefusalCatalog for PostgresRefusalCatalog {
         let taken = sqlx::query(TAKE_BACK_ALL)
             .bind(filter.listener.as_ref().map(ListenerName::as_str))
             .bind(filter.acknowledged_too)
-            .bind(refusals_core::retriable_since(now))
+            .bind(clock::in_microseconds(refusals_core::retriable_since(now)))
             .fetch_all(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -258,7 +268,7 @@ impl RefusalCatalog for PostgresRefusalCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(ACKNOWLEDGE)
             .bind(refusal.to_string())
-            .bind(at)
+            .bind(clock::in_microseconds(at))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -276,14 +286,14 @@ impl RefusalCatalog for PostgresRefusalCatalog {
         let connection = postgres::connection(transaction).map_err(CatalogError::backend)?;
 
         let deleted = sqlx::query(FORGET_OLD_ACKNOWLEDGED)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(at_most)
             .execute(&mut *connection)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected();
         let blanked = sqlx::query(FORGET_WHAT_OLD_UNACKNOWLEDGED_TOLD)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(at_most)
             .execute(&mut *connection)
             .await

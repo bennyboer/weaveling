@@ -7,16 +7,18 @@ use appearances_messaging::{
     ProjectOutlineAppearancesListener, ProjectSceneAppearancesListener,
     RememberIdeaProjectListener, RememberRolesListener, RememberStandingListener,
 };
-use chores::ForgetOldTombstones;
 use live::Broadcaster;
 use outbox::Outbox;
 use projects_support::{InMemoryKnownProjects, KnownProjects};
+use tombstones::ForgetOldTombstones;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::{InMemoryTransactions, Transactions};
 use wiring::{Context, Feature, Heard, Wired};
 
 pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn AppearanceCatalog>,
+    pub tombstones: Arc<dyn Tombstones>,
     pub projects: Arc<dyn KnownProjects>,
     pub heard: Heard,
 }
@@ -32,6 +34,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         AppearanceStores {
             transactions: ports.transactions.clone(),
             catalog: telling,
+            tombstones: ports.tombstones.clone(),
         },
         Remembered {
             projects: ports.projects.clone(),
@@ -79,10 +82,13 @@ impl Feature for AppearanceFeature {
     type Ports = Ports;
 
     fn in_memory(context: &Context) -> Ports {
+        let tombstones = InMemoryTombstones::new();
+
         Ports {
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemoryAppearanceCatalog::new()),
-            projects: Arc::new(InMemoryKnownProjects::new()),
+            catalog: Arc::new(InMemoryAppearanceCatalog::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones.clone()),
+            projects: Arc::new(InMemoryKnownProjects::new(tombstones)),
             heard: Heard::in_memory(context),
         }
     }
@@ -94,6 +100,7 @@ impl Feature for AppearanceFeature {
             catalog: Arc::new(appearances_catalog::PostgresAppearanceCatalog::new(
                 pool.clone(),
             )),
+            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
             heard: Heard::on_postgres(&pool, context),
         })
@@ -103,6 +110,7 @@ impl Feature for AppearanceFeature {
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
             appearances_catalog::postgres::migrations(),
+            tombstones::postgres::migrations(),
             projects_support::postgres::migrations(),
         ]
         .into_iter()
@@ -117,6 +125,7 @@ impl Feature for AppearanceFeature {
             catalog: Arc::new(appearances_catalog::SqliteAppearanceCatalog::new(
                 pool.clone(),
             )),
+            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
             heard: Heard::on_sqlite(&pool, context),
         })
@@ -126,6 +135,7 @@ impl Feature for AppearanceFeature {
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
             appearances_catalog::sqlite::migrations(),
+            tombstones::sqlite::migrations(),
             projects_support::sqlite::migrations(),
         ]
         .into_iter()
@@ -148,11 +158,11 @@ mod tests {
 
     use appearances_core::{IdeaLink, Subject};
 
-    use chores::TOMBSTONES_KEPT_FOR;
     use clock::FixedClock;
     use eventsourcing::{AccountId, Version};
     use messaging::{InMemoryDeliveries, InProcessDispatcher};
     use time::{Duration, OffsetDateTime};
+    use tombstones::TOMBSTONES_KEPT_FOR;
 
     use wiring::Secrets;
 

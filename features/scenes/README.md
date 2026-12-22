@@ -130,7 +130,7 @@ A joined connection asks again once the listener's change is committed.
 Without accounts, everyone is allowed.
 
 **A deleted scene stays out of the catalog.**
-The catalog keeps a tombstone of each deleted scene in `scene_tombstones`.
+The catalog lays a tombstone of kind `scene` for each deleted scene, in the shared [`tombstones`](../../libraries/tombstones/README.md) table.
 So a title or an opening that arrives late does not bring the scene back.
 The tombstone also stores `laid_at`, the deletion's `occurred_at`.
 The chore `forget-old-scene-tombstones`, a [`ForgetOldTombstones`](../../libraries/chores), forgets it in batches, once no message about the scene can still arrive.
@@ -193,7 +193,7 @@ If storing fails, the restyling answers with the failure.
 So the restyling's cursor never moves past a restyle that the store never received.
 
 **A deleted project takes no new scene.**
-`delete-scenes-of-deleted-project` lays the project's tombstone through [`projects-support`](../../libraries/projects-support/README.md), in `project_tombstones`, before it sweeps.
+`delete-scenes-of-deleted-project` lays the project's tombstone through [`projects-support`](../../libraries/projects-support/README.md), in the same `tombstones` table, before it sweeps.
 `laid_at` is the deletion's `occurred_at`.
 It does this only for the deletion message itself, not for its continuations.
 `ScenesCore::create` checks for the tombstone in the transaction it writes in, with `is_deleted`.
@@ -203,7 +203,7 @@ On SQLite and in memory, the tombstone lands either before the create or after i
 On PostgreSQL, a create that read no tombstone loses the race against the tombstone and the sweep that reads the scenes. It is then tried again.
 *Since 2026-11-04.* Until then, create checked before it wrote, and again after the commit, deleting what it had made.
 A crash between the two left that scene standing.
-The same chore forgets the project tombstones together with the scenes' tombstones, in batches.
+The same chore forgets the project tombstones together with the scenes' tombstones, in batches, as they share one table.
 
 Awareness — cursors, selections, who is here — is relayed and never stored. The server reads only whose each entry is: it passes on an entry only if it names the connection's own account, and when a connection leaves a scene or drops, it tells the others at once that its entries are gone. Presence is ephemeral by decision, expressed as a dependency arrow: it lives and dies inside `adapters/sync`.
 

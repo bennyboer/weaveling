@@ -10,13 +10,14 @@ time = { workspace = true }
 
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+tombstones = { version = "0.1.0", path = "../../../../libraries/tombstones", package = "weaveling-tombstones" }
 transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
 
 blocks-core = { version = "0.1.0", path = "../../core", package = "weaveling-blocks-core" }
 
 [features]
-postgres = ["dep:sqlx", "transacting/postgres"]
-sqlite = ["dep:sqlx", "sqlx/sqlite", "transacting/sqlite"]
+postgres = ["dep:sqlx", "transacting/postgres", "tombstones/postgres"]
+sqlite = ["dep:sqlx", "sqlx/sqlite", "transacting/sqlite", "tombstones/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }

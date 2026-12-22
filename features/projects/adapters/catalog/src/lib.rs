@@ -13,6 +13,9 @@ mod sqlite_tests;
 
 pub use memory::InMemoryProjectCatalog;
 
+/// The kind of the tombstone a deleted project leaves in the catalog's database.
+pub const TOMBSTONE_KIND: &str = "project";
+
 #[cfg(feature = "postgres")]
 pub use postgres::PostgresProjectCatalog;
 

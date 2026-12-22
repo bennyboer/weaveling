@@ -28,6 +28,7 @@ speech = { version = "0.1.0", path = "../../../libraries/speech", package = "wea
 ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling-ids" }
 uuid = { workspace = true, features = ["v5"] }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 
 
 [dev-dependencies]

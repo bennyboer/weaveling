@@ -8,6 +8,7 @@ transacting = { version = "0.1.0", path = "../../../libraries/transacting", pack
 async-trait = { workspace = true }
 thiserror = { workspace = true }
 time = { workspace = true }
+tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
 authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }

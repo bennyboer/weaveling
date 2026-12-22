@@ -6,10 +6,10 @@ CREATE TABLE events (
     body            JSONB       NOT NULL,
     body_version    BIGINT      NOT NULL,
     agent           TEXT        NOT NULL,
-    occurred_at     TIMESTAMPTZ NOT NULL,
+    occurred_at     BIGINT      NOT NULL,
     is_snapshot     BOOLEAN     NOT NULL,
     context         JSONB       NOT NULL DEFAULT '{}',
-    written_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    written_at      BIGINT      NOT NULL DEFAULT (EXTRACT(EPOCH FROM NOW()) * 1000000)::BIGINT,
 
     PRIMARY KEY (aggregate, kind, version)
 );

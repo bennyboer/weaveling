@@ -7,6 +7,7 @@ use eventsourcing::Agent;
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
 use scenes_core::{FRAGMENT, Remembered, SceneStores, ScenesCore, ScenesError, StoreError};
 use scenes_store::InMemorySceneStore;
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
@@ -17,16 +18,20 @@ fn a_core() -> ScenesCore {
 }
 
 fn a_core_with(clock: Arc<FixedClock>) -> ScenesCore {
+    let tombstones = InMemoryTombstones::new();
     ScenesCore::new(
         SceneStores {
             store: Arc::new(InMemorySceneStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
         },
         Remembered {
-            belongings: Arc::new(InMemoryBelongings::new()),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
+                tombstones.clone(),
+            )),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),
@@ -253,32 +258,40 @@ async fn a_scene_written_by_two_authors_holds_both_contributions() {
 async fn an_edit_whose_commit_is_refused_is_not_kept() {
     // given: scenes whose commits go through
     let store = Arc::new(InMemorySceneStore::new());
+    let tombstones = InMemoryTombstones::new();
     let committing = ScenesCore::new(
         SceneStores {
             store: store.clone(),
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
         },
         Remembered {
-            belongings: Arc::new(InMemoryBelongings::new()),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
+                tombstones.clone(),
+            )),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(clock::at(1_000))),
     );
     // and: the same scenes refusing every commit
+    let tombstones = InMemoryTombstones::new();
     let refusing = ScenesCore::new(
         SceneStores {
             store,
             transactions: Arc::new(InMemoryTransactions::refusing_commits()),
-            catalog: Arc::new(InMemorySceneCatalog::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
         },
         Remembered {
-            belongings: Arc::new(InMemoryBelongings::new()),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
+                tombstones.clone(),
+            )),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),

@@ -59,5 +59,6 @@ pub use session::{Session, SessionToken, Stage, TokenDigest};
 pub use signing_up::SigningUp;
 pub use throttle::Guarded;
 pub use ticket::{InvitationScope, InvitationTicket, InvitationToken};
+pub use tombstones::{InMemoryTombstones, Tombstones};
 pub use totp::{TotpSecret, TotpStep};
 pub use totp_key::{InvalidTotpKey, SealedTotpSecret, TotpKey};

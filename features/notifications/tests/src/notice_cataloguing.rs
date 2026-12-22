@@ -13,6 +13,7 @@ use notifications_core::{
 use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use notifications_messaging::CatalogueNoticeListener;
 use time::{Duration, OffsetDateTime};
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 
 const NOTED_AT: OffsetDateTime = OffsetDateTime::UNIX_EPOCH;
@@ -25,6 +26,7 @@ struct Listed {
 }
 
 fn a_workbench() -> Listed {
+    let tombstones = InMemoryTombstones::new();
     let store = Arc::new(InMemoryEventStore::new());
     let clock = Arc::new(FixedClock::new(NOTED_AT));
     let notifications = NotificationsCore::new(
@@ -32,11 +34,12 @@ fn a_workbench() -> Listed {
             notice_store: store.clone(),
             settings_store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemoryNoticeCatalog::new()),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+            catalog: Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+            tombstones: Arc::new(tombstones.clone()),
         },
-        Arc::new(InMemoryKnownBlocks::new()),
+        Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
         clock.clone(),
         AddressKey::drawn(),
     );

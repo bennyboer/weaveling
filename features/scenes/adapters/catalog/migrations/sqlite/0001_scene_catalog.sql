@@ -9,13 +9,6 @@ CREATE TABLE scene_catalog (
 
 CREATE INDEX scene_catalog_by_project ON scene_catalog (project, scene);
 
-CREATE TABLE scene_tombstones (
-    scene    TEXT    PRIMARY KEY,
-    laid_at  INTEGER NOT NULL
-);
-
-CREATE INDEX scene_catalog_gone_by_laid_at ON scene_tombstones (laid_at);
-
 CREATE TABLE quotation_restyling_tasks (
     project        TEXT    PRIMARY KEY,
     latest_change  INTEGER NOT NULL,

@@ -290,6 +290,7 @@ async fn an_appointment_that_fails_records_nothing_and_leaves_the_code_to_be_use
             catalog: wired.catalog.clone(),
             trash: wired.trash.clone(),
             projects: ProjectParts::of(wired.projects.clone()),
+            tombstones: Arc::new(wired.tombstones.clone()),
         },
         wired.mailbox.clone(),
         wired.clock.clone(),

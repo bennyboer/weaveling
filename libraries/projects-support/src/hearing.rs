@@ -120,7 +120,10 @@ mod tests {
     use clock::FixedClock;
     use thiserror::Error;
     use time::Duration;
+    use tombstones::Tombstones;
     use transacting::InMemoryTransactions;
+
+    use tombstones::InMemoryTombstones;
 
     use super::*;
     use crate::InMemoryKnownProjects;
@@ -141,6 +144,7 @@ mod tests {
 
     struct Core {
         projects: InMemoryKnownProjects,
+        tombstones: InMemoryTombstones,
         transactions: InMemoryTransactions,
         clock: FixedClock,
     }
@@ -168,8 +172,8 @@ mod tests {
             .await
             .expect("beginning should succeed");
         let forgotten = core
-            .projects
-            .forget_tombstones_laid_before(&mut transaction, before, 10)
+            .tombstones
+            .forget_laid_before(&mut transaction, before, 10)
             .await
             .expect("forgetting should succeed");
         transaction
@@ -185,8 +189,10 @@ mod tests {
         // given: a core whose clock reads a day after the deletion happened
         let deleted_at = clock::at(1_000);
         let heard_at = deleted_at + Duration::days(1);
+        let tombstones = InMemoryTombstones::new();
         let core = Core {
-            projects: InMemoryKnownProjects::new(),
+            projects: InMemoryKnownProjects::new(tombstones.clone()),
+            tombstones,
             transactions: InMemoryTransactions::new(),
             clock: FixedClock::new(heard_at),
         };
@@ -209,8 +215,10 @@ mod tests {
     async fn a_deletion_heard_before_the_clock_reaches_it_keeps_the_time_it_happened() {
         // given: a core whose clock lags behind the deletion
         let deleted_at = clock::at(1_000);
+        let tombstones = InMemoryTombstones::new();
         let core = Core {
-            projects: InMemoryKnownProjects::new(),
+            projects: InMemoryKnownProjects::new(tombstones.clone()),
+            tombstones,
             transactions: InMemoryTransactions::new(),
             clock: FixedClock::new(deleted_at - Duration::SECOND),
         };

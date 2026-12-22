@@ -38,11 +38,12 @@ pub enum BelongingsError {
 /// A thing has one owner of each kind.
 /// Personal data: none.
 /// `belongings` keeps the ids of things and their owners, such as projects.
-/// `belonging_tombstones` keeps when a thing was forgotten.
+/// The tombstone of a thing forgotten is laid among the feature's own, of the thing's kind, such as `idea`.
+/// So it is the same tombstone the feature lays when the thing dies.
 /// Kept so that a feature knows what another feature's things belong to.
 /// Cleaned up: a feature calls `forget` when it hears that a thing is gone.
 /// That lays a tombstone.
-/// Each feature's tombstones chore calls `forget_tombstones_laid_before`.
+/// Each feature's tombstones chore forgets the old tombstones later.
 /// It is named like `forget-old-board-tombstones`.
 #[async_trait]
 pub trait Belongings: Send + Sync {
@@ -66,16 +67,6 @@ pub trait Belongings: Send + Sync {
         id: &str,
         at: OffsetDateTime,
     ) -> Result<(), BelongingsError>;
-
-    /// Deletes at most `at_most` tombstones laid before `before`, the oldest first.
-    /// Call it only once no late update can arrive any more.
-    /// Returns how many were deleted.
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, BelongingsError>;
 
     async fn owner_of(
         &self,

@@ -5,6 +5,7 @@ mod memory;
 mod pending_memory;
 mod sessions_memory;
 mod subjects_memory;
+mod tombstone_kinds;
 
 #[cfg(test)]
 mod guests_suite;

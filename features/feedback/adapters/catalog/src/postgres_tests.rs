@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::{PostgresTransactions, Transactions};
 
 use crate::postgres;
@@ -10,6 +11,7 @@ use crate::workbench::Workbench;
 struct OnPostgres<C> {
     fixture: PostgresFixture,
     transactions: PostgresTransactions,
+    tombstones: PostgresTombstones,
     catalog: C,
 }
 
@@ -17,6 +19,10 @@ impl<C> OnPostgres<C> {
     async fn over(catalog: fn(PgPool) -> C) -> Self {
         let fixture = PostgresFixture::setup().await;
         let pool: PgPool = fixture.create_schema("feedback").await;
+        tombstones::postgres::migrations()
+            .run(&pool)
+            .await
+            .expect("the tombstones should lay down beside");
         postgres::migrations()
             .run(&pool)
             .await
@@ -25,6 +31,7 @@ impl<C> OnPostgres<C> {
         Self {
             fixture,
             transactions: PostgresTransactions::new(pool.clone()),
+            tombstones: PostgresTombstones::new(pool.clone()),
             catalog: catalog(pool),
         }
     }
@@ -45,6 +52,10 @@ macro_rules! on_postgres {
 
                 fn catalog(&self) -> &Self::Catalog {
                     &self.catalog
+                }
+
+                fn tombstones(&self) -> &dyn Tombstones {
+                    &self.tombstones
                 }
 
                 fn transactions(&self) -> &dyn Transactions {

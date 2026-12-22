@@ -21,6 +21,7 @@ use projects_support::{KnownProjects, ProjectTrash};
 use throttling::{Admission, HourlyCap, Throttles};
 use time::Duration;
 use tokio::sync::watch;
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 use trash::Trash;
 
@@ -61,6 +62,7 @@ pub struct AccountStores {
     pub catalog: Arc<dyn AccountCatalog>,
     pub trash: Arc<dyn Trash>,
     pub projects: ProjectParts,
+    pub tombstones: Arc<dyn Tombstones>,
 }
 
 /// What accounts keeps of the projects: how it is written, and whether a project is in the trash.
@@ -98,6 +100,7 @@ pub struct AccountsCore {
     catalog: Arc<dyn AccountCatalog>,
     trash: Arc<dyn Trash>,
     projects: ProjectParts,
+    tombstones: Arc<dyn Tombstones>,
     mailer: Arc<dyn Mailer>,
     clock: Arc<dyn Clock>,
     signing_up: SigningUp,
@@ -114,6 +117,7 @@ impl AccountsCore {
             catalog,
             trash,
             projects,
+            tombstones,
         } = stores;
 
         let SecretStores {
@@ -147,6 +151,7 @@ impl AccountsCore {
             catalog,
             trash,
             projects,
+            tombstones,
             mailer,
             clock,
             signing_up: SigningUp::Open,

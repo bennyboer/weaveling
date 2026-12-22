@@ -20,3 +20,9 @@ pub(crate) fn to_size_column(size: u64) -> Result<i64, CatalogError> {
 fn unreadable(why: String) -> CatalogError {
     CatalogError::Backend(why.into())
 }
+
+/// A moment read back from the microseconds a column keeps.
+pub(crate) fn to_moment(microseconds: i64) -> Result<time::OffsetDateTime, CatalogError> {
+    clock::from_microseconds(microseconds)
+        .ok_or_else(|| unreadable(format!("no moment is {microseconds}")))
+}

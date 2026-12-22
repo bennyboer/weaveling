@@ -9,6 +9,7 @@ use clock::FixedClock;
 use eventsourcing::{Agent, InMemoryEventStore};
 use guests_support::InMemoryGuestAccess;
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};
 
 use crate::catalog::{
@@ -134,15 +135,6 @@ impl KnownBooks for Outlines {
         Ok(())
     }
 
-    async fn forget_tombstones_laid_before(
-        &self,
-        _transaction: &mut Transaction,
-        _before: OffsetDateTime,
-        _at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(0)
-    }
-
     async fn outline_of(&self, project: &ProjectLink) -> Result<Option<BookOutline>, CatalogError> {
         Ok(self.0.get(project).cloned())
     }
@@ -169,15 +161,6 @@ impl KnownSceneTexts for Texts {
         _at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        _transaction: &mut Transaction,
-        _before: OffsetDateTime,
-        _at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(0)
     }
 
     async fn texts_of(
@@ -211,12 +194,15 @@ fn readings(sections: Vec<OutlinedSection>, texts: &[(&str, &str)]) -> ReadingsC
         sections,
     };
 
+    let tombstones = InMemoryTombstones::new();
+
     ReadingsCore::new(
         ReadingStores {
             events: Arc::new(InMemoryEventStore::new()),
             copies: Arc::new(NoCopies),
             reading_copy_contents: Arc::new(NoContents),
             followers: Arc::new(NobodyFollows),
+            tombstones: Arc::new(tombstones.clone()),
             transactions: Arc::new(InMemoryTransactions::new()),
         },
         Remembered {
@@ -230,8 +216,8 @@ fn readings(sections: Vec<OutlinedSection>, texts: &[(&str, &str)]) -> ReadingsC
                     .map(|(scene, words)| (SceneLink::from(*scene), text(words)))
                     .collect(),
             )),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-            guest_access: Arc::new(InMemoryGuestAccess::new()),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
+            guest_access: Arc::new(InMemoryGuestAccess::new(tombstones)),
             access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
         },
         Arc::new(AllowingEverything),

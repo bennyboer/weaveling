@@ -9,6 +9,7 @@ use projects_support::{KeepsProjects, KnownProjects, ProjectNames};
 use registry::Registry;
 use throttling::Throttles;
 use time::{Duration, OffsetDateTime};
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 use crate::address_link::{ADDRESS_LINK_LASTS, AddressLinkToken};
@@ -64,12 +65,14 @@ struct ActivatedBlock {
     activated_now: bool,
 }
 
-/// What blocks keeps of its own: its events, its claims, its list, and the transactions they are written in.
+/// What blocks keeps of its own: its events, its claims, its list, the tombstones of what died,
+/// and the transactions they are written in.
 pub struct BlockStores {
     pub store: Arc<dyn EventStore<BlockEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub registry: Arc<dyn Registry>,
     pub catalog: Arc<dyn BlockCatalog>,
+    pub tombstones: Arc<dyn Tombstones>,
 }
 
 /// What blocks keeps from other features' messages: the projects and the accounts there are.
@@ -111,6 +114,7 @@ pub struct BlocksCore {
     transactions: Arc<dyn Transactions>,
     registry: Arc<dyn Registry>,
     pub(crate) catalog: Arc<dyn BlockCatalog>,
+    tombstones: Arc<dyn Tombstones>,
     projects: ProjectParts,
     accounts: Arc<dyn KnownAccounts>,
     pub(crate) throttles: Arc<dyn Throttles>,
@@ -131,6 +135,7 @@ impl BlocksCore {
             transactions,
             registry,
             catalog,
+            tombstones,
         } = stores;
         let Remembered { projects, accounts } = remembered;
         let Guards {
@@ -144,6 +149,7 @@ impl BlocksCore {
             transactions,
             registry,
             catalog,
+            tombstones,
             projects,
             accounts,
             throttles,
@@ -466,17 +472,10 @@ impl BlocksCore {
         at_most: u64,
     ) -> Result<u64, BlocksError> {
         transacting::retrying!(&*self.transactions, |transaction| {
-            let projects = self
-                .projects
-                .kept
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-            let accounts = self
-                .accounts
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-
-            Ok(projects + accounts)
+            Ok(self
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
+                .await?)
         })
     }
 

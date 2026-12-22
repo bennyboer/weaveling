@@ -4,6 +4,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use readings_core::{Block, CatalogError, KnownSceneTexts, SceneLink};
 use time::OffsetDateTime;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
 #[derive(Debug, Clone)]
@@ -12,20 +13,23 @@ struct Kept {
     version: u64,
 }
 
-#[derive(Debug, Clone, Default)]
-struct Texts {
-    kept: BTreeMap<SceneLink, Kept>,
-    tombstones: BTreeMap<SceneLink, OffsetDateTime>,
-}
+type Texts = BTreeMap<SceneLink, Kept>;
 
-#[derive(Debug, Default)]
+const SCENE: &str = "scene";
+
+#[derive(Debug)]
 pub struct InMemoryKnownSceneTexts {
     texts: Arc<RwLock<Texts>>,
+    tombstones: InMemoryTombstones,
 }
 
 impl InMemoryKnownSceneTexts {
-    pub fn new() -> Self {
-        Self::default()
+    /// Keeps the scenes' texts in memory, and lays the tombstones of deleted scenes among the feature's own.
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            texts: Arc::default(),
+            tombstones,
+        }
     }
 
     fn read(&self) -> RwLockReadGuard<'_, Texts> {
@@ -60,18 +64,21 @@ impl KnownSceneTexts for InMemoryKnownSceneTexts {
         blocks: &[Block],
         version: u64,
     ) -> Result<bool, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut texts = self.write();
-
-        if texts.tombstones.contains_key(scene)
-            || texts
-                .kept
-                .get(scene)
-                .is_some_and(|held| held.version >= version)
+        if self
+            .tombstones
+            .is_laid(Some(&mut *transaction), SCENE, scene.as_str())
+            .await
+            .map_err(CatalogError::backend)?
         {
             return Ok(false);
         }
-        texts.kept.insert(
+        self.undo_on_rollback(transaction)?;
+        let mut texts = self.write();
+
+        if texts.get(scene).is_some_and(|held| held.version >= version) {
+            return Ok(false);
+        }
+        texts.insert(
             scene.clone(),
             Kept {
                 blocks: blocks.to_vec(),
@@ -88,37 +95,14 @@ impl KnownSceneTexts for InMemoryKnownSceneTexts {
         scene: &SceneLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
+        self.tombstones
+            .lay(transaction, SCENE, scene.as_str(), at)
+            .await
+            .map_err(CatalogError::backend)?;
         self.undo_on_rollback(transaction)?;
-        let mut texts = self.write();
-
-        texts.tombstones.entry(scene.clone()).or_insert(at);
-        texts.kept.remove(scene);
+        self.write().remove(scene);
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut texts = self.write();
-        let mut long_gone: Vec<(OffsetDateTime, SceneLink)> = texts
-            .tombstones
-            .iter()
-            .filter(|(_, laid)| **laid < before)
-            .map(|(scene, laid)| (*laid, scene.clone()))
-            .collect();
-        long_gone.sort();
-        long_gone.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
-
-        for (_, scene) in &long_gone {
-            texts.tombstones.remove(scene);
-        }
-
-        Ok(long_gone.len() as u64)
     }
 
     async fn texts_of(
@@ -131,7 +115,6 @@ impl KnownSceneTexts for InMemoryKnownSceneTexts {
             .iter()
             .filter_map(|scene| {
                 texts
-                    .kept
                     .get(scene)
                     .map(|held| (scene.clone(), held.blocks.clone()))
             })
@@ -147,22 +130,36 @@ mod tests {
     use super::*;
     use crate::suite::Workbench;
 
-    struct InMemory(InMemoryKnownSceneTexts, InMemoryTransactions);
+    struct InMemory(
+        InMemoryKnownSceneTexts,
+        InMemoryTombstones,
+        InMemoryTransactions,
+    );
 
     #[async_trait]
     impl Workbench for InMemory {
         type Catalog = InMemoryKnownSceneTexts;
 
         async fn setup() -> Self {
-            Self(InMemoryKnownSceneTexts::new(), InMemoryTransactions::new())
+            let tombstones = InMemoryTombstones::new();
+
+            Self(
+                InMemoryKnownSceneTexts::new(tombstones.clone()),
+                tombstones,
+                InMemoryTransactions::new(),
+            )
         }
 
         fn catalog(&self) -> &Self::Catalog {
             &self.0
         }
 
-        fn transactions(&self) -> &dyn Transactions {
+        fn tombstones(&self) -> &dyn Tombstones {
             &self.1
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.2
         }
 
         async fn cleanup(self) {}

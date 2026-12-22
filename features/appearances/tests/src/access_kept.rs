@@ -13,6 +13,7 @@ use members_contract::{ABANDONED, DISBANDED, FOUNDED, JOINED, LEFT, REMOVED, ROL
 use messaging::{Listener, Message, RoutingKey};
 use projects_contract::{RESTORED, TRASHED};
 use serde_json::{Value, json};
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 
 use crate::committed::Committed;
@@ -39,7 +40,8 @@ fn inboxed<H: KeptHandler>(handler: H) -> Inboxed<H> {
 /// Sets up the feature with accounts, and an idea of the loom placed in a scene.
 /// The feature has not heard of any member yet.
 async fn heard() -> Heard {
-    let catalog = Arc::new(InMemoryAppearanceCatalog::new());
+    let tombstones = InMemoryTombstones::new();
+    let catalog = Arc::new(InMemoryAppearanceCatalog::new(tombstones.clone()));
     catalog
         .remember_project_committed(
             &Subject::Idea(IdeaLink::from(AN_IDEA)),
@@ -60,9 +62,10 @@ async fn heard() -> Heard {
         AppearanceStores {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog,
+            tombstones: Arc::new(tombstones.clone()),
         },
         Remembered {
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new(tombstones)),
             access: access.clone(),
         },
         Arc::new(access),

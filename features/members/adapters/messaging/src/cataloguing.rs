@@ -46,8 +46,8 @@ mod tests {
     };
     use members_catalog::InMemoryMembershipCatalog;
     use members_core::{
-        AccountParts, InMemoryAccountPeople, Members, MembersCommand, MembersEvent,
-        MembershipCatalog, Role,
+        AccountParts, InMemoryAccountPeople, InMemoryTombstones, Members, MembersCommand,
+        MembersEvent, MembershipCatalog, Role,
     };
     use messaging::{Listener, RoutingKey};
     use serde_json::json;
@@ -80,6 +80,7 @@ mod tests {
         let catalog = Arc::new(InMemoryMembershipCatalog::new());
         let transactions: Arc<dyn Transactions> = Arc::new(InMemoryTransactions::new());
 
+        let tombstones = InMemoryTombstones::new();
         Bench {
             events: EventSourcingService::new(store.clone(), clock.clone()),
             listener: Inboxed::new(
@@ -88,8 +89,13 @@ mod tests {
                         store,
                         transactions: transactions.clone(),
                         catalog: catalog.clone(),
-                        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-                        projects: Arc::new(members_core::InMemoryKnownProjects::new()),
+                        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(
+                            tombstones.clone(),
+                        ))),
+                        projects: Arc::new(members_core::InMemoryKnownProjects::new(
+                            tombstones.clone(),
+                        )),
+                        tombstones: Arc::new(tombstones),
                     },
                     Arc::new(AllowingEverything),
                     clock.clone(),

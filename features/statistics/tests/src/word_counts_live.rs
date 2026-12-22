@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum_test::TestServer;
 use eventsourcing::Agent;
@@ -10,6 +9,7 @@ use statistics_catalog::InMemoryWordCountCatalog;
 use statistics_core::{ProjectLink, SceneLink, WordCountCatalog};
 use statistics_rest::TellingWordCounts;
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction, Transactions};
 
 struct CountsFollowed {
@@ -21,14 +21,15 @@ struct CountsFollowed {
 async fn counts_followed(project: &str) -> CountsFollowed {
     let broadcaster = Broadcaster::new();
     let catalog = TellingWordCounts::around(
-        Arc::new(InMemoryWordCountCatalog::new()),
+        Arc::new(InMemoryWordCountCatalog::new(InMemoryTombstones::new())),
         broadcaster.clone(),
     );
     let server = TestServer::builder().http_transport().build(
         live::live_socket(live::Topics::of(vec![statistics_rest::topic(
             crate::allowing::everyone(
                 Arc::new(InMemoryTransactions::new()),
-                Arc::new(InMemoryWordCountCatalog::new()),
+                Arc::new(InMemoryWordCountCatalog::new(InMemoryTombstones::new())),
+                Arc::new(InMemoryTombstones::new()),
             ),
             broadcaster,
         )]))
@@ -178,31 +179,6 @@ async fn a_count_for_a_forgotten_scene_and_one_for_another_project_tell_nothing(
         json!({ "of": "scene_1", "version": 2, "event": { "scene": "scene_1", "words": 42 } }),
         "the first thing told is the followed project's scene that is still there"
     );
-}
-
-#[tokio::test]
-async fn forgetting_old_tombstones_reaches_the_catalog() {
-    // given: a forgotten scene in a telling catalog
-    let followed = counts_followed("project_1").await;
-    forgotten(&followed.catalog, "scene_gone").await;
-
-    // when: old tombstones are forgotten through it
-    let mut transaction = InMemoryTransactions::new()
-        .begin()
-        .await
-        .expect("beginning should succeed");
-    let forgotten = followed
-        .catalog
-        .forget_tombstones_laid_before(
-            &mut transaction,
-            OffsetDateTime::UNIX_EPOCH + Duration::from_secs(1),
-            u64::MAX,
-        )
-        .await
-        .expect("forgetting tombstones should succeed");
-
-    // then: the scene's tombstone is forgotten
-    assert_eq!(forgotten, 1);
 }
 
 #[tokio::test]

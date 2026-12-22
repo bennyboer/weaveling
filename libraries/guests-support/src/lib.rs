@@ -18,6 +18,11 @@ pub use postgres::PostgresGuestAccess;
 #[cfg(feature = "sqlite")]
 pub use sqlite::SqliteGuestAccess;
 
+/// What the kind of the tombstone laid for a subject gone begins with, among a feature's own tombstones.
+/// The subject's own kind follows, as in `guest-access:reading_copy`.
+/// So it never meets a tombstone the feature lays for the subject itself.
+pub const TOMBSTONE_KIND_PREFIX: &str = "guest-access:";
+
 use std::error::Error;
 
 use async_trait::async_trait;
@@ -48,11 +53,12 @@ pub enum GuestAccessError {
 /// Personal data: guest ids and account ids.
 /// `guest_access` keeps who was let in to which subject.
 /// `guest_access_forgotten` keeps when a guest was forgotten on a subject.
-/// `guest_access_gone` keeps no personal data.
+/// The tombstone of a subject gone is laid among the feature's own, of a kind like `guest-access:reading_copy`.
 /// Kept so that a feature can check on its own who may see a subject.
 /// Cleaned up: `forget_guest` forgets a guest when the guests forget them.
 /// `subject_gone` forgets everyone let in to a subject that is gone.
-/// Each feature's tombstones chore calls `forget_tombstones_laid_before`.
+/// Each feature's tombstones chore forgets the old tombstones of subjects gone,
+/// and calls `forget_guest_tombstones_laid_before` for those of guests forgotten.
 /// It is named like `forget-old-readings-tombstones`.
 #[async_trait]
 pub trait KnownGuestAccess: Send + Sync {
@@ -96,10 +102,10 @@ pub trait KnownGuestAccess: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<(), GuestAccessError>;
 
-    /// Forgets the tombstones laid before `before`, of subjects gone and of guests forgotten, the oldest first,
-    /// at most `at_most` of each. Call it only once no late word about them can arrive any more.
-    /// Returns how many were forgotten.
-    async fn forget_tombstones_laid_before(
+    /// Forgets the tombstones of guests forgotten laid before `before`, the oldest first, at most `at_most`.
+    /// Call it only once no late word about them can arrive any more. Returns how many were forgotten.
+    /// The tombstones of subjects gone are forgotten with the feature's own.
+    async fn forget_guest_tombstones_laid_before(
         &self,
         transaction: &mut Transaction,
         before: OffsetDateTime,
@@ -134,6 +140,11 @@ impl Subject {
             id: id.to_owned(),
         }
     }
+}
+
+/// The kind of the tombstone laid for a subject gone.
+fn tombstone_kind(subject: &Subject) -> String {
+    format!("{TOMBSTONE_KIND_PREFIX}{}", subject.kind)
 }
 
 /// A guest as the lists keep them: by their kind, `guest` or `account`, and their id.

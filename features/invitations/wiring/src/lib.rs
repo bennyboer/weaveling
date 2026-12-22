@@ -3,7 +3,6 @@ mod retiring;
 use std::sync::Arc;
 
 use authorizing::{AllowingEverything, Authorizer};
-use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
 use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKnownBlocks, InMemoryTokenKeys};
 use invitations_core::{
@@ -21,6 +20,8 @@ use invitations_rest::{InvitationsTopic, TellingInvitations, TellingProjects};
 use live::Broadcaster;
 use outbox::Outbox;
 use throttling::{ForgetOldTries, InMemoryThrottles, Throttles};
+use tombstones::ForgetOldTombstones;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
 use wiring::{Assembled, Context, EventSourced, Feature, Heard, Storage, Unprepared, Wired};
 
@@ -32,6 +33,7 @@ pub struct Ports {
     pub keys: Arc<dyn TokenKeys>,
     pub throttles: Arc<dyn Throttles>,
     pub catalog: Arc<dyn InvitationCatalog>,
+    pub tombstones: Arc<dyn Tombstones>,
     pub blocks: Arc<dyn KnownBlocks>,
     pub accounts: AccountParts,
     pub projects: ProjectParts,
@@ -56,6 +58,7 @@ pub fn core(ports: &Ports, context: &Context) -> InvitationsCore {
             transactions: ports.transactions.clone(),
             catalog: ports.catalog.clone(),
             keys: ports.keys.clone(),
+            tombstones: ports.tombstones.clone(),
         },
         Remembered {
             blocks: ports.blocks.clone(),
@@ -118,15 +121,18 @@ impl Feature for InvitationFeature {
             outbox,
         } = EventSourced::in_memory(invitations_messaging::message_for, context);
 
+        let tombstones = InMemoryTombstones::new();
+
         Ports {
             events,
             transactions,
             keys: Arc::new(InMemoryTokenKeys::new()),
             throttles: Arc::new(InMemoryThrottles::default()),
-            catalog: Arc::new(InMemoryInvitationCatalog::new()),
-            blocks: Arc::new(InMemoryKnownBlocks::new()),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+            catalog: Arc::new(InMemoryInvitationCatalog::new(tombstones.clone())),
+            blocks: Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+            tombstones: Arc::new(tombstones),
             heard: Heard::in_memory(context),
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
@@ -155,6 +161,7 @@ impl Feature for InvitationFeature {
             catalog: Arc::new(invitations_catalog::PostgresInvitationCatalog::new(
                 pool.clone(),
             )),
+            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             blocks: Arc::new(invitations_catalog::PostgresKnownBlocks::new(pool.clone())),
             accounts: AccountParts::of(Arc::new(accounts_support::PostgresAccountPeople::new(
                 pool.clone(),
@@ -176,6 +183,7 @@ impl Feature for InvitationFeature {
             outbox::postgres::migrations(),
             throttling::postgres::migrations(),
             invitations_catalog::postgres::migrations(),
+            tombstones::postgres::migrations(),
             accounts_support::postgres::migrations(),
             blocks_support::postgres::migrations(),
             projects_support::postgres::migrations(),
@@ -206,6 +214,7 @@ impl Feature for InvitationFeature {
             catalog: Arc::new(invitations_catalog::SqliteInvitationCatalog::new(
                 pool.clone(),
             )),
+            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             blocks: Arc::new(invitations_catalog::SqliteKnownBlocks::new(pool.clone())),
             accounts: AccountParts::of(Arc::new(accounts_support::SqliteAccountPeople::new(
                 pool.clone(),
@@ -227,6 +236,7 @@ impl Feature for InvitationFeature {
             outbox::sqlite::migrations(),
             throttling::sqlite::migrations(),
             invitations_catalog::sqlite::migrations(),
+            tombstones::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
             blocks_support::sqlite::migrations(),
             projects_support::sqlite::migrations(),
@@ -253,6 +263,7 @@ impl Feature for InvitationFeature {
                 transactions: ports.transactions.clone(),
                 catalog: telling.clone(),
                 keys: ports.keys.clone(),
+                tombstones: ports.tombstones.clone(),
             },
             Remembered {
                 blocks: ports.blocks.clone(),

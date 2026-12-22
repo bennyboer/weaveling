@@ -5,10 +5,10 @@ CREATE TABLE account_summaries (
     email         TEXT    NOT NULL,
     verified      INTEGER NOT NULL,
     operator      INTEGER NOT NULL,
-    signed_up_at  TEXT    NOT NULL,
+    signed_up_at  INTEGER NOT NULL,
     locks         TEXT    NOT NULL,
     second_factor INTEGER NOT NULL DEFAULT 0,
-    deletion_until    TEXT,
+    deletion_until    INTEGER,
     deletion_asked_by TEXT
 );
 
@@ -17,7 +17,7 @@ CREATE TABLE project_holdings (
     account       TEXT    NOT NULL,
     version       INTEGER NOT NULL,
     held          TEXT,
-    gone_at       TEXT,
+    gone_at       INTEGER,
     PRIMARY KEY (project, account)
 );
 
@@ -28,5 +28,5 @@ CREATE INDEX project_holdings_by_gone_at ON project_holdings (gone_at);
 CREATE TABLE disbanded_projects (
     project       TEXT    PRIMARY KEY,
     version       INTEGER NOT NULL,
-    laid_at       TEXT    NOT NULL
+    laid_at       INTEGER NOT NULL
 );

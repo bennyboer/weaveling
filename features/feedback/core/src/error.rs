@@ -6,6 +6,7 @@ use std::convert::Infallible;
 use eventsourcing::ServiceError;
 use guests_support::GuestAccessError;
 use thiserror::Error;
+use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 
 use crate::catalog::CatalogError;
@@ -57,6 +58,8 @@ pub enum FeedbackError {
     GuestAccess(#[from] GuestAccessError),
     #[error(transparent)]
     Catalog(#[from] CatalogError),
+    #[error(transparent)]
+    Tombstones(#[from] TombstonesError),
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
     #[error(transparent)]

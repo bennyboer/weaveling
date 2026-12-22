@@ -23,10 +23,11 @@ struct Followed {
 
 /// The readings keeping the books they hear of, and a reader following the loom's.
 async fn a_book_followed() -> Followed {
+    let sample = Bench::sample(Arc::new(FixedClock::new(clock::at(1_700_000_000))));
     let wired = Bench {
-        books: Arc::new(InMemoryKnownBooks::new()),
-        scene_texts: Arc::new(InMemoryKnownSceneTexts::new()),
-        ..Bench::sample(Arc::new(FixedClock::new(clock::at(1_700_000_000))))
+        books: Arc::new(InMemoryKnownBooks::new(sample.tombstones.clone())),
+        scene_texts: Arc::new(InMemoryKnownSceneTexts::new(sample.tombstones.clone())),
+        ..sample
     }
     .wired();
     let server = wired.socket_as(Agent::Local);

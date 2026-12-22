@@ -2,6 +2,7 @@ use std::ops::Deref;
 
 use statistics_core::{CatalogError, ProjectLink, SceneLink, WordCount, WordCountCatalog};
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions, Tried};
 
 #[async_trait::async_trait]
@@ -12,11 +13,14 @@ pub trait Workbench: Sized {
 
     fn catalog(&self) -> &Self::Catalog;
 
+    fn tombstones(&self) -> &dyn Tombstones;
+
     fn transactions(&self) -> &dyn Transactions;
 
     fn committing(&self) -> Committing<'_, Self::Catalog> {
         Committing {
             catalog: self.catalog(),
+            tombstones: self.tombstones(),
             transactions: self.transactions(),
         }
     }
@@ -26,6 +30,7 @@ pub trait Workbench: Sized {
 
 pub struct Committing<'a, C> {
     catalog: &'a C,
+    tombstones: &'a dyn Tombstones,
     transactions: &'a dyn Transactions,
 }
 
@@ -39,6 +44,10 @@ impl<C: WordCountCatalog> Committing<'_, C> {
 
     pub fn uncommitted(&self) -> &C {
         self.catalog
+    }
+
+    pub fn tombstones(&self) -> &dyn Tombstones {
+        self.tombstones
     }
 
     pub async fn keep(
@@ -83,9 +92,10 @@ impl<C: WordCountCatalog> Committing<'_, C> {
     ) -> Result<u64, CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
             let forgotten = self
-                .catalog
-                .forget_tombstones_laid_before(transaction, before, at_most)
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
                 .await
+                .map_err(CatalogError::backend)
                 .map_err(Tried::Refused)?;
 
             Ok(forgotten)
@@ -399,8 +409,9 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
         .forget_scene(&mut transaction, &a_scene("scene_kept"), clock::at(2_000))
         .await
         .expect("forgetting should succeed");
-    uncommitted
-        .forget_tombstones_laid_before(&mut transaction, clock::at(5_000), 10)
+    catalog
+        .tombstones()
+        .forget_laid_before(&mut transaction, clock::at(5_000), 10)
         .await
         .expect("forgetting tombstones should succeed");
 

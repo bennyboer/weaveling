@@ -1,7 +1,7 @@
 CREATE TABLE inbox (
     listener    TEXT COLLATE "C" NOT NULL,
     message_id  UUID             NOT NULL,
-    heard_at    TIMESTAMPTZ      NOT NULL,
+    heard_at    BIGINT           NOT NULL,
     PRIMARY KEY (listener, message_id)
 );
 

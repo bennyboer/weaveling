@@ -165,17 +165,6 @@ impl NoticeCatalog for TellingNotices {
     ) -> Result<Vec<(NoticeId, Channel)>, CatalogError> {
         self.kept.claimed_before(before, at_most).await
     }
-
-    async fn forget_notice_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.kept
-            .forget_notice_tombstones_laid_before(transaction, before, at_most)
-            .await
-    }
     async fn lay_tombstone_of(
         &self,
         transaction: &mut Transaction,
@@ -191,17 +180,6 @@ impl NoticeCatalog for TellingNotices {
         gone: &Gone,
     ) -> Result<bool, CatalogError> {
         self.kept.has_tombstone_of(within, gone).await
-    }
-
-    async fn forget_subject_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.kept
-            .forget_subject_tombstones_laid_before(transaction, before, at_most)
-            .await
     }
 }
 
@@ -265,18 +243,6 @@ impl KnownProjects for TellingProjects {
         projects: &[&str],
     ) -> Result<HashSet<String>, ProjectsError> {
         self.kept.kept.deleted_among(within, projects).await
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, ProjectsError> {
-        self.kept
-            .kept
-            .forget_tombstones_laid_before(transaction, before, at_most)
-            .await
     }
 }
 

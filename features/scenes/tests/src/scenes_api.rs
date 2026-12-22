@@ -21,6 +21,7 @@ use scenes_core::{
 use scenes_rest::{PAGE, TellingRestylingTasks};
 use scenes_store::InMemorySceneStore;
 use serde_json::Value;
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
@@ -45,16 +46,18 @@ fn a_core_of(
     catalog: Arc<dyn SceneCatalog>,
     tasks: Arc<dyn QuotationRestylingTasks>,
 ) -> ScenesCore {
+    let tombstones = InMemoryTombstones::new();
     ScenesCore::new(
         SceneStores {
             store,
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog,
+            tombstones: Arc::new(tombstones.clone()),
             tasks,
         },
         Remembered {
-            belongings: Arc::new(InMemoryBelongings::new()),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new(tombstones)),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),
@@ -71,7 +74,9 @@ fn a_core_listing(catalog: Arc<dyn SceneCatalog>) -> ScenesCore {
 }
 
 fn a_core() -> ScenesCore {
-    a_core_listing(Arc::new(InMemorySceneCatalog::new()))
+    a_core_listing(Arc::new(InMemorySceneCatalog::new(
+        InMemoryTombstones::new(),
+    )))
 }
 
 fn a_server(scenes: ScenesCore) -> TestServer {
@@ -294,7 +299,7 @@ async fn retitling_a_scene_nobody_created_is_not_found() {
 }
 
 async fn a_catalog_holding(count: i64) -> Arc<InMemorySceneCatalog> {
-    let catalog = Arc::new(InMemorySceneCatalog::new());
+    let catalog = Arc::new(InMemorySceneCatalog::new(InMemoryTombstones::new()));
 
     for made in 0..count {
         catalog
@@ -480,7 +485,7 @@ async fn asking_how_far_restyled(
     TestServer::new(
         scenes_rest::quotation_restylings(a_core_of(
             Arc::new(InMemorySceneStore::new()),
-            Arc::new(InMemorySceneCatalog::new()),
+            Arc::new(InMemorySceneCatalog::new(InMemoryTombstones::new())),
             Arc::new(tasks),
         ))
         .served_as(Agent::Local),
@@ -503,7 +508,7 @@ async fn a_restyling_followed(project: &str) -> RestylingFollowed {
     ));
     let scenes = a_core_of(
         Arc::new(InMemorySceneStore::new()),
-        Arc::new(InMemorySceneCatalog::new()),
+        Arc::new(InMemorySceneCatalog::new(InMemoryTombstones::new())),
         tasks.clone(),
     );
     let server = TestServer::builder().http_transport().build(

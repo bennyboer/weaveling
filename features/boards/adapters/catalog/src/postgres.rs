@@ -3,29 +3,18 @@ use boards_core::{BoardCatalog, BoardId, BoardSummary, CatalogError, IdeaLink, P
 use sqlx::migrate::Migrator;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::Transaction;
 use transacting::postgres;
 
 const REMEMBER: &str = "
     INSERT INTO board_summaries (board, project)
     SELECT $1, $2
-    WHERE NOT EXISTS (SELECT 1 FROM board_tombstones WHERE board = $1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'board' AND id = $1)
     ON CONFLICT (board) DO UPDATE SET project = EXCLUDED.project
 ";
 
 const FORGET: &str = "DELETE FROM board_summaries WHERE board = $1";
-
-const LAY_SUMMARY_TOMBSTONE: &str =
-    "INSERT INTO board_tombstones (board, laid_at) VALUES ($1, $2) ON CONFLICT DO NOTHING";
-
-const FORGET_OLD_SUMMARY_TOMBSTONES: &str = "
-    DELETE FROM board_tombstones WHERE board IN (
-        SELECT board FROM board_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, board
-        LIMIT $2
-    )
-";
 
 const IN_PROJECT: &str = "
     SELECT board, project
@@ -45,22 +34,10 @@ const HOLD: &str = "
 
 const HOLDING: &str = "SELECT board FROM board_ideas WHERE idea = $1 ORDER BY board";
 
-const LAY_TOMBSTONE: &str =
-    "INSERT INTO idea_tombstones (idea, laid_at) VALUES ($1, $2) ON CONFLICT DO NOTHING";
-
-const FORGET_OLD_TOMBSTONES: &str = "
-    DELETE FROM idea_tombstones WHERE idea IN (
-        SELECT idea FROM idea_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, idea
-        LIMIT $2
-    )
-";
-
 const HELD_THOUGH_TOMBSTONED: &str = "
     SELECT held.idea
     FROM board_ideas held
-    JOIN idea_tombstones tombstone ON tombstone.idea = held.idea
+    JOIN tombstones tombstone ON tombstone.kind = 'idea' AND tombstone.id = held.idea
     WHERE held.board = $1
     ORDER BY held.idea
 ";
@@ -71,11 +48,15 @@ pub fn migrations() -> Migrator {
 
 pub struct PostgresBoardCatalog {
     pool: PgPool,
+    tombstones: PostgresTombstones,
 }
 
 impl PostgresBoardCatalog {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            tombstones: PostgresTombstones::new(pool.clone()),
+            pool,
+        }
     }
 }
 
@@ -102,10 +83,13 @@ impl BoardCatalog for PostgresBoardCatalog {
         board: &BoardId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        sqlx::query(LAY_SUMMARY_TOMBSTONE)
-            .bind(board.to_string())
-            .bind(at)
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+        self.tombstones
+            .lay(
+                transaction,
+                crate::BOARD_TOMBSTONE_KIND,
+                &board.to_string(),
+                at,
+            )
             .await
             .map_err(CatalogError::backend)?;
 
@@ -196,38 +180,12 @@ impl BoardCatalog for PostgresBoardCatalog {
         idea: &IdeaLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        sqlx::query(LAY_TOMBSTONE)
-            .bind(idea.to_string())
-            .bind(at)
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+        self.tombstones
+            .lay(transaction, crate::IDEA_TOMBSTONE_KIND, idea.as_str(), at)
             .await
             .map_err(CatalogError::backend)?;
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        let pieces = sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(before)
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected();
-        let summaries = sqlx::query(FORGET_OLD_SUMMARY_TOMBSTONES)
-            .bind(before)
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected();
-
-        Ok(pieces + summaries)
     }
 
     async fn held_though_tombstoned(

@@ -48,8 +48,14 @@ fn to_stage_column(stage: Stage) -> &'static str {
 fn to_session(row: &PgRow) -> Result<Session, SecretsError> {
     let account: String = row.try_get("account").map_err(SecretsError::backend)?;
     let stage: String = row.try_get("stage").map_err(SecretsError::backend)?;
-    let begun: OffsetDateTime = row.try_get("begun").map_err(SecretsError::backend)?;
-    let until: OffsetDateTime = row.try_get("until").map_err(SecretsError::backend)?;
+    let begun = crate::moments::read(
+        "begun",
+        row.try_get("begun").map_err(SecretsError::backend)?,
+    )?;
+    let until = crate::moments::read(
+        "until",
+        row.try_get("until").map_err(SecretsError::backend)?,
+    )?;
 
     Ok(Session {
         account: account.parse().map_err(SecretsError::backend)?,
@@ -80,8 +86,8 @@ impl Sessions for PostgresSecrets {
             .bind(digest.as_str())
             .bind(session.account.to_string())
             .bind(to_stage_column(session.stage))
-            .bind(session.begun)
-            .bind(session.until)
+            .bind(clock::in_microseconds(session.begun))
+            .bind(clock::in_microseconds(session.until))
             .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
@@ -108,7 +114,7 @@ impl Sessions for PostgresSecrets {
     ) -> Result<(), SecretsError> {
         sqlx::query(EXTEND_SESSION)
             .bind(digest.as_str())
-            .bind(until)
+            .bind(clock::in_microseconds(until))
             .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
@@ -143,7 +149,7 @@ impl Sessions for PostgresSecrets {
         at_most: u64,
     ) -> Result<u64, SecretsError> {
         Ok(sqlx::query(FORGET_SESSIONS_RUN_OUT)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).map_err(SecretsError::backend)?)
             .execute(&self.pool)
             .await

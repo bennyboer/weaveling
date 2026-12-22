@@ -25,7 +25,7 @@ impl CatalogError {
 /// `appearances` keeps where each idea or asset appears, in scenes and sections.
 /// `subject_projects` and `place_projects` keep which project each belongs to.
 /// `assets_told` keeps the version each place's assets were told at.
-/// The tombstone tables keep only what is gone, and since when.
+/// The tombstones of what is gone are laid in the shared `tombstones` table, of the kinds `idea`, `asset`, `scene` and `section`.
 /// Kept to show where an idea or an asset appears.
 /// Cleaned up: `index-scene-appearances` forgets a deleted scene.
 /// `index-outline-appearances` forgets a removed section.
@@ -33,7 +33,7 @@ impl CatalogError {
 /// `follow-assets-for-appearances` forgets a deleted asset.
 /// `forget-appearances-of-deleted-project` forgets every place of a deleted project.
 /// It leaves a tombstone of the project, so places of it heard late are not kept.
-/// `forget-old-appearance-tombstones` forgets old tombstones.
+/// `forget-old-appearance-tombstones` forgets old tombstones, and then the projects of the subjects they were laid for.
 #[async_trait]
 pub trait AppearanceCatalog: Send + Sync {
     async fn remember(
@@ -77,12 +77,12 @@ pub trait AppearanceCatalog: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<Vec<Subject>, CatalogError>;
 
-    async fn forget_tombstones_laid_before(
+    /// Forgets the project of each subject gone whose tombstone is forgotten.
+    /// The project of a subject gone is kept as long as its tombstone, so who may hear of it is still known.
+    async fn forget_projects_of_subjects_long_gone(
         &self,
         transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
+    ) -> Result<(), CatalogError>;
 
     /// Returns the places a subject appears in that belong to its own project.
     /// Returns none while the subject's project is unknown.

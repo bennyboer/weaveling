@@ -8,19 +8,25 @@ use invitations_core::{
     Outcome, ProjectLink,
 };
 use time::OffsetDateTime;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
+
+use crate::TOMBSTONE_KIND;
 
 type Kept = BTreeMap<InvitationId, InvitationSummary>;
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct InMemoryInvitationCatalog {
-    tombstones: Arc<RwLock<BTreeMap<InvitationId, OffsetDateTime>>>,
+    tombstones: InMemoryTombstones,
     kept: Arc<RwLock<Kept>>,
 }
 
 impl InMemoryInvitationCatalog {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            tombstones,
+            kept: Arc::default(),
+        }
     }
 
     fn read(&self) -> RwLockReadGuard<'_, Kept> {
@@ -49,23 +55,14 @@ impl InMemoryInvitationCatalog {
     }
 
     fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
-        let tombstones = self
-            .tombstones
-            .read()
-            .expect("invitation catalog lock poisoned")
-            .clone();
         let kept = self
             .kept
             .read()
             .expect("invitation catalog lock poisoned")
             .clone();
-        let into_tombstones = self.tombstones.clone();
         let into_kept = self.kept.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
-            *into_tombstones
-                .write()
-                .expect("invitation catalog lock poisoned") = tombstones;
             *into_kept.write().expect("invitation catalog lock poisoned") = kept;
         })
         .map_err(CatalogError::backend)
@@ -79,14 +76,19 @@ impl InvitationCatalog for InMemoryInvitationCatalog {
         transaction: &mut Transaction,
         summary: &InvitationSummary,
     ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let tombstones = self
+        if self
             .tombstones
-            .read()
-            .expect("invitation catalog lock poisoned");
-        if tombstones.contains_key(&summary.id) {
+            .is_laid(
+                Some(&mut *transaction),
+                TOMBSTONE_KIND,
+                &summary.id.to_string(),
+            )
+            .await
+            .map_err(CatalogError::backend)?
+        {
             return Ok(());
         }
+        self.undo_on_rollback(transaction)?;
         let mut kept = self.write();
         if kept
             .get(&summary.id)
@@ -176,41 +178,14 @@ impl InvitationCatalog for InMemoryInvitationCatalog {
         invitation: &InvitationId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
+        self.tombstones
+            .lay(transaction, TOMBSTONE_KIND, &invitation.to_string(), at)
+            .await
+            .map_err(CatalogError::backend)?;
         self.undo_on_rollback(transaction)?;
-        let mut tombstones = self
-            .tombstones
-            .write()
-            .expect("invitation catalog lock poisoned");
-        tombstones.entry(*invitation).or_insert(at);
         self.write().remove(invitation);
 
         Ok(())
-    }
-
-    async fn forget_invitation_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut tombstones = self
-            .tombstones
-            .write()
-            .expect("invitation catalog lock poisoned");
-        let mut long_gone: Vec<(OffsetDateTime, InvitationId)> = tombstones
-            .iter()
-            .filter(|(_, laid)| **laid < before)
-            .map(|(invitation, laid)| (*laid, *invitation))
-            .collect();
-        long_gone.sort();
-        long_gone.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
-
-        for (_, invitation) in &long_gone {
-            tombstones.remove(invitation);
-        }
-
-        Ok(u64::try_from(long_gone.len()).expect("a count of tombstones fits"))
     }
 }
 
@@ -218,20 +193,28 @@ impl InvitationCatalog for InMemoryInvitationCatalog {
 mod tests {
     use async_trait::async_trait;
 
-    use crate::InMemoryInvitationCatalog;
+    use tombstones::{InMemoryTombstones, Tombstones};
     use transacting::{InMemoryTransactions, Transactions};
 
+    use crate::InMemoryInvitationCatalog;
     use crate::invitations_suite::Workbench;
 
-    struct InMemory(InMemoryInvitationCatalog, InMemoryTransactions);
+    struct InMemory(
+        InMemoryInvitationCatalog,
+        InMemoryTombstones,
+        InMemoryTransactions,
+    );
 
     #[async_trait]
     impl Workbench for InMemory {
         type Store = InMemoryInvitationCatalog;
 
         async fn setup() -> Self {
+            let tombstones = InMemoryTombstones::new();
+
             Self(
-                InMemoryInvitationCatalog::new(),
+                InMemoryInvitationCatalog::new(tombstones.clone()),
+                tombstones,
                 InMemoryTransactions::new(),
             )
         }
@@ -240,8 +223,12 @@ mod tests {
             &self.0
         }
 
-        fn transactions(&self) -> &dyn Transactions {
+        fn tombstones(&self) -> &dyn Tombstones {
             &self.1
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.2
         }
 
         async fn cleanup(self) {}

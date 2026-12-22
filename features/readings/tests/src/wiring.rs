@@ -13,6 +13,7 @@ use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Liste
 use outbox::{InMemoryOutbox, Outbox};
 use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
 use readings_core::{AccountParts, KnownBooks, KnownSceneTexts, ReadingsCore};
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use wiring::{Context, Heard, Secrets};
 
@@ -28,6 +29,7 @@ pub struct Bench {
     pub with_accounts: bool,
     pub books: Arc<dyn KnownBooks>,
     pub scene_texts: Arc<dyn KnownSceneTexts>,
+    pub tombstones: InMemoryTombstones,
 }
 
 impl Bench {
@@ -40,6 +42,7 @@ impl Bench {
             with_accounts: false,
             books: Arc::new(SampleBook),
             scene_texts: Arc::new(SampleBook),
+            tombstones: InMemoryTombstones::new(),
         }
     }
 
@@ -49,18 +52,21 @@ impl Bench {
         let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
         let outbox = Arc::new(InMemoryOutbox::new(dispatcher.clone(), self.clock.clone()));
         let contents = Arc::new(InMemoryReadingCopyContents::new());
-        let guest_access = Arc::new(InMemoryGuestAccess::new());
+        let guest_access = Arc::new(InMemoryGuestAccess::new(self.tombstones.clone()));
         let ports = readings_wiring::Ports {
             books: self.books,
             scene_texts: self.scene_texts,
             copies: Arc::new(InMemoryReadingCopyCatalog::new()),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(
+                self.tombstones.clone(),
+            ))),
             guest_access: guest_access.clone(),
             reading_copy_contents: contents.clone(),
             events: Arc::new(InMemoryEventStore::enqueuing_to(
                 outbox.clone(),
                 readings_messaging::message_for,
             )),
+            tombstones: Arc::new(self.tombstones),
             transactions: Arc::new(InMemoryTransactions::new()),
             heard: Heard {
                 access: AccessAuthorizer::new(self.access),

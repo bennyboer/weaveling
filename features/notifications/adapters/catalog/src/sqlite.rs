@@ -1,5 +1,4 @@
 use async_trait::async_trait;
-use clock::text;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
     CatalogError, Channel, Gone, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, ProjectLink,
@@ -22,7 +21,7 @@ const REMEMBER: &str = "
         dismissed_at, guest
     )
     SELECT ?1, ?2, ?3, ?4, ?8, ?9, ?5, ?10, ?6, ?7, ?11
-    WHERE NOT EXISTS (SELECT 1 FROM notice_tombstones WHERE notice = ?1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'notice' AND id = ?1)
     ON CONFLICT (notice) DO UPDATE
     SET version   = excluded.version,
         account   = excluded.account,
@@ -43,7 +42,7 @@ const OPEN_FOR: &str = "
     FROM notices
     WHERE account = ?1 AND dismissed_at IS NULL
       AND EXISTS (SELECT 1 FROM json_each(channels) WHERE value = ?2)
-      AND (project IS NULL OR project NOT IN (SELECT project FROM project_tombstones))
+      AND (project IS NULL OR project NOT IN (SELECT id FROM tombstones WHERE kind = 'project'))
     ORDER BY noted_at DESC, notice DESC
     LIMIT ?3
 ";
@@ -53,7 +52,7 @@ const COUNT_OPEN_FOR: &str = "
     FROM notices
     WHERE account = ?1 AND dismissed_at IS NULL
       AND EXISTS (SELECT 1 FROM json_each(channels) WHERE value = ?2)
-      AND (project IS NULL OR project NOT IN (SELECT project FROM project_tombstones))
+      AND (project IS NULL OR project NOT IN (SELECT id FROM tombstones WHERE kind = 'project'))
 ";
 
 const NOTICES_OF: &str = "SELECT notice FROM notices WHERE account = ?1 ORDER BY notice";
@@ -76,7 +75,7 @@ const DUE_FOR_FORGETTING: &str = "
     FROM notices
     WHERE dismissed_at < ?1
        OR (dismissed_at IS NULL AND noted_at < ?2)
-       OR project IN (SELECT project FROM project_tombstones)
+       OR project IN (SELECT id FROM tombstones WHERE kind = 'project')
     ORDER BY notice
     LIMIT ?3
 ";
@@ -101,34 +100,18 @@ const CLAIMED_BEFORE: &str = "
     LIMIT ?2
 ";
 
-const LAY_NOTICE_TOMBSTONE: &str =
-    "INSERT INTO notice_tombstones (notice, laid_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING";
-
-const FORGET_OLD_NOTICE_TOMBSTONES: &str = "
-    DELETE FROM notice_tombstones WHERE notice IN (
-        SELECT notice FROM notice_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, notice
-        LIMIT ?2
-    )
+const LAY_NOTICE_TOMBSTONE: &str = "
+    INSERT INTO tombstones (kind, id, laid_at) VALUES ('notice', ?1, ?2)
+    ON CONFLICT DO NOTHING
 ";
 
 const LAY_SUBJECT_TOMBSTONE: &str = "
-    INSERT INTO subject_tombstones (subject_kind, subject_id, laid_at) VALUES (?1, ?2, ?3)
+    INSERT INTO tombstones (kind, id, laid_at) VALUES (?1, ?2, ?3)
     ON CONFLICT DO NOTHING
 ";
 
 const HAS_SUBJECT_TOMBSTONE: &str = "
-    SELECT EXISTS (SELECT 1 FROM subject_tombstones WHERE subject_kind = ?1 AND subject_id = ?2)
-";
-
-const FORGET_OLD_SUBJECT_TOMBSTONES: &str = "
-    DELETE FROM subject_tombstones WHERE (subject_kind, subject_id) IN (
-        SELECT subject_kind, subject_id FROM subject_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, subject_kind, subject_id
-        LIMIT ?2
-    )
+    SELECT EXISTS (SELECT 1 FROM tombstones WHERE kind = ?1 AND id = ?2)
 ";
 
 const LEDGER: &str = "_sqlx_migrations_notices";
@@ -153,7 +136,7 @@ impl SqliteNoticeCatalog {
 fn to_summary(row: &SqliteRow) -> Result<NoticeSummary, CatalogError> {
     let id: String = row.try_get("notice").map_err(CatalogError::backend)?;
     let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
-    let noted_at: String = row.try_get("noted_at").map_err(CatalogError::backend)?;
+    let noted_at: i64 = row.try_get("noted_at").map_err(CatalogError::backend)?;
 
     Ok(NoticeSummary {
         id: id
@@ -179,15 +162,11 @@ fn to_summary(row: &SqliteRow) -> Result<NoticeSummary, CatalogError> {
                 .map_err(CatalogError::backend)?
                 .0,
         ),
-        noted_at: text::read(&noted_at)
-            .ok_or_else(|| kept::unreadable(format!("{noted_at:?} is no moment")))?,
+        noted_at: kept::moment(noted_at)?,
         dismissed_at: row
-            .try_get::<Option<String>, _>("dismissed_at")
+            .try_get::<Option<i64>, _>("dismissed_at")
             .map_err(CatalogError::backend)?
-            .map(|written| {
-                text::read(&written)
-                    .ok_or_else(|| kept::unreadable(format!("{written:?} is no moment")))
-            })
+            .map(kept::moment)
             .transpose()?,
     })
 }
@@ -206,8 +185,8 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(summary.account.as_ref().map(ToString::to_string))
             .bind(kept::project_of(&summary.about))
             .bind(Json(kept::to_kept_about(&summary.about)))
-            .bind(text::to_text(summary.noted_at))
-            .bind(summary.dismissed_at.map(text::to_text))
+            .bind(clock::in_microseconds(summary.noted_at))
+            .bind(summary.dismissed_at.map(clock::in_microseconds))
             .bind(subject.0)
             .bind(subject.1)
             .bind(Json(kept::to_kept_channels(&summary.channels)))
@@ -330,8 +309,8 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         at_most: usize,
     ) -> Result<Vec<NoticeId>, CatalogError> {
         sqlx::query_scalar::<_, String>(DUE_FOR_FORGETTING)
-            .bind(text::to_text(dismissed_before))
-            .bind(text::to_text(noted_before))
+            .bind(clock::in_microseconds(dismissed_before))
+            .bind(clock::in_microseconds(noted_before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .fetch_all(&self.pool)
             .await
@@ -352,7 +331,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_NOTICE_TOMBSTONE)
             .bind(notice.to_string())
-            .bind(text::to_text(at))
+            .bind(clock::in_microseconds(at))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -380,7 +359,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         sqlx::query(REMEMBER_CLAIM)
             .bind(notice.to_string())
             .bind(kept::to_channel_name(channel))
-            .bind(text::to_text(at))
+            .bind(clock::in_microseconds(at))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -410,7 +389,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         at_most: usize,
     ) -> Result<Vec<(NoticeId, Channel)>, CatalogError> {
         sqlx::query_as::<_, (String, String)>(CLAIMED_BEFORE)
-            .bind(text::to_text(before))
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .fetch_all(&self.pool)
             .await
@@ -424,21 +403,6 @@ impl NoticeCatalog for SqliteNoticeCatalog {
                 Ok((notice, kept::to_channel(&channel)?))
             })
             .collect()
-    }
-
-    async fn forget_notice_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_NOTICE_TOMBSTONES)
-            .bind(text::to_text(before))
-            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
     }
     async fn lay_tombstone_of(
         &self,
@@ -456,21 +420,6 @@ impl NoticeCatalog for SqliteNoticeCatalog {
     ) -> Result<bool, CatalogError> {
         crate::sqlite::is_gone(within, &self.pool, gone).await
     }
-
-    async fn forget_subject_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_SUBJECT_TOMBSTONES)
-            .bind(text::to_text(before))
-            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
-    }
 }
 
 /// Lays the tombstone of what is gone.
@@ -483,7 +432,7 @@ async fn lay_gone(
     sqlx::query(LAY_SUBJECT_TOMBSTONE)
         .bind(kind)
         .bind(id)
-        .bind(text::to_text(at))
+        .bind(clock::in_microseconds(at))
         .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
         .await
         .map_err(CatalogError::backend)?;

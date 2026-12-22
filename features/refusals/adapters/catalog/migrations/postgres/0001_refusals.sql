@@ -2,11 +2,11 @@ CREATE TABLE refusals (
     refusal         TEXT COLLATE "C" PRIMARY KEY,
     listener        TEXT COLLATE "C" NOT NULL,
     message         JSONB            NOT NULL,
-    occurred_at     TIMESTAMPTZ      NOT NULL,
+    occurred_at     BIGINT           NOT NULL,
     attempts        INTEGER          NOT NULL,
     why             TEXT             NOT NULL,
-    given_up_at     TIMESTAMPTZ      NOT NULL,
-    acknowledged_at TIMESTAMPTZ
+    given_up_at     BIGINT           NOT NULL,
+    acknowledged_at BIGINT
 );
 
 CREATE INDEX refusals_by_listener ON refusals (listener, refusal);

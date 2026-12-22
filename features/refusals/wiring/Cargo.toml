@@ -18,6 +18,7 @@ refusals-core = { version = "0.1.0", path = "../core", package = "weaveling-refu
 refusals-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-refusals-messaging" }
 refusals-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-refusals-rest" }
 
+tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 [dev-dependencies]
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }

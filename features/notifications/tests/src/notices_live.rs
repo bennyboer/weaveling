@@ -13,6 +13,7 @@ use notifications_core::{
 };
 use notifications_rest::{NoticeChanges, NotificationsTopic, TellingNotices, TellingProjects};
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transactions};
 
 struct Told {
@@ -21,10 +22,11 @@ struct Told {
 }
 
 fn a_workbench() -> Told {
+    let tombstones = InMemoryTombstones::new();
     let broadcaster = Broadcaster::new();
-    let projects = Arc::new(InMemoryKnownProjects::new());
+    let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
     let telling = Arc::new(TellingNotices::around(
-        Arc::new(InMemoryNoticeCatalog::beside(projects.clone())),
+        Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
         broadcaster.clone(),
     ));
 
@@ -35,13 +37,16 @@ fn a_workbench() -> Told {
                 settings_store: Arc::new(InMemoryEventStore::new()),
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: telling.clone(),
-                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(
+                    tombstones.clone(),
+                ))),
                 projects: ProjectParts::of(Arc::new(TellingProjects::around(
                     ProjectParts::of(projects),
                     telling,
                 ))),
+                tombstones: Arc::new(tombstones.clone()),
             },
-            Arc::new(InMemoryKnownBlocks::new()),
+            Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
             AddressKey::drawn(),
         ),
@@ -182,10 +187,11 @@ fn a_notice_for_bo() -> NoticeSummary {
 
 #[tokio::test]
 async fn nobody_is_told_of_a_notice_remembered_in_a_transaction_that_is_dropped() {
+    let tombstones = InMemoryTombstones::new();
     // given: bo following his own notices
     let told = a_workbench();
     let telling = TellingNotices::around(
-        Arc::new(InMemoryNoticeCatalog::new()),
+        Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
         told.broadcaster.clone(),
     );
     let (_bo_s, mut bo) = told.following(an_account("account_bo"), MINE).await;
@@ -209,11 +215,12 @@ async fn nobody_is_told_of_a_notice_remembered_in_a_transaction_that_is_dropped(
 
 #[tokio::test]
 async fn nobody_is_told_of_a_project_deleted_in_a_transaction_that_is_dropped() {
+    let tombstones = InMemoryTombstones::new();
     // given: a notice for bo kept
     let told = a_workbench();
-    let projects = Arc::new(InMemoryKnownProjects::new());
+    let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
     let telling = Arc::new(TellingNotices::around(
-        Arc::new(InMemoryNoticeCatalog::beside(projects.clone())),
+        Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
         told.broadcaster.clone(),
     ));
     let deleting = TellingProjects::around(ProjectParts::of(projects), telling.clone());

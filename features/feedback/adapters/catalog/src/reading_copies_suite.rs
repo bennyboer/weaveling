@@ -50,10 +50,10 @@ impl<C: KnownReadingCopies> Committing<'_, C> {
     ) -> Result<u64, CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
             let forgotten = self
-                .catalog
-                .forget_tombstones_laid_before(transaction, before, at_most)
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
                 .await
-                .map_err(Tried::Refused)?;
+                .map_err(|failed| Tried::Refused(CatalogError::backend(failed)))?;
 
             Ok(forgotten)
         })

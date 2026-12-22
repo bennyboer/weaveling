@@ -24,11 +24,12 @@ members-core = { version = "0.1.0", path = "../core", package = "weaveling-membe
 members-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-members-rest" }
 members-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-members-messaging" }
 members-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-members-store" }
+tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 
 [features]
-postgres = ["dep:sqlx", "members-catalog/postgres", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "inbox/postgres", "accounts-support/postgres", "projects-support/postgres"]
-sqlite = ["dep:sqlx", "members-catalog/sqlite", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "inbox/sqlite", "accounts-support/sqlite", "projects-support/sqlite"]
+postgres = ["dep:sqlx", "members-catalog/postgres", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "inbox/postgres", "accounts-support/postgres", "projects-support/postgres", "tombstones/postgres"]
+sqlite = ["dep:sqlx", "members-catalog/sqlite", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "inbox/sqlite", "accounts-support/sqlite", "projects-support/sqlite", "tombstones/sqlite"]
 
 [dev-dependencies]
 email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email" }

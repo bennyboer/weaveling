@@ -183,14 +183,12 @@ impl AppearanceCatalog for TellingAppearances {
         Ok(appeared)
     }
 
-    async fn forget_tombstones_laid_before(
+    async fn forget_projects_of_subjects_long_gone(
         &self,
         transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
+    ) -> Result<(), CatalogError> {
         self.kept
-            .forget_tombstones_laid_before(transaction, before, at_most)
+            .forget_projects_of_subjects_long_gone(transaction)
             .await
     }
 

@@ -14,12 +14,13 @@ speech = { version = "0.1.0", path = "../../../../libraries/speech", package = "
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
 blocks-support = { version = "0.1.0", path = "../../../../libraries/blocks-support", package = "weaveling-blocks-support" }
+tombstones = { version = "0.1.0", path = "../../../../libraries/tombstones", package = "weaveling-tombstones" }
 
 guests-core = { version = "0.1.0", path = "../../core", package = "weaveling-guests-core" }
 
 [features]
-postgres = ["dep:sqlx", "transacting/postgres", "blocks-support/postgres"]
-sqlite = ["dep:sqlx", "sqlx/sqlite", "transacting/sqlite", "blocks-support/sqlite"]
+postgres = ["dep:sqlx", "transacting/postgres", "blocks-support/postgres", "tombstones/postgres"]
+sqlite = ["dep:sqlx", "sqlx/sqlite", "transacting/sqlite", "blocks-support/sqlite", "tombstones/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }

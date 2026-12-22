@@ -84,7 +84,7 @@ impl AssetUses for PostgresAssetUses {
             .bind(holder_kind)
             .bind(&holder)
             .bind(crate::kept::to_size_column(version.count())?)
-            .bind(assets.is_empty().then_some(at))
+            .bind(assets.is_empty().then(|| clock::in_microseconds(at)))
             .fetch_optional(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -150,7 +150,7 @@ impl AssetUses for PostgresAssetUses {
         sqlx::query(KEEP_READING_COPY)
             .bind(copy.to_string())
             .bind(crate::kept::to_size_column(version.count())?)
-            .bind(open_until)
+            .bind(open_until.map(clock::in_microseconds))
             .bind(crate::kept::uses::to_purpose_column(
                 Purpose::ReadingCopyImage,
             ))
@@ -191,8 +191,9 @@ impl AssetUses for PostgresAssetUses {
         rows.iter()
             .map(|row| {
                 let copy: String = row.try_get("copy").map_err(CatalogError::backend)?;
-                let open_until: Option<OffsetDateTime> =
+                let open_until: Option<i64> =
                     row.try_get("open_until").map_err(CatalogError::backend)?;
+                let open_until = open_until.map(crate::kept::to_moment).transpose()?;
                 Ok((ReadingCopyLink::from(copy.as_str()), open_until))
             })
             .collect()
@@ -205,7 +206,7 @@ impl AssetUses for PostgresAssetUses {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await

@@ -18,6 +18,7 @@ use outbox::{InMemoryOutbox, Outbox};
 use serde_json::Value;
 use throttling::{HourlyCap, InMemoryThrottles};
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use wiring::{Context, Secrets};
 
@@ -58,6 +59,7 @@ pub fn a_workbench_mailing_through(mailer: Arc<dyn Mailer>) -> Wired {
 }
 
 fn a_workbench_through(mailer: Option<Arc<dyn Mailer>>, mailbox: Arc<FakeMailbox>) -> Wired {
+    let tombstones = InMemoryTombstones::new();
     let clock = Arc::new(FixedClock::new(clock::at(1_700_000_000)));
     let published = Arc::new(FakePublisher::default());
     let context = Context {
@@ -71,15 +73,16 @@ fn a_workbench_through(mailer: Option<Arc<dyn Mailer>>, mailbox: Arc<FakeMailbox
         outbox.clone(),
         notifications_messaging::message_for,
     ));
-    let projects = Arc::new(InMemoryKnownProjects::new());
+    let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
     let ports = Ports {
         events: store.clone(),
         settings: Arc::new(InMemoryEventStore::new()),
         transactions: Arc::new(InMemoryTransactions::new()),
-        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
         projects: ProjectParts::of(projects.clone()),
-        catalog: Arc::new(InMemoryNoticeCatalog::beside(projects)),
-        blocks: Arc::new(InMemoryKnownBlocks::new()),
+        catalog: Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
+        blocks: Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
+        tombstones: Arc::new(tombstones.clone()),
         inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         outbox: outbox.clone(),
         mailing: mailer.map(|mailer| {

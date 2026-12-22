@@ -10,24 +10,15 @@ use crate::{Belongings, BelongingsError};
 const REMEMBER: &str = "
     INSERT INTO belongings (kind, id, owner_kind, owner)
     SELECT $1, $2, $3, $4
-    WHERE NOT EXISTS (SELECT 1 FROM belonging_tombstones WHERE kind = $1 AND id = $2)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = $1 AND id = $2)
     ON CONFLICT (kind, id, owner_kind) DO UPDATE SET owner = excluded.owner
 ";
 
 const FORGET: &str = "DELETE FROM belongings WHERE kind = $1 AND id = $2";
 
 const LAY_TOMBSTONE: &str = "
-    INSERT INTO belonging_tombstones (kind, id, laid_at) VALUES ($1, $2, $3)
+    INSERT INTO tombstones (kind, id, laid_at) VALUES ($1, $2, $3)
     ON CONFLICT DO NOTHING
-";
-
-const FORGET_OLD_TOMBSTONES: &str = "
-    DELETE FROM belonging_tombstones WHERE (kind, id) IN (
-        SELECT kind, id FROM belonging_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, kind, id
-        LIMIT $2
-    )
 ";
 
 const OWNER_OF: &str =
@@ -35,6 +26,8 @@ const OWNER_OF: &str =
 
 const LEDGER: &str = "_sqlx_migrations_belongings";
 
+/// The table of what belongs where, with a ledger of its own beside the feature's.
+/// The tombstones' own migrations lay their table beside it.
 pub fn migrations() -> Migrator {
     let mut laying = sqlx::migrate!("./migrations/postgres");
     laying.dangerous_set_table_name(LEDGER);
@@ -95,27 +88,12 @@ impl Belongings for PostgresBelongings {
         sqlx::query(LAY_TOMBSTONE)
             .bind(kind)
             .bind(id)
-            .bind(at)
+            .bind(clock::in_microseconds(at))
             .execute(&mut *connection)
             .await
             .map_err(unreachable)?;
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, BelongingsError> {
-        Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(before)
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
-            .execute(postgres::connection(transaction).map_err(unreachable)?)
-            .await
-            .map_err(unreachable)?
-            .rows_affected())
     }
 
     async fn owner_of(

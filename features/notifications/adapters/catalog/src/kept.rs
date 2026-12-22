@@ -6,6 +6,7 @@ use notifications_core::{
     Subject, SubmissionLink, Undelivered,
 };
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 
 /// What a notice is about, as the list keeps it for the bell.
 /// A mention's quote is not kept here: only its mail shows it, and the notice holds it.
@@ -170,6 +171,11 @@ pub fn to_channels(kept: Vec<KeptChannel>) -> Channels {
             KeptChannel::Mail => Channel::Mail,
         })
         .collect()
+}
+
+/// The moment kept as microseconds since the Unix epoch.
+pub fn moment(stored: i64) -> Result<OffsetDateTime, CatalogError> {
+    clock::from_microseconds(stored).ok_or_else(|| unreadable(format!("{stored} is no moment")))
 }
 
 pub fn unreadable(what: String) -> CatalogError {

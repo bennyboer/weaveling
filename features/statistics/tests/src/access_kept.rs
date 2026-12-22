@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use statistics_catalog::InMemoryWordCountCatalog;
 use statistics_core::{StatisticsCore, StatisticsError, StatisticsStores};
 use statistics_messaging::{RememberRolesListener, RememberStandingListener};
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 
 const THE_LOOM: &str = "project_loom";
@@ -36,10 +37,12 @@ fn inboxed<H: KeptHandler>(handler: H) -> Inboxed<H> {
 /// The feature with accounts, where no member has been heard of yet.
 fn heard() -> Heard {
     let access = AccessAuthorizer::new(Arc::new(InMemoryAccess::new()));
+    let tombstones = InMemoryTombstones::new();
     let statistics = StatisticsCore::new(
         StatisticsStores {
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemoryWordCountCatalog::new()),
+            catalog: Arc::new(InMemoryWordCountCatalog::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones),
         },
         access.clone(),
         Arc::new(access),

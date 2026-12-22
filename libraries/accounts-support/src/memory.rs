@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
@@ -6,6 +6,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use speech::Language;
 use time::OffsetDateTime;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
 use crate::{
@@ -23,30 +24,37 @@ struct Row {
 #[derive(Debug, Clone, Default)]
 struct Kept {
     rows: HashMap<AccountId, Row>,
-    tombstones: HashMap<AccountId, OffsetDateTime>,
 }
 
 impl Kept {
-    /// The row of an account still known, begun if there is none; none for a forgotten account.
-    fn row_of(&mut self, account: &AccountId) -> Option<&mut Row> {
-        if self.tombstones.contains_key(account) {
-            return None;
-        }
-
-        Some(self.rows.entry(account.clone()).or_default())
+    /// The row of an account, begun if there is none.
+    fn row_of(&mut self, account: &AccountId) -> &mut Row {
+        self.rows.entry(account.clone()).or_default()
     }
 }
 
 /// What a feature keeps of the accounts, in memory.
 /// What a transaction wrote is undone when it rolls back.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct InMemoryAccountPeople {
     kept: Arc<RwLock<Kept>>,
+    tombstones: InMemoryTombstones,
 }
 
 impl InMemoryAccountPeople {
-    pub fn new() -> Self {
-        Self::default()
+    /// Keeps the accounts in memory, and lays their tombstones among the feature's own.
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            kept: Arc::default(),
+            tombstones,
+        }
+    }
+
+    async fn is_forgotten(&self, account: &AccountId) -> Result<bool, AccountsError> {
+        self.tombstones
+            .is_laid(None, crate::TOMBSTONE_KIND, account.as_str())
+            .await
+            .map_err(AccountsError::backend)
     }
 
     fn read(&self) -> RwLockReadGuard<'_, Kept> {
@@ -77,10 +85,11 @@ impl KnownAccounts for InMemoryAccountPeople {
         name: &str,
     ) -> Result<(), AccountsError> {
         self.undo_on_rollback(transaction)?;
-
-        if let Some(row) = self.write().row_of(account) {
-            row.name = Some(name.to_owned());
+        if self.is_forgotten(account).await? {
+            return Ok(());
         }
+
+        self.write().row_of(account).name = Some(name.to_owned());
 
         Ok(())
     }
@@ -92,19 +101,17 @@ impl KnownAccounts for InMemoryAccountPeople {
         address: &EmailAddress,
     ) -> Result<(), AccountsError> {
         self.undo_on_rollback(transaction)?;
-        let mut kept = self.write();
-        if kept.tombstones.contains_key(account) {
+        if self.is_forgotten(account).await? {
             return Ok(());
         }
 
+        let mut kept = self.write();
         for (other, row) in &mut kept.rows {
             if other != account && row.email.as_ref() == Some(address) {
                 row.email = None;
             }
         }
-        if let Some(row) = kept.row_of(account) {
-            row.email = Some(address.clone());
-        }
+        kept.row_of(account).email = Some(address.clone());
 
         Ok(())
     }
@@ -117,10 +124,13 @@ impl KnownAccounts for InMemoryAccountPeople {
         version: Version,
     ) -> Result<(), AccountsError> {
         self.undo_on_rollback(transaction)?;
+        if self.is_forgotten(account).await? {
+            return Ok(());
+        }
 
-        if let Some(row) = self.write().row_of(account)
-            && row.language.is_none_or(|(_, kept)| kept < version)
-        {
+        let mut kept = self.write();
+        let row = kept.row_of(account);
+        if row.language.is_none_or(|(_, kept)| kept < version) {
             row.language = Some((language, version));
         }
 
@@ -134,52 +144,30 @@ impl KnownAccounts for InMemoryAccountPeople {
         at: OffsetDateTime,
     ) -> Result<(), AccountsError> {
         self.undo_on_rollback(transaction)?;
-        let mut kept = self.write();
-
-        kept.rows.remove(account);
-        kept.tombstones.entry(account.clone()).or_insert(at);
+        self.tombstones
+            .lay(transaction, crate::TOMBSTONE_KIND, account.as_str(), at)
+            .await
+            .map_err(AccountsError::backend)?;
+        self.write().rows.remove(account);
 
         Ok(())
     }
 
     async fn deleted_among(
         &self,
-        _within: Option<&mut Transaction>,
+        within: Option<&mut Transaction>,
         accounts: &[AccountId],
     ) -> Result<HashSet<AccountId>, AccountsError> {
-        let kept = self.read();
+        let asked: Vec<&str> = accounts.iter().map(AccountId::as_str).collect();
 
-        Ok(accounts
-            .iter()
-            .filter(|account| kept.tombstones.contains_key(*account))
-            .cloned()
-            .collect())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, AccountsError> {
-        self.undo_on_rollback(transaction)?;
-        let mut kept = self.write();
-
-        let oldest: BTreeMap<(OffsetDateTime, String), AccountId> = kept
+        Ok(self
             .tombstones
-            .iter()
-            .filter(|(_, laid)| **laid < before)
-            .map(|(account, laid)| ((*laid, account.to_string()), account.clone()))
-            .collect();
-        let forgotten: Vec<AccountId> = oldest
-            .into_values()
-            .take(usize::try_from(at_most).unwrap_or(usize::MAX))
-            .collect();
-        for account in &forgotten {
-            kept.tombstones.remove(account);
-        }
-
-        Ok(forgotten.len() as u64)
+            .laid_among(within, crate::TOMBSTONE_KIND, &asked)
+            .await
+            .map_err(AccountsError::backend)?
+            .into_iter()
+            .map(AccountId::from)
+            .collect())
     }
 }
 
@@ -281,22 +269,36 @@ mod tests {
     use super::*;
     use crate::suite::Workbench;
 
-    struct InMemory(InMemoryAccountPeople, InMemoryTransactions);
+    struct InMemory(
+        InMemoryAccountPeople,
+        InMemoryTombstones,
+        InMemoryTransactions,
+    );
 
     #[async_trait]
     impl Workbench for InMemory {
         type Store = InMemoryAccountPeople;
 
         async fn setup() -> Self {
-            Self(InMemoryAccountPeople::new(), InMemoryTransactions::new())
+            let tombstones = InMemoryTombstones::new();
+
+            Self(
+                InMemoryAccountPeople::new(tombstones.clone()),
+                tombstones,
+                InMemoryTransactions::new(),
+            )
         }
 
         fn store(&self) -> &Self::Store {
             &self.0
         }
 
-        fn transactions(&self) -> &dyn Transactions {
+        fn tombstones(&self) -> &dyn Tombstones {
             &self.1
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.2
         }
 
         async fn cleanup(self) {}

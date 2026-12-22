@@ -67,7 +67,7 @@ impl PostgresOutbox {
         transacting::postgres::retried(|| {
             sqlx::query(MARK_PUBLISHED)
                 .bind(entries)
-                .bind(self.clock.now())
+                .bind(clock::in_microseconds(self.clock.now()))
                 .execute(&self.pool)
         })
         .await
@@ -106,8 +106,8 @@ impl Outbox for PostgresOutbox {
         let now = self.clock.now();
         let claimed = transacting::postgres::retried(|| {
             sqlx::query(CLAIM)
-                .bind(now)
-                .bind(now + CLAIM_FOR)
+                .bind(clock::in_microseconds(now))
+                .bind(clock::in_microseconds(now + CLAIM_FOR))
                 .bind(at_most)
                 .fetch_all(&self.pool)
         })
@@ -141,7 +141,7 @@ impl Outbox for PostgresOutbox {
     ) -> Result<u64, OutboxError> {
         let gone = transacting::postgres::retried(|| {
             sqlx::query(DELETE_PUBLISHED)
-                .bind(before)
+                .bind(clock::in_microseconds(before))
                 .bind(at_most)
                 .execute(&self.pool)
         })
@@ -167,7 +167,12 @@ fn waiting(row: &PgRow) -> Result<(i64, Message), OutboxError> {
     let caused_by: Option<Uuid> = column(row, "caused_by", entry)?;
     let routing: String = column(row, "routing_key", entry)?;
     let payload: Value = column(row, "payload", entry)?;
-    let occurred_at: OffsetDateTime = column(row, "occurred_at", entry)?;
+    let occurred_at: i64 = column(row, "occurred_at", entry)?;
+    let occurred_at =
+        clock::from_microseconds(occurred_at).ok_or_else(|| OutboxError::Unreadable {
+            entry,
+            why: format!("occurred_at: {occurred_at}"),
+        })?;
 
     let routing = RoutingKey::parse(&routing).map_err(|why| OutboxError::Unreadable {
         entry,

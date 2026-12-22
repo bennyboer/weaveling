@@ -12,7 +12,6 @@ use blocks_messaging::{
     BlockProjectsForAddressesListener, ForgetBlocksOfTheGoneListener,
     ForgetDeletedAccountsListener, RememberAccountAddressesListener, RememberProjectsListener,
 };
-use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use mailing::Mailer;
@@ -20,6 +19,8 @@ use outbox::Outbox;
 use projects_support::InMemoryKnownProjects;
 use registry::{InMemoryRegistry, Registry};
 use throttling::{ForgetOldTries, HourlyCap, InMemoryThrottles, Throttles};
+use tombstones::ForgetOldTombstones;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
 use wiring::{Assembled, Context, EventSourced, Feature, Storage, Unprepared, Wired};
 
@@ -27,6 +28,7 @@ pub struct Ports {
     pub events: Arc<dyn EventStore<BlockEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn BlockCatalog>,
+    pub tombstones: Arc<dyn Tombstones>,
     pub projects: ProjectParts,
     pub accounts: Arc<dyn KnownAccounts>,
     pub registry: Arc<dyn Registry>,
@@ -43,6 +45,7 @@ pub fn core(ports: &Ports, context: &Context) -> BlocksCore {
             transactions: ports.transactions.clone(),
             registry: ports.registry.clone(),
             catalog: ports.catalog.clone(),
+            tombstones: ports.tombstones.clone(),
         },
         Remembered {
             projects: ports.projects.clone(),
@@ -149,12 +152,15 @@ impl Feature for BlockFeature {
             outbox,
         } = EventSourced::in_memory(blocks_messaging::message_for, context);
 
+        let tombstones = InMemoryTombstones::new();
+
         Ports {
             events,
             transactions,
             catalog: Arc::new(InMemoryBlockCatalog::new()),
-            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
-            accounts: Arc::new(InMemoryKnownAccounts::new()),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+            accounts: Arc::new(InMemoryKnownAccounts::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones),
             registry: Arc::new(InMemoryRegistry::new()),
             throttles: Arc::new(InMemoryThrottles::default()),
             mailing: None,
@@ -184,6 +190,7 @@ impl Feature for BlockFeature {
                 pool.clone(),
             ))),
             accounts: Arc::new(blocks_catalog::PostgresKnownAccounts::new(pool.clone())),
+            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             registry: Arc::new(registry::PostgresRegistry::new(pool.clone())),
             throttles: Arc::new(throttling::PostgresThrottles::new(pool)),
             mailing: None,
@@ -199,6 +206,7 @@ impl Feature for BlockFeature {
             outbox::postgres::migrations(),
             blocks_catalog::postgres::migrations(),
             projects_support::postgres::migrations(),
+            tombstones::postgres::migrations(),
             registry::postgres::migrations(),
             inbox::postgres::migrations(),
             throttling::postgres::migrations(),
@@ -226,6 +234,7 @@ impl Feature for BlockFeature {
                 pool.clone(),
             ))),
             accounts: Arc::new(blocks_catalog::SqliteKnownAccounts::new(pool.clone())),
+            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             registry: Arc::new(registry::SqliteRegistry::new(pool.clone())),
             throttles: Arc::new(throttling::SqliteThrottles::new(pool)),
             mailing: None,
@@ -241,6 +250,7 @@ impl Feature for BlockFeature {
             outbox::sqlite::migrations(),
             blocks_catalog::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            tombstones::sqlite::migrations(),
             registry::sqlite::migrations(),
             inbox::sqlite::migrations(),
             throttling::sqlite::migrations(),
@@ -261,12 +271,12 @@ mod tests {
     use std::sync::Arc;
 
     use blocks_core::{BlockedFrom, BlockedSubject, Blocking, ProjectLink};
-    use chores::TOMBSTONES_KEPT_FOR;
     use clock::FixedClock;
     use eventsourcing::{AccountId, Agent, Version};
     use messaging::{FakePublisher, InMemoryDeliveries, InProcessDispatcher};
     use projects_support::HearsProjects;
     use time::{Duration, OffsetDateTime};
+    use tombstones::TOMBSTONES_KEPT_FOR;
 
     use wiring::Secrets;
 

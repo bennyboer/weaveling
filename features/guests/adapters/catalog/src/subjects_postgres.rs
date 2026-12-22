@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use guests_core::{CatalogError, KnownSubject, ProjectLink, Subject, SubjectCatalog};
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::Transaction;
 use transacting::postgres;
 
@@ -10,9 +11,7 @@ use crate::kept;
 const KEEP_SUBJECT: &str = "
     INSERT INTO subjects (subject_kind, subject_id, project, open_until, version)
     SELECT $1, $2, $3, $4, $5
-    WHERE NOT EXISTS (
-        SELECT 1 FROM subject_tombstones WHERE subject_kind = $1 AND subject_id = $2
-    )
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = $6 AND id = $2)
     ON CONFLICT (subject_kind, subject_id) DO UPDATE
     SET project    = EXCLUDED.project,
         open_until = EXCLUDED.open_until,
@@ -22,20 +21,13 @@ const KEEP_SUBJECT: &str = "
 
 const FORGET_SUBJECT: &str = "DELETE FROM subjects WHERE subject_kind = $1 AND subject_id = $2";
 
-const LAY_SUBJECT_TOMBSTONE: &str = "
-    INSERT INTO subject_tombstones (subject_kind, subject_id, laid_at) VALUES ($1, $2, $3)
-    ON CONFLICT DO NOTHING
-";
-
 const FORGET_SUBJECT_NAME: &str =
     "DELETE FROM subject_names WHERE subject_kind = $1 AND subject_id = $2";
 
 const KEEP_SUBJECT_NAME: &str = "
     INSERT INTO subject_names (subject_kind, subject_id, name, version)
     SELECT $1, $2, $3, $4
-    WHERE NOT EXISTS (
-        SELECT 1 FROM subject_tombstones WHERE subject_kind = $1 AND subject_id = $2
-    )
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = $5 AND id = $2)
     ON CONFLICT (subject_kind, subject_id) DO UPDATE
     SET name    = EXCLUDED.name,
         version = EXCLUDED.version
@@ -54,23 +46,18 @@ const CLOSED_BEFORE: &str = "
     ORDER BY subject_kind, subject_id
 ";
 
-const FORGET_OLD_SUBJECT_TOMBSTONES: &str = "
-    DELETE FROM subject_tombstones WHERE (subject_kind, subject_id) IN (
-        SELECT subject_kind, subject_id FROM subject_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, subject_kind, subject_id
-        LIMIT $2
-    )
-";
-
-/// The subjects heard of, on PostgreSQL, with a tombstone for each one gone.
+/// The subjects heard of, on PostgreSQL, with a tombstone for each one gone among the feature's own.
 pub struct PostgresSubjectCatalog {
     pool: PgPool,
+    tombstones: PostgresTombstones,
 }
 
 impl PostgresSubjectCatalog {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            tombstones: PostgresTombstones::new(pool.clone()),
+            pool,
+        }
     }
 }
 
@@ -88,8 +75,9 @@ impl SubjectCatalog for PostgresSubjectCatalog {
             .bind(kind)
             .bind(id)
             .bind(known.project.as_str())
-            .bind(known.open_until)
+            .bind(known.open_until.map(clock::in_microseconds))
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
+            .bind(crate::tombstone_kinds::of_subject(subject).0)
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -113,15 +101,12 @@ impl SubjectCatalog for PostgresSubjectCatalog {
                 .await
                 .map_err(CatalogError::backend)?;
         }
-        sqlx::query(LAY_SUBJECT_TOMBSTONE)
-            .bind(kind)
-            .bind(id)
-            .bind(at)
-            .execute(&mut *connection)
-            .await
-            .map_err(CatalogError::backend)?;
+        let (kind, id) = crate::tombstone_kinds::of_subject(subject);
 
-        Ok(())
+        self.tombstones
+            .lay(transaction, kind, id, at)
+            .await
+            .map_err(CatalogError::backend)
     }
 
     async fn known(&self, subject: &Subject) -> Result<Option<KnownSubject>, CatalogError> {
@@ -138,7 +123,9 @@ impl SubjectCatalog for PostgresSubjectCatalog {
 
                 Ok(KnownSubject {
                     project: ProjectLink::from(project.as_str()),
-                    open_until: row.try_get("open_until").map_err(CatalogError::backend)?,
+                    open_until: kept::to_optional_moment(
+                        row.try_get("open_until").map_err(CatalogError::backend)?,
+                    )?,
                 })
             })
             .transpose()
@@ -157,6 +144,7 @@ impl SubjectCatalog for PostgresSubjectCatalog {
             .bind(id)
             .bind(name)
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
+            .bind(crate::tombstone_kinds::of_subject(subject).0)
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -181,7 +169,7 @@ impl SubjectCatalog for PostgresSubjectCatalog {
 
     async fn closed_before(&self, before: OffsetDateTime) -> Result<Vec<Subject>, CatalogError> {
         sqlx::query(CLOSED_BEFORE)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .fetch_all(&self.pool)
             .await
             .map_err(CatalogError::backend)?
@@ -193,20 +181,5 @@ impl SubjectCatalog for PostgresSubjectCatalog {
                 kept::subjects::to_subject(&kind, &id)
             })
             .collect()
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_SUBJECT_TOMBSTONES)
-            .bind(before)
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
     }
 }

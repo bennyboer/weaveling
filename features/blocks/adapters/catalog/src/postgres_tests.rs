@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use test_harness::PostgresFixture;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::{PostgresTransactions, Transactions};
 
 use crate::postgres;
@@ -11,6 +12,7 @@ struct OnPostgres {
     transactions: PostgresTransactions,
     catalog: PostgresBlockCatalog,
     accounts: PostgresKnownAccounts,
+    tombstones: PostgresTombstones,
 }
 
 #[async_trait]
@@ -21,16 +23,19 @@ impl Workbench for OnPostgres {
     async fn setup() -> Self {
         let fixture = PostgresFixture::setup().await;
         let pool = fixture.create_schema("blocks").await;
-        postgres::migrations()
-            .run(&pool)
-            .await
-            .expect("the schema should lay down in an empty namespace");
+        for migrations in [postgres::migrations(), tombstones::postgres::migrations()] {
+            migrations
+                .run(&pool)
+                .await
+                .expect("the schema should lay down in an empty namespace");
+        }
 
         Self {
             fixture,
             transactions: PostgresTransactions::new(pool.clone()),
             catalog: PostgresBlockCatalog::new(pool.clone()),
-            accounts: PostgresKnownAccounts::new(pool),
+            accounts: PostgresKnownAccounts::new(pool.clone()),
+            tombstones: PostgresTombstones::new(pool),
         }
     }
 
@@ -40,6 +45,10 @@ impl Workbench for OnPostgres {
 
     fn accounts(&self) -> &Self::Accounts {
         &self.accounts
+    }
+
+    fn tombstones(&self) -> &dyn Tombstones {
+        &self.tombstones
     }
 
     fn transactions(&self) -> &dyn Transactions {

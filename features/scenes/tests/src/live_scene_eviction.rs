@@ -18,6 +18,7 @@ use scenes_store::InMemorySceneStore;
 use scenes_sync::{LiveScenes, Message, Presence};
 use time::{Duration, OffsetDateTime};
 use tokio::sync::Notify;
+use tombstones::InMemoryTombstones;
 use transacting::{Failure, InMemoryTransactions, Transaction, Transactions};
 use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
@@ -271,16 +272,20 @@ fn a_workbench() -> Workbench {
         held: InMemoryTransactions::new(),
         stalled: Mutex::new(None),
     });
+    let tombstones = InMemoryTombstones::new();
     let service = ScenesCore::new(
         SceneStores {
             store: store.clone(),
             transactions: transactions.clone(),
-            catalog: Arc::new(InMemorySceneCatalog::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
         },
         Remembered {
-            belongings: Arc::new(InMemoryBelongings::new()),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
+                tombstones.clone(),
+            )),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),

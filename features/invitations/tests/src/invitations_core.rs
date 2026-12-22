@@ -30,11 +30,14 @@ fn core_committing_with(
             transactions: Arc::new(transactions),
             catalog: wired.catalog.clone(),
             keys: wired.keys.clone(),
+            tombstones: Arc::new(wired.tombstones.clone()),
         },
         Remembered {
             blocks: wired.blocks.clone(),
             access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(
+                wired.tombstones.clone(),
+            ))),
             projects: ProjectParts::of(wired.projects.clone()),
         },
         Guards {

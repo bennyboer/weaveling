@@ -30,8 +30,7 @@ impl CatalogError {
 /// Personal data: none.
 /// `board_summaries` keeps each board's project.
 /// `board_ideas` keeps which ideas each board holds.
-/// `board_tombstones` and `idea_tombstones` keep what is gone.
-/// They also keep since when.
+/// The tombstones of what is gone, of kinds `board` and `idea`, are laid in the shared `tombstones` table.
 /// Kept to find a project's board, and the boards that hold an idea.
 /// Cleaned up: `catalogue-board` forgets a discarded board and leaves a tombstone.
 /// `forget-old-board-tombstones` forgets tombstones after a while.
@@ -71,13 +70,6 @@ pub trait BoardCatalog: Send + Sync {
         idea: &IdeaLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
 
     async fn held_though_tombstoned(
         &self,

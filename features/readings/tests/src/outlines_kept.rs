@@ -21,10 +21,11 @@ const TITLES: &str = "readings-keep-book-titles";
 
 /// The readings keeping their books' outlines and titles as they hear them, where every scene has a text.
 async fn a_workbench() -> Wired {
+    let sample = Bench::sample(Arc::new(FixedClock::new(clock::at(1_700_000_000))));
     let wired = Bench {
-        books: Arc::new(InMemoryKnownBooks::new()),
-        scene_texts: Arc::new(InMemoryKnownSceneTexts::new()),
-        ..Bench::sample(Arc::new(FixedClock::new(clock::at(1_700_000_000))))
+        books: Arc::new(InMemoryKnownBooks::new(sample.tombstones.clone())),
+        scene_texts: Arc::new(InMemoryKnownSceneTexts::new(sample.tombstones.clone())),
+        ..sample
     }
     .wired();
     for scene in ["scene_harbour", "scene_wall", "scene_stalls"] {

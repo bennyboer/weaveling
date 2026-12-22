@@ -1,7 +1,6 @@
 use serde_json::Value;
 use sqlx::postgres::PgRow;
 use sqlx::{Postgres, Row};
-use time::OffsetDateTime;
 
 use transacting::Transaction;
 
@@ -31,7 +30,14 @@ impl<E> PostgresEventStore<E> {
         })?;
         let body: Value = column(row, "body", aggregate, kind)?;
         let agent: String = column(row, "agent", aggregate, kind)?;
-        let occurred_at: OffsetDateTime = column(row, "occurred_at", aggregate, kind)?;
+        let occurred_at: i64 = column(row, "occurred_at", aggregate, kind)?;
+        let occurred_at = clock::from_microseconds(occurred_at).ok_or_else(|| {
+            StoreError::backend(
+                aggregate,
+                kind,
+                format!("{occurred_at} was written where a moment belongs"),
+            )
+        })?;
         let is_snapshot: bool = column(row, "is_snapshot", aggregate, kind)?;
         let context: Value = column(row, "context", aggregate, kind)?;
         let context = AggregateContext::read(&context).ok_or_else(|| {

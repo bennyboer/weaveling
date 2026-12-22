@@ -557,6 +557,7 @@ async fn a_sign_up_whose_account_cannot_be_kept_frees_its_address_again() {
             catalog: wired.catalog.clone(),
             trash: wired.trash.clone(),
             projects: ProjectParts::of(wired.projects.clone()),
+            tombstones: Arc::new(wired.tombstones.clone()),
         },
         wired.mailbox.clone(),
         wired.clock.clone(),

@@ -5,16 +5,16 @@ use eventsourcing::GuestId;
 use feedback_core::{CatalogError, KnownProjectGuestLink, KnownProjectGuests};
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::Transaction;
 use transacting::postgres;
-
-use crate::kept;
 
 const JOINED_OR_LET_GO: &str = "
     INSERT INTO known_project_guest_guests (guest, known, known_since, version, let_go)
     SELECT $1, $2, $3, $4, $5
     WHERE NOT EXISTS (
-        SELECT 1 FROM known_project_guest_tombstones WHERE known = $2 AND laid_at >= $3
+        SELECT 1 FROM tombstones
+        WHERE kind = 'known-project-guest' AND id = $2 AND laid_at >= $3
     )
     ON CONFLICT (guest) DO UPDATE
     SET known = excluded.known,
@@ -29,7 +29,8 @@ const CONSENTS: &str = "
     INSERT INTO known_project_guests (known, mentions_by_mail, known_since, version)
     SELECT $1, $2, $3, $4
     WHERE NOT EXISTS (
-        SELECT 1 FROM known_project_guest_tombstones WHERE known = $1 AND laid_at >= $3
+        SELECT 1 FROM tombstones
+        WHERE kind = 'known-project-guest' AND id = $1 AND laid_at >= $3
     )
     ON CONFLICT (known) DO UPDATE
     SET mentions_by_mail = excluded.mentions_by_mail,
@@ -39,26 +40,11 @@ const CONSENTS: &str = "
         < (excluded.known_since, excluded.version)
 ";
 
-const LAY_TOMBSTONE: &str = "
-    INSERT INTO known_project_guest_tombstones (known, laid_at) VALUES ($1, $2)
-    ON CONFLICT (known) DO UPDATE
-    SET laid_at = GREATEST(known_project_guest_tombstones.laid_at, excluded.laid_at)
-";
-
 const FORGET_GUESTS: &str =
     "DELETE FROM known_project_guest_guests WHERE known = $1 AND known_since <= $2";
 
 const FORGET_CONSENTS: &str =
     "DELETE FROM known_project_guests WHERE known = $1 AND known_since <= $2";
-
-const FORGET_OLD_TOMBSTONES: &str = "
-    DELETE FROM known_project_guest_tombstones WHERE known IN (
-        SELECT known FROM known_project_guest_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, known
-        LIMIT $2
-    )
-";
 
 const TOLD_OF_MENTIONS_AMONG: &str = "
     SELECT guests.guest FROM known_project_guest_guests guests
@@ -70,11 +56,15 @@ const TOLD_OF_MENTIONS_AMONG: &str = "
 /// kept beside the feedback.
 pub struct PostgresKnownProjectGuests {
     pool: PgPool,
+    tombstones: PostgresTombstones,
 }
 
 impl PostgresKnownProjectGuests {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            tombstones: PostgresTombstones::new(pool.clone()),
+            pool,
+        }
     }
 }
 
@@ -91,7 +81,7 @@ async fn keep_guest(
     sqlx::query(JOINED_OR_LET_GO)
         .bind(guest.as_str())
         .bind(known.as_str())
-        .bind(kept::moments::to_column(known_since))
+        .bind(clock::in_microseconds(known_since))
         .bind(i64::try_from(version).map_err(CatalogError::backend)?)
         .bind(let_go)
         .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
@@ -125,7 +115,7 @@ impl KnownProjectGuests for PostgresKnownProjectGuests {
         sqlx::query(CONSENTS)
             .bind(known.as_str())
             .bind(consents)
-            .bind(kept::moments::to_column(known_since))
+            .bind(clock::in_microseconds(known_since))
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
@@ -151,37 +141,25 @@ impl KnownProjectGuests for PostgresKnownProjectGuests {
         known: &KnownProjectGuestLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        sqlx::query(LAY_TOMBSTONE)
-            .bind(known.as_str())
-            .bind(kept::moments::to_column(at))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+        self.tombstones
+            .lay_again(
+                transaction,
+                crate::tombstone_kinds::KNOWN_PROJECT_GUEST,
+                known.as_str(),
+                at,
+            )
             .await
             .map_err(CatalogError::backend)?;
         for forgetting in [FORGET_GUESTS, FORGET_CONSENTS] {
             sqlx::query(forgetting)
                 .bind(known.as_str())
-                .bind(kept::moments::to_column(at))
+                .bind(clock::in_microseconds(at))
                 .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
                 .await
                 .map_err(CatalogError::backend)?;
         }
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(kept::moments::to_column(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
     }
 
     async fn told_of_mentions_among(

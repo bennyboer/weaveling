@@ -12,23 +12,17 @@ pub mod postgres;
 #[cfg(feature = "sqlite")]
 pub mod sqlite;
 
-#[cfg(any(feature = "postgres", feature = "sqlite"))]
-use time::OffsetDateTime;
-
 pub use error::ProjectsError;
 pub use hearing::{HearsProjects, KeepsProjects};
 pub use keeping::KnownProjects;
 pub use memory::InMemoryKnownProjects;
 pub use parts::{ProjectNames, ProjectTrash};
 
+/// The kind of the tombstone laid for a deleted project, among a feature's own tombstones.
+pub const TOMBSTONE_KIND: &str = "project";
+
 #[cfg(feature = "postgres")]
 pub use postgres::PostgresKnownProjects;
 
 #[cfg(feature = "sqlite")]
 pub use sqlite::SqliteKnownProjects;
-
-/// A moment as the microseconds since the Unix epoch, as the tombstones keep it.
-#[cfg(any(feature = "postgres", feature = "sqlite"))]
-fn in_microseconds(at: OffsetDateTime) -> i64 {
-    i64::try_from(at.unix_timestamp_nanos() / 1_000).expect("a moment fits a signed 64-bit column")
-}

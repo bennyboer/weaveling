@@ -3,7 +3,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chores::{Chore, ForgetOldTombstones};
+use chores::Chore;
+use tombstones::ForgetOldTombstones;
 
 use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};

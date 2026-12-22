@@ -34,7 +34,7 @@ impl EmailAddresses for PostgresSecrets {
         let done = sqlx::query(CLAIM)
             .bind(email.as_str())
             .bind(account.to_string())
-            .bind(at)
+            .bind(clock::in_microseconds(at))
             .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;
@@ -58,8 +58,8 @@ impl EmailAddresses for PostgresSecrets {
             .bind(email.as_str())
             .bind(from.to_string())
             .bind(to.to_string())
-            .bind(claimed_before)
-            .bind(at)
+            .bind(clock::in_microseconds(claimed_before))
+            .bind(clock::in_microseconds(at))
             .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
             .map_err(SecretsError::backend)?;

@@ -13,18 +13,18 @@ const BOOK: &str = "book";
 const SECTIONS: &str = "sections";
 const SCENES: &str = "scenes";
 
-/// A copy as a row of the databases holds it, each moment already read by the database's own means.
+/// A copy as a row of the databases holds it, each moment in microseconds since the Unix epoch.
 pub(crate) struct KeptReadingCopySummary {
     pub copy: String,
     pub project: String,
     pub name: String,
     pub made_by_kind: String,
     pub made_by: Option<String>,
-    pub made_at: OffsetDateTime,
+    pub made_at: i64,
     pub extent: String,
     pub extent_count: Option<i64>,
-    pub open_until: Option<OffsetDateTime>,
-    pub deleted_on: Option<OffsetDateTime>,
+    pub open_until: Option<i64>,
+    pub deleted_on: Option<i64>,
 }
 
 /// Who made a copy, as the databases keep it: the kind of agent, and the account's id if it is one.
@@ -57,11 +57,11 @@ impl KeptReadingCopySummary {
             name: ReadingCopyName::new(&self.name)
                 .map_err(|_| unreadable(format!("{:?} is no copy's name", self.name)))?,
             made_by: to_maker(&self.made_by_kind, self.made_by)?,
-            made_at: self.made_at,
+            made_at: moment(self.made_at)?,
             extent: to_extent(&self.extent, self.extent_count)?,
             times: Times {
-                open_until: self.open_until,
-                deleted_on: self.deleted_on,
+                open_until: self.open_until.map(moment).transpose()?,
+                deleted_on: self.deleted_on.map(moment).transpose()?,
             },
         })
     }
@@ -90,6 +90,10 @@ fn to_extent(kind: &str, count: Option<i64>) -> Result<Extent, CatalogError> {
             "{kind} {count:?} is not what a copy holds"
         ))),
     }
+}
+
+fn moment(stored: i64) -> Result<OffsetDateTime, CatalogError> {
+    clock::from_microseconds(stored).ok_or_else(|| unreadable(format!("{stored} is no moment")))
 }
 
 fn unreadable(why: String) -> CatalogError {

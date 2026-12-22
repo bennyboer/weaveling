@@ -7,8 +7,8 @@ CREATE TABLE notices (
     subject_id       TEXT COLLATE "C",
     about            JSONB            NOT NULL,
     channels         JSONB            NOT NULL,
-    noted_at         TIMESTAMPTZ      NOT NULL,
-    dismissed_at     TIMESTAMPTZ,
+    noted_at         BIGINT           NOT NULL,
+    dismissed_at     BIGINT,
     guest            TEXT COLLATE "C"
 );
 
@@ -22,27 +22,11 @@ CREATE INDEX notices_by_subject ON notices (subject_kind, subject_id)
     WHERE subject_id IS NOT NULL;
 
 
-CREATE TABLE notice_tombstones (
-    notice           TEXT COLLATE "C" PRIMARY KEY,
-    laid_at          TIMESTAMPTZ      NOT NULL
-);
-
-CREATE INDEX notice_tombstones_by_laid_at ON notice_tombstones (laid_at);
-
 CREATE TABLE delivery_claims (
     notice           TEXT COLLATE "C" NOT NULL,
     channel          TEXT COLLATE "C" NOT NULL,
-    claimed_at       TIMESTAMPTZ NOT NULL,
+    claimed_at       BIGINT      NOT NULL,
     PRIMARY KEY (notice, channel)
 );
 
 CREATE INDEX delivery_claims_by_claimed_at ON delivery_claims (claimed_at);
-
-CREATE TABLE subject_tombstones (
-    subject_kind     TEXT COLLATE "C" NOT NULL,
-    subject_id       TEXT COLLATE "C" NOT NULL,
-    laid_at          TIMESTAMPTZ      NOT NULL,
-    PRIMARY KEY (subject_kind, subject_id)
-);
-
-CREATE INDEX subject_tombstones_by_laid_at ON subject_tombstones (laid_at);

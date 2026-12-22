@@ -63,8 +63,8 @@ mod tests {
     use inbox::{InMemoryInbox, Inboxed};
     use members_catalog::InMemoryMembershipCatalog;
     use members_core::{
-        AccountParts, InMemoryAccountPeople, InMemoryKnownProjects, Member, MembersAuthorizer,
-        MembershipCatalog, ProjectMembers, ProjectTrash, Role,
+        AccountParts, InMemoryAccountPeople, InMemoryKnownProjects, InMemoryTombstones, Member,
+        MembersAuthorizer, MembershipCatalog, ProjectMembers, ProjectTrash, Role,
     };
     use messaging::{Listener, RoutingKey};
     use serde_json::json;
@@ -118,7 +118,8 @@ mod tests {
 
     fn bench_hearing_in(hearings: InMemoryTransactions) -> Bench {
         let catalog = Arc::new(InMemoryMembershipCatalog::new());
-        let projects = Arc::new(InMemoryKnownProjects::new());
+        let tombstones = InMemoryTombstones::new();
+        let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
         let authorizer = Arc::new(Telling {
             inner: MembersAuthorizer::new(catalog.clone(), projects.clone(), projects.clone()),
             told: Mutex::new(Vec::new()),
@@ -128,8 +129,11 @@ mod tests {
                 store: Arc::new(InMemoryEventStore::new()),
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: catalog.clone(),
-                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(
+                    tombstones.clone(),
+                ))),
                 projects: projects.clone(),
+                tombstones: Arc::new(tombstones),
             },
             authorizer.clone(),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

@@ -1,5 +1,4 @@
 use async_trait::async_trait;
-use clock::text;
 use eventsourcing::{AccountId, Version};
 use members_core::{
     CatalogError, Leaving, Membership, MembershipCatalog, Pictured, ProjectLink, ProjectMembers,
@@ -185,8 +184,8 @@ impl MembershipCatalog for SqliteMembershipCatalog {
         sqlx::query(REMEMBER_LEAVING)
             .bind(account.as_str())
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
-            .bind(until.map(text::serialize))
-            .bind(until.is_none().then(|| text::to_text(at)))
+            .bind(until.map(clock::in_microseconds))
+            .bind(until.is_none().then(|| clock::in_microseconds(at)))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -201,7 +200,7 @@ impl MembershipCatalog for SqliteMembershipCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_SETTLED_LEAVING)
-            .bind(text::to_text(before))
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
@@ -218,12 +217,12 @@ impl MembershipCatalog for SqliteMembershipCatalog {
                 .await
                 .map_err(CatalogError::backend)?;
             if let Some(row) = row {
-                let until: String = row.try_get("until").map_err(CatalogError::backend)?;
+                let until: i64 = row.try_get("until").map_err(CatalogError::backend)?;
                 found.push(Leaving {
                     account: account.clone(),
-                    until: text::read(&until).ok_or_else(|| {
+                    until: clock::from_microseconds(until).ok_or_else(|| {
                         CatalogError::Backend(
-                            format!("until holds {until:?}, which is no time").into(),
+                            format!("until holds {until}, which is no time").into(),
                         )
                     })?,
                 });
@@ -246,7 +245,7 @@ impl MembershipCatalog for SqliteMembershipCatalog {
             .bind(account.as_str())
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(picture)
-            .bind(picture.is_none().then(|| text::to_text(at)))
+            .bind(picture.is_none().then(|| clock::in_microseconds(at)))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -261,7 +260,7 @@ impl MembershipCatalog for SqliteMembershipCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_SETTLED_PICTURES)
-            .bind(text::to_text(before))
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await

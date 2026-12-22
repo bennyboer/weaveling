@@ -41,11 +41,12 @@ async fn readings() -> Readings {
 /// The readings as `readings` sets them up, but keeping the books they hear of in place of the sample book.
 async fn readings_keeping_books() -> Readings {
     let clock = Arc::new(FixedClock::new(started()));
+    let sample = Bench::sample(clock.clone());
     let wired = Bench {
         access: Arc::new(InMemoryAccess::new()),
         with_accounts: true,
-        books: Arc::new(InMemoryKnownBooks::new()),
-        ..Bench::sample(clock.clone())
+        books: Arc::new(InMemoryKnownBooks::new(sample.tombstones.clone())),
+        ..sample
     }
     .wired();
 

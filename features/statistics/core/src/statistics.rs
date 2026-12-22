@@ -5,6 +5,7 @@ use authorizing::{AccessWatch, Act, Authorizer};
 use clock::Clock;
 use eventsourcing::Agent;
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 use crate::catalog::WordCountCatalog;
@@ -12,16 +13,18 @@ use crate::error::StatisticsError;
 use crate::link::{ProjectLink, SceneLink};
 use crate::word_count::WordCount;
 
-/// What statistics keeps of its own: its list of word counts, and the transactions it is written in.
+/// What statistics keeps of its own: its list of word counts, the tombstones of deleted scenes, and the transactions they are written in.
 pub struct StatisticsStores {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn WordCountCatalog>,
+    pub tombstones: Arc<dyn Tombstones>,
 }
 
 #[derive(Clone)]
 pub struct StatisticsCore {
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn WordCountCatalog>,
+    tombstones: Arc<dyn Tombstones>,
     access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
@@ -37,11 +40,13 @@ impl StatisticsCore {
         let StatisticsStores {
             transactions,
             catalog,
+            tombstones,
         } = stores;
 
         Self {
             transactions,
             catalog,
+            tombstones,
             access,
             authorizer,
             clock,
@@ -120,8 +125,8 @@ impl StatisticsCore {
     ) -> Result<u64, StatisticsError> {
         transacting::retrying!(&*self.transactions, |transaction| {
             let forgotten = self
-                .catalog
-                .forget_tombstones_laid_before(transaction, before, at_most)
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
                 .await?;
             let access = self
                 .access

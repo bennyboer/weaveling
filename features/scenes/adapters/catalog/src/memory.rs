@@ -4,6 +4,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use scenes_core::{CatalogError, ProjectLink, SceneCatalog, SceneId, SceneSummary, SceneTitle};
 use time::OffsetDateTime;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
 #[derive(Debug, Clone)]
@@ -30,17 +31,20 @@ impl Kept {
 #[derive(Debug, Clone, Default)]
 struct Scenes {
     kept: BTreeMap<SceneId, Kept>,
-    tombstones: BTreeMap<SceneId, OffsetDateTime>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct InMemorySceneCatalog {
+    tombstones: InMemoryTombstones,
     scenes: Arc<RwLock<Scenes>>,
 }
 
 impl InMemorySceneCatalog {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            tombstones,
+            scenes: Arc::default(),
+        }
     }
 
     fn read(&self) -> RwLockReadGuard<'_, Scenes> {
@@ -51,14 +55,30 @@ impl InMemorySceneCatalog {
         self.scenes.write().expect("scene catalog lock poisoned")
     }
 
-    fn change(&self, id: SceneId, project: &ProjectLink, changing: impl FnOnce(&mut Kept)) {
-        let mut scenes = self.write();
-
-        if scenes.tombstones.contains_key(&id) {
-            return;
+    async fn change(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+        project: &ProjectLink,
+        changing: impl FnOnce(&mut Kept) + Send,
+    ) -> Result<(), CatalogError> {
+        if self
+            .tombstones
+            .is_laid(Some(transaction), crate::TOMBSTONE_KIND, &id.to_string())
+            .await
+            .map_err(CatalogError::backend)?
+        {
+            return Ok(());
         }
 
-        changing(scenes.kept.entry(id).or_insert_with(|| Kept::of(project)));
+        changing(
+            self.write()
+                .kept
+                .entry(id)
+                .or_insert_with(|| Kept::of(project)),
+        );
+
+        Ok(())
     }
 
     fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
@@ -94,9 +114,7 @@ impl SceneCatalog for InMemorySceneCatalog {
         project: &ProjectLink,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.change(id, project, |_| {});
-
-        Ok(())
+        self.change(transaction, id, project, |_| {}).await
     }
 
     async fn retitle(
@@ -108,14 +126,13 @@ impl SceneCatalog for InMemorySceneCatalog {
         version: u64,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.change(id, project, |kept| {
+        self.change(transaction, id, project, |kept| {
             if kept.title_version < version {
                 kept.title = title.clone();
                 kept.title_version = version;
             }
-        });
-
-        Ok(())
+        })
+        .await
     }
 
     async fn note_opening(
@@ -127,14 +144,13 @@ impl SceneCatalog for InMemorySceneCatalog {
         version: u64,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.change(id, project, |kept| {
+        self.change(transaction, id, project, |kept| {
             if kept.opening_version.is_none_or(|before| before <= version) {
                 kept.opening = opening.to_owned();
                 kept.opening_version = Some(version);
             }
-        });
-
-        Ok(())
+        })
+        .await
     }
 
     async fn forget(
@@ -144,36 +160,13 @@ impl SceneCatalog for InMemorySceneCatalog {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        let mut scenes = self.write();
-
-        scenes.tombstones.entry(id).or_insert(at);
-        scenes.kept.remove(&id);
+        self.tombstones
+            .lay(transaction, crate::TOMBSTONE_KIND, &id.to_string(), at)
+            .await
+            .map_err(CatalogError::backend)?;
+        self.write().kept.remove(&id);
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut scenes = self.write();
-        let mut long_gone: Vec<(OffsetDateTime, SceneId)> = scenes
-            .tombstones
-            .iter()
-            .filter(|(_, laid)| **laid < before)
-            .map(|(scene, laid)| (*laid, *scene))
-            .collect();
-        long_gone.sort();
-        long_gone.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
-
-        for (_, scene) in &long_gone {
-            scenes.tombstones.remove(scene);
-        }
-
-        Ok(u64::try_from(long_gone.len()).expect("a count of tombstones fits"))
     }
 
     async fn summary_of(&self, id: SceneId) -> Result<Option<SceneSummary>, CatalogError> {
@@ -210,6 +203,7 @@ mod tests {
         InMemorySceneCatalog,
         InMemoryQuotationRestylingTasks,
         InMemoryTransactions,
+        InMemoryTombstones,
     );
 
     #[async_trait]
@@ -218,10 +212,13 @@ mod tests {
         type Tasks = InMemoryQuotationRestylingTasks;
 
         async fn setup() -> Self {
+            let tombstones = InMemoryTombstones::new();
+
             Self(
-                InMemorySceneCatalog::new(),
+                InMemorySceneCatalog::new(tombstones.clone()),
                 InMemoryQuotationRestylingTasks::new(),
                 InMemoryTransactions::new(),
+                tombstones,
             )
         }
 
@@ -235,6 +232,10 @@ mod tests {
 
         fn transactions(&self) -> &dyn Transactions {
             &self.2
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.3
         }
 
         async fn cleanup(self) {}

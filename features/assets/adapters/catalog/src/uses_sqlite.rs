@@ -76,7 +76,7 @@ impl AssetUses for SqliteAssetUses {
             .bind(holder_kind)
             .bind(&holder)
             .bind(crate::kept::to_size_column(version.count())?)
-            .bind(assets.is_empty().then(|| clock::text::to_text(at)))
+            .bind(assets.is_empty().then(|| clock::in_microseconds(at)))
             .fetch_optional(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -157,7 +157,7 @@ impl AssetUses for SqliteAssetUses {
         sqlx::query(KEEP_READING_COPY)
             .bind(copy.to_string())
             .bind(crate::kept::to_size_column(version.count())?)
-            .bind(open_until.map(clock::text::to_text))
+            .bind(open_until.map(clock::in_microseconds))
             .bind(crate::kept::uses::to_purpose_column(
                 Purpose::ReadingCopyImage,
             ))
@@ -211,14 +211,9 @@ impl AssetUses for SqliteAssetUses {
         rows.iter()
             .map(|row| {
                 let copy: String = row.try_get("copy").map_err(CatalogError::backend)?;
-                let open_until: Option<String> =
+                let open_until: Option<i64> =
                     row.try_get("open_until").map_err(CatalogError::backend)?;
-                let open_until = match open_until {
-                    Some(written) => Some(clock::text::read(&written).ok_or_else(|| {
-                        CatalogError::Backend(format!("no moment is {written}").into())
-                    })?),
-                    None => None,
-                };
+                let open_until = open_until.map(crate::kept::to_moment).transpose()?;
                 Ok((ReadingCopyLink::from(copy.as_str()), open_until))
             })
             .collect()
@@ -231,7 +226,7 @@ impl AssetUses for SqliteAssetUses {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD)
-            .bind(clock::text::to_text(before))
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await

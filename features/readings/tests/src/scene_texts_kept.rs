@@ -15,9 +15,11 @@ const KEEPING: &str = "readings-keep-scene-texts";
 
 /// The readings around the sample outline, whose scenes' texts are kept as they are heard.
 fn a_workbench() -> Wired {
+    let sample = Bench::sample(Arc::new(FixedClock::new(clock::at(1_700_000_000))));
+
     Bench {
-        scene_texts: Arc::new(InMemoryKnownSceneTexts::new()),
-        ..Bench::sample(Arc::new(FixedClock::new(clock::at(1_700_000_000))))
+        scene_texts: Arc::new(InMemoryKnownSceneTexts::new(sample.tombstones.clone())),
+        ..sample
     }
     .wired()
 }

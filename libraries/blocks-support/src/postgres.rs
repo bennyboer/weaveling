@@ -11,7 +11,8 @@ use crate::{Block, BlockLink, KnownBlocks, KnownBlocksError};
 
 const LEDGER: &str = "_sqlx_migrations_kept_blocks";
 
-/// The tables of the blocks kept, with a ledger of their own beside the feature's.
+/// The table of the blocks kept, with a ledger of its own beside the feature's.
+/// The tombstones' own migrations lay their table beside it.
 pub fn migrations() -> Migrator {
     let mut laying = sqlx::migrate!("./migrations/postgres");
     laying.dangerous_set_table_name(LEDGER);
@@ -23,7 +24,7 @@ const REMEMBER: &str = "
     INSERT INTO kept_blocks
         (block, blocker_kind, blocker, subject_kind, subject, blocked_from, active, version)
     SELECT $1, $2, $3, $4, $5, $6, $7, $8
-    WHERE NOT EXISTS (SELECT 1 FROM kept_block_tombstones WHERE block = $1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'block' AND id = $1)
     ON CONFLICT (block) DO UPDATE SET
         blocker_kind = COALESCE(EXCLUDED.blocker_kind, kept_blocks.blocker_kind),
         blocker = COALESCE(EXCLUDED.blocker, kept_blocks.blocker),
@@ -36,20 +37,11 @@ const REMEMBER: &str = "
 ";
 
 const LAY_TOMBSTONE: &str = "
-    INSERT INTO kept_block_tombstones (block, laid_at) VALUES ($1, $2)
+    INSERT INTO tombstones (kind, id, laid_at) VALUES ('block', $1, $2)
     ON CONFLICT DO NOTHING
 ";
 
 const FORGET: &str = "DELETE FROM kept_blocks WHERE block = $1";
-
-const FORGET_OLD_TOMBSTONES: &str = "
-    DELETE FROM kept_block_tombstones WHERE block IN (
-        SELECT block FROM kept_block_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, block
-        LIMIT $2
-    )
-";
 
 const IS_BLOCKED: &str = "
     SELECT EXISTS (
@@ -128,7 +120,7 @@ impl KnownBlocks for PostgresKnownBlocks {
     ) -> Result<(), KnownBlocksError> {
         sqlx::query(LAY_TOMBSTONE)
             .bind(id.as_str())
-            .bind(at)
+            .bind(clock::in_microseconds(at))
             .execute(postgres::connection(transaction).map_err(KnownBlocksError::backend)?)
             .await
             .map_err(KnownBlocksError::backend)?;
@@ -139,21 +131,6 @@ impl KnownBlocks for PostgresKnownBlocks {
             .map_err(KnownBlocksError::backend)?;
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, KnownBlocksError> {
-        Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(before)
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(KnownBlocksError::backend)?)
-            .await
-            .map_err(KnownBlocksError::backend)?
-            .rows_affected())
     }
 
     async fn is_blocked(
@@ -180,6 +157,8 @@ mod tests {
     use test_harness::PostgresFixture;
     use transacting::{PostgresTransactions, Transactions};
 
+    use tombstones::{PostgresTombstones, Tombstones};
+
     use crate::suite::Workbench;
 
     use super::*;
@@ -188,6 +167,7 @@ mod tests {
         fixture: PostgresFixture,
         transactions: PostgresTransactions,
         blocks: PostgresKnownBlocks,
+        tombstones: PostgresTombstones,
     }
 
     #[async_trait]
@@ -202,15 +182,25 @@ mod tests {
                 .await
                 .expect("the schema should lay down in an empty namespace");
 
+            tombstones::postgres::migrations()
+                .run(&pool)
+                .await
+                .expect("the tombstones should lay down beside it");
+
             Self {
                 fixture,
                 transactions: PostgresTransactions::new(pool.clone()),
-                blocks: PostgresKnownBlocks::new(pool),
+                blocks: PostgresKnownBlocks::new(pool.clone()),
+                tombstones: PostgresTombstones::new(pool),
             }
         }
 
         fn store(&self) -> &PostgresKnownBlocks {
             &self.blocks
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
         }
 
         fn transactions(&self) -> &dyn Transactions {

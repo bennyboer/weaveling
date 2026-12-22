@@ -1,7 +1,6 @@
 use std::error::Error;
 
 use async_trait::async_trait;
-use clock::text;
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
@@ -72,14 +71,14 @@ impl SqliteThrottles {
                     .bind(guarded)
                     .bind(about)
                     .bind(counted)
-                    .bind(text::to_text(next.last)),
+                    .bind(clock::in_microseconds(next.last)),
                 Some(before) => sqlx::query(NEXT)
                     .bind(guarded)
                     .bind(about)
                     .bind(counted)
-                    .bind(text::to_text(next.last))
+                    .bind(clock::in_microseconds(next.last))
                     .bind(i64::from(before.counted))
-                    .bind(text::to_text(before.last)),
+                    .bind(clock::in_microseconds(before.last)),
             }
             .execute(&self.pool)
             .await
@@ -98,9 +97,9 @@ fn unreachable(failure: impl Error + Send + Sync + 'static) -> ThrottlesError {
 
 fn to_tries(row: &SqliteRow) -> Result<Tries, ThrottlesError> {
     let counted: i64 = row.try_get("counted").map_err(unreachable)?;
-    let last: String = row.try_get("last").map_err(unreachable)?;
-    let last = text::read(&last).ok_or_else(|| {
-        ThrottlesError::Backend(format!("last holds {last:?}, which is no time").into())
+    let last: i64 = row.try_get("last").map_err(unreachable)?;
+    let last = clock::from_microseconds(last).ok_or_else(|| {
+        ThrottlesError::Backend(format!("last holds {last}, which is no time").into())
     })?;
 
     Ok(Tries {
@@ -163,7 +162,7 @@ impl Throttles for SqliteThrottles {
         at_most: u64,
     ) -> Result<u64, ThrottlesError> {
         Ok(sqlx::query(FORGET_OLD)
-            .bind(text::to_text(before))
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).map_err(unreachable)?)
             .execute(&self.pool)
             .await

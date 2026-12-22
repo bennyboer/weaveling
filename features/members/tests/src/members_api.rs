@@ -14,8 +14,9 @@ use inbox::{InMemoryInbox, Inboxed, KeptHandler};
 use members_catalog::InMemoryMembershipCatalog;
 use members_contract::{ChangeRoleRequest, MemberDTO, MembershipDTO, refused, role};
 use members_core::{
-    AccountParts, InMemoryAccountPeople, KIND, MembersAuthorizer, MembersCore, MembersCoreError,
-    MembersError, MembersEvent, MembersStores, MembershipCatalog, Person, ProjectLink, Role,
+    AccountParts, InMemoryAccountPeople, InMemoryTombstones, KIND, MembersAuthorizer, MembersCore,
+    MembersCoreError, MembersError, MembersEvent, MembersStores, MembershipCatalog, Person,
+    ProjectLink, Role,
 };
 use members_messaging::{LetGoOfDeletedAccountListener, RememberPicturesListener};
 use messaging::{Listener, Message};
@@ -60,14 +61,16 @@ impl Members {
 async fn a_project_of_three() -> Members {
     let store = Arc::new(InMemoryEventStore::new());
     let catalog = Arc::new(InMemoryMembershipCatalog::new());
-    let projects = Arc::new(members_core::InMemoryKnownProjects::new());
+    let tombstones = InMemoryTombstones::new();
+    let projects = Arc::new(members_core::InMemoryKnownProjects::new(tombstones.clone()));
     let core = MembersCore::new(
         MembersStores {
             store: store.clone(),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: catalog.clone(),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
             projects: projects.clone(),
+            tombstones: Arc::new(tombstones),
         },
         Arc::new(MembersAuthorizer::new(
             catalog.clone(),
@@ -438,13 +441,15 @@ async fn a_member_leaves_of_their_own_accord_and_a_stranger_has_nothing_to_leave
 async fn leaving_asks_whether_one_is_a_member_not_whether_one_may_read() {
     // given: a project, with everyone allowed to read everything
     let store = Arc::new(InMemoryEventStore::new());
+    let tombstones = InMemoryTombstones::new();
     let core = MembersCore::new(
         MembersStores {
             store,
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryMembershipCatalog::new()),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-            projects: Arc::new(members_core::InMemoryKnownProjects::new()),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
+            projects: Arc::new(members_core::InMemoryKnownProjects::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones),
         },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

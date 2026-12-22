@@ -23,6 +23,7 @@ use serde_json::json;
 use speech::Language;
 use throttling::{HourlyCap, InMemoryThrottles};
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};
 
 const BO: &str = "bo@example.org";
@@ -38,16 +39,18 @@ fn unmailing() -> NotificationsCore {
 }
 
 fn unmailing_under(key: AddressKey) -> NotificationsCore {
+    let tombstones = InMemoryTombstones::new();
     NotificationsCore::new(
         NotificationStores {
             notice_store: Arc::new(InMemoryEventStore::new()),
             settings_store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemoryNoticeCatalog::new()),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+            catalog: Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+            tombstones: Arc::new(tombstones.clone()),
         },
-        Arc::new(InMemoryKnownBlocks::new()),
+        Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         key,
     )
@@ -286,6 +289,7 @@ async fn a_notice_by_mail_is_mailed_to_the_address_of_its_account_and_recorded_a
 
 #[tokio::test]
 async fn a_notice_heard_once_is_mailed_once_even_when_a_commit_loses_its_race_and_is_tried_again() {
+    let tombstones = InMemoryTombstones::new();
     // given: bo signed up and mentioned, on transactions that may lose a race
     let mailbox = Arc::new(FakeMailbox::default());
     let transactions = Arc::new(InMemoryTransactions::new());
@@ -294,11 +298,12 @@ async fn a_notice_heard_once_is_mailed_once_even_when_a_commit_loses_its_race_an
             notice_store: Arc::new(InMemoryEventStore::new()),
             settings_store: Arc::new(InMemoryEventStore::new()),
             transactions: transactions.clone(),
-            catalog: Arc::new(InMemoryNoticeCatalog::new()),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+            catalog: Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+            tombstones: Arc::new(tombstones.clone()),
         },
-        Arc::new(InMemoryKnownBlocks::new()),
+        Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         AddressKey::drawn(),
     )
@@ -525,9 +530,10 @@ async fn a_notice_mailed_by_two_senders_at_once_goes_out_once() {
 
 #[tokio::test]
 async fn of_two_senders_that_both_found_the_mail_awaiting_only_one_sends_it() {
+    let tombstones = InMemoryTombstones::new();
     // given: a mention of bo
     let mailbox = Arc::new(FakeMailbox::default());
-    let people = Arc::new(InMemoryAccountPeople::new());
+    let people = Arc::new(InMemoryAccountPeople::new(tombstones.clone()));
     let reading = Arc::new(ReadAlongside {
         people: people.clone(),
         alongside: Mutex::new(None),
@@ -537,14 +543,15 @@ async fn of_two_senders_that_both_found_the_mail_awaiting_only_one_sends_it() {
             notice_store: Arc::new(InMemoryEventStore::new()),
             settings_store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemoryNoticeCatalog::new()),
+            catalog: Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
             accounts: AccountParts {
                 languages: reading.clone(),
                 ..AccountParts::of(people)
             },
-            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+            tombstones: Arc::new(tombstones.clone()),
         },
-        Arc::new(InMemoryKnownBlocks::new()),
+        Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         AddressKey::drawn(),
     )

@@ -3,8 +3,9 @@ use std::sync::Arc;
 use accounts_catalog::InMemoryAccountCatalog;
 use accounts_core::{
     Account, AccountError, AccountEvent, AccountId, AccountStores, AccountsCore, Dismissal,
-    EmailAddress, EmailAddresses, InMemoryKnownProjects, InvitationTicket, InvitationTickets,
-    Operators, ProjectParts, SecretStores, SecretsError, Session, Sessions, TokenDigest,
+    EmailAddress, EmailAddresses, InMemoryKnownProjects, InMemoryTombstones, InvitationTicket,
+    InvitationTickets, Operators, ProjectParts, SecretStores, SecretsError, Session, Sessions,
+    TokenDigest,
 };
 use accounts_secrets::InMemorySecrets;
 use accounts_wiring::Ports;
@@ -41,6 +42,7 @@ pub struct Wired {
     pub catalog: Arc<InMemoryAccountCatalog>,
     pub trash: Arc<InMemoryTrash>,
     pub projects: Arc<InMemoryKnownProjects>,
+    pub tombstones: InMemoryTombstones,
     pub chores: Vec<Arc<dyn Chore>>,
     pub consuming: DeliveryConsumer,
     pub publisher: Arc<InProcessDispatcher>,
@@ -71,7 +73,8 @@ pub fn a_workbench() -> Wired {
     let mailbox = Arc::new(FakeMailbox::default());
     let catalog = Arc::new(InMemoryAccountCatalog::new());
     let trash = Arc::new(InMemoryTrash::new());
-    let projects = Arc::new(InMemoryKnownProjects::new());
+    let tombstones = InMemoryTombstones::new();
+    let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
     let ports = Ports {
         events: store.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
@@ -79,6 +82,7 @@ pub fn a_workbench() -> Wired {
         catalog: catalog.clone(),
         trash: trash.clone(),
         projects: ProjectParts::of(projects.clone()),
+        tombstones: Arc::new(tombstones.clone()),
         inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         mailer: mailbox.clone(),
         outbox: told.clone(),
@@ -110,6 +114,7 @@ pub fn a_workbench() -> Wired {
         catalog,
         trash,
         projects,
+        tombstones,
         chores: wired.chores,
     }
 }
@@ -131,6 +136,7 @@ impl Wired {
                 catalog: self.catalog.clone(),
                 trash: self.trash.clone(),
                 projects: ProjectParts::of(self.projects.clone()),
+                tombstones: Arc::new(self.tombstones.clone()),
             },
             self.mailbox.clone(),
             self.clock.clone(),
@@ -146,6 +152,7 @@ impl Wired {
                 catalog: self.catalog.clone(),
                 trash: self.trash.clone(),
                 projects: ProjectParts::of(self.projects.clone()),
+                tombstones: Arc::new(self.tombstones.clone()),
             },
             Arc::new(RefusesMailing),
             self.clock.clone(),
@@ -168,6 +175,7 @@ impl Wired {
                 catalog: self.catalog.clone(),
                 trash: self.trash.clone(),
                 projects: ProjectParts::of(self.projects.clone()),
+                tombstones: Arc::new(self.tombstones.clone()),
             },
             self.mailbox.clone(),
             self.clock.clone(),

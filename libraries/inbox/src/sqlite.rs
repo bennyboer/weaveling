@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use clock::{Clock, text};
+use clock::Clock;
 use messaging::{ListenerName, MessageId};
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
@@ -61,7 +61,7 @@ impl Inbox for SqliteInbox {
         let heard = sqlx::query(HEAR)
             .bind(listener.as_str())
             .bind(message.as_uuid().hyphenated().to_string())
-            .bind(text::to_text(self.clock.now()))
+            .bind(clock::in_microseconds(self.clock.now()))
             .execute(sqlite::connection(transaction)?)
             .await
             .map_err(unreachable)?;
@@ -90,7 +90,7 @@ impl Inbox for SqliteInbox {
         at_most: u64,
     ) -> Result<u64, InboxError> {
         let forgotten = sqlx::query(FORGET)
-            .bind(text::to_text(before))
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .execute(sqlite::connection(transaction)?)
             .await

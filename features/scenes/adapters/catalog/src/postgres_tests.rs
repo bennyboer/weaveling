@@ -5,6 +5,7 @@ use scenes_core::{CatalogError, ProjectLink, SceneCatalog, SceneId};
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
 use time::{Duration, OffsetDateTime};
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::{PostgresTransactions, Transactions, Tried};
 
 use crate::postgres;
@@ -16,6 +17,7 @@ struct OnPostgres {
     pool: PgPool,
     transactions: PostgresTransactions,
     catalog: PostgresSceneCatalog,
+    tombstones: PostgresTombstones,
     tasks: PostgresQuotationRestylingTasks,
 }
 
@@ -31,11 +33,16 @@ impl Workbench for OnPostgres {
             .run(&pool)
             .await
             .expect("the schema should lay down in an empty namespace");
+        tombstones::postgres::migrations()
+            .run(&pool)
+            .await
+            .expect("the tombstones should lay down beside the catalog");
 
         Self {
             fixture,
             transactions: PostgresTransactions::new(pool.clone()),
             catalog: PostgresSceneCatalog::new(pool.clone()),
+            tombstones: PostgresTombstones::new(pool.clone()),
             tasks: PostgresQuotationRestylingTasks::new(pool.clone()),
             pool,
         }
@@ -51,6 +58,10 @@ impl Workbench for OnPostgres {
 
     fn transactions(&self) -> &dyn Transactions {
         &self.transactions
+    }
+
+    fn tombstones(&self) -> &dyn Tombstones {
+        &self.tombstones
     }
 
     async fn cleanup(self) {

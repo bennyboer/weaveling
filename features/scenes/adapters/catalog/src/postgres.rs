@@ -7,6 +7,7 @@ use scenes_core::{
 use sqlx::migrate::Migrator;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::Transaction;
 use transacting::postgres;
 
@@ -15,14 +16,14 @@ const LEDGER: &str = "_sqlx_migrations_scene_catalog";
 const REMEMBER: &str = "
     INSERT INTO scene_catalog (scene, project)
     SELECT $1, $2
-    WHERE NOT EXISTS (SELECT 1 FROM scene_tombstones WHERE scene = $1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'scene' AND id = $1)
     ON CONFLICT (scene) DO NOTHING
 ";
 
 const RETITLE: &str = "
     INSERT INTO scene_catalog (scene, project, title, title_version)
     SELECT $1, $2, $3, $4
-    WHERE NOT EXISTS (SELECT 1 FROM scene_tombstones WHERE scene = $1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'scene' AND id = $1)
     ON CONFLICT (scene) DO UPDATE
     SET title = excluded.title, title_version = excluded.title_version
     WHERE scene_catalog.title_version < excluded.title_version
@@ -31,22 +32,10 @@ const RETITLE: &str = "
 const NOTE_OPENING: &str = "
     INSERT INTO scene_catalog (scene, project, opening, opening_version)
     SELECT $1, $2, $3, $4
-    WHERE NOT EXISTS (SELECT 1 FROM scene_tombstones WHERE scene = $1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'scene' AND id = $1)
     ON CONFLICT (scene) DO UPDATE
     SET opening = excluded.opening, opening_version = excluded.opening_version
     WHERE scene_catalog.opening_version <= excluded.opening_version
-";
-
-const LAY_TOMBSTONE: &str =
-    "INSERT INTO scene_tombstones (scene, laid_at) VALUES ($1, $2) ON CONFLICT DO NOTHING";
-
-const FORGET_OLD_TOMBSTONES: &str = "
-    DELETE FROM scene_tombstones WHERE scene IN (
-        SELECT scene FROM scene_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, scene
-        LIMIT $2
-    )
 ";
 
 const SUMMARY_OF: &str = "
@@ -98,16 +87,16 @@ pub fn migrations() -> Migrator {
 
 pub struct PostgresSceneCatalog {
     pool: PgPool,
+    tombstones: PostgresTombstones,
 }
 
 impl PostgresSceneCatalog {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            tombstones: PostgresTombstones::new(pool.clone()),
+            pool,
+        }
     }
-}
-
-fn in_microseconds(at: OffsetDateTime) -> i64 {
-    i64::try_from(at.unix_timestamp_nanos() / 1_000).expect("a moment fits a signed 64-bit column")
 }
 
 fn to_summary(row: &sqlx::postgres::PgRow) -> Result<SceneSummary, CatalogError> {
@@ -188,10 +177,8 @@ impl SceneCatalog for PostgresSceneCatalog {
         id: SceneId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        sqlx::query(LAY_TOMBSTONE)
-            .bind(id.to_string())
-            .bind(in_microseconds(at))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+        self.tombstones
+            .lay(transaction, crate::TOMBSTONE_KIND, &id.to_string(), at)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
@@ -201,23 +188,6 @@ impl SceneCatalog for PostgresSceneCatalog {
             .map_err(CatalogError::backend)?;
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        let scenes = sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(in_microseconds(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected();
-
-        Ok(scenes)
     }
 
     async fn summary_of(&self, id: SceneId) -> Result<Option<SceneSummary>, CatalogError> {

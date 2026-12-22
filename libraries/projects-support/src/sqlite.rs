@@ -13,7 +13,7 @@ use crate::{KnownProjects, ProjectNames, ProjectTrash, ProjectsError};
 const REMEMBER_NAME: &str = "
     INSERT INTO known_projects (project, name, name_version)
     SELECT ?1, ?2, ?3
-    WHERE NOT EXISTS (SELECT 1 FROM project_tombstones WHERE project = ?1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'project' AND id = ?1)
     ON CONFLICT (project) DO UPDATE
     SET name = excluded.name, name_version = excluded.name_version
     WHERE known_projects.name_version IS NULL
@@ -23,29 +23,24 @@ const REMEMBER_NAME: &str = "
 const REMEMBER_TRASH: &str = "
     INSERT INTO known_projects (project, in_the_trash, trash_version)
     SELECT ?1, ?2, ?3
-    WHERE NOT EXISTS (SELECT 1 FROM project_tombstones WHERE project = ?1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'project' AND id = ?1)
     ON CONFLICT (project) DO UPDATE
     SET in_the_trash = excluded.in_the_trash, trash_version = excluded.trash_version
     WHERE known_projects.trash_version IS NULL
        OR known_projects.trash_version < excluded.trash_version
 ";
 
-const LAY_TOMBSTONE: &str =
-    "INSERT INTO project_tombstones (project, laid_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING";
+const LAY_TOMBSTONE: &str = "
+    INSERT INTO tombstones (kind, id, laid_at) VALUES ('project', ?1, ?2)
+    ON CONFLICT DO NOTHING
+";
 
 const FORGET: &str = "DELETE FROM known_projects WHERE project = ?1";
 
-const FORGET_OLD_TOMBSTONES: &str = "
-    DELETE FROM project_tombstones WHERE project IN (
-        SELECT project FROM project_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, project
-        LIMIT ?2
-    )
+const DELETED_AMONG: &str = "
+    SELECT id FROM tombstones
+    WHERE kind = 'project' AND id IN (SELECT value FROM json_each(?1))
 ";
-
-const DELETED_AMONG: &str =
-    "SELECT project FROM project_tombstones WHERE project IN (SELECT value FROM json_each(?1))";
 
 const NAMES_OF: &str = "
     SELECT project, name FROM known_projects
@@ -59,7 +54,8 @@ const IN_THE_TRASH_AMONG: &str = "
 
 const LEDGER: &str = "_sqlx_migrations_known_projects";
 
-/// The tables of what is kept of the projects, with a ledger of their own beside the feature's.
+/// The table of what is kept of the projects, with a ledger of its own beside the feature's.
+/// The tombstones' own migrations lay their table beside it.
 pub fn migrations() -> Migrator {
     let mut laying = sqlx::migrate!("./migrations/sqlite");
     laying.dangerous_set_table_name(LEDGER);
@@ -135,7 +131,7 @@ impl KnownProjects for SqliteKnownProjects {
         let connection = sqlite::connection(transaction).map_err(ProjectsError::backend)?;
         sqlx::query(LAY_TOMBSTONE)
             .bind(project)
-            .bind(crate::in_microseconds(at))
+            .bind(clock::in_microseconds(at))
             .execute(&mut *connection)
             .await
             .map_err(ProjectsError::backend)?;
@@ -160,21 +156,6 @@ impl KnownProjects for SqliteKnownProjects {
             .map_err(ProjectsError::backend)?
             .into_iter()
             .collect())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, ProjectsError> {
-        Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(crate::in_microseconds(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(sqlite::connection(transaction).map_err(ProjectsError::backend)?)
-            .await
-            .map_err(ProjectsError::backend)?
-            .rows_affected())
     }
 }
 
@@ -224,12 +205,15 @@ mod tests {
     use test_harness::SqliteFixture;
     use transacting::{SqliteTransactions, Transactions};
 
+    use tombstones::{SqliteTombstones, Tombstones};
+
     use super::*;
     use crate::suite::Workbench;
 
     struct OnSqlite {
         fixture: SqliteFixture,
         store: SqliteKnownProjects,
+        tombstones: SqliteTombstones,
         transactions: SqliteTransactions,
     }
 
@@ -245,15 +229,25 @@ mod tests {
                 .await
                 .expect("the schema should lay down in an empty file");
 
+            tombstones::sqlite::migrations()
+                .run(&pool)
+                .await
+                .expect("the tombstones should lay down beside it");
+
             Self {
                 fixture,
                 store: SqliteKnownProjects::new(pool.clone()),
+                tombstones: SqliteTombstones::new(pool.clone()),
                 transactions: SqliteTransactions::new(pool),
             }
         }
 
         fn store(&self) -> &Self::Store {
             &self.store
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
         }
 
         fn transactions(&self) -> &dyn Transactions {

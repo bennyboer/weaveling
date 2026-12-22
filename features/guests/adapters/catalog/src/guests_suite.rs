@@ -4,6 +4,7 @@ use guests_core::{
     AccessToken, CatalogError, GuestCatalog, GuestId, GuestInvitationId, GuestName, GuestSummary,
     Joiner, ProjectLink, Purpose, ReadingCopyLink, Subject, Through,
 };
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions, Tried};
 
 #[async_trait::async_trait]
@@ -14,11 +15,14 @@ pub trait Workbench: Sized {
 
     fn catalog(&self) -> &Self::Catalog;
 
+    fn tombstones(&self) -> &dyn Tombstones;
+
     fn transactions(&self) -> &dyn Transactions;
 
     fn committing(&self) -> Committing<'_, Self::Catalog> {
         Committing {
             catalog: self.catalog(),
+            tombstones: self.tombstones(),
             transactions: self.transactions(),
         }
     }
@@ -29,6 +33,7 @@ pub trait Workbench: Sized {
 /// The list of guests, each write made in a transaction of its own and committed, as a listener's are.
 pub struct Committing<'a, C> {
     pub catalog: &'a C,
+    tombstones: &'a dyn Tombstones,
     transactions: &'a dyn Transactions,
 }
 
@@ -527,8 +532,8 @@ pub async fn the_guests_who_joined_through_an_invitation_are_found_forgotten_and
     // when: the tombstones laid before a later time are forgotten
     let mut transaction = catalog.begun().await;
     let forgotten = catalog
-        .catalog
-        .forget_tombstones_laid_before(&mut transaction, clock::at(20_000), 10)
+        .tombstones
+        .forget_laid_before(&mut transaction, clock::at(20_000), 10)
         .await
         .expect("forgetting tombstones should succeed");
     transaction

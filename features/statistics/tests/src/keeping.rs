@@ -8,10 +8,12 @@ use statistics_catalog::InMemoryWordCountCatalog;
 use statistics_core::{ProjectLink, SceneLink, WordCount, WordCountCatalog};
 use statistics_messaging::ProjectWordCountsListener;
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transactions};
 
 struct Wired {
     catalog: Arc<InMemoryWordCountCatalog>,
+    tombstones: InMemoryTombstones,
     projector: Inboxed<ProjectWordCountsListener>,
 }
 
@@ -20,13 +22,15 @@ fn a_workbench() -> Wired {
 }
 
 fn a_workbench_hearing_in(hearings: InMemoryTransactions) -> Wired {
-    let catalog = Arc::new(InMemoryWordCountCatalog::new());
+    let tombstones = InMemoryTombstones::new();
+    let catalog = Arc::new(InMemoryWordCountCatalog::new(tombstones.clone()));
 
     Wired {
         projector: Inboxed::new(
             ProjectWordCountsListener::new(crate::allowing::everyone(
                 Arc::new(InMemoryTransactions::new()),
                 catalog.clone(),
+                Arc::new(tombstones.clone()),
             )),
             Arc::new(hearings),
             Arc::new(InMemoryInbox::new(Arc::new(FixedClock::new(
@@ -34,6 +38,7 @@ fn a_workbench_hearing_in(hearings: InMemoryTransactions) -> Wired {
             )))),
         ),
         catalog,
+        tombstones,
     }
 }
 
@@ -151,8 +156,11 @@ async fn the_tombstone_of_a_deleted_scene_is_laid_when_it_was_deleted() {
     // given: a deletion heard
     let bench = a_workbench();
     bench.hears(deleted("scene_1")).await;
-    let statistics =
-        crate::allowing::everyone(Arc::new(InMemoryTransactions::new()), bench.catalog.clone());
+    let statistics = crate::allowing::everyone(
+        Arc::new(InMemoryTransactions::new()),
+        bench.catalog.clone(),
+        Arc::new(bench.tombstones.clone()),
+    );
 
     // then: no tombstone was laid before the deletion
     assert_eq!(

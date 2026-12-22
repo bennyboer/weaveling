@@ -43,7 +43,10 @@ const FORGET_CODES: &str = "DELETE FROM account_codes WHERE account = $1";
 
 fn to_pending(row: &PgRow) -> Result<PendingVerification, SecretsError> {
     let digest: String = row.try_get("digest").map_err(SecretsError::backend)?;
-    let until: OffsetDateTime = row.try_get("until").map_err(SecretsError::backend)?;
+    let until = crate::moments::read(
+        "until",
+        row.try_get("until").map_err(SecretsError::backend)?,
+    )?;
     let tried: i32 = row.try_get("tried").map_err(SecretsError::backend)?;
 
     Ok(PendingVerification {
@@ -66,7 +69,7 @@ impl Verifications for PostgresSecrets {
             .bind(account.to_string())
             .bind(purpose.as_str())
             .bind(pending.digest.as_str())
-            .bind(pending.until)
+            .bind(clock::in_microseconds(pending.until))
             .bind(i32::try_from(pending.tried).map_err(SecretsError::backend)?)
             .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
             .await
@@ -137,7 +140,7 @@ impl Verifications for PostgresSecrets {
         at_most: u64,
     ) -> Result<u64, SecretsError> {
         Ok(sqlx::query(FORGET_CODES_RUN_OUT)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).map_err(SecretsError::backend)?)
             .execute(&self.pool)
             .await

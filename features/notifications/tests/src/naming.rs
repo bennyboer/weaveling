@@ -19,6 +19,7 @@ use projects_contract::{DELETED, DETAILS_CHANGED, RENAMED, STARTED};
 use serde_json::{Value, json};
 use speech::Language;
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 
 struct Naming {
@@ -31,9 +32,10 @@ struct Naming {
 }
 
 fn a_workbench() -> Naming {
-    let known_projects = Arc::new(InMemoryKnownProjects::new());
-    let catalog = Arc::new(InMemoryNoticeCatalog::beside(known_projects.clone()));
-    let accounts = Arc::new(InMemoryAccountPeople::new());
+    let tombstones = InMemoryTombstones::new();
+    let known_projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
+    let catalog = Arc::new(InMemoryNoticeCatalog::new(tombstones.clone()));
+    let accounts = Arc::new(InMemoryAccountPeople::new(tombstones.clone()));
     let notifications = NotificationsCore::new(
         NotificationStores {
             notice_store: Arc::new(InMemoryEventStore::new()),
@@ -42,8 +44,9 @@ fn a_workbench() -> Naming {
             catalog,
             accounts: AccountParts::of(accounts.clone()),
             projects: ProjectParts::of(known_projects.clone()),
+            tombstones: Arc::new(tombstones.clone()),
         },
-        Arc::new(InMemoryKnownBlocks::new()),
+        Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         AddressKey::drawn(),
     );

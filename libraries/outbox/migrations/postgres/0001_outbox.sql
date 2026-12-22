@@ -8,10 +8,10 @@ CREATE TABLE outbox (
     caused_by       UUID,
     routing_key     TEXT        NOT NULL,
     payload         JSONB       NOT NULL,
-    occurred_at     TIMESTAMPTZ NOT NULL,
-    written_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    claimed_until   TIMESTAMPTZ,
-    published_at    TIMESTAMPTZ
+    occurred_at     BIGINT      NOT NULL,
+    written_at      BIGINT      NOT NULL DEFAULT (EXTRACT(EPOCH FROM NOW()) * 1000000)::BIGINT,
+    claimed_until   BIGINT,
+    published_at    BIGINT
 );
 
 CREATE INDEX outbox_waiting ON outbox (entry) WHERE published_at IS NULL;

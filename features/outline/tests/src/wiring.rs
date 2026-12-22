@@ -20,6 +20,7 @@ use outline_core::{OutlineEvent, OutlinesCore};
 use projects_support::InMemoryKnownProjects;
 use registry::InMemoryRegistry;
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};
 use wiring::{Context, Heard, Secrets};
 
@@ -257,6 +258,7 @@ pub struct Wired {
     pub consuming: DeliveryConsumer,
     pub registry: Arc<InMemoryRegistry>,
     pub catalog: Arc<InMemoryOutlineCatalog>,
+    pub tombstones: InMemoryTombstones,
     pub projects: Arc<InMemoryKnownProjects>,
     pub projector: Arc<dyn Listener>,
     pub indexer: Arc<dyn Listener>,
@@ -304,13 +306,15 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         outline_messaging::message_for,
     ));
     let registry = Arc::new(InMemoryRegistry::new());
-    let belongings = Arc::new(InMemoryBelongings::new());
-    let catalog = Arc::new(InMemoryOutlineCatalog::new());
-    let projects = Arc::new(InMemoryKnownProjects::new());
+    let tombstones = InMemoryTombstones::new();
+    let belongings = Arc::new(InMemoryBelongings::new(tombstones.clone()));
+    let catalog = Arc::new(InMemoryOutlineCatalog::new(tombstones.clone()));
+    let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
     let ports = outline_wiring::Ports {
         events: store.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         catalog: catalog.clone(),
+        tombstones: Arc::new(tombstones.clone()),
         registry: registry.clone(),
         belongings: belongings.clone(),
         projects: projects.clone(),
@@ -330,6 +334,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
     let afresh = {
         let store = store.clone();
         let catalog = catalog.clone();
+        let tombstones = tombstones.clone();
         let outbox = outbox.clone();
         let registry = registry.clone();
         let belongings = belongings.clone();
@@ -344,6 +349,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
                     events: store.clone(),
                     transactions: Arc::new(InMemoryTransactions::new()),
                     catalog: catalog.clone(),
+                    tombstones: Arc::new(tombstones.clone()),
                     registry: registry.clone(),
                     belongings: belongings.clone(),
                     projects: projects.clone(),
@@ -399,6 +405,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         consuming: DeliveryConsumer::new(dispatcher.clone(), deliveries, context.clock.clone()),
         registry,
         catalog,
+        tombstones,
         projects,
         projector,
         indexer,

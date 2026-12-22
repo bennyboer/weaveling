@@ -5764,6 +5764,7 @@ dependencies = [
  "weaveling-projects-support",
  "weaveling-speech",
  "weaveling-throttling",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-trash",
  "weaveling-words",
@@ -5849,6 +5850,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-speech",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -5919,6 +5921,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-support",
  "weaveling-throttling",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-trash",
  "weaveling-wiring",
@@ -5954,6 +5957,7 @@ dependencies = [
  "weaveling-appearances-core",
  "weaveling-clock",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -5976,6 +5980,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-projects-support",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -6047,6 +6052,7 @@ dependencies = [
  "weaveling-projects-contract",
  "weaveling-projects-support",
  "weaveling-scenes-contract",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -6068,6 +6074,7 @@ dependencies = [
  "weaveling-messaging",
  "weaveling-outbox",
  "weaveling-projects-support",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -6123,6 +6130,7 @@ dependencies = [
  "weaveling-guests-support",
  "weaveling-ids",
  "weaveling-projects-support",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -6220,6 +6228,7 @@ dependencies = [
  "weaveling-readings-contract",
  "weaveling-scenes-contract",
  "weaveling-serving",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -6244,6 +6253,7 @@ dependencies = [
  "weaveling-guests-support",
  "weaveling-outbox",
  "weaveling-projects-support",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -6270,6 +6280,7 @@ dependencies = [
  "tokio",
  "weaveling-clock",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -6285,6 +6296,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -6313,6 +6325,7 @@ dependencies = [
  "weaveling-registry",
  "weaveling-speech",
  "weaveling-throttling",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -6341,6 +6354,7 @@ dependencies = [
  "weaveling-projects-support",
  "weaveling-registry",
  "weaveling-throttling",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -6380,6 +6394,7 @@ dependencies = [
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -6410,6 +6425,7 @@ dependencies = [
  "weaveling-registry",
  "weaveling-speech",
  "weaveling-throttling",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -6437,6 +6453,7 @@ dependencies = [
  "weaveling-projects-support",
  "weaveling-registry",
  "weaveling-throttling",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -6454,6 +6471,7 @@ dependencies = [
  "weaveling-projects-support",
  "weaveling-registry",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -6481,6 +6499,7 @@ dependencies = [
  "weaveling-ids",
  "weaveling-projects-support",
  "weaveling-registry",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -6564,6 +6583,7 @@ dependencies = [
  "weaveling-projects-contract",
  "weaveling-projects-support",
  "weaveling-registry",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -6590,6 +6610,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-support",
  "weaveling-registry",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -6599,11 +6620,8 @@ name = "weaveling-chores"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "time",
  "tokio",
  "tracing",
- "weaveling-clock",
- "weaveling-messaging",
 ]
 
 [[package]]
@@ -6727,6 +6745,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-feedback-core",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -6753,6 +6772,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-guests-support",
  "weaveling-ids",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-words",
 ]
@@ -6845,6 +6865,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-readings-contract",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -6866,6 +6887,7 @@ dependencies = [
  "weaveling-guests-support",
  "weaveling-live",
  "weaveling-outbox",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -6885,6 +6907,7 @@ dependencies = [
  "weaveling-guests-core",
  "weaveling-speech",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -6923,6 +6946,7 @@ dependencies = [
  "weaveling-projects-support",
  "weaveling-speech",
  "weaveling-throttling",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -6956,6 +6980,7 @@ dependencies = [
  "weaveling-readings-contract",
  "weaveling-speech",
  "weaveling-throttling",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -6996,8 +7021,10 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tokio",
+ "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -7037,6 +7064,7 @@ dependencies = [
  "weaveling-readings-contract",
  "weaveling-speech",
  "weaveling-throttling",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -7065,6 +7093,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-support",
  "weaveling-throttling",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -7082,6 +7111,7 @@ dependencies = [
  "weaveling-ideas-core",
  "weaveling-projects-support",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -7106,6 +7136,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-ids",
  "weaveling-projects-support",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-words",
 ]
@@ -7187,6 +7218,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-projects-support",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -7208,6 +7240,7 @@ dependencies = [
  "weaveling-live",
  "weaveling-outbox",
  "weaveling-projects-support",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -7235,6 +7268,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-messaging",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -7253,6 +7287,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-invitations-core",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -7284,6 +7319,7 @@ dependencies = [
  "weaveling-ids",
  "weaveling-projects-support",
  "weaveling-throttling",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -7376,6 +7412,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-throttling",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -7406,6 +7443,7 @@ dependencies = [
  "weaveling-projects-support",
  "weaveling-test-harness",
  "weaveling-throttling",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -7494,6 +7532,7 @@ dependencies = [
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-projects-support",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -7607,6 +7646,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-support",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -7646,6 +7686,7 @@ dependencies = [
  "weaveling-notifications-core",
  "weaveling-projects-support",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -7675,6 +7716,7 @@ dependencies = [
  "weaveling-projects-support",
  "weaveling-speech",
  "weaveling-throttling",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -7705,6 +7747,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-speech",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -7770,6 +7813,7 @@ dependencies = [
  "weaveling-projects-contract",
  "weaveling-speech",
  "weaveling-throttling",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -7808,6 +7852,7 @@ dependencies = [
  "weaveling-projects-support",
  "weaveling-test-harness",
  "weaveling-throttling",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -7845,6 +7890,7 @@ dependencies = [
  "weaveling-projects-support",
  "weaveling-registry",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -7872,6 +7918,7 @@ dependencies = [
  "weaveling-outline-tree",
  "weaveling-projects-support",
  "weaveling-registry",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-words",
 ]
@@ -7961,6 +8008,7 @@ dependencies = [
  "weaveling-registry",
  "weaveling-scenes-contract",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -7991,6 +8039,7 @@ dependencies = [
  "weaveling-outline-store",
  "weaveling-projects-support",
  "weaveling-registry",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -8008,6 +8057,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-projects-core",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -8033,6 +8083,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-ids",
  "weaveling-quotation",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-trash",
  "weaveling-words",
@@ -8097,6 +8148,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -8128,6 +8180,7 @@ dependencies = [
  "weaveling-projects-core",
  "weaveling-projects-messaging",
  "weaveling-projects-wiring",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-trash",
  "weaveling-wiring",
@@ -8152,6 +8205,7 @@ dependencies = [
  "weaveling-projects-messaging",
  "weaveling-projects-rest",
  "weaveling-projects-store",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-trash",
  "weaveling-wiring",
@@ -8178,6 +8232,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-readings-core",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -8204,6 +8259,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-guests-support",
  "weaveling-ids",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-words",
 ]
@@ -8297,6 +8353,7 @@ dependencies = [
  "weaveling-readings-messaging",
  "weaveling-readings-wiring",
  "weaveling-scenes-contract",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -8322,6 +8379,7 @@ dependencies = [
  "weaveling-readings-messaging",
  "weaveling-readings-rest",
  "weaveling-readings-store",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -8431,6 +8489,7 @@ dependencies = [
  "weaveling-refusals-core",
  "weaveling-refusals-messaging",
  "weaveling-refusals-rest",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -8458,6 +8517,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-scenes-core",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -8483,6 +8543,7 @@ dependencies = [
  "weaveling-ids",
  "weaveling-projects-support",
  "weaveling-quotation",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-words",
  "yrs",
@@ -8545,6 +8606,7 @@ dependencies = [
  "weaveling-projects-support",
  "weaveling-scenes-core",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "yrs",
 ]
@@ -8606,6 +8668,7 @@ dependencies = [
  "weaveling-scenes-rest",
  "weaveling-scenes-store",
  "weaveling-scenes-sync",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "yrs",
 ]
@@ -8631,6 +8694,7 @@ dependencies = [
  "weaveling-scenes-rest",
  "weaveling-scenes-store",
  "weaveling-scenes-sync",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -8728,6 +8792,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-statistics-core",
  "weaveling-test-harness",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -8749,6 +8814,7 @@ dependencies = [
  "weaveling-authorizing",
  "weaveling-clock",
  "weaveling-eventsourcing",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -8813,6 +8879,7 @@ dependencies = [
  "weaveling-statistics-core",
  "weaveling-statistics-messaging",
  "weaveling-statistics-rest",
+ "weaveling-tombstones",
  "weaveling-transacting",
 ]
 
@@ -8833,6 +8900,7 @@ dependencies = [
  "weaveling-statistics-core",
  "weaveling-statistics-messaging",
  "weaveling-statistics-rest",
+ "weaveling-tombstones",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
@@ -8860,6 +8928,23 @@ dependencies = [
  "tokio",
  "weaveling-chores",
  "weaveling-clock",
+ "weaveling-test-harness",
+ "weaveling-transacting",
+]
+
+[[package]]
+name = "weaveling-tombstones"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "weaveling-chores",
+ "weaveling-clock",
+ "weaveling-messaging",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]

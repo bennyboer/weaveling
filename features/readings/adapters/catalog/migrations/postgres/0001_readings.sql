@@ -4,13 +4,6 @@ CREATE TABLE scene_texts (
     blocks   TEXT             NOT NULL
 );
 
-CREATE TABLE scene_text_tombstones (
-    scene    TEXT COLLATE "C" PRIMARY KEY,
-    laid_at  BIGINT           NOT NULL
-);
-
-CREATE INDEX gone_scene_texts_by_laid_at ON scene_text_tombstones (laid_at);
-
 CREATE TABLE books (
     project          TEXT COLLATE "C" PRIMARY KEY,
     title            TEXT,
@@ -21,24 +14,17 @@ CREATE TABLE books (
     outline_version  BIGINT
 );
 
-CREATE TABLE book_tombstones (
-    project  TEXT COLLATE "C" PRIMARY KEY,
-    laid_at  BIGINT           NOT NULL
-);
-
-CREATE INDEX gone_books_by_laid_at ON book_tombstones (laid_at);
-
 CREATE TABLE reading_copies (
     copy          TEXT COLLATE "C" PRIMARY KEY,
     project       TEXT COLLATE "C" NOT NULL,
     name          TEXT             NOT NULL,
     made_by_kind  TEXT             NOT NULL,
     made_by       TEXT COLLATE "C",
-    made_at       TIMESTAMPTZ      NOT NULL,
+    made_at       BIGINT           NOT NULL,
     extent        TEXT             NOT NULL,
     extent_count  BIGINT,
-    open_until    TIMESTAMPTZ,
-    deleted_on    TIMESTAMPTZ
+    open_until    BIGINT,
+    deleted_on    BIGINT
 );
 
 CREATE INDEX reading_copies_by_project_newest ON reading_copies (project, made_at DESC, copy DESC);

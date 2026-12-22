@@ -311,6 +311,10 @@ async fn a_create_that_found_no_tombstone_loses_to_one_laid_and_swept_before_it_
         .run(&pool)
         .await
         .expect("the known projects should lay down beside the store");
+    tombstones::postgres::migrations()
+        .run(&pool)
+        .await
+        .expect("the tombstones should lay down beside the store");
     let transactions = PostgresTransactions::new(pool.clone());
     let store = PostgresSceneStore::new(pool.clone());
     let projects = PostgresKnownProjects::new(pool);

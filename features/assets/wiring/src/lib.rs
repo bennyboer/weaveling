@@ -3,6 +3,7 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
+use tombstones::{InMemoryTombstones, Tombstones};
 
 use assets_catalog::{InMemoryAccountLimits, InMemoryAssetCatalog, InMemoryAssetUses};
 use assets_contents::{FolderContents, InMemoryContents};
@@ -18,10 +19,11 @@ use assets_messaging::{
     SweepAssetsOfDeletedOwnerListener,
 };
 use async_trait::async_trait;
-use chores::{Chore, ForgetOldTombstones};
+use chores::Chore;
 use clock::Clock;
 use eventsourcing::EventStore;
 use outbox::Outbox;
+use tombstones::ForgetOldTombstones;
 use transacting::Transactions;
 use wiring::{Assembled, Context, EventSourced, Feature, Heard, Storage, Unprepared, Wired};
 
@@ -65,6 +67,8 @@ pub struct Ports {
     pub uses: Arc<dyn AssetUses>,
     pub guest_access: Arc<dyn KnownGuestAccess>,
     pub projects: ProjectParts,
+    /// The tombstones the feature lays of what it remembers of other features.
+    pub tombstones: Arc<dyn Tombstones>,
     pub contents: Arc<dyn Contents>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
@@ -84,6 +88,7 @@ pub fn core(ports: &Ports, context: &Context) -> AssetsCore {
     AssetsCore::new(
         AssetStores {
             store: ports.events.clone(),
+            tombstones: ports.tombstones.clone(),
             transactions: ports.transactions.clone(),
             catalog: ports.catalog.clone(),
             contents: ports.contents.clone(),
@@ -194,6 +199,7 @@ impl Feature for AssetFeature {
             transactions,
             outbox,
         } = EventSourced::in_memory(assets_messaging::message_for, context);
+        let tombstones = InMemoryTombstones::new();
 
         Ports {
             events,
@@ -201,8 +207,9 @@ impl Feature for AssetFeature {
             catalog: Arc::new(InMemoryAssetCatalog::new()),
             account_limits: Arc::new(InMemoryAccountLimits::new()),
             uses: Arc::new(InMemoryAssetUses::new()),
-            guest_access: Arc::new(InMemoryGuestAccess::new()),
-            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+            guest_access: Arc::new(InMemoryGuestAccess::new(tombstones.clone())),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+            tombstones: Arc::new(tombstones),
             contents: Arc::new(InMemoryContents::new()),
             heard: Heard::in_memory(context),
             outbox,
@@ -233,6 +240,7 @@ impl Feature for AssetFeature {
             projects: ProjectParts::of(Arc::new(projects_support::PostgresKnownProjects::new(
                 pool.clone(),
             ))),
+            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             contents: Arc::new(assets_contents::PostgresContents::new(pool.clone())),
             heard: Heard::on_postgres(&pool, context),
             outbox,
@@ -249,6 +257,7 @@ impl Feature for AssetFeature {
             assets_contents::postgres::migrations(),
             guests_support::postgres::migrations(),
             projects_support::postgres::migrations(),
+            tombstones::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -279,6 +288,7 @@ impl Feature for AssetFeature {
             projects: ProjectParts::of(Arc::new(projects_support::SqliteKnownProjects::new(
                 pool.clone(),
             ))),
+            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             contents: Arc::new(FolderContents::new(folder)),
             heard: Heard::on_sqlite(&pool, context),
             outbox,
@@ -294,6 +304,7 @@ impl Feature for AssetFeature {
             assets_catalog::sqlite::migrations(),
             guests_support::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            tombstones::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

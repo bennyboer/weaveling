@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use invitations_core::{CatalogError, InvitationCatalog, InvitationId, TokenKeys};
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::{PostgresTransactions, Transactions, Tried};
 
 use crate::invitations_postgres::PostgresInvitationCatalog;
@@ -17,6 +18,7 @@ struct OnPostgres {
     pool: PgPool,
     transactions: PostgresTransactions,
     store: PostgresInvitationCatalog,
+    tombstones: PostgresTombstones,
 }
 
 #[async_trait]
@@ -26,6 +28,10 @@ impl Workbench for OnPostgres {
     async fn setup() -> Self {
         let fixture = PostgresFixture::setup().await;
         let pool: PgPool = fixture.create_schema("invitations").await;
+        tombstones::postgres::migrations()
+            .run(&pool)
+            .await
+            .expect("the tombstones should lay down beside the catalog");
         postgres::migrations()
             .run(&pool)
             .await
@@ -35,12 +41,17 @@ impl Workbench for OnPostgres {
             fixture,
             transactions: PostgresTransactions::new(pool.clone()),
             store: PostgresInvitationCatalog::new(pool.clone()),
+            tombstones: PostgresTombstones::new(pool.clone()),
             pool,
         }
     }
 
     fn store(&self) -> &Self::Store {
         &self.store
+    }
+
+    fn tombstones(&self) -> &dyn Tombstones {
+        &self.tombstones
     }
 
     fn transactions(&self) -> &dyn Transactions {

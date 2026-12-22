@@ -1,6 +1,7 @@
 use std::ops::Deref;
 
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 use crate::{Belongings, BelongingsError};
@@ -19,11 +20,14 @@ pub trait Workbench: Sized {
 
     fn store(&self) -> &Self::Store;
 
+    fn tombstones(&self) -> &dyn Tombstones;
+
     fn transactions(&self) -> &dyn Transactions;
 
     fn committing(&self) -> Committing<'_, Self::Store> {
         Committing {
             store: self.store(),
+            tombstones: self.tombstones(),
             transactions: self.transactions(),
         }
     }
@@ -33,6 +37,7 @@ pub trait Workbench: Sized {
 
 pub struct Committing<'a, B> {
     store: &'a B,
+    tombstones: &'a dyn Tombstones,
     transactions: &'a dyn Transactions,
 }
 
@@ -81,19 +86,31 @@ impl<B: Belongings> Committing<'_, B> {
         transaction.finish().await.map_err(unreachable)
     }
 
-    pub async fn forget_tombstones_laid_before(
-        &self,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, BelongingsError> {
-        let mut transaction = self.transactions.begin().await.map_err(unreachable)?;
+    pub async fn forget_tombstones_laid_before(&self, before: OffsetDateTime, at_most: u64) -> u64 {
+        let mut transaction = self.begun().await;
         let forgotten = self
-            .store
-            .forget_tombstones_laid_before(&mut transaction, before, at_most)
-            .await?;
-        transaction.finish().await.map_err(unreachable)?;
+            .tombstones
+            .forget_laid_before(&mut transaction, before, at_most)
+            .await
+            .expect("forgetting should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("finishing should succeed");
 
-        Ok(forgotten)
+        forgotten
+    }
+
+    pub async fn lay_tombstone(&self, kind: &str, id: &str) {
+        let mut transaction = self.begun().await;
+        self.tombstones
+            .lay(&mut transaction, kind, id, at(1_000))
+            .await
+            .expect("laying should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("finishing should succeed");
     }
 
     pub async fn owner(&self, kind: &str, id: &str, owner_kind: &str) -> Option<String> {
@@ -321,44 +338,49 @@ pub async fn what_is_heard_of_again_once_forgotten_is_not_remembered(
     );
 }
 
-pub async fn old_tombstones_are_forgotten_oldest_first_and_the_younger_kept(
+pub async fn a_thing_forgotten_twice_is_remembered_again_once_its_first_tombstone_is_forgotten(
     belongings: &Committing<'_, impl Belongings>,
 ) {
-    // given: three ideas forgotten at one, two and five
-    for (idea, laid) in [("idea_1", 1_000), ("idea_2", 2_000), ("idea_5", 5_000)] {
+    // given: an idea forgotten, and its forgetting heard again later
+    for laid in [1_000, 5_000] {
         belongings
-            .forget_at("idea", idea, at(laid))
+            .forget_at("idea", "idea_1", at(laid))
             .await
             .expect("forgetting should succeed");
     }
 
-    // when: one tombstone laid before three is forgotten, then the rest
-    let first = belongings
-        .forget_tombstones_laid_before(at(3_000), 1)
-        .await
-        .expect("forgetting should succeed");
-    let rest = belongings
-        .forget_tombstones_laid_before(at(3_000), 100)
-        .await
-        .expect("forgetting should succeed");
+    // when: the tombstones laid before the second time are forgotten
+    let forgotten = belongings
+        .forget_tombstones_laid_before(at(3_000), 10)
+        .await;
 
-    // then: one each time, the ones before three
-    assert_eq!((first, rest), (1, 1));
-    // and: those ideas are remembered again once heard of, the younger one not
-    for idea in ["idea_1", "idea_2", "idea_5"] {
-        belongings
-            .remember("idea", idea, PROJECT, "project_1")
-            .await
-            .expect("remembering should succeed");
-    }
+    // then: its tombstone is forgotten, as it keeps the time it was first laid
+    assert_eq!(forgotten, 1);
+    // and: the idea is remembered again once heard of
+    belongings
+        .remember("idea", "idea_1", PROJECT, "project_1")
+        .await
+        .expect("remembering should succeed");
     assert_eq!(
-        [
-            belongings.owner("idea", "idea_1", PROJECT).await.is_some(),
-            belongings.owner("idea", "idea_2", PROJECT).await.is_some(),
-            belongings.owner("idea", "idea_5", PROJECT).await.is_some(),
-        ],
-        [true, true, false]
+        belongings.owner("idea", "idea_1", PROJECT).await.as_deref(),
+        Some("project_1")
     );
+}
+
+pub async fn a_thing_whose_tombstone_the_feature_laid_is_not_remembered(
+    belongings: &Committing<'_, impl Belongings>,
+) {
+    // given: the feature's own tombstone for an idea that died
+    belongings.lay_tombstone("idea", "idea_1").await;
+
+    // when: what it belongs to is heard late
+    belongings
+        .remember("idea", "idea_1", PROJECT, "project_1")
+        .await
+        .expect("remembering should succeed");
+
+    // then: it is not remembered, as the thing's kind is the tombstone's kind
+    assert_eq!(belongings.owner("idea", "idea_1", PROJECT).await, None);
 }
 
 #[macro_export]
@@ -404,7 +426,11 @@ macro_rules! conformance_tests {
         );
         $crate::belongings_conformance_case!(
             $workbench,
-            old_tombstones_are_forgotten_oldest_first_and_the_younger_kept
+            a_thing_forgotten_twice_is_remembered_again_once_its_first_tombstone_is_forgotten
+        );
+        $crate::belongings_conformance_case!(
+            $workbench,
+            a_thing_whose_tombstone_the_feature_laid_is_not_remembered
         );
     };
 }

@@ -15,8 +15,8 @@ CREATE INDEX memberships_by_account ON memberships (account, project);
 CREATE TABLE leaving_accounts (
     account          TEXT COLLATE "C" PRIMARY KEY,
     version          BIGINT           NOT NULL,
-    until            TIMESTAMPTZ,
-    settled_at       TIMESTAMPTZ
+    until            BIGINT,
+    settled_at       BIGINT
 );
 
 CREATE INDEX leaving_accounts_by_settled_at ON leaving_accounts (settled_at);
@@ -25,7 +25,7 @@ CREATE TABLE pictures (
     account          TEXT COLLATE "C" PRIMARY KEY,
     version          BIGINT           NOT NULL,
     picture          TEXT,
-    settled_at       TIMESTAMPTZ
+    settled_at       BIGINT
 );
 
 CREATE INDEX pictures_by_settled_at ON pictures (settled_at);

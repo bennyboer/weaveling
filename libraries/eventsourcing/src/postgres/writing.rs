@@ -76,7 +76,7 @@ where
             .bind((self.codec.body)(&happened.event))
             .bind(crate::postgres::as_bigint(happened.event.version()))
             .bind(agent::encode(&happened.metadata.agent))
-            .bind(happened.metadata.occurred_at)
+            .bind(clock::in_microseconds(happened.metadata.occurred_at))
             .bind(happened.metadata.is_snapshot)
             .bind(happened.metadata.context.written())
             .execute(

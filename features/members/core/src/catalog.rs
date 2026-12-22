@@ -61,7 +61,7 @@ impl CatalogError {
 /// `let-go-of-deleted-account` forgets a deleted account's name, address and picture.
 /// It marks the account as no longer leaving.
 /// `forget-old-member-tombstones` then forgets the settled leaving and picture rows.
-/// `members-remember-trashed-projects` forgets a deleted project's trash state and lays a tombstone.
+/// `members-remember-trashed-projects` forgets a deleted project's trash state and lays a tombstone in the feature's `tombstones`.
 /// `forget-old-member-tombstones` then forgets the tombstone.
 /// `project_member_lists` keeps each project's last version for good.
 // TODO D2: forget a project's member list 90 days after it is disbanded

@@ -19,3 +19,4 @@ pub use members::{
 };
 pub use members_core::{AccountParts, ListedMember, MembersCore, MembersStores};
 pub use projects_support::{InMemoryKnownProjects, KnownProjects, ProjectTrash, ProjectsError};
+pub use tombstones::{InMemoryTombstones, Tombstones};

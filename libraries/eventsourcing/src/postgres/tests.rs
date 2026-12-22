@@ -75,7 +75,8 @@ impl Workbench for OnPostgres {
     }
 
     async fn publish_waiting(&self) {
-        sqlx::query("UPDATE outbox SET published_at = NOW() WHERE published_at IS NULL")
+        sqlx::query("UPDATE outbox SET published_at = $1 WHERE published_at IS NULL")
+            .bind(clock::in_microseconds(clock::at(1_794_268_800)))
             .execute(&self.pool)
             .await
             .expect("publishing by hand should succeed");
@@ -116,7 +117,7 @@ impl Tables for OnPostgres {
         sqlx::query(
             "INSERT INTO events
                 (aggregate, kind, version, name, body, body_version, agent, occurred_at, is_snapshot)
-             VALUES ($1, $2, $3, 'CREATED', $4, 0, 'system', NOW(), false)",
+             VALUES ($1, $2, $3, 'CREATED', $4, 0, 'system', 0, false)",
         )
         .bind(aggregate.as_str())
         .bind(SAMPLE.as_str())

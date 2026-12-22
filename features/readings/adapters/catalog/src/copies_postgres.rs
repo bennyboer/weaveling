@@ -83,11 +83,11 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
             .bind(summary.name.to_string())
             .bind(made_by_kind)
             .bind(made_by)
-            .bind(summary.made_at)
+            .bind(clock::in_microseconds(summary.made_at))
             .bind(extent)
             .bind(extent_count)
-            .bind(summary.times.open_until)
-            .bind(summary.times.deleted_on)
+            .bind(summary.times.open_until.map(clock::in_microseconds))
+            .bind(summary.times.deleted_on.map(clock::in_microseconds))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -129,7 +129,7 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
         at_most: u64,
     ) -> Result<Vec<ReadingCopyId>, CatalogError> {
         sqlx::query(DUE_FOR_DELETION)
-            .bind(at)
+            .bind(clock::in_microseconds(at))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await

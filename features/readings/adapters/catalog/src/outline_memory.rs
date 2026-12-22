@@ -4,6 +4,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use readings_core::{BookOutline, CatalogError, KnownBooks, OutlinedSection, ProjectLink};
 use time::OffsetDateTime;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
 #[derive(Debug, Clone, Default)]
@@ -13,20 +14,34 @@ struct Book {
     outline: Option<(Vec<OutlinedSection>, u64)>,
 }
 
-#[derive(Debug, Clone, Default)]
-struct Books {
-    kept: BTreeMap<ProjectLink, Book>,
-    tombstones: BTreeMap<ProjectLink, OffsetDateTime>,
-}
+type Books = BTreeMap<ProjectLink, Book>;
 
-#[derive(Debug, Default)]
+const BOOK: &str = "book";
+
+#[derive(Debug)]
 pub struct InMemoryKnownBooks {
     books: Arc<RwLock<Books>>,
+    tombstones: InMemoryTombstones,
 }
 
 impl InMemoryKnownBooks {
-    pub fn new() -> Self {
-        Self::default()
+    /// Keeps the books in memory, and lays the tombstones of deleted books among the feature's own.
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            books: Arc::default(),
+            tombstones,
+        }
+    }
+
+    async fn is_gone(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<bool, CatalogError> {
+        self.tombstones
+            .is_laid(Some(transaction), BOOK, project.as_str())
+            .await
+            .map_err(CatalogError::backend)
     }
 
     fn read(&self) -> RwLockReadGuard<'_, Books> {
@@ -61,12 +76,12 @@ impl KnownBooks for InMemoryKnownBooks {
         sections: &[OutlinedSection],
         version: u64,
     ) -> Result<bool, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut books = self.write();
-        if books.tombstones.contains_key(project) {
+        if self.is_gone(transaction, project).await? {
             return Ok(false);
         }
-        let book = books.kept.entry(project.clone()).or_default();
+        self.undo_on_rollback(transaction)?;
+        let mut books = self.write();
+        let book = books.entry(project.clone()).or_default();
         if !is_newer(&book.outline, version) {
             return Ok(false);
         }
@@ -82,12 +97,12 @@ impl KnownBooks for InMemoryKnownBooks {
         title: &str,
         version: u64,
     ) -> Result<bool, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut books = self.write();
-        if books.tombstones.contains_key(project) {
+        if self.is_gone(transaction, project).await? {
             return Ok(false);
         }
-        let book = books.kept.entry(project.clone()).or_default();
+        self.undo_on_rollback(transaction)?;
+        let mut books = self.write();
+        let book = books.entry(project.clone()).or_default();
         if !is_newer(&book.title, version) {
             return Ok(false);
         }
@@ -103,12 +118,12 @@ impl KnownBooks for InMemoryKnownBooks {
         language: Option<&str>,
         version: u64,
     ) -> Result<bool, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut books = self.write();
-        if books.tombstones.contains_key(project) {
+        if self.is_gone(transaction, project).await? {
             return Ok(false);
         }
-        let book = books.kept.entry(project.clone()).or_default();
+        self.undo_on_rollback(transaction)?;
+        let mut books = self.write();
+        let book = books.entry(project.clone()).or_default();
         if !is_newer(&book.language, version) {
             return Ok(false);
         }
@@ -123,41 +138,18 @@ impl KnownBooks for InMemoryKnownBooks {
         project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
+        self.tombstones
+            .lay(transaction, BOOK, project.as_str(), at)
+            .await
+            .map_err(CatalogError::backend)?;
         self.undo_on_rollback(transaction)?;
-        let mut books = self.write();
-
-        books.tombstones.entry(project.clone()).or_insert(at);
-        books.kept.remove(project);
+        self.write().remove(project);
 
         Ok(())
     }
 
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut books = self.write();
-        let mut long_gone: Vec<(OffsetDateTime, ProjectLink)> = books
-            .tombstones
-            .iter()
-            .filter(|(_, laid)| **laid < before)
-            .map(|(project, laid)| (*laid, project.clone()))
-            .collect();
-        long_gone.sort();
-        long_gone.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
-
-        for (_, project) in &long_gone {
-            books.tombstones.remove(project);
-        }
-
-        Ok(long_gone.len() as u64)
-    }
-
     async fn outline_of(&self, project: &ProjectLink) -> Result<Option<BookOutline>, CatalogError> {
-        Ok(self.read().kept.get(project).map(|book| BookOutline {
+        Ok(self.read().get(project).map(|book| BookOutline {
             title: book
                 .title
                 .as_ref()
@@ -184,22 +176,32 @@ mod tests {
     use super::*;
     use crate::suite::Workbench;
 
-    struct InMemory(InMemoryKnownBooks, InMemoryTransactions);
+    struct InMemory(InMemoryKnownBooks, InMemoryTombstones, InMemoryTransactions);
 
     #[async_trait]
     impl Workbench for InMemory {
         type Catalog = InMemoryKnownBooks;
 
         async fn setup() -> Self {
-            Self(InMemoryKnownBooks::new(), InMemoryTransactions::new())
+            let tombstones = InMemoryTombstones::new();
+
+            Self(
+                InMemoryKnownBooks::new(tombstones.clone()),
+                tombstones,
+                InMemoryTransactions::new(),
+            )
         }
 
         fn catalog(&self) -> &Self::Catalog {
             &self.0
         }
 
-        fn transactions(&self) -> &dyn Transactions {
+        fn tombstones(&self) -> &dyn Tombstones {
             &self.1
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.2
         }
 
         async fn cleanup(self) {}

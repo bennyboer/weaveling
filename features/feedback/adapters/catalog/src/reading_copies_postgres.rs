@@ -7,6 +7,7 @@ use feedback_core::{
 use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::Transaction;
 use transacting::postgres;
 
@@ -15,25 +16,14 @@ use crate::kept;
 const KEEP: &str = "
     INSERT INTO reading_copies_heard (reading_copy, project, open_until, version)
     SELECT $1, $2, $3, $4
-    WHERE NOT EXISTS (SELECT 1 FROM reading_copy_tombstones WHERE reading_copy = $1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'reading-copy' AND id = $1)
     ON CONFLICT (reading_copy) DO UPDATE
     SET project = excluded.project, open_until = excluded.open_until, version = excluded.version,
         drafts_dropped = FALSE
     WHERE reading_copies_heard.version < excluded.version
 ";
 
-const LAY_TOMBSTONE: &str = "INSERT INTO reading_copy_tombstones (reading_copy, laid_at) VALUES ($1, $2) ON CONFLICT DO NOTHING";
-
 const FORGET: &str = "DELETE FROM reading_copies_heard WHERE reading_copy = $1";
-
-const FORGET_OLD_TOMBSTONES: &str = "
-    DELETE FROM reading_copy_tombstones WHERE reading_copy IN (
-        SELECT reading_copy FROM reading_copy_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, reading_copy
-        LIMIT $2
-    )
-";
 
 const CLOSED_WITH_DRAFTS_LEFT: &str = "
     SELECT reading_copy FROM reading_copies_heard
@@ -45,17 +35,19 @@ const CLOSED_WITH_DRAFTS_LEFT: &str = "
 const DRAFTS_DROPPED: &str =
     "UPDATE reading_copies_heard SET drafts_dropped = TRUE WHERE reading_copy = $1";
 
-const IS_DELETED: &str = "SELECT 1 FROM reading_copy_tombstones WHERE reading_copy = $1";
-
 const KNOWN: &str = "SELECT reading_copy, project, open_until FROM reading_copies_heard WHERE reading_copy = ANY($1)";
 
 pub struct PostgresKnownReadingCopies {
     pool: PgPool,
+    tombstones: PostgresTombstones,
 }
 
 impl PostgresKnownReadingCopies {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            tombstones: PostgresTombstones::new(pool.clone()),
+            pool,
+        }
     }
 }
 
@@ -71,7 +63,7 @@ impl KnownReadingCopies for PostgresKnownReadingCopies {
         let kept = sqlx::query(KEEP)
             .bind(copy.as_str())
             .bind(known.project.as_str())
-            .bind(known.open_until.map(kept::moments::to_column))
+            .bind(known.open_until.map(clock::in_microseconds))
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
@@ -86,10 +78,13 @@ impl KnownReadingCopies for PostgresKnownReadingCopies {
         copy: &ReadingCopyLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        sqlx::query(LAY_TOMBSTONE)
-            .bind(copy.as_str())
-            .bind(kept::moments::to_column(at))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+        self.tombstones
+            .lay(
+                transaction,
+                crate::tombstone_kinds::READING_COPY,
+                copy.as_str(),
+                at,
+            )
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
@@ -101,28 +96,13 @@ impl KnownReadingCopies for PostgresKnownReadingCopies {
         Ok(())
     }
 
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(kept::moments::to_column(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
-    }
-
     async fn closed_with_drafts_left(
         &self,
         by: OffsetDateTime,
         at_most: usize,
     ) -> Result<Vec<ReadingCopyLink>, CatalogError> {
         sqlx::query(CLOSED_WITH_DRAFTS_LEFT)
-            .bind(kept::moments::to_column(by))
+            .bind(clock::in_microseconds(by))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
@@ -155,13 +135,14 @@ impl KnownReadingCopies for PostgresKnownReadingCopies {
         transaction: &mut Transaction,
         copy: &ReadingCopyLink,
     ) -> Result<bool, CatalogError> {
-        let laid = sqlx::query(IS_DELETED)
-            .bind(copy.as_str())
-            .fetch_optional(postgres::connection(transaction).map_err(CatalogError::backend)?)
+        self.tombstones
+            .is_laid(
+                Some(transaction),
+                crate::tombstone_kinds::READING_COPY,
+                copy.as_str(),
+            )
             .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(laid.is_some())
+            .map_err(CatalogError::backend)
     }
 
     async fn known(

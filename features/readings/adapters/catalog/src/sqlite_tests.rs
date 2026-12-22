@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use sqlx::SqlitePool;
 use test_harness::SqliteFixture;
+use tombstones::{SqliteTombstones, Tombstones};
 use transacting::{SqliteTransactions, Transactions};
 
 use crate::sqlite;
@@ -11,21 +12,25 @@ struct OnSqlite<C> {
     fixture: SqliteFixture,
     transactions: SqliteTransactions,
     catalog: C,
+    tombstones: SqliteTombstones,
 }
 
 impl<C> OnSqlite<C> {
     async fn over(catalog: fn(SqlitePool) -> C) -> Self {
         let fixture = SqliteFixture::setup();
         let pool: SqlitePool = fixture.create_database("readings").await;
-        sqlite::migrations()
-            .run(&pool)
-            .await
-            .expect("the schema should lay down in an empty file");
+        for migrations in [sqlite::migrations(), tombstones::sqlite::migrations()] {
+            migrations
+                .run(&pool)
+                .await
+                .expect("the schema should lay down in an empty file");
+        }
 
         Self {
             fixture,
             transactions: SqliteTransactions::new(pool.clone()),
-            catalog: catalog(pool),
+            catalog: catalog(pool.clone()),
+            tombstones: SqliteTombstones::new(pool),
         }
     }
 
@@ -52,6 +57,10 @@ mod texts {
 
         fn catalog(&self) -> &Self::Catalog {
             &self.catalog
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
         }
 
         fn transactions(&self) -> &dyn Transactions {
@@ -82,6 +91,10 @@ mod outlines {
             &self.catalog
         }
 
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
+        }
+
         fn transactions(&self) -> &dyn Transactions {
             OnSqlite::transactions(self)
         }
@@ -110,6 +123,10 @@ mod copies {
             &self.catalog
         }
 
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
+        }
+
         fn transactions(&self) -> &dyn Transactions {
             OnSqlite::transactions(self)
         }
@@ -136,6 +153,10 @@ mod contents {
 
         fn catalog(&self) -> &Self::Catalog {
             &self.catalog
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
         }
 
         fn transactions(&self) -> &dyn Transactions {

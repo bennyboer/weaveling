@@ -12,9 +12,9 @@ CREATE TABLE guest_invitations (
     joined           INTEGER NOT NULL,
     at_most          INTEGER,
     asks_password    INTEGER NOT NULL,
-    issued_at        TEXT    NOT NULL,
-    withdrawn_at     TEXT,
-    deleted_at       TEXT,
+    issued_at        INTEGER    NOT NULL,
+    withdrawn_at     INTEGER,
+    deleted_at       INTEGER,
     email            TEXT,
     meant            TEXT NOT NULL CHECK (meant IN ('anyone', 'address', 'account')),
     account          TEXT,
@@ -47,32 +47,16 @@ CREATE INDEX guest_invitations_withdrawn ON guest_invitations (withdrawn_at)
 CREATE INDEX guest_invitations_deleted ON guest_invitations (deleted_at)
     WHERE deleted_at IS NOT NULL;
 
-CREATE TABLE guest_invitation_tombstones (
-    invitation       TEXT    PRIMARY KEY,
-    laid_at          TEXT    NOT NULL
-);
-
-CREATE INDEX guest_invitation_tombstones_by_laid_at ON guest_invitation_tombstones (laid_at);
-
 CREATE TABLE subjects (
     subject_kind     TEXT    NOT NULL,
     subject_id       TEXT    NOT NULL,
     project          TEXT    NOT NULL,
-    open_until       TEXT,
+    open_until       INTEGER,
     version          INTEGER NOT NULL,
     PRIMARY KEY (subject_kind, subject_id)
 );
 
 CREATE INDEX subjects_closing ON subjects (open_until) WHERE open_until IS NOT NULL;
-
-CREATE TABLE subject_tombstones (
-    subject_kind     TEXT    NOT NULL,
-    subject_id       TEXT    NOT NULL,
-    laid_at          TEXT    NOT NULL,
-    PRIMARY KEY (subject_kind, subject_id)
-);
-
-CREATE INDEX subject_tombstones_by_laid_at ON subject_tombstones (laid_at);
 
 CREATE TABLE subject_names (
     subject_kind     TEXT    NOT NULL,
@@ -94,8 +78,8 @@ CREATE TABLE guests (
     name             TEXT,
     email            TEXT,
     access_token     TEXT,
-    joined_at        TEXT    NOT NULL,
-    shut_out_at      TEXT   ,
+    joined_at        INTEGER    NOT NULL,
+    shut_out_at      INTEGER   ,
     shut_out_settled INTEGER NOT NULL DEFAULT 0,
     through_meant    TEXT NOT NULL CHECK (through_meant IN ('anyone', 'address', 'account')),
     through_email    TEXT,
@@ -115,18 +99,11 @@ CREATE INDEX guests_by_account ON guests (account, joined_at) WHERE account IS N
 
 CREATE INDEX guests_by_subject ON guests (subject_kind, subject_id, joined_at);
 
-CREATE TABLE guest_tombstones (
-    guest            TEXT    PRIMARY KEY,
-    laid_at          TEXT    NOT NULL
-);
-
-CREATE INDEX guest_tombstones_by_laid_at ON guest_tombstones (laid_at);
-
 CREATE TABLE guest_sessions (
     digest           TEXT    PRIMARY KEY,
     guest            TEXT    NOT NULL,
-    begun_at         TEXT    NOT NULL,
-    runs_until       TEXT    NOT NULL
+    begun_at         INTEGER    NOT NULL,
+    runs_until       INTEGER    NOT NULL
 );
 
 CREATE INDEX guest_sessions_by_runs_until ON guest_sessions (runs_until);
@@ -143,7 +120,7 @@ CREATE TABLE known_project_guests (
     invited_address   TEXT,
     with_guests       INTEGER NOT NULL,
     reachable         INTEGER NOT NULL,
-    last_contacted_at TEXT NOT NULL
+    last_contacted_at INTEGER NOT NULL
 );
 
 CREATE INDEX known_project_guests_reachable ON known_project_guests (project, last_contacted_at)
@@ -151,13 +128,6 @@ CREATE INDEX known_project_guests_reachable ON known_project_guests (project, la
 
 CREATE INDEX known_project_guests_guestless ON known_project_guests (last_contacted_at)
     WHERE with_guests = 0;
-
-CREATE TABLE known_project_guest_tombstones (
-    known             TEXT PRIMARY KEY,
-    laid_at           TEXT NOT NULL
-);
-
-CREATE INDEX known_project_guest_tombstones_by_laid_at ON known_project_guest_tombstones (laid_at);
 
 CREATE TABLE pending_guest_invitations (
     pending           TEXT PRIMARY KEY,
@@ -168,7 +138,7 @@ CREATE TABLE pending_guest_invitations (
     known             TEXT NOT NULL,
     password          TEXT,
     language          TEXT NOT NULL,
-    asked_at          TEXT NOT NULL
+    asked_at          INTEGER NOT NULL
 );
 
 CREATE INDEX pending_guest_invitations_by_subject

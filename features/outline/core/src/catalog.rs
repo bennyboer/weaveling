@@ -31,7 +31,7 @@ impl CatalogError {
 /// `outline_summaries` keeps which project each outline belongs to.
 /// `outline_attachments` keeps which scenes and ideas each outline holds.
 /// `outline_index_versions` keeps the version each outline's attachments were read at.
-/// The tombstone tables keep only what is gone, and since when.
+/// The tombstones of what is gone, of kinds `outline`, `scene` and `idea`, are laid in the shared `tombstones` table.
 /// Kept to find an outline by its project, and the outlines that hold something.
 /// Cleaned up: `catalogue-outline` forgets an outline once it is discarded.
 /// `index-attachments` then forgets what it held.
@@ -76,13 +76,6 @@ pub trait OutlineCatalog: Send + Sync {
         attachment: &Attachment,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
 
     async fn held_though_tombstoned(
         &self,

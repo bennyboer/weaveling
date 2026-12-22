@@ -9,6 +9,7 @@ use eventsourcing::{
     AggregateId, EventStore, FailsAppending, InMemoryEventStore, ServiceError, StoreError, Version,
 };
 use ideas_catalog::InMemoryIdeaCatalog;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transactions};
 
 use ideas_core::{
@@ -422,14 +423,16 @@ async fn an_idea_retitled_while_failing(
 ) -> (Result<Version, IdeasError>, String, u8) {
     let store = Arc::new(InMemoryEventStore::new());
     let core_over = |store| {
+        let tombstones = InMemoryTombstones::new();
         IdeasCore::new(
             IdeaStores {
                 store,
                 transactions: Arc::new(InMemoryTransactions::new()),
-                catalog: Arc::new(InMemoryIdeaCatalog::new()),
+                catalog: Arc::new(InMemoryIdeaCatalog::new(tombstones.clone())),
+                tombstones: Arc::new(tombstones.clone()),
             },
             Remembered {
-                projects: Arc::new(InMemoryKnownProjects::new()),
+                projects: Arc::new(InMemoryKnownProjects::new(tombstones)),
                 access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
             },
             Arc::new(AllowingEverything),

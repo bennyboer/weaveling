@@ -3,6 +3,7 @@ use notifications_core::{Channel, KnownProjects, NoticeCatalog, NoticeSummary};
 use projects_support::PostgresKnownProjects;
 use test_harness::PostgresFixture;
 use time::OffsetDateTime;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::{PostgresTransactions, Transactions, Tried};
 
 use crate::postgres;
@@ -14,6 +15,7 @@ struct OnPostgres {
     transactions: PostgresTransactions,
     store: PostgresNoticeCatalog,
     projects: PostgresKnownProjects,
+    tombstones: PostgresTombstones,
 }
 
 #[async_trait]
@@ -26,6 +28,7 @@ impl Workbench for OnPostgres {
         for laying in [
             postgres::migrations(),
             projects_support::postgres::migrations(),
+            tombstones::postgres::migrations(),
         ] {
             laying
                 .run(&pool)
@@ -37,7 +40,8 @@ impl Workbench for OnPostgres {
             fixture,
             transactions: PostgresTransactions::new(pool.clone()),
             store: PostgresNoticeCatalog::new(pool.clone()),
-            projects: PostgresKnownProjects::new(pool),
+            projects: PostgresKnownProjects::new(pool.clone()),
+            tombstones: PostgresTombstones::new(pool),
         }
     }
 
@@ -47,6 +51,10 @@ impl Workbench for OnPostgres {
 
     fn projects(&self) -> &dyn KnownProjects {
         &self.projects
+    }
+
+    fn tombstones(&self) -> &dyn Tombstones {
+        &self.tombstones
     }
 
     fn transactions(&self) -> &dyn Transactions {

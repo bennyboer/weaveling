@@ -76,14 +76,14 @@ impl PostgresThrottles {
                         .bind(guarded)
                         .bind(about)
                         .bind(counted)
-                        .bind(next.last)
+                        .bind(clock::in_microseconds(next.last))
                         .bind(counted_before)
-                        .bind(before.last),
+                        .bind(clock::in_microseconds(before.last)),
                     _ => sqlx::query(FIRST)
                         .bind(guarded)
                         .bind(about)
                         .bind(counted)
-                        .bind(next.last),
+                        .bind(clock::in_microseconds(next.last)),
                 }
                 .execute(&self.pool)
             })
@@ -103,7 +103,10 @@ fn unreachable(failure: impl Error + Send + Sync + 'static) -> ThrottlesError {
 
 fn to_tries(row: &PgRow) -> Result<Tries, ThrottlesError> {
     let counted: i32 = row.try_get("counted").map_err(unreachable)?;
-    let last: OffsetDateTime = row.try_get("last").map_err(unreachable)?;
+    let last: i64 = row.try_get("last").map_err(unreachable)?;
+    let last = clock::from_microseconds(last).ok_or_else(|| {
+        ThrottlesError::Backend(format!("last holds {last}, which is no time").into())
+    })?;
 
     Ok(Tries {
         counted: u32::try_from(counted).map_err(unreachable)?,
@@ -167,7 +170,7 @@ impl Throttles for PostgresThrottles {
         at_most: u64,
     ) -> Result<u64, ThrottlesError> {
         Ok(sqlx::query(FORGET_OLD)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).map_err(unreachable)?)
             .execute(&self.pool)
             .await

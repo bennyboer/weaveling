@@ -5,12 +5,11 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::kept;
-use crate::postgres;
 
 const KEEP_OUTLINE: &str = "
     INSERT INTO books (project, sections, outline_version)
     SELECT $1, $2, $3
-    WHERE NOT EXISTS (SELECT 1 FROM book_tombstones WHERE project = $1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'book' AND id = $1)
     ON CONFLICT (project) DO UPDATE
     SET sections = excluded.sections, outline_version = excluded.outline_version
     WHERE books.outline_version IS NULL OR books.outline_version < excluded.outline_version
@@ -19,7 +18,7 @@ const KEEP_OUTLINE: &str = "
 const KEEP_TITLE: &str = "
     INSERT INTO books (project, title, title_version)
     SELECT $1, $2, $3
-    WHERE NOT EXISTS (SELECT 1 FROM book_tombstones WHERE project = $1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'book' AND id = $1)
     ON CONFLICT (project) DO UPDATE
     SET title = excluded.title, title_version = excluded.title_version
     WHERE books.title_version IS NULL OR books.title_version < excluded.title_version
@@ -28,25 +27,18 @@ const KEEP_TITLE: &str = "
 const KEEP_LANGUAGE: &str = "
     INSERT INTO books (project, language, language_version)
     SELECT $1, $2, $3
-    WHERE NOT EXISTS (SELECT 1 FROM book_tombstones WHERE project = $1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'book' AND id = $1)
     ON CONFLICT (project) DO UPDATE
     SET language = excluded.language, language_version = excluded.language_version
     WHERE books.language_version IS NULL OR books.language_version < excluded.language_version
 ";
 
-const LAY_TOMBSTONE: &str =
-    "INSERT INTO book_tombstones (project, laid_at) VALUES ($1, $2) ON CONFLICT DO NOTHING";
+const LAY_TOMBSTONE: &str = "
+    INSERT INTO tombstones (kind, id, laid_at) VALUES ('book', $1, $2)
+    ON CONFLICT DO NOTHING
+";
 
 const FORGET: &str = "DELETE FROM books WHERE project = $1";
-
-const FORGET_OLD_TOMBSTONES: &str = "
-    DELETE FROM book_tombstones WHERE project IN (
-        SELECT project FROM book_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, project
-        LIMIT $2
-    )
-";
 
 const OUTLINE_OF: &str = "SELECT title, language, sections FROM books WHERE project = $1";
 
@@ -124,7 +116,7 @@ impl KnownBooks for PostgresKnownBooks {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_TOMBSTONE)
             .bind(project.as_str())
-            .bind(postgres::in_microseconds(at))
+            .bind(clock::in_microseconds(at))
             .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -135,21 +127,6 @@ impl KnownBooks for PostgresKnownBooks {
             .map_err(CatalogError::backend)?;
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(postgres::in_microseconds(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
     }
 
     async fn outline_of(&self, project: &ProjectLink) -> Result<Option<BookOutline>, CatalogError> {

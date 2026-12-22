@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use clock::FixedClock;
-use clock::text;
 use messaging::{FakePublisher, Message};
 use sqlx::SqlitePool;
 use test_harness::SqliteFixture;
@@ -63,7 +62,7 @@ impl Workbench for OnSqlite {
     }
 
     async fn published(&self) -> Vec<bool> {
-        sqlx::query_scalar::<_, Option<String>>("SELECT published_at FROM outbox ORDER BY entry")
+        sqlx::query_scalar::<_, Option<i64>>("SELECT published_at FROM outbox ORDER BY entry")
             .fetch_all(&self.pool)
             .await
             .expect("reading the outbox should succeed")
@@ -74,7 +73,7 @@ impl Workbench for OnSqlite {
 
     async fn all_published_at(&self, when: OffsetDateTime) {
         sqlx::query("UPDATE outbox SET published_at = ?1")
-            .bind(text::to_text(when))
+            .bind(clock::in_microseconds(when))
             .execute(&self.pool)
             .await
             .expect("ageing an entry should succeed");

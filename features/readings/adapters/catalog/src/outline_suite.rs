@@ -76,23 +76,6 @@ impl<C: KnownBooks> Committing<'_, C> {
         })
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
-
-    pub async fn forget_book_tombstones_laid_before(
-        &self,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            let forgotten = self
-                .catalog
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(forgotten)
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-    }
 }
 
 fn a_project(named: &str) -> ProjectLink {
@@ -453,7 +436,7 @@ pub async fn the_tombstone_of_a_book_is_laid_once_when_it_first_went(
 
     // when: tombstones laid before the second time are forgotten
     let forgotten = catalog
-        .forget_book_tombstones_laid_before(at(2_000), 10)
+        .forget_tombstones_laid_before(at(2_000), 10)
         .await
         .expect("forgetting should succeed");
 
@@ -476,7 +459,7 @@ pub async fn tombstones_are_forgotten_oldest_first_and_at_most_so_many(
 
     // when: at most two of those laid before the young one are forgotten
     let forgotten = catalog
-        .forget_book_tombstones_laid_before(at(5_000), 2)
+        .forget_tombstones_laid_before(at(5_000), 2)
         .await
         .expect("forgetting should succeed");
 

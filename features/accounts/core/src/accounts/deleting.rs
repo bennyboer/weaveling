@@ -241,17 +241,16 @@ impl AccountsCore {
                 .catalog
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
-            let projects = self
-                .projects
-                .kept
-                .forget_tombstones_laid_before(transaction, before, at_most)
+            let laid = self
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
                 .await?;
             let tickets = self
                 .invitation_tickets
                 .forget_tombstones_of_tickets_retired_before(transaction, before, at_most)
                 .await?;
 
-            Ok::<_, AccountsError>(forgotten + projects + tickets)
+            Ok::<_, AccountsError>(forgotten + laid + tickets)
         })
     }
 

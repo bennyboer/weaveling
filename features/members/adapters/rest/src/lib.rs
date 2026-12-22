@@ -264,16 +264,20 @@ mod tests {
 
     use super::*;
 
-    use members_core::{AccountParts, InMemoryAccountPeople, MembersStores};
+    use members_core::{AccountParts, InMemoryAccountPeople, InMemoryTombstones, MembersStores};
 
     fn served(broadcaster: &Broadcaster<MembershipChanges>, agent: Agent) -> TestServer {
+        let tombstones = InMemoryTombstones::new();
         let members = MembersCore::new(
             MembersStores {
                 store: Arc::new(InMemoryEventStore::new()),
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: Arc::new(InMemoryMembershipCatalog::new()),
-                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-                projects: Arc::new(members_core::InMemoryKnownProjects::new()),
+                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(
+                    tombstones.clone(),
+                ))),
+                projects: Arc::new(members_core::InMemoryKnownProjects::new(tombstones.clone())),
+                tombstones: Arc::new(tombstones),
             },
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

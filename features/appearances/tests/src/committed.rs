@@ -32,12 +32,6 @@ pub trait Committed {
         at: OffsetDateTime,
     ) -> Result<Vec<Subject>, CatalogError>;
 
-    async fn forget_tombstones_laid_before_committed(
-        &self,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
-
     async fn remember_project_committed(
         &self,
         subject: &Subject,
@@ -107,23 +101,6 @@ impl<C: AppearanceCatalog + ?Sized> Committed for C {
         transaction.finish().await.map_err(CatalogError::backend)?;
 
         Ok(appeared)
-    }
-
-    async fn forget_tombstones_laid_before_committed(
-        &self,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        let mut transaction = InMemoryTransactions::new()
-            .begin()
-            .await
-            .map_err(CatalogError::backend)?;
-        let forgotten = self
-            .forget_tombstones_laid_before(&mut transaction, before, at_most)
-            .await?;
-        transaction.finish().await.map_err(CatalogError::backend)?;
-
-        Ok(forgotten)
     }
 
     async fn remember_project_committed(

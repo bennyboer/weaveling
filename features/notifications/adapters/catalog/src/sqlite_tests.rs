@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use notifications_core::KnownProjects;
 use projects_support::SqliteKnownProjects;
 use test_harness::SqliteFixture;
+use tombstones::{SqliteTombstones, Tombstones};
 use transacting::{SqliteTransactions, Transactions};
 
 use crate::sqlite;
@@ -13,6 +14,7 @@ struct OnSqlite {
     transactions: SqliteTransactions,
     store: SqliteNoticeCatalog,
     projects: SqliteKnownProjects,
+    tombstones: SqliteTombstones,
 }
 
 #[async_trait]
@@ -22,7 +24,11 @@ impl Workbench for OnSqlite {
     async fn setup() -> Self {
         let fixture = SqliteFixture::setup();
         let pool = fixture.create_database("notifications").await;
-        for laying in [sqlite::migrations(), projects_support::sqlite::migrations()] {
+        for laying in [
+            sqlite::migrations(),
+            projects_support::sqlite::migrations(),
+            tombstones::sqlite::migrations(),
+        ] {
             laying
                 .run(&pool)
                 .await
@@ -33,7 +39,8 @@ impl Workbench for OnSqlite {
             fixture,
             transactions: SqliteTransactions::new(pool.clone()),
             store: SqliteNoticeCatalog::new(pool.clone()),
-            projects: SqliteKnownProjects::new(pool),
+            projects: SqliteKnownProjects::new(pool.clone()),
+            tombstones: SqliteTombstones::new(pool),
         }
     }
 
@@ -43,6 +50,10 @@ impl Workbench for OnSqlite {
 
     fn projects(&self) -> &dyn KnownProjects {
         &self.projects
+    }
+
+    fn tombstones(&self) -> &dyn Tombstones {
+        &self.tombstones
     }
 
     fn transactions(&self) -> &dyn Transactions {

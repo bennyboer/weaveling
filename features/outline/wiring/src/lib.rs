@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use belonging::{Belongings, InMemoryBelongings};
-use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
 use live::{BroadcastChangesListener, Broadcaster};
 use outbox::Outbox;
@@ -17,6 +16,8 @@ use outline_messaging::{
 };
 use projects_support::{InMemoryKnownProjects, KnownProjects};
 use registry::{InMemoryRegistry, Registry};
+use tombstones::ForgetOldTombstones;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
 use wiring::{Context, EventSourced, Feature, Heard, Wired};
 
@@ -26,6 +27,7 @@ pub struct Ports {
     pub events: Arc<dyn EventStore<OutlineEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn OutlineCatalog>,
+    pub tombstones: Arc<dyn Tombstones>,
     pub registry: Arc<dyn Registry>,
     pub belongings: Arc<dyn Belongings>,
     pub projects: Arc<dyn KnownProjects>,
@@ -39,6 +41,7 @@ pub fn core(ports: &Ports, context: &Context) -> OutlinesCore {
             store: ports.events.clone(),
             transactions: ports.transactions.clone(),
             catalog: ports.catalog.clone(),
+            tombstones: ports.tombstones.clone(),
             registry: ports.registry.clone(),
         },
         Remembered {
@@ -142,13 +145,16 @@ impl Feature for OutlineFeature {
             outbox,
         } = EventSourced::in_memory(outline_messaging::message_for, context);
 
+        let tombstones = InMemoryTombstones::new();
+
         Ports {
             events,
             transactions,
-            catalog: Arc::new(InMemoryOutlineCatalog::new()),
+            catalog: Arc::new(InMemoryOutlineCatalog::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones.clone()),
             registry: Arc::new(InMemoryRegistry::new()),
-            belongings: Arc::new(InMemoryBelongings::new()),
-            projects: Arc::new(InMemoryKnownProjects::new()),
+            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
+            projects: Arc::new(InMemoryKnownProjects::new(tombstones)),
             heard: Heard::in_memory(context),
             outbox,
         }
@@ -171,6 +177,7 @@ impl Feature for OutlineFeature {
             events,
             transactions,
             catalog: Arc::new(outline_catalog::PostgresOutlineCatalog::new(pool.clone())),
+            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             registry: Arc::new(registry::PostgresRegistry::new(pool.clone())),
             belongings: Arc::new(belonging::PostgresBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
@@ -185,6 +192,7 @@ impl Feature for OutlineFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             outline_catalog::postgres::migrations(),
+            tombstones::postgres::migrations(),
             registry::postgres::migrations(),
             belonging::postgres::migrations(),
             projects_support::postgres::migrations(),
@@ -211,6 +219,7 @@ impl Feature for OutlineFeature {
             events,
             transactions,
             catalog: Arc::new(outline_catalog::SqliteOutlineCatalog::new(pool.clone())),
+            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             registry: Arc::new(registry::SqliteRegistry::new(pool.clone())),
             belongings: Arc::new(belonging::SqliteBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
@@ -225,6 +234,7 @@ impl Feature for OutlineFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             outline_catalog::sqlite::migrations(),
+            tombstones::sqlite::migrations(),
             registry::sqlite::migrations(),
             belonging::sqlite::migrations(),
             projects_support::sqlite::migrations(),
@@ -247,11 +257,11 @@ impl Feature for OutlineFeature {
 mod tests {
     use std::sync::Arc;
 
-    use chores::TOMBSTONES_KEPT_FOR;
     use clock::FixedClock;
     use messaging::{InMemoryDeliveries, InProcessDispatcher};
     use outline_core::Attachment;
     use time::{Duration, OffsetDateTime};
+    use tombstones::TOMBSTONES_KEPT_FOR;
 
     use wiring::Secrets;
 
@@ -303,8 +313,8 @@ mod tests {
                 .carry_out()
                 .await
                 .expect("the chore should be carried out"),
-            2,
-            "the long gone one's, and what it belonged to"
+            1,
+            "the long gone one's, laid once for the outline and what it belonged to"
         );
     }
 }

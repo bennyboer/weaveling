@@ -1,6 +1,7 @@
 use access::AccessError;
 use authorizing::AuthorizerError;
 use thiserror::Error;
+use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 
 use crate::catalog::CatalogError;
@@ -13,6 +14,8 @@ pub enum StatisticsError {
     Authorizer(#[from] AuthorizerError),
     #[error(transparent)]
     Access(#[from] AccessError),
+    #[error(transparent)]
+    Tombstones(#[from] TombstonesError),
     #[error("there is no such project")]
     ProjectNotThere,
     #[error("the transaction around the change failed")]

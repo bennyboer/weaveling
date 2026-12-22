@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use authorizing::Authorizer;
-use chores::ForgetOldTombstones;
 use clock::Clock;
 use eventsourcing::EventStore;
 use inbox::{Hearing, InMemoryInbox, Inbox};
@@ -20,6 +19,8 @@ use members_messaging::{
 };
 use messaging::Publisher;
 use outbox::Outbox;
+use tombstones::ForgetOldTombstones;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
 use wiring::{Assembled, Context, EventSourced, Feature, Secrets, Storage, Unprepared, Wired};
 
@@ -31,6 +32,7 @@ pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn MembershipCatalog>,
     pub projects: Arc<dyn KnownProjects>,
+    pub tombstones: Arc<dyn Tombstones>,
     pub authorizer: Arc<dyn Authorizer>,
     pub inbox: Arc<dyn Inbox>,
     pub outbox: Arc<dyn Outbox>,
@@ -44,6 +46,7 @@ pub fn core(ports: &Ports, context: &Context) -> MembersCore {
             catalog: ports.catalog.clone(),
             accounts: ports.accounts.clone(),
             projects: ports.projects.clone(),
+            tombstones: ports.tombstones.clone(),
         },
         ports.authorizer.clone(),
         context.clock.clone(),
@@ -96,9 +99,10 @@ impl Feature for MembersFeature {
             transactions,
             outbox,
         } = EventSourced::in_memory(members_messaging::message_for, context);
-        let accounts = AccountParts::of(Arc::new(InMemoryAccountPeople::new()));
+        let tombstones = InMemoryTombstones::new();
+        let accounts = AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone())));
         let catalog: Arc<dyn MembershipCatalog> = Arc::new(InMemoryMembershipCatalog::new());
-        let projects = Arc::new(InMemoryKnownProjects::new());
+        let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
 
         Ports {
             events,
@@ -106,6 +110,7 @@ impl Feature for MembersFeature {
             accounts,
             catalog: catalog.clone(),
             projects: projects.clone(),
+            tombstones: Arc::new(tombstones),
             authorizer: Arc::new(MembersAuthorizer::new(catalog, projects.clone(), projects)),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             outbox,
@@ -128,8 +133,9 @@ impl Feature for MembersFeature {
             pool.clone(),
         )));
         let projects = Arc::new(projects_support::PostgresKnownProjects::new(pool.clone()));
-        let catalog: Arc<dyn MembershipCatalog> =
-            Arc::new(members_catalog::PostgresMembershipCatalog::new(pool));
+        let catalog: Arc<dyn MembershipCatalog> = Arc::new(
+            members_catalog::PostgresMembershipCatalog::new(pool.clone()),
+        );
 
         Ok(Ports {
             events,
@@ -137,6 +143,7 @@ impl Feature for MembersFeature {
             accounts,
             catalog: catalog.clone(),
             projects: projects.clone(),
+            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool)),
             authorizer: Arc::new(MembersAuthorizer::new(catalog, projects.clone(), projects)),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             outbox,
@@ -151,6 +158,7 @@ impl Feature for MembersFeature {
             members_catalog::postgres::migrations(),
             accounts_support::postgres::migrations(),
             projects_support::postgres::migrations(),
+            tombstones::postgres::migrations(),
             inbox::postgres::migrations(),
         ]
     }
@@ -172,7 +180,7 @@ impl Feature for MembersFeature {
         )));
         let projects = Arc::new(projects_support::SqliteKnownProjects::new(pool.clone()));
         let catalog: Arc<dyn MembershipCatalog> =
-            Arc::new(members_catalog::SqliteMembershipCatalog::new(pool));
+            Arc::new(members_catalog::SqliteMembershipCatalog::new(pool.clone()));
 
         Ok(Ports {
             events,
@@ -180,6 +188,7 @@ impl Feature for MembersFeature {
             accounts,
             catalog: catalog.clone(),
             projects: projects.clone(),
+            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool)),
             authorizer: Arc::new(MembersAuthorizer::new(catalog, projects.clone(), projects)),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             outbox,
@@ -194,6 +203,7 @@ impl Feature for MembersFeature {
             members_catalog::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            tombstones::sqlite::migrations(),
             inbox::sqlite::migrations(),
         ]
     }

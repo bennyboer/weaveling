@@ -8,6 +8,7 @@ use projects_support::ProjectsError;
 use thiserror::Error;
 use throttling::ThrottlesError;
 use time::Duration;
+use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 
 use crate::catalog::CatalogError;
@@ -51,6 +52,8 @@ pub enum InvitationsError {
     Accounts(#[from] AccountsError),
     #[error(transparent)]
     Projects(#[from] ProjectsError),
+    #[error(transparent)]
+    Tombstones(#[from] TombstonesError),
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
 }

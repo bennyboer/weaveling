@@ -1,5 +1,4 @@
 use async_trait::async_trait;
-use clock::text;
 use guests_core::{CatalogError, GuestId, GuestSession, GuestSessionDigest, GuestSessions};
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
@@ -49,10 +48,9 @@ impl SqliteGuestSessions {
 
 fn to_session(row: &SqliteRow) -> Result<GuestSession, CatalogError> {
     let guest: String = row.try_get("guest").map_err(CatalogError::backend)?;
-    let begun_at =
-        crate::sqlite::to_moment(row.try_get("begun_at").map_err(CatalogError::backend)?)?;
+    let begun_at = crate::kept::to_moment(row.try_get("begun_at").map_err(CatalogError::backend)?)?;
     let runs_until =
-        crate::sqlite::to_moment(row.try_get("runs_until").map_err(CatalogError::backend)?)?;
+        crate::kept::to_moment(row.try_get("runs_until").map_err(CatalogError::backend)?)?;
 
     Ok(GuestSession {
         guest: guest
@@ -74,8 +72,8 @@ impl GuestSessions for SqliteGuestSessions {
         sqlx::query(OPEN)
             .bind(digest.as_str())
             .bind(session.guest.to_string())
-            .bind(text::to_text(session.begun))
-            .bind(text::to_text(session.until))
+            .bind(clock::in_microseconds(session.begun))
+            .bind(clock::in_microseconds(session.until))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -105,7 +103,7 @@ impl GuestSessions for SqliteGuestSessions {
     ) -> Result<(), CatalogError> {
         sqlx::query(EXTEND)
             .bind(digest.as_str())
-            .bind(text::to_text(until))
+            .bind(clock::in_microseconds(until))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -150,7 +148,7 @@ impl GuestSessions for SqliteGuestSessions {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_RUN_OUT)
-            .bind(text::to_text(before))
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await

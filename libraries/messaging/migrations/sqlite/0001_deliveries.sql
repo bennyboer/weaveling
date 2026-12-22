@@ -6,10 +6,10 @@ CREATE TABLE deliveries (
     caused_by       TEXT,
     routing_key     TEXT    NOT NULL,
     payload         TEXT    NOT NULL,
-    occurred_at     TEXT    NOT NULL,
+    occurred_at     INTEGER NOT NULL,
     attempts        INTEGER NOT NULL DEFAULT 0,
-    due_at          TEXT    NOT NULL,
-    claimed_until   TEXT,
+    due_at          INTEGER NOT NULL,
+    claimed_until   INTEGER,
     claim           TEXT,
     last_refusal    TEXT,
     UNIQUE (listener, message_id)

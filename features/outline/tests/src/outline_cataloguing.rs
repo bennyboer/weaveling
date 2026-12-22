@@ -390,11 +390,14 @@ async fn an_outline_whose_start_cannot_be_kept_leaves_no_claim_behind_and_is_sta
             store: Arc::new(RefusesAppending(wired.store.clone())),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: wired.catalog.clone(),
+            tombstones: Arc::new(wired.tombstones.clone()),
             registry: wired.registry.clone(),
         },
         Remembered {
-            belongings: Arc::new(InMemoryBelongings::new()),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            belongings: Arc::new(InMemoryBelongings::new(wired.tombstones.clone())),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
+                wired.tombstones.clone(),
+            )),
             access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
         },
         Arc::new(AllowingEverything),
@@ -452,11 +455,14 @@ async fn a_section_added_while_losing_races(
             store: Arc::new(FailsAppending::losing_races(wired.store.clone(), losses)),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: wired.catalog.clone(),
+            tombstones: Arc::new(wired.tombstones.clone()),
             registry: wired.registry.clone(),
         },
         Remembered {
-            belongings: Arc::new(InMemoryBelongings::new()),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            belongings: Arc::new(InMemoryBelongings::new(wired.tombstones.clone())),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
+                wired.tombstones.clone(),
+            )),
             access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
         },
         Arc::new(AllowingEverything),

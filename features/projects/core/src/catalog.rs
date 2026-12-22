@@ -35,7 +35,7 @@ impl CatalogError {
 
 /// Personal data: each project's name, which someone wrote.
 /// `project_summaries` keeps each project's name, its times, and until when it is in the trash.
-/// `project_tombstones` keeps which projects are gone, and since when.
+/// The feature's `tombstones` keep which projects are gone, of the kind `project`.
 /// Kept to list the projects.
 /// Cleaned up: `catalogue-project` forgets a deleted project and leaves a tombstone.
 /// `forget-old-project-tombstones` forgets tombstones after a while.
@@ -53,13 +53,6 @@ pub trait ProjectCatalog: Send + Sync {
         id: &ProjectId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
 
     async fn all(&self) -> Result<Vec<ProjectSummary>, CatalogError>;
 

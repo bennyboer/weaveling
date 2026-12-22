@@ -130,8 +130,8 @@ If a `remember` read no tombstone before a `forget` committed one, the `remember
 It is tried again, and then it finds the tombstone.
 (*The lock was removed on 2026-11-04, when every PostgreSQL transaction became serializable.* Before that, a lock on the invitation did this.)
 On SQLite, only one writer runs at a time, which keeps them apart.
-`forget_invitation_tombstones_laid_before` forgets the old tombstones, oldest first.
-The chore `forget-old-invitation-tombstones` forgets them together with the projects' tombstones.
+The tombstone has the kind `invitation`, in the feature's [`tombstones`](../../libraries/tombstones/README.md) table, beside those of projects, accounts and blocks.
+The chore `forget-old-invitation-tombstones` forgets all of them at once, the oldest first.
 It does this a day after a change about them can no longer be retried.
 
 The listener `catalogue-invitation` receives every change to an invitation.
@@ -292,7 +292,7 @@ It then appends in its own transaction.
 Issuing sends no mail; the message it writes in the same transaction tells notifications.
 
 Withdrawing and retiring run through `transacting::retrying!`. They get five tries after a lost race. None of them names a version.
-Forgetting both kinds of tombstone shares one transaction.
+Forgetting the tombstones and what has ended in `access` shares one transaction.
 
 **Every listener but the sweep is run through its inbox.**
 These listeners are `KeptHandler`s run through [`inbox::Inboxed`](../../libraries/inbox/README.md):

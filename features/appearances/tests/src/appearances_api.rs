@@ -5,6 +5,7 @@ use appearances_contract::PlaceDTO;
 use appearances_core::{AssetLink, IdeaLink, Place, ProjectLink, SceneLink, SectionLink, Subject};
 use axum_test::TestServer;
 use eventsourcing::Agent;
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 
 use crate::committed::Committed;
@@ -18,6 +19,7 @@ fn served(catalog: Arc<InMemoryAppearanceCatalog>) -> TestServer {
         appearances_rest::router(crate::allowing::everyone(
             Arc::new(InMemoryTransactions::new()),
             catalog,
+            InMemoryTombstones::new(),
         ))
         .served_as(Agent::Local),
     )
@@ -26,7 +28,9 @@ fn served(catalog: Arc<InMemoryAppearanceCatalog>) -> TestServer {
 #[tokio::test]
 async fn an_idea_nobody_placed_answers_with_nothing() {
     // given: nothing placed anywhere
-    let server = served(Arc::new(InMemoryAppearanceCatalog::new()));
+    let server = served(Arc::new(InMemoryAppearanceCatalog::new(
+        InMemoryTombstones::new(),
+    )));
 
     // when: where an idea appears is asked
     let response = server.get("/appearances?idea=idea_1").await;
@@ -39,7 +43,7 @@ async fn an_idea_nobody_placed_answers_with_nothing() {
 #[tokio::test]
 async fn an_idea_answers_with_every_place_it_appears() {
     // given: an idea of a project, placed in a section and in a scene of it
-    let catalog = Arc::new(InMemoryAppearanceCatalog::new());
+    let catalog = Arc::new(InMemoryAppearanceCatalog::new(InMemoryTombstones::new()));
     catalog
         .remember_project_committed(&an_idea("idea_1"), &ProjectLink::from("project_1"))
         .await
@@ -92,7 +96,7 @@ async fn a_place_goes_on_the_wire_tagged_with_its_type() {
 #[tokio::test]
 async fn an_asset_answers_with_the_scenes_it_appears_in() {
     // given: an asset of a project, held by a scene of it
-    let catalog = Arc::new(InMemoryAppearanceCatalog::new());
+    let catalog = Arc::new(InMemoryAppearanceCatalog::new(InMemoryTombstones::new()));
     let asset = Subject::Asset(AssetLink::from("asset_1"));
     catalog
         .remember_project_committed(&asset, &ProjectLink::from("project_1"))
@@ -120,7 +124,9 @@ async fn an_asset_answers_with_the_scenes_it_appears_in() {
 #[tokio::test]
 async fn where_something_appears_is_asked_of_one_idea_or_one_asset() {
     // given: nothing placed anywhere
-    let server = served(Arc::new(InMemoryAppearanceCatalog::new()));
+    let server = served(Arc::new(InMemoryAppearanceCatalog::new(
+        InMemoryTombstones::new(),
+    )));
 
     // when: neither is asked about, and both at once
     let neither = server.get("/appearances").await;

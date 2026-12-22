@@ -54,7 +54,7 @@ impl Trash for PostgresTrash {
         sqlx::query(KEEP)
             .bind(kind)
             .bind(id)
-            .bind(until)
+            .bind(clock::in_microseconds(until))
             .execute(postgres::connection(transaction)?)
             .await
             .map_err(unreachable)?;
@@ -80,7 +80,7 @@ impl Trash for PostgresTrash {
 
     async fn due(&self, at: OffsetDateTime, at_most: u64) -> Result<Vec<Trashed>, TrashError> {
         let due: Vec<(String, String)> = sqlx::query_as(DUE)
-            .bind(at)
+            .bind(clock::in_microseconds(at))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await

@@ -10,22 +10,15 @@ use transacting::postgres;
 const KEEP: &str = "
     INSERT INTO word_counts (scene, project, words, version)
     SELECT $1, $2, $3, $4
-    WHERE NOT EXISTS (SELECT 1 FROM scene_tombstones WHERE scene = $1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'scene' AND id = $1)
     ON CONFLICT (scene) DO UPDATE
     SET project = excluded.project, words = excluded.words, version = excluded.version
     WHERE word_counts.version <= excluded.version
 ";
 
-const LAY_TOMBSTONE: &str =
-    "INSERT INTO scene_tombstones (scene, laid_at) VALUES ($1, $2) ON CONFLICT DO NOTHING";
-
-const FORGET_OLD_TOMBSTONES: &str = "
-    DELETE FROM scene_tombstones WHERE scene IN (
-        SELECT scene FROM scene_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, scene
-        LIMIT $2
-    )
+const LAY_TOMBSTONE: &str = "
+    INSERT INTO tombstones (kind, id, laid_at) VALUES ('scene', $1, $2)
+    ON CONFLICT DO NOTHING
 ";
 
 const COUNT_OF: &str = "SELECT words FROM word_counts WHERE scene = $1";
@@ -46,10 +39,6 @@ impl PostgresWordCountCatalog {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
-}
-
-fn in_microseconds(at: OffsetDateTime) -> i64 {
-    i64::try_from(at.unix_timestamp_nanos() / 1_000).expect("a moment fits a signed 64-bit column")
 }
 
 fn count_from(row: &PgRow) -> Result<WordCount, CatalogError> {
@@ -98,7 +87,7 @@ impl WordCountCatalog for PostgresWordCountCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_TOMBSTONE)
             .bind(scene.as_str())
-            .bind(in_microseconds(at))
+            .bind(clock::in_microseconds(at))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -109,21 +98,6 @@ impl WordCountCatalog for PostgresWordCountCatalog {
             .map_err(CatalogError::backend)?;
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(in_microseconds(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
     }
 
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<WordCount>, CatalogError> {

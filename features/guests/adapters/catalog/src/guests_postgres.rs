@@ -8,6 +8,7 @@ use guests_core::{
 use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::Transaction;
 use transacting::postgres;
 
@@ -20,7 +21,7 @@ const REMEMBER: &str = "
     )
     SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
     WHERE NOT EXISTS (
-        SELECT 1 FROM guest_tombstones WHERE guest = $1 AND laid_at > $12
+        SELECT 1 FROM tombstones WHERE kind = 'guest' AND id = $1 AND laid_at > $12
     )
     ON CONFLICT (guest) DO UPDATE
     SET version      = EXCLUDED.version,
@@ -67,20 +68,6 @@ const JOINED_THROUGH: &str = "SELECT guest FROM guests WHERE invitation = $1 ORD
 
 const FORGET_GUEST: &str = "DELETE FROM guests WHERE guest = $1";
 
-const LAY_GUEST_TOMBSTONE: &str = "
-    INSERT INTO guest_tombstones (guest, laid_at) VALUES ($1, $2)
-    ON CONFLICT (guest) DO UPDATE SET laid_at = EXCLUDED.laid_at
-";
-
-const FORGET_OLD_GUEST_TOMBSTONES: &str = "
-    DELETE FROM guest_tombstones WHERE guest IN (
-        SELECT guest FROM guest_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, guest
-        LIMIT $2
-    )
-";
-
 const SHUT_OUT_UNSETTLED_BEFORE: &str = "
     SELECT guest FROM guests
     WHERE shut_out_at < $1 AND NOT shut_out_settled
@@ -91,11 +78,15 @@ const SHUT_OUT_UNSETTLED_BEFORE: &str = "
 /// The guests who joined, on PostgreSQL.
 pub struct PostgresGuestCatalog {
     pool: PgPool,
+    tombstones: PostgresTombstones,
 }
 
 impl PostgresGuestCatalog {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            tombstones: PostgresTombstones::new(pool.clone()),
+            pool,
+        }
     }
 }
 
@@ -127,8 +118,10 @@ fn to_summary(row: &PgRow) -> Result<GuestSummary, CatalogError> {
                 .map_err(CatalogError::backend)?,
         )?,
         who: to_joiner(row)?,
-        joined_at: row.try_get("joined_at").map_err(CatalogError::backend)?,
-        shut_out_at: row.try_get("shut_out_at").map_err(CatalogError::backend)?,
+        joined_at: kept::to_moment(row.try_get("joined_at").map_err(CatalogError::backend)?)?,
+        shut_out_at: kept::to_optional_moment(
+            row.try_get("shut_out_at").map_err(CatalogError::backend)?,
+        )?,
         shut_out_settled: row
             .try_get("shut_out_settled")
             .map_err(CatalogError::backend)?,
@@ -182,8 +175,8 @@ impl GuestCatalog for PostgresGuestCatalog {
             .bind(summary.who.name().map(GuestName::as_str))
             .bind(summary.who.email().map(EmailAddress::as_str))
             .bind(summary.who.access_token().map(AccessTokenDigest::as_str))
-            .bind(summary.joined_at)
-            .bind(summary.shut_out_at)
+            .bind(clock::in_microseconds(summary.joined_at))
+            .bind(summary.shut_out_at.map(clock::in_microseconds))
             .bind(summary.shut_out_settled)
             .bind(through.meant)
             .bind(through.email)
@@ -254,29 +247,15 @@ impl GuestCatalog for PostgresGuestCatalog {
             .execute(&mut *connection)
             .await
             .map_err(CatalogError::backend)?;
-        sqlx::query(LAY_GUEST_TOMBSTONE)
-            .bind(guest.to_string())
-            .bind(at)
-            .execute(&mut *connection)
+        self.tombstones
+            .lay_again(
+                transaction,
+                crate::tombstone_kinds::GUEST,
+                &guest.to_string(),
+                at,
+            )
             .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_GUEST_TOMBSTONES)
-            .bind(before)
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
+            .map_err(CatalogError::backend)
     }
 
     async fn shut_out_unsettled_before(
@@ -285,7 +264,7 @@ impl GuestCatalog for PostgresGuestCatalog {
         at_most: usize,
     ) -> Result<Vec<GuestId>, CatalogError> {
         sqlx::query_scalar::<_, String>(SHUT_OUT_UNSETTLED_BEFORE)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
@@ -328,6 +307,7 @@ impl GuestCatalog for PostgresGuestCatalog {
 mod tests {
     use async_trait::async_trait;
     use test_harness::PostgresFixture;
+    use tombstones::{PostgresTombstones, Tombstones};
     use transacting::{PostgresTransactions, Transactions};
 
     use super::PostgresGuestCatalog;
@@ -338,6 +318,7 @@ mod tests {
         fixture: PostgresFixture,
         transactions: PostgresTransactions,
         catalog: PostgresGuestCatalog,
+        tombstones: PostgresTombstones,
     }
 
     #[async_trait]
@@ -347,6 +328,10 @@ mod tests {
         async fn setup() -> Self {
             let fixture = PostgresFixture::setup().await;
             let pool = fixture.create_schema("guests").await;
+            tombstones::postgres::migrations()
+                .run(&pool)
+                .await
+                .expect("the tombstones should lay down beside");
             postgres::migrations()
                 .run(&pool)
                 .await
@@ -355,12 +340,17 @@ mod tests {
             Self {
                 fixture,
                 transactions: PostgresTransactions::new(pool.clone()),
-                catalog: PostgresGuestCatalog::new(pool),
+                catalog: PostgresGuestCatalog::new(pool.clone()),
+                tombstones: PostgresTombstones::new(pool),
             }
         }
 
         fn catalog(&self) -> &Self::Catalog {
             &self.catalog
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
         }
 
         fn transactions(&self) -> &dyn Transactions {

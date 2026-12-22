@@ -18,6 +18,7 @@ use live::Broadcaster;
 use live::testing::Subscriber;
 use live_contract::ended;
 use throttling::InMemoryThrottles;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transactions};
 
 use crate::wiring;
@@ -29,8 +30,9 @@ struct Told {
 
 fn a_workbench() -> Told {
     let broadcaster = Broadcaster::new();
+    let tombstones = InMemoryTombstones::new();
     let telling = Arc::new(TellingInvitations::around(
-        Arc::new(InMemoryInvitationCatalog::new()),
+        Arc::new(InMemoryInvitationCatalog::new(tombstones.clone())),
         broadcaster.clone(),
     ));
 
@@ -41,13 +43,16 @@ fn a_workbench() -> Told {
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: telling.clone(),
                 keys: Arc::new(InMemoryTokenKeys::new()),
+                tombstones: Arc::new(tombstones.clone()),
             },
             Remembered {
-                blocks: Arc::new(InMemoryKnownBlocks::new()),
+                blocks: Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
                 access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
-                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(
+                    tombstones.clone(),
+                ))),
                 projects: ProjectParts::of(Arc::new(TellingProjects::around(
-                    ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+                    ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones))),
                     telling,
                 ))),
             },
@@ -240,7 +245,7 @@ async fn nobody_is_told_of_an_invitation_remembered_in_a_transaction_that_is_dro
         .await
         .expect("remembering should succeed");
     let telling = TellingInvitations::around(
-        Arc::new(InMemoryInvitationCatalog::new()),
+        Arc::new(InMemoryInvitationCatalog::new(InMemoryTombstones::new())),
         told.broadcaster.clone(),
     );
     let server = on_one_socket(&told, Agent::Account(AccountId::from("account_ada")));

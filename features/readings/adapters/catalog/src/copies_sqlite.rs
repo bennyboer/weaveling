@@ -53,16 +53,6 @@ impl SqliteReadingCopyCatalog {
     }
 }
 
-fn moment_in(row: &SqliteRow, column: &str) -> Result<Option<OffsetDateTime>, CatalogError> {
-    row.try_get::<Option<String>, _>(column)
-        .map_err(CatalogError::backend)?
-        .map(|written| {
-            clock::text::read(&written)
-                .ok_or_else(|| CatalogError::Backend(format!("{written} is not a moment").into()))
-        })
-        .transpose()
-}
-
 fn kept_in(row: &SqliteRow) -> Result<KeptReadingCopySummary, CatalogError> {
     Ok(KeptReadingCopySummary {
         copy: row.try_get("copy").map_err(CatalogError::backend)?,
@@ -70,12 +60,11 @@ fn kept_in(row: &SqliteRow) -> Result<KeptReadingCopySummary, CatalogError> {
         name: row.try_get("name").map_err(CatalogError::backend)?,
         made_by_kind: row.try_get("made_by_kind").map_err(CatalogError::backend)?,
         made_by: row.try_get("made_by").map_err(CatalogError::backend)?,
-        made_at: moment_in(row, "made_at")?
-            .ok_or_else(|| CatalogError::Backend("a copy was made at no moment".into()))?,
+        made_at: row.try_get("made_at").map_err(CatalogError::backend)?,
         extent: row.try_get("extent").map_err(CatalogError::backend)?,
         extent_count: row.try_get("extent_count").map_err(CatalogError::backend)?,
-        open_until: moment_in(row, "open_until")?,
-        deleted_on: moment_in(row, "deleted_on")?,
+        open_until: row.try_get("open_until").map_err(CatalogError::backend)?,
+        deleted_on: row.try_get("deleted_on").map_err(CatalogError::backend)?,
     })
 }
 
@@ -94,11 +83,11 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
             .bind(summary.name.to_string())
             .bind(made_by_kind)
             .bind(made_by)
-            .bind(clock::text::to_text(summary.made_at))
+            .bind(clock::in_microseconds(summary.made_at))
             .bind(extent)
             .bind(extent_count)
-            .bind(summary.times.open_until.map(clock::text::to_text))
-            .bind(summary.times.deleted_on.map(clock::text::to_text))
+            .bind(summary.times.open_until.map(clock::in_microseconds))
+            .bind(summary.times.deleted_on.map(clock::in_microseconds))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -140,7 +129,7 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
         at_most: u64,
     ) -> Result<Vec<ReadingCopyId>, CatalogError> {
         sqlx::query(DUE_FOR_DELETION)
-            .bind(clock::text::to_text(at))
+            .bind(clock::in_microseconds(at))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await

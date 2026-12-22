@@ -36,6 +36,7 @@ use serde_json::{Value, json};
 use speech::Language;
 use throttling::InMemoryThrottles;
 use time::{Duration, OffsetDateTime};
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use wiring::{Context, Heard, Secrets};
 
@@ -283,13 +284,16 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
         outbox.clone(),
         guests_messaging::message_for,
     ));
+    let tombstones = InMemoryTombstones::new();
     let ports = guests_wiring::Ports {
-        invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
-        subjects: Arc::new(InMemorySubjectCatalog::new()),
-        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-        projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
-        guests: Arc::new(InMemoryGuestCatalog::new()),
-        known_project_guests: Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new()),
+        invitations: Arc::new(InMemoryGuestInvitationCatalog::new(tombstones.clone())),
+        subjects: Arc::new(InMemorySubjectCatalog::new(tombstones.clone())),
+        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
+        projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+        guests: Arc::new(InMemoryGuestCatalog::new(tombstones.clone())),
+        known_project_guests: Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new(
+            tombstones.clone(),
+        )),
         sessions: Arc::new(InMemoryGuestSessions::new()),
         invitation_events: invitation_events.clone(),
         guest_events: Arc::new(InMemoryEventStore::enqueuing_to(
@@ -301,8 +305,9 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
             guests_messaging::known_project_guest_message_for,
         )),
         throttles: throttles.clone(),
-        blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new()),
+        blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new(tombstones.clone())),
         pending: Arc::new(guests_catalog::InMemoryPendingGuestInvitations::new()),
+        tombstones: Arc::new(tombstones),
         mailing: mails_each_hour.map(|each_hour| {
             guests_wiring::mailing(mailbox.clone(), SERVED_AT, each_hour, throttles.clone())
         }),

@@ -18,6 +18,7 @@ eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", 
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 
 assets-core = { version = "0.1.0", path = "../core", package = "weaveling-assets-core" }
 assets-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-assets-catalog" }
@@ -28,6 +29,6 @@ assets-messaging = { version = "0.1.0", path = "../adapters/messaging", package 
 assets-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-assets-store" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "access/postgres", "guests-support/postgres", "projects-support/postgres", "assets-catalog/postgres", "assets-contents/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "access/sqlite", "guests-support/sqlite", "projects-support/sqlite", "assets-catalog/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "access/postgres", "guests-support/postgres", "projects-support/postgres", "tombstones/postgres", "assets-catalog/postgres", "assets-contents/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "access/sqlite", "guests-support/sqlite", "projects-support/sqlite", "tombstones/sqlite", "assets-catalog/sqlite"]
 

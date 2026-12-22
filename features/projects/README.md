@@ -49,7 +49,7 @@ The list stores `trashed_until` next to each summary. It leaves the projects in 
 
 A write answers with what it wrote, so nothing has to read a project back without asking. `ProjectService` only carries out the commands and records who acted, and nothing outside the core can reach it. Errors are one enum, `ProjectsError`.
 
-**A project forgotten stays forgotten.** The catalog removes a deleted project in one transaction: it stores a tombstone in `project_tombstones` and deletes the project's summary. `remember` refuses a project with a tombstone. It also replaces a summary only with a newer version. So a summary that arrives late cannot bring the project back.
+**A project forgotten stays forgotten.** The catalog removes a deleted project in one transaction: it lays a tombstone of the kind `project` in the feature's [`tombstones`](../../libraries/tombstones/README.md) table and deletes the project's summary. `remember` refuses a project with a tombstone. It also replaces a summary only with a newer version. So a summary that arrives late cannot bring the project back.
 
 On PostgreSQL, a `remember` may read no tombstone just before a forget commits one. Then the `remember` loses the race, because both transactions are serializable. It is tried again and finds the tombstone. (*The lock was removed on 2026-11-04, when every PostgreSQL transaction became serializable.* Before that, there was a lock on the project.) On SQLite, only one writer at a time keeps them apart.
 

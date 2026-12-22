@@ -393,6 +393,7 @@ fn to_problem(refusal: GuestsError) -> Problem {
         | GuestsError::Transaction(_)
         | GuestsError::Throttles(_)
         | GuestsError::Blocks(_)
+        | GuestsError::Tombstones(_)
         | GuestsError::Events(_)
         | GuestsError::GuestEvents(_)
         | GuestsError::KnownProjectGuestEvents(_) => Problem::unexpected(refusal),

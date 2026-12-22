@@ -17,6 +17,7 @@ use eventsourcing::{AccountId, Agent, Version};
 use live::Broadcaster;
 use live::testing::Subscriber;
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};
 
 use crate::committed::Committed;
@@ -201,16 +202,18 @@ fn an_idea(id: &str) -> Subject {
 
 async fn guarded() -> Guarded {
     let broadcaster = Broadcaster::new();
-    let kept = Arc::new(InMemoryAppearanceCatalog::new());
+    let tombstones = InMemoryTombstones::new();
+    let kept = Arc::new(InMemoryAppearanceCatalog::new(tombstones.clone()));
     let access = Arc::new(Reachable::default());
     let kept_access = AccessAuthorizer::new(access.clone());
     let appearances = AppearancesCore::new(
         AppearanceStores {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: kept.clone(),
+            tombstones: Arc::new(tombstones.clone()),
         },
         Remembered {
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new(tombstones)),
             access: kept_access.clone(),
         },
         Arc::new(kept_access),

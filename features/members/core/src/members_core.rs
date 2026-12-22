@@ -7,6 +7,7 @@ use clock::Clock;
 use eventsourcing::{AccountId, Agent, EventStore, ServiceError, Standing, Version};
 use projects_support::KnownProjects;
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 use crate::catalog::{Membership, MembershipCatalog, ProjectMembers};
@@ -24,13 +25,14 @@ pub struct ListedMember {
     pub picture: Option<String>,
 }
 
-/// What members keeps of its own: its events, its list, and the transactions they are written in.
+/// What members keeps of its own: its events, its list, the tombstones of what died, and the transactions they are written in.
 pub struct MembersStores {
     pub store: Arc<dyn EventStore<MembersEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn MembershipCatalog>,
     pub accounts: AccountParts,
     pub projects: Arc<dyn KnownProjects>,
+    pub tombstones: Arc<dyn Tombstones>,
 }
 
 /// What members keeps of the accounts: how it is written, and the names and addresses it reads.
@@ -57,6 +59,7 @@ pub struct MembersCore {
     catalog: Arc<dyn MembershipCatalog>,
     accounts: AccountParts,
     projects: Arc<dyn KnownProjects>,
+    tombstones: Arc<dyn Tombstones>,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
 }
@@ -73,6 +76,7 @@ impl MembersCore {
             catalog,
             accounts,
             projects,
+            tombstones,
         } = stores;
 
         Self {
@@ -81,6 +85,7 @@ impl MembersCore {
             catalog,
             accounts,
             projects,
+            tombstones,
             authorizer,
             clock,
         }
@@ -328,18 +333,12 @@ impl MembersCore {
                 .catalog
                 .forget_pictures_settled_before(transaction, before, at_most)
                 .await?;
-            let projects = self
-                .projects
-                .forget_tombstones_laid_before(transaction, before, at_most)
+            let laid = self
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
                 .await?;
 
-            let accounts = self
-                .accounts
-                .kept
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-
-            Ok::<_, MembersCoreError>(leaving + pictures + projects + accounts)
+            Ok::<_, MembersCoreError>(leaving + pictures + laid)
         })
     }
 

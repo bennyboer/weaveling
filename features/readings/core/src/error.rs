@@ -4,6 +4,7 @@ use authorizing::AuthorizerError;
 use eventsourcing::ServiceError;
 use guests_support::GuestAccessError;
 use thiserror::Error;
+use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 
 use crate::catalog::CatalogError;
@@ -26,6 +27,8 @@ pub enum ReadingsError {
     AccountNames(#[from] AccountsError),
     #[error(transparent)]
     GuestAccess(#[from] GuestAccessError),
+    #[error(transparent)]
+    Tombstones(#[from] TombstonesError),
     #[error("there is no such project")]
     ProjectNotThere,
     #[error("there is no such reading copy")]

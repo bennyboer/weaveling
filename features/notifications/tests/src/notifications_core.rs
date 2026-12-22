@@ -14,6 +14,7 @@ use notifications_core::{
     Recipient, Role,
 };
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 
 struct Kept {
@@ -22,6 +23,7 @@ struct Kept {
 }
 
 fn a_workbench() -> Kept {
+    let tombstones = InMemoryTombstones::new();
     let store = Arc::new(InMemoryEventStore::new());
 
     Kept {
@@ -30,11 +32,16 @@ fn a_workbench() -> Kept {
                 notice_store: store.clone(),
                 settings_store: Arc::new(InMemoryEventStore::new()),
                 transactions: Arc::new(InMemoryTransactions::new()),
-                catalog: Arc::new(InMemoryNoticeCatalog::new()),
-                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-                projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+                catalog: Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
+                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(
+                    tombstones.clone(),
+                ))),
+                projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(
+                    tombstones.clone(),
+                ))),
+                tombstones: Arc::new(tombstones.clone()),
             },
-            Arc::new(InMemoryKnownBlocks::new()),
+            Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
             AddressKey::drawn(),
         ),
@@ -269,6 +276,7 @@ async fn a_notice_nobody_noted_or_no_id_at_all_is_not_there() {
 }
 
 async fn dismissing_while_losing_races(losses: u8) -> (Result<(), NotificationsError>, usize) {
+    let tombstones = InMemoryTombstones::new();
     let kept = a_workbench();
     let notice = a_notice_for_bo(&kept).await;
     let losing = NotificationsCore::new(
@@ -276,11 +284,12 @@ async fn dismissing_while_losing_races(losses: u8) -> (Result<(), NotificationsE
             notice_store: Arc::new(FailsAppending::losing_races(kept.store.clone(), losses)),
             settings_store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemoryNoticeCatalog::new()),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+            catalog: Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+            tombstones: Arc::new(tombstones.clone()),
         },
-        Arc::new(InMemoryKnownBlocks::new()),
+        Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         AddressKey::drawn(),
     );

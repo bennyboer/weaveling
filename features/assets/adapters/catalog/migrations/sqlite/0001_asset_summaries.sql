@@ -8,7 +8,7 @@ CREATE TABLE asset_summaries (
     height         INTEGER NOT NULL,
     original_size  INTEGER NOT NULL,
     total_size     INTEGER NOT NULL,
-    uploaded_at    TEXT    NOT NULL
+    uploaded_at    INTEGER    NOT NULL
 );
 
 CREATE INDEX asset_summaries_by_uploader_largest ON asset_summaries (uploader, total_size DESC, id);
@@ -35,7 +35,7 @@ CREATE TABLE asset_people (
     name      TEXT,
     email     TEXT,
     searched  TEXT,
-    gone_at   TEXT   
+    gone_at   INTEGER   
 );
 
 CREATE INDEX asset_people_by_gone_at ON asset_people (gone_at);
@@ -50,7 +50,7 @@ CREATE TABLE asset_use_holders (
     holder_kind  TEXT    NOT NULL,
     holder       TEXT    NOT NULL,
     version      INTEGER NOT NULL,
-    gone_at      TEXT,
+    gone_at      INTEGER,
     PRIMARY KEY (purpose, holder_kind, holder)
 );
 
@@ -69,5 +69,5 @@ CREATE INDEX asset_uses_by_asset ON asset_uses (asset);
 CREATE TABLE asset_reading_copies (
     copy        TEXT PRIMARY KEY,
     version     INTEGER NOT NULL,
-    open_until  TEXT
+    open_until  INTEGER
 );

@@ -3,7 +3,6 @@ mod purging;
 use std::sync::Arc;
 
 use authorizing::{AllowingEverything, Authorizer};
-use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
 use live::{BroadcastChangesListener, Broadcaster};
 use outbox::Outbox;
@@ -14,6 +13,8 @@ use projects_messaging::{
     CatalogueProjectsListener, DeleteAbandonedProjectListener, RememberRolesListener,
     RememberStandingListener,
 };
+use tombstones::ForgetOldTombstones;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
 use trash::{InMemoryTrash, PurgeTheTrash, Trash};
 use wiring::{Context, EventSourced, Feature, Heard, Wired};
@@ -27,6 +28,7 @@ pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn ProjectCatalog>,
     pub trash: Arc<dyn Trash>,
+    pub tombstones: Arc<dyn Tombstones>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
 }
@@ -44,6 +46,7 @@ pub fn core(ports: &Ports, context: &Context) -> ProjectsCore {
             transactions: ports.transactions.clone(),
             catalog: ports.catalog.clone(),
             trash: ports.trash.clone(),
+            tombstones: ports.tombstones.clone(),
         },
         ports.heard.access.clone(),
         authorizer,
@@ -111,11 +114,14 @@ impl Feature for ProjectFeature {
             outbox,
         } = EventSourced::in_memory(projects_messaging::message_for, context);
 
+        let tombstones = InMemoryTombstones::new();
+
         Ports {
             events,
             transactions,
-            catalog: Arc::new(InMemoryProjectCatalog::new()),
+            catalog: Arc::new(InMemoryProjectCatalog::new(tombstones.clone())),
             trash: Arc::new(InMemoryTrash::new()),
+            tombstones: Arc::new(tombstones),
             heard: Heard::in_memory(context),
             outbox,
         }
@@ -139,6 +145,7 @@ impl Feature for ProjectFeature {
             transactions,
             catalog: Arc::new(projects_catalog::PostgresProjectCatalog::new(pool.clone())),
             trash: Arc::new(trash::PostgresTrash::new(pool.clone())),
+            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             heard: Heard::on_postgres(&pool, context),
             outbox,
         })
@@ -150,6 +157,7 @@ impl Feature for ProjectFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             projects_catalog::postgres::migrations(),
+            tombstones::postgres::migrations(),
             trash::postgres::migrations(),
         ]
         .into_iter()
@@ -175,6 +183,7 @@ impl Feature for ProjectFeature {
             transactions,
             catalog: Arc::new(projects_catalog::SqliteProjectCatalog::new(pool.clone())),
             trash: Arc::new(trash::SqliteTrash::new(pool.clone())),
+            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             heard: Heard::on_sqlite(&pool, context),
             outbox,
         })
@@ -186,6 +195,7 @@ impl Feature for ProjectFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             projects_catalog::sqlite::migrations(),
+            tombstones::sqlite::migrations(),
             trash::sqlite::migrations(),
         ]
         .into_iter()

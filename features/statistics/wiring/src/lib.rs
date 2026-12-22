@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use chores::ForgetOldTombstones;
 use live::Broadcaster;
 use outbox::Outbox;
 use statistics_catalog::InMemoryWordCountCatalog;
@@ -8,12 +7,15 @@ use statistics_core::{StatisticsCore, StatisticsStores, WordCountCatalog};
 use statistics_messaging::{
     ProjectWordCountsListener, RememberRolesListener, RememberStandingListener,
 };
+use tombstones::ForgetOldTombstones;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::{InMemoryTransactions, Transactions};
 use wiring::{Context, Feature, Heard, Wired};
 
 pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn WordCountCatalog>,
+    pub tombstones: Arc<dyn Tombstones>,
     pub heard: Heard,
 }
 
@@ -29,6 +31,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         StatisticsStores {
             transactions: ports.transactions.clone(),
             catalog: telling,
+            tombstones: ports.tombstones.clone(),
         },
         ports.heard.access.clone(),
         ports.heard.authorizer(context),
@@ -68,9 +71,12 @@ impl Feature for StatisticsFeature {
     type Ports = Ports;
 
     fn in_memory(context: &Context) -> Ports {
+        let tombstones = InMemoryTombstones::new();
+
         Ports {
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemoryWordCountCatalog::new()),
+            catalog: Arc::new(InMemoryWordCountCatalog::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones),
             heard: Heard::in_memory(context),
         }
     }
@@ -82,16 +88,20 @@ impl Feature for StatisticsFeature {
             catalog: Arc::new(statistics_catalog::PostgresWordCountCatalog::new(
                 pool.clone(),
             )),
+            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             heard: Heard::on_postgres(&pool, context),
         })
     }
 
     #[cfg(feature = "postgres")]
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
-        vec![statistics_catalog::postgres::migrations()]
-            .into_iter()
-            .chain(Heard::postgres_migrations())
-            .collect()
+        vec![
+            statistics_catalog::postgres::migrations(),
+            tombstones::postgres::migrations(),
+        ]
+        .into_iter()
+        .chain(Heard::postgres_migrations())
+        .collect()
     }
 
     #[cfg(feature = "sqlite")]
@@ -101,16 +111,20 @@ impl Feature for StatisticsFeature {
             catalog: Arc::new(statistics_catalog::SqliteWordCountCatalog::new(
                 pool.clone(),
             )),
+            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             heard: Heard::on_sqlite(&pool, context),
         })
     }
 
     #[cfg(feature = "sqlite")]
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
-        vec![statistics_catalog::sqlite::migrations()]
-            .into_iter()
-            .chain(Heard::sqlite_migrations())
-            .collect()
+        vec![
+            statistics_catalog::sqlite::migrations(),
+            tombstones::sqlite::migrations(),
+        ]
+        .into_iter()
+        .chain(Heard::sqlite_migrations())
+        .collect()
     }
 
     fn outbox(_ports: &Ports) -> Option<Arc<dyn Outbox>> {
@@ -126,12 +140,12 @@ impl Feature for StatisticsFeature {
 mod tests {
     use std::sync::Arc;
 
-    use chores::TOMBSTONES_KEPT_FOR;
     use clock::FixedClock;
     use eventsourcing::{AccountId, Version};
     use messaging::{InMemoryDeliveries, InProcessDispatcher};
     use statistics_core::SceneLink;
     use time::{Duration, OffsetDateTime};
+    use tombstones::TOMBSTONES_KEPT_FOR;
 
     use wiring::Secrets;
 

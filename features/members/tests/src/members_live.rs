@@ -9,8 +9,8 @@ use live::Broadcaster;
 use live::testing::Subscriber;
 use members_catalog::InMemoryMembershipCatalog;
 use members_core::{
-    AccountParts, InMemoryAccountPeople, MembersAuthorizer, MembersCore, MembersStores,
-    ProjectLink, Role,
+    AccountParts, InMemoryAccountPeople, InMemoryTombstones, MembersAuthorizer, MembersCore,
+    MembersStores, ProjectLink, Role,
 };
 use members_rest::{MembersTopic, MembershipChanges};
 use serde_json::json;
@@ -54,14 +54,16 @@ fn served(
 
 async fn a_project_of_two() -> Followed {
     let catalog = Arc::new(InMemoryMembershipCatalog::new());
-    let projects = Arc::new(members_core::InMemoryKnownProjects::new());
+    let tombstones = InMemoryTombstones::new();
+    let projects = Arc::new(members_core::InMemoryKnownProjects::new(tombstones.clone()));
     let core = MembersCore::new(
         MembersStores {
             store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: catalog.clone(),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
             projects: projects.clone(),
+            tombstones: Arc::new(tombstones),
         },
         Arc::new(MembersAuthorizer::new(catalog, projects.clone(), projects)),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -184,13 +186,15 @@ impl Authorizer for Unreachable {
 #[tokio::test]
 async fn whom_to_let_follow_not_being_known_is_a_failure_not_a_no() {
     // given: who may read what cannot be learned
+    let tombstones = InMemoryTombstones::new();
     let core = MembersCore::new(
         MembersStores {
             store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryMembershipCatalog::new()),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-            projects: Arc::new(members_core::InMemoryKnownProjects::new()),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
+            projects: Arc::new(members_core::InMemoryKnownProjects::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones),
         },
         Arc::new(Unreachable),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

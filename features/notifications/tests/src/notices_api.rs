@@ -20,6 +20,7 @@ use notifications_core::{
 };
 use serde_json::Value;
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 
 struct Served {
@@ -77,17 +78,23 @@ impl Served {
 }
 
 fn a_workbench() -> Served {
+    let tombstones = InMemoryTombstones::new();
     Served {
         notifications: NotificationsCore::new(
             NotificationStores {
                 notice_store: Arc::new(InMemoryEventStore::new()),
                 settings_store: Arc::new(InMemoryEventStore::new()),
                 transactions: Arc::new(InMemoryTransactions::new()),
-                catalog: Arc::new(InMemoryNoticeCatalog::new()),
-                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-                projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+                catalog: Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
+                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(
+                    tombstones.clone(),
+                ))),
+                projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(
+                    tombstones.clone(),
+                ))),
+                tombstones: Arc::new(tombstones.clone()),
             },
-            Arc::new(InMemoryKnownBlocks::new()),
+            Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
             Arc::new(FixedClock::new(
                 OffsetDateTime::from_unix_timestamp(1_700_000_000).expect("a plausible moment"),
             )),

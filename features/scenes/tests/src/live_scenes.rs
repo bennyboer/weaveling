@@ -12,6 +12,7 @@ use scenes_core::{
 };
 use scenes_store::InMemorySceneStore;
 use scenes_sync::{LiveScenes, Message};
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use yrs::types::Attrs;
 use yrs::{
@@ -21,16 +22,20 @@ use yrs::{
 const A_PROJECT: &str = "project_1";
 
 fn a_workbench() -> (ScenesCore, LiveScenes) {
+    let tombstones = InMemoryTombstones::new();
     let service = ScenesCore::new(
         SceneStores {
             store: Arc::new(InMemorySceneStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
         },
         Remembered {
-            belongings: Arc::new(InMemoryBelongings::new()),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
+                tombstones.clone(),
+            )),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),

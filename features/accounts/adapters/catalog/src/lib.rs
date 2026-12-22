@@ -5,6 +5,8 @@ pub use memory::InMemoryAccountCatalog;
 
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 mod locks;
+#[cfg(any(feature = "postgres", feature = "sqlite"))]
+mod moments;
 
 #[cfg(feature = "postgres")]
 pub mod postgres;

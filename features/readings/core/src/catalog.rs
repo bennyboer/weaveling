@@ -50,12 +50,12 @@ pub struct OutlinedSection {
 /// The outline, the title and the language come from different features or events, so each is kept at a version of its own.
 /// Personal data: what the author wrote in titles.
 /// `books` keeps each book's title, language and section titles.
-/// `book_tombstones` keeps only which projects are gone, and since when.
+/// A deleted book's tombstone, of the kind `book`, keeps only which project's book is gone, and since when.
 /// Kept so that readers see the book's title and sections, and their browsers read it in its language.
 /// Cleaned up: `readings-keep-book-titles` forgets a book once its project is deleted.
 /// `readings-keep-outlines` forgets it once its outline is discarded.
 /// Both lay a tombstone.
-/// `forget-old-readings-tombstones` forgets old tombstones.
+/// `forget-old-readings-tombstones` forgets old tombstones through the feature's `Tombstones`.
 #[async_trait]
 pub trait KnownBooks: Send + Sync {
     /// Keeps a book's sections, as the outline told them at a version.
@@ -99,13 +99,6 @@ pub trait KnownBooks: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
-
     /// The book's title, language and sections.
     /// A book with a title but no outline yet has no sections, and one with an outline but no title yet has an empty title.
     /// A book with neither is not there.
@@ -116,12 +109,12 @@ pub trait KnownBooks: Send + Sync {
 /// A scene whose text is not kept yet is missing from what it answers.
 /// Personal data: what the author wrote in each scene.
 /// `scene_texts` keeps each scene's text.
-/// `scene_text_tombstones` keeps only which scenes are gone, and since when.
+/// A deleted scene's tombstone, of the kind `scene`, keeps only that it is gone, and since when.
 /// Kept so that readers can read the live book.
 /// Cleaned up: `readings-keep-scene-texts` forgets a scene's text once the scene is deleted.
 /// It lays a tombstone.
 /// A deleted project's scenes are deleted too, so their texts go the same way.
-/// `forget-old-readings-tombstones` forgets old tombstones.
+/// `forget-old-readings-tombstones` forgets old tombstones through the feature's `Tombstones`.
 #[async_trait]
 pub trait KnownSceneTexts: Send + Sync {
     /// Keeps a scene's text, read at its prose version.
@@ -142,13 +135,6 @@ pub trait KnownSceneTexts: Send + Sync {
         scene: &SceneLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
 
     async fn texts_of(
         &self,

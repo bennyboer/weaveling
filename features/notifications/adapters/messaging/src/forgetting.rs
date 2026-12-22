@@ -56,6 +56,7 @@ mod tests {
     };
     use serde_json::{Value, json};
     use time::OffsetDateTime;
+    use tombstones::InMemoryTombstones;
     use transacting::{InMemoryTransactions, Transactions};
 
     use super::*;
@@ -72,11 +73,12 @@ mod tests {
     }
 
     fn a_workbench() -> Bench {
+        let tombstones = InMemoryTombstones::new();
         let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
         let store = Arc::new(InMemoryEventStore::new());
         let settings = Arc::new(InMemoryEventStore::new());
-        let catalog = Arc::new(InMemoryNoticeCatalog::new());
-        let accounts = Arc::new(InMemoryAccountPeople::new());
+        let catalog = Arc::new(InMemoryNoticeCatalog::new(tombstones.clone()));
+        let accounts = Arc::new(InMemoryAccountPeople::new(tombstones.clone()));
         let transactions = Arc::new(InMemoryTransactions::new());
         let notifications = NotificationsCore::new(
             NotificationStores {
@@ -85,9 +87,12 @@ mod tests {
                 transactions: transactions.clone(),
                 catalog: catalog.clone(),
                 accounts: AccountParts::of(accounts.clone()),
-                projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+                projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(
+                    tombstones.clone(),
+                ))),
+                tombstones: Arc::new(tombstones.clone()),
             },
-            Arc::new(InMemoryKnownBlocks::new()),
+            Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
             clock.clone(),
             AddressKey::drawn(),
         );

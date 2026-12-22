@@ -13,6 +13,7 @@ use notifications_core::{
 use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use speech::Language;
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transactions};
 
 const THE_LOOM: &str = "project_loom";
@@ -27,9 +28,10 @@ struct Bench {
 
 /// Notifications knowing bo by his address.
 async fn a_workbench() -> Bench {
+    let tombstones = InMemoryTombstones::new();
     let transactions = Arc::new(InMemoryTransactions::new());
-    let catalog = Arc::new(InMemoryNoticeCatalog::new());
-    let blocks = Arc::new(InMemoryKnownBlocks::new());
+    let catalog = Arc::new(InMemoryNoticeCatalog::new(tombstones.clone()));
+    let blocks = Arc::new(InMemoryKnownBlocks::new(tombstones.clone()));
     let address_key = AddressKey::drawn();
     let notifications = NotificationsCore::new(
         NotificationStores {
@@ -37,8 +39,9 @@ async fn a_workbench() -> Bench {
             settings_store: Arc::new(InMemoryEventStore::new()),
             transactions: transactions.clone(),
             catalog: catalog.clone(),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+            tombstones: Arc::new(tombstones.clone()),
         },
         blocks.clone(),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

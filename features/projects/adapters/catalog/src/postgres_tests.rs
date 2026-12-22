@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use projects_core::{ProjectCatalog, ProjectId};
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::{PostgresTransactions, Transactions};
 
 use crate::postgres;
@@ -14,6 +15,7 @@ struct OnPostgres {
     pool: PgPool,
     transactions: PostgresTransactions,
     store: PostgresProjectCatalog,
+    tombstones: PostgresTombstones,
 }
 
 #[async_trait]
@@ -23,6 +25,10 @@ impl Workbench for OnPostgres {
     async fn setup() -> Self {
         let fixture = PostgresFixture::setup().await;
         let pool: PgPool = fixture.create_schema("projects").await;
+        tombstones::postgres::migrations()
+            .run(&pool)
+            .await
+            .expect("the tombstones should lay down beside the catalog");
         postgres::migrations()
             .run(&pool)
             .await
@@ -32,12 +38,17 @@ impl Workbench for OnPostgres {
             fixture,
             transactions: PostgresTransactions::new(pool.clone()),
             store: PostgresProjectCatalog::new(pool.clone()),
+            tombstones: PostgresTombstones::new(pool.clone()),
             pool,
         }
     }
 
     fn store(&self) -> &Self::Store {
         &self.store
+    }
+
+    fn tombstones(&self) -> &dyn Tombstones {
+        &self.tombstones
     }
 
     fn transactions(&self) -> &dyn Transactions {

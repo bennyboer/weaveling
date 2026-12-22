@@ -18,49 +18,44 @@ use crate::{
 const REMEMBER_NAME: &str = "
     INSERT INTO account_people (account, name)
     SELECT ?1, ?2
-    WHERE NOT EXISTS (SELECT 1 FROM account_tombstones WHERE account = ?1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'account' AND id = ?1)
     ON CONFLICT (account) DO UPDATE SET name = excluded.name
 ";
 
 const TAKE_ADDRESS_FROM_OTHERS: &str = "
     UPDATE account_people SET email = NULL
     WHERE email = ?2 AND account <> ?1
-      AND NOT EXISTS (SELECT 1 FROM account_tombstones WHERE account = ?1)
+      AND NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'account' AND id = ?1)
 ";
 
 const REMEMBER_ADDRESS: &str = "
     INSERT INTO account_people (account, email)
     SELECT ?1, ?2
-    WHERE NOT EXISTS (SELECT 1 FROM account_tombstones WHERE account = ?1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'account' AND id = ?1)
     ON CONFLICT (account) DO UPDATE SET email = excluded.email
 ";
 
 const REMEMBER_LANGUAGE: &str = "
     INSERT INTO account_people (account, language, language_version)
     SELECT ?1, ?2, ?3
-    WHERE NOT EXISTS (SELECT 1 FROM account_tombstones WHERE account = ?1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'account' AND id = ?1)
     ON CONFLICT (account) DO UPDATE
     SET language = excluded.language, language_version = excluded.language_version
     WHERE account_people.language_version IS NULL
        OR account_people.language_version < excluded.language_version
 ";
 
-const LAY_TOMBSTONE: &str =
-    "INSERT INTO account_tombstones (account, laid_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING";
+const LAY_TOMBSTONE: &str = "
+    INSERT INTO tombstones (kind, id, laid_at) VALUES ('account', ?1, ?2)
+    ON CONFLICT DO NOTHING
+";
 
 const FORGET: &str = "DELETE FROM account_people WHERE account = ?1";
 
-const FORGET_OLD_TOMBSTONES: &str = "
-    DELETE FROM account_tombstones WHERE account IN (
-        SELECT account FROM account_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, account
-        LIMIT ?2
-    )
+const DELETED_AMONG: &str = "
+    SELECT id FROM tombstones
+    WHERE kind = 'account' AND id IN (SELECT value FROM json_each(?1))
 ";
-
-const DELETED_AMONG: &str =
-    "SELECT account FROM account_tombstones WHERE account IN (SELECT value FROM json_each(?1))";
 
 const NAMES_OF: &str = "
     SELECT account, name FROM account_people
@@ -83,7 +78,8 @@ const PEOPLE: &str = "
 
 const LEDGER: &str = "_sqlx_migrations_account_people";
 
-/// The tables of what is kept of the accounts, with a ledger of their own beside the feature's.
+/// The table of what is kept of the accounts, with a ledger of its own beside the feature's.
+/// The tombstones' own migrations lay their table beside it.
 pub fn migrations() -> Migrator {
     let mut laying = sqlx::migrate!("./migrations/sqlite");
     laying.dangerous_set_table_name(LEDGER);
@@ -178,7 +174,7 @@ impl KnownAccounts for SqliteAccountPeople {
         let connection = sqlite::connection(transaction).map_err(AccountsError::backend)?;
         sqlx::query(LAY_TOMBSTONE)
             .bind(account.as_str())
-            .bind(crate::in_microseconds(at))
+            .bind(clock::in_microseconds(at))
             .execute(&mut *connection)
             .await
             .map_err(AccountsError::backend)?;
@@ -204,21 +200,6 @@ impl KnownAccounts for SqliteAccountPeople {
             .into_iter()
             .map(AccountId::from)
             .collect())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, AccountsError> {
-        Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(crate::in_microseconds(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(sqlite::connection(transaction).map_err(AccountsError::backend)?)
-            .await
-            .map_err(AccountsError::backend)?
-            .rows_affected())
     }
 }
 
@@ -327,12 +308,15 @@ mod tests {
     use test_harness::SqliteFixture;
     use transacting::{SqliteTransactions, Transactions};
 
+    use tombstones::{SqliteTombstones, Tombstones};
+
     use super::*;
     use crate::suite::Workbench;
 
     struct OnSqlite {
         fixture: SqliteFixture,
         store: SqliteAccountPeople,
+        tombstones: SqliteTombstones,
         transactions: SqliteTransactions,
     }
 
@@ -348,15 +332,25 @@ mod tests {
                 .await
                 .expect("the schema should lay down in an empty file");
 
+            tombstones::sqlite::migrations()
+                .run(&pool)
+                .await
+                .expect("the tombstones should lay down beside it");
+
             Self {
                 fixture,
                 store: SqliteAccountPeople::new(pool.clone()),
+                tombstones: SqliteTombstones::new(pool.clone()),
                 transactions: SqliteTransactions::new(pool),
             }
         }
 
         fn store(&self) -> &Self::Store {
             &self.store
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
         }
 
         fn transactions(&self) -> &dyn Transactions {

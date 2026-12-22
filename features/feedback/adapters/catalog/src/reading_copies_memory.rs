@@ -1,9 +1,10 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
 use feedback_core::{CatalogError, KnownReadingCopies, KnownReadingCopy, ReadingCopyLink};
 use time::OffsetDateTime;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
 #[derive(Debug, Clone)]
@@ -16,17 +17,21 @@ struct Kept {
 #[derive(Debug, Clone, Default)]
 struct Copies {
     kept: HashMap<ReadingCopyLink, Kept>,
-    tombstones: HashMap<ReadingCopyLink, OffsetDateTime>,
 }
 
-#[derive(Debug, Default)]
+/// The reading copies heard of, in memory, with a tombstone for each one deleted among the feature's own.
+#[derive(Debug)]
 pub struct InMemoryKnownReadingCopies {
     copies: Arc<RwLock<Copies>>,
+    tombstones: InMemoryTombstones,
 }
 
 impl InMemoryKnownReadingCopies {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            copies: Arc::default(),
+            tombstones,
+        }
     }
 
     fn read(&self) -> RwLockReadGuard<'_, Copies> {
@@ -57,10 +62,11 @@ impl KnownReadingCopies for InMemoryKnownReadingCopies {
         known: &KnownReadingCopy,
         version: u64,
     ) -> Result<bool, CatalogError> {
+        let deleted = self.is_deleted(transaction, copy).await?;
         self.undo_on_rollback(transaction)?;
         let mut copies = self.write();
 
-        let newer = !copies.tombstones.contains_key(copy)
+        let newer = !deleted
             && copies
                 .kept
                 .get(copy)
@@ -86,39 +92,17 @@ impl KnownReadingCopies for InMemoryKnownReadingCopies {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        let mut copies = self.write();
+        self.write().kept.remove(copy);
 
-        copies.kept.remove(copy);
-        copies.tombstones.entry(copy.clone()).or_insert(at);
-
-        Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut copies = self.write();
-
-        let oldest: BTreeMap<(OffsetDateTime, ReadingCopyLink), ()> = copies
-            .tombstones
-            .iter()
-            .filter(|(_, laid)| **laid < before)
-            .map(|(copy, laid)| ((*laid, copy.clone()), ()))
-            .collect();
-        let forgotten: Vec<ReadingCopyLink> = oldest
-            .into_keys()
-            .map(|(_, copy)| copy)
-            .take(usize::try_from(at_most).unwrap_or(usize::MAX))
-            .collect();
-        for copy in &forgotten {
-            copies.tombstones.remove(copy);
-        }
-
-        Ok(forgotten.len() as u64)
+        self.tombstones
+            .lay(
+                transaction,
+                crate::tombstone_kinds::READING_COPY,
+                copy.as_str(),
+                at,
+            )
+            .await
+            .map_err(CatalogError::backend)
     }
 
     async fn closed_with_drafts_left(
@@ -162,10 +146,17 @@ impl KnownReadingCopies for InMemoryKnownReadingCopies {
 
     async fn is_deleted(
         &self,
-        _transaction: &mut Transaction,
+        transaction: &mut Transaction,
         copy: &ReadingCopyLink,
     ) -> Result<bool, CatalogError> {
-        Ok(self.read().tombstones.contains_key(copy))
+        self.tombstones
+            .is_laid(
+                Some(transaction),
+                crate::tombstone_kinds::READING_COPY,
+                copy.as_str(),
+            )
+            .await
+            .map_err(CatalogError::backend)
     }
 
     async fn known(
@@ -190,26 +181,38 @@ impl KnownReadingCopies for InMemoryKnownReadingCopies {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
+    use tombstones::{InMemoryTombstones, Tombstones};
     use transacting::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::workbench::Workbench;
 
-    struct InMemory(InMemoryKnownReadingCopies, InMemoryTransactions);
+    struct InMemory(
+        InMemoryKnownReadingCopies,
+        InMemoryTransactions,
+        InMemoryTombstones,
+    );
 
     #[async_trait]
     impl Workbench for InMemory {
         type Catalog = InMemoryKnownReadingCopies;
 
         async fn setup() -> Self {
+            let tombstones = InMemoryTombstones::new();
+
             Self(
-                InMemoryKnownReadingCopies::new(),
+                InMemoryKnownReadingCopies::new(tombstones.clone()),
                 InMemoryTransactions::new(),
+                tombstones,
             )
         }
 
         fn catalog(&self) -> &Self::Catalog {
             &self.0
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.2
         }
 
         fn transactions(&self) -> &dyn Transactions {

@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use ::time::OffsetDateTime;
 use appearances_catalog::InMemoryAppearanceCatalog;
@@ -12,6 +11,7 @@ use eventsourcing::Agent;
 use live::Broadcaster;
 use live::testing::Subscriber;
 use serde_json::{Value, json};
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transactions};
 
 use crate::committed::Committed;
@@ -38,7 +38,8 @@ struct Followed {
 
 async fn followed(ideas: &[&str]) -> Followed {
     let broadcaster = Broadcaster::new();
-    let kept = Arc::new(InMemoryAppearanceCatalog::new());
+    let tombstones = InMemoryTombstones::new();
+    let kept = Arc::new(InMemoryAppearanceCatalog::new(tombstones.clone()));
     for idea in ideas {
         kept.remember_project_committed(&an_idea(idea), &ProjectLink::from("project_1"))
             .await
@@ -48,7 +49,7 @@ async fn followed(ideas: &[&str]) -> Followed {
     let server = TestServer::builder().http_transport().build(
         live::live_socket(live::Topics::of(vec![Arc::new(
             appearances_rest::AppearancesTopic::new(
-                crate::allowing::everyone(Arc::new(InMemoryTransactions::new()), kept),
+                crate::allowing::everyone(Arc::new(InMemoryTransactions::new()), kept, tombstones),
                 broadcaster,
             ),
         )]))
@@ -205,33 +206,6 @@ async fn a_discarded_idea_is_told_it_appears_nowhere() {
     assert_eq!(
         told(&mut followed.sockets[0]).await["event"],
         json!({ "places": [] })
-    );
-}
-
-#[tokio::test]
-async fn forgetting_old_tombstones_reaches_the_catalog_and_tells_nobody() {
-    // given: a followed idea that was discarded
-    let mut followed = followed(&["idea_1"]).await;
-    followed
-        .catalog
-        .forget_subject_committed(&an_idea("idea_1"), LAID)
-        .await
-        .expect("forgetting should succeed");
-    told(&mut followed.sockets[0]).await;
-
-    // when: old tombstones are forgotten
-    let forgotten = followed
-        .catalog
-        .forget_tombstones_laid_before_committed(LAID + Duration::from_secs(1), u64::MAX)
-        .await
-        .expect("forgetting tombstones should succeed");
-
-    // then: its tombstone is forgotten
-    assert_eq!(forgotten, 1);
-    // and: nobody is told
-    assert!(
-        nothing_told(&mut followed.sockets[0]).await,
-        "where an idea appears does not change when its tombstone goes"
     );
 }
 

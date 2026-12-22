@@ -10,23 +10,27 @@ use guests_core::{
     Subject,
 };
 use time::OffsetDateTime;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
-/// The guests who joined, in memory, with a tombstone for each one forgotten.
-#[derive(Default, Clone)]
+/// The guests who joined, in memory, with a tombstone for each one forgotten among the feature's tombstones.
+#[derive(Clone)]
 pub struct InMemoryGuestCatalog {
     kept: Arc<Mutex<Guests>>,
+    tombstones: InMemoryTombstones,
 }
 
 #[derive(Default, Clone)]
 struct Guests {
     listed: HashMap<GuestId, GuestSummary>,
-    forgotten: HashMap<GuestId, OffsetDateTime>,
 }
 
 impl InMemoryGuestCatalog {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            kept: Arc::default(),
+            tombstones,
+        }
     }
 
     fn held(&self) -> MutexGuard<'_, Guests> {
@@ -52,15 +56,20 @@ impl GuestCatalog for InMemoryGuestCatalog {
         transaction: &mut Transaction,
         summary: &GuestSummary,
     ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut kept = self.held();
-        if kept
-            .forgotten
-            .get(&summary.id)
-            .is_some_and(|forgotten_at| summary.joined_at < *forgotten_at)
-        {
+        let forgotten_at = self
+            .tombstones
+            .laid_at(
+                Some(transaction),
+                crate::tombstone_kinds::GUEST,
+                &summary.id.to_string(),
+            )
+            .await
+            .map_err(CatalogError::backend)?;
+        if forgotten_at.is_some_and(|forgotten_at| summary.joined_at < forgotten_at) {
             return Ok(());
         }
+        self.undo_on_rollback(transaction)?;
+        let mut kept = self.held();
         if kept.listed.values().any(|other| {
             other.id != summary.id
                 && other.who.access_token().is_some()
@@ -145,27 +154,17 @@ impl GuestCatalog for InMemoryGuestCatalog {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        let mut kept = self.held();
-        kept.listed.remove(guest);
-        kept.forgotten.insert(*guest, at);
+        self.held().listed.remove(guest);
 
-        Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut kept = self.held();
-
-        Ok(crate::memory::oldest_forgotten(
-            &mut kept.forgotten,
-            before,
-            at_most,
-        ))
+        self.tombstones
+            .lay_again(
+                transaction,
+                crate::tombstone_kinds::GUEST,
+                &guest.to_string(),
+                at,
+            )
+            .await
+            .map_err(CatalogError::backend)
     }
 
     async fn shut_out_unsettled_before(
@@ -204,27 +203,42 @@ impl GuestCatalog for InMemoryGuestCatalog {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
+    use tombstones::{InMemoryTombstones, Tombstones};
     use transacting::{InMemoryTransactions, Transactions};
 
     use super::InMemoryGuestCatalog;
     use crate::guests_suite::Workbench;
 
-    struct InMemory(InMemoryGuestCatalog, InMemoryTransactions);
+    struct InMemory(
+        InMemoryGuestCatalog,
+        InMemoryTombstones,
+        InMemoryTransactions,
+    );
 
     #[async_trait]
     impl Workbench for InMemory {
         type Catalog = InMemoryGuestCatalog;
 
         async fn setup() -> Self {
-            Self(InMemoryGuestCatalog::new(), InMemoryTransactions::new())
+            let tombstones = InMemoryTombstones::new();
+
+            Self(
+                InMemoryGuestCatalog::new(tombstones.clone()),
+                tombstones,
+                InMemoryTransactions::new(),
+            )
         }
 
         fn catalog(&self) -> &Self::Catalog {
             &self.0
         }
 
-        fn transactions(&self) -> &dyn Transactions {
+        fn tombstones(&self) -> &dyn Tombstones {
             &self.1
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.2
         }
 
         async fn cleanup(self) {}

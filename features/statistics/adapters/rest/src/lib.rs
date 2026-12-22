@@ -140,17 +140,6 @@ impl WordCountCatalog for TellingWordCounts {
         self.kept.forget_scene(transaction, scene, at).await
     }
 
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.kept
-            .forget_tombstones_laid_before(transaction, before, at_most)
-            .await
-    }
-
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<WordCount>, CatalogError> {
         self.kept.in_project(project).await
     }

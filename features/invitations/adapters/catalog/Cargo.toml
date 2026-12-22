@@ -12,14 +12,15 @@ clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "we
 email = { version = "0.1.0", path = "../../../../libraries/email", package = "weaveling-email" }
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 
+tombstones = { version = "0.1.0", path = "../../../../libraries/tombstones", package = "weaveling-tombstones" }
 transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
 blocks-support = { version = "0.1.0", path = "../../../../libraries/blocks-support", package = "weaveling-blocks-support" }
 
 invitations-core = { version = "0.1.0", path = "../../core", package = "weaveling-invitations-core" }
 
 [features]
-postgres = ["dep:sqlx", "transacting/postgres", "blocks-support/postgres"]
-sqlite = ["dep:sqlx", "sqlx/sqlite", "transacting/sqlite", "blocks-support/sqlite"]
+postgres = ["dep:sqlx", "tombstones/postgres", "transacting/postgres", "blocks-support/postgres"]
+sqlite = ["dep:sqlx", "sqlx/sqlite", "tombstones/sqlite", "transacting/sqlite", "blocks-support/sqlite"]
 
 [dev-dependencies]
 futures-util = { workspace = true }

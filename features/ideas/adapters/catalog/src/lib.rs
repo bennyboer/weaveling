@@ -13,6 +13,9 @@ mod sqlite_tests;
 
 pub use memory::InMemoryIdeaCatalog;
 
+/// The kind of the tombstone laid for an idea that was discarded.
+pub const TOMBSTONE_KIND: &str = "idea";
+
 #[cfg(feature = "postgres")]
 pub use postgres::PostgresIdeaCatalog;
 

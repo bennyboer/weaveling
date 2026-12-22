@@ -15,8 +15,8 @@ CREATE INDEX memberships_by_account ON memberships (account, project);
 CREATE TABLE leaving_accounts (
     account          TEXT    PRIMARY KEY,
     version          INTEGER NOT NULL,
-    until            TEXT,
-    settled_at       TEXT
+    until            INTEGER,
+    settled_at       INTEGER
 );
 
 CREATE INDEX leaving_accounts_by_settled_at ON leaving_accounts (settled_at);
@@ -25,7 +25,7 @@ CREATE TABLE pictures (
     account          TEXT    PRIMARY KEY,
     version          INTEGER NOT NULL,
     picture          TEXT,
-    settled_at       TEXT
+    settled_at       INTEGER
 );
 
 CREATE INDEX pictures_by_settled_at ON pictures (settled_at);

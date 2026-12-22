@@ -1,17 +1,19 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
 use eventsourcing::GuestId;
 use feedback_core::{CatalogError, KnownProjectGuestLink, KnownProjectGuests};
 use time::OffsetDateTime;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
 /// Whom their project knows the guests as, and whether they consent to be told of mentions by mail, in memory,
-/// with a tombstone for each forgotten.
-#[derive(Debug, Default)]
+/// with a tombstone for each forgotten among the feature's tombstones.
+#[derive(Debug)]
 pub struct InMemoryKnownProjectGuests {
     known: Arc<RwLock<Kept>>,
+    tombstones: InMemoryTombstones,
 }
 
 /// Whom a guest is known as, since when and at which version of them that was last told,
@@ -28,21 +30,33 @@ struct KeptGuest {
 struct Kept {
     consents: HashMap<KnownProjectGuestLink, (bool, OffsetDateTime, u64)>,
     guests: HashMap<GuestId, KeptGuest>,
-    tombstones: HashMap<KnownProjectGuestLink, OffsetDateTime>,
-}
-
-impl Kept {
-    /// Whether whom a project knows was forgotten at or after the time they were known since.
-    fn forgotten_since(&self, known: &KnownProjectGuestLink, known_since: OffsetDateTime) -> bool {
-        self.tombstones
-            .get(known)
-            .is_some_and(|laid| *laid >= known_since)
-    }
 }
 
 impl InMemoryKnownProjectGuests {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            known: Arc::default(),
+            tombstones,
+        }
+    }
+
+    /// Whether whom a project knows was forgotten at or after the time they were known since.
+    async fn forgotten_since(
+        &self,
+        transaction: &mut Transaction,
+        known: &KnownProjectGuestLink,
+        known_since: OffsetDateTime,
+    ) -> Result<bool, CatalogError> {
+        Ok(self
+            .tombstones
+            .laid_at(
+                Some(transaction),
+                crate::tombstone_kinds::KNOWN_PROJECT_GUEST,
+                known.as_str(),
+            )
+            .await
+            .map_err(CatalogError::backend)?
+            .is_some_and(|laid| laid >= known_since))
     }
 
     fn read(&self) -> RwLockReadGuard<'_, Kept> {
@@ -57,7 +71,7 @@ impl InMemoryKnownProjectGuests {
             .expect("known project guests lock poisoned")
     }
 
-    fn keep_guest(
+    async fn keep_guest(
         &self,
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
@@ -66,13 +80,18 @@ impl InMemoryKnownProjectGuests {
         version: u64,
         let_go: bool,
     ) -> Result<(), CatalogError> {
+        if self
+            .forgotten_since(transaction, known, known_since)
+            .await?
+        {
+            return Ok(());
+        }
         self.undo_on_rollback(transaction)?;
         let mut kept = self.write();
-        if kept.forgotten_since(known, known_since)
-            || kept
-                .guests
-                .get(guest)
-                .is_some_and(|held| (held.known_since, held.version) >= (known_since, version))
+        if kept
+            .guests
+            .get(guest)
+            .is_some_and(|held| (held.known_since, held.version) >= (known_since, version))
         {
             return Ok(());
         }
@@ -111,6 +130,7 @@ impl KnownProjectGuests for InMemoryKnownProjectGuests {
         version: u64,
     ) -> Result<(), CatalogError> {
         self.keep_guest(transaction, known, guest, known_since, version, false)
+            .await
     }
 
     async fn keep_consent_to_mentions(
@@ -121,11 +141,14 @@ impl KnownProjectGuests for InMemoryKnownProjectGuests {
         known_since: OffsetDateTime,
         version: u64,
     ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut kept = self.write();
-        if kept.forgotten_since(known, known_since) {
+        if self
+            .forgotten_since(transaction, known, known_since)
+            .await?
+        {
             return Ok(());
         }
+        self.undo_on_rollback(transaction)?;
+        let mut kept = self.write();
         if kept
             .consents
             .get(known)
@@ -149,6 +172,7 @@ impl KnownProjectGuests for InMemoryKnownProjectGuests {
         version: u64,
     ) -> Result<(), CatalogError> {
         self.keep_guest(transaction, known, guest, known_since, version, true)
+            .await
     }
 
     async fn forget(
@@ -158,45 +182,28 @@ impl KnownProjectGuests for InMemoryKnownProjectGuests {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        let mut kept = self.write();
-        if kept
-            .consents
-            .get(known)
-            .is_some_and(|(_, kept_since, _)| *kept_since <= at)
         {
-            kept.consents.remove(known);
-        }
-        kept.guests
-            .retain(|_, held| held.known != *known || held.known_since > at);
-        let laid = kept.tombstones.entry(known.clone()).or_insert(at);
-        *laid = (*laid).max(at);
-
-        Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut kept = self.write();
-        let oldest: BTreeMap<(OffsetDateTime, String), KnownProjectGuestLink> = kept
-            .tombstones
-            .iter()
-            .filter(|(_, laid)| **laid < before)
-            .map(|(known, laid)| ((*laid, known.to_string()), known.clone()))
-            .collect();
-        let let_go: Vec<KnownProjectGuestLink> = oldest
-            .into_values()
-            .take(usize::try_from(at_most).unwrap_or(usize::MAX))
-            .collect();
-        for known in &let_go {
-            kept.tombstones.remove(known);
+            let mut kept = self.write();
+            if kept
+                .consents
+                .get(known)
+                .is_some_and(|(_, kept_since, _)| *kept_since <= at)
+            {
+                kept.consents.remove(known);
+            }
+            kept.guests
+                .retain(|_, held| held.known != *known || held.known_since > at);
         }
 
-        Ok(u64::try_from(let_go.len()).unwrap_or(u64::MAX))
+        self.tombstones
+            .lay_again(
+                transaction,
+                crate::tombstone_kinds::KNOWN_PROJECT_GUEST,
+                known.as_str(),
+                at,
+            )
+            .await
+            .map_err(CatalogError::backend)
     }
 
     async fn told_of_mentions_among(
@@ -227,21 +234,32 @@ mod tests {
     use super::*;
     use crate::workbench::Workbench;
 
-    struct InMemory(InMemoryKnownProjectGuests, InMemoryTransactions);
+    struct InMemory(
+        InMemoryKnownProjectGuests,
+        InMemoryTransactions,
+        InMemoryTombstones,
+    );
 
     #[async_trait]
     impl Workbench for InMemory {
         type Catalog = InMemoryKnownProjectGuests;
 
         async fn setup() -> Self {
+            let tombstones = InMemoryTombstones::new();
+
             Self(
-                InMemoryKnownProjectGuests::new(),
+                InMemoryKnownProjectGuests::new(tombstones.clone()),
                 InMemoryTransactions::new(),
+                tombstones,
             )
         }
 
         fn catalog(&self) -> &Self::Catalog {
             &self.0
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.2
         }
 
         fn transactions(&self) -> &dyn Transactions {

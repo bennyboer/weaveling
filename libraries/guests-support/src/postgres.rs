@@ -12,12 +12,12 @@ const TOLD: &str = "
     INSERT INTO guest_access (subject_kind, subject_id, guest_kind, guest_id, version, let_in)
     SELECT $1::text, $2::text, $3::text, $4::text, $5::bigint, $6::boolean
     WHERE NOT EXISTS (
-        SELECT 1 FROM guest_access_gone WHERE subject_kind = $1 AND subject_id = $2
+        SELECT 1 FROM tombstones WHERE kind = 'guest-access:' || $1 AND id = $2
     )
     AND NOT EXISTS (
         SELECT 1 FROM guest_access_forgotten
         WHERE subject_kind = $1 AND subject_id = $2 AND guest_kind = $3 AND guest_id = $4
-          AND forgotten_at > $7::timestamptz
+          AND forgotten_at > $7
     )
     ON CONFLICT (subject_kind, subject_id, guest_kind, guest_id) DO UPDATE
     SET version = excluded.version, let_in = excluded.let_in
@@ -27,17 +27,8 @@ const TOLD: &str = "
 const FORGET_LET_IN: &str = "DELETE FROM guest_access WHERE subject_kind = $1 AND subject_id = $2";
 
 const LAY_TOMBSTONE: &str = "
-    INSERT INTO guest_access_gone (subject_kind, subject_id, laid_at) VALUES ($1, $2, $3)
-    ON CONFLICT (subject_kind, subject_id) DO NOTHING
-";
-
-const FORGET_OLD_TOMBSTONES: &str = "
-    DELETE FROM guest_access_gone WHERE (subject_kind, subject_id) IN (
-        SELECT subject_kind, subject_id FROM guest_access_gone
-        WHERE laid_at < $1
-        ORDER BY laid_at, subject_kind, subject_id
-        LIMIT $2
-    )
+    INSERT INTO tombstones (kind, id, laid_at) VALUES ('guest-access:' || $1, $2, $3)
+    ON CONFLICT DO NOTHING
 ";
 
 const FORGET_GUEST: &str = "
@@ -78,6 +69,8 @@ const SUBJECTS_OF: &str = "
 
 const LEDGER: &str = "_sqlx_migrations_guest_access";
 
+/// The tables of who was let in where, with a ledger of their own beside the feature's.
+/// The tombstones' own migrations lay their table beside them.
 pub fn migrations() -> Migrator {
     let mut laying = sqlx::migrate!("./migrations/postgres");
     laying.dangerous_set_table_name(LEDGER);
@@ -119,7 +112,7 @@ async fn told(
         .bind(id)
         .bind(i64::try_from(version).map_err(unreachable)?)
         .bind(let_in)
-        .bind(told_at)
+        .bind(clock::in_microseconds(told_at))
         .execute(postgres::connection(transaction).map_err(unreachable)?)
         .await
         .map_err(unreachable)?;
@@ -172,7 +165,7 @@ impl KnownGuestAccess for PostgresGuestAccess {
             .bind(&subject.id)
             .bind(kind)
             .bind(&id)
-            .bind(at)
+            .bind(clock::in_microseconds(at))
             .execute(postgres::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
@@ -195,7 +188,7 @@ impl KnownGuestAccess for PostgresGuestAccess {
         sqlx::query(LAY_TOMBSTONE)
             .bind(&subject.kind)
             .bind(&subject.id)
-            .bind(at)
+            .bind(clock::in_microseconds(at))
             .execute(postgres::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
@@ -203,24 +196,19 @@ impl KnownGuestAccess for PostgresGuestAccess {
         Ok(())
     }
 
-    async fn forget_tombstones_laid_before(
+    async fn forget_guest_tombstones_laid_before(
         &self,
         transaction: &mut Transaction,
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, GuestAccessError> {
-        let mut forgotten = 0;
-        for tombstones in [FORGET_OLD_TOMBSTONES, FORGET_OLD_GUEST_TOMBSTONES] {
-            forgotten += sqlx::query(tombstones)
-                .bind(before)
-                .bind(i64::try_from(at_most).map_err(unreachable)?)
-                .execute(postgres::connection(transaction).map_err(unreachable)?)
-                .await
-                .map_err(unreachable)?
-                .rows_affected();
-        }
-
-        Ok(forgotten)
+        Ok(sqlx::query(FORGET_OLD_GUEST_TOMBSTONES)
+            .bind(clock::in_microseconds(before))
+            .bind(i64::try_from(at_most).map_err(unreachable)?)
+            .execute(postgres::connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?
+            .rows_affected())
     }
 
     async fn lets_in(
@@ -271,12 +259,15 @@ mod tests {
     use test_harness::PostgresFixture;
     use transacting::{PostgresTransactions, Transactions};
 
+    use tombstones::{PostgresTombstones, Tombstones};
+
     use super::*;
     use crate::suite::Workbench;
 
     struct OnPostgres {
         fixture: PostgresFixture,
         store: PostgresGuestAccess,
+        tombstones: PostgresTombstones,
         transactions: PostgresTransactions,
     }
 
@@ -292,15 +283,25 @@ mod tests {
                 .await
                 .expect("the schema should lay down in an empty namespace");
 
+            tombstones::postgres::migrations()
+                .run(&pool)
+                .await
+                .expect("the tombstones should lay down beside it");
+
             Self {
                 fixture,
                 store: PostgresGuestAccess::new(pool.clone()),
+                tombstones: PostgresTombstones::new(pool.clone()),
                 transactions: PostgresTransactions::new(pool),
             }
         }
 
         fn store(&self) -> &Self::Store {
             &self.store
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
         }
 
         fn transactions(&self) -> &dyn Transactions {

@@ -4,28 +4,45 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use async_trait::async_trait;
 use guests_core::{CatalogError, KnownSubject, Subject, SubjectCatalog};
 use time::OffsetDateTime;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
-/// The subjects heard of, in memory, with a tombstone for each one gone.
-#[derive(Default, Clone)]
+/// The subjects heard of, in memory, with a tombstone for each one gone among the feature's own.
+#[derive(Clone)]
 pub struct InMemorySubjectCatalog {
     kept: Arc<Mutex<Subjects>>,
+    tombstones: InMemoryTombstones,
 }
 
 #[derive(Default, Clone)]
 struct Subjects {
     known: HashMap<Subject, (KnownSubject, u64)>,
     names: HashMap<Subject, (String, u64)>,
-    gone: HashMap<Subject, OffsetDateTime>,
 }
 
 impl InMemorySubjectCatalog {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            kept: Arc::default(),
+            tombstones,
+        }
     }
 
     fn held(&self) -> MutexGuard<'_, Subjects> {
         self.kept.lock().expect("a guests list lock poisoned")
+    }
+
+    async fn is_gone(
+        &self,
+        transaction: &mut Transaction,
+        subject: &Subject,
+    ) -> Result<bool, CatalogError> {
+        let (kind, id) = crate::tombstone_kinds::of_subject(subject);
+
+        self.tombstones
+            .is_laid(Some(transaction), kind, id)
+            .await
+            .map_err(CatalogError::backend)
     }
 }
 
@@ -38,11 +55,11 @@ impl SubjectCatalog for InMemorySubjectCatalog {
         known: &KnownSubject,
         version: u64,
     ) -> Result<(), CatalogError> {
-        crate::memory::undo_on_rollback(transaction, &self.kept)?;
-        let mut kept = self.held();
-        if kept.gone.contains_key(subject) {
+        if self.is_gone(transaction, subject).await? {
             return Ok(());
         }
+        crate::memory::undo_on_rollback(transaction, &self.kept)?;
+        let mut kept = self.held();
         if kept
             .known
             .get(subject)
@@ -61,12 +78,17 @@ impl SubjectCatalog for InMemorySubjectCatalog {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         crate::memory::undo_on_rollback(transaction, &self.kept)?;
-        let mut kept = self.held();
-        kept.known.remove(subject);
-        kept.names.remove(subject);
-        kept.gone.entry(subject.clone()).or_insert(at);
+        {
+            let mut kept = self.held();
+            kept.known.remove(subject);
+            kept.names.remove(subject);
+        }
+        let (kind, id) = crate::tombstone_kinds::of_subject(subject);
 
-        Ok(())
+        self.tombstones
+            .lay(transaction, kind, id, at)
+            .await
+            .map_err(CatalogError::backend)
     }
 
     async fn known(&self, subject: &Subject) -> Result<Option<KnownSubject>, CatalogError> {
@@ -84,11 +106,11 @@ impl SubjectCatalog for InMemorySubjectCatalog {
         name: &str,
         version: u64,
     ) -> Result<(), CatalogError> {
-        crate::memory::undo_on_rollback(transaction, &self.kept)?;
-        let mut kept = self.held();
-        if kept.gone.contains_key(subject) {
+        if self.is_gone(transaction, subject).await? {
             return Ok(());
         }
+        crate::memory::undo_on_rollback(transaction, &self.kept)?;
+        let mut kept = self.held();
         if kept
             .names
             .get(subject)
@@ -107,22 +129,6 @@ impl SubjectCatalog for InMemorySubjectCatalog {
         subject: &Subject,
     ) -> Result<Option<String>, CatalogError> {
         Ok(self.held().names.get(subject).map(|(name, _)| name.clone()))
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        crate::memory::undo_on_rollback(transaction, &self.kept)?;
-        let mut kept = self.held();
-
-        Ok(crate::memory::oldest_forgotten(
-            &mut kept.gone,
-            before,
-            at_most,
-        ))
     }
 
     async fn closed_before(&self, before: OffsetDateTime) -> Result<Vec<Subject>, CatalogError> {

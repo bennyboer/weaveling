@@ -258,6 +258,7 @@ async fn a_session_that_cannot_be_asked_about_is_not_taken_for_ended() {
             catalog: wired.catalog.clone(),
             trash: wired.trash.clone(),
             projects: ProjectParts::of(wired.projects.clone()),
+            tombstones: Arc::new(wired.tombstones.clone()),
         },
         wired.mailbox.clone(),
         wired.clock.clone(),

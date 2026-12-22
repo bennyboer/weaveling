@@ -9,6 +9,7 @@ use ideas_core::{IdeaEvent, IdeasCore};
 use inbox::InMemoryInbox;
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener};
 use outbox::{InMemoryOutbox, Outbox};
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use wiring::{Context, Heard, Secrets};
 
@@ -53,12 +54,14 @@ pub fn a_workbench_keeping(
         outbox.clone(),
         ideas_messaging::message_for,
     ));
-    let catalog = Arc::new(InMemoryIdeaCatalog::new());
+    let tombstones = InMemoryTombstones::new();
+    let catalog = Arc::new(InMemoryIdeaCatalog::new(tombstones.clone()));
     let ports = ideas_wiring::Ports {
         events: store.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         catalog: catalog.clone(),
-        projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+        tombstones: Arc::new(tombstones.clone()),
+        projects: Arc::new(projects_support::InMemoryKnownProjects::new(tombstones)),
         heard: Heard {
             access: AccessAuthorizer::new(access),
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),

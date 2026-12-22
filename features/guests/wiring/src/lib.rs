@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use accounts_support::InMemoryAccountPeople;
 use authorizing::Authorizer;
-use chores::ForgetOldTombstones;
 use eventsourcing::{EventStore, InMemoryEventStore};
 use guests_catalog::{
     InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
@@ -27,6 +26,8 @@ use mailing::Mailer;
 use outbox::{InMemoryOutbox, Outbox};
 use projects_support::InMemoryKnownProjects;
 use throttling::{ForgetOldTries, HourlyCap, InMemoryThrottles, Throttles};
+use tombstones::ForgetOldTombstones;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::{InMemoryTransactions, Transactions};
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use wiring::EventSourced;
@@ -54,6 +55,8 @@ pub struct Ports {
     /// The blocks the guests keep: only those of an address that blocks every mail from the instance.
     pub blocks: Arc<dyn KnownBlocks>,
     pub pending: Arc<dyn PendingGuestInvitations>,
+    /// The tombstones the feature lays, its own and those of what it remembers of other features.
+    pub tombstones: Arc<dyn Tombstones>,
     /// How guests are mailed; none where the instance mails nothing to guests.
     pub mailing: Option<GuestMailing>,
     pub transactions: Arc<dyn Transactions>,
@@ -75,6 +78,7 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
             known_project_guests: ports.known_project_guests.clone(),
             pending: ports.pending.clone(),
             sessions: ports.sessions.clone(),
+            tombstones: ports.tombstones.clone(),
             transactions: ports.transactions.clone(),
         },
         Remembered {
@@ -158,14 +162,15 @@ fn kept_in_memory(context: &Context) -> Ports {
         context.publisher.clone(),
         context.clock.clone(),
     ));
+    let tombstones = InMemoryTombstones::new();
 
     Ports {
-        invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
-        subjects: Arc::new(InMemorySubjectCatalog::new()),
-        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-        projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
-        guests: Arc::new(InMemoryGuestCatalog::new()),
-        known_project_guests: Arc::new(InMemoryKnownProjectGuestCatalog::new()),
+        invitations: Arc::new(InMemoryGuestInvitationCatalog::new(tombstones.clone())),
+        subjects: Arc::new(InMemorySubjectCatalog::new(tombstones.clone())),
+        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
+        projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+        guests: Arc::new(InMemoryGuestCatalog::new(tombstones.clone())),
+        known_project_guests: Arc::new(InMemoryKnownProjectGuestCatalog::new(tombstones.clone())),
         sessions: Arc::new(InMemoryGuestSessions::new()),
         invitation_events: Arc::new(InMemoryEventStore::enqueuing_to(
             outbox.clone(),
@@ -180,8 +185,9 @@ fn kept_in_memory(context: &Context) -> Ports {
             guests_messaging::known_project_guest_message_for,
         )),
         throttles: Arc::new(InMemoryThrottles::default()),
-        blocks: Arc::new(InMemoryKnownBlocks::new()),
+        blocks: Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
         pending: Arc::new(InMemoryPendingGuestInvitations::new()),
+        tombstones: Arc::new(tombstones),
         mailing: None,
         transactions: Arc::new(InMemoryTransactions::new()),
         heard: Heard::in_memory(context),
@@ -307,6 +313,7 @@ impl Feature for GuestsFeature {
             pending: Arc::new(guests_catalog::PostgresPendingGuestInvitations::new(
                 pool.clone(),
             )),
+            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             mailing: None,
             transactions,
             heard: Heard::on_postgres(&pool, context),
@@ -324,6 +331,7 @@ impl Feature for GuestsFeature {
             accounts_support::postgres::migrations(),
             projects_support::postgres::migrations(),
             blocks_support::postgres::migrations(),
+            tombstones::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -375,6 +383,7 @@ impl Feature for GuestsFeature {
             pending: Arc::new(guests_catalog::SqlitePendingGuestInvitations::new(
                 pool.clone(),
             )),
+            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             mailing: None,
             transactions,
             heard: Heard::on_sqlite(&pool, context),
@@ -392,6 +401,7 @@ impl Feature for GuestsFeature {
             accounts_support::sqlite::migrations(),
             projects_support::sqlite::migrations(),
             blocks_support::sqlite::migrations(),
+            tombstones::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

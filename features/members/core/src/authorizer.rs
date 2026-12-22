@@ -140,6 +140,7 @@ mod tests {
     use std::sync::Mutex;
 
     use projects_support::{InMemoryKnownProjects, ProjectsError};
+    use tombstones::InMemoryTombstones;
 
     use eventsourcing::{AccountId, Version};
 
@@ -290,7 +291,10 @@ mod tests {
     }
 
     fn authorizing(kept: Arc<Kept>) -> MembersAuthorizer {
-        authorizing_beside(kept, Arc::new(InMemoryKnownProjects::new()))
+        authorizing_beside(
+            kept,
+            Arc::new(InMemoryKnownProjects::new(InMemoryTombstones::new())),
+        )
     }
 
     fn authorizing_beside(
@@ -409,7 +413,7 @@ mod tests {
             down: false,
             asked_within: Mutex::new(Vec::new()),
         });
-        let projects = Arc::new(InMemoryKnownProjects::new());
+        let projects = Arc::new(InMemoryKnownProjects::new(InMemoryTombstones::new()));
         let transactions = InMemoryTransactions::new();
         let mut deleting = transactions
             .begin()

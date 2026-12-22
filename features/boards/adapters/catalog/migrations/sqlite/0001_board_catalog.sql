@@ -13,17 +13,3 @@ CREATE TABLE board_ideas (
 );
 
 CREATE INDEX board_ideas_by_idea ON board_ideas (idea, board);
-
-CREATE TABLE idea_tombstones (
-    idea        TEXT PRIMARY KEY,
-    laid_at     TEXT NOT NULL
-);
-
-CREATE INDEX gone_ideas_by_laid_at ON idea_tombstones (laid_at);
-
-CREATE TABLE board_tombstones (
-    board            TEXT PRIMARY KEY,
-    laid_at          TEXT NOT NULL
-);
-
-CREATE INDEX board_tombstones_by_laid_at ON board_tombstones (laid_at);

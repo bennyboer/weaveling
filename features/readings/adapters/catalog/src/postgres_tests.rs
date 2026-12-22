@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::{PostgresTransactions, Transactions};
 
 use crate::postgres;
@@ -11,21 +12,25 @@ struct OnPostgres<C> {
     fixture: PostgresFixture,
     transactions: PostgresTransactions,
     catalog: C,
+    tombstones: PostgresTombstones,
 }
 
 impl<C> OnPostgres<C> {
     async fn over(catalog: fn(PgPool) -> C) -> Self {
         let fixture = PostgresFixture::setup().await;
         let pool: PgPool = fixture.create_schema("readings").await;
-        postgres::migrations()
-            .run(&pool)
-            .await
-            .expect("the schema should lay down in an empty namespace");
+        for migrations in [postgres::migrations(), tombstones::postgres::migrations()] {
+            migrations
+                .run(&pool)
+                .await
+                .expect("the schema should lay down in an empty namespace");
+        }
 
         Self {
             fixture,
             transactions: PostgresTransactions::new(pool.clone()),
-            catalog: catalog(pool),
+            catalog: catalog(pool.clone()),
+            tombstones: PostgresTombstones::new(pool),
         }
     }
 
@@ -52,6 +57,10 @@ mod texts {
 
         fn catalog(&self) -> &Self::Catalog {
             &self.catalog
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
         }
 
         fn transactions(&self) -> &dyn Transactions {
@@ -82,6 +91,10 @@ mod outlines {
             &self.catalog
         }
 
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
+        }
+
         fn transactions(&self) -> &dyn Transactions {
             OnPostgres::transactions(self)
         }
@@ -110,6 +123,10 @@ mod copies {
             &self.catalog
         }
 
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
+        }
+
         fn transactions(&self) -> &dyn Transactions {
             OnPostgres::transactions(self)
         }
@@ -136,6 +153,10 @@ mod contents {
 
         fn catalog(&self) -> &Self::Catalog {
             &self.catalog
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
         }
 
         fn transactions(&self) -> &dyn Transactions {

@@ -8,6 +8,7 @@ use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
 use guests_support::KnownGuestAccess;
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 use transacting::Transactions;
 
 use crate::catalog::{
@@ -31,12 +32,13 @@ mod texts;
 pub use outlines::ToldSection;
 
 /// What readings keeps of its own: the reading copies' events, their list and their contents,
-/// the followers it tells of changes, and the transactions they are written in.
+/// the followers it tells of changes, the tombstones of what died, and the transactions they are written in.
 pub struct ReadingStores {
     pub events: Arc<dyn EventStore<ReadingCopyEvent>>,
     pub copies: Arc<dyn ReadingCopyCatalog>,
     pub reading_copy_contents: Arc<dyn ReadingCopyContents>,
     pub followers: Arc<dyn BookFollowers>,
+    pub tombstones: Arc<dyn Tombstones>,
     pub transactions: Arc<dyn Transactions>,
 }
 
@@ -77,6 +79,7 @@ pub struct ReadingsCore {
     reading_copy_contents: Arc<dyn ReadingCopyContents>,
     events: Arc<EventSourcingService<ReadingCopy>>,
     followers: Arc<dyn BookFollowers>,
+    tombstones: Arc<dyn Tombstones>,
     transactions: Arc<dyn Transactions>,
     access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
@@ -95,6 +98,7 @@ impl ReadingsCore {
             copies,
             reading_copy_contents,
             followers,
+            tombstones,
             transactions,
         } = stores;
         let Remembered {
@@ -114,6 +118,7 @@ impl ReadingsCore {
             reading_copy_contents,
             events: Arc::new(EventSourcingService::new(events, clock.clone())),
             followers,
+            tombstones,
             transactions,
             access,
             authorizer,
@@ -207,29 +212,20 @@ impl ReadingsCore {
         at_most: u64,
     ) -> Result<u64, ReadingsError> {
         transacting::retrying!(&*self.transactions, |transaction| {
-            let texts = self
-                .scene_texts
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-            let books = self
-                .books
-                .forget_tombstones_laid_before(transaction, before, at_most)
+            let laid = self
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
                 .await?;
             let access = self
                 .access
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
-            let names = self
-                .accounts
-                .kept
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-            let copies_gone = self
+            let guests_forgotten = self
                 .guest_access
-                .forget_tombstones_laid_before(transaction, before, at_most)
+                .forget_guest_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            Ok(texts + books + access + names + copies_gone)
+            Ok(laid + access + guests_forgotten)
         })
     }
 }

@@ -7,6 +7,7 @@ use invitations_core::{
     InvitationTokenDigest, Outcome, ProjectLink, Role, Scope,
 };
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions, Tried};
 
 #[async_trait::async_trait]
@@ -17,11 +18,14 @@ pub trait Workbench: Sized {
 
     fn store(&self) -> &Self::Store;
 
+    fn tombstones(&self) -> &dyn Tombstones;
+
     fn transactions(&self) -> &dyn Transactions;
 
     fn committing(&self) -> Committing<'_, Self::Store> {
         Committing {
             catalog: self.store(),
+            tombstones: self.tombstones(),
             transactions: self.transactions(),
         }
     }
@@ -31,6 +35,7 @@ pub trait Workbench: Sized {
 
 pub struct Committing<'a, C> {
     catalog: &'a C,
+    tombstones: &'a dyn Tombstones,
     transactions: &'a dyn Transactions,
 }
 
@@ -74,17 +79,17 @@ impl<C: InvitationCatalog> Committing<'_, C> {
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
-    pub async fn forget_invitation_tombstones_laid_before(
+    pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
             let done = self
-                .catalog
-                .forget_invitation_tombstones_laid_before(transaction, before, at_most)
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
                 .await
-                .map_err(Tried::Refused)?;
+                .map_err(|failed| Tried::Refused(CatalogError::backend(failed)))?;
 
             Ok(done)
         })
@@ -589,7 +594,7 @@ pub async fn the_tombstone_of_an_invitation_is_forgotten_oldest_first_and_at_mos
 
     // when: at most one tombstone laid before a moment is forgotten
     let forgotten = catalog
-        .forget_invitation_tombstones_laid_before(clock::at(8_000), 1)
+        .forget_tombstones_laid_before(clock::at(8_000), 1)
         .await
         .expect("forgetting tombstones should succeed");
     // and: each invitation is heard of late
@@ -762,9 +767,9 @@ pub async fn tombstones_forgotten_in_a_transaction_that_is_dropped_still_stand(
         .expect("forgetting should succeed");
     // when: a transaction forgets tombstones
     let mut transaction = catalog.begun().await;
-    let uncommitted = catalog.uncommitted();
-    uncommitted
-        .forget_invitation_tombstones_laid_before(&mut transaction, clock::at(9_000), 10)
+    catalog
+        .tombstones
+        .forget_laid_before(&mut transaction, clock::at(9_000), 10)
         .await
         .expect("forgetting tombstones should succeed");
 

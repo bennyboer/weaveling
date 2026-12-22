@@ -3,6 +3,7 @@ use std::ops::Deref;
 use eventsourcing::Version;
 use projects_core::{CatalogError, ProjectCatalog, ProjectId, ProjectName, ProjectSummary};
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions, Tried};
 
 #[async_trait::async_trait]
@@ -13,11 +14,14 @@ pub trait Workbench: Sized {
 
     fn store(&self) -> &Self::Store;
 
+    fn tombstones(&self) -> &dyn Tombstones;
+
     fn transactions(&self) -> &dyn Transactions;
 
     fn committing(&self) -> Committing<'_, Self::Store> {
         Committing {
             catalog: self.store(),
+            tombstones: self.tombstones(),
             transactions: self.transactions(),
         }
     }
@@ -27,6 +31,7 @@ pub trait Workbench: Sized {
 
 pub struct Committing<'a, C> {
     catalog: &'a C,
+    tombstones: &'a dyn Tombstones,
     transactions: &'a dyn Transactions,
 }
 
@@ -69,10 +74,10 @@ impl<C: ProjectCatalog> Committing<'_, C> {
     ) -> Result<u64, CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
             let forgotten = self
-                .catalog
-                .forget_tombstones_laid_before(transaction, before, at_most)
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
                 .await
-                .map_err(Tried::Refused)?;
+                .map_err(|failed| Tried::Refused(CatalogError::backend(failed)))?;
 
             Ok(forgotten)
         })
@@ -458,7 +463,7 @@ pub async fn a_forgotten_project_heard_of_late_is_not_remembered_again(
     );
 }
 
-pub async fn project_tombstones_are_forgotten_oldest_first_and_at_most_so_many(
+pub async fn tombstones_of_projects_are_forgotten_oldest_first_and_at_most_so_many(
     catalog: &Committing<'_, impl ProjectCatalog>,
 ) {
     // given: three projects forgotten at different moments
@@ -586,8 +591,8 @@ pub async fn tombstones_forgotten_in_a_transaction_that_is_dropped_still_stand(
     // and: its tombstone forgotten in a transaction
     let mut transaction = catalog.begun().await;
     catalog
-        .catalog
-        .forget_tombstones_laid_before(&mut transaction, clock::at(8_000), 10)
+        .tombstones
+        .forget_laid_before(&mut transaction, clock::at(8_000), 10)
         .await
         .expect("forgetting tombstones should succeed");
 
@@ -629,7 +634,7 @@ macro_rules! conformance_tests {
         );
         $crate::catalog_conformance_case!(
             $workbench,
-            project_tombstones_are_forgotten_oldest_first_and_at_most_so_many
+            tombstones_of_projects_are_forgotten_oldest_first_and_at_most_so_many
         );
         $crate::catalog_conformance_case!(
             $workbench,

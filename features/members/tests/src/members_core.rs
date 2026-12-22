@@ -9,8 +9,8 @@ use eventsourcing::{
 use inbox::{InMemoryInbox, Inboxed};
 use members_catalog::InMemoryMembershipCatalog;
 use members_core::{
-    AccountParts, InMemoryAccountPeople, MembersCore, MembersCoreError, MembersError, MembersEvent,
-    MembersStores, ProjectLink, ProjectTrash, Role,
+    AccountParts, InMemoryAccountPeople, InMemoryTombstones, MembersCore, MembersCoreError,
+    MembersError, MembersEvent, MembersStores, ProjectLink, ProjectTrash, Role,
 };
 use members_messaging::DisbandMembersOfDeletedProjectListener;
 use messaging::Listener;
@@ -20,13 +20,15 @@ use time::OffsetDateTime;
 use transacting::InMemoryTransactions;
 
 fn core_over(store: Arc<dyn EventStore<MembersEvent>>) -> MembersCore {
+    let tombstones = InMemoryTombstones::new();
     MembersCore::new(
         MembersStores {
             store,
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryMembershipCatalog::new()),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-            projects: Arc::new(members_core::InMemoryKnownProjects::new()),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
+            projects: Arc::new(members_core::InMemoryKnownProjects::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones),
         },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -243,14 +245,16 @@ async fn an_owner_stepped_down_removes_nobody() {
 async fn the_trash_of_a_deleted_project_guards_against_a_late_trashing_until_its_tombstone_is_forgotten()
  {
     // given: a project deleted at version 7
-    let projects = Arc::new(members_core::InMemoryKnownProjects::new());
+    let tombstones = InMemoryTombstones::new();
+    let projects = Arc::new(members_core::InMemoryKnownProjects::new(tombstones.clone()));
     let members = MembersCore::new(
         MembersStores {
             store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryMembershipCatalog::new()),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
             projects: projects.clone(),
+            tombstones: Arc::new(tombstones),
         },
         Arc::new(AllowingEverything),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

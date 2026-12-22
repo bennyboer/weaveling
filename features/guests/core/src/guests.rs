@@ -13,6 +13,7 @@ use eventsourcing::{
 use projects_support::{KnownProjects, ProjectNames};
 use throttling::Throttles;
 use time::{Duration, OffsetDateTime};
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 use crate::catalog::{
@@ -55,7 +56,7 @@ pub struct InvitationAsked {
 
 /// What guests keeps of its own: the events of invitations, guests and known guests,
 /// its lists of invitations, subjects, guests, known project guests and pending invitations,
-/// its sessions, and the transactions they are written in.
+/// its sessions, the tombstones it lays, and the transactions they are written in.
 pub struct GuestStores {
     pub invitation_store: Arc<dyn EventStore<GuestInvitationEvent>>,
     pub guest_store: Arc<dyn EventStore<GuestEvent>>,
@@ -66,6 +67,7 @@ pub struct GuestStores {
     pub known_project_guests: Arc<dyn KnownProjectGuestCatalog>,
     pub pending: Arc<dyn PendingGuestInvitations>,
     pub sessions: Arc<dyn GuestSessions>,
+    pub tombstones: Arc<dyn Tombstones>,
     pub transactions: Arc<dyn Transactions>,
 }
 
@@ -135,6 +137,7 @@ pub struct GuestsCore {
     pub(crate) guests: Arc<dyn GuestCatalog>,
     pub(crate) known_project_guests: Arc<dyn KnownProjectGuestCatalog>,
     pub(crate) sessions: Arc<dyn GuestSessions>,
+    pub(crate) tombstones: Arc<dyn Tombstones>,
     pub(crate) transactions: Arc<dyn Transactions>,
     pub(crate) access: AccessAuthorizer,
     pub(crate) authorizer: Arc<dyn Authorizer>,
@@ -163,6 +166,7 @@ impl GuestsCore {
             known_project_guests,
             pending,
             sessions,
+            tombstones,
             transactions,
         } = stores;
         let Remembered {
@@ -200,6 +204,7 @@ impl GuestsCore {
             guests,
             known_project_guests,
             sessions,
+            tombstones,
             transactions,
             access,
             authorizer,
@@ -598,8 +603,9 @@ impl GuestsCore {
     }
 
     /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:
-    /// those of invitations and guests forgotten, of members who left, of subjects gone, of accounts deleted,
-    /// of projects deleted and of blocks forgotten.
+    /// those of invitations, guests and known guests forgotten, of subjects gone, of accounts deleted,
+    /// of projects deleted and of blocks forgotten, which lie among the feature's own tombstones,
+    /// and those of members who left, which are kept apart.
     /// It answers how many it forgot.
     pub async fn forget_tombstones_laid_before(
         &self,
@@ -607,56 +613,16 @@ impl GuestsCore {
         at_most: u64,
     ) -> Result<u64, GuestsError> {
         transacting::retrying!(&*self.transactions, |transaction| {
-            let invitations = self
-                .invitations
-                .forget_tombstones_laid_before(transaction, before, at_most)
+            let laid = self
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
                 .await?;
             let access = self
                 .access
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
-            let subjects = self
-                .subjects
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
 
-            let names = self
-                .accounts
-                .kept
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-
-            let projects = self
-                .projects
-                .kept
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-
-            let guests = self
-                .guests
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-
-            let known_project_guests = self
-                .known_project_guests
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-
-            let blocks = self
-                .blocks
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-
-            Ok::<_, GuestsError>(
-                invitations
-                    + access
-                    + subjects
-                    + names
-                    + projects
-                    + guests
-                    + known_project_guests
-                    + blocks,
-            )
+            Ok::<_, GuestsError>(laid + access)
         })
     }
 

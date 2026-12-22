@@ -74,25 +74,11 @@ CREATE TABLE reading_copies_heard (
 CREATE INDEX reading_copies_closing ON reading_copies_heard (open_until)
     WHERE open_until IS NOT NULL AND NOT drafts_dropped;
 
-CREATE TABLE reading_copy_tombstones (
-    reading_copy TEXT PRIMARY KEY,
-    laid_at BIGINT NOT NULL
-);
-
-CREATE INDEX gone_reading_copies_by_laid_at ON reading_copy_tombstones (laid_at);
-
 CREATE TABLE guest_names (
     guest TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     version BIGINT NOT NULL
 );
-
-CREATE TABLE guest_name_tombstones (
-    guest TEXT PRIMARY KEY,
-    laid_at BIGINT NOT NULL
-);
-
-CREATE INDEX forgotten_guest_names_by_laid_at ON guest_name_tombstones (laid_at);
 
 CREATE TABLE known_project_guests (
     known TEXT PRIMARY KEY,
@@ -111,13 +97,6 @@ CREATE TABLE known_project_guest_guests (
 );
 
 CREATE INDEX known_project_guest_guests_by_known ON known_project_guest_guests (known);
-
-CREATE TABLE known_project_guest_tombstones (
-    known TEXT PRIMARY KEY,
-    laid_at BIGINT NOT NULL
-);
-
-CREATE INDEX forgotten_known_project_guests_by_laid_at ON known_project_guest_tombstones (laid_at);
 
 CREATE TABLE watches (
     account TEXT NOT NULL,

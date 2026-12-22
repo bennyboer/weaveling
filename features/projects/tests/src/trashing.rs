@@ -14,6 +14,7 @@ use projects_core::{
 };
 use serde_json::Value;
 use time::{Duration, OffsetDateTime};
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use trash::{InMemoryTrash, Trash, Trashed};
 
@@ -179,12 +180,15 @@ async fn a_trashing_that_does_not_commit_leaves_neither_the_event_nor_the_entry(
     let store = Arc::new(InMemoryEventStore::new());
     let trash = Arc::new(InMemoryTrash::new());
     let core_on = |transactions: InMemoryTransactions| {
+        let tombstones = InMemoryTombstones::new();
+
         ProjectsCore::new(
             ProjectStores {
                 store: store.clone(),
                 transactions: Arc::new(transactions),
-                catalog: Arc::new(InMemoryProjectCatalog::new()),
+                catalog: Arc::new(InMemoryProjectCatalog::new(tombstones.clone())),
                 trash: trash.clone(),
+                tombstones: Arc::new(tombstones),
             },
             AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
             Arc::new(AllowingEverything),

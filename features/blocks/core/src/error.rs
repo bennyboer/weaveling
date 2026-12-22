@@ -5,6 +5,7 @@ use registry::RegistryError;
 use thiserror::Error;
 use throttling::ThrottlesError;
 use time::Duration;
+use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 
 use crate::block::BlockError;
@@ -20,6 +21,8 @@ pub enum BlocksError {
     Catalog(#[from] CatalogError),
     #[error(transparent)]
     Projects(#[from] ProjectsError),
+    #[error(transparent)]
+    Tombstones(#[from] TombstonesError),
     #[error(transparent)]
     Registry(#[from] RegistryError),
     #[error("there is no such project")]

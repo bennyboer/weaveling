@@ -1,5 +1,4 @@
 use async_trait::async_trait;
-use clock::text;
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
@@ -105,7 +104,7 @@ async fn enqueued_within(
             .bind(message.caused_by.as_ref().map(written_uuid))
             .bind(message.routing.to_string())
             .bind(message.payload.to_string())
-            .bind(text::to_text(message.occurred_at))
+            .bind(clock::in_microseconds(message.occurred_at))
             .execute(&mut *transaction)
             .await
             .map_err(unreachable)?;
@@ -139,7 +138,7 @@ fn message_in(
     let caused_by: Option<String> = row.try_get("caused_by").map_err(unreachable)?;
     let routing: String = row.try_get("routing_key").map_err(unreachable)?;
     let payload: String = row.try_get("payload").map_err(unreachable)?;
-    let occurred_at: String = row.try_get("occurred_at").map_err(unreachable)?;
+    let occurred_at: i64 = row.try_get("occurred_at").map_err(unreachable)?;
     let attempts: i32 = row.try_get("attempts").map_err(unreachable)?;
 
     Ok((
@@ -155,7 +154,7 @@ fn message_in(
             caused_by: caused_by
                 .map(|caused| uuid(delivery, "caused_by", &caused).map(MessageId::of))
                 .transpose()?,
-            occurred_at: text::read(&occurred_at)
+            occurred_at: clock::from_microseconds(occurred_at)
                 .ok_or_else(|| unreadable(delivery, format!("occurred_at: {occurred_at}")))?,
             payload: serde_json::from_str(&payload)
                 .map_err(|why| unreadable(delivery, format!("payload: {why}")))?,
@@ -208,8 +207,8 @@ impl Deliveries for SqliteDeliveries {
         let _writing = self.writing.lock().await;
         let claim = Claim::drawn();
         let claimed = sqlx::query(CLAIM_DUE)
-            .bind(text::to_text(now))
-            .bind(text::to_text(now + CLAIM_FOR))
+            .bind(clock::in_microseconds(now))
+            .bind(clock::in_microseconds(now + CLAIM_FOR))
             .bind(at_most)
             .bind(written_claim(&claim))
             .bind(listener.as_str())
@@ -258,7 +257,7 @@ impl Deliveries for SqliteDeliveries {
         let _writing = self.writing.lock().await;
         sqlx::query(REFUSED)
             .bind(queued.id)
-            .bind(text::to_text(again_at))
+            .bind(clock::in_microseconds(again_at))
             .bind(why)
             .bind(written_claim(&queued.claim))
             .execute(&self.pool)

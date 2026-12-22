@@ -171,7 +171,7 @@ impl AssetCatalog for SqliteAssetCatalog {
             .bind(i64::from(summary.height))
             .bind(crate::kept::to_size_column(summary.original_size)?)
             .bind(total_size)
-            .bind(clock::text::to_text(summary.uploaded_at))
+            .bind(clock::in_microseconds(summary.uploaded_at))
             .execute(&mut *connection)
             .await
             .map_err(CatalogError::backend)?;
@@ -356,7 +356,7 @@ impl AssetCatalog for SqliteAssetCatalog {
                 UploadsSorted::Largest => {
                     asking.bind(crate::kept::to_size_column(last.total_size)?)
                 }
-                UploadsSorted::Newest => asking.bind(clock::text::to_text(last.uploaded_at)),
+                UploadsSorted::Newest => asking.bind(clock::in_microseconds(last.uploaded_at)),
             };
             asking = asking.bind(last.id.to_string());
         }
@@ -375,8 +375,7 @@ impl AssetCatalog for SqliteAssetCatalog {
                 let width: i64 = row.try_get("width").map_err(CatalogError::backend)?;
                 let height: i64 = row.try_get("height").map_err(CatalogError::backend)?;
                 let total_size: i64 = row.try_get("total_size").map_err(CatalogError::backend)?;
-                let uploaded_at: String =
-                    row.try_get("uploaded_at").map_err(CatalogError::backend)?;
+                let uploaded_at: i64 = row.try_get("uploaded_at").map_err(CatalogError::backend)?;
                 Ok(Upload {
                     id: id.parse().map_err(CatalogError::backend)?,
                     owner: crate::kept::summaries::to_owner(&owner_kind, &owner)?,
@@ -385,9 +384,7 @@ impl AssetCatalog for SqliteAssetCatalog {
                     width: u32::try_from(width).map_err(CatalogError::backend)?,
                     height: u32::try_from(height).map_err(CatalogError::backend)?,
                     total_size: u64::try_from(total_size).map_err(CatalogError::backend)?,
-                    uploaded_at: clock::text::read(&uploaded_at).ok_or_else(|| {
-                        CatalogError::Backend(format!("no moment is {uploaded_at}").into())
-                    })?,
+                    uploaded_at: crate::kept::to_moment(uploaded_at)?,
                 })
             })
             .collect()
@@ -444,7 +441,7 @@ impl AssetCatalog for SqliteAssetCatalog {
                 &person.name,
                 &person.email,
             ))
-            .bind(None::<OffsetDateTime>)
+            .bind(None::<i64>)
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -465,7 +462,7 @@ impl AssetCatalog for SqliteAssetCatalog {
             .bind(None::<String>)
             .bind(None::<String>)
             .bind(None::<String>)
-            .bind(Some(at))
+            .bind(Some(clock::in_microseconds(at)))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -513,7 +510,7 @@ impl AssetCatalog for SqliteAssetCatalog {
         let mut forgotten = 0;
         for forgetting in [FORGET_OLD_PEOPLE] {
             forgotten += sqlx::query(forgetting)
-                .bind(before)
+                .bind(clock::in_microseconds(before))
                 .bind(at_most)
                 .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
                 .await

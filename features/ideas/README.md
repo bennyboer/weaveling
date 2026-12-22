@@ -8,13 +8,13 @@ This is where the model lives: **ideas are a pool, and every view is an arrangem
 
 Discarding is the interesting edge: it leaves the idea refusing everything and drops it from the listing, and `idea.discarded` is what the board listens for so it can unpin it. That stays housekeeping rather than correctness — a client must keep tolerating a dangling reference, because any transport leaves a window.
 
-**A idea forgotten stays forgotten.** The catalog removes a discarded idea in one transaction: it stores a tombstone in `idea_tombstones` and deletes the idea's summary. `remember` refuses an idea with a tombstone. It also replaces a summary only with a newer version. So a summary that arrives late cannot bring the idea back.
+**A idea forgotten stays forgotten.** The catalog removes a discarded idea in one transaction: it lays a tombstone of kind `idea` in the shared [`tombstones`](../../libraries/tombstones/README.md) table and deletes the idea's summary. `remember` refuses an idea with a tombstone. It also replaces a summary only with a newer version. So a summary that arrives late cannot bring the idea back.
 
 On PostgreSQL, a `remember` may read no tombstone just before a forget commits one. Then the `remember` loses the race, because both transactions are serializable. It is tried again and finds the tombstone. (*The lock was removed on 2026-11-04, when every PostgreSQL transaction became serializable.* Before that, there was a lock on the idea.) On SQLite, only one writer at a time keeps them apart.
 
 The chore `forget-old-idea-tombstones` deletes the tombstones one day after a change about the idea can no longer be retried. Every feature handles its tombstones this way.
 
-**A deleted project takes no new idea.** `discard-ideas-of-deleted-project` lays the project's tombstone through [`projects-support`](../../libraries/projects-support/README.md), in `project_tombstones`, before it sweeps. Its `laid_at` is the `occurred_at` of the deletion. The tombstone is stored when the deletion message arrives, not on the sweep's continuation messages. The chore that deletes idea tombstones deletes these too.
+**A deleted project takes no new idea.** `discard-ideas-of-deleted-project` lays the project's tombstone through [`projects-support`](../../libraries/projects-support/README.md), in the same `tombstones` table, before it sweeps. Its `laid_at` is the `occurred_at` of the deletion. The tombstone is stored when the deletion message arrives, not on the sweep's continuation messages. The chore that deletes idea tombstones deletes these too, as they share one table.
 
 Capturing checks for the tombstone inside its transaction, and refuses if there is one. Cataloguing does the same. This matters because the sweep reads the catalog. So an idea that was captured before the deletion, but not yet catalogued, is discarded when it is catalogued, instead of being listed.
 
@@ -42,6 +42,6 @@ Every permission is asked there and nowhere else. The core hands on to `IdeaServ
 - `ideas-remember-roles` receives the members' events (`founded`, `joined`, `role.changed`, `left`, `removed`, `disbanded`).
 - `ideas-remember-standing` receives when projects are started, put in the trash, restored and deleted.
 
-`forget-old-idea-tombstones` deletes their old tombstones, together with the feature's own. If there are accounts, the core asks `AccessAuthorizer`. After a change to a project's access is committed, `AccessAuthorizer` tells everyone who follows that project live. Without accounts, everyone is allowed.
+`forget-old-idea-tombstones` deletes their old tombstones, together with the feature's own, in one call to the shared table. If there are accounts, the core asks `AccessAuthorizer`. After a change to a project's access is committed, `AccessAuthorizer` tells everyone who follows that project live. Without accounts, everyone is allowed.
 
 **Crates:** `core` (`IdeasCore`, aggregate, catalog port, service) · `contract` · `adapters/store` (stored-event codec) · `adapters/catalog` (listings per project) · `adapters/messaging` (event publisher, catalog projector and who-may-do-what listeners) · `adapters/rest` · `wiring` · `tests`.

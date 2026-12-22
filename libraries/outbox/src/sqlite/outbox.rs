@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use clock::Clock;
-use clock::text;
 use messaging::{Conversation, Message, MessageId, Notifications, Publisher, RoutingKey};
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
@@ -73,7 +72,7 @@ impl SqliteOutbox {
         }
         sqlx::query(MARK_PUBLISHED)
             .bind(serde_json::to_string(entries).expect("entry numbers are plain data"))
-            .bind(text::to_text(self.clock.now()))
+            .bind(clock::in_microseconds(self.clock.now()))
             .execute(&self.pool)
             .await
             .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
@@ -110,8 +109,8 @@ impl Outbox for SqliteOutbox {
     async fn deliver(&self, at_most: i64) -> Result<Delivered, OutboxError> {
         let now = self.clock.now();
         let claimed = sqlx::query(CLAIM)
-            .bind(text::to_text(now))
-            .bind(text::to_text(now + CLAIM_FOR))
+            .bind(clock::in_microseconds(now))
+            .bind(clock::in_microseconds(now + CLAIM_FOR))
             .bind(at_most)
             .fetch_all(&self.pool)
             .await
@@ -143,7 +142,7 @@ impl Outbox for SqliteOutbox {
         at_most: i64,
     ) -> Result<u64, OutboxError> {
         let gone = sqlx::query(DELETE_PUBLISHED)
-            .bind(text::to_text(before))
+            .bind(clock::in_microseconds(before))
             .bind(at_most)
             .execute(&self.pool)
             .await
@@ -166,7 +165,7 @@ fn waiting(row: &SqliteRow) -> Result<(i64, Message), OutboxError> {
     let caused_by: Option<String> = column(row, "caused_by", entry)?;
     let routing: String = column(row, "routing_key", entry)?;
     let payload: String = column(row, "payload", entry)?;
-    let occurred_at: String = column(row, "occurred_at", entry)?;
+    let occurred_at: i64 = column(row, "occurred_at", entry)?;
 
     let unreadable = |why: String| OutboxError::Unreadable { entry, why };
     let uuid = |named: &str, text: &str| {
@@ -185,7 +184,7 @@ fn waiting(row: &SqliteRow) -> Result<(i64, Message), OutboxError> {
             caused_by: caused_by
                 .map(|caused| uuid("caused_by", &caused).map(MessageId::of))
                 .transpose()?,
-            occurred_at: text::read(&occurred_at)
+            occurred_at: clock::from_microseconds(occurred_at)
                 .ok_or_else(|| unreadable(format!("occurred_at: {occurred_at}")))?,
             payload: serde_json::from_str(&payload)
                 .map_err(|why| unreadable(format!("payload: {why}")))?,

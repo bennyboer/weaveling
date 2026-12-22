@@ -27,6 +27,7 @@ use authorizing::{AccessWatch, Act, Authorizer};
 use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
 use guests_support::KnownGuestAccess;
+use tombstones::Tombstones;
 use transacting::Transactions;
 
 use crate::about::{About, Subject};
@@ -67,7 +68,7 @@ pub(crate) fn drafted_on(about: &About) -> Result<ReadingCopyLink, FeedbackError
 }
 
 /// What feedback keeps of its own: its events, its list, the drafts pending, the watches and their list,
-/// the followers it tells of changes, and the transactions they are written in.
+/// the followers it tells of changes, the tombstones it lays, and the transactions they are written in.
 pub struct FeedbackStores {
     pub events: Arc<dyn EventStore<FeedbackEvent>>,
     pub feedback: Arc<dyn FeedbackCatalog>,
@@ -75,6 +76,7 @@ pub struct FeedbackStores {
     pub watches: Arc<dyn EventStore<WatchesEvent>>,
     pub watchers: Arc<dyn WatchCatalog>,
     pub followers: Arc<dyn FeedbackFollowers>,
+    pub tombstones: Arc<dyn Tombstones>,
     pub transactions: Arc<dyn Transactions>,
 }
 
@@ -121,6 +123,7 @@ pub struct FeedbackCore {
     pub(crate) watches: Arc<EventSourcingService<Watches>>,
     pub(crate) watch_store: Arc<dyn EventStore<WatchesEvent>>,
     pub(crate) watchers: Arc<dyn WatchCatalog>,
+    pub(crate) tombstones: Arc<dyn Tombstones>,
     pub(crate) transactions: Arc<dyn Transactions>,
     pub(crate) access: AccessAuthorizer,
     pub(crate) authorizer: Arc<dyn Authorizer>,
@@ -141,6 +144,7 @@ impl FeedbackCore {
             watches,
             watchers,
             followers,
+            tombstones,
             transactions,
         } = stores;
         let Remembered {
@@ -165,6 +169,7 @@ impl FeedbackCore {
             watches: Arc::new(EventSourcingService::new(watches.clone(), clock.clone())),
             watch_store: watches,
             watchers,
+            tombstones,
             transactions,
             access,
             authorizer,

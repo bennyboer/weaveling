@@ -5,33 +5,20 @@ use eventsourcing::GuestId;
 use feedback_core::{CatalogError, KnownGuests};
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::Transaction;
 use transacting::postgres;
-
-use crate::kept;
 
 const NAMED: &str = "
     INSERT INTO guest_names (guest, name, version)
     SELECT $1, $2, $3
-    WHERE NOT EXISTS (SELECT 1 FROM guest_name_tombstones WHERE guest = $1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'guest' AND id = $1)
     ON CONFLICT (guest) DO UPDATE
     SET name = excluded.name, version = excluded.version
     WHERE guest_names.version < excluded.version
 ";
 
 const FORGET: &str = "DELETE FROM guest_names WHERE guest = $1";
-
-const LAY_TOMBSTONE: &str =
-    "INSERT INTO guest_name_tombstones (guest, laid_at) VALUES ($1, $2) ON CONFLICT DO NOTHING";
-
-const FORGET_OLD_TOMBSTONES: &str = "
-    DELETE FROM guest_name_tombstones WHERE guest IN (
-        SELECT guest FROM guest_name_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, guest
-        LIMIT $2
-    )
-";
 
 const NAMES_OF: &str = "
     SELECT guest, name FROM guest_names
@@ -41,11 +28,15 @@ const NAMES_OF: &str = "
 /// The names guests go by, kept beside the feedback.
 pub struct PostgresKnownGuests {
     pool: PgPool,
+    tombstones: PostgresTombstones,
 }
 
 impl PostgresKnownGuests {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            tombstones: PostgresTombstones::new(pool.clone()),
+            pool,
+        }
     }
 }
 
@@ -93,10 +84,13 @@ impl KnownGuests for PostgresKnownGuests {
         guest: &GuestId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        sqlx::query(LAY_TOMBSTONE)
-            .bind(guest.as_str())
-            .bind(kept::moments::to_column(at))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+        self.tombstones
+            .lay(
+                transaction,
+                crate::tombstone_kinds::GUEST,
+                guest.as_str(),
+                at,
+            )
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
@@ -106,20 +100,5 @@ impl KnownGuests for PostgresKnownGuests {
             .map_err(CatalogError::backend)?;
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(kept::moments::to_column(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
     }
 }

@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dev-dependencies]
+tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 accounts-contract = { version = "0.1.0", path = "../../accounts/contract", package = "weaveling-accounts-contract" }
 guests-contract = { version = "0.1.0", path = "../../guests/contract", package = "weaveling-guests-contract" }
 admitting = { version = "0.1.0", path = "../../../libraries/admitting", package = "weaveling-admitting" }

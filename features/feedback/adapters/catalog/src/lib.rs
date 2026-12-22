@@ -15,6 +15,7 @@ mod pending_drafts_suite;
 mod reading_copies_memory;
 #[cfg(test)]
 mod reading_copies_suite;
+mod tombstone_kinds;
 mod watches_memory;
 #[cfg(test)]
 mod watches_suite;

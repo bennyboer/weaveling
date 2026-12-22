@@ -4,8 +4,7 @@ CREATE TABLE scenes (
     title       TEXT    NOT NULL,
     version     INTEGER NOT NULL DEFAULT 0,
     prose_version INTEGER NOT NULL DEFAULT 0,
-    untold   INTEGER NOT NULL DEFAULT 0,
-    created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    untold   INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX scenes_by_project ON scenes (project, scene);
@@ -15,8 +14,7 @@ CREATE TABLE scene_updates (
     seq         INTEGER PRIMARY KEY AUTOINCREMENT,
     scene     TEXT    NOT NULL REFERENCES scenes (scene) ON DELETE CASCADE,
     is_snapshot INTEGER NOT NULL,
-    bytes       BLOB    NOT NULL,
-    written_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    bytes       BLOB    NOT NULL
 );
 
 CREATE INDEX scene_updates_reading ON scene_updates (scene, seq);

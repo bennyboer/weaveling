@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use accounts_support::InMemoryAccountPeople;
 use async_trait::async_trait;
-use chores::{Chore, ForgetOldTombstones};
+use chores::Chore;
 use eventsourcing::{EventStore, InMemoryEventStore};
 use feedback_catalog::{
     InMemoryFeedbackCatalog, InMemoryKnownGuests, InMemoryKnownProjectGuests,
@@ -29,6 +29,8 @@ use feedback_rest::{GivenFeedbackChanges, TellingFollowers};
 use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
 use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};
+use tombstones::ForgetOldTombstones;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::{InMemoryTransactions, Transactions};
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use wiring::EventSourced;
@@ -114,6 +116,8 @@ pub struct Ports {
     pub events: Arc<dyn EventStore<FeedbackEvent>>,
     pub watches: Arc<dyn EventStore<WatchesEvent>>,
     pub watchers: Arc<dyn WatchCatalog>,
+    /// The tombstones the feature lays, its own and those of what it remembers of other features.
+    pub tombstones: Arc<dyn Tombstones>,
     pub transactions: Arc<dyn Transactions>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
@@ -133,6 +137,7 @@ pub fn core(
             watches: ports.watches.clone(),
             watchers: ports.watchers.clone(),
             followers: Arc::new(TellingFollowers::new(broadcaster)),
+            tombstones: ports.tombstones.clone(),
             transactions: ports.transactions.clone(),
         },
         Remembered {
@@ -221,15 +226,16 @@ fn kept_in_memory(context: &Context) -> Ports {
         context.publisher.clone(),
         context.clock.clone(),
     ));
+    let tombstones = InMemoryTombstones::new();
 
     Ports {
         feedback: Arc::new(InMemoryFeedbackCatalog::new()),
-        reading_copies: Arc::new(InMemoryKnownReadingCopies::new()),
+        reading_copies: Arc::new(InMemoryKnownReadingCopies::new(tombstones.clone())),
         pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),
-        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-        guests: Arc::new(InMemoryKnownGuests::new()),
-        project_guests: Arc::new(InMemoryKnownProjectGuests::new()),
-        guest_access: Arc::new(InMemoryGuestAccess::new()),
+        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
+        guests: Arc::new(InMemoryKnownGuests::new(tombstones.clone())),
+        project_guests: Arc::new(InMemoryKnownProjectGuests::new(tombstones.clone())),
+        guest_access: Arc::new(InMemoryGuestAccess::new(tombstones.clone())),
         events: Arc::new(InMemoryEventStore::enqueuing_to(
             outbox.clone(),
             feedback_messaging::message_for,
@@ -239,6 +245,7 @@ fn kept_in_memory(context: &Context) -> Ports {
             feedback_messaging::watches_message_for,
         )),
         watchers: Arc::new(InMemoryWatchCatalog::new()),
+        tombstones: Arc::new(tombstones),
         transactions: Arc::new(InMemoryTransactions::new()),
         heard: Heard::in_memory(context),
         outbox,
@@ -292,6 +299,7 @@ impl Feature for FeedbackFeature {
                 feedback_messaging::watches_message_for,
             )),
             watchers: Arc::new(feedback_catalog::PostgresWatchCatalog::new(pool.clone())),
+            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             transactions,
             heard: Heard::on_postgres(&pool, context),
             outbox,
@@ -306,6 +314,7 @@ impl Feature for FeedbackFeature {
             feedback_catalog::postgres::migrations(),
             accounts_support::postgres::migrations(),
             guests_support::postgres::migrations(),
+            tombstones::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -348,6 +357,7 @@ impl Feature for FeedbackFeature {
                 feedback_messaging::watches_message_for,
             )),
             watchers: Arc::new(feedback_catalog::SqliteWatchCatalog::new(pool.clone())),
+            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             transactions,
             heard: Heard::on_sqlite(&pool, context),
             outbox,
@@ -362,6 +372,7 @@ impl Feature for FeedbackFeature {
             feedback_catalog::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
             guests_support::sqlite::migrations(),
+            tombstones::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

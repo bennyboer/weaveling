@@ -1,4 +1,3 @@
-use clock::text;
 use serde_json::Value;
 use sqlx::sqlite::{SqliteArguments, SqliteRow};
 use sqlx::{Row, Sqlite};
@@ -183,7 +182,7 @@ impl<E> SqliteEventStore<E> {
         })?;
         let body: String = column(row, "body", aggregate, kind)?;
         let agent: String = column(row, "agent", aggregate, kind)?;
-        let occurred_at: String = column(row, "occurred_at", aggregate, kind)?;
+        let occurred_at: i64 = column(row, "occurred_at", aggregate, kind)?;
         let is_snapshot: bool = column(row, "is_snapshot", aggregate, kind)?;
         let context: String = column(row, "context", aggregate, kind)?;
 
@@ -196,7 +195,8 @@ impl<E> SqliteEventStore<E> {
         };
         let body: Value = serde_json::from_str(&body).map_err(|_| unreadable("a body"))?;
         let event = (self.codec.event)(body).ok_or_else(|| unreadable("a shape"))?;
-        let occurred_at = text::read(&occurred_at).ok_or_else(|| unreadable("a time"))?;
+        let occurred_at =
+            clock::from_microseconds(occurred_at).ok_or_else(|| unreadable("a time"))?;
         let context = serde_json::from_str::<Value>(&context)
             .ok()
             .and_then(|written| AggregateContext::read(&written))

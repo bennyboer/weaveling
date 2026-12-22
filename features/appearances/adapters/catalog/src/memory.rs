@@ -1,9 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use appearances_core::{AppearanceCatalog, AssetLink, CatalogError, Place, ProjectLink, Subject};
 use async_trait::async_trait;
 use time::OffsetDateTime;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
 #[derive(Debug, Clone, Copy)]
@@ -15,21 +16,24 @@ struct Seen {
 #[derive(Debug, Clone, Default)]
 struct Appearances {
     seen: BTreeMap<(Subject, Place), Seen>,
-    subject_tombstones: BTreeMap<Subject, OffsetDateTime>,
-    place_tombstones: BTreeMap<Place, OffsetDateTime>,
     projects: BTreeMap<Subject, ProjectLink>,
+    projects_gone: BTreeSet<Subject>,
     place_projects: BTreeMap<Place, ProjectLink>,
     assets_told: BTreeMap<Place, u64>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct InMemoryAppearanceCatalog {
+    tombstones: InMemoryTombstones,
     appearances: Arc<RwLock<Appearances>>,
 }
 
 impl InMemoryAppearanceCatalog {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            tombstones,
+            appearances: Arc::default(),
+        }
     }
 
     fn read(&self) -> RwLockReadGuard<'_, Appearances> {
@@ -44,15 +48,33 @@ impl InMemoryAppearanceCatalog {
             .expect("appearance catalog lock poisoned")
     }
 
-    fn mark(&self, subject: &Subject, place: &Place, now: Seen) {
-        let mut appearances = self.write();
+    async fn is_gone(
+        &self,
+        transaction: &mut Transaction,
+        (kind, id): (&str, &str),
+    ) -> Result<bool, CatalogError> {
+        self.tombstones
+            .is_laid(Some(transaction), kind, id)
+            .await
+            .map_err(CatalogError::backend)
+    }
 
-        if appearances.subject_tombstones.contains_key(subject)
-            || appearances.place_tombstones.contains_key(place)
+    async fn mark(
+        &self,
+        transaction: &mut Transaction,
+        subject: &Subject,
+        place: &Place,
+        now: Seen,
+    ) -> Result<(), CatalogError> {
+        if self
+            .is_gone(transaction, subject_kind_and_id(subject))
+            .await?
+            || self.is_gone(transaction, place_kind_and_id(place)).await?
         {
-            return;
+            return Ok(());
         }
 
+        let mut appearances = self.write();
         let held = appearances
             .seen
             .entry((subject.clone(), place.clone()))
@@ -61,6 +83,8 @@ impl InMemoryAppearanceCatalog {
         if held.version <= now.version {
             *held = now;
         }
+
+        Ok(())
     }
 
     fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
@@ -80,23 +104,18 @@ impl InMemoryAppearanceCatalog {
     }
 }
 
-fn oldest_laid_before<Gone: Clone + Ord>(
-    tombstones: &BTreeMap<Gone, OffsetDateTime>,
-    before: OffsetDateTime,
-    at_most: u64,
-) -> Vec<Gone> {
-    let mut long_gone: Vec<(OffsetDateTime, Gone)> = tombstones
-        .iter()
-        .filter(|(_, laid)| **laid < before)
-        .map(|(gone, laid)| (*laid, gone.clone()))
-        .collect();
-    long_gone.sort();
+fn subject_kind_and_id(subject: &Subject) -> (&'static str, &str) {
+    match subject {
+        Subject::Idea(idea) => ("idea", idea.as_str()),
+        Subject::Asset(asset) => ("asset", asset.as_str()),
+    }
+}
 
-    long_gone
-        .into_iter()
-        .take(usize::try_from(at_most).unwrap_or(usize::MAX))
-        .map(|(_, gone)| gone)
-        .collect()
+fn place_kind_and_id(place: &Place) -> (&'static str, &str) {
+    match place {
+        Place::Scene(scene) => ("scene", scene.as_str()),
+        Place::Section(section) => ("section", section.as_str()),
+    }
 }
 
 #[async_trait]
@@ -110,15 +129,15 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
         self.mark(
+            transaction,
             subject,
             place,
             Seen {
                 version,
                 present: true,
             },
-        );
-
-        Ok(())
+        )
+        .await
     }
 
     async fn forget(
@@ -130,15 +149,15 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
         self.mark(
+            transaction,
             subject,
             place,
             Seen {
                 version,
                 present: false,
             },
-        );
-
-        Ok(())
+        )
+        .await
     }
 
     async fn remember_assets(
@@ -149,13 +168,15 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
         version: u64,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
+        if self.is_gone(transaction, place_kind_and_id(place)).await? {
+            return Ok(());
+        }
         let held: Vec<Subject> = {
             let mut appearances = self.write();
-            if appearances.place_tombstones.contains_key(place)
-                || appearances
-                    .assets_told
-                    .get(place)
-                    .is_some_and(|told| *told > version)
+            if appearances
+                .assets_told
+                .get(place)
+                .is_some_and(|told| *told > version)
             {
                 return Ok(());
             }
@@ -174,23 +195,27 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
 
         for gone in held.iter().filter(|subject| !told.contains(subject)) {
             self.mark(
+                transaction,
                 gone,
                 place,
                 Seen {
                     version,
                     present: false,
                 },
-            );
+            )
+            .await?;
         }
         for asset in &told {
             self.mark(
+                transaction,
                 asset,
                 place,
                 Seen {
                     version,
                     present: true,
                 },
-            );
+            )
+            .await?;
         }
 
         Ok(())
@@ -203,12 +228,16 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
+        let (kind, id) = subject_kind_and_id(subject);
+        self.tombstones
+            .lay(transaction, kind, id, at)
+            .await
+            .map_err(CatalogError::backend)?;
         let mut appearances = self.write();
 
-        appearances
-            .subject_tombstones
-            .entry(subject.clone())
-            .or_insert(at);
+        if appearances.projects.contains_key(subject) {
+            appearances.projects_gone.insert(subject.clone());
+        }
         appearances.seen.retain(|(held, _), _| held != subject);
 
         Ok(())
@@ -221,13 +250,14 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
         at: OffsetDateTime,
     ) -> Result<Vec<Subject>, CatalogError> {
         self.undo_on_rollback(transaction)?;
+        let (kind, id) = place_kind_and_id(place);
+        self.tombstones
+            .lay(transaction, kind, id, at)
+            .await
+            .map_err(CatalogError::backend)?;
         let mut appearances = self.write();
         let mut appeared = Vec::new();
 
-        appearances
-            .place_tombstones
-            .entry(place.clone())
-            .or_insert(at);
         appearances.place_projects.remove(place);
         appearances.assets_told.remove(place);
         appearances.seen.retain(|(subject, held), seen| {
@@ -244,30 +274,24 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
         Ok(appeared)
     }
 
-    async fn forget_tombstones_laid_before(
+    async fn forget_projects_of_subjects_long_gone(
         &self,
         transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
+    ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        let mut appearances = self.write();
-        let long_gone_subjects =
-            oldest_laid_before(&appearances.subject_tombstones, before, at_most);
-        let long_gone_places = oldest_laid_before(&appearances.place_tombstones, before, at_most);
-
-        for subject in &long_gone_subjects {
-            appearances.subject_tombstones.remove(subject);
-            appearances.projects.remove(subject);
+        let gone: Vec<Subject> = self.read().projects_gone.iter().cloned().collect();
+        for subject in gone {
+            if !self
+                .is_gone(transaction, subject_kind_and_id(&subject))
+                .await?
+            {
+                let mut appearances = self.write();
+                appearances.projects_gone.remove(&subject);
+                appearances.projects.remove(&subject);
+            }
         }
-        for place in &long_gone_places {
-            appearances.place_tombstones.remove(place);
-        }
 
-        Ok(
-            u64::try_from(long_gone_subjects.len() + long_gone_places.len())
-                .expect("a count of tombstones fits"),
-        )
+        Ok(())
     }
 
     async fn places_of(&self, subject: &Subject) -> Result<Vec<Place>, CatalogError> {
@@ -295,9 +319,16 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
         project: &ProjectLink,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.write()
+        let gone = self
+            .is_gone(transaction, subject_kind_and_id(subject))
+            .await?;
+        let mut appearances = self.write();
+        appearances
             .projects
             .insert(subject.clone(), project.clone());
+        if gone {
+            appearances.projects_gone.insert(subject.clone());
+        }
 
         Ok(())
     }
@@ -313,20 +344,24 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
         at: OffsetDateTime,
     ) -> Result<Vec<Subject>, CatalogError> {
         self.undo_on_rollback(transaction)?;
-        let mut appearances = self.write();
-        let places: Vec<Place> = appearances
+        let places: Vec<Place> = self
+            .read()
             .place_projects
             .iter()
             .filter(|(_, of)| *of == project)
             .map(|(place, _)| place.clone())
             .collect();
+        for place in &places {
+            let (kind, id) = place_kind_and_id(place);
+            self.tombstones
+                .lay(transaction, kind, id, at)
+                .await
+                .map_err(CatalogError::backend)?;
+        }
+        let mut appearances = self.write();
         let mut appeared = Vec::new();
 
         for place in &places {
-            appearances
-                .place_tombstones
-                .entry(place.clone())
-                .or_insert(at);
             appearances.place_projects.remove(place);
             appearances.assets_told.remove(place);
         }
@@ -353,10 +388,8 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
         project: &ProjectLink,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        let mut appearances = self.write();
-
-        if !appearances.place_tombstones.contains_key(place) {
-            appearances
+        if !self.is_gone(transaction, place_kind_and_id(place)).await? {
+            self.write()
                 .place_projects
                 .insert(place.clone(), project.clone());
         }
@@ -373,16 +406,23 @@ mod tests {
     use super::*;
     use crate::suite::Workbench;
 
-    struct InMemory(InMemoryAppearanceCatalog, InMemoryTransactions);
+    struct InMemory(
+        InMemoryAppearanceCatalog,
+        InMemoryTransactions,
+        InMemoryTombstones,
+    );
 
     #[async_trait]
     impl Workbench for InMemory {
         type Catalog = InMemoryAppearanceCatalog;
 
         async fn setup() -> Self {
+            let tombstones = InMemoryTombstones::new();
+
             Self(
-                InMemoryAppearanceCatalog::new(),
+                InMemoryAppearanceCatalog::new(tombstones.clone()),
                 InMemoryTransactions::new(),
+                tombstones,
             )
         }
 
@@ -392,6 +432,10 @@ mod tests {
 
         fn transactions(&self) -> &dyn Transactions {
             &self.1
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.2
         }
 
         async fn cleanup(self) {}

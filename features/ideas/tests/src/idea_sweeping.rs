@@ -14,6 +14,7 @@ use messaging::{FakePublisher, Listener, Message, RoutingKey};
 use projects_contract::DELETED;
 use projects_support::InMemoryKnownProjects;
 use serde_json::json;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};
 
 use crate::wiring;
@@ -56,7 +57,8 @@ struct Wired {
 
 fn a_workbench(at_most: usize) -> Wired {
     let clock = Arc::new(FixedClock::new(clock::at(1_000)));
-    let catalog = Arc::new(InMemoryIdeaCatalog::new());
+    let tombstones = InMemoryTombstones::new();
+    let catalog = Arc::new(InMemoryIdeaCatalog::new(tombstones.clone()));
     let overheard = Arc::new(FakePublisher::default());
     let authorizer = Arc::new(TheSystemOnly::default());
     let ideas = IdeasCore::new(
@@ -64,9 +66,10 @@ fn a_workbench(at_most: usize) -> Wired {
             store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: catalog.clone(),
+            tombstones: Arc::new(tombstones.clone()),
         },
         Remembered {
-            projects: Arc::new(InMemoryKnownProjects::new()),
+            projects: Arc::new(InMemoryKnownProjects::new(tombstones)),
             access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
         },
         authorizer.clone(),

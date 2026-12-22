@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use sqlx::SqlitePool;
 use test_harness::SqliteFixture;
+use tombstones::{SqliteTombstones, Tombstones};
 use transacting::{SqliteTransactions, Transactions};
 
 use crate::sqlite;
@@ -10,6 +11,7 @@ use crate::workbench::Workbench;
 struct OnSqlite<C> {
     fixture: SqliteFixture,
     transactions: SqliteTransactions,
+    tombstones: SqliteTombstones,
     catalog: C,
 }
 
@@ -17,6 +19,10 @@ impl<C> OnSqlite<C> {
     async fn over(catalog: fn(SqlitePool) -> C) -> Self {
         let fixture = SqliteFixture::setup();
         let pool: SqlitePool = fixture.create_database("feedback").await;
+        tombstones::sqlite::migrations()
+            .run(&pool)
+            .await
+            .expect("the tombstones should lay down beside");
         sqlite::migrations()
             .run(&pool)
             .await
@@ -25,6 +31,7 @@ impl<C> OnSqlite<C> {
         Self {
             fixture,
             transactions: SqliteTransactions::new(pool.clone()),
+            tombstones: SqliteTombstones::new(pool.clone()),
             catalog: catalog(pool),
         }
     }
@@ -45,6 +52,10 @@ macro_rules! on_sqlite {
 
                 fn catalog(&self) -> &Self::Catalog {
                     &self.catalog
+                }
+
+                fn tombstones(&self) -> &dyn Tombstones {
+                    &self.tombstones
                 }
 
                 fn transactions(&self) -> &dyn Transactions {

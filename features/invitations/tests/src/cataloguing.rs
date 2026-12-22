@@ -18,6 +18,7 @@ use outbox::Outbox;
 use serde_json::json;
 use throttling::InMemoryThrottles;
 use time::Duration;
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 
 use crate::wiring;
@@ -46,19 +47,21 @@ struct Listing {
 
 fn listing() -> Listing {
     let wired = wiring::a_workbench();
-    let catalog = Arc::new(InMemoryInvitationCatalog::new());
+    let tombstones = InMemoryTombstones::new();
+    let catalog = Arc::new(InMemoryInvitationCatalog::new(tombstones.clone()));
     let invitations = InvitationsCore::new(
         InvitationStores {
             store: wired.store.clone(),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: catalog.clone(),
             keys: wired.keys.clone(),
+            tombstones: Arc::new(tombstones.clone()),
         },
         Remembered {
-            blocks: Arc::new(InMemoryKnownBlocks::new()),
+            blocks: Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
             access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones))),
         },
         Guards {
             authorizer: Arc::new(AllowingEverything),

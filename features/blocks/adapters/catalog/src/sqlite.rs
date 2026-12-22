@@ -52,24 +52,15 @@ const LIFTED_BEFORE: &str = "
 const REMEMBER_ACCOUNT: &str = "
     INSERT INTO known_accounts (account, address)
     SELECT ?1, ?2
-    WHERE NOT EXISTS (SELECT 1 FROM known_account_tombstones WHERE account = ?1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'account' AND id = ?1)
     ON CONFLICT DO NOTHING
 ";
 
 const FORGET_ACCOUNT: &str = "DELETE FROM known_accounts WHERE account = ?1 RETURNING address";
 
 const LAY_ACCOUNT_TOMBSTONE: &str = "
-    INSERT INTO known_account_tombstones (account, laid_at) VALUES (?1, ?2)
+    INSERT INTO tombstones (kind, id, laid_at) VALUES ('account', ?1, ?2)
     ON CONFLICT DO NOTHING
-";
-
-const FORGET_OLD_ACCOUNT_TOMBSTONES: &str = "
-    DELETE FROM known_account_tombstones WHERE account IN (
-        SELECT account FROM known_account_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, account
-        LIMIT ?2
-    )
 ";
 
 const ACCOUNT_AT: &str = "
@@ -171,7 +162,7 @@ impl BlockCatalog for SqliteBlockCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(REMEMBER_LIFTED)
             .bind(block.to_string())
-            .bind(clock::text::to_text(at))
+            .bind(clock::in_microseconds(at))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -199,7 +190,7 @@ impl BlockCatalog for SqliteBlockCatalog {
         at_most: usize,
     ) -> Result<Vec<BlockId>, CatalogError> {
         let due: Vec<String> = sqlx::query_scalar(LIFTED_BEFORE)
-            .bind(clock::text::to_text(before))
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
@@ -292,27 +283,12 @@ impl KnownAccounts for SqliteKnownAccounts {
             .map_err(CatalogError::backend)?;
         sqlx::query(LAY_ACCOUNT_TOMBSTONE)
             .bind(account.as_str())
-            .bind(clock::text::to_text(at))
+            .bind(clock::in_microseconds(at))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
         Ok(forgotten.map(AddressDigest::kept))
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_ACCOUNT_TOMBSTONES)
-            .bind(clock::text::to_text(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
     }
 
     async fn account_at(

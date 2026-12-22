@@ -61,7 +61,7 @@ impl Inbox for PostgresInbox {
         let heard = sqlx::query(HEAR)
             .bind(listener.as_str())
             .bind(message.as_uuid())
-            .bind(self.clock.now())
+            .bind(clock::in_microseconds(self.clock.now()))
             .execute(postgres::connection(transaction)?)
             .await
             .map_err(unreachable)?;
@@ -90,7 +90,7 @@ impl Inbox for PostgresInbox {
         at_most: u64,
     ) -> Result<u64, InboxError> {
         let forgotten = sqlx::query(FORGET)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .execute(postgres::connection(transaction)?)
             .await

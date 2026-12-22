@@ -9,6 +9,7 @@ use projects_core::{
     InvalidProjectName, ProjectError, ProjectEvent, ProjectId, ProjectStores, ProjectSummary,
     ProjectsCore, ProjectsError, RawDetails,
 };
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use trash::InMemoryTrash;
 
@@ -400,12 +401,15 @@ async fn renaming_a_project_while(
 ) -> (Result<Version, ProjectsError>, String, u8) {
     let store = Arc::new(InMemoryEventStore::new());
     let core_over = |store| {
+        let tombstones = InMemoryTombstones::new();
+
         ProjectsCore::new(
             ProjectStores {
                 store,
                 transactions: Arc::new(InMemoryTransactions::new()),
-                catalog: Arc::new(InMemoryProjectCatalog::new()),
+                catalog: Arc::new(InMemoryProjectCatalog::new(tombstones.clone())),
                 trash: Arc::new(InMemoryTrash::new()),
+                tombstones: Arc::new(tombstones),
             },
             AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
             Arc::new(AllowingEverything),

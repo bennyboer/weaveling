@@ -1,13 +1,12 @@
 use std::error::Error;
 use std::sync::Arc;
 
-use async_trait::async_trait;
-use chores::Tombstones;
 use time::OffsetDateTime;
 use transacting::Transactions;
 
 use crate::{Failed, Inbox};
 
+#[derive(Clone)]
 pub struct HeardMessages {
     inbox: Arc<dyn Inbox>,
     transactions: Arc<dyn Transactions>,
@@ -22,9 +21,9 @@ impl HeardMessages {
     }
 }
 
-#[async_trait]
-impl Tombstones for HeardMessages {
-    async fn forget_laid_before(
+impl HeardMessages {
+    /// Forgets at most `at_most` of what was heard before a time, the oldest first, in a transaction of its own.
+    pub async fn forget_heard_before(
         &self,
         before: OffsetDateTime,
         at_most: u64,
@@ -44,10 +43,11 @@ impl Tombstones for HeardMessages {
 mod tests {
     use std::sync::Arc;
 
-    use chores::{Chore, ForgetOldTombstones, TOMBSTONES_KEPT_FOR};
+    use chores::Chore;
     use clock::FixedClock;
     use messaging::{ListenerName, MessageId};
     use time::{Duration, OffsetDateTime};
+    use tombstones::{ForgetOldTombstones, TOMBSTONES_KEPT_FOR};
     use transacting::{InMemoryTransactions, Transactions};
 
     use super::HeardMessages;
@@ -83,9 +83,12 @@ mod tests {
         }
         // and: the chore that forgets old hearings
         clock.set(NOW);
-        let chore = ForgetOldTombstones::new(
+        let chore = ForgetOldTombstones::of(
             "forget-old-hearings",
-            Arc::new(HeardMessages::of(inbox.clone(), transactions.clone())),
+            HeardMessages::of(inbox.clone(), transactions.clone()),
+            |heard: HeardMessages, before, at_most| async move {
+                heard.forget_heard_before(before, at_most).await
+            },
             clock.clone(),
         );
 

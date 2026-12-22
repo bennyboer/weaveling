@@ -15,10 +15,10 @@ use crate::AccountsError;
 /// A feature fills only the parts it reads; the others stay empty.
 /// A deleted account's row is forgotten, and a tombstone is laid for it.
 /// So nothing heard of that account later is kept again.
+/// The tombstones are laid among the feature's own, of the kind `account`.
 /// Personal data: `account_people` keeps names, addresses and languages.
-/// `account_tombstones` keeps only ids and times.
 /// Cleaned up: each feature's listener of the accounts forgets an account once it is deleted.
-/// Each feature's tombstones chore calls `forget_tombstones_laid_before` later.
+/// Each feature's tombstones chore forgets the old tombstones later.
 #[async_trait]
 pub trait KnownAccounts: Send + Sync {
     /// Keeps the name an account signed up with, unless the account is forgotten.
@@ -63,13 +63,4 @@ pub trait KnownAccounts: Send + Sync {
         within: Option<&mut Transaction>,
         accounts: &[AccountId],
     ) -> Result<HashSet<AccountId>, AccountsError>;
-
-    /// Forgets the tombstones laid before a time, the oldest first.
-    /// It forgets no more than `at_most`, and answers how many it forgot.
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, AccountsError>;
 }

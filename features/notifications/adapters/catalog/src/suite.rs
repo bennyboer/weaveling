@@ -10,6 +10,7 @@ use notifications_core::{
     ProjectLink, ReadingCopyLink, Role, Sharable, Shared, Subject, Undelivered,
 };
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -22,12 +23,16 @@ pub trait Workbench: Sized {
     /// What is kept of the projects, beside the list as the feature keeps it.
     fn projects(&self) -> &dyn KnownProjects;
 
+    /// The feature's tombstones, beside the list.
+    fn tombstones(&self) -> &dyn Tombstones;
+
     fn transactions(&self) -> &dyn Transactions;
 
     fn committing(&self) -> Committing<'_, Self::Store> {
         Committing {
             catalog: self.store(),
             projects: self.projects(),
+            tombstones: self.tombstones(),
             transactions: self.transactions(),
         }
     }
@@ -38,6 +43,7 @@ pub trait Workbench: Sized {
 pub struct Committing<'a, C> {
     catalog: &'a C,
     projects: &'a dyn KnownProjects,
+    tombstones: &'a dyn Tombstones,
     transactions: &'a dyn Transactions,
 }
 
@@ -165,16 +171,18 @@ impl<C: NoticeCatalog> Committing<'_, C> {
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
-    pub async fn forget_notice_tombstones_laid_before(
+    /// Forgets the feature's tombstones laid before a time, as its chore does.
+    pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
             let done = self
-                .catalog
-                .forget_notice_tombstones_laid_before(transaction, before, at_most)
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
                 .await
+                .map_err(CatalogError::backend)
                 .map_err(Tried::Refused)?;
 
             Ok(done)
@@ -193,23 +201,6 @@ impl<C: NoticeCatalog> Committing<'_, C> {
                 .map_err(Tried::Refused)?;
 
             Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-    }
-
-    pub async fn forget_subject_tombstones_laid_before(
-        &self,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            let done = self
-                .catalog
-                .forget_subject_tombstones_laid_before(transaction, before, at_most)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(done)
         })
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
@@ -982,7 +973,7 @@ pub async fn old_subject_tombstones_are_forgotten_oldest_first_and_no_more_than_
 
     // when: at most one laid before a moment is forgotten, and then the rest
     let first = catalog
-        .forget_subject_tombstones_laid_before(clock::at(5_000), 1)
+        .forget_tombstones_laid_before(clock::at(5_000), 1)
         .await
         .expect("forgetting should succeed");
     let oldest_gone_first = !catalog
@@ -997,7 +988,7 @@ pub async fn old_subject_tombstones_are_forgotten_oldest_first_and_no_more_than_
             .await
             .expect("asking should succeed");
     let rest = catalog
-        .forget_subject_tombstones_laid_before(clock::at(5_000), 10)
+        .forget_tombstones_laid_before(clock::at(5_000), 10)
         .await
         .expect("forgetting should succeed");
 
@@ -1114,7 +1105,7 @@ pub async fn notice_tombstones_are_forgotten_oldest_first_and_no_more_than_asked
     // then: forgetting at most two of their tombstones forgets two
     assert_eq!(
         catalog
-            .forget_notice_tombstones_laid_before(clock::at(9_000), 2)
+            .forget_tombstones_laid_before(clock::at(9_000), 2)
             .await
             .expect("forgetting tombstones should succeed"),
         2

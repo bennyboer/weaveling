@@ -7,6 +7,7 @@ use outline_core::{
 use sqlx::migrate::Migrator;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
+use tombstones::{SqliteTombstones, Tombstones};
 use transacting::Transaction;
 use transacting::sqlite;
 
@@ -15,23 +16,11 @@ use crate::rows;
 const REMEMBER: &str = "
     INSERT INTO outline_summaries (outline, project)
     SELECT ?1, ?2
-    WHERE NOT EXISTS (SELECT 1 FROM outline_tombstones WHERE outline = ?1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'outline' AND id = ?1)
     ON CONFLICT (outline) DO UPDATE SET project = excluded.project
 ";
 
 const FORGET: &str = "DELETE FROM outline_summaries WHERE outline = ?1";
-
-const LAY_SUMMARY_TOMBSTONE: &str =
-    "INSERT INTO outline_tombstones (outline, laid_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING";
-
-const FORGET_OLD_SUMMARY_TOMBSTONES: &str = "
-    DELETE FROM outline_tombstones WHERE outline IN (
-        SELECT outline FROM outline_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, outline
-        LIMIT ?2
-    )
-";
 
 const IN_PROJECT: &str = "
     SELECT outline, project
@@ -74,27 +63,12 @@ const HOLDING: &str = "
     ORDER BY outline
 ";
 
-const LAY_TOMBSTONE: &str = "
-    INSERT INTO attachment_tombstones (attachment_type, attachment_id, laid_at)
-    VALUES (?1, ?2, ?3)
-    ON CONFLICT DO NOTHING
-";
-
-const FORGET_OLD_TOMBSTONES: &str = "
-    DELETE FROM attachment_tombstones WHERE (attachment_type, attachment_id) IN (
-        SELECT attachment_type, attachment_id FROM attachment_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, attachment_type, attachment_id
-        LIMIT ?2
-    )
-";
-
 const HELD_THOUGH_TOMBSTONED: &str = "
     SELECT held.attachment_type, held.attachment_id
     FROM outline_attachments held
-    JOIN attachment_tombstones tombstone
-        ON tombstone.attachment_type = held.attachment_type
-        AND tombstone.attachment_id = held.attachment_id
+    JOIN tombstones tombstone
+        ON tombstone.kind = held.attachment_type
+        AND tombstone.id = held.attachment_id
     WHERE held.outline = ?1
     ORDER BY held.attachment_id, held.attachment_type
 ";
@@ -105,11 +79,15 @@ pub fn migrations() -> Migrator {
 
 pub struct SqliteOutlineCatalog {
     pool: SqlitePool,
+    tombstones: SqliteTombstones,
 }
 
 impl SqliteOutlineCatalog {
     pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
+        Self {
+            tombstones: SqliteTombstones::new(pool.clone()),
+            pool,
+        }
     }
 }
 
@@ -136,10 +114,13 @@ impl OutlineCatalog for SqliteOutlineCatalog {
         outline: &OutlineId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        sqlx::query(LAY_SUMMARY_TOMBSTONE)
-            .bind(outline.to_string())
-            .bind(clock::text::to_text(at))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+        self.tombstones
+            .lay(
+                transaction,
+                crate::OUTLINE_TOMBSTONE_KIND,
+                &outline.to_string(),
+                at,
+            )
             .await
             .map_err(CatalogError::backend)?;
 
@@ -265,39 +246,17 @@ impl OutlineCatalog for SqliteOutlineCatalog {
         attachment: &Attachment,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        sqlx::query(LAY_TOMBSTONE)
-            .bind(rows::attachment_type_of(attachment))
-            .bind(attachment.to_string())
-            .bind(clock::text::to_text(at))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+        self.tombstones
+            .lay(
+                transaction,
+                crate::tombstone_kind_of(attachment),
+                attachment.as_str(),
+                at,
+            )
             .await
             .map_err(CatalogError::backend)?;
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        let pieces = sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(clock::text::to_text(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected();
-        let summaries = sqlx::query(FORGET_OLD_SUMMARY_TOMBSTONES)
-            .bind(clock::text::to_text(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected();
-
-        Ok(pieces + summaries)
     }
 
     async fn held_though_tombstoned(

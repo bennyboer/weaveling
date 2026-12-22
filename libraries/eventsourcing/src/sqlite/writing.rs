@@ -1,4 +1,3 @@
-use clock::text;
 use outbox::Origin;
 use transacting::Transaction;
 use transacting::sqlite;
@@ -77,7 +76,7 @@ where
             .bind((self.codec.body)(&happened.event).to_string())
             .bind(crate::sqlite::as_integer(happened.event.version()))
             .bind(agent::encode(&happened.metadata.agent))
-            .bind(text::to_text(happened.metadata.occurred_at))
+            .bind(clock::in_microseconds(happened.metadata.occurred_at))
             .bind(happened.metadata.is_snapshot)
             .bind(happened.metadata.context.written().to_string())
             .execute(

@@ -103,26 +103,38 @@ impl PendingDraftCatalog for InMemoryPendingDraftCatalog {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
+    use tombstones::{InMemoryTombstones, Tombstones};
     use transacting::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::workbench::Workbench;
 
-    struct InMemory(InMemoryPendingDraftCatalog, InMemoryTransactions);
+    struct InMemory(
+        InMemoryPendingDraftCatalog,
+        InMemoryTransactions,
+        InMemoryTombstones,
+    );
 
     #[async_trait]
     impl Workbench for InMemory {
         type Catalog = InMemoryPendingDraftCatalog;
 
         async fn setup() -> Self {
+            let tombstones = InMemoryTombstones::new();
+
             Self(
                 InMemoryPendingDraftCatalog::new(),
                 InMemoryTransactions::new(),
+                tombstones,
             )
         }
 
         fn catalog(&self) -> &Self::Catalog {
             &self.0
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.2
         }
 
         fn transactions(&self) -> &dyn Transactions {

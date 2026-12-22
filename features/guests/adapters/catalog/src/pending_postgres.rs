@@ -75,7 +75,7 @@ fn to_pending(row: &PgRow) -> Result<PendingInvitation, CatalogError> {
         password: password.map(PasswordDigest::kept),
         language: Language::told(&language)
             .ok_or_else(|| crate::kept::unreadable(format!("{language:?} is no language")))?,
-        asked_at: row.try_get("asked_at").map_err(CatalogError::backend)?,
+        asked_at: crate::kept::to_moment(row.try_get("asked_at").map_err(CatalogError::backend)?)?,
     })
 }
 
@@ -100,7 +100,7 @@ impl PendingGuestInvitations for PostgresPendingGuestInvitations {
             ))
             .bind(pending.password.as_ref().map(PasswordDigest::as_str))
             .bind(pending.language.tag())
-            .bind(pending.asked_at)
+            .bind(clock::in_microseconds(pending.asked_at))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -142,7 +142,7 @@ impl PendingGuestInvitations for PostgresPendingGuestInvitations {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_ASKED_BEFORE)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await

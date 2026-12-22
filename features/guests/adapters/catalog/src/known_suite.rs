@@ -4,6 +4,7 @@ use guests_core::{
     CatalogError, GuestName, KnownAs, KnownProjectGuestCatalog, KnownProjectGuestId,
     KnownProjectGuestSummary, ProjectLink, ReadingCopyLink, Subject,
 };
+use tombstones::Tombstones;
 use transacting::{Transactions, Tried};
 
 #[async_trait::async_trait]
@@ -13,6 +14,8 @@ pub trait Workbench: Sized {
     async fn setup() -> Self;
 
     fn catalog(&self) -> &Self::Catalog;
+
+    fn tombstones(&self) -> &dyn Tombstones;
 
     fn transactions(&self) -> &dyn Transactions;
 
@@ -212,33 +215,40 @@ pub async fn those_without_a_guest_left_and_long_not_contacted_are_found_the_lon
     assert_eq!(asked(1).await, vec![lena.id]);
 }
 
-pub async fn old_tombstones_are_let_go_the_oldest_first<W: Workbench>(bench: &W) {
-    // given: priya forgotten, and lena later
-    let (priya, lena) = (
-        known(by_address("priya"), 1, true, 100),
-        known(by_address("lena"), 1, true, 100),
-    );
+pub async fn a_known_guest_forgotten_again_stays_forgotten_from_the_later_time_until_its_tombstone_goes<
+    W: Workbench,
+>(
+    bench: &W,
+) {
+    // given: priya forgotten at 1,000, again at 3,000, and a forgetting at 2,000 heard late
+    let priya = known(by_address("priya"), 1, true, 100);
     forgotten(bench, &priya.id, 1_000).await;
-    forgotten(bench, &lena.id, 2_000).await;
+    forgotten(bench, &priya.id, 3_000).await;
+    forgotten(bench, &priya.id, 2_000).await;
 
-    // when: the tombstones laid before both are let go, one at a time
+    // when: how she stood at 2,500, before the later forgetting, is heard of late
+    remembered(bench, &known(by_address("priya"), 2, true, 2_500)).await;
+
+    // then: she is not listed again
+    assert!(reachable(bench).await.is_empty());
+
+    // when: the tombstones laid before 2,500 are let go
     let let_go = transacting::retrying!(bench.transactions(), |transaction| {
         let let_go = bench
-            .catalog()
-            .forget_tombstones_laid_before(transaction, clock::at(3_000), 1)
+            .tombstones()
+            .forget_laid_before(transaction, clock::at(2_500), 10)
             .await
-            .map_err(Tried::Refused)?;
+            .map_err(|failed| Tried::Refused(CatalogError::backend(failed)))?;
 
         Ok(let_go)
     })
     .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     .expect("letting go of tombstones should succeed");
 
-    // then: priya's alone is let go, so how she stood before is kept again, and lena's not
-    assert_eq!(let_go, 1);
-    remembered(bench, &priya).await;
-    remembered(bench, &lena).await;
-    assert_eq!(reachable(bench).await, vec![priya]);
+    // then: hers stays, as it was laid at the later time
+    assert_eq!(let_go, 0);
+    remembered(bench, &known(by_address("priya"), 2, true, 2_500)).await;
+    assert!(reachable(bench).await.is_empty());
 }
 
 macro_rules! known_conformance_case {
@@ -274,7 +284,7 @@ macro_rules! known_conformance_tests {
         );
         $crate::known_suite::known_conformance_case!(
             $workbench,
-            old_tombstones_are_let_go_the_oldest_first
+            a_known_guest_forgotten_again_stays_forgotten_from_the_later_time_until_its_tombstone_goes
         );
     };
 }

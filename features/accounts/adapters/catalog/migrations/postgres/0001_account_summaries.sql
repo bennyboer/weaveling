@@ -5,10 +5,10 @@ CREATE TABLE account_summaries (
     email         TEXT             NOT NULL,
     verified      BOOLEAN          NOT NULL,
     operator      BOOLEAN          NOT NULL,
-    signed_up_at  TIMESTAMPTZ      NOT NULL,
+    signed_up_at  BIGINT           NOT NULL,
     locks         JSONB            NOT NULL,
     second_factor BOOLEAN          NOT NULL DEFAULT FALSE,
-    deletion_until    TIMESTAMPTZ,
+    deletion_until    BIGINT,
     deletion_asked_by TEXT
 );
 
@@ -17,7 +17,7 @@ CREATE TABLE project_holdings (
     account       TEXT COLLATE "C" NOT NULL,
     version       BIGINT           NOT NULL,
     held          TEXT,
-    gone_at       TIMESTAMPTZ,
+    gone_at       BIGINT,
     PRIMARY KEY (project, account)
 );
 
@@ -28,5 +28,5 @@ CREATE INDEX project_holdings_by_gone_at ON project_holdings (gone_at);
 CREATE TABLE disbanded_projects (
     project       TEXT COLLATE "C" PRIMARY KEY,
     version       BIGINT           NOT NULL,
-    laid_at       TIMESTAMPTZ      NOT NULL
+    laid_at       BIGINT           NOT NULL
 );

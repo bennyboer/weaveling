@@ -4,6 +4,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use statistics_core::{CatalogError, ProjectLink, SceneLink, WordCount, WordCountCatalog};
 use time::OffsetDateTime;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
 #[derive(Debug, Clone)]
@@ -13,20 +14,23 @@ struct Kept {
     version: u64,
 }
 
-#[derive(Debug, Clone, Default)]
-struct Counts {
-    kept: BTreeMap<SceneLink, Kept>,
-    tombstones: BTreeMap<SceneLink, OffsetDateTime>,
-}
+type Counts = BTreeMap<SceneLink, Kept>;
 
-#[derive(Debug, Default)]
+const SCENE: &str = "scene";
+
+#[derive(Debug)]
 pub struct InMemoryWordCountCatalog {
     counts: Arc<RwLock<Counts>>,
+    tombstones: InMemoryTombstones,
 }
 
 impl InMemoryWordCountCatalog {
-    pub fn new() -> Self {
-        Self::default()
+    /// Keeps the word counts in memory, and lays the tombstones of deleted scenes among the feature's own.
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            counts: Arc::default(),
+            tombstones,
+        }
     }
 
     fn read(&self) -> RwLockReadGuard<'_, Counts> {
@@ -68,19 +72,23 @@ impl WordCountCatalog for InMemoryWordCountCatalog {
         words: u64,
         version: u64,
     ) -> Result<Option<u64>, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut counts = self.write();
-
-        if counts.tombstones.contains_key(scene) {
+        if self
+            .tombstones
+            .is_laid(Some(&mut *transaction), SCENE, scene.as_str())
+            .await
+            .map_err(CatalogError::backend)?
+        {
             return Ok(None);
         }
+        self.undo_on_rollback(transaction)?;
+        let mut counts = self.write();
 
         let now = Kept {
             project: project.clone(),
             words,
             version,
         };
-        let held = counts.kept.entry(scene.clone()).or_insert(now.clone());
+        let held = counts.entry(scene.clone()).or_insert(now.clone());
 
         if held.version <= version {
             *held = now;
@@ -95,43 +103,19 @@ impl WordCountCatalog for InMemoryWordCountCatalog {
         scene: &SceneLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
+        self.tombstones
+            .lay(transaction, SCENE, scene.as_str(), at)
+            .await
+            .map_err(CatalogError::backend)?;
         self.undo_on_rollback(transaction)?;
-        let mut counts = self.write();
-
-        counts.tombstones.entry(scene.clone()).or_insert(at);
-        counts.kept.remove(scene);
+        self.write().remove(scene);
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        let mut counts = self.write();
-        let mut long_gone: Vec<(OffsetDateTime, SceneLink)> = counts
-            .tombstones
-            .iter()
-            .filter(|(_, laid)| **laid < before)
-            .map(|(scene, laid)| (*laid, scene.clone()))
-            .collect();
-        long_gone.sort();
-        long_gone.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
-
-        for (_, scene) in &long_gone {
-            counts.tombstones.remove(scene);
-        }
-
-        Ok(u64::try_from(long_gone.len()).expect("a count of tombstones fits"))
     }
 
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<WordCount>, CatalogError> {
         Ok(self
             .read()
-            .kept
             .iter()
             .filter(|(_, kept)| &kept.project == project)
             .map(|(scene, kept)| WordCount {
@@ -150,22 +134,36 @@ mod tests {
     use super::*;
     use crate::suite::Workbench;
 
-    struct InMemory(InMemoryWordCountCatalog, InMemoryTransactions);
+    struct InMemory(
+        InMemoryWordCountCatalog,
+        InMemoryTombstones,
+        InMemoryTransactions,
+    );
 
     #[async_trait]
     impl Workbench for InMemory {
         type Catalog = InMemoryWordCountCatalog;
 
         async fn setup() -> Self {
-            Self(InMemoryWordCountCatalog::new(), InMemoryTransactions::new())
+            let tombstones = InMemoryTombstones::new();
+
+            Self(
+                InMemoryWordCountCatalog::new(tombstones.clone()),
+                tombstones,
+                InMemoryTransactions::new(),
+            )
         }
 
         fn catalog(&self) -> &Self::Catalog {
             &self.0
         }
 
-        fn transactions(&self) -> &dyn Transactions {
+        fn tombstones(&self) -> &dyn Tombstones {
             &self.1
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.2
         }
 
         async fn cleanup(self) {}

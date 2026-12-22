@@ -5,6 +5,7 @@ use guests_core::{
     ReadingCopyLink, Subject, SubjectCatalog,
 };
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -17,12 +18,15 @@ pub trait Workbench: Sized {
 
     fn subjects(&self) -> &Self::Subjects;
 
+    fn tombstones(&self) -> &dyn Tombstones;
+
     fn transactions(&self) -> &dyn Transactions;
 
     fn committing(&self) -> Committing<'_, Self::Invitations, Self::Subjects> {
         Committing {
             invitations: self.invitations(),
             subjects: self.subjects(),
+            tombstones: self.tombstones(),
             transactions: self.transactions(),
         }
     }
@@ -34,6 +38,7 @@ pub trait Workbench: Sized {
 pub struct Committing<'a, I, S> {
     pub invitations: &'a I,
     pub subjects: &'a S,
+    tombstones: &'a dyn Tombstones,
     transactions: &'a dyn Transactions,
 }
 
@@ -79,16 +84,12 @@ impl<I: GuestInvitationCatalog, S: SubjectCatalog> Committing<'_, I, S> {
         .expect("forgetting should succeed");
     }
 
-    pub(crate) async fn forget_invitation_tombstones(
-        &self,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> u64 {
+    pub(crate) async fn forget_tombstones(&self, before: OffsetDateTime, at_most: u64) -> u64 {
         transacting::retrying!(self.transactions, |transaction| {
-            self.invitations
-                .forget_tombstones_laid_before(transaction, before, at_most)
+            self.tombstones
+                .forget_laid_before(transaction, before, at_most)
                 .await
-                .map_err(Tried::Refused)
+                .map_err(|failed| Tried::Refused(CatalogError::backend(failed)))
         })
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
         .expect("forgetting tombstones should succeed")
@@ -138,21 +139,6 @@ impl<I: GuestInvitationCatalog, S: SubjectCatalog> Committing<'_, I, S> {
         })
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
         .expect("forgetting should succeed");
-    }
-
-    pub(crate) async fn forget_subject_tombstones(
-        &self,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> u64 {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.subjects
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await
-                .map_err(Tried::Refused)
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-        .expect("forgetting tombstones should succeed")
     }
 
     pub(crate) async fn on(&self, copy: &str) -> Vec<GuestInvitationSummary> {

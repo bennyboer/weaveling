@@ -63,7 +63,9 @@ mod tests {
     use clock::FixedClock;
     use eventsourcing::{AccountId, AggregateId, EventStore, InMemoryEventStore, Version};
     use members_catalog::InMemoryMembershipCatalog;
-    use members_core::{AccountParts, InMemoryAccountPeople, KIND, MembersEvent, ProjectLink};
+    use members_core::{
+        AccountParts, InMemoryAccountPeople, InMemoryTombstones, KIND, MembersEvent, ProjectLink,
+    };
     use messaging::{Listener, RoutingKey};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
@@ -83,13 +85,17 @@ mod tests {
 
     async fn a_founded_project() -> Bench {
         let store = Arc::new(InMemoryEventStore::new());
+        let tombstones = InMemoryTombstones::new();
         let members = MembersCore::new(
             MembersStores {
                 store: store.clone(),
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: Arc::new(InMemoryMembershipCatalog::new()),
-                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-                projects: Arc::new(members_core::InMemoryKnownProjects::new()),
+                accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(
+                    tombstones.clone(),
+                ))),
+                projects: Arc::new(members_core::InMemoryKnownProjects::new(tombstones.clone())),
+                tombstones: Arc::new(tombstones),
             },
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

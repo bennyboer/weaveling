@@ -2,6 +2,7 @@ use access::AccessError;
 use authorizing::AuthorizerError;
 use projects_support::ProjectsError;
 use thiserror::Error;
+use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 
 use crate::catalog::CatalogError;
@@ -16,6 +17,8 @@ pub enum AppearancesError {
     Access(#[from] AccessError),
     #[error(transparent)]
     Projects(#[from] ProjectsError),
+    #[error(transparent)]
+    Tombstones(#[from] TombstonesError),
     #[error("there is no such idea or asset")]
     NotThere,
     #[error("the transaction around the change failed")]

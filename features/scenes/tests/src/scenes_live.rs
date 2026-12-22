@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use authorizing::AllowingEverything;
 use axum_test::TestServer;
@@ -16,6 +15,7 @@ use scenes_rest::TellingScenes;
 use scenes_store::InMemorySceneStore;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transactions};
 
 use crate::committed::Committed;
@@ -28,17 +28,24 @@ struct ScenesFollowed {
 
 async fn scenes_followed(project: &str) -> ScenesFollowed {
     let broadcaster = Broadcaster::new();
-    let catalog = TellingScenes::around(Arc::new(InMemorySceneCatalog::new()), broadcaster.clone());
+    let tombstones = InMemoryTombstones::new();
+    let catalog = TellingScenes::around(
+        Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
+        broadcaster.clone(),
+    );
     let scenes = ScenesCore::new(
         SceneStores {
             store: Arc::new(InMemorySceneStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new()),
+            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
         },
         Remembered {
-            belongings: Arc::new(InMemoryBelongings::new()),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new()),
+            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
+            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
+                tombstones.clone(),
+            )),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),
@@ -167,30 +174,6 @@ async fn a_forgotten_scene_and_one_of_another_project_tell_nothing() {
         mine.to_string(),
         "the first thing told is the followed project's scene that is still there"
     );
-}
-
-#[tokio::test]
-async fn forgetting_old_tombstones_reaches_the_catalog() {
-    // given: a scene forgotten, leaving a tombstone
-    let followed = scenes_followed("project_1").await;
-    followed
-        .catalog
-        .forget_committed(a_scene(1_000), OffsetDateTime::UNIX_EPOCH)
-        .await
-        .expect("forgetting should succeed");
-
-    // when: tombstones laid before now are forgotten through the telling catalog
-    let forgotten = followed
-        .catalog
-        .forget_tombstones_laid_before_committed(
-            OffsetDateTime::UNIX_EPOCH + Duration::from_secs(1),
-            u64::MAX,
-        )
-        .await
-        .expect("forgetting tombstones should succeed");
-
-    // then: the tombstone is forgotten
-    assert_eq!(forgotten, 1);
 }
 
 #[tokio::test]

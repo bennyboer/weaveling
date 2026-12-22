@@ -140,8 +140,8 @@ pub async fn a_guest_forgotten_is_named_no_more_however_late_a_name_comes(
     // when: the tombstones laid before a later time are let go of
     let mut transaction = catalog.begun().await;
     let let_go = catalog
-        .uncommitted()
-        .forget_tombstones_laid_before(&mut transaction, clock::at(2_000), 10)
+        .tombstones
+        .forget_laid_before(&mut transaction, clock::at(2_000), 10)
         .await
         .expect("letting go should succeed");
     transaction

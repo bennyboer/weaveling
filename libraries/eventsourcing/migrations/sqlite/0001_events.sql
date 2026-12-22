@@ -6,10 +6,10 @@ CREATE TABLE events (
     body            TEXT    NOT NULL,
     body_version    INTEGER NOT NULL,
     agent           TEXT    NOT NULL,
-    occurred_at     TEXT    NOT NULL,
+    occurred_at     INTEGER NOT NULL,
     is_snapshot     INTEGER NOT NULL,
     context         TEXT    NOT NULL DEFAULT '{}',
-    written_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    written_at      INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER) * 1000000 + CAST(substr(strftime('%f', 'now'), 4) AS INTEGER) * 1000),
 
     PRIMARY KEY (aggregate, kind, version)
 );

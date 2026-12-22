@@ -24,6 +24,7 @@ use live::{Broadcaster, Topics};
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use wiring::{Context, Heard, Secrets};
 
@@ -95,16 +96,17 @@ fn wired(clock: Arc<dyn Clock>) -> Fed {
         feedback_messaging::message_for,
     ));
     let watchers = Arc::new(InMemoryWatchCatalog::new());
-    let guests = Arc::new(InMemoryKnownGuests::new());
-    let project_guests = Arc::new(InMemoryKnownProjectGuests::new());
-    let guest_access = Arc::new(InMemoryGuestAccess::new());
+    let tombstones = InMemoryTombstones::new();
+    let guests = Arc::new(InMemoryKnownGuests::new(tombstones.clone()));
+    let project_guests = Arc::new(InMemoryKnownProjectGuests::new(tombstones.clone()));
+    let guest_access = Arc::new(InMemoryGuestAccess::new(tombstones.clone()));
     let access = Arc::new(CountedAccess::default());
-    let copies = Arc::new(LateHeardCopies::default());
+    let copies = Arc::new(LateHeardCopies::new(tombstones.clone()));
     let ports = feedback_wiring::Ports {
         feedback: Arc::new(InMemoryFeedbackCatalog::new()),
         reading_copies: copies.clone(),
         pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),
-        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
+        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
         guests: guests.clone(),
         project_guests: project_guests.clone(),
         guest_access: guest_access.clone(),
@@ -114,6 +116,7 @@ fn wired(clock: Arc<dyn Clock>) -> Fed {
             feedback_messaging::watches_message_for,
         )),
         watchers: watchers.clone(),
+        tombstones: Arc::new(tombstones),
         transactions: Arc::new(InMemoryTransactions::new()),
         heard: Heard {
             access: AccessAuthorizer::new(access.clone()),

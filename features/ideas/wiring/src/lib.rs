@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
 use ideas_catalog::InMemoryIdeaCatalog;
 use ideas_core::{IdeaCatalog, IdeaEvent, IdeaStores, IdeasCore, Remembered};
@@ -11,6 +10,8 @@ use ideas_messaging::{
 use live::Broadcaster;
 use outbox::Outbox;
 use projects_support::{InMemoryKnownProjects, KnownProjects};
+use tombstones::ForgetOldTombstones;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
 use wiring::{Context, EventSourced, Feature, Heard, Wired};
 
@@ -18,6 +19,7 @@ pub struct Ports {
     pub events: Arc<dyn EventStore<IdeaEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn IdeaCatalog>,
+    pub tombstones: Arc<dyn Tombstones>,
     pub projects: Arc<dyn KnownProjects>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
@@ -29,6 +31,7 @@ pub fn core(ports: &Ports, context: &Context) -> IdeasCore {
             store: ports.events.clone(),
             transactions: ports.transactions.clone(),
             catalog: ports.catalog.clone(),
+            tombstones: ports.tombstones.clone(),
         },
         Remembered {
             projects: ports.projects.clone(),
@@ -90,12 +93,14 @@ impl Feature for IdeaFeature {
             transactions,
             outbox,
         } = EventSourced::in_memory(ideas_messaging::message_for, context);
+        let tombstones = InMemoryTombstones::new();
 
         Ports {
             events,
             transactions,
-            catalog: Arc::new(InMemoryIdeaCatalog::new()),
-            projects: Arc::new(InMemoryKnownProjects::new()),
+            catalog: Arc::new(InMemoryIdeaCatalog::new(tombstones.clone())),
+            projects: Arc::new(InMemoryKnownProjects::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones),
             heard: Heard::in_memory(context),
             outbox,
         }
@@ -119,6 +124,7 @@ impl Feature for IdeaFeature {
             transactions,
             catalog: Arc::new(ideas_catalog::PostgresIdeaCatalog::new(pool.clone())),
             projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
+            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             heard: Heard::on_postgres(&pool, context),
             outbox,
         })
@@ -131,6 +137,7 @@ impl Feature for IdeaFeature {
             outbox::postgres::migrations(),
             ideas_catalog::postgres::migrations(),
             projects_support::postgres::migrations(),
+            tombstones::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -155,6 +162,7 @@ impl Feature for IdeaFeature {
             transactions,
             catalog: Arc::new(ideas_catalog::SqliteIdeaCatalog::new(pool.clone())),
             projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
+            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             heard: Heard::on_sqlite(&pool, context),
             outbox,
         })
@@ -167,6 +175,7 @@ impl Feature for IdeaFeature {
             outbox::sqlite::migrations(),
             ideas_catalog::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            tombstones::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

@@ -2,7 +2,6 @@ use accounts_core::{
     AccountId, Attempt, CodeDigest, CodePurpose, PendingVerification, SecretsError, Verifications,
 };
 use async_trait::async_trait;
-use clock::text;
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 use time::OffsetDateTime;
@@ -44,14 +43,14 @@ const FORGET_CODES: &str = "DELETE FROM account_codes WHERE account = ?1";
 
 fn to_pending(row: &SqliteRow) -> Result<PendingVerification, SecretsError> {
     let digest: String = row.try_get("digest").map_err(SecretsError::backend)?;
-    let until: String = row.try_get("until").map_err(SecretsError::backend)?;
     let tried: i64 = row.try_get("tried").map_err(SecretsError::backend)?;
 
     Ok(PendingVerification {
         digest: CodeDigest::kept(digest),
-        until: text::read(&until).ok_or_else(|| {
-            SecretsError::Backend(format!("until holds {until:?}, which is no time").into())
-        })?,
+        until: crate::moments::read(
+            "until",
+            row.try_get("until").map_err(SecretsError::backend)?,
+        )?,
         tried: u32::try_from(tried).map_err(SecretsError::backend)?,
     })
 }
@@ -69,7 +68,7 @@ impl Verifications for SqliteSecrets {
             .bind(account.to_string())
             .bind(purpose.as_str())
             .bind(pending.digest.as_str())
-            .bind(text::to_text(pending.until))
+            .bind(clock::in_microseconds(pending.until))
             .bind(i64::from(pending.tried))
             .execute(sqlite::connection(transaction).map_err(SecretsError::backend)?)
             .await
@@ -140,7 +139,7 @@ impl Verifications for SqliteSecrets {
         at_most: u64,
     ) -> Result<u64, SecretsError> {
         Ok(sqlx::query(FORGET_CODES_RUN_OUT)
-            .bind(text::to_text(before))
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).map_err(SecretsError::backend)?)
             .execute(&self.pool)
             .await

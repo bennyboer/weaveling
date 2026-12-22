@@ -6,6 +6,7 @@ use scenes_core::{
     SceneTitle,
 };
 use time::OffsetDateTime;
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 #[async_trait::async_trait]
@@ -21,10 +22,13 @@ pub trait Workbench: Sized {
 
     fn transactions(&self) -> &dyn Transactions;
 
+    fn tombstones(&self) -> &dyn Tombstones;
+
     fn committing_catalog(&self) -> Committing<'_, Self::Catalog> {
         Committing {
             kept: self.catalog(),
             transactions: self.transactions(),
+            tombstones: self.tombstones(),
         }
     }
 
@@ -32,6 +36,7 @@ pub trait Workbench: Sized {
         Committing {
             kept: self.tasks(),
             transactions: self.transactions(),
+            tombstones: self.tombstones(),
         }
     }
 
@@ -41,6 +46,7 @@ pub trait Workbench: Sized {
 pub struct Committing<'a, K> {
     kept: &'a K,
     transactions: &'a dyn Transactions,
+    tombstones: &'a dyn Tombstones,
 }
 
 impl<K> Committing<'_, K> {
@@ -119,9 +125,10 @@ impl<K: SceneCatalog> Committing<'_, K> {
     ) -> Result<u64, CatalogError> {
         let mut transaction = self.begun().await;
         let forgotten = self
-            .kept
-            .forget_tombstones_laid_before(&mut transaction, before, at_most)
-            .await?;
+            .tombstones
+            .forget_laid_before(&mut transaction, before, at_most)
+            .await
+            .map_err(CatalogError::backend)?;
         Self::finished(transaction).await;
 
         Ok(forgotten)

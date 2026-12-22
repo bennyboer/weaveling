@@ -52,8 +52,8 @@ mod tests {
     use inbox::{InMemoryInbox, Inboxed};
     use members_catalog::InMemoryMembershipCatalog;
     use members_core::{
-        AccountParts, AccountPeople, InMemoryAccountPeople, KIND, MembersEvent, MembershipCatalog,
-        Person, ProjectLink, Role,
+        AccountParts, AccountPeople, InMemoryAccountPeople, InMemoryTombstones, KIND, MembersEvent,
+        MembershipCatalog, Person, ProjectLink, Role,
     };
     use messaging::{Listener, RoutingKey};
     use serde_json::json;
@@ -77,14 +77,16 @@ mod tests {
     fn bench() -> Bench {
         let store = Arc::new(InMemoryEventStore::new());
         let catalog = Arc::new(InMemoryMembershipCatalog::new());
-        let accounts = Arc::new(InMemoryAccountPeople::new());
+        let tombstones = InMemoryTombstones::new();
+        let accounts = Arc::new(InMemoryAccountPeople::new(tombstones.clone()));
         let members = MembersCore::new(
             MembersStores {
                 store: store.clone(),
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: catalog.clone(),
                 accounts: AccountParts::of(accounts.clone()),
-                projects: Arc::new(members_core::InMemoryKnownProjects::new()),
+                projects: Arc::new(members_core::InMemoryKnownProjects::new(tombstones.clone())),
+                tombstones: Arc::new(tombstones),
             },
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

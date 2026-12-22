@@ -69,10 +69,10 @@ impl CatalogError {
 /// Personal data: in `invitation_summaries`, each invitation's address and issuing account.
 /// Names and addresses of accounts are kept by `accounts-support`.
 /// Names of projects are kept by `projects-support`.
-/// `invitation_tombstones` keeps no personal data.
+/// The feature's `tombstones` keep no personal data.
 /// Kept so that invitations can be listed, and show who invited whom into what.
 /// Cleaned up: `catalogue-invitation` forgets a summary once the invitation is retired.
-/// It lays a tombstone instead, which `forget-old-invitation-tombstones` forgets later.
+/// It lays a tombstone of the kind `invitation` instead, which `forget-old-invitation-tombstones` forgets later.
 /// `invitations-forget-deleted-account` forgets a person once the account is deleted.
 /// `remember-project-names` forgets a project's name and trash state once it is deleted.
 /// `projects-support` lays a tombstone for it, which `forget-old-invitation-tombstones` forgets later.
@@ -118,13 +118,6 @@ pub trait InvitationCatalog: Send + Sync {
         invitation: &InvitationId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
-
-    async fn forget_invitation_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
 }
 
 impl InvitationSummary {

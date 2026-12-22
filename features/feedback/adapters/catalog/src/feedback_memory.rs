@@ -355,23 +355,38 @@ impl FeedbackCatalog for InMemoryFeedbackCatalog {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
+    use tombstones::{InMemoryTombstones, Tombstones};
     use transacting::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::workbench::Workbench;
 
-    struct InMemory(InMemoryFeedbackCatalog, InMemoryTransactions);
+    struct InMemory(
+        InMemoryFeedbackCatalog,
+        InMemoryTransactions,
+        InMemoryTombstones,
+    );
 
     #[async_trait]
     impl Workbench for InMemory {
         type Catalog = InMemoryFeedbackCatalog;
 
         async fn setup() -> Self {
-            Self(InMemoryFeedbackCatalog::new(), InMemoryTransactions::new())
+            let tombstones = InMemoryTombstones::new();
+
+            Self(
+                InMemoryFeedbackCatalog::new(),
+                InMemoryTransactions::new(),
+                tombstones,
+            )
         }
 
         fn catalog(&self) -> &Self::Catalog {
             &self.0
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.2
         }
 
         fn transactions(&self) -> &dyn Transactions {

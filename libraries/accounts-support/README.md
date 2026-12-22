@@ -10,7 +10,7 @@ Some features need to know something about an account. Feedback names whoever ga
   - `remember_name(account, name)`, `remember_address(account, address)` and `remember_language(account, language, version)` each keep one part, unless the account is forgotten.
   - An address belongs to one account at a time. So another account kept with the same address loses it.
   - A language is kept only if it is newer than the one kept.
-  - `forget(account, at)` forgets everything of a deleted account, and lays a tombstone at `at`.
+  - `forget(account, at)` forgets everything of a deleted account, and lays a tombstone at `at` among the feature's own [tombstones](../tombstones/README.md), of the kind `account` (`TOMBSTONE_KIND`).
 - **Each part is read through a trait of its own**, with the part's own types:
   - `AccountNames`: `names_of(accounts)` and `name_of(account)`.
   - `AccountAddresses`: `address_of(account)` and `account_at(address)`.
@@ -18,7 +18,7 @@ Some features need to know something about an account. Feedback names whoever ga
   - `AccountPeople`: `people(accounts)`, those with both a name and an address, for a feature that needs both.
   - A feature's core asks only for the traits it reads, bundled in a struct of its own, `AccountParts`, with `KnownAccounts` as `kept`. A read takes the caller's transaction if it has one, so it sees what that transaction wrote.
 
-**A deleted account leaves a tombstone.** So a message that arrives after the deletion, late or twice, brings back no part of it, and takes no address from whoever has it now. `deleted_among(within, accounts)` tells which of the accounts asked were deleted, while their tombstones last, so a feature can refuse what a late message would do for one. `forget_tombstones_laid_before(before, at_most)` deletes old tombstones, the oldest first. Each feature's tombstone chore calls it once no late message can arrive any more.
+**A deleted account leaves a tombstone.** So a message that arrives after the deletion, late or twice, brings back no part of it, and takes no address from whoever has it now. `deleted_among(within, accounts)` tells which of the accounts asked were deleted, while their tombstones last, so a feature can refuse what a late message would do for one. Old tombstones are forgotten by the feature's tombstone chore, with all of the feature's own, through `Tombstones::forget_laid_before`.
 
 **The listeners pass what they hear to the core through `HearsAccountNames`** (`remember_account_name`, `forget_account_name`). A core does not write these itself. It implements `KeepsAccountNames` instead, which hands over how it keeps the accounts (`kept_accounts()`) and its transactions (`transactions()`). The blanket implementation then hears every name in the same way, as `access`'s `KeepsAccess` does for who may do what. Readings, feedback and guests hear names this way; notifications, members and invitations hear more parts and write them through their own cores.
 
@@ -26,4 +26,4 @@ Some features need to know something about an account. Feedback names whoever ga
 
 **The library knows no feature's contract.** Each feature's listener reads the accounts' events itself.
 
-**Each feature creates the tables in its own database.** This works like [`access`](../access/README.md): it is a shared mechanism, not shared data. The tables are `account_people`, one row per account with a column per part, and `account_tombstones`. A part a feature does not hear stays empty. They have their own migration ledger, `_sqlx_migrations_account_people`, set up by `postgres::migrations()` and `sqlite::migrations()` beside the feature's own. The tombstones keep their time as microseconds since the Unix epoch. There are implementations in memory, on PostgreSQL and on SQLite, and all three must pass one conformance suite. Updates are written in the caller's transaction.
+**Each feature creates the tables in its own database.** This works like [`access`](../access/README.md): it is a shared mechanism, not shared data. The table is `account_people`, one row per account with a column per part. A part a feature does not hear stays empty. It has its own migration ledger, `_sqlx_migrations_account_people`, set up by `postgres::migrations()` and `sqlite::migrations()` beside the feature's own. The tombstones lie in the feature's `tombstones` table, which the feature lays with the tombstones' own migrations. In memory, `InMemoryAccountPeople::new(tombstones)` takes the feature's `InMemoryTombstones`. There are implementations in memory, on PostgreSQL and on SQLite, and all three must pass one conformance suite. Updates are written in the caller's transaction.

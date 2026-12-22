@@ -40,23 +40,6 @@ impl<C: KnownSceneTexts> Committing<'_, C> {
         })
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
-
-    pub async fn forget_tombstones_laid_before(
-        &self,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            let forgotten = self
-                .catalog
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(forgotten)
-        })
-        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
-    }
 }
 
 fn a_scene(named: &str) -> SceneLink {

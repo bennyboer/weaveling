@@ -20,6 +20,7 @@ eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", 
 outline-tree = { version = "0.1.0", path = "../../../libraries/outline-tree", package = "weaveling-outline-tree" }
 words = { version = "0.1.0", path = "../../../libraries/words", package = "weaveling-words" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 
 [dev-dependencies]
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing", features = ["testing"] }

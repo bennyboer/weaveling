@@ -24,9 +24,10 @@ projects-messaging = { version = "0.1.0", path = "../adapters/messaging", packag
 projects-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-projects-rest" }
 projects-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-projects-catalog" }
 projects-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-projects-store" }
+tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 trash = { version = "0.1.0", path = "../../../libraries/trash", package = "weaveling-trash" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "trash/postgres", "projects-catalog/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "trash/sqlite", "projects-catalog/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "trash/postgres", "projects-catalog/postgres", "tombstones/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "trash/sqlite", "projects-catalog/sqlite", "tombstones/sqlite"]

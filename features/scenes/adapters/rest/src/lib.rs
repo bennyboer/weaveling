@@ -184,17 +184,6 @@ impl SceneCatalog for TellingScenes {
         self.kept.forget(transaction, id, at).await
     }
 
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        self.kept
-            .forget_tombstones_laid_before(transaction, before, at_most)
-            .await
-    }
-
     async fn summary_of(&self, id: SceneId) -> Result<Option<SceneSummary>, CatalogError> {
         self.kept.summary_of(id).await
     }

@@ -14,6 +14,9 @@ pub mod sqlite;
 mod sqlite_tests;
 
 pub use memory::InMemorySceneCatalog;
+
+/// The kind of the tombstone laid for a scene that was deleted.
+pub const TOMBSTONE_KIND: &str = "scene";
 pub use quotation_restyling_tasks::InMemoryQuotationRestylingTasks;
 
 #[cfg(feature = "postgres")]

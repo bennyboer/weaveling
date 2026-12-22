@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
 use time::OffsetDateTime;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::{Transaction, memory};
 
 use crate::{Belongings, BelongingsError};
@@ -10,17 +11,21 @@ use crate::{Belongings, BelongingsError};
 #[derive(Debug, Clone, Default)]
 struct Kept {
     owners: HashMap<(String, String, String), String>,
-    tombstones: HashMap<(String, String), OffsetDateTime>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct InMemoryBelongings {
     kept: Arc<Mutex<Kept>>,
+    tombstones: InMemoryTombstones,
 }
 
 impl InMemoryBelongings {
-    pub fn new() -> Self {
-        Self::default()
+    /// Keeps what belongs where in memory, and lays the tombstones among the feature's own.
+    pub fn new(tombstones: InMemoryTombstones) -> Self {
+        Self {
+            kept: Arc::default(),
+            tombstones,
+        }
     }
 
     fn kept(&self) -> MutexGuard<'_, Kept> {
@@ -49,14 +54,15 @@ impl Belongings for InMemoryBelongings {
         owner: &str,
     ) -> Result<(), BelongingsError> {
         self.undo_on_rollback(transaction)?;
-        let mut kept = self.kept();
-        if kept
+        if self
             .tombstones
-            .contains_key(&(kind.to_owned(), id.to_owned()))
+            .is_laid(None, kind, id)
+            .await
+            .map_err(|failure| BelongingsError::Backend(Box::new(failure)))?
         {
             return Ok(());
         }
-        kept.owners.insert(
+        self.kept().owners.insert(
             (kind.to_owned(), id.to_owned(), owner_kind.to_owned()),
             owner.to_owned(),
         );
@@ -72,37 +78,15 @@ impl Belongings for InMemoryBelongings {
         at: OffsetDateTime,
     ) -> Result<(), BelongingsError> {
         self.undo_on_rollback(transaction)?;
-        let mut kept = self.kept();
-        kept.owners
+        self.tombstones
+            .lay(transaction, kind, id, at)
+            .await
+            .map_err(|failure| BelongingsError::Backend(Box::new(failure)))?;
+        self.kept()
+            .owners
             .retain(|(held_kind, held_id, _), _| held_kind != kind || held_id != id);
-        kept.tombstones
-            .entry((kind.to_owned(), id.to_owned()))
-            .or_insert(at);
 
         Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, BelongingsError> {
-        self.undo_on_rollback(transaction)?;
-        let mut kept = self.kept();
-        let mut old: Vec<(OffsetDateTime, (String, String))> = kept
-            .tombstones
-            .iter()
-            .filter(|(_, laid)| **laid < before)
-            .map(|(thing, laid)| (*laid, thing.clone()))
-            .collect();
-        old.sort();
-        old.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
-        for (_, thing) in &old {
-            kept.tombstones.remove(thing);
-        }
-
-        Ok(u64::try_from(old.len()).unwrap_or(u64::MAX))
     }
 
     async fn owner_of(
@@ -127,22 +111,32 @@ mod tests {
 
     use crate::suite::Workbench;
 
-    struct InMemory(InMemoryBelongings, InMemoryTransactions);
+    struct InMemory(InMemoryBelongings, InMemoryTombstones, InMemoryTransactions);
 
     #[async_trait]
     impl Workbench for InMemory {
         type Store = InMemoryBelongings;
 
         async fn setup() -> Self {
-            Self(InMemoryBelongings::new(), InMemoryTransactions::new())
+            let tombstones = InMemoryTombstones::new();
+
+            Self(
+                InMemoryBelongings::new(tombstones.clone()),
+                tombstones,
+                InMemoryTransactions::new(),
+            )
         }
 
         fn store(&self) -> &Self::Store {
             &self.0
         }
 
-        fn transactions(&self) -> &dyn Transactions {
+        fn tombstones(&self) -> &dyn Tombstones {
             &self.1
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.2
         }
 
         async fn cleanup(self) {}

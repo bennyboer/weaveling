@@ -169,22 +169,18 @@ impl FeedbackCore {
     }
 
     /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:
-    /// those of deleted reading copies, their guests', of deleted accounts' names, of accounts that left a project,
-    /// of forgotten guests' names, of whom projects forgot as their guests, and of writers who are gone.
+    /// those of deleted reading copies, of deleted accounts, of forgotten guests and of whom projects forgot as their guests,
+    /// which lie among the feature's own, and those kept apart: of accounts that left a project,
+    /// of the reading copies guests were let in to, and of writers who are gone.
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, FeedbackError> {
         transacting::retrying!(&*self.transactions, |transaction| {
-            let reading_copies = self
-                .reading_copies
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-            let names = self
-                .accounts
-                .kept
-                .forget_tombstones_laid_before(transaction, before, at_most)
+            let laid = self
+                .tombstones
+                .forget_laid_before(transaction, before, at_most)
                 .await?;
             let access = self
                 .access
@@ -192,23 +188,14 @@ impl FeedbackCore {
                 .await?;
             let guest_access = self
                 .guest_access
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-            let guests = self
-                .guests
-                .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?;
-
-            let project_guests = self
-                .project_guests
-                .forget_tombstones_laid_before(transaction, before, at_most)
+                .forget_guest_tombstones_laid_before(transaction, before, at_most)
                 .await?;
             let writers = self
                 .feedback
                 .forget_writer_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            Ok(reading_copies + names + access + guest_access + guests + project_guests + writers)
+            Ok(laid + access + guest_access + writers)
         })
     }
 }

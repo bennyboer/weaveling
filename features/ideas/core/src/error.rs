@@ -4,6 +4,7 @@ use eventsourcing::ServiceError;
 use ids::InvalidId;
 use projects_support::ProjectsError;
 use thiserror::Error;
+use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 
 use crate::catalog::CatalogError;
@@ -26,6 +27,8 @@ pub enum IdeasError {
     Access(#[from] AccessError),
     #[error(transparent)]
     Projects(#[from] ProjectsError),
+    #[error(transparent)]
+    Tombstones(#[from] TombstonesError),
     #[error("there is no such project")]
     ProjectNotThere,
     #[error("only an author of the project may do this")]

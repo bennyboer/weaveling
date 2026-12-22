@@ -267,8 +267,8 @@ pub async fn whom_a_project_forgot_is_told_of_nothing_said_before_but_is_known_a
     // when: the tombstones laid before a later time are let go of
     let mut transaction = catalog.begun().await;
     let let_go = catalog
-        .uncommitted()
-        .forget_tombstones_laid_before(&mut transaction, clock::at(5_000), 10)
+        .tombstones
+        .forget_laid_before(&mut transaction, clock::at(5_000), 10)
         .await
         .expect("letting go should succeed");
     transaction

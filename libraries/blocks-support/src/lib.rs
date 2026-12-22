@@ -21,6 +21,9 @@ pub use postgres::PostgresKnownBlocks;
 #[cfg(feature = "sqlite")]
 pub use sqlite::SqliteKnownBlocks;
 
+/// The kind of the tombstone laid for a block forgotten, among a feature's own tombstones.
+pub const TOMBSTONE_KIND: &str = "block";
+
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 
@@ -103,12 +106,12 @@ pub struct Block {
 /// or an address's digest, never the address.
 /// `kept_blocks` keeps each block by its id: who blocks what from what, whether it is active,
 /// and the version of the block that told so.
-/// `kept_block_tombstones` keeps the id of each block forgotten, and since when.
+/// The tombstone of each block forgotten is laid among the feature's own, of the kind `block`.
 /// Kept so that the feature keeps from whoever blocks it what they blocked.
 /// Cleaned up: a block forgotten goes, as the blocks feature forgets it with the account
 /// or the project, and leaves a tombstone by its id alone.
 /// Each feature's listener of the blocks lets it go, named like `notifications-remember-blocks`.
-/// Each feature's tombstones chore calls `forget_tombstones_laid_before` later,
+/// Each feature's tombstones chore forgets the old tombstones later,
 /// named like `forget-old-notification-tombstones`.
 #[async_trait]
 pub trait KnownBlocks: Send + Sync {
@@ -140,14 +143,6 @@ pub trait KnownBlocks: Send + Sync {
         id: &BlockLink,
         at: OffsetDateTime,
     ) -> Result<(), KnownBlocksError>;
-
-    /// Forgets at most `at_most` tombstones laid before the time given, the oldest first.
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, KnownBlocksError>;
 
     /// Whether such a block is active now.
     /// It is read in the transaction given, if any, so it sees what that transaction wrote.

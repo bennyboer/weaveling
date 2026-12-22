@@ -156,6 +156,8 @@ mod tests {
     use time::OffsetDateTime;
     use transacting::{InMemoryTransactions, Transactions};
 
+    use tombstones::InMemoryTombstones;
+
     use super::*;
 
     use guests_core::{AccountParts, Guards, GuestStores, ProjectParts, Remembered};
@@ -165,9 +167,10 @@ mod tests {
     async fn a_guest_who_joined_is_listed_and_found_by_their_access_token() {
         // given: the listener keeping the list of guests, and priya, who joined
         let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
+        let tombstones = InMemoryTombstones::new();
         let transactions = Arc::new(InMemoryTransactions::new());
         let guest_store = Arc::new(InMemoryEventStore::<GuestEvent>::new());
-        let listed = Arc::new(InMemoryGuestCatalog::new());
+        let listed = Arc::new(InMemoryGuestCatalog::new(tombstones.clone()));
         let access = AccessAuthorizer::new(Arc::new(InMemoryAccess::new()));
         let listener = Inboxed::new(
             CatalogueGuestListener::new(GuestsCore::new(
@@ -175,21 +178,26 @@ mod tests {
                     invitation_store: Arc::new(InMemoryEventStore::new()),
                     guest_store: guest_store.clone(),
                     known_project_guest_store: Arc::new(InMemoryEventStore::new()),
-                    invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
-                    subjects: Arc::new(InMemorySubjectCatalog::new()),
+                    invitations: Arc::new(InMemoryGuestInvitationCatalog::new(tombstones.clone())),
+                    subjects: Arc::new(InMemorySubjectCatalog::new(tombstones.clone())),
                     guests: listed.clone(),
                     known_project_guests: Arc::new(
-                        guests_catalog::InMemoryKnownProjectGuestCatalog::new(),
+                        guests_catalog::InMemoryKnownProjectGuestCatalog::new(tombstones.clone()),
                     ),
                     pending: Arc::new(guests_catalog::InMemoryPendingGuestInvitations::new()),
                     sessions: Arc::new(InMemoryGuestSessions::new()),
+                    tombstones: Arc::new(tombstones.clone()),
                     transactions: transactions.clone(),
                 },
                 Remembered {
-                    accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-                    projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+                    accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(
+                        tombstones.clone(),
+                    ))),
+                    projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(
+                        tombstones.clone(),
+                    ))),
                     access: access.clone(),
-                    blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new()),
+                    blocks: Arc::new(guests_catalog::InMemoryKnownBlocks::new(tombstones.clone())),
                 },
                 Guards {
                     authorizer: Arc::new(access),

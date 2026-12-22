@@ -3,7 +3,6 @@ mod forgetting;
 
 use std::sync::Arc;
 
-use chores::ForgetOldTombstones;
 use eventsourcing::{EventStore, InMemoryEventStore};
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
@@ -25,6 +24,8 @@ use notifications_messaging::{
 use notifications_rest::{NotificationsTopic, TellingNotices, TellingProjects};
 use outbox::Outbox;
 use throttling::HourlyCap;
+use tombstones::ForgetOldTombstones;
+use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
 use wiring::{Assembled, Context, EventSourced, Feature, Storage, Unprepared, Wired};
 
@@ -39,6 +40,7 @@ pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn NoticeCatalog>,
     pub blocks: Arc<dyn KnownBlocks>,
+    pub tombstones: Arc<dyn Tombstones>,
     pub inbox: Arc<dyn Inbox>,
     pub outbox: Arc<dyn Outbox>,
     /// How notices are mailed; none where the instance mails nothing.
@@ -55,6 +57,7 @@ pub fn core(ports: &Ports, context: &Context) -> NotificationsCore {
                 catalog: ports.catalog.clone(),
                 accounts: ports.accounts.clone(),
                 projects: ports.projects.clone(),
+                tombstones: ports.tombstones.clone(),
             },
             ports.blocks.clone(),
             context.clock.clone(),
@@ -116,6 +119,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                     ports.projects.clone(),
                     telling,
                 ))),
+                tombstones: ports.tombstones.clone(),
             },
             ports.blocks.clone(),
             context.clock.clone(),
@@ -187,16 +191,17 @@ impl Feature for NotificationsFeature {
             transactions,
             outbox,
         } = EventSourced::in_memory(notifications_messaging::message_for, context);
-        let projects = Arc::new(InMemoryKnownProjects::new());
+        let tombstones = InMemoryTombstones::new();
 
         Ports {
             events,
             settings: Arc::new(InMemoryEventStore::new()),
             transactions,
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new())),
-            projects: ProjectParts::of(projects.clone()),
-            catalog: Arc::new(InMemoryNoticeCatalog::beside(projects)),
-            blocks: Arc::new(InMemoryKnownBlocks::new()),
+            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+            catalog: Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
+            blocks: Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             outbox,
             mailing: None,
@@ -236,6 +241,7 @@ impl Feature for NotificationsFeature {
             blocks: Arc::new(notifications_catalog::PostgresKnownBlocks::new(
                 pool.clone(),
             )),
+            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             outbox,
             mailing: None,
@@ -251,6 +257,7 @@ impl Feature for NotificationsFeature {
             blocks_support::postgres::migrations(),
             accounts_support::postgres::migrations(),
             projects_support::postgres::migrations(),
+            tombstones::postgres::migrations(),
             inbox::postgres::migrations(),
         ]
     }
@@ -286,6 +293,7 @@ impl Feature for NotificationsFeature {
                 pool.clone(),
             )),
             blocks: Arc::new(notifications_catalog::SqliteKnownBlocks::new(pool.clone())),
+            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             outbox,
             mailing: None,
@@ -301,6 +309,7 @@ impl Feature for NotificationsFeature {
             blocks_support::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            tombstones::sqlite::migrations(),
             inbox::sqlite::migrations(),
         ]
     }

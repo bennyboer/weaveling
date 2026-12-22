@@ -38,18 +38,8 @@ pub async fn a_subject_is_known_as_last_told_until_it_is_gone_and_a_late_word_br
         None
     );
     // and: its tombstone goes once old
-    assert_eq!(
-        catalog
-            .forget_subject_tombstones(clock::at(10_000), 10)
-            .await,
-        0
-    );
-    assert_eq!(
-        catalog
-            .forget_subject_tombstones(clock::at(30_000), 10)
-            .await,
-        1
-    );
+    assert_eq!(catalog.forget_tombstones(clock::at(10_000), 10).await, 0);
+    assert_eq!(catalog.forget_tombstones(clock::at(30_000), 10).await, 1);
 }
 
 pub async fn the_subjects_closed_before_a_time_are_found_and_none_open_without_end(

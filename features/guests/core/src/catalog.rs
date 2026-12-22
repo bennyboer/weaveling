@@ -110,7 +110,7 @@ impl KnownProjectGuestSummary {
 /// while they are listed anew once they join again after it.
 /// Personal data: `known_project_guests` keeps the address a known guest left, or their account's id,
 /// the name they last gave, and the address the owners or authors last invited.
-/// `known_project_guest_tombstones` keeps only ids and times.
+/// Its tombstone, of kind `known-project-guest` among the feature's tombstones, keeps only an id and a time.
 /// Kept so that the owners and authors find whom they may invite again.
 /// Cleaned up: a row goes once its known guest is forgotten.
 /// That is when the last guest they joined as is forgotten and they cannot be reached,
@@ -134,15 +134,6 @@ pub trait KnownProjectGuestCatalog: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
-    /// Forgets the tombstones laid before a time, the oldest first and no more than asked;
-    /// it answers how many.
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
-
     /// The known guests of a project who can be reached again, the longest not contacted first.
     async fn reachable_in(
         &self,
@@ -161,11 +152,11 @@ pub trait KnownProjectGuestCatalog: Send + Sync {
 /// The invitations to each subject, kept as their events leave them.
 /// Personal data: `guest_invitations` keeps the address an invitation is meant for.
 /// It also keeps the account that issued it, and what it is for.
-/// `guest_invitation_tombstones` keeps only ids and times.
+/// Its tombstone, of the kind `guest-invitation`, keeps only its id and a time.
 /// Kept so that invitations are listed, and found by their link.
 /// Cleaned up: `forget-deleted-guest-invitations` forgets an invitation's row.
 /// That is 30 days after the invitation was deleted.
-/// `forget-old-guests-tombstones` forgets its tombstone later.
+/// It lays a tombstone among the feature's own, which `forget-old-guests-tombstones` forgets later.
 #[async_trait]
 pub trait GuestInvitationCatalog: Send + Sync {
     /// Keeps an invitation as it stands at a version, unless a newer version is kept already.
@@ -221,14 +212,6 @@ pub trait GuestInvitationCatalog: Send + Sync {
         id: &GuestInvitationId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
-
-    /// Forgets the tombstones laid before a time, the oldest first and no more than asked; it answers how many.
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
 }
 
 /// The guests who joined, kept as their events leave them, with a tombstone for each one forgotten.
@@ -237,7 +220,7 @@ pub trait GuestInvitationCatalog: Send + Sync {
 /// is listed anew.
 /// Personal data: `guests` keeps a guest's name and address, or their account's id.
 /// It also keeps their access token's digest, and the address their invitation was meant for.
-/// `guest_tombstones` keeps only ids and times.
+/// Their tombstone, of kind `guest` among the feature's tombstones, keeps only an id and a time.
 /// Kept so that guests are listed, and found again when they come back.
 /// Cleaned up: `forget-deleted-guest-invitations` forgets a guest with their invitation.
 /// That is 30 days after the invitation was deleted.
@@ -288,14 +271,6 @@ pub trait GuestCatalog: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
-    /// Forgets the tombstones laid before a time, the oldest first and no more than asked; it answers how many.
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
-
     /// No more than asked of the guests shut out before a time whose shut-out has not settled yet, the longest shut out first.
     async fn shut_out_unsettled_before(
         &self,
@@ -307,10 +282,10 @@ pub trait GuestCatalog: Send + Sync {
 /// What the guests feature knows of the subjects it heard of: each one's project, and until when it is open.
 /// Personal data: none.
 /// `subjects` keeps each reading copy's project and when it closes.
-/// `subject_names` keeps its name. `subject_tombstones` keeps only ids and times.
+/// `subject_names` keeps its name. A subject's tombstone, of the kind `reading-copy`, keeps only its id and a time.
 /// Kept so that invitations know what they share, and until when.
 /// Cleaned up: `guests-remember-reading-copies` forgets a reading copy once it is deleted.
-/// It lays a tombstone, which `forget-old-guests-tombstones` forgets later.
+/// It lays a tombstone among the feature's own, which `forget-old-guests-tombstones` forgets later.
 #[async_trait]
 pub trait SubjectCatalog: Send + Sync {
     /// Keeps a subject as a message told it at a version, unless a newer one was kept or it is gone.
@@ -351,14 +326,6 @@ pub trait SubjectCatalog: Send + Sync {
 
     /// The subjects known to have closed before a time, so the invitations to them have ended.
     async fn closed_before(&self, before: OffsetDateTime) -> Result<Vec<Subject>, CatalogError>;
-
-    /// Forgets the tombstones of subjects gone before a time, the oldest first and no more than asked; it answers how many.
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
 }
 
 impl GuestInvitationSummary {

@@ -2,11 +2,11 @@ CREATE TABLE refusals (
     refusal         TEXT    PRIMARY KEY,
     listener        TEXT    NOT NULL,
     message         TEXT    NOT NULL,
-    occurred_at     TEXT    NOT NULL,
+    occurred_at     INTEGER NOT NULL,
     attempts        INTEGER NOT NULL,
     why             TEXT    NOT NULL,
-    given_up_at     TEXT    NOT NULL,
-    acknowledged_at TEXT
+    given_up_at     INTEGER NOT NULL,
+    acknowledged_at INTEGER
 );
 
 CREATE INDEX refusals_by_listener ON refusals (listener, refusal);

@@ -19,6 +19,7 @@ use eventsourcing::{
 };
 use guests_support::KnownGuestAccess;
 use projects_support::{KnownProjects, ProjectNames};
+use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
 use crate::account_limits::AccountLimits;
@@ -36,9 +37,10 @@ pub use own_uploads::OwnUsage;
 pub use reading::Content;
 
 /// What assets keeps of its own: its events, its list, the files' contents and the images made of them,
-/// and the transactions they are written in.
+/// the tombstones it lays, and the transactions they are written in.
 pub struct AssetStores {
     pub store: Arc<dyn EventStore<AssetEvent>>,
+    pub tombstones: Arc<dyn Tombstones>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn AssetCatalog>,
     pub contents: Arc<dyn Contents>,
@@ -83,6 +85,7 @@ pub struct Guards {
 #[derive(Clone)]
 pub struct AssetsCore {
     events: Arc<EventSourcingService<Asset>>,
+    tombstones: Arc<dyn Tombstones>,
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn AssetCatalog>,
     access: AccessAuthorizer,
@@ -106,6 +109,7 @@ impl AssetsCore {
     ) -> Self {
         let AssetStores {
             store,
+            tombstones,
             transactions,
             catalog,
             contents,
@@ -124,6 +128,7 @@ impl AssetsCore {
 
         Self {
             events: Arc::new(EventSourcingService::new(store, clock.clone())),
+            tombstones,
             transactions,
             catalog,
             access,

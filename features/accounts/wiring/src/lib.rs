@@ -8,7 +8,7 @@ use crate::purging::AccountsPurge;
 use accounts_catalog::InMemoryAccountCatalog;
 use accounts_core::{
     AccountCatalog, AccountEvent, AccountStores, AccountsCore, InMemoryKnownProjects,
-    KeyCeremonies, ProjectParts, SecretStores, SigningUp, TotpKey,
+    InMemoryTombstones, KeyCeremonies, ProjectParts, SecretStores, SigningUp, Tombstones, TotpKey,
 };
 use accounts_messaging::{
     CatalogueAccountsListener, KeepInvitationTicketsListener, RememberProjectMembersListener,
@@ -16,13 +16,14 @@ use accounts_messaging::{
 };
 use accounts_secrets::InMemorySecrets;
 use admitting::Routes;
-use chores::{Chore, ForgetOldTombstones};
+use chores::Chore;
 use eventsourcing::EventStore;
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use mailing::{LoggingMailer, Mailer};
 use messaging::Listener;
 use outbox::Outbox;
 use throttling::{ForgetOldTries, InMemoryThrottles};
+use tombstones::ForgetOldTombstones;
 use transacting::Transactions;
 use trash::{InMemoryTrash, PurgeTheTrash, Trash};
 use wiring::{Context, EventSourced, Feature, Storage, Unprepared, Wired};
@@ -34,6 +35,7 @@ pub struct Ports {
     pub catalog: Arc<dyn AccountCatalog>,
     pub trash: Arc<dyn Trash>,
     pub projects: ProjectParts,
+    pub tombstones: Arc<dyn Tombstones>,
     pub inbox: Arc<dyn Inbox>,
     pub mailer: Arc<dyn Mailer>,
     pub outbox: Arc<dyn Outbox>,
@@ -48,6 +50,7 @@ pub fn core(ports: &Ports, context: &Context) -> AccountsCore {
             catalog: ports.catalog.clone(),
             trash: ports.trash.clone(),
             projects: ports.projects.clone(),
+            tombstones: ports.tombstones.clone(),
         },
         ports.mailer.clone(),
         context.clock.clone(),
@@ -197,13 +200,16 @@ impl Feature for AccountFeature {
         } = EventSourced::in_memory(accounts_messaging::message_for, context);
         let secrets = Arc::new(InMemorySecrets::default());
 
+        let tombstones = InMemoryTombstones::new();
+
         Ports {
             events,
             transactions,
             secrets: SecretStores::kept_by(secrets, Arc::new(InMemoryThrottles::default())),
             catalog: Arc::new(InMemoryAccountCatalog::new()),
             trash: Arc::new(InMemoryTrash::new()),
-            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
+            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+            tombstones: Arc::new(tombstones),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             mailer: Arc::new(LoggingMailer),
             outbox,
@@ -233,6 +239,7 @@ impl Feature for AccountFeature {
             projects: ProjectParts::of(Arc::new(projects_support::PostgresKnownProjects::new(
                 pool.clone(),
             ))),
+            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             trash: Arc::new(trash::PostgresTrash::new(pool)),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             mailer: Arc::new(LoggingMailer),
@@ -251,6 +258,7 @@ impl Feature for AccountFeature {
             inbox::postgres::migrations(),
             trash::postgres::migrations(),
             projects_support::postgres::migrations(),
+            tombstones::postgres::migrations(),
         ]
     }
 
@@ -277,6 +285,7 @@ impl Feature for AccountFeature {
             projects: ProjectParts::of(Arc::new(projects_support::SqliteKnownProjects::new(
                 pool.clone(),
             ))),
+            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             trash: Arc::new(trash::SqliteTrash::new(pool)),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             mailer: Arc::new(LoggingMailer),
@@ -295,6 +304,7 @@ impl Feature for AccountFeature {
             inbox::sqlite::migrations(),
             trash::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            tombstones::sqlite::migrations(),
         ]
     }
 

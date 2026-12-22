@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
-
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::{PostgresTransactions, Transactions};
 
 use crate::postgres;
@@ -11,6 +11,7 @@ use crate::suite::Workbench;
 struct OnPostgres {
     fixture: PostgresFixture,
     store: PostgresBelongings,
+    tombstones: PostgresTombstones,
     transactions: PostgresTransactions,
 }
 
@@ -26,15 +27,25 @@ impl Workbench for OnPostgres {
             .await
             .expect("the schema should lay down in an empty namespace");
 
+        tombstones::postgres::migrations()
+            .run(&pool)
+            .await
+            .expect("the tombstones should lay down beside it");
+
         Self {
             fixture,
             store: PostgresBelongings::new(pool.clone()),
+            tombstones: PostgresTombstones::new(pool.clone()),
             transactions: PostgresTransactions::new(pool),
         }
     }
 
     fn store(&self) -> &Self::Store {
         &self.store
+    }
+
+    fn tombstones(&self) -> &dyn Tombstones {
+        &self.tombstones
     }
 
     fn transactions(&self) -> &dyn Transactions {

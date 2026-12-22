@@ -1,5 +1,4 @@
 use async_trait::async_trait;
-use clock::text;
 use eventsourcing::{AccountId, Version};
 use guests_core::{
     CatalogError, GuestInvitationCatalog, GuestInvitationId, GuestInvitationSummary, LinkToken,
@@ -8,6 +7,7 @@ use guests_core::{
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
+use tombstones::{SqliteTombstones, Tombstones};
 use transacting::Transaction;
 use transacting::sqlite;
 
@@ -21,7 +21,7 @@ const REMEMBER: &str = "
     )
     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19,
            ?20
-    WHERE NOT EXISTS (SELECT 1 FROM guest_invitation_tombstones WHERE invitation = ?1)
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'guest-invitation' AND id = ?1)
     ON CONFLICT (invitation) DO UPDATE
     SET version       = excluded.version,
         purpose       = excluded.purpose,
@@ -73,28 +73,18 @@ const DELETED_BEFORE: &str = "
 
 const FORGET_INVITATION: &str = "DELETE FROM guest_invitations WHERE invitation = ?1";
 
-const LAY_INVITATION_TOMBSTONE: &str = "
-    INSERT INTO guest_invitation_tombstones (invitation, laid_at) VALUES (?1, ?2)
-    ON CONFLICT DO NOTHING
-";
-
-const FORGET_OLD_INVITATION_TOMBSTONES: &str = "
-    DELETE FROM guest_invitation_tombstones WHERE invitation IN (
-        SELECT invitation FROM guest_invitation_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, invitation
-        LIMIT ?2
-    )
-";
-
 /// The invitations to each subject, on SQLite.
 pub struct SqliteGuestInvitationCatalog {
     pool: SqlitePool,
+    tombstones: SqliteTombstones,
 }
 
 impl SqliteGuestInvitationCatalog {
     pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
+        Self {
+            tombstones: SqliteTombstones::new(pool.clone()),
+            pool,
+        }
     }
 }
 
@@ -137,13 +127,13 @@ fn to_summary(row: &SqliteRow) -> Result<GuestInvitationSummary, CatalogError> {
         asks_password: row
             .try_get("asks_password")
             .map_err(CatalogError::backend)?,
-        issued_at: crate::sqlite::to_moment(
+        issued_at: crate::kept::to_moment(
             row.try_get("issued_at").map_err(CatalogError::backend)?,
         )?,
-        withdrawn_at: crate::sqlite::to_optional_moment(
+        withdrawn_at: crate::kept::to_optional_moment(
             row.try_get("withdrawn_at").map_err(CatalogError::backend)?,
         )?,
-        deleted_at: crate::sqlite::to_optional_moment(
+        deleted_at: crate::kept::to_optional_moment(
             row.try_get("deleted_at").map_err(CatalogError::backend)?,
         )?,
         known: kept::guest_invitations::to_invited_known_guest(
@@ -183,9 +173,9 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
             .bind(kept::guest_invitations::to_stored_count(summary.joined)?)
             .bind(meant.at_most)
             .bind(summary.asks_password)
-            .bind(text::to_text(summary.issued_at))
-            .bind(summary.withdrawn_at.map(text::to_text))
-            .bind(summary.deleted_at.map(text::to_text))
+            .bind(clock::in_microseconds(summary.issued_at))
+            .bind(summary.withdrawn_at.map(clock::in_microseconds))
+            .bind(summary.deleted_at.map(clock::in_microseconds))
             .bind(meant.email)
             .bind(meant.meant)
             .bind(
@@ -267,7 +257,7 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
     ) -> Result<Vec<GuestInvitationId>, CatalogError> {
         to_invitation_ids(
             sqlx::query_scalar::<_, String>(WITHDRAWN_BEFORE)
-                .bind(text::to_text(before))
+                .bind(clock::in_microseconds(before))
                 .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
                 .fetch_all(&self.pool)
                 .await
@@ -282,7 +272,7 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
     ) -> Result<Vec<GuestInvitationId>, CatalogError> {
         to_invitation_ids(
             sqlx::query_scalar::<_, String>(DELETED_BEFORE)
-                .bind(text::to_text(before))
+                .bind(clock::in_microseconds(before))
                 .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
                 .fetch_all(&self.pool)
                 .await
@@ -302,28 +292,14 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
             .execute(&mut *connection)
             .await
             .map_err(CatalogError::backend)?;
-        sqlx::query(LAY_INVITATION_TOMBSTONE)
-            .bind(id.to_string())
-            .bind(text::to_text(at))
-            .execute(&mut *connection)
+        self.tombstones
+            .lay(
+                transaction,
+                crate::tombstone_kinds::GUEST_INVITATION,
+                &id.to_string(),
+                at,
+            )
             .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_INVITATION_TOMBSTONES)
-            .bind(text::to_text(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
+            .map_err(CatalogError::backend)
     }
 }

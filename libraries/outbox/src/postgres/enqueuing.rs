@@ -62,7 +62,7 @@ pub async fn enqueue(
         .bind(message.caused_by.map(|caused| caused.as_uuid()))
         .bind(message.routing.to_string())
         .bind(&message.payload)
-        .bind(message.occurred_at)
+        .bind(clock::in_microseconds(message.occurred_at))
         .execute(&mut *connection)
         .await
         .map_err(unreachable)?;

@@ -13,6 +13,7 @@ use serde_json::Value;
 use statistics_catalog::InMemoryWordCountCatalog;
 use statistics_core::{StatisticsCore, StatisticsStores};
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};
 
 const PROJECT: &str = "project_1";
@@ -191,10 +192,12 @@ struct Guarded {
 async fn a_project_only_ada_may_read() -> Guarded {
     let access = Arc::new(Reachable::default());
     let kept_access = AccessAuthorizer::new(access.clone());
+    let tombstones = InMemoryTombstones::new();
     let statistics = StatisticsCore::new(
         StatisticsStores {
             transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemoryWordCountCatalog::new()),
+            catalog: Arc::new(InMemoryWordCountCatalog::new(tombstones.clone())),
+            tombstones: Arc::new(tombstones),
         },
         kept_access.clone(),
         Arc::new(kept_access),

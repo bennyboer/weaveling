@@ -5,6 +5,7 @@ use guests_support::GuestAccessError;
 use ids::InvalidId;
 use projects_support::ProjectsError;
 use thiserror::Error;
+use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 
 use crate::asset::AssetError;
@@ -33,6 +34,8 @@ pub enum AssetsError {
     GuestAccess(#[from] GuestAccessError),
     #[error(transparent)]
     Projects(#[from] ProjectsError),
+    #[error(transparent)]
+    Tombstones(#[from] TombstonesError),
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
     #[error("there is no such project")]

@@ -632,6 +632,7 @@ pub(crate) fn problem_of(refusal: FeedbackError) -> Problem {
             Problem::forbidden(refused::REMARKED_BY_AUTHORS, refusal)
         }
         FeedbackError::Catalog(_)
+        | FeedbackError::Tombstones(_)
         | FeedbackError::Transaction(_)
         | FeedbackError::Events(_)
         | FeedbackError::Watches(_)

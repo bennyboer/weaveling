@@ -114,6 +114,7 @@ mod tests {
     use serde_json::{Value, json};
     use throttling::InMemoryThrottles;
     use time::OffsetDateTime;
+    use tombstones::InMemoryTombstones;
     use transacting::InMemoryTransactions;
 
     use super::*;
@@ -132,16 +133,20 @@ mod tests {
         let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
         let transactions = Arc::new(InMemoryTransactions::new());
         let address_key = AddressKey::drawn();
+        let tombstones = InMemoryTombstones::new();
         let blocks = BlocksCore::new(
             BlockStores {
                 store: Arc::new(InMemoryEventStore::new()),
                 transactions: transactions.clone(),
                 registry: Arc::new(InMemoryRegistry::new()),
                 catalog: Arc::new(InMemoryBlockCatalog::new()),
+                tombstones: Arc::new(tombstones.clone()),
             },
             Remembered {
-                projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new())),
-                accounts: Arc::new(InMemoryKnownAccounts::new()),
+                projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(
+                    tombstones.clone(),
+                ))),
+                accounts: Arc::new(InMemoryKnownAccounts::new(tombstones)),
             },
             Guards {
                 throttles: Arc::new(InMemoryThrottles::default()),

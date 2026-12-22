@@ -19,6 +19,7 @@ use messaging::{FakePublisher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
 use throttling::InMemoryThrottles;
 use time::OffsetDateTime;
+use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction, Transactions};
 
 pub const ORIGIN: &str = "https://weaveling.example.com";
@@ -30,6 +31,7 @@ pub struct Wired {
     pub blocks: Arc<InMemoryKnownBlocks>,
     pub accounts: Arc<InMemoryAccountPeople>,
     pub projects: Arc<InMemoryKnownProjects>,
+    pub tombstones: InMemoryTombstones,
     pub clock: Arc<FixedClock>,
     pub outbox: Arc<InMemoryOutbox>,
     pub published: Arc<FakePublisher>,
@@ -225,10 +227,11 @@ fn a_workbench_with(with_accounts: bool) -> Wired {
         invitations_messaging::message_for,
     ));
     let keys = Arc::new(InMemoryTokenKeys::new());
-    let catalog = Arc::new(InMemoryInvitationCatalog::new());
-    let blocks = Arc::new(InMemoryKnownBlocks::new());
-    let accounts = Arc::new(InMemoryAccountPeople::new());
-    let projects = Arc::new(InMemoryKnownProjects::new());
+    let tombstones = InMemoryTombstones::new();
+    let catalog = Arc::new(InMemoryInvitationCatalog::new(tombstones.clone()));
+    let blocks = Arc::new(InMemoryKnownBlocks::new(tombstones.clone()));
+    let accounts = Arc::new(InMemoryAccountPeople::new(tombstones.clone()));
+    let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
     let published = Arc::new(FakePublisher::default());
     let outbox = Arc::new(InMemoryOutbox::new(published.clone(), clock.clone()));
     let access = Arc::new(Unreliable::default());
@@ -245,6 +248,7 @@ fn a_workbench_with(with_accounts: bool) -> Wired {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: catalog.clone(),
             keys: keys.clone(),
+            tombstones: Arc::new(tombstones.clone()),
         },
         Remembered {
             blocks: blocks.clone(),
@@ -266,6 +270,7 @@ fn a_workbench_with(with_accounts: bool) -> Wired {
         blocks,
         accounts,
         projects,
+        tombstones,
         clock,
         outbox,
         published,

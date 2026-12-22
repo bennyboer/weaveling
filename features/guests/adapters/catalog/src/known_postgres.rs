@@ -7,6 +7,7 @@ use guests_core::{
 };
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
+use tombstones::{PostgresTombstones, Tombstones};
 use transacting::Transaction;
 use transacting::postgres;
 
@@ -19,7 +20,7 @@ const REMEMBER: &str = "
     )
     SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
     WHERE NOT EXISTS (
-        SELECT 1 FROM known_project_guest_tombstones WHERE known = $1 AND laid_at > $11
+        SELECT 1 FROM tombstones WHERE kind = 'known-project-guest' AND id = $1 AND laid_at > $11
     )
     ON CONFLICT (known) DO UPDATE
     SET version = excluded.version,
@@ -44,20 +45,6 @@ const GUESTLESS_CONTACTED_BEFORE: &str = "
 
 const FORGET: &str = "DELETE FROM known_project_guests WHERE known = $1";
 
-const LAY_TOMBSTONE: &str = "
-    INSERT INTO known_project_guest_tombstones (known, laid_at) VALUES ($1, $2)
-    ON CONFLICT (known) DO UPDATE SET laid_at = excluded.laid_at
-";
-
-const FORGET_OLD_TOMBSTONES: &str = "
-    DELETE FROM known_project_guest_tombstones WHERE known IN (
-        SELECT known FROM known_project_guest_tombstones
-        WHERE laid_at < $1
-        ORDER BY laid_at, known
-        LIMIT $2
-    )
-";
-
 const REACHABLE_IN: &str = "
     SELECT known, version, project, account, email, name, subjects, invited_address, with_guests,
            reachable, last_contacted_at
@@ -69,11 +56,15 @@ const REACHABLE_IN: &str = "
 /// The guests each project knows, on Postgres.
 pub struct PostgresKnownProjectGuestCatalog {
     pool: PgPool,
+    tombstones: PostgresTombstones,
 }
 
 impl PostgresKnownProjectGuestCatalog {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            tombstones: PostgresTombstones::new(pool.clone()),
+            pool,
+        }
     }
 }
 
@@ -101,7 +92,7 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
             .bind(summary.invited_address.as_ref().map(EmailAddress::as_str))
             .bind(summary.with_guests)
             .bind(summary.reachable)
-            .bind(summary.last_contacted_at)
+            .bind(clock::in_microseconds(summary.last_contacted_at))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -121,29 +112,15 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
             .execute(&mut *connection)
             .await
             .map_err(CatalogError::backend)?;
-        sqlx::query(LAY_TOMBSTONE)
-            .bind(known.to_string())
-            .bind(at)
-            .execute(&mut *connection)
+        self.tombstones
+            .lay_again(
+                transaction,
+                crate::tombstone_kinds::KNOWN_PROJECT_GUEST,
+                &known.to_string(),
+                at,
+            )
             .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(before)
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
-            .await
-            .map_err(CatalogError::backend)?
-            .rows_affected())
+            .map_err(CatalogError::backend)
     }
 
     async fn guestless_contacted_before(
@@ -152,7 +129,7 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
         at_most: u64,
     ) -> Result<Vec<KnownProjectGuestId>, CatalogError> {
         sqlx::query(GUESTLESS_CONTACTED_BEFORE)
-            .bind(before)
+            .bind(clock::in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
@@ -219,9 +196,10 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
                         .transpose()?,
                     with_guests: row.try_get("with_guests").map_err(CatalogError::backend)?,
                     reachable: row.try_get("reachable").map_err(CatalogError::backend)?,
-                    last_contacted_at: row
-                        .try_get("last_contacted_at")
-                        .map_err(CatalogError::backend)?,
+                    last_contacted_at: kept::to_moment(
+                        row.try_get("last_contacted_at")
+                            .map_err(CatalogError::backend)?,
+                    )?,
                 })
             })
             .collect()
@@ -241,6 +219,7 @@ mod tests {
     struct OnPostgres {
         fixture: PostgresFixture,
         catalog: PostgresKnownProjectGuestCatalog,
+        tombstones: PostgresTombstones,
         transactions: PostgresTransactions,
     }
 
@@ -251,6 +230,10 @@ mod tests {
         async fn setup() -> Self {
             let fixture = PostgresFixture::setup().await;
             let pool = fixture.create_schema("guests").await;
+            tombstones::postgres::migrations()
+                .run(&pool)
+                .await
+                .expect("the tombstones should lay down beside");
             postgres::migrations()
                 .run(&pool)
                 .await
@@ -259,12 +242,17 @@ mod tests {
             Self {
                 fixture,
                 transactions: PostgresTransactions::new(pool.clone()),
-                catalog: PostgresKnownProjectGuestCatalog::new(pool),
+                catalog: PostgresKnownProjectGuestCatalog::new(pool.clone()),
+                tombstones: PostgresTombstones::new(pool),
             }
         }
 
         fn catalog(&self) -> &Self::Catalog {
             &self.catalog
+        }
+
+        fn tombstones(&self) -> &dyn Tombstones {
+            &self.tombstones
         }
 
         fn transactions(&self) -> &dyn Transactions {
