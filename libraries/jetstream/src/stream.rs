@@ -14,16 +14,22 @@ pub const ROOT: &str = "weaveling";
 /// Well above a relay's lease, so a batch handed over again after a crash is still recognised.
 pub const DEDUPLICATED_FOR: Duration = Duration::from_secs(60 * 60);
 
+/// How many bytes the stream holds at most, unless set otherwise: 1 GiB.
+/// That is millions of messages, far more than a backlog of hours.
+pub const MAX_BYTES: u64 = 1 << 30;
+
 /// Weaveling's messages on a NATS server with JetStream: one stream, named after the root,
 /// over every subject beneath it.
 /// Personal data: what the messages carry, such as names and addresses in their payloads.
 /// Cleaned up: a message goes once every listener that hears it has taken it,
 /// and none is kept longer than `messaging::RETRIABLE_FOR`.
+/// The stream never holds more than its limit of bytes.
 #[derive(Clone)]
 pub struct JetStream {
     context: Context,
     /// The first part of every subject, `weaveling` in `weaveling.idea.captured`, and the name of the stream.
     root: String,
+    max_bytes: u64,
 }
 
 impl JetStream {
@@ -39,7 +45,14 @@ impl JetStream {
         Ok(Self {
             context: jetstream::new(client),
             root: root.to_owned(),
+            max_bytes: MAX_BYTES,
         })
+    }
+
+    /// How many bytes the stream holds at most. Once it is full, it refuses what is published.
+    pub fn limited_to(mut self, max_bytes: u64) -> Self {
+        self.max_bytes = max_bytes;
+        self
     }
 
     /// Declares the stream, or brings the one there up to date, so an empty server needs nothing done by hand.
@@ -52,6 +65,7 @@ impl JetStream {
                 subjects: vec![format!("{}.>", self.root)],
                 retention: RetentionPolicy::Interest,
                 discard: DiscardPolicy::New,
+                max_bytes: i64::try_from(self.max_bytes).unwrap_or(i64::MAX),
                 storage: StorageType::File,
                 max_age: RETRIABLE_FOR.unsigned_abs(),
                 duplicate_window: DEDUPLICATED_FOR,

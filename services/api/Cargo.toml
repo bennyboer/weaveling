@@ -119,6 +119,11 @@ sqlite = [
 live = { version = "0.1.0", path = "../../libraries/live", package = "weaveling-live", features = ["testing"] }
 tower = { workspace = true }
 axum-test = { workspace = true, features = ["ws"] }
+async-nats = { workspace = true }
+futures-util = { workspace = true }
+yrs = { workspace = true }
+scenes-core = { version = "0.1.0", path = "../../features/scenes/core", package = "weaveling-scenes-core" }
+scenes-sync = { version = "0.1.0", path = "../../features/scenes/adapters/sync", package = "weaveling-scenes-sync" }
 time = { workspace = true, features = ["macros"] }
 sqlx = { workspace = true }
 test-harness = { version = "0.1.0", path = "../../libraries/test-harness", package = "weaveling-test-harness", features = ["nats"] }

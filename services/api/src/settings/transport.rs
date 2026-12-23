@@ -1,22 +1,27 @@
 use std::fmt::{self, Display, Formatter};
 
-use jetstream::{JetStream, JetStreamError, ROOT};
+use jetstream::{JetStream, JetStreamError, MAX_BYTES, ROOT};
 use thiserror::Error;
 
-use super::{Setting, Settings};
+use super::{Setting, Settings, UnfitSize};
 use crate::Messages;
 
 pub const WEAVELING_TRANSPORT: &str = "WEAVELING_TRANSPORT";
 pub const WEAVELING_NATS_URL: &str = "WEAVELING_NATS_URL";
 pub const WEAVELING_NATS_ROOT: &str = "WEAVELING_NATS_ROOT";
+pub const WEAVELING_NATS_MAX_BYTES: &str = "WEAVELING_NATS_MAX_BYTES";
 
 /// How the features' messages travel between them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Transport {
     /// In the same place the work is kept: in memory, in SQLite or in PostgreSQL.
     Database,
-    /// Through NATS JetStream, on a stream named after the root.
-    Nats { address: String, root: String },
+    /// Through NATS JetStream, on a stream named after the root, holding `max_bytes` at most.
+    Nats {
+        address: String,
+        root: String,
+        max_bytes: u64,
+    },
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -31,11 +36,13 @@ pub enum UnreadableTransport {
         "{0} is set, but the messages travel in the database; set the transport to 'nats' or leave {0} out"
     )]
     NatsUnused(String),
+    #[error("{setting}; {why}")]
+    UnfitStreamSize { setting: Setting, why: UnfitSize },
 }
 
 impl Settings {
     /// How the features' messages travel: in the database unless told otherwise.
-    /// The NATS server and root are only read with the transport `nats`,
+    /// The NATS server, root and size of the stream are only read with the transport `nats`,
     /// and refused with `database`, so a setting is never quietly ignored.
     pub fn transport(&self) -> Result<Transport, UnreadableTransport> {
         let chosen = self
@@ -43,7 +50,12 @@ impl Settings {
             .as_ref()
             .map(|setting| setting.value.trim().to_ascii_lowercase());
         match chosen.as_deref() {
-            None | Some("database") => match self.nats_url.as_ref().or(self.nats_root.as_ref()) {
+            None | Some("database") => match self
+                .nats_url
+                .as_ref()
+                .or(self.nats_root.as_ref())
+                .or(self.nats_max_bytes.as_ref())
+            {
                 Some(unused) => Err(UnreadableTransport::NatsUnused(unused.source.clone())),
                 None => Ok(Transport::Database),
             },
@@ -64,6 +76,20 @@ impl Settings {
                         .as_ref()
                         .map_or(ROOT, |root| root.value.trim())
                         .to_owned(),
+                    max_bytes: match &self.nats_max_bytes {
+                        None => MAX_BYTES,
+                        Some(size) => match units::bytes(&size.value) {
+                            Ok(0) => Err(UnfitSize::Nought),
+                            Ok(bytes) => Ok(bytes),
+                            Err(unreadable) => Err(UnfitSize::from(unreadable)),
+                        }
+                        .map_err(|why| {
+                            UnreadableTransport::UnfitStreamSize {
+                                setting: size.clone(),
+                                why,
+                            }
+                        })?,
+                    },
                 })
             }
             Some(_) => Err(UnreadableTransport::Unknown(
@@ -81,8 +107,14 @@ impl Transport {
     pub async fn connected(&self) -> Result<Messages, JetStreamError> {
         match self {
             Self::Database => Ok(Messages::InTheDatabase),
-            Self::Nats { address, root } => {
-                let jetstream = JetStream::connect(address, root).await?;
+            Self::Nats {
+                address,
+                root,
+                max_bytes,
+            } => {
+                let jetstream = JetStream::connect(address, root)
+                    .await?
+                    .limited_to(*max_bytes);
                 jetstream.declare().await?;
 
                 Ok(Messages::OverNats(Box::new(jetstream)))

@@ -100,6 +100,10 @@ impl JetStreamConsumer {
     /// It hears what the listener's subscriptions hear, and `redeliver.<listener>`.
     /// JetStream never gives up on a message by itself: only the listener's own count of attempts does.
     /// Declared before anything is published, as the stream keeps only what some consumer hears.
+    /// A durable consumer no listener is named after any more is removed,
+    /// as it would keep every message it hears and never take one.
+    /// While an instance still pulls from it, such as one of the version before during a deployment,
+    /// it is left, and removed by a later start once nobody pulls from it.
     pub async fn declare(&self) -> Result<(), JetStreamError> {
         let stream = self
             .jetstream
@@ -107,6 +111,7 @@ impl JetStreamConsumer {
             .get_stream(self.jetstream.stream_name())
             .await
             .map_err(JetStreamError::undeclared)?;
+        self.no_longer_declared_removed(&stream).await?;
         for listener in &self.listeners {
             let named = listener.named().to_string();
             let mut subjects = Vec::new();
@@ -129,6 +134,42 @@ impl JetStreamConsumer {
                 })
                 .await
                 .map_err(JetStreamError::undeclared)?;
+        }
+
+        Ok(())
+    }
+
+    async fn no_longer_declared_removed(
+        &self,
+        stream: &async_nats::jetstream::stream::Stream,
+    ) -> Result<(), JetStreamError> {
+        let named: Vec<String> = self
+            .listeners
+            .iter()
+            .map(|listener| listener.named().to_string())
+            .collect();
+        let mut consumers = stream.consumers();
+        let mut undeclared = Vec::new();
+        while let Some(consumer) = consumers.next().await {
+            let consumer = consumer.map_err(JetStreamError::undeclared)?;
+            let Some(durable) = consumer.config.durable_name else {
+                continue;
+            };
+            if named.contains(&durable) {
+                continue;
+            }
+            if consumer.num_waiting > 0 {
+                tracing::info!(consumer = %durable, "no listener here is named after this consumer any more, but an instance still pulls from it, so it is left until a later start");
+            } else {
+                undeclared.push(durable);
+            }
+        }
+        for durable in undeclared {
+            stream
+                .delete_consumer(&durable)
+                .await
+                .map_err(JetStreamError::undeclared)?;
+            tracing::info!(consumer = %durable, "no listener is named after this consumer any more, so it is removed with what it held");
         }
 
         Ok(())
@@ -342,8 +383,8 @@ impl JetStreamConsumer {
         pulled_at: Instant,
         work: impl Future<Output = T>,
     ) -> T {
-        let mut telling = tokio::time::interval(self.ack_wait / 3);
-        telling.tick().await;
+        let every = self.ack_wait / 3;
+        let mut telling = tokio::time::interval_at(Instant::now() + every, every);
         let letting_go = tokio::time::sleep_until(pulled_at + self.in_hand_at_most);
         tokio::pin!(work);
         tokio::pin!(letting_go);

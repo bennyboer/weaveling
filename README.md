@@ -226,6 +226,18 @@ Playwright starts its own test server with `cargo leptos serve --split`. That se
 
 `npm run test:local` runs the same suite against local mode. It always starts its own API, on a fresh `WEAVELING_DATA` directory under `target/web/local-data/`. So it needs port 3100 to be free. It must not reuse an in-memory server, because that would test the wrong thing. Local mode is the honest one about timing. Its outbox is polled, so a catalog lags a moment behind a write. Anything in the client that only worked because answers came back instantly fails here first.
 
+`npm run test:nats` runs the same suite with the messages on NATS, the work still kept in memory. It needs `docker compose up -d nats`, and port 3100 to be free, as it always starts its own API. Each run takes a stream of its own, named `fixture_e2e_` and the time, so no run hears another's messages; the Rust tests' NATS fixtures delete such a stream an hour later. On Windows, Docker Desktop makes every pull from NATS some 30 ms slower, so the writing specs may time out now and then. A `nats-server -js` run natively and named by `NATS_URL` avoids that.
+
+**The load test** is run by hand, not in CI. Writers type into scenes of their own over the editing socket of an instance on PostgreSQL and NATS, and a tap beside the stream counts what is published, stored, delivered and broadcast, each a second and scaled to 5,000 writers, then waits for the listeners to catch up:
+
+```sh
+WEAVELING_LOAD_WRITERS=200 WEAVELING_LOAD_SECONDS=30 \
+  cargo nextest run --release -p weaveling-service-api --all-features \
+  --test on_postgres_over_nats --run-ignored only --no-capture
+```
+
+`WEAVELING_LOAD_KEYSTROKE_MS` (300), `WEAVELING_LOAD_SCENE_BYTES` (8000) and `WEAVELING_LOAD_CONSUMERS` (consumers for each listener, 1) change the rest. It fails if the listeners have not caught up a minute after the writers stopped.
+
 **Editing a migration needs a nudge.** `sqlx::migrate!` bakes the SQL into the binary at compile time. On stable Rust, it cannot tell cargo that the `.sql` files are build inputs. So changing only a `.sql` file may not trigger a rebuild, and the binary keeps the old schema. Touch any `.rs` file in the crate, or run `cargo clean -p weaveling-eventsourcing`. A test checks that the expected indexes exist. So if a migration failed to land, the suite fails, and the problem does not go unnoticed.
 
 Each feature keeps its data in [a database of its own](./ARCHITECTURE.md#dependency-rules). So a database test gets one throwaway PostgreSQL schema per feature. The schema is created on the spot and dropped afterwards. The suite still runs in parallel, and no test can see another test's rows. Sometimes a killed test leaves a schema behind. An hour later, whichever test runs next deletes it.

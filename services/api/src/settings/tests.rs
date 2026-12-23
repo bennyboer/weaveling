@@ -3,6 +3,7 @@ use std::fs;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use assets_wiring::Limits;
+use units::UnreadableSize;
 
 use super::*;
 
@@ -1728,6 +1729,7 @@ fn a_file_sends_the_messages_over_nats_on_its_root() {
         Ok(Transport::Nats {
             address: "nats://broker:4222".to_owned(),
             root: "loom".to_owned(),
+            max_bytes: jetstream::MAX_BYTES,
         })
     );
 }
@@ -1752,6 +1754,7 @@ fn nats_without_a_root_takes_the_usual_one() {
         Ok(Transport::Nats {
             address: "nats://broker:4222".to_owned(),
             root: "weaveling".to_owned(),
+            max_bytes: jetstream::MAX_BYTES,
         })
     );
 }
@@ -1844,4 +1847,118 @@ fn an_unknown_transport_says_which_there_are() {
             && refusal.contains("'nats'"),
         "{refusal}"
     );
+}
+
+fn nats_holding(max_bytes: &str) -> Settings {
+    Settings::read(
+        no_arguments(),
+        variables(&[
+            (WEAVELING_TRANSPORT, "nats"),
+            (WEAVELING_NATS_URL, "nats://broker:4222"),
+            (WEAVELING_NATS_MAX_BYTES, max_bytes),
+        ]),
+        &a_folder(),
+    )
+    .expect("the variables are read")
+}
+
+fn max_bytes_of(settings: &Settings) -> u64 {
+    match settings.transport() {
+        Ok(Transport::Nats { max_bytes, .. }) => max_bytes,
+        other => panic!("the messages should travel on NATS, not {other:?}"),
+    }
+}
+
+#[test]
+fn the_stream_holds_a_gib_unless_told_otherwise() {
+    // given: variables asking for NATS without a size
+    let settings = Settings::read(
+        no_arguments(),
+        variables(&[
+            (WEAVELING_TRANSPORT, "nats"),
+            (WEAVELING_NATS_URL, "nats://broker:4222"),
+        ]),
+        &a_folder(),
+    )
+    .expect("the variables are read");
+
+    // then: the stream holds 1 GiB at most
+    assert_eq!(max_bytes_of(&settings), 1 << 30);
+}
+
+#[test]
+fn the_stream_size_is_read_as_the_asset_sizes_are() {
+    // given: sizes written in several units, in any case and with spaces
+    let sizes = ["4096B", "64KiB", " 512 mb ", "1.5GB"];
+
+    // when: each is read
+    let read: Vec<u64> = sizes
+        .iter()
+        .map(|size| max_bytes_of(&nats_holding(size)))
+        .collect();
+
+    // then: each stands for its bytes
+    assert_eq!(read, vec![4_096, 64 << 10, 512 << 20, 3 << 29]);
+}
+
+#[test]
+fn a_file_sets_the_stream_size() {
+    // given: a file asking for NATS with a size
+    let folder = a_folder();
+    a_file(
+        &folder,
+        BESIDE,
+        "[messaging]\ntransport = \"nats\"\nnats_url = \"nats://broker:4222\"\nnats_max_bytes = \"256MB\"\n",
+    );
+
+    // when: the settings are read
+    let settings =
+        Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
+
+    // then: the stream holds that much
+    assert_eq!(max_bytes_of(&settings), 256 << 20);
+}
+
+#[test]
+fn an_unfit_stream_size_says_what_is_wrong_with_it() {
+    // given: sizes that are none, nothing, without a unit or too much
+    for (size, why) in [
+        ("a lot", UnfitSize::Unreadable(UnreadableSize::NoNumber)),
+        ("0MB", UnfitSize::Nought),
+        ("4096", UnfitSize::Unreadable(UnreadableSize::NoUnit)),
+        (
+            "99999999999TB",
+            UnfitSize::Unreadable(UnreadableSize::TooLarge),
+        ),
+    ] {
+        // when: the transport is asked for
+        let refused = nats_holding(size).transport();
+
+        // then: it names the variable and what is wrong
+        assert!(
+            matches!(
+                &refused,
+                Err(UnreadableTransport::UnfitStreamSize { setting, why: refusal })
+                    if setting.source.contains(WEAVELING_NATS_MAX_BYTES) && *refusal == why
+            ),
+            "{size}: {refused:?}"
+        );
+    }
+}
+
+#[test]
+fn a_stream_size_with_the_database_transport_is_refused() {
+    // given: a size set, while the messages travel in the database
+    let settings = Settings::read(
+        no_arguments(),
+        variables(&[(WEAVELING_NATS_MAX_BYTES, "1GB")]),
+        &a_folder(),
+    )
+    .expect("the variable itself is read");
+
+    // then: it is refused, naming the variable
+    assert!(matches!(
+        settings.transport(),
+        Err(UnreadableTransport::NatsUnused(source)) if source.contains(WEAVELING_NATS_MAX_BYTES)
+    ));
 }

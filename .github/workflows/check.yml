@@ -87,6 +87,7 @@ jobs:
           - { name: served, run: test, traces: e2e }
           - { name: local, run: "test:local", traces: e2e-local }
           - { name: accounts, run: "test:accounts", traces: e2e-accounts }
+          - { name: nats, run: "test:nats", traces: e2e-nats, nats: true }
 
     steps:
       - uses: actions/checkout@v4
@@ -114,6 +115,12 @@ jobs:
       - name: bundle the editor
         working-directory: clients/web
         run: npm run build:js
+
+      - name: start NATS with JetStream, as compose.yaml does
+        if: matrix.suite.nats
+        run: |
+          docker run -d --name nats -p 4222:4222 -p 8222:8222 nats:2.15-alpine -js -m 8222
+          until wget -q -O - "http://127.0.0.1:8222/healthz?js-enabled-only=true"; do sleep 1; done
 
       - name: test in a browser
         working-directory: clients/web

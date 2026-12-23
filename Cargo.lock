@@ -9012,9 +9012,11 @@ dependencies = [
 name = "weaveling-service-api"
 version = "0.1.0"
 dependencies = [
+ "async-nats",
  "async-trait",
  "axum",
  "axum-test",
+ "futures-util",
  "serde",
  "serde_json",
  "sqlx",
@@ -9060,6 +9062,8 @@ dependencies = [
  "weaveling-projects-wiring",
  "weaveling-readings-wiring",
  "weaveling-refusals-wiring",
+ "weaveling-scenes-core",
+ "weaveling-scenes-sync",
  "weaveling-scenes-wiring",
  "weaveling-serving",
  "weaveling-statistics-wiring",
@@ -9067,6 +9071,7 @@ dependencies = [
  "weaveling-transacting",
  "weaveling-units",
  "weaveling-wiring",
+ "yrs",
 ]
 
 [[package]]

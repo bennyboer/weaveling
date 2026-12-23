@@ -58,7 +58,8 @@ pub use sending::{
 pub use setting::Setting;
 pub use totp_key::{UnreadableTotpKey, WEAVELING_TOTP_KEY, WEAVELING_TOTP_KEY_FILE};
 pub use transport::{
-    Transport, UnreadableTransport, WEAVELING_NATS_ROOT, WEAVELING_NATS_URL, WEAVELING_TRANSPORT,
+    Transport, UnreadableTransport, WEAVELING_NATS_MAX_BYTES, WEAVELING_NATS_ROOT,
+    WEAVELING_NATS_URL, WEAVELING_TRANSPORT,
 };
 
 pub const WEAVELING_CONFIG: &str = "WEAVELING_CONFIG";
@@ -119,6 +120,7 @@ pub struct Settings {
     transport: Option<Setting>,
     nats_url: Option<Setting>,
     nats_root: Option<Setting>,
+    nats_max_bytes: Option<Setting>,
     accounts: Option<Setting>,
     sign_up: Option<Setting>,
     mail_drop: Option<Setting>,
@@ -246,6 +248,7 @@ impl Settings {
             (WEAVELING_TRANSPORT, &mut self.transport),
             (WEAVELING_NATS_URL, &mut self.nats_url),
             (WEAVELING_NATS_ROOT, &mut self.nats_root),
+            (WEAVELING_NATS_MAX_BYTES, &mut self.nats_max_bytes),
             (WEAVELING_ACCOUNTS, &mut self.accounts),
             (WEAVELING_SIGN_UP, &mut self.sign_up),
             (WEAVELING_MAIL_DROP, &mut self.mail_drop),

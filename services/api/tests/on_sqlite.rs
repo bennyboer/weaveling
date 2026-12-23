@@ -7,7 +7,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use axum::http::StatusCode;
 use axum_test::TestServer;
 use clock::SystemClock;
 use mailing::LoggingMailer;
@@ -17,7 +16,7 @@ use test_harness::SqliteFixture;
 use weaveling_service_api::{Accounts, Adapters, MailCaps, Secrets, Storage, Unprepared};
 use wiring::sqlite::{DataDirectory, Files};
 
-use journeys::{Backend, DATABASES, Journey};
+use journeys::{Backend, DATABASES};
 
 struct OnSqlite {
     fixture: SqliteFixture,
@@ -195,35 +194,4 @@ async fn what_was_written_survives_the_service_starting_again_from_its_files() {
     drop(second);
     files.close_everything().await;
     fixture.cleanup().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_server_on_sqlite_keeps_an_address_signed_up_in_the_accounts_file() {
-    // given: a server on local files with accounts
-    let journey = Journey::<OnSqlite>::with_accounts().await;
-
-    // when: an address signs up
-    journey
-        .server
-        .post("/api/accounts")
-        .json(&json!({ "email": "ada@example.com", "name": "Ada", "password": "correct horse battery" }))
-        .await
-        .assert_status(StatusCode::ACCEPTED);
-
-    // then: the accounts file keeps it and the one event
-    assert_eq!(
-        journey
-            .backend
-            .read("accounts", "SELECT email FROM account_email_addresses")
-            .await,
-        vec!["ada@example.com".to_owned()]
-    );
-    assert_eq!(
-        journey
-            .backend
-            .count("accounts", "SELECT count(*) FROM events")
-            .await,
-        1
-    );
-    journey.end().await;
 }

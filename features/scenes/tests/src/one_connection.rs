@@ -13,6 +13,7 @@ use time::{Duration, OffsetDateTime};
 use tokio::sync::mpsc::{self, UnboundedReceiver};
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
+use yrs::updates::encoder::Encode;
 use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
 const A_PROJECT: &str = "project_1";
@@ -314,5 +315,95 @@ async fn an_edit_into_a_scene_deleted_while_live_refuses_it_and_nobody_joins_it_
         everything(&mut joined).await,
         vec![Envelope::Refused(scene)],
         "a room whose scene is gone lets nobody in"
+    );
+}
+
+fn an_edit(scene: &str, saying: &str) -> Vec<u8> {
+    Envelope::Carry {
+        scene: scene.to_owned(),
+        frame: Message::JustHappened(a_paragraph(saying)).encode(),
+    }
+    .encode()
+}
+
+fn a_question(scene: &str) -> Vec<u8> {
+    Envelope::Carry {
+        scene: scene.to_owned(),
+        frame: Message::WhatDoYouHave(StateVector::default().encode_v1()).encode(),
+    }
+    .encode()
+}
+
+#[tokio::test]
+async fn edits_heard_together_are_stored_in_one_go() {
+    // given: a connection in a scene
+    let (service, live) = a_workbench();
+    let scene = a_scene(&service).await;
+    let (mut ada, mut heard_by_ada) = a_connection(&live);
+    join(&mut ada, &scene).await;
+    everything(&mut heard_by_ada).await;
+    let before = service
+        .prose_version_of(&scene)
+        .await
+        .expect("the scene is there");
+
+    // when: three edits arrive together
+    ada.hear_all(&[
+        an_edit(&scene, "One."),
+        an_edit(&scene, "Two."),
+        an_edit(&scene, "Three."),
+    ])
+    .await;
+
+    // then: they are stored once, and all of them are kept
+    assert_eq!(
+        service
+            .prose_version_of(&scene)
+            .await
+            .expect("the scene is there"),
+        before + 1
+    );
+    let text = service.open(&scene).await.expect("should reopen").text();
+    for saying in ["One.", "Two.", "Three."] {
+        assert!(text.contains(saying), "{saying} should be stored: {text}");
+    }
+}
+
+#[tokio::test]
+async fn a_question_among_edits_heard_together_is_answered_once_what_came_before_is_stored() {
+    // given: a connection in a scene
+    let (service, live) = a_workbench();
+    let scene = a_scene(&service).await;
+    let (mut ada, mut heard_by_ada) = a_connection(&live);
+    join(&mut ada, &scene).await;
+    everything(&mut heard_by_ada).await;
+    let before = service
+        .prose_version_of(&scene)
+        .await
+        .expect("the scene is there");
+
+    // when: an edit, a question what the server has, and another edit arrive together
+    ada.hear_all(&[
+        an_edit(&scene, "Before."),
+        a_question(&scene),
+        an_edit(&scene, "After."),
+    ])
+    .await;
+
+    // then: what came before the question was stored before it, and what came after on its own
+    assert_eq!(
+        service
+            .prose_version_of(&scene)
+            .await
+            .expect("the scene is there"),
+        before + 2
+    );
+    // and: the question is answered
+    assert!(
+        everything(&mut heard_by_ada)
+            .await
+            .iter()
+            .map(carried)
+            .any(|(_, message)| matches!(message, Message::HereIsWhatYouMissed(_)))
     );
 }

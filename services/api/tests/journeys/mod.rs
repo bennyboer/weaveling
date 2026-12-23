@@ -10,11 +10,13 @@ use axum::http::header::{COOKIE, SET_COOKIE};
 use axum_test::TestServer;
 use chores::Chore;
 use clock::Clock;
-use mailing::LoggingMailer;
+use mailing::{LoggingMailer, Mailer};
 use outbox::Cadence;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
-use weaveling_service_api::{Accounts, Adapters, MailCaps, Mailing, Relays, Secrets, Storage};
+use weaveling_service_api::{
+    Accounts, Adapters, AssetSettings, MailCaps, Mailing, Messages, Relays, Secrets, Storage,
+};
 
 mod account_deleted;
 mod as_guest;
@@ -51,6 +53,11 @@ pub trait Backend: Sized + Send + Sync {
     async fn setup() -> Self;
 
     fn storage(&self) -> Storage;
+
+    /// Where the messages travel. Unless the backend says otherwise, in its databases.
+    fn messages(&self) -> Messages {
+        Messages::InTheDatabase
+    }
 
     async fn read(&self, database: &str, query: &'static str) -> Vec<String>;
 
@@ -90,17 +97,51 @@ pub async fn a_server_on<B: Backend>(backend: &B) -> TestServer {
 }
 
 async fn adapters_on<B: Backend>(backend: &B, accounts: Accounts, clock: Arc<Later>) -> Adapters {
-    Adapters::assembled(
+    adapters_mailing(backend, accounts, Arc::new(LoggingMailer), clock).await
+}
+
+/// The adapters on the backend's storage, their messages travelling where the backend says.
+async fn adapters_mailing<B: Backend>(
+    backend: &B,
+    accounts: Accounts,
+    mailer: Arc<dyn Mailer>,
+    clock: Arc<Later>,
+) -> Adapters {
+    Adapters::keeping_assets(
         backend.storage(),
+        backend.messages(),
         accounts,
-        Arc::new(LoggingMailer),
+        mailer,
         Some("https://weaveling.example.com".to_owned()),
         MailCaps::default(),
+        AssetSettings::default().keeping(accounts),
         Secrets::drawn(),
         clock,
     )
     .await
     .expect("every feature's schema should lay down")
+}
+
+/// Serves the adapters and relays what they write, their listeners ready to hear before anything is relayed,
+/// as the server starts.
+async fn served_and_relayed(adapters: Adapters) -> (TestServer, Relays) {
+    let consuming = adapters.consuming_messages();
+    let outboxes = adapters.outboxes();
+    let server = TestServer::new(weaveling_service_api::app(adapters));
+    let consumers = consuming
+        .ready()
+        .await
+        .expect("the listeners should be ready to hear");
+    let relays = Relays::started(
+        outboxes,
+        |stopped| consumers.run(stopped),
+        Cadence {
+            deliver_every: Duration::from_millis(10),
+            ..Cadence::default()
+        },
+    );
+
+    (server, relays)
 }
 
 impl<B: Backend> Journey<B> {
@@ -133,18 +174,11 @@ impl<B: Backend> Journey<B> {
         let clock = Arc::new(Later::default());
         let adapters = adapters_on(&backend, Accounts::Off, clock.clone()).await;
         let chores = adapters.chores();
-        let relays = Relays::started(
-            adapters.outboxes(),
-            |stopped| adapters.consuming().run(stopped),
-            Cadence {
-                deliver_every: Duration::from_millis(10),
-                ..Cadence::default()
-            },
-        );
+        let (server, relays) = served_and_relayed(adapters).await;
 
         Self {
             backend,
-            server: TestServer::new(weaveling_service_api::app(adapters)),
+            server,
             relays: Some(relays),
             drop: None,
             clock,
@@ -181,29 +215,17 @@ impl<B: Backend> Journey<B> {
         ));
         let _gone = fs::remove_dir_all(&drop);
         let clock = Arc::new(Later::default());
-        let adapters = Adapters::assembled(
-            backend.storage(),
+        let adapters = adapters_mailing(
+            &backend,
             Accounts::On,
             Mailing::Dropped { into: drop.clone() }
                 .mailer()
                 .expect("a drop needs nothing more"),
-            Some("https://weaveling.example.com".to_owned()),
-            MailCaps::default(),
-            Secrets::drawn(),
             clock.clone(),
         )
-        .await
-        .expect("every feature's schema should lay down");
+        .await;
         let chores = adapters.chores();
-        let relays = Relays::started(
-            adapters.outboxes(),
-            |stopped| adapters.consuming().run(stopped),
-            Cadence {
-                deliver_every: Duration::from_millis(10),
-                ..Cadence::default()
-            },
-        );
-        let mut server = TestServer::new(weaveling_service_api::app(adapters));
+        let (mut server, relays) = served_and_relayed(adapters).await;
         server.save_cookies();
         server
             .post("/api/accounts")
@@ -2745,11 +2767,42 @@ pub async fn an_address_unsubscribed_by_the_line_in_a_mail_is_mailed_nothing_unt
     journey.end().await;
 }
 
+pub async fn a_server_keeps_an_address_signed_up_in_the_accounts_database<B: Backend>() {
+    // given: a server with accounts
+    let journey = Journey::<B>::with_accounts().await;
+
+    // when: an address signs up
+    journey
+        .server
+        .post("/api/accounts")
+        .json(&json!({ "email": "ada@example.com", "name": "Ada", "password": "correct horse battery" }))
+        .await
+        .assert_status(StatusCode::ACCEPTED);
+
+    // then: the accounts' database keeps it and the one event
+    assert_eq!(
+        journey
+            .backend
+            .read("accounts", "SELECT email FROM account_email_addresses")
+            .await,
+        vec!["ada@example.com".to_owned()]
+    );
+    assert_eq!(
+        journey
+            .backend
+            .count("accounts", "SELECT count(*) FROM events")
+            .await,
+        1
+    );
+    journey.end().await;
+}
+
 #[macro_export]
 macro_rules! journeys {
     ($backend:ty) => {
         $crate::journeys!($backend:
             a_project_is_read_back_and_left_waiting_to_be_announced,
+            a_server_keeps_an_address_signed_up_in_the_accounts_database,
             a_captured_idea_is_read_back_and_left_waiting_to_be_announced,
             what_was_written_survives_a_second_api_built_on_the_same_databases,
             every_feature_keeps_its_rows_where_it_was_told_to,

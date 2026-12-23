@@ -45,16 +45,75 @@ impl Connection {
     }
 
     pub async fn hear(&mut self, bytes: &[u8]) {
-        match Envelope::decode(bytes) {
-            Ok(Envelope::Join(scene)) => self.join(scene).await,
-            Ok(Envelope::Leave(scene)) => {
-                self.joined.remove(&scene);
+        self.hear_all(&[bytes]).await;
+    }
+
+    /// Hears envelopes that arrived together, one after another.
+    /// Each edit reaches the scene and the others in it at once,
+    /// but the edits are stored together, once for each scene:
+    /// before a question about what the server has, before anything else, and at the end.
+    /// So an answer still means that everything sent before the question is stored.
+    pub async fn hear_all<B: AsRef<[u8]>>(&mut self, all: &[B]) {
+        let mut unstored = Unstored::default();
+        for bytes in all {
+            match Envelope::decode(bytes.as_ref()) {
+                Ok(Envelope::Carry { scene, frame }) => {
+                    self.carry(&scene, &frame, &mut unstored).await
+                }
+                envelope => {
+                    self.store(&mut unstored).await;
+                    match envelope {
+                        Ok(Envelope::Join(scene)) => self.join(scene).await,
+                        Ok(Envelope::Leave(scene)) => {
+                            self.joined.remove(&scene);
+                        }
+                        Ok(Envelope::Carry { .. }) => {}
+                        Ok(Envelope::Refused(scene)) => {
+                            warn!(%scene, "a client sent what only the server sends");
+                        }
+                        Err(problem) => warn!(%problem, "ignoring an envelope"),
+                    }
+                }
             }
-            Ok(Envelope::Carry { scene, frame }) => self.carry(&scene, &frame).await,
-            Ok(Envelope::Refused(scene)) => {
-                warn!(%scene, "a client sent what only the server sends");
+        }
+        self.store(&mut unstored).await;
+    }
+
+    /// Stores the edits heard but not stored yet, those of each scene merged into one.
+    /// A scene found gone is left and refused.
+    async fn store(&mut self, unstored: &mut Unstored) {
+        for (scene, updates) in unstored.0.drain() {
+            let Some(joined) = self.joined.get(&scene) else {
+                continue;
+            };
+            let merged = match updates.len() {
+                1 => Ok(updates.concat()),
+                _ => yrs::merge_updates_v1(&updates),
+            };
+            let stored = match merged {
+                Ok(update) => joined.present.persist(&update).await,
+                Err(problem) => {
+                    warn!(%scene, %problem, "edits could not be merged, so they are stored one by one");
+                    let mut stored = Ok(());
+                    for update in &updates {
+                        stored = joined.present.persist(update).await;
+                        if stored.is_err() {
+                            break;
+                        }
+                    }
+                    stored
+                }
+            };
+            match stored {
+                Ok(()) => {}
+                Err(ScenesError::Store(StoreError::NotFound(_))) => {
+                    self.joined.remove(&scene);
+                    let _ = self.to_client.send(Envelope::Refused(scene).encode());
+                }
+                Err(problem) => {
+                    warn!(%scene, %problem, "an edit reached the scene but not the store");
+                }
             }
-            Err(problem) => warn!(%problem, "ignoring an envelope"),
         }
     }
 
@@ -143,7 +202,7 @@ impl Connection {
         let _ = self.to_client.send(Envelope::Refused(scene).encode());
     }
 
-    async fn carry(&mut self, scene: &str, frame: &[u8]) {
+    async fn carry(&mut self, scene: &str, frame: &[u8], unstored: &mut Unstored) {
         let Some(Joined {
             peer,
             present,
@@ -180,33 +239,25 @@ impl Connection {
             }
             message => message,
         };
+        if matches!(message, Message::WhatDoYouHave(_)) {
+            self.store(unstored).await;
+        }
+        let Some(Joined { peer, present, .. }) = self.joined.get(scene) else {
+            return;
+        };
 
-        let gone = match present.receive(message) {
+        match present.receive(message) {
             Ok(reaction) => {
                 peer.deliver(&reaction, present);
-
-                match reaction.to_store {
-                    Some(update) => match present.persist(&update).await {
-                        Ok(()) => false,
-                        Err(ScenesError::Store(StoreError::NotFound(_))) => true,
-                        Err(problem) => {
-                            warn!(peer = peer.id(), %problem, "an edit reached the scene but not the store");
-                            false
-                        }
-                    },
-                    None => false,
+                if let Some(update) = reaction.to_store {
+                    unstored.0.entry(scene.to_owned()).or_default().push(update);
                 }
             }
-            Err(problem) => {
-                warn!(peer = peer.id(), %problem, "ignoring a frame");
-                false
-            }
-        };
-        if gone {
-            self.joined.remove(scene);
-            let _ = self
-                .to_client
-                .send(Envelope::Refused(scene.to_owned()).encode());
+            Err(problem) => warn!(peer = peer.id(), %problem, "ignoring a frame"),
         }
     }
 }
+
+/// Edits that reached their scene but not yet the store, by scene, in the order they were heard.
+#[derive(Default)]
+struct Unstored(HashMap<String, Vec<Vec<u8>>>);

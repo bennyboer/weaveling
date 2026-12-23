@@ -19,6 +19,7 @@ async fn over_nats_a_captured_idea_travels_all_the_way_to_its_catalog() {
     let messages = Transport::Nats {
         address: fixture.address(),
         root: fixture.root().to_owned(),
+        max_bytes: jetstream::MAX_BYTES,
     }
     .connected()
     .await

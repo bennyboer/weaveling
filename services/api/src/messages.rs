@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use clock::Clock;
 use jetstream::NatsBroadcasting;
-use jetstream::{FleetingSubscriptions, JetStream, JetStreamConsumer, JetStreamError};
+use jetstream::{
+    FillingAlarm, FleetingSubscriptions, JetStream, JetStreamConsumer, JetStreamError,
+};
 use messaging::{Broadcasting, DeliveryConsumer, InProcessBroadcasting, InProcessDispatcher};
 use tokio::sync::watch;
 
@@ -29,7 +31,7 @@ impl Messages {
 /// How the listeners will take their messages, before they are ready to.
 pub enum Consuming {
     FromTheDatabase(DeliveryConsumer),
-    FromNats(NatsConsuming),
+    FromNats(Box<NatsConsuming>),
 }
 
 /// Taking the messages from NATS, once the listeners are registered.
@@ -47,6 +49,7 @@ pub enum Consumers {
     FromNats {
         kept: Box<JetStreamConsumer>,
         fleeting: FleetingSubscriptions,
+        filling: Box<FillingAlarm>,
     },
 }
 
@@ -57,10 +60,10 @@ impl Consuming {
             Self::FromTheDatabase(consumer) => {
                 Self::FromTheDatabase(consumer.with_consumers_for_each_listener(consumers))
             }
-            Self::FromNats(nats) => Self::FromNats(NatsConsuming {
+            Self::FromNats(nats) => Self::FromNats(Box::new(NatsConsuming {
                 consumers_for_each_listener: consumers.max(1),
-                ..nats
-            }),
+                ..*nats
+            })),
         }
     }
 
@@ -70,16 +73,16 @@ impl Consuming {
             Self::FromTheDatabase(consumer) => {
                 Self::FromTheDatabase(consumer.handling_at_most_at_once(messages))
             }
-            Self::FromNats(nats) => Self::FromNats(NatsConsuming {
+            Self::FromNats(nats) => Self::FromNats(Box::new(NatsConsuming {
                 handled_at_once: messages.max(1),
-                ..nats
-            }),
+                ..*nats
+            })),
         }
     }
 
     /// Ready to run, once `app` registered the listeners and before the relays start.
     /// On NATS it declares a durable consumer for each kept listener and subscribes each fleeting one,
-    /// as the stream keeps only what some consumer hears.
+    /// as the stream keeps only what some consumer hears. A consumer no listener is named after is removed.
     pub async fn ready(self) -> Result<Consumers, JetStreamError> {
         match self {
             Self::FromTheDatabase(consumer) => Ok(Consumers::FromTheDatabase(consumer)),
@@ -95,6 +98,7 @@ impl Consuming {
                 Ok(Consumers::FromNats {
                     kept: Box::new(kept),
                     fleeting,
+                    filling: Box::new(FillingAlarm::new(nats.jetstream)),
                 })
             }
         }
@@ -103,11 +107,20 @@ impl Consuming {
 
 impl Consumers {
     /// Hands the listeners their messages until stopped, and settles what they hold before it returns.
+    /// On NATS it also looks at how full the stream is, and logs an error once it fills up.
     pub async fn run(self, stopped: watch::Receiver<bool>) {
         match self {
             Self::FromTheDatabase(consumer) => consumer.run(stopped).await,
-            Self::FromNats { kept, fleeting } => {
-                tokio::join!((*kept).run(stopped.clone()), fleeting.run(stopped));
+            Self::FromNats {
+                kept,
+                fleeting,
+                filling,
+            } => {
+                tokio::join!(
+                    (*kept).run(stopped.clone()),
+                    fleeting.run(stopped.clone()),
+                    (*filling).run(stopped)
+                );
             }
         }
     }

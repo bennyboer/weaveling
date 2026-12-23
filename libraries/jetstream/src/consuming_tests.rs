@@ -306,3 +306,60 @@ async fn declaring_again_brings_what_a_listener_hears_up_to_date() {
     running.stopped().await;
     bench.fixture.cleanup().await;
 }
+
+#[tokio::test]
+async fn declaring_removes_the_consumers_no_listener_is_named_after_any_more() {
+    // given: the consumers of a listener of ideas and of one of scenes, holding a message each
+    let bench = crate::testing::a_bench().await;
+    let ideas = Arc::new(Hearing::of("ideas", &["idea.#"]));
+    let scenes = Arc::new(Hearing::of("scenes", &["scene.#"]));
+    declared(&consuming(&bench, &[&ideas, &scenes])).await;
+    crate::testing::published(&bench, crate::testing::a_message("idea.captured")).await;
+    crate::testing::published(&bench, crate::testing::a_message("scene.created")).await;
+
+    // when: only the listener of ideas is declared again
+    declared(&consuming(&bench, &[&ideas])).await;
+
+    // then: only its consumer is left, and the stream holds only what it still hears
+    let mut stream = bench
+        .jetstream
+        .context()
+        .get_stream(bench.jetstream.stream_name())
+        .await
+        .expect("the stream is declared");
+    let mut names = stream.consumer_names();
+    let mut left = Vec::new();
+    while let Some(name) = futures_util::StreamExt::next(&mut names).await {
+        left.push(name.expect("the consumers can be listed"));
+    }
+    assert_eq!(left, vec!["ideas"]);
+    let held = stream
+        .info()
+        .await
+        .expect("the stream tells what it holds")
+        .state
+        .messages;
+    assert_eq!(held, 1);
+    bench.fixture.cleanup().await;
+}
+
+#[tokio::test]
+async fn declaring_leaves_a_consumer_another_instance_still_pulls_from() {
+    // given: an instance of the version before, whose listener of scenes pulls from its consumer
+    let bench = crate::testing::a_bench().await;
+    let scenes = Arc::new(Hearing::of("scenes", &["scene.#"]));
+    let before = consuming(&bench, &[&scenes]);
+    declared(&before).await;
+    let running = started(before);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    // when: an instance of the version after declares only a listener of ideas
+    let ideas = Arc::new(Hearing::of("ideas", &["idea.#"]));
+    declared(&consuming(&bench, &[&ideas])).await;
+
+    // then: the consumer of scenes is left, and still hands its listener what it hears
+    crate::testing::published(&bench, crate::testing::a_message("scene.created")).await;
+    assert!(crate::testing::until(|| scenes.heard().len() == 1).await);
+    running.stopped().await;
+    bench.fixture.cleanup().await;
+}

@@ -93,6 +93,7 @@ struct FiledMessaging {
     transport: Option<toml::Value>,
     nats_url: Option<toml::Value>,
     nats_root: Option<toml::Value>,
+    nats_max_bytes: Option<toml::Value>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -140,6 +141,10 @@ impl Settings {
             transport: setting(key("messaging.transport"), filed.messaging.transport),
             nats_url: setting(key("messaging.nats_url"), filed.messaging.nats_url),
             nats_root: setting(key("messaging.nats_root"), filed.messaging.nats_root),
+            nats_max_bytes: setting(
+                key("messaging.nats_max_bytes"),
+                filed.messaging.nats_max_bytes,
+            ),
             accounts: setting(key("accounts.enabled"), filed.accounts.enabled),
             sign_up: setting(key("accounts.sign_up"), filed.accounts.sign_up),
             mail_drop: setting(key("mail.drop"), filed.mail.drop),

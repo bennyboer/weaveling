@@ -7,6 +7,7 @@ use axum::response::Response;
 use axum::routing;
 use ending::Ends;
 use eventsourcing::Agent;
+use futures_util::FutureExt;
 use tokio::sync::mpsc;
 
 use crate::connection::Connection;
@@ -16,6 +17,10 @@ use crate::live_scenes::LiveScenes;
 /// It fits a scene's whole text, which a client sends when it comes back with what it wrote while away.
 /// That is many times a novel's chapter, but still no single message can fill the server's memory.
 pub const LARGEST_SENT: usize = 8 * 1024 * 1024;
+
+/// How many envelopes already waiting are heard together at most,
+/// so that the edits among them are stored in one go.
+const HEARD_AT_ONCE: usize = 64;
 
 pub fn router(live: LiveScenes) -> Routes {
     Routes::new()
@@ -53,7 +58,25 @@ async fn stay(mut socket: WebSocket, live: LiveScenes, agent: Agent, ends: Ends)
                 }
             }
             heard = socket.recv() => match heard {
-                Some(Ok(Frame::Binary(bytes))) => connection.hear(&bytes).await,
+                Some(Ok(Frame::Binary(bytes))) => {
+                    let mut together = vec![bytes];
+                    let mut closed = false;
+                    while together.len() < HEARD_AT_ONCE {
+                        match socket.recv().now_or_never() {
+                            Some(Some(Ok(Frame::Binary(bytes)))) => together.push(bytes),
+                            Some(Some(Ok(_))) => {}
+                            Some(Some(Err(_)) | None) => {
+                                closed = true;
+                                break;
+                            }
+                            None => break,
+                        }
+                    }
+                    connection.hear_all(&together).await;
+                    if closed {
+                        break;
+                    }
+                }
                 Some(Ok(_)) => {}
                 Some(Err(_)) | None => break,
             },

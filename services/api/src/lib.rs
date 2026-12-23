@@ -73,9 +73,9 @@ pub use settings::{
     WEAVELING_MAIL_INVITATIONS_EACH_HOUR, WEAVELING_MAIL_RESEND_KEY,
     WEAVELING_MAIL_RESEND_KEY_FILE, WEAVELING_MAIL_SMTP_HOST, WEAVELING_MAIL_SMTP_PASSWORD,
     WEAVELING_MAIL_SMTP_PASSWORD_FILE, WEAVELING_MAIL_SMTP_PORT, WEAVELING_MAIL_SMTP_SECURITY,
-    WEAVELING_MAIL_SMTP_USER, WEAVELING_MESSAGES_HANDLED_AT_ONCE, WEAVELING_NATS_ROOT,
-    WEAVELING_NATS_URL, WEAVELING_POOL_PER_FEATURE, WEAVELING_PUBLIC_URL, WEAVELING_TOTP_KEY,
-    WEAVELING_TOTP_KEY_FILE, WEAVELING_TRANSPORT,
+    WEAVELING_MAIL_SMTP_USER, WEAVELING_MESSAGES_HANDLED_AT_ONCE, WEAVELING_NATS_MAX_BYTES,
+    WEAVELING_NATS_ROOT, WEAVELING_NATS_URL, WEAVELING_POOL_PER_FEATURE, WEAVELING_PUBLIC_URL,
+    WEAVELING_TOTP_KEY, WEAVELING_TOTP_KEY_FILE, WEAVELING_TRANSPORT,
 };
 pub use shielding::shielded;
 pub use sign_up::{SignUp, UnreadableSignUp, WEAVELING_SIGN_UP};
@@ -324,13 +324,13 @@ impl Adapters {
     pub fn consuming_messages(&self) -> Consuming {
         match &self.messages {
             Messages::InTheDatabase => Consuming::FromTheDatabase(self.consuming()),
-            Messages::OverNats(jetstream) => Consuming::FromNats(NatsConsuming {
+            Messages::OverNats(jetstream) => Consuming::FromNats(Box::new(NatsConsuming {
                 jetstream: jetstream.as_ref().clone(),
                 registered: self.dispatcher.clone(),
                 clock: self.clock.clone(),
                 consumers_for_each_listener: messaging::CONSUMERS_FOR_EACH_LISTENER,
                 handled_at_once: messaging::HANDLED_AT_ONCE,
-            }),
+            })),
         }
     }
 

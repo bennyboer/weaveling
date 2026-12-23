@@ -218,6 +218,14 @@
 # WEAVELING_NATS_ROOT
 # nats_root = "weaveling"
 #
+# How much the stream holds at most, only with the transport "nats", with its
+# unit as the asset sizes are. A message stays until every listener hearing it
+# has taken it, so a listener that stops fills the stream. Past 80% the server
+# logs an error naming the listeners holding the most, and again every hour.
+# Once full, nothing more is published; the outbox keeps it until there is room.
+# WEAVELING_NATS_MAX_BYTES
+# nats_max_bytes = "1GB"
+#
 # How many consumers take each listener's messages at once, at least 1. Each
 # listener has consumers of its own, so one held up holds up no other. With
 # more than one, a listener may handle its messages out of the order they came

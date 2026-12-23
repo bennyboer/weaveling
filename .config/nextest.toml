@@ -1,8 +1,8 @@
-# The API's journeys on PostgreSQL open a schema and a pool for every feature each,
+# The API's journeys on PostgreSQL, their messages in the database or on NATS, open a schema and a pool for every feature each,
 # so only a few at once, or together they take more connections than the server allows.
 [test-groups]
 postgres-journeys = { max-threads = 2 }
 
 [[profile.default.overrides]]
-filter = "binary(on_postgres)"
+filter = "binary(on_postgres) | binary(on_postgres_over_nats)"
 test-group = "postgres-journeys"
