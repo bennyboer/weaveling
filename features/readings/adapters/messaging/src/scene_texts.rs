@@ -47,6 +47,7 @@ impl KeepSceneTextsListener {
 impl KeptHandler for KeepSceneTextsListener {
     const NAME: &'static str = "readings-keep-scene-texts";
     const LISTENS_TO: &'static [&'static str] = &[TEXT_STATE_CHANGED, DELETED];
+    const TAKES_IN_TOGETHER: bool = true;
 
     async fn take_in(
         &self,
@@ -55,4 +56,29 @@ impl KeptHandler for KeepSceneTextsListener {
     ) -> Result<(), Failure> {
         self.keep(transaction, message).await
     }
+
+    /// Keeps only the newest text of each scene among those that waited together.
+    async fn take_in_all(
+        &self,
+        transaction: &mut Transaction,
+        messages: &[&Message],
+    ) -> Result<(), Failure> {
+        for message in messaging::without_the_superseded(messages, text_state_of) {
+            self.keep(transaction, message).await?;
+        }
+
+        Ok(())
+    }
+}
+
+/// Which scene a text state is of, and at which version.
+fn text_state_of(message: &Message) -> Option<(String, u64)> {
+    if message.routing.to_string() != TEXT_STATE_CHANGED {
+        return None;
+    }
+
+    message
+        .payload_as::<SceneTextStateDTO>()
+        .ok()
+        .map(|told| (told.scene, told.version))
 }

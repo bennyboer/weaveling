@@ -11,11 +11,29 @@ pub trait KeptHandler: Send + Sync {
     const NAME: &'static str;
     const LISTENS_TO: &'static [&'static str];
 
+    /// Whether messages that waited together are taken in together, by one `take_in_all` in one transaction.
+    /// Meant for state messages, of which a later one of the same thing makes the earlier ones needless.
+    const TAKES_IN_TOGETHER: bool = false;
+
     async fn take_in(
         &self,
         transaction: &mut Transaction,
         message: &Message,
     ) -> Result<(), Failure>;
+
+    /// Takes in the messages not heard before among those that waited together, in their order.
+    /// Each is taken in on its own, unless the handler leaves out what it does not need.
+    async fn take_in_all(
+        &self,
+        transaction: &mut Transaction,
+        messages: &[&Message],
+    ) -> Result<(), Failure> {
+        for message in messages {
+            self.take_in(transaction, message).await?;
+        }
+
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -58,6 +76,36 @@ impl<H: KeptHandler> Inboxed<H> {
         })
         .map_err(|unheard| unheard.0)
     }
+
+    async fn hear_all(&self, listener: &ListenerName, messages: &[Message]) -> Result<(), Failure> {
+        transacting::retrying!(&*self.transactions, |transaction| {
+            let mut unheard = Vec::with_capacity(messages.len());
+            for message in messages {
+                if !self
+                    .inbox
+                    .heard_before(transaction, listener, message.id)
+                    .await
+                    .map_err(Failed::from)?
+                {
+                    unheard.push(message);
+                }
+            }
+            self.handler
+                .take_in_all(transaction, &unheard)
+                .await
+                .map_err(Failed)
+        })
+        .map_err(|unheard| unheard.0)
+    }
+
+    async fn each_on_its_own(&self, messages: &[Message]) -> Vec<Result<(), NotHandled>> {
+        let mut answered = Vec::with_capacity(messages.len());
+        for message in messages {
+            answered.push(self.handle(message).await);
+        }
+
+        answered
+    }
 }
 
 #[async_trait]
@@ -86,6 +134,24 @@ impl<H: KeptHandler> Listener for Inboxed<H> {
                 routing: message.routing.clone(),
                 because,
             })
+    }
+
+    /// With a handler that takes in together, the messages are taken in in one transaction.
+    /// Should that fail, each is taken in on its own, so one message that cannot be taken in
+    /// holds up only itself.
+    async fn handle_all(&self, messages: &[Message]) -> Vec<Result<(), NotHandled>> {
+        if !H::TAKES_IN_TOGETHER || messages.len() < 2 {
+            return self.each_on_its_own(messages).await;
+        }
+        let listener = self.named();
+        match self.hear_all(&listener, messages).await {
+            Ok(()) => messages.iter().map(|_| Ok(())).collect(),
+            Err(why) => {
+                tracing::warn!(%listener, error = %why, "messages could not be taken in together, so each is taken in on its own");
+
+                self.each_on_its_own(messages).await
+            }
+        }
     }
 }
 

@@ -264,7 +264,7 @@ impl JetStreamConsumer {
     }
 
     /// Takes the room of the listener's feature and a place among those handled at once,
-    /// then handles the message, and what else waits, up to `at_most` in all, one after another.
+    /// then hands the listener the message together with what else waits, up to `at_most` in all.
     async fn take_in_turn(
         &self,
         listener: &Arc<dyn Listener>,
@@ -274,7 +274,7 @@ impl JetStreamConsumer {
         let pulled_at = Instant::now();
         let limit = listener.concurrency_limit();
         let (_room, _handling) = self
-            .still_in_hand(&first, pulled_at, async {
+            .still_in_hand(&[&first], pulled_at, async {
                 let room = match &limit {
                     Some(limit) => Some(limit.room().await),
                     None => None,
@@ -288,62 +288,102 @@ impl JetStreamConsumer {
                 (room, handling)
             })
             .await;
-        self.take(listener, first, pulled_at).await;
-        for _ in 1..self.at_most {
-            let Some(next) = self.next_at_once(from).await else {
-                return;
-            };
-            self.take(listener, next, Instant::now()).await;
+        let mut pulled = vec![first];
+        pulled.extend(self.waiting_already(from, self.at_most - 1).await);
+        self.take_all(listener, pulled, pulled_at).await;
+    }
+
+    /// The messages already waiting for the listener, up to `at_most`, pulled in one go.
+    async fn waiting_already(
+        &self,
+        from: &PullConsumer,
+        at_most: usize,
+    ) -> Vec<async_nats::jetstream::Message> {
+        if at_most == 0 {
+            return Vec::new();
+        }
+        let Ok(mut batch) = from.fetch().max_messages(at_most).messages().await else {
+            return Vec::new();
+        };
+        let mut waiting = Vec::new();
+        while let Some(Ok(message)) = batch.next().await {
+            waiting.push(message);
+        }
+
+        waiting
+    }
+
+    /// Hands the messages the listener is to handle to it together,
+    /// and settles each by what the listener answered for it.
+    async fn take_all(
+        &self,
+        listener: &Arc<dyn Listener>,
+        pulled: Vec<async_nats::jetstream::Message>,
+        pulled_at: Instant,
+    ) {
+        let mut taken = Vec::with_capacity(pulled.len());
+        for each in pulled {
+            if let Some(handed) = self.to_be_handed(listener, &each).await {
+                taken.push((each, handed));
+            }
+        }
+        if taken.is_empty() {
+            return;
+        }
+        let handed: Vec<Message> = taken.iter().map(|(_, handed)| handed.clone()).collect();
+        let in_hand: Vec<&async_nats::jetstream::Message> =
+            taken.iter().map(|(pulled, _)| pulled).collect();
+        let answered = self
+            .still_in_hand(&in_hand, pulled_at, listener.handle_all(&handed))
+            .await;
+        for ((pulled, handed), answer) in taken.into_iter().zip(answered) {
+            self.settled_by(listener, &pulled, &handed, answer).await;
         }
     }
 
-    /// The next message waiting for the listener, if one is there already.
-    async fn next_at_once(&self, from: &PullConsumer) -> Option<async_nats::jetstream::Message> {
-        let mut batch = from.fetch().max_messages(1).messages().await.ok()?;
-
-        batch.next().await.and_then(Result::ok)
-    }
-
-    /// Hands the message to the listener and settles it by what the listener answered.
-    async fn take(
+    /// What the listener is to be handed of a pulled message: the message itself, or what a redelivery to it carries.
+    /// A message that is no message, a redelivery to another listener and one that cannot be read are settled at once.
+    async fn to_be_handed(
         &self,
         listener: &Arc<dyn Listener>,
-        pulled: async_nats::jetstream::Message,
-        pulled_at: Instant,
-    ) {
-        let attempts = pulled
-            .info()
-            .map(|info| i32::try_from(info.delivered).unwrap_or(i32::MAX))
-            .unwrap_or(1);
+        pulled: &async_nats::jetstream::Message,
+    ) -> Option<Message> {
         let message: Message = match serde_json::from_slice(&pulled.payload) {
             Ok(message) => message,
             Err(why) => {
                 tracing::error!(listener = %listener.named(), subject = %pulled.subject, error = %why, "a pulled message is no message, so it is dropped");
                 self.settled(pulled.ack_with(AckKind::Term).await);
 
-                return;
+                return None;
             }
         };
-        let handed = match message.redelivered() {
-            None => message,
-            Some(Ok((named, carried))) if named == listener.named() => carried,
+        match message.redelivered() {
+            None => Some(message),
+            Some(Ok((named, carried))) if named == listener.named() => Some(carried),
             Some(Ok(_)) => {
                 self.settled(pulled.double_ack().await);
 
-                return;
+                None
             }
             Some(Err(why)) => {
                 tracing::error!(listener = %listener.named(), message = %message.id, error = %why, "a redelivery cannot be read, so it is dropped");
                 self.settled(pulled.ack_with(AckKind::Term).await);
 
-                return;
+                None
             }
-        };
+        }
+    }
 
-        let refused = match self
-            .still_in_hand(&pulled, pulled_at, listener.handle(&handed))
-            .await
-        {
+    /// Settles a pulled message by what the listener answered:
+    /// taken once handled, offered again once refused, and given up on once the attempts ran out.
+    async fn settled_by(
+        &self,
+        listener: &Arc<dyn Listener>,
+        pulled: &async_nats::jetstream::Message,
+        handed: &Message,
+        answer: Result<(), messaging::NotHandled>,
+    ) {
+        let refused = match answer {
             Ok(()) => {
                 self.settled(pulled.double_ack().await);
 
@@ -351,21 +391,25 @@ impl JetStreamConsumer {
             }
             Err(refused) => refused,
         };
+        let attempts = pulled
+            .info()
+            .map(|info| i32::try_from(info.delivered).unwrap_or(i32::MAX))
+            .unwrap_or(1);
         let why = messaging::down_to_the_cause(&refused);
         if attempts >= self.attempts && !handed.tells_of_giving_up() {
             tracing::error!(listener = %listener.named(), routing = %handed.routing, message = %handed.id, attempts, error = %why, "a listener refused a message until the attempts ran out");
             let given_up =
-                Message::giving_up(&listener.named(), &handed, attempts, &why, self.clock.now());
+                Message::giving_up(&listener.named(), handed, attempts, &why, self.clock.now());
             match self.jetstream.publisher().publish(given_up).await {
                 Ok(()) => self.settled(pulled.double_ack().await),
                 Err(unannounced) => {
                     tracing::error!(listener = %listener.named(), error = %unannounced, "giving up could not be announced, so the message is offered again");
-                    self.offered_again(&pulled, attempts).await;
+                    self.offered_again(pulled, attempts).await;
                 }
             }
         } else {
             tracing::warn!(listener = %listener.named(), routing = %handed.routing, attempts, error = %why, "a listener refused a message, so it will be offered again");
-            self.offered_again(&pulled, attempts).await;
+            self.offered_again(pulled, attempts).await;
         }
     }
 
@@ -374,12 +418,12 @@ impl JetStreamConsumer {
         self.settled(pulled.ack_with(AckKind::Nak(Some(again_after))).await);
     }
 
-    /// Waits for `work`, telling JetStream every third of its wait that the message is still in hand,
-    /// so a long handling does not have it offered to another.
-    /// It stops telling so once the message was in hand for `in_hand_at_most`, and only waits then.
+    /// Waits for `work`, telling JetStream every third of its wait that the messages are still in hand,
+    /// so a long handling does not have them offered to another.
+    /// It stops telling so once they were in hand for `in_hand_at_most`, and only waits then.
     async fn still_in_hand<T>(
         &self,
-        pulled: &async_nats::jetstream::Message,
+        pulled: &[&async_nats::jetstream::Message],
         pulled_at: Instant,
         work: impl Future<Output = T>,
     ) -> T {
@@ -392,13 +436,17 @@ impl JetStreamConsumer {
             tokio::select! {
                 done = &mut work => return done,
                 () = &mut letting_go => {
-                    tracing::error!(subject = %pulled.subject, "a message was in hand too long, so it is let go and offered again");
+                    for each in pulled {
+                        tracing::error!(subject = %each.subject, "a message was in hand too long, so it is let go and offered again");
+                    }
 
                     return work.await;
                 }
                 _ = telling.tick() => {
-                    if let Err(why) = pulled.ack_with(AckKind::Progress).await {
-                        tracing::warn!(error = %why, "a message's handling could not be told to go on");
+                    for each in pulled {
+                        if let Err(why) = each.ack_with(AckKind::Progress).await {
+                            tracing::warn!(error = %why, "a message's handling could not be told to go on");
+                        }
                     }
                 }
             }

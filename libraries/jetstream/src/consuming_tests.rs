@@ -363,3 +363,28 @@ async fn declaring_leaves_a_consumer_another_instance_still_pulls_from() {
     running.stopped().await;
     bench.fixture.cleanup().await;
 }
+
+#[tokio::test]
+async fn what_waits_for_a_listener_is_handed_to_it_together() {
+    // given: a listener's consumer, and five messages waiting for it
+    let bench = crate::testing::a_bench().await;
+    let ideas = Arc::new(Hearing::of("ideas", &["idea.#"]));
+    let consumer = consuming(&bench, &[&ideas]);
+    declared(&consumer).await;
+    for _ in 0..5 {
+        crate::testing::published(&bench, crate::testing::a_message("idea.captured")).await;
+    }
+
+    // when: the consumer starts
+    let running = started(consumer);
+
+    // then: the five are handed over together, and each is taken
+    assert!(crate::testing::until(|| ideas.heard().len() == 5).await);
+    assert_eq!(
+        *ideas.handed_together.lock().expect("lock poisoned"),
+        vec![5]
+    );
+    running.stopped().await;
+    assert_eq!(left_in_hand(&bench, "ideas").await, 0);
+    bench.fixture.cleanup().await;
+}

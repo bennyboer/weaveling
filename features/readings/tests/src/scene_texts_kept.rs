@@ -155,3 +155,27 @@ async fn a_deleted_scene_is_left_out_for_good() {
     // then: the book shows it no more
     assert_eq!(scenes(&bench).await, vec![]);
 }
+
+#[tokio::test]
+async fn texts_heard_together_keep_the_newest_of_each_scene_and_what_was_deleted_stays_gone() {
+    // given: the listener
+    let bench = a_workbench().await;
+
+    // when: texts of two scenes, a newer text of the first and the second's deletion are heard together
+    let answered = bench
+        .listener(KEEPING)
+        .handle_all(&[
+            settled("scene_harbour", "The boats", 1),
+            settled("scene_stalls", "Fresh today.", 1),
+            settled("scene_harbour", "The boats came in.", 2),
+            deleted("scene_stalls"),
+        ])
+        .await;
+
+    // then: each was handled, the first scene shows its newest text, and the second none
+    assert!(answered.iter().all(Result::is_ok));
+    assert_eq!(
+        scenes(&bench).await,
+        vec![("scene_harbour".to_owned(), saying("The boats came in."))]
+    );
+}

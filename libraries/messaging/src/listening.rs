@@ -76,6 +76,18 @@ pub trait Listener: Send + Sync {
     }
 
     async fn handle(&self, message: &Message) -> Result<(), NotHandled>;
+
+    /// Handles messages that waited together, in the order they came,
+    /// and answers for each of them whether it was handled.
+    /// Each is handled on its own, unless the listener takes them in together.
+    async fn handle_all(&self, messages: &[Message]) -> Vec<Result<(), NotHandled>> {
+        let mut answered = Vec::with_capacity(messages.len());
+        for message in messages {
+            answered.push(self.handle(message).await);
+        }
+
+        answered
+    }
 }
 
 pub type Failure = Box<dyn Error + Send + Sync>;

@@ -27,6 +27,7 @@ pub(crate) struct Hearing {
     held: Option<Semaphore>,
     taking: Duration,
     heard: Mutex<Vec<Message>>,
+    pub(crate) handed_together: Mutex<Vec<usize>>,
 }
 
 impl Hearing {
@@ -40,6 +41,7 @@ impl Hearing {
             held: None,
             taking: Duration::ZERO,
             heard: Mutex::new(Vec::new()),
+            handed_together: Mutex::new(Vec::new()),
         }
     }
 
@@ -120,6 +122,19 @@ impl Listener for Hearing {
             .push(message.clone());
 
         Ok(())
+    }
+
+    async fn handle_all(&self, messages: &[Message]) -> Vec<Result<(), NotHandled>> {
+        self.handed_together
+            .lock()
+            .expect("lock poisoned")
+            .push(messages.len());
+        let mut answered = Vec::with_capacity(messages.len());
+        for message in messages {
+            answered.push(self.handle(message).await);
+        }
+
+        answered
     }
 }
 

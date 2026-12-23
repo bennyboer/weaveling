@@ -260,8 +260,13 @@ impl DeliveryConsumer {
         let taken = claimed.len();
         let mut next_retry: Option<OffsetDateTime> = None;
 
-        for queued in claimed {
-            let refused = match listener.handle(&queued.message).await {
+        let messages: Vec<Message> = claimed
+            .iter()
+            .map(|queued| queued.message.clone())
+            .collect();
+        let answered = listener.handle_all(&messages).await;
+        for (queued, answer) in claimed.into_iter().zip(answered) {
+            let refused = match answer {
                 Ok(()) => {
                     self.settled(self.deliveries.mark_as_handled(&queued).await);
 
@@ -519,6 +524,69 @@ mod tests {
 
             Ok(())
         }
+    }
+
+    struct Together {
+        heard_together: Mutex<Vec<usize>>,
+    }
+
+    #[async_trait::async_trait]
+    impl Listener for Together {
+        fn named(&self) -> ListenerName {
+            ListenerName::parse("keep-together").expect("a plain name is fine")
+        }
+
+        fn listens_to(&self) -> Vec<Subscription> {
+            vec![Subscription::parse("#").expect("a plain pattern is fine")]
+        }
+
+        async fn handle(&self, message: &Message) -> Result<(), NotHandled> {
+            match message.routing.to_string().as_str() {
+                "idea.refused" => Err(NotHandled::because(
+                    self.named(),
+                    message.routing.clone(),
+                    Lagging,
+                )),
+                _ => Ok(()),
+            }
+        }
+
+        async fn handle_all(&self, messages: &[Message]) -> Vec<Result<(), NotHandled>> {
+            self.heard_together
+                .lock()
+                .expect("lock poisoned")
+                .push(messages.len());
+            let mut answered = Vec::new();
+            for message in messages {
+                answered.push(self.handle(message).await);
+            }
+
+            answered
+        }
+    }
+
+    #[tokio::test]
+    async fn what_waits_for_a_listener_is_handed_over_together_and_each_settled_by_its_answer() {
+        // given: a listener, and three messages waiting for it, the middle one of which it refuses
+        let wired = a_workbench();
+        let together = Arc::new(Together {
+            heard_together: Mutex::new(Vec::new()),
+        });
+        wired.dispatcher.listen(together.clone());
+        for routing in ["idea.captured", "idea.refused", "idea.renamed"] {
+            wired.publish(routing).await;
+        }
+
+        // when: the consumer drains what waits
+        wired.consumer().drain(AT_MOST).await;
+
+        // then: the three were handed over together
+        assert_eq!(
+            *together.heard_together.lock().expect("lock poisoned"),
+            vec![3]
+        );
+        // and: only the refused one still waits
+        assert_eq!(wired.waiting().await, 1);
     }
 
     fn a_message(routing: &str) -> Message {

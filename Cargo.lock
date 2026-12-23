@@ -7536,6 +7536,7 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tokio",
+ "tracing",
  "weaveling-chores",
  "weaveling-clock",
  "weaveling-messaging",

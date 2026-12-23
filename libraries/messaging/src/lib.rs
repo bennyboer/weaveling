@@ -13,6 +13,7 @@ mod redelivery;
 #[cfg(test)]
 mod redelivery_tests;
 mod routing;
+mod superseding;
 
 #[cfg(feature = "postgres")]
 mod notifying;
@@ -44,6 +45,7 @@ pub use listening::{
 pub use message::{Conversation, Message, MessageId, Misshapen, Unshaped};
 pub use redelivery::{REDELIVER, Unredeliverable};
 pub use routing::{InvalidRoutingKey, RoutingKey, Subscription};
+pub use superseding::without_the_superseded;
 
 #[cfg(feature = "postgres")]
 pub use deliveries::PostgresDeliveries;

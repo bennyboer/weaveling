@@ -44,6 +44,7 @@ impl ProjectWordCountsListener {
 impl KeptHandler for ProjectWordCountsListener {
     const NAME: &'static str = "keep-word-counts";
     const LISTENS_TO: &'static [&'static str] = &[WORDS_COUNTED, DELETED];
+    const TAKES_IN_TOGETHER: bool = true;
 
     async fn take_in(
         &self,
@@ -52,4 +53,29 @@ impl KeptHandler for ProjectWordCountsListener {
     ) -> Result<(), Failure> {
         self.keep(transaction, message).await
     }
+
+    /// Keeps only the newest count of each scene among those that waited together.
+    async fn take_in_all(
+        &self,
+        transaction: &mut Transaction,
+        messages: &[&Message],
+    ) -> Result<(), Failure> {
+        for message in messaging::without_the_superseded(messages, count_of) {
+            self.keep(transaction, message).await?;
+        }
+
+        Ok(())
+    }
+}
+
+/// Which scene a word count is of, and at which version.
+fn count_of(message: &Message) -> Option<(String, u64)> {
+    if message.routing.to_string() != WORDS_COUNTED {
+        return None;
+    }
+
+    message
+        .payload_as::<WordsCountedDTO>()
+        .ok()
+        .map(|counted| (counted.scene, counted.version))
 }

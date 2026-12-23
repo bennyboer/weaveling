@@ -288,3 +288,139 @@ async fn an_effect_handler_is_named_and_listens_as_it_says() {
     assert_eq!(listener.named().as_str(), "mail-what-was-heard");
     assert!(listener.hears(&RoutingKey::parse("thing.happened").expect("a plain key")));
 }
+
+#[derive(Default)]
+struct Together {
+    taken_in_together: Mutex<Vec<usize>>,
+}
+
+#[async_trait]
+impl KeptHandler for Together {
+    const NAME: &'static str = "keep-states-together";
+    const LISTENS_TO: &'static [&'static str] = &["thing.happened"];
+    const TAKES_IN_TOGETHER: bool = true;
+
+    async fn take_in(
+        &self,
+        _transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        match message.payload["refused"].as_bool() {
+            Some(true) => Err(Box::new(Refusal("this one cannot be taken in"))),
+            _ => Ok(()),
+        }
+    }
+
+    async fn take_in_all(
+        &self,
+        transaction: &mut Transaction,
+        messages: &[&Message],
+    ) -> Result<(), Failure> {
+        self.taken_in_together
+            .lock()
+            .expect("nothing panics holding it")
+            .push(messages.len());
+        for message in messages {
+            self.take_in(transaction, message).await?;
+        }
+
+        Ok(())
+    }
+}
+
+fn kept_together() -> Inboxed<Together> {
+    Inboxed::new(
+        Together::default(),
+        Arc::new(InMemoryTransactions::new()),
+        Arc::new(InMemoryInbox::new(Arc::new(FixedClock::new(
+            OffsetDateTime::UNIX_EPOCH,
+        )))),
+    )
+}
+
+fn a_refused_message() -> Message {
+    Message::opening(
+        RoutingKey::parse("thing.happened").expect("a plain key"),
+        json!({ "refused": true }),
+        OffsetDateTime::UNIX_EPOCH,
+    )
+}
+
+#[tokio::test]
+async fn messages_that_waited_together_are_taken_in_together() {
+    // given: a handler taking in together
+    let listener = kept_together();
+
+    // when: three messages are handled together
+    let answered = listener
+        .handle_all(&[a_message(), a_message(), a_message()])
+        .await;
+
+    // then: each was handled, by one taking in of all three
+    assert!(answered.iter().all(Result::is_ok));
+    assert_eq!(
+        *listener
+            .handler
+            .taken_in_together
+            .lock()
+            .expect("nothing panics holding it"),
+        vec![3]
+    );
+}
+
+#[tokio::test]
+async fn what_was_heard_before_is_left_out_of_what_is_taken_in_together() {
+    // given: a handler taking in together, which heard a message before
+    let listener = kept_together();
+    let heard = a_message();
+    listener
+        .handle(&heard)
+        .await
+        .expect("the first hearing takes it in");
+
+    // when: it comes again together with a new one
+    let answered = listener.handle_all(&[heard, a_message()]).await;
+
+    // then: both are answered handled, and only the new one was taken in
+    assert!(answered.iter().all(Result::is_ok));
+    assert_eq!(
+        *listener
+            .handler
+            .taken_in_together
+            .lock()
+            .expect("nothing panics holding it"),
+        vec![1]
+    );
+}
+
+#[tokio::test]
+async fn one_message_that_cannot_be_taken_in_holds_up_only_itself() {
+    // given: a handler taking in together
+    let listener = kept_together();
+
+    // when: a message it refuses comes together with two it takes
+    let answered = listener
+        .handle_all(&[a_message(), a_refused_message(), a_message()])
+        .await;
+
+    // then: only the refused one is refused
+    assert_eq!(
+        answered.iter().map(Result::is_ok).collect::<Vec<_>>(),
+        vec![true, false, true]
+    );
+}
+
+#[tokio::test]
+async fn a_handler_not_taking_in_together_takes_in_each_on_its_own() {
+    // given: a handler that does not take in together, refusing once
+    let listener = inboxed(Noting::refusing(vec![Refusal("not yet")]));
+
+    // when: two messages are handled together
+    let answered = listener.handle_all(&[a_message(), a_message()]).await;
+
+    // then: the first is refused on its own, and the second taken in on its own
+    assert_eq!(
+        answered.iter().map(Result::is_ok).collect::<Vec<_>>(),
+        vec![false, true]
+    );
+}

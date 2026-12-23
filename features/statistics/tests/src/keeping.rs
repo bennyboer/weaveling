@@ -229,3 +229,27 @@ async fn a_deletion_whose_hearing_does_not_commit_is_undone_with_it() {
         "the deletion is written in the hearing's transaction"
     );
 }
+
+#[tokio::test]
+async fn counts_heard_together_keep_the_newest_of_each_scene_and_what_was_deleted_stays_gone() {
+    // given: nothing counted yet
+    let bench = a_workbench();
+
+    // when: counts of two scenes, a newer count of the first and the second's deletion are heard together
+    let answered = bench
+        .projector
+        .handle_all(&[
+            counted("scene_1", 10, 1, 1_000),
+            counted("scene_2", 5, 1, 1_000),
+            counted("scene_1", 20, 2, 1_000),
+            deleted("scene_2"),
+        ])
+        .await;
+
+    // then: each was handled, the first scene counts its newest, and the second is gone
+    assert!(answered.iter().all(Result::is_ok));
+    assert_eq!(
+        bench.counts_in("project_1").await,
+        vec![a_count("scene_1", 20)]
+    );
+}
