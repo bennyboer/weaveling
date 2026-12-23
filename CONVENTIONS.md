@@ -350,7 +350,7 @@ These points are checked in the review of every slice that writes data or sends 
 - **A message is taken in by one instance, its neighbour perhaps by another at the same time.** So every listener follows "Received twice, received late" above.
 - **A chore is done once.** It takes its lease before it does anything (`chores::LeasedChores`).
 - **A secret that must agree is a setting.** Every instance is given the same `address_key` and passkey sealing key. A key drawn at start is good for its own instance alone.
-- **It is tested with two instances.** A test that claims something holds across instances builds two of them in one process, on one store and one `InProcessBroadcasting`, as `relayed_scenes` and `key_service` do.
+- **It is tested with several instances.** A test that claims something holds across instances builds two of them in one process, on one store and one `InProcessBroadcasting`, as `relayed_scenes` and `key_service` do. What holds for the whole service is tested on three, each on a runtime of its own with pools and a NATS connection of its own, so one can crash or be swapped for a new one (`services/api/tests/instances`). The browser suite runs through two behind one address (`npm run test:instances`).
 
 ## A list is kept by listening
 

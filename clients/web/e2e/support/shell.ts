@@ -2,7 +2,10 @@ import { expect, type Page } from "@playwright/test";
 
 import { followingLive } from "./live";
 
-export const API = "http://127.0.0.1:3100/api";
+/** Where the tests open the service, as their config says. */
+export const ORIGIN = process.env.WEAVELING_E2E_ORIGIN ?? "http://127.0.0.1:3100";
+
+export const API = `${ORIGIN}/api`;
 
 const aName = (of: string) =>
   `Project ${of} ${crypto.randomUUID().slice(0, 8)}`;

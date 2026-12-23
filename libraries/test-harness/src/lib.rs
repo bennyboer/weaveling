@@ -140,7 +140,9 @@ async fn connect(connections: u32) -> PgPool {
         .expect("postgres should be reachable — try `docker compose up -d`")
 }
 
-async fn connect_to(schema: &str) -> PgPool {
+/// A pool on the schema of that name, as each instance of the service holds its own.
+/// The fixture does not close it, so whoever holds it closes it, or drops it.
+pub async fn connect_to(schema: &str) -> PgPool {
     let search_path = format!(r#"SET search_path TO "{schema}"; {SERIALIZABLE}"#);
 
     PgPoolOptions::new()

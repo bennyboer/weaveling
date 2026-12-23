@@ -28,6 +28,7 @@ pub fn migrations() -> Migrator {
 
 /// The chore leases, stored on PostgreSQL in the database whose chores they are.
 /// Each lease is taken in one statement of its own, so two instances never both take it.
+/// A statement that lost the race to another instance is run again, and then finds the lease held.
 pub struct PostgresChoreLeases {
     pool: PgPool,
 }
@@ -46,31 +47,35 @@ impl ChoreLeases for PostgresChoreLeases {
         now: OffsetDateTime,
         until: OffsetDateTime,
     ) -> Result<Lease, ChoreLeasesError> {
-        let taken: Option<i64> = sqlx::query_scalar(TAKE)
-            .bind(lease)
-            .bind(clock::in_microseconds(now))
-            .bind(clock::in_microseconds(until))
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(ChoreLeasesError::backend)?;
+        let taken: Option<i64> = transacting::postgres::retried(|| {
+            sqlx::query_scalar(TAKE)
+                .bind(lease)
+                .bind(clock::in_microseconds(now))
+                .bind(clock::in_microseconds(until))
+                .fetch_optional(&self.pool)
+        })
+        .await
+        .map_err(ChoreLeasesError::backend)?;
         if taken.is_some() {
             return Ok(Lease::Taken);
         }
-        let held_until: Option<i64> = sqlx::query_scalar(HELD_UNTIL)
-            .bind(lease)
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(ChoreLeasesError::backend)?;
+        let held_until: Option<i64> = transacting::postgres::retried(|| {
+            sqlx::query_scalar(HELD_UNTIL)
+                .bind(lease)
+                .fetch_optional(&self.pool)
+        })
+        .await
+        .map_err(ChoreLeasesError::backend)?;
 
         crate::held_until(held_until, now)
     }
 
     async fn hand_back(&self, lease: &str) -> Result<bool, ChoreLeasesError> {
-        let handed_back = sqlx::query(HAND_BACK)
-            .bind(lease)
-            .execute(&self.pool)
-            .await
-            .map_err(ChoreLeasesError::backend)?;
+        let handed_back = transacting::postgres::retried(|| {
+            sqlx::query(HAND_BACK).bind(lease).execute(&self.pool)
+        })
+        .await
+        .map_err(ChoreLeasesError::backend)?;
 
         Ok(handed_back.rows_affected() > 0)
     }

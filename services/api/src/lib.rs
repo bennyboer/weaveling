@@ -336,6 +336,7 @@ impl Adapters {
                 clock: self.clock.clone(),
                 consumers_for_each_listener: messaging::CONSUMERS_FOR_EACH_LISTENER,
                 handled_at_once: messaging::HANDLED_AT_ONCE,
+                ack_wait: jetstream::ACK_WAIT,
             })),
         }
     }

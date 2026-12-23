@@ -1,5 +1,6 @@
 #![cfg(feature = "postgres")]
 
+mod instances;
 mod journeys;
 mod load;
 mod mail_drop;

@@ -11,8 +11,9 @@ import {
   type Server,
   confirmedByHerPassword,
 } from "./support/accounts";
+import { ORIGIN } from "./support/shell";
 
-test.use({ baseURL: "http://localhost:3100" });
+test.use({ baseURL: `http://localhost:${new URL(ORIGIN).port}` });
 
 async function aSecurityKey(page: Page) {
   const devtools = await page.context().newCDPSession(page);

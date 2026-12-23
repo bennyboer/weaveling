@@ -6892,6 +6892,7 @@ dependencies = [
  "tracing",
  "weaveling-clock",
  "weaveling-test-harness",
+ "weaveling-transacting",
 ]
 
 [[package]]

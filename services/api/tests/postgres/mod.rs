@@ -10,7 +10,7 @@ use wiring::Databases;
 use crate::journeys::{Backend, DATABASES};
 
 pub struct OnPostgres {
-    fixture: PostgresFixture,
+    pub fixture: PostgresFixture,
     schemas: SchemaEach,
 }
 

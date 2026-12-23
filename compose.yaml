@@ -37,6 +37,38 @@ services:
       timeout: 3s
       retries: 15
 
+  # The profile `instances`: a PostgreSQL of its own, kept in memory and fresh
+  # each time it is made, which scripts/instances.mjs starts two instances of
+  # the service on, and nginx in front of them, as a deployment would put it.
+  # The browser tests go through the script's own balancer instead.
+  postgres-instances:
+    image: postgres:18-alpine
+    profiles: ["instances"]
+    command: ["postgres", "-c", "max_connections=300"]
+    environment:
+      POSTGRES_USER: weaveling
+      POSTGRES_PASSWORD: weaveling
+      POSTGRES_DB: weaveling
+    ports:
+      - "5433:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U weaveling -d weaveling"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  nginx:
+    image: nginx:1.30-alpine
+    profiles: ["instances"]
+    ports:
+      - "3300:3300"
+    volumes:
+      - ./docker/nginx/instances.conf:/etc/nginx/conf.d/default.conf:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
 volumes:
   written:
   streamed:

@@ -90,6 +90,40 @@ pub async fn a_lease_run_out_is_still_handed_back_but_one_never_taken_is_not<W: 
     assert!(!handed_back(bench, "never").await);
 }
 
+pub async fn a_lease_taken_by_several_at_once_is_taken_by_one_and_held_for_the_rest<
+    W: Workbench,
+>(
+    bench: &W,
+) {
+    // given: a lease held before, which has run out
+    taken(bench, "sweep", 0, 60).await;
+
+    // when: four instances take it at once
+    let take = || bench.leases().take("sweep", at(100), at(160));
+    let (first, second, third, fourth) = tokio::join!(take(), take(), take(), take());
+
+    // then: each is answered
+    let answers: Vec<Lease> = [first, second, third, fourth]
+        .into_iter()
+        .map(|answer| answer.expect("taking at once should be answered, not fail"))
+        .collect();
+    // and: one of them took it, and the others were told until when it is held
+    assert_eq!(
+        answers
+            .iter()
+            .filter(|answer| **answer == Lease::Taken)
+            .count(),
+        1,
+        "answered {answers:?}"
+    );
+    assert!(
+        answers
+            .iter()
+            .all(|answer| matches!(answer, Lease::Taken) || *answer == Lease::HeldUntil(at(160))),
+        "answered {answers:?}"
+    );
+}
+
 #[macro_export]
 macro_rules! conformance_case {
     ($workbench:ty, $case:ident) => {
@@ -117,6 +151,10 @@ macro_rules! conformance_tests {
         $crate::conformance_case!(
             $workbench,
             a_lease_run_out_is_still_handed_back_but_one_never_taken_is_not
+        );
+        $crate::conformance_case!(
+            $workbench,
+            a_lease_taken_by_several_at_once_is_taken_by_one_and_held_for_the_rest
         );
     };
 }

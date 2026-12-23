@@ -88,6 +88,7 @@ jobs:
           - { name: local, run: "test:local", traces: e2e-local }
           - { name: accounts, run: "test:accounts", traces: e2e-accounts }
           - { name: nats, run: "test:nats", traces: e2e-nats, nats: true }
+          - { name: instances, run: "test:instances", traces: e2e-instances, nats: true }
 
     steps:
       - uses: actions/checkout@v4

@@ -34,7 +34,7 @@ pub trait ChoreLeases: Send + Sync {
 
 #[derive(Debug, Error)]
 pub enum ChoreLeasesError {
-    #[error("the chore leases could not be reached")]
+    #[error("the chore leases could not be reached: {0}")]
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
