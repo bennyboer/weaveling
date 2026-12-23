@@ -26,5 +26,5 @@ feedback-rest = { version = "0.1.0", path = "../adapters/rest", package = "weave
 feedback-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-feedback-messaging" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "feedback-catalog/postgres", "transacting/postgres", "accounts-support/postgres", "guests-support/postgres", "readings-support/postgres", "tombstones/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "feedback-catalog/sqlite", "transacting/sqlite", "accounts-support/sqlite", "guests-support/sqlite", "readings-support/sqlite", "tombstones/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "feedback-catalog/postgres", "transacting/postgres", "accounts-support/postgres", "guests-support/postgres", "readings-support/postgres", "tombstones/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "feedback-catalog/sqlite", "transacting/sqlite", "accounts-support/sqlite", "guests-support/sqlite", "readings-support/sqlite", "tombstones/sqlite"]

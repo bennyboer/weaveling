@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use belonging::{Belongings, InMemoryBelongings};
+use chores::{ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::EventStore;
 use live::{BroadcastChangesListener, Broadcaster};
 use outbox::Outbox;
@@ -24,6 +25,8 @@ use wiring::{Context, EventSourced, Feature, Heard, Wired};
 pub const LIVE: &str = "broadcast-outline-changes";
 
 pub struct Ports {
+    /// The leases its chores take, kept beside its own tables.
+    pub chore_leases: Arc<dyn ChoreLeases>,
     pub events: Arc<dyn EventStore<OutlineEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn OutlineCatalog>,
@@ -148,6 +151,7 @@ impl Feature for OutlineFeature {
         let tombstones = InMemoryTombstones::new();
 
         Ok(Ports {
+            chore_leases: Arc::new(InMemoryChoreLeases::new()),
             events,
             transactions,
             catalog: Arc::new(InMemoryOutlineCatalog::new(tombstones.clone())),
@@ -177,6 +181,7 @@ impl Feature for OutlineFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
             events,
             transactions,
             catalog: Arc::new(outline_catalog::PostgresOutlineCatalog::new(pool.clone())),
@@ -192,6 +197,7 @@ impl Feature for OutlineFeature {
     #[cfg(feature = "postgres")]
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::postgres::migrations(),
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             outline_catalog::postgres::migrations(),
@@ -222,6 +228,7 @@ impl Feature for OutlineFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
             events,
             transactions,
             catalog: Arc::new(outline_catalog::SqliteOutlineCatalog::new(pool.clone())),
@@ -237,6 +244,7 @@ impl Feature for OutlineFeature {
     #[cfg(feature = "sqlite")]
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::sqlite::migrations(),
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             outline_catalog::sqlite::migrations(),
@@ -248,6 +256,10 @@ impl Feature for OutlineFeature {
         .into_iter()
         .chain(Heard::sqlite_migrations())
         .collect()
+    }
+
+    fn chore_leases(ports: &Ports) -> Arc<dyn ChoreLeases> {
+        ports.chore_leases.clone()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

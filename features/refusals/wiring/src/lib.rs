@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chores::Chore;
+use chores::{Chore, ChoreLeases, InMemoryChoreLeases};
 use tombstones::ForgetOldTombstones;
 
 use live::Broadcaster;
@@ -45,6 +45,8 @@ impl Chore for ForgetOldRefusals {
 }
 
 pub struct Ports {
+    /// The leases its chores take, kept beside its own tables.
+    pub chore_leases: Arc<dyn ChoreLeases>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn RefusalCatalog>,
     pub outbox: Arc<dyn Outbox>,
@@ -110,6 +112,7 @@ impl Feature for RefusalFeature {
 
     async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
+            chore_leases: Arc::new(InMemoryChoreLeases::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryRefusalCatalog::new()),
             outbox: Arc::new(InMemoryOutbox::new(
@@ -126,6 +129,7 @@ impl Feature for RefusalFeature {
         context: &Context,
     ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
+            chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
             transactions: Arc::new(transacting::PostgresTransactions::new(pool.clone())),
             catalog: Arc::new(refusals_catalog::PostgresRefusalCatalog::new(pool.clone())),
             outbox: Arc::new(outbox::PostgresOutbox::new(
@@ -140,6 +144,7 @@ impl Feature for RefusalFeature {
     #[cfg(feature = "postgres")]
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::postgres::migrations(),
             refusals_catalog::postgres::migrations(),
             outbox::postgres::migrations(),
         ]
@@ -154,6 +159,7 @@ impl Feature for RefusalFeature {
         context: &Context,
     ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
+            chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
             transactions: Arc::new(transacting::SqliteTransactions::new(pool.clone())),
             catalog: Arc::new(refusals_catalog::SqliteRefusalCatalog::new(pool.clone())),
             outbox: Arc::new(outbox::SqliteOutbox::new(
@@ -168,12 +174,17 @@ impl Feature for RefusalFeature {
     #[cfg(feature = "sqlite")]
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::sqlite::migrations(),
             refusals_catalog::sqlite::migrations(),
             outbox::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())
         .collect()
+    }
+
+    fn chore_leases(ports: &Ports) -> Arc<dyn ChoreLeases> {
+        ports.chore_leases.clone()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

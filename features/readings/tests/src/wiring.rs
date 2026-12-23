@@ -4,6 +4,7 @@ use access::{AccessAuthorizer, InMemoryAccess, KnownAccess};
 use accounts_support::InMemoryAccountPeople;
 use admitting::Routes;
 use axum_test::TestServer;
+use chores::InMemoryChoreLeases;
 use clock::Clock;
 use eventsourcing::{Agent, InMemoryEventStore};
 use guests_support::InMemoryGuestAccess;
@@ -54,6 +55,7 @@ impl Bench {
         let contents = Arc::new(InMemoryReadingCopyContents::new());
         let guest_access = Arc::new(InMemoryGuestAccess::new(self.tombstones.clone()));
         let ports = readings_wiring::Ports {
+            chore_leases: Arc::new(InMemoryChoreLeases::new()),
             books: self.books,
             scene_texts: self.scene_texts,
             copies: Arc::new(InMemoryReadingCopyCatalog::new()),

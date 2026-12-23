@@ -5,6 +5,7 @@ edition.workspace = true
 publish = false
 
 [dev-dependencies]
+chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 async-trait = { workspace = true }
 speech = { version = "0.1.0", path = "../../../libraries/speech", package = "weaveling-speech" }

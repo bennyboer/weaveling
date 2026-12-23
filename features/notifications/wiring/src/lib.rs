@@ -3,6 +3,7 @@ mod forgetting;
 
 use std::sync::Arc;
 
+use chores::{ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::{EventStore, InMemoryEventStore};
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
@@ -33,6 +34,8 @@ use crate::claims::RecordClaimsHeldTooLong;
 use crate::forgetting::ForgetOldNotices;
 
 pub struct Ports {
+    /// The leases its chores take, kept beside its own tables.
+    pub chore_leases: Arc<dyn ChoreLeases>,
     pub accounts: AccountParts,
     pub projects: ProjectParts,
     pub events: Arc<dyn EventStore<NoticeEvent>>,
@@ -84,9 +87,10 @@ pub async fn assembled_notifications(
     links_to: Option<String>,
     mail_cap: HourlyCap,
 ) -> Result<Assembled, Unprepared> {
+    let ports_kept = wiring::ports::<NotificationsFeature>(storage, context).await?;
     let ports = Ports {
         mailing: links_to.map(|public_url| NoticeMailing::through(mailer, &public_url, mail_cap)),
-        ..wiring::ports::<NotificationsFeature>(storage, context).await?
+        ..ports_kept
     };
     let wired = NotificationsFeature::wire(&ports, context).await?;
 
@@ -97,6 +101,7 @@ pub async fn assembled_notifications(
         listeners: wired.listeners,
         settling: wired.settling,
         chores: wired.chores,
+        chore_leases: ports.chore_leases.clone(),
     })
 }
 
@@ -201,6 +206,7 @@ impl Feature for NotificationsFeature {
         let tombstones = InMemoryTombstones::new();
 
         Ok(Ports {
+            chore_leases: Arc::new(InMemoryChoreLeases::new()),
             events,
             settings: Arc::new(InMemoryEventStore::new()),
             transactions,
@@ -232,6 +238,7 @@ impl Feature for NotificationsFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
             events,
             settings: Arc::new(eventsourcing::PostgresEventStore::new(
                 pool.clone(),
@@ -261,6 +268,7 @@ impl Feature for NotificationsFeature {
     #[cfg(feature = "postgres")]
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::postgres::migrations(),
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             notifications_catalog::postgres::migrations(),
@@ -289,6 +297,7 @@ impl Feature for NotificationsFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
             events,
             settings: Arc::new(eventsourcing::SqliteEventStore::new(
                 pool.clone(),
@@ -316,6 +325,7 @@ impl Feature for NotificationsFeature {
     #[cfg(feature = "sqlite")]
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::sqlite::migrations(),
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             notifications_catalog::sqlite::migrations(),
@@ -325,6 +335,10 @@ impl Feature for NotificationsFeature {
             tombstones::sqlite::migrations(),
             inbox::sqlite::migrations(),
         ]
+    }
+
+    fn chore_leases(ports: &Ports) -> Arc<dyn ChoreLeases> {
+        ports.chore_leases.clone()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

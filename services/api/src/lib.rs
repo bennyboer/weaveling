@@ -29,11 +29,13 @@ use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use axum::{middleware, routing};
 use boards_wiring::BoardFeature;
+use chores::InMemoryChoreLeases;
 use clock::Clock;
 use eventsourcing::Agent;
 use feedback_wiring::FeedbackFeature;
 use guests_wiring::RecognisingGuests;
 use ideas_wiring::IdeaFeature;
+use jetstream::FillingAlarm;
 use live::Topics;
 use mailing::{LoggingMailer, Mailer};
 use messaging::{
@@ -52,7 +54,7 @@ use crate::flaky::FlakyListener;
 
 pub use accounts::{Accounts, UnreadableAccounts, WEAVELING_ACCOUNTS};
 pub use backend::{Backend, Unchosen, WEAVELING_DATA, WEAVELING_DATABASE_URL};
-pub use chores::{Chore, Chores};
+pub use chores::{Chore, ChoreLeases, Chores, LeasedChores};
 pub use client::{ServedClient, serving_the_client};
 pub use flaky::{Flakiness, Unflaky, WEAVELING_FLAKY};
 pub use its_own::answering_only_its_own;
@@ -89,6 +91,8 @@ pub struct Adapters {
     dispatcher: Arc<InProcessDispatcher>,
     deliveries: Arc<dyn Deliveries>,
     messages: Messages,
+    /// The leases of the chores that belong to the messaging, kept in its own database.
+    messaging_leases: Arc<dyn ChoreLeases>,
     features: Vec<Assembled>,
     accounts: Option<AssembledAccounts>,
     recognising_guests: Option<RecognisingGuests>,
@@ -137,10 +141,10 @@ impl Adapters {
         secrets: Secrets,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, Unprepared> {
-        let deliveries: Arc<dyn Deliveries> = match &messages {
-            Messages::InTheDatabase => deliveries(&storage).await?,
-            Messages::OverNats(_) => Arc::new(InMemoryDeliveries::new()),
-        };
+        let MessagingDatabase {
+            deliveries,
+            leases: messaging_leases,
+        } = messaging_database(&storage, &messages).await?;
         let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
         let publisher: Arc<dyn Publisher> = match &messages {
             Messages::InTheDatabase => dispatcher.clone(),
@@ -239,6 +243,7 @@ impl Adapters {
             dispatcher,
             deliveries,
             messages,
+            messaging_leases,
             features,
             accounts,
             recognising_guests,
@@ -343,15 +348,29 @@ impl Adapters {
         )
     }
 
-    pub fn chores(&self) -> Vec<Arc<dyn Chore>> {
+    /// Every feature's chores with the leases kept in its database,
+    /// and on NATS the chore that watches how full the stream is, with the messaging's leases.
+    pub fn chores(&self) -> Vec<LeasedChores> {
+        let messaging: Vec<Arc<dyn Chore>> = match &self.messages {
+            Messages::InTheDatabase => Vec::new(),
+            Messages::OverNats(jetstream) => vec![Arc::new(FillingAlarm::new(
+                (**jetstream).clone(),
+                self.messaging_leases.clone(),
+                self.clock.clone(),
+            ))],
+        };
+
         self.features
             .iter()
-            .flat_map(|feature| feature.chores.clone())
-            .chain(
-                self.accounts
-                    .iter()
-                    .flat_map(|accounts| accounts.chores.clone()),
-            )
+            .map(Assembled::leased_chores)
+            .chain(self.accounts.iter().map(|accounts| LeasedChores {
+                leases: accounts.chore_leases.clone(),
+                chores: accounts.chores.clone(),
+            }))
+            .chain([LeasedChores {
+                leases: self.messaging_leases.clone(),
+                chores: messaging,
+            }])
             .collect()
     }
 
@@ -371,22 +390,55 @@ impl Adapters {
     }
 }
 
-async fn deliveries(storage: &Storage) -> Result<Arc<dyn Deliveries>, Unprepared> {
+/// What the messaging keeps in a database of its own.
+struct MessagingDatabase {
+    /// The deliveries, kept there only with the messages in the database, in memory on NATS where none are queued.
+    deliveries: Arc<dyn Deliveries>,
+    leases: Arc<dyn ChoreLeases>,
+}
+
+async fn messaging_database(
+    storage: &Storage,
+    messages: &Messages,
+) -> Result<MessagingDatabase, Unprepared> {
+    let in_the_database = matches!(messages, Messages::InTheDatabase);
     match storage {
-        Storage::InMemory => Ok(Arc::new(InMemoryDeliveries::new())),
+        Storage::InMemory => Ok(MessagingDatabase {
+            deliveries: Arc::new(InMemoryDeliveries::new()),
+            leases: Arc::new(InMemoryChoreLeases::new()),
+        }),
         #[cfg(feature = "postgres")]
         Storage::Postgres(databases) => {
             let pool = databases.ready(MESSAGING).await?;
-            wiring::postgres::lay_out(MESSAGING, &pool, messaging::postgres::migrations()).await?;
+            wiring::postgres::lay_out(MESSAGING, &pool, chores::postgres::migrations()).await?;
+            let deliveries: Arc<dyn Deliveries> = if in_the_database {
+                wiring::postgres::lay_out(MESSAGING, &pool, messaging::postgres::migrations())
+                    .await?;
+                Arc::new(messaging::PostgresDeliveries::new(pool.clone()))
+            } else {
+                Arc::new(InMemoryDeliveries::new())
+            };
 
-            Ok(Arc::new(messaging::PostgresDeliveries::new(pool)))
+            Ok(MessagingDatabase {
+                deliveries,
+                leases: Arc::new(chores::PostgresChoreLeases::new(pool)),
+            })
         }
         #[cfg(feature = "sqlite")]
         Storage::Sqlite(files) => {
             let pool = files.ready(MESSAGING).await?;
-            wiring::sqlite::lay_out(MESSAGING, &pool, messaging::sqlite::migrations()).await?;
+            wiring::sqlite::lay_out(MESSAGING, &pool, chores::sqlite::migrations()).await?;
+            let deliveries: Arc<dyn Deliveries> = if in_the_database {
+                wiring::sqlite::lay_out(MESSAGING, &pool, messaging::sqlite::migrations()).await?;
+                Arc::new(messaging::SqliteDeliveries::new(pool.clone()))
+            } else {
+                Arc::new(InMemoryDeliveries::new())
+            };
 
-            Ok(Arc::new(messaging::SqliteDeliveries::new(pool)))
+            Ok(MessagingDatabase {
+                deliveries,
+                leases: Arc::new(chores::SqliteChoreLeases::new(pool)),
+            })
         }
     }
 }

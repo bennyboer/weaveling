@@ -124,6 +124,15 @@ async fn adapters_mailing<B: Backend>(
 
 /// Serves the adapters and relays what they write, their listeners ready to hear before anything is relayed,
 /// as the server starts.
+/// Every chore of the service, whatever leases it takes, to be carried out by name.
+fn every_chore(adapters: &Adapters) -> Vec<Arc<dyn Chore>> {
+    adapters
+        .chores()
+        .into_iter()
+        .flat_map(|leased| leased.chores)
+        .collect()
+}
+
 async fn served_and_relayed(adapters: Adapters) -> (TestServer, Relays) {
     let consuming = adapters.consuming_messages();
     let outboxes = adapters.outboxes();
@@ -157,7 +166,7 @@ impl<B: Backend> Journey<B> {
         let backend = B::setup().await;
         let clock = Arc::new(Later::default());
         let adapters = adapters_on(&backend, accounts, clock.clone()).await;
-        let chores = adapters.chores();
+        let chores = every_chore(&adapters);
 
         Self {
             backend,
@@ -173,7 +182,7 @@ impl<B: Backend> Journey<B> {
         let backend = B::setup().await;
         let clock = Arc::new(Later::default());
         let adapters = adapters_on(&backend, Accounts::Off, clock.clone()).await;
-        let chores = adapters.chores();
+        let chores = every_chore(&adapters);
         let (server, relays) = served_and_relayed(adapters).await;
 
         Self {
@@ -224,7 +233,7 @@ impl<B: Backend> Journey<B> {
             clock.clone(),
         )
         .await;
-        let chores = adapters.chores();
+        let chores = every_chore(&adapters);
         let (mut server, relays) = served_and_relayed(adapters).await;
         server.save_cookies();
         server

@@ -13,6 +13,7 @@ time = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tracing = { workspace = true }
 
+chores = { version = "0.1.0", path = "../chores", package = "weaveling-chores" }
 clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
 
 messaging = { version = "0.1.0", path = "../messaging", package = "weaveling-messaging" }

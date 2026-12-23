@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use accounts_support::InMemoryAccountPeople;
 use async_trait::async_trait;
-use chores::Chore;
+use chores::{Chore, ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::EventStore;
 use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
 use live::{Broadcaster, Teller};
@@ -64,6 +64,8 @@ impl Chore for DeleteDueCopies {
 }
 
 pub struct Ports {
+    /// The leases its chores take, kept beside its own tables.
+    pub chore_leases: Arc<dyn ChoreLeases>,
     pub books: Arc<dyn KnownBooks>,
     pub scene_texts: Arc<dyn KnownSceneTexts>,
     pub copies: Arc<dyn ReadingCopyCatalog>,
@@ -179,6 +181,7 @@ impl Feature for ReadingsFeature {
         let tombstones = InMemoryTombstones::new();
 
         Ok(Ports {
+            chore_leases: Arc::new(InMemoryChoreLeases::new()),
             books: Arc::new(InMemoryKnownBooks::new(tombstones.clone())),
             scene_texts: Arc::new(InMemoryKnownSceneTexts::new(tombstones.clone())),
             copies: Arc::new(InMemoryReadingCopyCatalog::new()),
@@ -210,6 +213,7 @@ impl Feature for ReadingsFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
             books: Arc::new(readings_catalog::PostgresKnownBooks::new(pool.clone())),
             scene_texts: Arc::new(readings_catalog::PostgresKnownSceneTexts::new(pool.clone())),
             copies: Arc::new(readings_catalog::PostgresReadingCopyCatalog::new(
@@ -233,6 +237,7 @@ impl Feature for ReadingsFeature {
     #[cfg(feature = "postgres")]
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::postgres::migrations(),
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             readings_catalog::postgres::migrations(),
@@ -262,6 +267,7 @@ impl Feature for ReadingsFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
             books: Arc::new(readings_catalog::SqliteKnownBooks::new(pool.clone())),
             scene_texts: Arc::new(readings_catalog::SqliteKnownSceneTexts::new(pool.clone())),
             copies: Arc::new(readings_catalog::SqliteReadingCopyCatalog::new(
@@ -285,6 +291,7 @@ impl Feature for ReadingsFeature {
     #[cfg(feature = "sqlite")]
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::sqlite::migrations(),
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             readings_catalog::sqlite::migrations(),
@@ -295,6 +302,10 @@ impl Feature for ReadingsFeature {
         .into_iter()
         .chain(Heard::sqlite_migrations())
         .collect()
+    }
+
+    fn chore_leases(ports: &Ports) -> Arc<dyn ChoreLeases> {
+        ports.chore_leases.clone()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

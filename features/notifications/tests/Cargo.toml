@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dev-dependencies]
+chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 speech = { version = "0.1.0", path = "../../../libraries/speech", package = "weaveling-speech" }
 eventpublishing = { version = "0.1.0", path = "../../../libraries/eventpublishing", package = "weaveling-eventpublishing", features = ["testing"] }

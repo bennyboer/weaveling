@@ -25,8 +25,8 @@ readings-rest = { version = "0.1.0", path = "../adapters/rest", package = "weave
 readings-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-readings-store" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "readings-catalog/postgres", "transacting/postgres", "accounts-support/postgres", "guests-support/postgres", "tombstones/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "readings-catalog/sqlite", "transacting/sqlite", "accounts-support/sqlite", "guests-support/sqlite", "tombstones/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "readings-catalog/postgres", "transacting/postgres", "accounts-support/postgres", "guests-support/postgres", "tombstones/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "readings-catalog/sqlite", "transacting/sqlite", "accounts-support/sqlite", "guests-support/sqlite", "tombstones/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

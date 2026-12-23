@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use chores::InMemoryChoreLeases;
 use clock::FixedClock;
 use eventpublishing::published_in;
 use eventsourcing::{AggregateId, EventStore, InMemoryEventStore, Version};
@@ -75,6 +76,7 @@ async fn a_workbench_through(mailer: Option<Arc<dyn Mailer>>, mailbox: Arc<FakeM
     ));
     let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
     let ports = Ports {
+        chore_leases: Arc::new(InMemoryChoreLeases::new()),
         events: store.clone(),
         settings: Arc::new(InMemoryEventStore::new()),
         transactions: Arc::new(InMemoryTransactions::new()),

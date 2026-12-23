@@ -16,7 +16,7 @@ use accounts_messaging::{
 };
 use accounts_secrets::InMemorySecrets;
 use admitting::Routes;
-use chores::Chore;
+use chores::{Chore, ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::EventStore;
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use mailing::{LoggingMailer, Mailer};
@@ -29,6 +29,8 @@ use trash::{InMemoryTrash, PurgeTheTrash, Trash};
 use wiring::{Context, EventSourced, Feature, Storage, Unprepared, Wired};
 
 pub struct Ports {
+    /// The leases its chores take, kept beside its own tables.
+    pub chore_leases: Arc<dyn ChoreLeases>,
     pub events: Arc<dyn EventStore<AccountEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub secrets: SecretStores,
@@ -112,6 +114,8 @@ pub struct AssembledAccounts {
     pub outbox: Arc<dyn Outbox>,
     pub listeners: Vec<Arc<dyn Listener>>,
     pub chores: Vec<Arc<dyn Chore>>,
+    /// The leases the accounts' chores take, kept in their own database.
+    pub chore_leases: Arc<dyn ChoreLeases>,
 }
 
 pub async fn assembled_accounts(
@@ -119,9 +123,10 @@ pub async fn assembled_accounts(
     context: &Context,
     mailer: Arc<dyn Mailer>,
 ) -> Result<AssembledAccounts, Unprepared> {
+    let ports_kept = wiring::ports::<AccountFeature>(storage, context).await?;
     let ports = Ports {
         mailer,
-        ..wiring::ports::<AccountFeature>(storage, context).await?
+        ..ports_kept
     };
 
     Ok(AssembledAccounts::serving(
@@ -129,6 +134,7 @@ pub async fn assembled_accounts(
         ports.outbox.clone(),
         listeners(&ports, context),
         chores(&ports, context),
+        ports.chore_leases.clone(),
     ))
 }
 
@@ -138,6 +144,7 @@ impl AssembledAccounts {
         outbox: Arc<dyn Outbox>,
         listeners: Vec<Arc<dyn Listener>>,
         chores: Vec<Arc<dyn Chore>>,
+        chore_leases: Arc<dyn ChoreLeases>,
     ) -> Self {
         Self {
             routes: accounts_rest::router(core.clone()),
@@ -145,6 +152,7 @@ impl AssembledAccounts {
             outbox,
             listeners,
             chores,
+            chore_leases,
         }
     }
 
@@ -154,6 +162,7 @@ impl AssembledAccounts {
             self.outbox,
             self.listeners,
             self.chores,
+            self.chore_leases,
         )
     }
 
@@ -163,6 +172,7 @@ impl AssembledAccounts {
             self.outbox,
             self.listeners,
             self.chores,
+            self.chore_leases,
         )
     }
 
@@ -172,6 +182,7 @@ impl AssembledAccounts {
             self.outbox,
             self.listeners,
             self.chores,
+            self.chore_leases,
         )
     }
 
@@ -181,6 +192,7 @@ impl AssembledAccounts {
             self.outbox,
             self.listeners,
             self.chores,
+            self.chore_leases,
         )
     }
 }
@@ -203,6 +215,7 @@ impl Feature for AccountFeature {
         let tombstones = InMemoryTombstones::new();
 
         Ok(Ports {
+            chore_leases: Arc::new(InMemoryChoreLeases::new()),
             events,
             transactions,
             secrets: SecretStores::kept_by(secrets, Arc::new(InMemoryThrottles::default())),
@@ -232,6 +245,7 @@ impl Feature for AccountFeature {
         let throttles = Arc::new(throttling::PostgresThrottles::new(pool.clone()));
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
             events,
             transactions,
             secrets: SecretStores::kept_by(secrets, throttles),
@@ -250,6 +264,7 @@ impl Feature for AccountFeature {
     #[cfg(feature = "postgres")]
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::postgres::migrations(),
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             accounts_secrets::postgres::migrations(),
@@ -278,6 +293,7 @@ impl Feature for AccountFeature {
         let throttles = Arc::new(throttling::SqliteThrottles::new(pool.clone()));
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
             events,
             transactions,
             secrets: SecretStores::kept_by(secrets, throttles),
@@ -296,6 +312,7 @@ impl Feature for AccountFeature {
     #[cfg(feature = "sqlite")]
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::sqlite::migrations(),
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             accounts_secrets::sqlite::migrations(),
@@ -306,6 +323,10 @@ impl Feature for AccountFeature {
             projects_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
         ]
+    }
+
+    fn chore_leases(ports: &Ports) -> Arc<dyn ChoreLeases> {
+        ports.chore_leases.clone()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

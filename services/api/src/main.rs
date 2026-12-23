@@ -150,7 +150,7 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
             backend.cadence(),
         ),
         settling,
-        Chores::started(chores),
+        Chores::started(chores, Arc::new(SystemClock)),
     )
 }
 

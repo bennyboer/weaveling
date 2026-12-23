@@ -6,7 +6,7 @@ use live::Topic;
 use messaging::Listener;
 use outbox::Outbox;
 
-use chores::Chore;
+use chores::{Chore, ChoreLeases, LeasedChores};
 
 use crate::{Context, Settling, Unprepared, Wired};
 
@@ -56,6 +56,9 @@ pub trait Feature {
 
     fn outbox(ports: &Self::Ports) -> Option<Arc<dyn Outbox>>;
 
+    /// The leases the feature's chores take, kept beside its own tables.
+    fn chore_leases(ports: &Self::Ports) -> Arc<dyn ChoreLeases>;
+
     fn wire(
         ports: &Self::Ports,
         context: &Context,
@@ -92,6 +95,18 @@ pub struct Assembled {
     pub listeners: Vec<Arc<dyn Listener>>,
     pub settling: Vec<Arc<dyn Settling>>,
     pub chores: Vec<Arc<dyn Chore>>,
+    /// The leases the feature's chores take, kept in the feature's own database.
+    pub chore_leases: Arc<dyn ChoreLeases>,
+}
+
+impl Assembled {
+    /// The feature's chores, with the leases they take.
+    pub fn leased_chores(&self) -> LeasedChores {
+        LeasedChores {
+            leases: self.chore_leases.clone(),
+            chores: self.chores.clone(),
+        }
+    }
 }
 
 pub async fn assemble<F: Feature>(
@@ -108,6 +123,7 @@ pub async fn assemble<F: Feature>(
         listeners: wired.listeners,
         settling: wired.settling,
         chores: wired.chores,
+        chore_leases: F::chore_leases(&ports),
     })
 }
 

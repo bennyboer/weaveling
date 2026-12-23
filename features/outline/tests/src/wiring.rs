@@ -5,6 +5,7 @@ use access::{AccessAuthorizer, AccessError, HearsAccess, InMemoryAccess, KnownAc
 use admitting::Routes;
 use async_trait::async_trait;
 use belonging::InMemoryBelongings;
+use chores::InMemoryChoreLeases;
 use clock::Clock;
 use eventsourcing::{AccountId, InMemoryEventStore, Version};
 use inbox::InMemoryInbox;
@@ -311,6 +312,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
     let catalog = Arc::new(InMemoryOutlineCatalog::new(tombstones.clone()));
     let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
     let ports = outline_wiring::Ports {
+        chore_leases: Arc::new(InMemoryChoreLeases::new()),
         events: store.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         catalog: catalog.clone(),
@@ -346,6 +348,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         move || {
             outline_wiring::core(
                 &outline_wiring::Ports {
+                    chore_leases: Arc::new(InMemoryChoreLeases::new()),
                     events: store.clone(),
                     transactions: Arc::new(InMemoryTransactions::new()),
                     catalog: catalog.clone(),

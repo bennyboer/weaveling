@@ -71,6 +71,7 @@ assets-wiring = { version = "0.1.0", path = "../../features/assets/wiring", pack
 default = ["postgres", "sqlite"]
 postgres = [
     "dep:sqlx",
+    "chores/postgres",
     "outbox/postgres",
     "wiring/postgres",
     "accounts-wiring/postgres",
@@ -93,6 +94,7 @@ postgres = [
 ]
 sqlite = [
     "dep:sqlx",
+    "chores/sqlite",
     "messaging/sqlite",
     "outbox/sqlite",
     "wiring/sqlite",

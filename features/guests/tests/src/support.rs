@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use axum::http::StatusCode;
 use axum::http::header::SET_COOKIE;
 use axum_test::{TestResponse, TestServer};
+use chores::InMemoryChoreLeases;
 use clock::{Clock, FixedClock};
 use email::{AddressDigest, EmailAddress};
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, InMemoryEventStore, Version};
@@ -283,6 +284,7 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
     ));
     let tombstones = InMemoryTombstones::new();
     let ports = guests_wiring::Ports {
+        chore_leases: Arc::new(InMemoryChoreLeases::new()),
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new(tombstones.clone())),
         accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
         projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),

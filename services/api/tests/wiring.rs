@@ -1245,7 +1245,7 @@ async fn the_server_does_the_invitations_and_notifications_chores_only_where_the
         let named: Vec<&str> = adapters
             .chores()
             .iter()
-            .map(|chore| chore.named())
+            .flat_map(|leased| leased.chores.iter().map(|chore| chore.named()))
             .collect();
 
         // then: only with accounts does it retire invitations and forget notices and hearings

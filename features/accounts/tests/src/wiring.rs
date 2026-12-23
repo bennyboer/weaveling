@@ -11,7 +11,7 @@ use accounts_secrets::InMemorySecrets;
 use accounts_wiring::Ports;
 use async_trait::async_trait;
 use axum::Router;
-use chores::Chore;
+use chores::{Chore, InMemoryChoreLeases};
 use clock::FixedClock;
 use eventsourcing::{
     AggregateId, EventSourcingService, EventStore, FailsAppending, InMemoryEventStore,
@@ -76,6 +76,7 @@ pub fn a_workbench() -> Wired {
     let tombstones = InMemoryTombstones::new();
     let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
     let ports = Ports {
+        chore_leases: Arc::new(InMemoryChoreLeases::new()),
         events: store.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         secrets: SecretStores::kept_by(secrets.clone(), throttles.clone()),

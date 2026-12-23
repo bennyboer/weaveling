@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use access::{AccessAuthorizer, AccessError, HearsAccess, InMemoryAccess, KnownAccess, Role};
 use admitting::Routes;
 use async_trait::async_trait;
-use chores::Chore;
+use chores::{Chore, InMemoryChoreLeases};
 use clock::Clock;
 use eventsourcing::{AccountId, InMemoryEventStore, Version};
 use inbox::InMemoryInbox;
@@ -227,6 +227,7 @@ fn a_workbench_with(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
     let trash = Arc::new(InMemoryTrash::new());
     let access = Arc::new(Unreliable::default());
     let ports = projects_wiring::Ports {
+        chore_leases: Arc::new(InMemoryChoreLeases::new()),
         events: store.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         catalog: catalog.clone(),

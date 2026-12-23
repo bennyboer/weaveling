@@ -26,8 +26,8 @@ blocks-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveli
 blocks-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-blocks-store" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "inbox/postgres", "registry/postgres", "throttling/postgres", "blocks-catalog/postgres", "projects-support/postgres", "tombstones/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "inbox/sqlite", "registry/sqlite", "throttling/sqlite", "blocks-catalog/sqlite", "projects-support/sqlite", "tombstones/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "inbox/postgres", "registry/postgres", "throttling/postgres", "blocks-catalog/postgres", "projects-support/postgres", "tombstones/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "inbox/sqlite", "registry/sqlite", "throttling/sqlite", "blocks-catalog/sqlite", "projects-support/sqlite", "tombstones/sqlite"]
 
 [dev-dependencies]
 blocks-contract = { version = "0.1.0", path = "../contract", package = "weaveling-blocks-contract" }

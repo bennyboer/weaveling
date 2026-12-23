@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use belonging::InMemoryBelongings;
 use boards_catalog::InMemoryBoardCatalog;
 use boards_core::{BoardEvent, BoardsCore};
+use chores::InMemoryChoreLeases;
 use clock::Clock;
 use eventsourcing::{AccountId, InMemoryEventStore, Version};
 use inbox::InMemoryInbox;
@@ -88,6 +89,7 @@ pub fn a_workbench_keeping(
     let catalog = Arc::new(InMemoryBoardCatalog::new(tombstones.clone()));
     let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
     let ports = boards_wiring::Ports {
+        chore_leases: Arc::new(InMemoryChoreLeases::new()),
         events: store.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         catalog: catalog.clone(),

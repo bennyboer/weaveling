@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use accounts_support::InMemoryAccountPeople;
 use authorizing::Authorizer;
+use chores::{ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::{EventStore, InMemoryEventStore};
 use guests_catalog::{
     InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
@@ -41,6 +42,8 @@ use crate::forgetting::{
 };
 
 pub struct Ports {
+    /// The leases its chores take, kept beside its own tables.
+    pub chore_leases: Arc<dyn ChoreLeases>,
     pub invitations: Arc<dyn GuestInvitationCatalog>,
     pub accounts: AccountParts,
     pub projects: ProjectParts,
@@ -165,6 +168,7 @@ async fn kept_in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> 
     let tombstones = InMemoryTombstones::new();
 
     Ok(Ports {
+        chore_leases: Arc::new(InMemoryChoreLeases::new()),
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new(tombstones.clone())),
         accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
         projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
@@ -231,7 +235,8 @@ pub async fn assembled_guests(
     links_to: Option<String>,
     guest_links_each_hour: u32,
 ) -> Result<AssembledGuests, Unprepared> {
-    let kept = wiring::ports::<GuestsFeature>(storage, context).await?;
+    let ports_kept = wiring::ports::<GuestsFeature>(storage, context).await?;
+    let kept = ports_kept;
     let ports = Ports {
         mailing: links_to.map(|public_url| {
             crate::mailing(
@@ -254,6 +259,7 @@ pub async fn assembled_guests(
             listeners: wired.listeners,
             settling: wired.settling,
             chores: wired.chores,
+            chore_leases: ports.chore_leases.clone(),
         },
         recognising,
     })
@@ -287,6 +293,7 @@ impl Feature for GuestsFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
             invitations: Arc::new(guests_catalog::PostgresGuestInvitationCatalog::new(
                 pool.clone(),
             )),
@@ -331,6 +338,7 @@ impl Feature for GuestsFeature {
     #[cfg(feature = "postgres")]
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::postgres::migrations(),
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             guests_catalog::postgres::migrations(),
@@ -363,6 +371,7 @@ impl Feature for GuestsFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
             invitations: Arc::new(guests_catalog::SqliteGuestInvitationCatalog::new(
                 pool.clone(),
             )),
@@ -407,6 +416,7 @@ impl Feature for GuestsFeature {
     #[cfg(feature = "sqlite")]
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::sqlite::migrations(),
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             guests_catalog::sqlite::migrations(),
@@ -420,6 +430,10 @@ impl Feature for GuestsFeature {
         .into_iter()
         .chain(Heard::sqlite_migrations())
         .collect()
+    }
+
+    fn chore_leases(ports: &Ports) -> Arc<dyn ChoreLeases> {
+        ports.chore_leases.clone()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

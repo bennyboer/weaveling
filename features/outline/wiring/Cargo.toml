@@ -27,8 +27,8 @@ transacting = { version = "0.1.0", path = "../../../libraries/transacting", pack
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "registry/postgres", "belonging/postgres", "projects-support/postgres", "tombstones/postgres", "outline-catalog/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "registry/sqlite", "belonging/sqlite", "projects-support/sqlite", "tombstones/sqlite", "outline-catalog/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "registry/postgres", "belonging/postgres", "projects-support/postgres", "tombstones/postgres", "outline-catalog/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "registry/sqlite", "belonging/sqlite", "projects-support/sqlite", "tombstones/sqlite", "outline-catalog/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

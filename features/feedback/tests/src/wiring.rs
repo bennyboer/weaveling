@@ -8,6 +8,7 @@ use axum::Router;
 use axum::extract::{Request, State};
 use axum::middleware::{self, Next};
 use axum::response::Response;
+use chores::InMemoryChoreLeases;
 use clock::{Clock, TickingClock};
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use feedback_catalog::{
@@ -103,6 +104,7 @@ async fn wired(clock: Arc<dyn Clock>) -> Fed {
     let access = Arc::new(CountedAccess::default());
     let copies = Arc::new(LateHeardCopies::new(tombstones.clone()));
     let ports = feedback_wiring::Ports {
+        chore_leases: Arc::new(InMemoryChoreLeases::new()),
         feedback: Arc::new(InMemoryFeedbackCatalog::new()),
         reading_copies: ReadingCopyParts::of(copies.clone()),
         pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),

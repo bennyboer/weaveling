@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use access::{AccessAuthorizer, InMemoryAccess, KnownAccess};
 use admitting::Routes;
+use chores::InMemoryChoreLeases;
 use clock::Clock;
 use eventsourcing::InMemoryEventStore;
 use ideas_catalog::InMemoryIdeaCatalog;
@@ -57,6 +58,7 @@ pub fn a_workbench_keeping(
     let tombstones = InMemoryTombstones::new();
     let catalog = Arc::new(InMemoryIdeaCatalog::new(tombstones.clone()));
     let ports = ideas_wiring::Ports {
+        chore_leases: Arc::new(InMemoryChoreLeases::new()),
         events: store.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         catalog: catalog.clone(),

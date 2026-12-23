@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use chores::{ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::EventStore;
 use ideas_catalog::InMemoryIdeaCatalog;
 use ideas_core::{IdeaCatalog, IdeaEvent, IdeaStores, IdeasCore, Remembered};
@@ -16,6 +17,8 @@ use transacting::Transactions;
 use wiring::{Context, EventSourced, Feature, Heard, Wired};
 
 pub struct Ports {
+    /// The leases its chores take, kept beside its own tables.
+    pub chore_leases: Arc<dyn ChoreLeases>,
     pub events: Arc<dyn EventStore<IdeaEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn IdeaCatalog>,
@@ -96,6 +99,7 @@ impl Feature for IdeaFeature {
         let tombstones = InMemoryTombstones::new();
 
         Ok(Ports {
+            chore_leases: Arc::new(InMemoryChoreLeases::new()),
             events,
             transactions,
             catalog: Arc::new(InMemoryIdeaCatalog::new(tombstones.clone())),
@@ -123,6 +127,7 @@ impl Feature for IdeaFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
             events,
             transactions,
             catalog: Arc::new(ideas_catalog::PostgresIdeaCatalog::new(pool.clone())),
@@ -136,6 +141,7 @@ impl Feature for IdeaFeature {
     #[cfg(feature = "postgres")]
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::postgres::migrations(),
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             ideas_catalog::postgres::migrations(),
@@ -164,6 +170,7 @@ impl Feature for IdeaFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
             events,
             transactions,
             catalog: Arc::new(ideas_catalog::SqliteIdeaCatalog::new(pool.clone())),
@@ -177,6 +184,7 @@ impl Feature for IdeaFeature {
     #[cfg(feature = "sqlite")]
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::sqlite::migrations(),
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             ideas_catalog::sqlite::migrations(),
@@ -186,6 +194,10 @@ impl Feature for IdeaFeature {
         .into_iter()
         .chain(Heard::sqlite_migrations())
         .collect()
+    }
+
+    fn chore_leases(ports: &Ports) -> Arc<dyn ChoreLeases> {
+        ports.chore_leases.clone()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use accounts_support::InMemoryAccountPeople;
 use async_trait::async_trait;
-use chores::Chore;
+use chores::{Chore, ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::{EventStore, InMemoryEventStore};
 use feedback_catalog::{
     InMemoryDraftsDropped, InMemoryFeedbackCatalog, InMemoryKnownGuests,
@@ -107,6 +107,8 @@ impl Chore for SettlePendingDrafts {
 }
 
 pub struct Ports {
+    /// The leases its chores take, kept beside its own tables.
+    pub chore_leases: Arc<dyn ChoreLeases>,
     pub feedback: Arc<dyn FeedbackCatalog>,
     pub reading_copies: ReadingCopyParts,
     pub pending_drafts: Arc<dyn PendingDraftCatalog>,
@@ -241,6 +243,7 @@ async fn kept_in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> 
     let reading_copies = Arc::new(InMemoryKnownReadingCopies::new(tombstones.clone()));
 
     Ok(Ports {
+        chore_leases: Arc::new(InMemoryChoreLeases::new()),
         feedback: Arc::new(InMemoryFeedbackCatalog::new()),
         reading_copies: ReadingCopyParts::of(reading_copies.clone()),
         pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),
@@ -293,6 +296,7 @@ impl Feature for FeedbackFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
             feedback: Arc::new(feedback_catalog::PostgresFeedbackCatalog::new(pool.clone())),
             reading_copies: ReadingCopyParts::of(Arc::new(
                 readings_support::PostgresKnownReadingCopies::new(pool.clone()),
@@ -326,6 +330,7 @@ impl Feature for FeedbackFeature {
     #[cfg(feature = "postgres")]
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::postgres::migrations(),
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             feedback_catalog::postgres::migrations(),
@@ -356,6 +361,7 @@ impl Feature for FeedbackFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
             feedback: Arc::new(feedback_catalog::SqliteFeedbackCatalog::new(pool.clone())),
             reading_copies: ReadingCopyParts::of(Arc::new(
                 readings_support::SqliteKnownReadingCopies::new(pool.clone()),
@@ -389,6 +395,7 @@ impl Feature for FeedbackFeature {
     #[cfg(feature = "sqlite")]
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::sqlite::migrations(),
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             feedback_catalog::sqlite::migrations(),
@@ -400,6 +407,10 @@ impl Feature for FeedbackFeature {
         .into_iter()
         .chain(Heard::sqlite_migrations())
         .collect()
+    }
+
+    fn chore_leases(ports: &Ports) -> Arc<dyn ChoreLeases> {
+        ports.chore_leases.clone()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

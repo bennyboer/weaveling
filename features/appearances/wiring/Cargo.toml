@@ -22,8 +22,8 @@ appearances-messaging = { version = "0.1.0", path = "../adapters/messaging", pac
 appearances-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-appearances-rest" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "appearances-catalog/postgres", "projects-support/postgres", "tombstones/postgres", "transacting/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "appearances-catalog/sqlite", "projects-support/sqlite", "tombstones/sqlite", "transacting/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "appearances-catalog/postgres", "projects-support/postgres", "tombstones/postgres", "transacting/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "appearances-catalog/sqlite", "projects-support/sqlite", "tombstones/sqlite", "transacting/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

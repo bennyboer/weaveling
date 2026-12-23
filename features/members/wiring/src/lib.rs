@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use authorizing::Authorizer;
+use chores::{ChoreLeases, InMemoryChoreLeases};
 use clock::Clock;
 use eventsourcing::EventStore;
 use inbox::{Hearing, InMemoryInbox, Inbox};
@@ -28,6 +29,8 @@ use wiring::{
 pub const LIVE: &str = "broadcast-membership-changes";
 
 pub struct Ports {
+    /// The leases its chores take, kept beside its own tables.
+    pub chore_leases: Arc<dyn ChoreLeases>,
     pub accounts: AccountParts,
     pub events: Arc<dyn EventStore<MembersEvent>>,
     pub transactions: Arc<dyn Transactions>,
@@ -70,7 +73,8 @@ pub async fn assembled_members(
         messaging,
         secrets: Secrets::drawn(),
     };
-    let ports = wiring::ports::<MembersFeature>(storage, &context).await?;
+    let ports_kept = wiring::ports::<MembersFeature>(storage, &context).await?;
+    let ports = ports_kept;
     let authorizer = ports.authorizer.clone();
     let wired = MembersFeature::wire(&ports, &context).await?;
 
@@ -82,6 +86,7 @@ pub async fn assembled_members(
             listeners: wired.listeners,
             settling: wired.settling,
             chores: wired.chores,
+            chore_leases: ports.chore_leases.clone(),
         },
         authorizer,
     })
@@ -106,6 +111,7 @@ impl Feature for MembersFeature {
         let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
 
         Ok(Ports {
+            chore_leases: Arc::new(InMemoryChoreLeases::new()),
             events,
             transactions,
             accounts,
@@ -145,6 +151,7 @@ impl Feature for MembersFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
             events,
             transactions,
             accounts,
@@ -163,6 +170,7 @@ impl Feature for MembersFeature {
     #[cfg(feature = "postgres")]
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::postgres::migrations(),
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             members_catalog::postgres::migrations(),
@@ -196,6 +204,7 @@ impl Feature for MembersFeature {
             Arc::new(members_catalog::SqliteMembershipCatalog::new(pool.clone()));
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
             events,
             transactions,
             accounts,
@@ -214,6 +223,7 @@ impl Feature for MembersFeature {
     #[cfg(feature = "sqlite")]
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::sqlite::migrations(),
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             members_catalog::sqlite::migrations(),
@@ -222,6 +232,10 @@ impl Feature for MembersFeature {
             tombstones::sqlite::migrations(),
             inbox::sqlite::migrations(),
         ]
+    }
+
+    fn chore_leases(ports: &Ports) -> Arc<dyn ChoreLeases> {
+        ports.chore_leases.clone()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

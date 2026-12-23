@@ -1,8 +1,12 @@
+use std::error::Error;
+use std::sync::Arc;
 use std::time::Duration;
 
+use async_trait::async_trait;
+use chores::{Chore, ChoreLeases, ChoreLeasesError, Lease};
+use clock::Clock;
 use futures_util::StreamExt;
-use tokio::sync::watch;
-use tokio::time::Instant;
+use time::OffsetDateTime;
 
 use crate::JetStream;
 
@@ -15,64 +19,31 @@ pub const LOOKED_AT_EVERY: Duration = Duration::from_secs(60);
 /// How long the alarm waits before it is raised again while the stream stays filled past `ALARMED_PAST`.
 pub const RAISED_AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
 
+/// The lease the instance that raises the alarm takes, for as long as `RAISED_AGAIN_AFTER`.
+pub const ALARM_LEASE: &str = "stream-alarm";
+
 /// How many listeners the alarm names, those holding the most messages first.
 const NAMED_AT_MOST: usize = 3;
 
-/// Looks at how full the stream is, and logs an error once it is filled past `ALARMED_PAST` percent of its limit.
+/// The chore that looks at how full the stream is, and logs an error once it is filled past `ALARMED_PAST` percent of its limit.
 /// The error names the listeners whose consumers hold the most messages,
 /// as one of them has most likely stopped taking its messages.
 /// It is logged again every `RAISED_AGAIN_AFTER` while the stream stays that full,
 /// and once it is no longer, that is logged too.
+/// Whoever raises the alarm takes `ALARM_LEASE`, so of all instances only one logs it.
 /// A full stream refuses what is published, so the outbox keeps it until there is room again.
 pub struct FillingAlarm {
     jetstream: JetStream,
-    look_every: Duration,
-    again_after: Duration,
+    leases: Arc<dyn ChoreLeases>,
+    clock: Arc<dyn Clock>,
 }
 
 impl FillingAlarm {
-    pub fn new(jetstream: JetStream) -> Self {
+    pub fn new(jetstream: JetStream, leases: Arc<dyn ChoreLeases>, clock: Arc<dyn Clock>) -> Self {
         Self {
             jetstream,
-            look_every: LOOKED_AT_EVERY,
-            again_after: RAISED_AGAIN_AFTER,
-        }
-    }
-
-    /// Looks at the stream every so often until stopped.
-    pub async fn run(self, mut stopped: watch::Receiver<bool>) {
-        let mut alarm = Alarm::default();
-        loop {
-            tokio::select! {
-                _ = stopped.changed() => return,
-                () = tokio::time::sleep(self.look_every) => {}
-            }
-            let filled = match self.filled().await {
-                Ok(filled) => filled,
-                Err(why) => {
-                    tracing::warn!(error = %why, "how full the stream is could not be found out");
-                    continue;
-                }
-            };
-            match alarm.told(&filled, Instant::now(), self.again_after) {
-                Told::Nothing => {}
-                Told::Raised => {
-                    let fullest = self.fullest().await.unwrap_or_else(|why| why.to_string());
-                    tracing::error!(
-                        stream = %self.jetstream.stream_name(),
-                        percent = filled.percent(),
-                        bytes = filled.bytes,
-                        limit = filled.limit,
-                        fullest = %fullest,
-                        "the stream is filled past {ALARMED_PAST}% of its limit, so a listener may have stopped taking its messages; once it is full, nothing more is published"
-                    );
-                }
-                Told::Calmed => tracing::info!(
-                    stream = %self.jetstream.stream_name(),
-                    percent = filled.percent(),
-                    "the stream is no longer filled past {ALARMED_PAST}% of its limit"
-                ),
-            }
+            leases,
+            clock,
         }
     }
 
@@ -148,25 +119,65 @@ pub(crate) enum Told {
     Calmed,
 }
 
-/// When the alarm was last raised, while the stream stays filled past `ALARMED_PAST`.
-#[derive(Debug, Default)]
-pub(crate) struct Alarm {
-    raised_at: Option<Instant>,
+/// What the alarm tells of the stream filled so, now.
+/// It is raised by whoever takes `ALARM_LEASE`, and calmed by whoever hands it back.
+/// The lease is kept after it runs out until the stream has room again, so calming is told once.
+pub(crate) async fn told(
+    filled: &Filled,
+    leases: &dyn ChoreLeases,
+    now: OffsetDateTime,
+) -> Result<Told, ChoreLeasesError> {
+    if filled.past_alarm() {
+        return Ok(
+            match leases
+                .take(ALARM_LEASE, now, now + RAISED_AGAIN_AFTER)
+                .await?
+            {
+                Lease::Taken => Told::Raised,
+                Lease::HeldUntil(_) => Told::Nothing,
+            },
+        );
+    }
+
+    Ok(if leases.hand_back(ALARM_LEASE).await? {
+        Told::Calmed
+    } else {
+        Told::Nothing
+    })
 }
 
-impl Alarm {
-    pub(crate) fn told(&mut self, filled: &Filled, now: Instant, again_after: Duration) -> Told {
-        match (filled.past_alarm(), self.raised_at) {
-            (true, Some(raised_at)) if now.duration_since(raised_at) < again_after => Told::Nothing,
-            (true, _) => {
-                self.raised_at = Some(now);
-                Told::Raised
+#[async_trait]
+impl Chore for FillingAlarm {
+    fn named(&self) -> &'static str {
+        "watch-how-full-the-stream-is"
+    }
+
+    fn every(&self) -> Duration {
+        LOOKED_AT_EVERY
+    }
+
+    async fn carry_out(&self) -> Result<u64, Box<dyn Error + Send + Sync>> {
+        let filled = self.filled().await?;
+        match told(&filled, self.leases.as_ref(), self.clock.now()).await? {
+            Told::Nothing => {}
+            Told::Raised => {
+                let fullest = self.fullest().await.unwrap_or_else(|why| why.to_string());
+                tracing::error!(
+                    stream = %self.jetstream.stream_name(),
+                    percent = filled.percent(),
+                    bytes = filled.bytes,
+                    limit = filled.limit,
+                    fullest = %fullest,
+                    "the stream is filled past {ALARMED_PAST}% of its limit, so a listener may have stopped taking its messages; once it is full, nothing more is published"
+                );
             }
-            (false, Some(_)) => {
-                self.raised_at = None;
-                Told::Calmed
-            }
-            (false, None) => Told::Nothing,
+            Told::Calmed => tracing::info!(
+                stream = %self.jetstream.stream_name(),
+                percent = filled.percent(),
+                "the stream is no longer filled past {ALARMED_PAST}% of its limit"
+            ),
         }
+
+        Ok(0)
     }
 }

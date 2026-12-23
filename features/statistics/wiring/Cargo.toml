@@ -21,8 +21,8 @@ statistics-messaging = { version = "0.1.0", path = "../adapters/messaging", pack
 statistics-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-statistics-rest" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "statistics-catalog/postgres", "transacting/postgres", "tombstones/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "statistics-catalog/sqlite", "transacting/sqlite", "tombstones/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "statistics-catalog/postgres", "transacting/postgres", "tombstones/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "statistics-catalog/sqlite", "transacting/sqlite", "tombstones/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

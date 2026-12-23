@@ -6,6 +6,7 @@ Weaveling's messages on a NATS server with JetStream, for the served version. Lo
 
 - **It keeps a message until every listener that hears it has taken it** (interest retention). A message nobody hears is not kept at all, so the consumers must be declared before anything is published.
 - **A full stream refuses what is published** rather than dropping the oldest message, so the outbox tries it again.
+- **`FillingAlarm` is the chore that watches how full the stream is.** Once the stream is filled past 80% of its limit, it logs an error that names the listeners holding the most messages. It logs it again every hour while the stream stays that full, and once more when there is room again. Whoever raises the alarm takes the chore lease `stream-alarm` for an hour, and whoever calms it hands the lease back. So with several instances, each is logged once.
 - **No message is kept longer than `messaging::RETRIABLE_FOR`.** That stays below how long tombstones and the inbox are kept.
 - **It remembers a message's id for `DEDUPLICATED_FOR`,** an hour, so a batch handed over again after a crash is stored once.
 

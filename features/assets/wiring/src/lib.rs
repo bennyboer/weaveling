@@ -20,7 +20,7 @@ use assets_messaging::{
     SweepAssetsOfDeletedOwnerListener,
 };
 use async_trait::async_trait;
-use chores::Chore;
+use chores::{Chore, ChoreLeases, InMemoryChoreLeases};
 use clock::Clock;
 use eventsourcing::EventStore;
 use outbox::Outbox;
@@ -61,6 +61,8 @@ impl Chore for ForgetStrayContents {
 }
 
 pub struct Ports {
+    /// The leases its chores take, kept beside its own tables.
+    pub chore_leases: Arc<dyn ChoreLeases>,
     pub events: Arc<dyn EventStore<AssetEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn AssetCatalog>,
@@ -159,7 +161,8 @@ pub async fn assembled_assets(
     context: &Context,
     keeping: Keeping,
 ) -> Result<Assembled, Unprepared> {
-    let ports = wiring::ports::<AssetFeature>(storage, context).await?;
+    let ports_kept = wiring::ports::<AssetFeature>(storage, context).await?;
+    let ports = ports_kept;
     let ports = Ports {
         limits: keeping.limits,
         contents: match keeping.folder {
@@ -177,6 +180,7 @@ pub async fn assembled_assets(
         listeners: wired.listeners,
         settling: wired.settling,
         chores: wired.chores,
+        chore_leases: ports.chore_leases.clone(),
     })
 }
 
@@ -205,6 +209,7 @@ impl Feature for AssetFeature {
         let tombstones = InMemoryTombstones::new();
 
         Ok(Ports {
+            chore_leases: Arc::new(InMemoryChoreLeases::new()),
             events,
             transactions,
             catalog: Arc::new(InMemoryAssetCatalog::new()),
@@ -237,6 +242,7 @@ impl Feature for AssetFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
             events,
             transactions,
             catalog: Arc::new(assets_catalog::PostgresAssetCatalog::new()),
@@ -260,6 +266,7 @@ impl Feature for AssetFeature {
     #[cfg(feature = "postgres")]
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::postgres::migrations(),
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             assets_catalog::postgres::migrations(),
@@ -289,6 +296,7 @@ impl Feature for AssetFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
             events,
             transactions,
             catalog: Arc::new(assets_catalog::SqliteAssetCatalog::new()),
@@ -312,6 +320,7 @@ impl Feature for AssetFeature {
     #[cfg(feature = "sqlite")]
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::sqlite::migrations(),
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             assets_catalog::sqlite::migrations(),
@@ -323,6 +332,10 @@ impl Feature for AssetFeature {
         .into_iter()
         .chain(Heard::sqlite_migrations())
         .collect()
+    }
+
+    fn chore_leases(ports: &Ports) -> Arc<dyn ChoreLeases> {
+        ports.chore_leases.clone()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

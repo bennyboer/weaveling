@@ -3,6 +3,7 @@ mod retiring;
 use std::sync::Arc;
 
 use authorizing::{AllowingEverything, Authorizer};
+use chores::{ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::EventStore;
 use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKnownBlocks, InMemoryTokenKeys};
 use invitations_core::{
@@ -28,6 +29,8 @@ use wiring::{Assembled, Context, EventSourced, Feature, Heard, Storage, Unprepar
 use crate::retiring::RetireDueInvitations;
 
 pub struct Ports {
+    /// The leases its chores take, kept beside its own tables.
+    pub chore_leases: Arc<dyn ChoreLeases>,
     pub events: Arc<dyn EventStore<InvitationEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub keys: Arc<dyn TokenKeys>,
@@ -90,10 +93,11 @@ pub async fn assembled_invitations(
     links_to: Option<String>,
     invitations_each_hour: u32,
 ) -> Result<Assembled, Unprepared> {
+    let ports_kept = wiring::ports::<InvitationFeature>(storage, context).await?;
     let ports = Ports {
         links_to,
         invitations_each_hour,
-        ..wiring::ports::<InvitationFeature>(storage, context).await?
+        ..ports_kept
     };
     let wired = InvitationFeature::wire(&ports, context).await?;
 
@@ -104,6 +108,7 @@ pub async fn assembled_invitations(
         listeners: wired.listeners,
         settling: wired.settling,
         chores: wired.chores,
+        chore_leases: ports.chore_leases.clone(),
     })
 }
 
@@ -124,6 +129,7 @@ impl Feature for InvitationFeature {
         let tombstones = InMemoryTombstones::new();
 
         Ok(Ports {
+            chore_leases: Arc::new(InMemoryChoreLeases::new()),
             events,
             transactions,
             keys: Arc::new(InMemoryTokenKeys::new()),
@@ -157,6 +163,7 @@ impl Feature for InvitationFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
             events,
             transactions,
             keys: Arc::new(invitations_catalog::PostgresTokenKeys::new(pool.clone())),
@@ -182,6 +189,7 @@ impl Feature for InvitationFeature {
     #[cfg(feature = "postgres")]
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::postgres::migrations(),
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             throttling::postgres::migrations(),
@@ -213,6 +221,7 @@ impl Feature for InvitationFeature {
         );
 
         Ok(Ports {
+            chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
             events,
             transactions,
             keys: Arc::new(invitations_catalog::SqliteTokenKeys::new(pool.clone())),
@@ -238,6 +247,7 @@ impl Feature for InvitationFeature {
     #[cfg(feature = "sqlite")]
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::sqlite::migrations(),
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             throttling::sqlite::migrations(),
@@ -250,6 +260,10 @@ impl Feature for InvitationFeature {
         .into_iter()
         .chain(Heard::sqlite_migrations())
         .collect()
+    }
+
+    fn chore_leases(ports: &Ports) -> Arc<dyn ChoreLeases> {
+        ports.chore_leases.clone()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

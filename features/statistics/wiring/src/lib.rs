@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use chores::{ChoreLeases, InMemoryChoreLeases};
 use live::Broadcaster;
 use outbox::Outbox;
 use statistics_catalog::InMemoryWordCountCatalog;
@@ -13,6 +14,8 @@ use transacting::{InMemoryTransactions, Transactions};
 use wiring::{Context, Feature, Heard, Unprepared, Wired};
 
 pub struct Ports {
+    /// The leases its chores take, kept beside its own tables.
+    pub chore_leases: Arc<dyn ChoreLeases>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn WordCountCatalog>,
     pub tombstones: Arc<dyn Tombstones>,
@@ -78,6 +81,7 @@ impl Feature for StatisticsFeature {
         let tombstones = InMemoryTombstones::new();
 
         Ok(Ports {
+            chore_leases: Arc::new(InMemoryChoreLeases::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryWordCountCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones),
@@ -91,6 +95,7 @@ impl Feature for StatisticsFeature {
         context: &Context,
     ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
+            chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
             transactions: Arc::new(transacting::PostgresTransactions::new(pool.clone())),
             catalog: Arc::new(statistics_catalog::PostgresWordCountCatalog::new(
                 pool.clone(),
@@ -103,6 +108,7 @@ impl Feature for StatisticsFeature {
     #[cfg(feature = "postgres")]
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::postgres::migrations(),
             statistics_catalog::postgres::migrations(),
             tombstones::postgres::migrations(),
         ]
@@ -117,6 +123,7 @@ impl Feature for StatisticsFeature {
         context: &Context,
     ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
+            chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
             transactions: Arc::new(transacting::SqliteTransactions::new(pool.clone())),
             catalog: Arc::new(statistics_catalog::SqliteWordCountCatalog::new(
                 pool.clone(),
@@ -129,12 +136,17 @@ impl Feature for StatisticsFeature {
     #[cfg(feature = "sqlite")]
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
         vec![
+            chores::sqlite::migrations(),
             statistics_catalog::sqlite::migrations(),
             tombstones::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())
         .collect()
+    }
+
+    fn chore_leases(ports: &Ports) -> Arc<dyn ChoreLeases> {
+        ports.chore_leases.clone()
     }
 
     fn outbox(_ports: &Ports) -> Option<Arc<dyn Outbox>> {

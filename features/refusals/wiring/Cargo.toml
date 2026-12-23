@@ -27,5 +27,5 @@ time = { workspace = true, features = ["macros"] }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "refusals-catalog/postgres", "transacting/postgres", "outbox/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "refusals-catalog/sqlite", "transacting/sqlite", "outbox/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "refusals-catalog/postgres", "transacting/postgres", "outbox/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "refusals-catalog/sqlite", "transacting/sqlite", "outbox/sqlite"]

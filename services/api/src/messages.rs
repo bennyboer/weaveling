@@ -2,9 +2,7 @@ use std::sync::Arc;
 
 use clock::Clock;
 use jetstream::NatsBroadcasting;
-use jetstream::{
-    FillingAlarm, FleetingSubscriptions, JetStream, JetStreamConsumer, JetStreamError,
-};
+use jetstream::{FleetingSubscriptions, JetStream, JetStreamConsumer, JetStreamError};
 use messaging::{Broadcasting, DeliveryConsumer, InProcessBroadcasting, InProcessDispatcher};
 use tokio::sync::watch;
 
@@ -49,7 +47,6 @@ pub enum Consumers {
     FromNats {
         kept: Box<JetStreamConsumer>,
         fleeting: FleetingSubscriptions,
-        filling: Box<FillingAlarm>,
     },
 }
 
@@ -98,7 +95,6 @@ impl Consuming {
                 Ok(Consumers::FromNats {
                     kept: Box::new(kept),
                     fleeting,
-                    filling: Box::new(FillingAlarm::new(nats.jetstream)),
                 })
             }
         }
@@ -107,20 +103,11 @@ impl Consuming {
 
 impl Consumers {
     /// Hands the listeners their messages until stopped, and settles what they hold before it returns.
-    /// On NATS it also looks at how full the stream is, and logs an error once it fills up.
     pub async fn run(self, stopped: watch::Receiver<bool>) {
         match self {
             Self::FromTheDatabase(consumer) => consumer.run(stopped).await,
-            Self::FromNats {
-                kept,
-                fleeting,
-                filling,
-            } => {
-                tokio::join!(
-                    (*kept).run(stopped.clone()),
-                    fleeting.run(stopped.clone()),
-                    (*filling).run(stopped)
-                );
+            Self::FromNats { kept, fleeting } => {
+                tokio::join!((*kept).run(stopped.clone()), fleeting.run(stopped));
             }
         }
     }
