@@ -1,4 +1,3 @@
-use gloo_net::http::{Request, Response};
 use outline_contract::{
     AddSectionRequest, AddedSectionResponse, AttachRequest, AttachmentDTO, ChangedSectionDTO,
     MoveSectionRequest, OpenOutlineRequest, OutlineChangeDTO, OutlineDTO, PlacedSectionDTO,
@@ -11,6 +10,7 @@ use crate::outline::model::{
 use crate::projects::model::ProjectId;
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::{Request, Response};
 
 const OUTLINES: &str = "/api/outlines";
 const SUBJECT: &str = "outline";

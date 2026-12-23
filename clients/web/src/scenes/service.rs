@@ -1,4 +1,3 @@
-use gloo_net::http::Request;
 use scenes_contract::{
     CreateSceneRequest, LinkIdeaRequest, QuotationRestylingDTO, RetitleSceneRequest, SceneDTO,
     ScenePageDTO,
@@ -11,6 +10,7 @@ use crate::scenes::restyling::QuotationRestyling;
 use crate::scenes::written;
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 
 const SCENES: &str = "/api/scenes";
 const SUBJECT: &str = "scene";

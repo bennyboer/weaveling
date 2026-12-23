@@ -1,4 +1,3 @@
-use gloo_net::http::Request;
 use readings_contract::{
     ContentsDTO, ExtendReadingCopyRequest, ListedReadingCopyDTO, MakeReadingCopyRequest,
     OutlinedSectionDTO, ReadingCopyDTO, RenameReadingCopyRequest, SharedDTO,
@@ -11,6 +10,7 @@ use crate::readings::model::{Book, OutlinedSection};
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 
 const LIVE: &str = "/api/readings/live";
 const SUBJECT: &str = "work";

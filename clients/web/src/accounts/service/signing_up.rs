@@ -2,12 +2,12 @@ use accounts_contract::{
     BecomeOperatorRequest, NewPasswordRequest, PasswordResetRequest, SendCodeRequest,
     SignUpByInvitationRequest, SignUpRequest, VerifyEmailRequest,
 };
-use gloo_net::http::Request;
 
 use crate::accounts::SignedInAccount;
 use crate::accounts::service::{ACCOUNTS, SUBJECT};
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 
 const BY_INVITATION: &str = "/api/accounts/by-invitation";
 const VERIFICATION: &str = "/api/accounts/verification";

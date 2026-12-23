@@ -16,7 +16,6 @@ use feedback_contract::{
     FeedbackKindDTO, ListedGiverDTO, MentionableDTO, PendingDTO, RewriteFeedbackRequest,
     SubjectDTO, SubmitDraftsRequest,
 };
-use gloo_net::http::Request;
 
 use crate::feedback::mentioning::Someone;
 use crate::feedback::model::{
@@ -26,6 +25,7 @@ use crate::projects::model::ProjectId;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 
 const FEEDBACK: &str = "/api/feedback";
 const SUBJECT: &str = "comment";

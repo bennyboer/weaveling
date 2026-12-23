@@ -3,12 +3,12 @@ use accounts_contract::{
     PreferredWayRequest, PromoteKeyRequest, RecoveryCodesDTO, RenameKeyRequest, SettingUpTotpDTO,
     TotpCodeRequest, key_role, second_step_way,
 };
-use gloo_net::http::Request;
 
 use crate::accounts::model::{HeldKey, KeyId, PreferredWay, SecondStepWay};
 use crate::accounts::service::SUBJECT;
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 
 const TOTP: &str = "/api/accounts/current/totp";
 const KEYS: &str = "/api/accounts/current/keys";

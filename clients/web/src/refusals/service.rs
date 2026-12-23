@@ -1,4 +1,3 @@
-use gloo_net::http::Request;
 use refusals_contract::{
     RefusalDTO, RefusalsFilterDTO, RefusalsFoundDTO, RefusalsSummaryDTO, RefusingListenerDTO,
 };
@@ -10,6 +9,7 @@ use crate::refusals::model::{
 };
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 
 const REFUSALS: &str = "/api/refusals";
 const SUBJECT: &str = "refusal";

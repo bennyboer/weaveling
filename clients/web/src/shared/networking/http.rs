@@ -2,15 +2,16 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use accounts_contract::refused::NOT_SIGNED_IN;
-use gloo_net::http::{Request, RequestBuilder, Response};
-use js_sys::{Promise, Uint8Array};
+use js_sys::Promise;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{AbortSignal, Headers, ProgressEvent, ResponseInit, XmlHttpRequest};
+use web_sys::{AbortSignal, ProgressEvent, XmlHttpRequest};
+
+use crate::shared::networking::request::{Request, Response};
 
 const PROBLEM: &str = "application/problem+json";
 const IF_MATCH: &str = "If-Match";
@@ -68,36 +69,23 @@ pub enum Particular {
     Texts(Vec<String>),
 }
 
-pub(crate) fn made_on(request: RequestBuilder, version: u64) -> RequestBuilder {
+pub(crate) fn made_on(request: Request, version: u64) -> Request {
     request.header(IF_MATCH, &format!("\"{version}\""))
 }
 
-pub(crate) async fn sent(request: RequestBuilder) -> Result<Response, ApiError> {
-    request.send().await.map_err(|_| ApiError::Offline)
+pub(crate) async fn sent(request: Request) -> Result<Response, ApiError> {
+    request.sent_over_the_network().await
 }
 
 pub(crate) async fn sent_with(
-    request: RequestBuilder,
+    request: Request,
     body: &impl Serialize,
 ) -> Result<Response, ApiError> {
-    request
-        .json(body)
-        .map_err(|_| ApiError::Unexpected)?
-        .send()
-        .await
-        .map_err(|_| ApiError::Offline)
+    crate::shared::networking::http::sent(request.json(body)?).await
 }
 
-pub(crate) async fn sent_bytes(
-    request: RequestBuilder,
-    bytes: &[u8],
-) -> Result<Response, ApiError> {
-    request
-        .body(Uint8Array::from(bytes))
-        .map_err(|_| ApiError::Unexpected)?
-        .send()
-        .await
-        .map_err(|_| ApiError::Offline)
+pub(crate) async fn sent_bytes(request: Request, bytes: &[u8]) -> Result<Response, ApiError> {
+    crate::shared::networking::http::sent(request.bytes(bytes)).await
 }
 
 /// Posts bytes and tells how much of them has been sent, as a fraction from 0 to 1, while they go.
@@ -155,23 +143,20 @@ pub(crate) async fn posted_watched(
 
 fn answer_of(request: &XmlHttpRequest) -> Result<Response, ApiError> {
     let status = request.status().map_err(|_| ApiError::Unexpected)?;
-    let headers = Headers::new().map_err(|_| ApiError::Unexpected)?;
-    if let Ok(Some(kind)) = request.get_response_header("content-type") {
-        headers
-            .set("content-type", &kind)
-            .map_err(|_| ApiError::Unexpected)?;
-    }
-    let init = ResponseInit::new();
-    init.set_status(status);
-    init.set_headers(&headers);
+    let headers = match request.get_response_header("content-type") {
+        Ok(Some(kind)) => vec![("content-type".to_owned(), kind)],
+        _ => Vec::new(),
+    };
     let body = match status {
         204 | 205 | 304 => None,
         _ => request.response_text().ok().flatten(),
     };
 
-    web_sys::Response::new_with_opt_str_and_init(body.as_deref(), &init)
-        .map(Response::from)
-        .map_err(|_| ApiError::Unexpected)
+    Ok(Response::answered(
+        status,
+        headers,
+        body.map(String::into_bytes).unwrap_or_default(),
+    ))
 }
 
 /// Gets what lies at `url` and reads it as a `T`; `subject` names what is asked for when it is not found.
@@ -188,11 +173,7 @@ pub(crate) async fn parsed<T: DeserializeOwned>(
     response: Response,
     subject: &'static str,
 ) -> Result<T, ApiError> {
-    checked(response, subject)
-        .await?
-        .json()
-        .await
-        .map_err(|_| ApiError::Unexpected)
+    checked(response, subject).await?.json()
 }
 
 pub(crate) async fn checked(
@@ -221,19 +202,18 @@ pub(crate) async fn checked(
 pub(crate) async fn rejection(response: Response) -> ApiError {
     let status = response.status();
     let a_problem = response
-        .headers()
-        .get("content-type")
+        .header("content-type")
         .is_some_and(|kind| kind.starts_with(PROBLEM));
-    let Ok(body) = response.text().await else {
+    let Ok(body) = response.text() else {
         return ApiError::Unexpected;
     };
 
     let refusal = if a_problem {
-        serde_json::from_str(&body).ok().and_then(refusal_from)
+        serde_json::from_str(body).ok().and_then(refusal_from)
     } else if status == 400 && !body.trim().is_empty() {
         Some(Refusal {
             kind: None,
-            detail: body,
+            detail: body.to_owned(),
             particulars: Vec::new(),
         })
     } else {

@@ -1,4 +1,3 @@
-use gloo_net::http::{Request, Response};
 use members_contract::{ChangeRoleRequest, MemberDTO, MembershipDTO};
 
 use crate::accounts::model::AccountId;
@@ -6,6 +5,7 @@ use crate::members::model::{Member, Members, Role};
 use crate::projects::model::ProjectId;
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::{Request, Response};
 
 const MEMBERS: &str = "/api/members";
 const MEMBER: &str = "member";
@@ -15,12 +15,12 @@ fn membership(project: &ProjectId, account: &AccountId) -> String {
     format!("{MEMBERS}/{project}/accounts/{account}")
 }
 
-fn version_in(tag: Option<String>) -> Option<u64> {
+fn version_in(tag: Option<&str>) -> Option<u64> {
     tag?.trim().trim_matches('"').parse().ok()
 }
 
 async fn to_members(response: Response) -> Result<Members, ApiError> {
-    let version = version_in(response.headers().get(ETAG));
+    let version = version_in(response.header(ETAG));
     let told: Vec<MemberDTO> = http::parsed(response, MEMBER).await?;
     let people = told
         .into_iter()
@@ -84,15 +84,15 @@ mod tests {
     #[test]
     fn a_tag_is_read_as_the_version_it_quotes() {
         // expect: a quoted version is read, with or without quotes and spaces
-        assert_eq!(version_in(Some("\"7\"".to_owned())), Some(7));
-        assert_eq!(version_in(Some(" 7 ".to_owned())), Some(7));
+        assert_eq!(version_in(Some("\"7\"")), Some(7));
+        assert_eq!(version_in(Some(" 7 ")), Some(7));
     }
 
     #[test]
     fn no_tag_or_one_that_is_no_version_tells_no_version() {
         // expect: neither tells a version
         assert_eq!(version_in(None), None);
-        assert_eq!(version_in(Some("\"seven\"".to_owned())), None);
-        assert_eq!(version_in(Some("W/\"7\"".to_owned())), None);
+        assert_eq!(version_in(Some("\"seven\"")), None);
+        assert_eq!(version_in(Some("W/\"7\"")), None);
     }
 }

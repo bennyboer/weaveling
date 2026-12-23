@@ -1,4 +1,3 @@
-use gloo_net::http::Request;
 use invitations_contract::{
     DeclineInvitationRequest, InvitationPageDTO, InvitationSummaryDTO, InvitationToYouDTO,
     InviteRequest, WorkedWithDTO,
@@ -10,6 +9,7 @@ use crate::invitations::model::{
 };
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 
 pub use crate::invitations::model::InvitedInto;
 

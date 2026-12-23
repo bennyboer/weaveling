@@ -1,4 +1,3 @@
-use gloo_net::http::Request;
 use guests_contract::{
     CameBackDTO, ComeBackRequest, ConsentRequest, ForWhomDTO, ForgetMeRequest, GuestInvitationDTO,
     GuestsStatusResponse, InvitedToDTO, InvitedToRequest, IssuedInvitationResponse,
@@ -14,6 +13,7 @@ use crate::guests::model::{
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 use crate::speech::language::Language;
 
 const INVITATIONS: &str = "/api/guests/invitations";

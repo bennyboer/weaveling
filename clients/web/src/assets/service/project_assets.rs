@@ -1,5 +1,4 @@
 use assets_contract::{AssetDTO, OwnerDTO, ProjectAssetDTO, ProjectAssetsDTO};
-use gloo_net::http::Request;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use web_sys::AbortSignal;
@@ -10,6 +9,7 @@ use crate::assets::service::address::{ASSET, ASSETS};
 use crate::projects::model::ProjectId;
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 
 /// Returns the address of an image's variant at least as wide as asked.
 pub fn content(id: &str, width: u32) -> String {
@@ -67,7 +67,7 @@ pub async fn copy_into(
         address::encoded(project)
     );
     let copy: AssetDTO = http::parsed(
-        http::sent(Request::post(&copies).abort_signal(halted)).await?,
+        http::sent(Request::post(&copies).halted_by(halted)).await?,
         ASSET,
     )
     .await?;

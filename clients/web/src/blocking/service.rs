@@ -2,10 +2,10 @@ use blocks_contract::{
     AddressLinkRequest, BlockRequest, BlockedFromDTO, BlockedSubjectDTO, BlocksDTO,
     ListedSubjectDTO,
 };
-use gloo_net::http::Request;
 
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 
 const BLOCKS: &str = "/api/blocks";
 const ADDRESS: &str = "/api/blocks/address";

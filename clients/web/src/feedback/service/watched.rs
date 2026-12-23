@@ -1,12 +1,12 @@
 use std::collections::HashSet;
 
 use feedback_contract::{AskedDTO, COUNTED_AT_ONCE, SubjectDTO, WatchingDTO};
-use gloo_net::http::Request;
 
 use crate::feedback::service::{FEEDBACK, SUBJECT};
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 
 /// Whether you watch the reading copy, so you are told of feedback given on it.
 pub async fn watching(copy: &ReadingCopyId) -> Result<bool, ApiError> {

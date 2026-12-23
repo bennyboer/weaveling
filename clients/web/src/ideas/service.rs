@@ -1,4 +1,3 @@
-use gloo_net::http::Request;
 use ideas_contract::{CaptureIdeaRequest, IdeaDTO, RetitleIdeaRequest};
 
 use crate::ideas::model::{Idea, IdeaId};
@@ -6,6 +5,7 @@ use crate::ideas::written;
 use crate::projects::model::ProjectId;
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 
 const IDEAS: &str = "/api/ideas";
 const SUBJECT: &str = "idea";

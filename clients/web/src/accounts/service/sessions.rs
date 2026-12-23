@@ -2,7 +2,6 @@ use accounts_contract::{
     KeyAnswerRequest, KeyChallengeDTO, PasskeyChallengeDTO, PasskeySignInRequest, ServiceModeDTO,
     SignInRequest, SignedInDTO, TotpCodeRequest, deletion_asked_by, second_step_way, stage,
 };
-use gloo_net::http::Request;
 
 use crate::accounts::model::AccountId;
 use crate::accounts::service::SUBJECT;
@@ -11,6 +10,7 @@ use crate::accounts::{
 };
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 use crate::speech::language::Language;
 
 const MODE: &str = "/api/service/mode";

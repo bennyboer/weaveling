@@ -2,7 +2,6 @@ use assets_contract::{
     AccountLimitRequest, AccountStorageDTO, AccountsStorageDTO, InstanceStorageDTO,
     ProjectOwnerDTO, ProjectStorageDTO, ProjectsStorageDTO, sort,
 };
-use gloo_net::http::Request;
 
 use crate::accounts::model::AccountId;
 use crate::assets::model::{
@@ -13,6 +12,7 @@ use crate::assets::service::address::{ASSET, ASSETS};
 use crate::projects::model::ProjectId;
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 
 const INSTANCE: &str = "/api/assets/storage";
 const ACCOUNTS: &str = "/api/assets/storage/accounts";

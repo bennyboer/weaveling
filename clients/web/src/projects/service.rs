@@ -1,4 +1,3 @@
-use gloo_net::http::Request;
 use projects_contract::refused::TRASHED;
 use projects_contract::{
     ChangeDetailsRequest, CreateProjectRequest, ProjectDTO, ProjectDetailsDTO,
@@ -12,6 +11,7 @@ use crate::projects::model::{
 };
 use crate::shared::networking::http;
 use crate::shared::networking::http::{ApiError, Refusal};
+use crate::shared::networking::request::Request;
 use quotation::QuotationMarks;
 
 const PROJECTS: &str = "/api/projects";

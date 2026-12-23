@@ -2,7 +2,6 @@ use assets_contract::{
     AssetDTO, AssetUseDTO, HolderDTO, OwnerDTO, UploadDTO, UploadLimitsDTO, UploadsDTO, UsageDTO,
     bound, refused,
 };
-use gloo_net::http::Request;
 use js_sys::Uint8Array;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -21,6 +20,7 @@ use crate::readings::reading_copies::ReadingCopyId;
 use crate::scenes::model::SceneId;
 use crate::shared::networking::http;
 use crate::shared::networking::http::{ApiError, Particular, Refusal};
+use crate::shared::networking::request::Request;
 
 const USAGE: &str = "/api/assets/usage";
 const LIMITS: &str = "/api/assets/limits";

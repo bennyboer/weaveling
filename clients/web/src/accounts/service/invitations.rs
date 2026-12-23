@@ -1,13 +1,13 @@
 use accounts_contract::{
     DeclineInvitationRequest, DeclinedInvitationDTO, TakeUpInvitationRequest, refused,
 };
-use gloo_net::http::Request;
 
 use crate::accounts::service::ACCOUNT;
 use crate::invitations::model::InvitationId;
 use crate::shared::networking::asking;
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 
 const TAKEN_UP: &str = "/api/accounts/current/invitations/accept";
 const MY_INVITATIONS: &str = "/api/accounts/current/invitations";

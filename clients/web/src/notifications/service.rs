@@ -1,4 +1,3 @@
-use gloo_net::http::Request;
 use notifications_contract::{
     AboutDTO, ChannelDTO, ChooseChannelsRequest, InvitedIntoDTO, NoticeDTO,
     NotificationSettingsDTO, OpenNoticesResponse, SharedDTO,
@@ -14,6 +13,7 @@ use crate::notifications::settings::{Kind, Settings, Way};
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 
 const NOTIFICATIONS: &str = "/api/notifications";
 const NOTICE: &str = "notice";

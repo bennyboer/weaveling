@@ -2,13 +2,13 @@ use boards_contract::{
     BoardDTO, OpenBoardRequest, PinIdeaRequest, PositionedIdeaDTO, ReshapeIdeaRequest, SizeDTO,
     SpotDTO,
 };
-use gloo_net::http::Request;
 
 use crate::boards::model::{Board, BoardId, Placement, PositionedIdea, Size, Spot};
 use crate::ideas::model::IdeaId;
 use crate::projects::model::ProjectId;
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
+use crate::shared::networking::request::Request;
 
 const BOARDS: &str = "/api/boards";
 const SUBJECT: &str = "board";
