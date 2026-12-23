@@ -54,6 +54,7 @@ cfg_aliases = "0.2.2"
 console_error_panic_hook = "0.1.7"
 fluent-bundle = "0.16.0"
 fluent-syntax = "0.12.0"
+futures-timer = "3.0.4"
 futures-util = "0.3.34"
 hmac = "0.13.0"
 gloo-net = { version = "0.7.0", features = ["json"] }
@@ -90,6 +91,7 @@ js-sys = "0.3.107"
 wasm-bindgen = "0.2.130"
 wasm-bindgen-futures = "0.4.80"
 web-sys = "0.3.107"
+web-time = "1.1.0"
 yrs = "0.28.1"
 
 [profile.dev.package.argon2]

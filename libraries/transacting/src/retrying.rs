@@ -112,7 +112,7 @@ pub fn again(failure: &impl LostRace, lost: bool, tried: u8, tries: u8) -> bool 
 
 #[doc(hidden)]
 pub async fn pause(tried: u8) {
-    tokio::time::sleep(crate::retrying::pause_after(tried)).await;
+    runtime::sleep(crate::retrying::pause_after(tried)).await;
 }
 
 pub(crate) fn pause_after(tried: u8) -> Duration {

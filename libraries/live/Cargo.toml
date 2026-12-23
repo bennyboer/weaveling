@@ -19,6 +19,7 @@ eventpublishing = { version = "0.1.0", path = "../eventpublishing", package = "w
 eventsourcing = { version = "0.1.0", path = "../eventsourcing", package = "weaveling-eventsourcing" }
 messaging = { version = "0.1.0", path = "../messaging", package = "weaveling-messaging" }
 live-contract = { version = "0.1.0", path = "../live-contract", package = "weaveling-live-contract" }
+runtime = { version = "0.1.0", path = "../runtime", package = "weaveling-runtime" }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 axum = { workspace = true, features = ["ws"] }

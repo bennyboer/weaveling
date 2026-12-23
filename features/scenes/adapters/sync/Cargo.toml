@@ -22,6 +22,8 @@ eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing
 messaging = { version = "0.1.0", path = "../../../../libraries/messaging", package = "weaveling-messaging" }
 scenes-core = { version = "0.1.0", path = "../../core", package = "weaveling-scenes-core" }
 quotation = { version = "0.1.0", path = "../../../../libraries/quotation", package = "weaveling-quotation" }
+runtime = { version = "0.1.0", path = "../../../../libraries/runtime", package = "weaveling-runtime" }
+web-time = { workspace = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 axum = { workspace = true, features = ["ws"] }

@@ -15,9 +15,9 @@ use axum::{Extension, routing};
 use ending::Ends;
 use eventsourcing::Agent;
 use live_contract::{ACCESS_CHANGED, AskedDTO, FrameDTO, ToldDTO, ended};
+use runtime::Task;
 use serde_json::Value;
 use tokio::sync::mpsc;
-use tokio::task::JoinHandle;
 
 use crate::gate::{Access, Admission};
 use crate::{Channel, Frames, Hearing};
@@ -162,7 +162,7 @@ fn ended_as(id: &str, why: &str) -> String {
     })
 }
 
-type Following = HashMap<String, JoinHandle<()>>;
+type Following = HashMap<String, Task<()>>;
 
 #[cfg(served)]
 async fn serve(mut socket: WebSocket, agent: Agent, topics: Topics, ends: Ends) {
@@ -214,7 +214,7 @@ fn answer(
     if let AskedDTO::Subscribe { id, topic, about } = asked {
         following.insert(
             id.clone(),
-            tokio::spawn(subscription(
+            runtime::spawn(subscription(
                 id,
                 topics.named(&topic),
                 agent.clone(),

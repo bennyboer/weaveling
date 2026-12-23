@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use clock::Clock;
 
+use runtime::Tasks;
 use tokio::sync::{Notify, Semaphore, watch};
-use tokio::task::JoinSet;
 
 use crate::delivering;
 use crate::delivering::{ATTEMPTS, Deliveries, Queued};
@@ -107,7 +107,7 @@ impl DeliveryConsumer {
         let consumer = Arc::new(self);
         let wakes = Arc::new(Mutex::new(HashMap::new()));
         let mut registered = consumer.dispatcher.when_registered();
-        let mut running = JoinSet::new();
+        let mut running = Tasks::new();
         running.spawn(consumer.clone().waking(wakes.clone(), stopped.clone()));
         let mut consumed = 0;
         loop {
@@ -171,7 +171,7 @@ impl DeliveryConsumer {
 
             tokio::select! {
                 _ = stopped.changed() => return,
-                _ = tokio::time::sleep(look) => {}
+                () = runtime::sleep(look) => {}
                 () = wake.notified() => {}
             }
         }

@@ -2,8 +2,8 @@ use std::fmt::{self, Debug, Formatter};
 use std::future;
 use std::sync::Arc;
 
+use runtime::AbortHandle;
 use tokio::sync::broadcast::{self, Receiver, Sender, error::RecvError};
-use tokio::task::AbortHandle;
 
 const BACKLOG: usize = 256;
 
@@ -61,7 +61,7 @@ impl AccessChanges {
         let mut heard = broadcasting.hear(topic).await?;
         let told = broadcast::channel(BACKLOG).0;
         let telling = told.clone();
-        let hearing = tokio::spawn(async move {
+        let hearing = runtime::spawn(async move {
             while let Some(project) = heard.next().await {
                 if let Ok(project) = String::from_utf8(project) {
                     _ = telling.send(Arc::from(project));

@@ -15,10 +15,10 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use clock::Clock;
+use runtime::Task;
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use time::OffsetDateTime;
 use tokio::sync::watch;
-use tokio::task::JoinHandle;
 
 pub use leases::{ChoreLeases, ChoreLeasesError, Lease};
 pub use memory::InMemoryChoreLeases;
@@ -46,7 +46,7 @@ pub struct LeasedChores {
 
 pub struct Chores {
     stopping: watch::Sender<bool>,
-    running: Vec<JoinHandle<()>>,
+    running: Vec<Task<()>>,
 }
 
 impl Chores {
@@ -55,13 +55,13 @@ impl Chores {
     /// so of all instances only one does it each time round.
     pub fn started(leased: Vec<LeasedChores>, clock: Arc<dyn Clock>) -> Self {
         let (stopping, stopped) = watch::channel(false);
-        let running: Vec<JoinHandle<()>> = leased
+        let running: Vec<Task<()>> = leased
             .into_iter()
             .flat_map(|LeasedChores { leases, chores }| {
                 chores.into_iter().map(move |chore| (chore, leases.clone()))
             })
             .map(|(chore, leases)| {
-                tokio::spawn(coming_round(chore, leases, clock.clone(), stopped.clone()))
+                runtime::spawn(coming_round(chore, leases, clock.clone(), stopped.clone()))
             })
             .collect();
         tracing::info!(chores = running.len(), "started the chores");
@@ -103,7 +103,7 @@ async fn coming_round(
             }
         };
         tokio::select! {
-            _ = tokio::time::sleep(next_round) => {}
+            () = runtime::sleep(next_round) => {}
             _ = stopped.changed() => break,
         }
     }

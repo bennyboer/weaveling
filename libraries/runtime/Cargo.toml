@@ -1,0 +1,23 @@
+[package]
+name = "weaveling-runtime"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+tokio = { workspace = true, features = ["rt", "time"] }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+futures-timer = { workspace = true, features = ["wasm-bindgen"] }
+futures-util = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+wasm-bindgen-futures = { workspace = true }
+web-time = { workspace = true }
+
+[build-dependencies]
+cfg_aliases = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time", "test-util"] }

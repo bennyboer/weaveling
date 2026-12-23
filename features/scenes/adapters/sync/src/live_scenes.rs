@@ -3,21 +3,21 @@ use std::collections::{BTreeSet, HashMap};
 use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard, Weak};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use authorizing::AccessWatch;
 use eventsourcing::Agent;
 use messaging::{Broadcasting, Unheard};
 use quotation::QuotationMarks;
+use runtime::{AbortHandle, Instant as Moment};
 use scenes_core::{
     Access, Block, Scene, SceneError, SceneId, SceneRestyler, ScenesCore, ScenesError, StoreError,
 };
 use thiserror::Error;
 use tokio::sync::{Mutex as OneAtATime, broadcast};
-use tokio::task::AbortHandle;
-use tokio::time::Instant as Moment;
 use tracing::warn;
+use web_time::Instant;
 
 use crate::awareness::Speakers;
 use crate::protocol::Message;
@@ -375,8 +375,8 @@ impl Presence {
 
         let scene = self.scene.clone();
         let scenes = self.shared.scenes.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(wait).await;
+        runtime::spawn(async move {
+            runtime::sleep(wait).await;
             scene.retell_waiting.store(false, Ordering::Release);
             scene.retell(&scenes).await;
         });
@@ -470,7 +470,7 @@ impl LiveScenes {
         let (relay, mut heard) = Relay::over(broadcasting).await?;
         let shared = Arc::new_cyclic(|shared: &Weak<Shared>| {
             let shared = shared.clone();
-            let hearing = tokio::spawn(async move {
+            let hearing = runtime::spawn(async move {
                 while let Some(relayed) = heard.next().await {
                     let Some(shared) = shared.upgrade() else {
                         return;
@@ -660,8 +660,8 @@ impl LiveScenes {
         }
 
         let shared = Arc::downgrade(&self.shared);
-        tokio::spawn(async move {
-            let mut ticks = tokio::time::interval(SWEEP_EVERY);
+        runtime::spawn(async move {
+            let mut ticks = runtime::interval(SWEEP_EVERY);
             loop {
                 ticks.tick().await;
                 let Some(shared) = shared.upgrade() else {

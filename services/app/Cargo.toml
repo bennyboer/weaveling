@@ -52,6 +52,7 @@ statistics-wiring = { version = "0.1.0", path = "../../features/statistics/wirin
 readings-wiring = { version = "0.1.0", path = "../../features/readings/wiring", package = "weaveling-readings-wiring" }
 feedback-wiring = { version = "0.1.0", path = "../../features/feedback/wiring", package = "weaveling-feedback-wiring" }
 assets-wiring = { version = "0.1.0", path = "../../features/assets/wiring", package = "weaveling-assets-wiring" }
+runtime = { version = "0.1.0", path = "../../libraries/runtime", package = "weaveling-runtime" }
 
 [build-dependencies]
 cfg_aliases = { workspace = true }

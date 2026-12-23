@@ -359,6 +359,7 @@ These points are checked in the review of every slice that writes data or sends 
 - **The server connects, the app is handed what it connected to.** NATS comes in as a `Carrier` and mail as a `Mailer`, so the app never learns what carries its messages or sends its mails.
 - **Code that cannot build for the browser is marked `#[cfg(served)]`.** The alias stands for `not(target_family = "wasm")`, and each crate that uses it sets it in a `build.rs` with `cfg_aliases`. Its dependencies go under `[target.'cfg(not(target_family = "wasm"))'.dependencies]`, since a manifest cannot use the alias. Cargo features are not used for this, because features add up across the whole build, so one crate forgetting `default-features = false` would bring the server back into the browser.
 - **Such code is kept in modules of its own**, so a crate marks a `mod` and its `pub use`, not item after item.
+- **Tasks and timers go through `runtime`.** Code the page runs spawns with `runtime::spawn`, waits with `runtime::sleep` and `runtime::interval`, does heavy work with `runtime::aside`, and keeps tasks together in `runtime::Tasks`, never through tokio's runtime itself, which a page does not have. A moment is `runtime::Instant`, which a paused test moves along, or `web_time::Instant` where the real time is meant. Tests may use tokio as they like.
 - CI checks `weaveling-demo` for `wasm32-unknown-unknown`.
 
 ## A list is kept by listening

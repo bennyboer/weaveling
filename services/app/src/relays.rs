@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
 use outbox::{Cadence, Outbox, RelayTask};
+use runtime::Task;
 use tokio::sync::watch;
-use tokio::task::JoinHandle;
 
 pub struct Relays {
     running: Vec<RelayTask>,
     stopping: watch::Sender<bool>,
-    consuming: JoinHandle<()>,
+    consuming: Task<()>,
 }
 
 impl Relays {
@@ -31,7 +31,7 @@ impl Relays {
         Self {
             running,
             stopping,
-            consuming: tokio::spawn(consuming(stopped)),
+            consuming: runtime::spawn(consuming(stopped)),
         }
     }
 

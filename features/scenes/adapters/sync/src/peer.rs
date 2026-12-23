@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
+use runtime::Task;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::mpsc::UnboundedSender;
-use tokio::task::JoinHandle;
 
 use crate::live_scenes::{LiveScene, Overheard, PeerId, Reaction};
 use crate::protocol::Message;
@@ -13,7 +13,7 @@ pub struct Peer {
     id: PeerId,
     to_peer: UnboundedSender<Vec<u8>>,
     wrapping: Wrapping,
-    overhearing: JoinHandle<()>,
+    overhearing: Task<()>,
 }
 
 impl Peer {
@@ -25,7 +25,7 @@ impl Peer {
     ) -> Self {
         let mut traffic = scene.listen();
 
-        let overhearing = tokio::spawn({
+        let overhearing = runtime::spawn({
             let to_peer = to_peer.clone();
             let wrapping = wrapping.clone();
             let scene = scene.clone();

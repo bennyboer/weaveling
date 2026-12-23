@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
+use runtime::Task;
 use time::{Duration, OffsetDateTime};
 use tokio::sync::watch;
-use tokio::task::JoinHandle;
 
 use messaging::Notifications;
 
@@ -31,8 +31,8 @@ impl Default for Cadence {
 
 pub struct RelayTask {
     stopping: watch::Sender<bool>,
-    delivering: JoinHandle<()>,
-    sweeping: JoinHandle<()>,
+    delivering: Task<()>,
+    sweeping: Task<()>,
 }
 
 impl RelayTask {
@@ -40,8 +40,8 @@ impl RelayTask {
         let (stopping, stopped) = watch::channel(false);
 
         Self {
-            delivering: tokio::spawn(delivering(outbox.clone(), cadence, stopped.clone())),
-            sweeping: tokio::spawn(sweeping(outbox, cadence, stopped)),
+            delivering: runtime::spawn(delivering(outbox.clone(), cadence, stopped.clone())),
+            sweeping: runtime::spawn(sweeping(outbox, cadence, stopped)),
             stopping,
         }
     }
@@ -109,7 +109,7 @@ async fn notified(
 
     tokio::select! {
         _ = stopped.changed() => false,
-        _ = tokio::time::sleep(within) => true,
+        () = runtime::sleep(within) => true,
         () = notifications.wait() => true,
     }
 }
@@ -150,7 +150,7 @@ async fn swept(outbox: &dyn Outbox, cadence: Cadence, stopped: &mut watch::Recei
 async fn waiting(every: std::time::Duration, stopped: &mut watch::Receiver<bool>) -> bool {
     tokio::select! {
         _ = stopped.changed() => false,
-        _ = tokio::time::sleep(every) => true,
+        () = runtime::sleep(every) => true,
     }
 }
 

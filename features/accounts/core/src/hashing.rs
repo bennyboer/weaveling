@@ -15,9 +15,7 @@ pub(crate) async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + '
         .await
         .expect("the hashing's turns are never closed");
 
-    tokio::task::spawn_blocking(work)
-        .await
-        .expect("hashing never panics")
+    runtime::aside(work).await.expect("hashing never panics")
 }
 
 #[cfg(test)]

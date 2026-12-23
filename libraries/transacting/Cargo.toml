@@ -9,6 +9,7 @@ futures-util = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time"] }
+runtime = { version = "0.1.0", path = "../runtime", package = "weaveling-runtime" }
 
 [features]
 postgres = ["dep:sqlx", "dep:futures-util"]

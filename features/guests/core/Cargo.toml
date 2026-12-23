@@ -30,7 +30,7 @@ ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling
 uuid = { workspace = true, features = ["v5"] }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
-
+runtime = { version = "0.1.0", path = "../../../libraries/runtime", package = "weaveling-runtime" }
 
 [dev-dependencies]
 speech = { version = "0.1.0", path = "../../../libraries/speech", package = "weaveling-speech", features = ["testing"] }

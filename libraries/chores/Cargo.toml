@@ -13,6 +13,7 @@ tracing = { workspace = true }
 
 clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
 transacting = { version = "0.1.0", path = "../transacting", package = "weaveling-transacting", optional = true }
+runtime = { version = "0.1.0", path = "../runtime", package = "weaveling-runtime" }
 
 [features]
 postgres = ["dep:sqlx", "dep:transacting", "transacting/postgres"]

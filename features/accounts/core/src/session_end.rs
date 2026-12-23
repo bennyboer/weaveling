@@ -32,8 +32,7 @@ impl Ending for EndingSession {
                 return;
             }
             let left = until - self.accounts.now();
-            let deadline =
-                tokio::time::sleep(std::time::Duration::try_from(left).unwrap_or_default());
+            let deadline = runtime::sleep(std::time::Duration::try_from(left).unwrap_or_default());
             tokio::select! {
                 () = deadline => {
                     let Some(later) = self.accounts.running_until(&self.token).await else {

@@ -16,9 +16,7 @@ pub(crate) async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + '
         .await
         .expect("the preparing's turns are never closed");
 
-    tokio::task::spawn_blocking(work)
-        .await
-        .expect("preparing never panics")
+    runtime::aside(work).await.expect("preparing never panics")
 }
 
 #[cfg(test)]

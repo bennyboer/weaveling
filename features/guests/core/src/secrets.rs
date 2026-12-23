@@ -293,7 +293,7 @@ impl InvitationPassword {
             .await
             .expect("the hashing's turns are never closed");
 
-        tokio::task::spawn_blocking(move || {
+        runtime::aside(move || {
             let digest: Phc = Argon2::default()
                 .hash_password(self.0.as_bytes())
                 .expect("Argon2 with its default parameters hashes any password");
@@ -335,7 +335,7 @@ impl PasswordDigest {
             .expect("the hashing's turns are never closed");
         let (digest, tried) = (self.clone(), tried.to_owned());
 
-        tokio::task::spawn_blocking(move || digest.admits(&tried))
+        runtime::aside(move || digest.admits(&tried))
             .await
             .expect("checking a password never panics")
     }
