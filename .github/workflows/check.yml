@@ -70,7 +70,7 @@ jobs:
       - name: lint the client
         run: cargo clippy -p weaveling-client-web --target wasm32-unknown-unknown -- -D warnings
 
-      - name: build the server for the browser demo
+      - name: build the browser demo, the app and the client in one
         run: cargo check -p weaveling-demo --target wasm32-unknown-unknown
         env:
           RUSTFLAGS: -D warnings

@@ -1,5 +1,4 @@
-use gloo_net::http::{Method, RequestBuilder};
-use js_sys::Uint8Array;
+use gloo_net::http::Method;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use web_sys::AbortSignal;
@@ -12,15 +11,15 @@ const JSON: &str = "application/json";
 /// What the client asks the server: the method, the address and what goes along with it.
 /// It is put together first and sent as a whole, so the way it travels is chosen only when it is sent.
 pub(crate) struct Request {
-    method: Method,
-    url: String,
-    query: Vec<(String, String)>,
-    headers: Vec<(String, String)>,
-    body: Option<Body>,
-    halted: Option<AbortSignal>,
+    pub(super) method: Method,
+    pub(super) url: String,
+    pub(super) query: Vec<(String, String)>,
+    pub(super) headers: Vec<(String, String)>,
+    pub(super) body: Option<Body>,
+    pub(super) halted: Option<AbortSignal>,
 }
 
-enum Body {
+pub(super) enum Body {
     Text(String),
     Bytes(Vec<u8>),
 }
@@ -93,35 +92,6 @@ impl Request {
     pub(crate) fn bytes(mut self, bytes: &[u8]) -> Self {
         self.body = Some(Body::Bytes(bytes.to_vec()));
         self
-    }
-
-    /// Sends it to the server over the network, and reads the whole answer.
-    /// It fails as if the server could not be reached when it cannot be sent or its answer breaks off.
-    pub(crate) async fn sent_over_the_network(self) -> Result<Response, ApiError> {
-        let mut built = RequestBuilder::new(&self.url)
-            .method(self.method)
-            .query(
-                self.query
-                    .iter()
-                    .map(|(name, value)| (name.as_str(), value)),
-            )
-            .abort_signal(self.halted.as_ref());
-        for (name, value) in &self.headers {
-            built = built.header(name, value);
-        }
-        let request = match self.body {
-            None => built.build().map_err(|_| ApiError::Offline)?,
-            Some(Body::Text(text)) => built.body(text).map_err(|_| ApiError::Unexpected)?,
-            Some(Body::Bytes(bytes)) => built
-                .body(Uint8Array::from(bytes.as_slice()))
-                .map_err(|_| ApiError::Unexpected)?,
-        };
-        let answer = request.send().await.map_err(|_| ApiError::Offline)?;
-        let status = answer.status();
-        let headers = answer.headers().entries().collect();
-        let body = answer.binary().await.map_err(|_| ApiError::Offline)?;
-
-        Ok(Response::answered(status, headers, body))
     }
 }
 

@@ -25,11 +25,15 @@ mod statistics;
 mod writing;
 
 use leptos::prelude::*;
-use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::app::App;
 
-#[wasm_bindgen(start)]
+#[cfg(feature = "in-page")]
+pub use crate::shared::networking::in_page;
+
+/// Starts the client: it reads its words, then shows the app on the page.
+/// Built to run without a server, it waits to be started once the app in the page is handed over.
+#[cfg_attr(not(feature = "in-page"), wasm_bindgen::prelude::wasm_bindgen(start))]
 pub fn start() {
     console_error_panic_hook::set_once();
     wasm_bindgen_futures::spawn_local(async {

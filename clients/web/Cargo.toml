@@ -9,6 +9,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 console_error_panic_hook = { workspace = true }
 fluent-bundle = { workspace = true }
+form_urlencoded = { workspace = true, optional = true }
 gloo-net = { workspace = true }
 qrcodegen = { workspace = true }
 leptos = { workspace = true, features = ["csr"] }
@@ -98,6 +99,9 @@ guests-contract = { version = "0.1.0", path = "../../features/guests/contract", 
 readings-contract = { version = "0.1.0", path = "../../features/readings/contract", package = "weaveling-readings-contract" }
 feedback-contract = { version = "0.1.0", path = "../../features/feedback/contract", package = "weaveling-feedback-contract" }
 statistics-contract = { version = "0.1.0", path = "../../features/statistics/contract", package = "weaveling-statistics-contract" }
+
+[features]
+in-page = ["dep:form_urlencoded"]
 
 [dev-dependencies]
 fluent-syntax = { workspace = true }

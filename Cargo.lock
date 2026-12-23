@@ -6924,6 +6924,7 @@ dependencies = [
  "console_error_panic_hook",
  "fluent-bundle",
  "fluent-syntax",
+ "form_urlencoded",
  "gloo-net",
  "js-sys",
  "leptos",
@@ -6975,9 +6976,19 @@ version = "0.1.0"
 name = "weaveling-demo"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "console_error_panic_hook",
  "getrandom 0.4.3",
+ "serde_json",
  "time",
+ "tokio",
+ "tower",
  "uuid",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "weaveling-client-web",
+ "weaveling-clock",
+ "weaveling-outbox",
  "weaveling-service-app",
 ]
 
