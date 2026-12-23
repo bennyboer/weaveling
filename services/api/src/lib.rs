@@ -5,6 +5,7 @@ mod compressing;
 mod flaky;
 mod its_own;
 mod mail;
+mod messages;
 mod plain_http;
 mod relays;
 mod settings;
@@ -35,7 +36,9 @@ use guests_wiring::RecognisingGuests;
 use ideas_wiring::IdeaFeature;
 use live::Topics;
 use mailing::{LoggingMailer, Mailer};
-use messaging::{ConcurrencyLimit, Deliveries, InMemoryDeliveries, InProcessDispatcher, Listener};
+use messaging::{
+    ConcurrencyLimit, Deliveries, InMemoryDeliveries, InProcessDispatcher, Listener, Publisher,
+};
 use outline_wiring::OutlineFeature;
 use projects_wiring::ProjectFeature;
 use readings_wiring::ReadingsFeature;
@@ -54,14 +57,15 @@ pub use client::{ServedClient, serving_the_client};
 pub use flaky::{Flakiness, Unflaky, WEAVELING_FLAKY};
 pub use its_own::answering_only_its_own;
 pub use mail::{Mailing, Unmailable, WEAVELING_MAIL_DROP, WEAVELING_MAIL_LOG};
+pub use messages::{Consumers, Consuming, Messages, NatsConsuming};
 pub use plain_http::signing_in_over_plain_http;
 pub use relays::Relays;
 pub use settings::{
-    AssetSettings, MailCaps, POOL_PER_FEATURE, Sending, Setting, Settings, Through, UnfitSize,
-    Unlistenable, UnreadableAssets, UnreadableConsumers, UnreadableHosts, UnreadableMailCap,
-    UnreadablePool, UnreadablePublicUrl, UnreadableSending, UnreadableShare, UnreadableTotpKey,
-    UnsetSecrets, Unsettled, WEAVELING_ADDRESS_KEY, WEAVELING_ADDRESS_KEY_FILE,
-    WEAVELING_ASSETS_FOLDER, WEAVELING_ASSETS_MOST_EACH_ACCOUNT,
+    AssetSettings, MailCaps, POOL_PER_FEATURE, Sending, Setting, Settings, Through, Transport,
+    UnfitSize, Unlistenable, UnreadableAssets, UnreadableConsumers, UnreadableHosts,
+    UnreadableMailCap, UnreadablePool, UnreadablePublicUrl, UnreadableSending, UnreadableShare,
+    UnreadableTotpKey, UnreadableTransport, UnsetSecrets, Unsettled, WEAVELING_ADDRESS_KEY,
+    WEAVELING_ADDRESS_KEY_FILE, WEAVELING_ASSETS_FOLDER, WEAVELING_ASSETS_MOST_EACH_ACCOUNT,
     WEAVELING_ASSETS_MOST_EACH_PROJECT, WEAVELING_ASSETS_MOST_EACH_UPLOAD,
     WEAVELING_ASSETS_MOST_KEPT, WEAVELING_CLIENT_DIR, WEAVELING_CONFIG,
     WEAVELING_CONSUMERS_FOR_EACH_LISTENER, WEAVELING_HOSTS, WEAVELING_LISTEN,
@@ -69,8 +73,9 @@ pub use settings::{
     WEAVELING_MAIL_INVITATIONS_EACH_HOUR, WEAVELING_MAIL_RESEND_KEY,
     WEAVELING_MAIL_RESEND_KEY_FILE, WEAVELING_MAIL_SMTP_HOST, WEAVELING_MAIL_SMTP_PASSWORD,
     WEAVELING_MAIL_SMTP_PASSWORD_FILE, WEAVELING_MAIL_SMTP_PORT, WEAVELING_MAIL_SMTP_SECURITY,
-    WEAVELING_MAIL_SMTP_USER, WEAVELING_MESSAGES_HANDLED_AT_ONCE, WEAVELING_POOL_PER_FEATURE,
-    WEAVELING_PUBLIC_URL, WEAVELING_TOTP_KEY, WEAVELING_TOTP_KEY_FILE,
+    WEAVELING_MAIL_SMTP_USER, WEAVELING_MESSAGES_HANDLED_AT_ONCE, WEAVELING_NATS_ROOT,
+    WEAVELING_NATS_URL, WEAVELING_POOL_PER_FEATURE, WEAVELING_PUBLIC_URL, WEAVELING_TOTP_KEY,
+    WEAVELING_TOTP_KEY_FILE, WEAVELING_TRANSPORT,
 };
 pub use shielding::shielded;
 pub use sign_up::{SignUp, UnreadableSignUp, WEAVELING_SIGN_UP};
@@ -83,6 +88,7 @@ pub struct Adapters {
     clock: Arc<dyn Clock>,
     dispatcher: Arc<InProcessDispatcher>,
     deliveries: Arc<dyn Deliveries>,
+    messages: Messages,
     features: Vec<Assembled>,
     accounts: Option<AssembledAccounts>,
     recognising_guests: Option<RecognisingGuests>,
@@ -105,6 +111,7 @@ impl Adapters {
     ) -> Result<Self, Unprepared> {
         Self::keeping_assets(
             storage,
+            Messages::InTheDatabase,
             accounts,
             mailer,
             links_to,
@@ -116,10 +123,12 @@ impl Adapters {
         .await
     }
 
-    /// Assembled like `assembled`, but with the asset limits the operator chose.
+    /// Assembled like `assembled`, but with the asset limits the operator chose,
+    /// and the messages travelling where the operator chose.
     #[allow(clippy::too_many_arguments)]
     pub async fn keeping_assets(
         storage: Storage,
+        messages: Messages,
         accounts: Accounts,
         mailer: Arc<dyn Mailer>,
         links_to: Option<String>,
@@ -128,11 +137,18 @@ impl Adapters {
         secrets: Secrets,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, Unprepared> {
-        let deliveries = deliveries(&storage).await?;
+        let deliveries: Arc<dyn Deliveries> = match &messages {
+            Messages::InTheDatabase => deliveries(&storage).await?,
+            Messages::OverNats(_) => Arc::new(InMemoryDeliveries::new()),
+        };
         let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
+        let publisher: Arc<dyn Publisher> = match &messages {
+            Messages::InTheDatabase => dispatcher.clone(),
+            Messages::OverNats(jetstream) => Arc::new(jetstream.publisher()),
+        };
         let members = match accounts {
             Accounts::On => Some(
-                members_wiring::assembled_members(&storage, clock.clone(), dispatcher.clone())
+                members_wiring::assembled_members(&storage, clock.clone(), publisher.clone())
                     .await?,
             ),
             Accounts::Off => None,
@@ -145,7 +161,7 @@ impl Adapters {
         let context = Context {
             with_accounts,
             clock: clock.clone(),
-            publisher: dispatcher.clone(),
+            publisher,
             secrets,
         };
 
@@ -218,6 +234,7 @@ impl Adapters {
             clock,
             dispatcher,
             deliveries,
+            messages,
             features,
             accounts,
             recognising_guests,
@@ -298,6 +315,22 @@ impl Adapters {
         }
     }
 
+    /// How the listeners take their messages, from where they travel.
+    /// On NATS, the listeners are those `app` registers, so `Consuming::ready` waits until after it.
+    pub fn consuming_messages(&self) -> Consuming {
+        match &self.messages {
+            Messages::InTheDatabase => Consuming::FromTheDatabase(self.consuming()),
+            Messages::OverNats(jetstream) => Consuming::FromNats(NatsConsuming {
+                jetstream: jetstream.as_ref().clone(),
+                registered: self.dispatcher.clone(),
+                clock: self.clock.clone(),
+                consumers_for_each_listener: messaging::CONSUMERS_FOR_EACH_LISTENER,
+                handled_at_once: messaging::HANDLED_AT_ONCE,
+            }),
+        }
+    }
+
+    /// The consumer of the deliveries in the database.
     pub fn consuming(&self) -> messaging::DeliveryConsumer {
         messaging::DeliveryConsumer::new(
             self.dispatcher.clone(),

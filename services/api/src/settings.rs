@@ -14,6 +14,7 @@ mod setting;
 #[cfg(test)]
 mod tests;
 mod totp_key;
+mod transport;
 
 use std::env;
 use std::path::{Path, PathBuf};
@@ -56,6 +57,9 @@ pub use sending::{
 };
 pub use setting::Setting;
 pub use totp_key::{UnreadableTotpKey, WEAVELING_TOTP_KEY, WEAVELING_TOTP_KEY_FILE};
+pub use transport::{
+    Transport, UnreadableTransport, WEAVELING_NATS_ROOT, WEAVELING_NATS_URL, WEAVELING_TRANSPORT,
+};
 
 pub const WEAVELING_CONFIG: &str = "WEAVELING_CONFIG";
 
@@ -112,6 +116,9 @@ pub struct Settings {
     consumers_for_each_listener: Option<Setting>,
     messages_handled_at_once: Option<Setting>,
     listeners_share_of_pool: Option<Setting>,
+    transport: Option<Setting>,
+    nats_url: Option<Setting>,
+    nats_root: Option<Setting>,
     accounts: Option<Setting>,
     sign_up: Option<Setting>,
     mail_drop: Option<Setting>,
@@ -236,6 +243,9 @@ impl Settings {
                 WEAVELING_LISTENERS_SHARE_OF_POOL,
                 &mut self.listeners_share_of_pool,
             ),
+            (WEAVELING_TRANSPORT, &mut self.transport),
+            (WEAVELING_NATS_URL, &mut self.nats_url),
+            (WEAVELING_NATS_ROOT, &mut self.nats_root),
             (WEAVELING_ACCOUNTS, &mut self.accounts),
             (WEAVELING_SIGN_UP, &mut self.sign_up),
             (WEAVELING_MAIL_DROP, &mut self.mail_drop),

@@ -90,6 +90,9 @@ struct FiledMessaging {
     consumers_for_each_listener: Option<toml::Value>,
     handled_at_once: Option<toml::Value>,
     listeners_share_of_pool: Option<toml::Value>,
+    transport: Option<toml::Value>,
+    nats_url: Option<toml::Value>,
+    nats_root: Option<toml::Value>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -134,6 +137,9 @@ impl Settings {
                 key("messaging.listeners_share_of_pool"),
                 filed.messaging.listeners_share_of_pool,
             ),
+            transport: setting(key("messaging.transport"), filed.messaging.transport),
+            nats_url: setting(key("messaging.nats_url"), filed.messaging.nats_url),
+            nats_root: setting(key("messaging.nats_root"), filed.messaging.nats_root),
             accounts: setting(key("accounts.enabled"), filed.accounts.enabled),
             sign_up: setting(key("accounts.sign_up"), filed.accounts.sign_up),
             mail_drop: setting(key("mail.drop"), filed.mail.drop),

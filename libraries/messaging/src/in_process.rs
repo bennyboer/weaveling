@@ -51,7 +51,8 @@ impl InProcessDispatcher {
         self.registered.subscribe()
     }
 
-    pub(crate) fn listeners(&self) -> Vec<Arc<dyn Listener>> {
+    /// The listeners registered, in the order they were registered.
+    pub fn listeners(&self) -> Vec<Arc<dyn Listener>> {
         self.listeners
             .read()
             .expect("messaging lock poisoned")

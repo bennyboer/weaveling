@@ -1694,3 +1694,154 @@ fn a_resend_key_is_shown_nowhere() {
     };
     assert!(!format!("{mailing:?} {mailing}").contains("re_secret"));
 }
+
+#[test]
+fn messages_travel_in_the_database_unless_told_otherwise() {
+    // given: no settings
+    let folder = a_folder();
+
+    // when: the settings are read
+    let settings = Settings::read(no_arguments(), variables(&[]), &folder)
+        .expect("nothing to read is no failure");
+
+    // then: the messages travel in the database
+    assert_eq!(settings.transport(), Ok(Transport::Database));
+}
+
+#[test]
+fn a_file_sends_the_messages_over_nats_on_its_root() {
+    // given: a file asking for NATS at a server, on a root of its own
+    let folder = a_folder();
+    a_file(
+        &folder,
+        BESIDE,
+        "[messaging]\ntransport = \"nats\"\nnats_url = \"nats://broker:4222\"\nnats_root = \"loom\"\n",
+    );
+
+    // when: the settings are read
+    let settings =
+        Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
+
+    // then: the messages travel over NATS there
+    assert_eq!(
+        settings.transport(),
+        Ok(Transport::Nats {
+            address: "nats://broker:4222".to_owned(),
+            root: "loom".to_owned(),
+        })
+    );
+}
+
+#[test]
+fn nats_without_a_root_takes_the_usual_one() {
+    // given: variables asking for NATS without a root
+    let folder = a_folder();
+    let settings = Settings::read(
+        no_arguments(),
+        variables(&[
+            (WEAVELING_TRANSPORT, "nats"),
+            (WEAVELING_NATS_URL, "nats://broker:4222"),
+        ]),
+        &folder,
+    )
+    .expect("the variables are read");
+
+    // then: the stream is named weaveling
+    assert_eq!(
+        settings.transport(),
+        Ok(Transport::Nats {
+            address: "nats://broker:4222".to_owned(),
+            root: "weaveling".to_owned(),
+        })
+    );
+}
+
+#[test]
+fn nats_without_a_server_says_which_to_set() {
+    // given: a variable asking for NATS, and no server
+    let folder = a_folder();
+    let settings = Settings::read(
+        no_arguments(),
+        variables(&[(WEAVELING_TRANSPORT, "nats")]),
+        &folder,
+    )
+    .expect("the variable itself is read");
+
+    // when: the transport is asked for
+    let refusal = settings
+        .transport()
+        .expect_err("NATS cannot be reached without a server")
+        .to_string();
+
+    // then: it names the variable that asked and the one to set
+    assert!(
+        refusal.contains(WEAVELING_TRANSPORT) && refusal.contains(WEAVELING_NATS_URL),
+        "{refusal}"
+    );
+}
+
+#[test]
+fn a_nats_server_with_the_database_transport_is_refused() {
+    // given: a NATS server set, while the messages travel in the database
+    let folder = a_folder();
+    let settings = Settings::read(
+        no_arguments(),
+        variables(&[(WEAVELING_NATS_URL, "nats://broker:4222")]),
+        &folder,
+    )
+    .expect("the variable itself is read");
+
+    // when: the transport is asked for
+    let refusal = settings
+        .transport()
+        .expect_err("a server nobody uses is a mistake to point out")
+        .to_string();
+
+    // then: it names the setting that is not used
+    assert!(refusal.contains(WEAVELING_NATS_URL), "{refusal}");
+}
+
+#[test]
+fn a_root_with_the_database_transport_is_refused() {
+    // given: a file naming a root, while the messages travel in the database
+    let folder = a_folder();
+    a_file(
+        &folder,
+        BESIDE,
+        "[messaging]\ntransport = \"database\"\nnats_root = \"loom\"\n",
+    );
+    let settings =
+        Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
+
+    // then: it is refused, naming the key
+    assert!(matches!(
+        settings.transport(),
+        Err(UnreadableTransport::NatsUnused(source)) if source.contains("messaging.nats_root")
+    ));
+}
+
+#[test]
+fn an_unknown_transport_says_which_there_are() {
+    // given: a variable asking for a transport there is not
+    let folder = a_folder();
+    let settings = Settings::read(
+        no_arguments(),
+        variables(&[(WEAVELING_TRANSPORT, "kafka")]),
+        &folder,
+    )
+    .expect("the variable itself is read");
+
+    // when: the transport is asked for
+    let refusal = settings
+        .transport()
+        .expect_err("only the database and NATS carry messages")
+        .to_string();
+
+    // then: it names the variable and both there are
+    assert!(
+        refusal.contains(WEAVELING_TRANSPORT)
+            && refusal.contains("'database'")
+            && refusal.contains("'nats'"),
+        "{refusal}"
+    );
+}

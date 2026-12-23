@@ -198,6 +198,26 @@
 # the two, never both.
 
 [messaging]
+# How the features' messages travel between them. "database" keeps them where
+# the work is kept: in memory, in SQLite or in PostgreSQL. "nats" sends them
+# through NATS JetStream, at nats_url, so instances side by side share them;
+# the server declares the stream and its consumers itself. NATS is tested with
+# PostgreSQL. With SQLite it works too, and the server warns at start. Kept in
+# memory, a restart empties the work while the stream keeps its messages, which
+# it warns of as well.
+# WEAVELING_TRANSPORT
+# transport = "database"
+#
+# The NATS server, only with the transport "nats".
+# WEAVELING_NATS_URL
+# nats_url = "nats://127.0.0.1:4222"
+#
+# The first part of every subject and the name of the stream, only with the
+# transport "nats". Letters, digits, - and _; instances sharing their messages
+# share it.
+# WEAVELING_NATS_ROOT
+# nats_root = "weaveling"
+#
 # How many consumers take each listener's messages at once, at least 1. Each
 # listener has consumers of its own, so one held up holds up no other. With
 # more than one, a listener may handle its messages out of the order they came

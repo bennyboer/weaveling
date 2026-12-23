@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use messaging::DeliveryConsumer;
 use outbox::{Cadence, Outbox, RelayTask};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -12,11 +11,15 @@ pub struct Relays {
 }
 
 impl Relays {
-    pub fn started(
+    /// Starts a relay for each outbox, and the listeners' consumers that `consuming` runs until stopped.
+    pub fn started<F>(
         outboxes: Vec<Arc<dyn Outbox>>,
-        consumer: DeliveryConsumer,
+        consuming: impl FnOnce(watch::Receiver<bool>) -> F,
         cadence: Cadence,
-    ) -> Self {
+    ) -> Self
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
         let running: Vec<RelayTask> = outboxes
             .into_iter()
             .map(|outbox| RelayTask::started(outbox, cadence))
@@ -28,7 +31,7 @@ impl Relays {
         Self {
             running,
             stopping,
-            consuming: tokio::spawn(consumer.run(stopped)),
+            consuming: tokio::spawn(consuming(stopped)),
         }
     }
 

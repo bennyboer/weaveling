@@ -690,7 +690,7 @@ async fn in_memory_a_captured_idea_travels_all_the_way_to_its_catalog() {
     let adapters = Adapters::in_memory(Accounts::Off, Arc::new(SystemClock)).await;
     let relays = Relays::started(
         adapters.outboxes(),
-        adapters.consuming(),
+        |stopped| adapters.consuming().run(stopped),
         Cadence {
             deliver_every: Duration::from_millis(10),
             ..Cadence::default()
@@ -851,7 +851,7 @@ async fn an_operator_signed_in_on_a_server_mailing_at_most(
         .expect("with nobody appointed a code is drawn");
     let relays = Relays::started(
         adapters.outboxes(),
-        adapters.consuming(),
+        |stopped| adapters.consuming().run(stopped),
         Cadence {
             deliver_every: Duration::from_millis(10),
             ..Cadence::default()

@@ -9046,6 +9046,7 @@ dependencies = [
  "weaveling-ideas-wiring",
  "weaveling-invitations-core",
  "weaveling-invitations-wiring",
+ "weaveling-jetstream",
  "weaveling-live",
  "weaveling-live-contract",
  "weaveling-mailing",

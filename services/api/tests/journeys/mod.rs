@@ -135,7 +135,7 @@ impl<B: Backend> Journey<B> {
         let chores = adapters.chores();
         let relays = Relays::started(
             adapters.outboxes(),
-            adapters.consuming(),
+            |stopped| adapters.consuming().run(stopped),
             Cadence {
                 deliver_every: Duration::from_millis(10),
                 ..Cadence::default()
@@ -197,7 +197,7 @@ impl<B: Backend> Journey<B> {
         let chores = adapters.chores();
         let relays = Relays::started(
             adapters.outboxes(),
-            adapters.consuming(),
+            |stopped| adapters.consuming().run(stopped),
             Cadence {
                 deliver_every: Duration::from_millis(10),
                 ..Cadence::default()

@@ -10,7 +10,9 @@ use tokio::net::TcpListener;
 #[cfg(unix)]
 use tokio::signal::unix::SignalKind;
 use tracing_subscriber::EnvFilter;
-use weaveling_service_api::{Accounts, Adapters, Chores, Mailing, Relays, Settings, Settling};
+use weaveling_service_api::{
+    Accounts, Adapters, Backend, Chores, Mailing, Relays, Settings, Settling, Transport,
+};
 
 const LOG_LEVEL_UNLESS_TOLD: &str = "info";
 const SOCKETS_GIVEN_TO_CLOSE: Duration = Duration::from_secs(60);
@@ -23,9 +25,12 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
     let totp_key = or_stop(settings.totp_key());
     let key_ceremonies = or_stop(settings.key_ceremonies());
     let secrets = or_stop(settings.secrets(&backend));
+    let transport = or_stop(settings.transport());
     match accounts {
         Accounts::On => {
-            tracing::info!("keeping the work {backend}, {accounts}, {sign_up}, {mailing}");
+            tracing::info!(
+                "keeping the work {backend}, {transport}, {accounts}, {sign_up}, {mailing}"
+            );
             if mailing == Mailing::Logged {
                 tracing::warn!(
                     "every mail is written to the log, codes and invitation links in it: whoever reads the log can sign in as anyone; only ever for development"
@@ -42,11 +47,31 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
                 );
             }
         }
-        Accounts::Off => tracing::info!("keeping the work {backend}, {accounts}, {mailing}"),
+        Accounts::Off => {
+            tracing::info!("keeping the work {backend}, {transport}, {accounts}, {mailing}")
+        }
     }
+    if matches!(transport, Transport::Nats { .. }) {
+        match backend {
+            Backend::InMemory => tracing::warn!(
+                "the messages travel on NATS while the work is kept in memory: a restart empties the work, but the stream keeps its messages, so the listeners may hear of things that are gone"
+            ),
+            Backend::Sqlite { .. } => tracing::warn!(
+                "the messages travel on NATS while the work is kept in SQLite: this pairing works, but is tested only with PostgreSQL"
+            ),
+            Backend::Postgres { .. } => {}
+        }
+    }
+    let messages = or_stop(
+        transport
+            .connected()
+            .await
+            .map_err(|why| format!("the messages cannot travel on NATS: {why}")),
+    );
     let storage = or_stop(backend.storage());
     let mut adapters = Adapters::keeping_assets(
         storage,
+        messages,
         accounts,
         or_stop(mailing.mailer()),
         settings.public_url(),
@@ -82,12 +107,18 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
     }
     let outboxes = adapters.outboxes();
     let consuming = adapters
-        .consuming()
+        .consuming_messages()
         .with_consumers_for_each_listener(or_stop(settings.consumers_for_each_listener()))
         .handling_at_most_at_once(or_stop(settings.messages_handled_at_once()));
     let settling = adapters.settling();
     let chores = adapters.chores();
     let mut routes = weaveling_service_api::app(adapters);
+    let consumers = or_stop(
+        consuming
+            .ready()
+            .await
+            .map_err(|why| format!("the listeners cannot hear their messages: {why}")),
+    );
     if let Some(client) = settings.client() {
         tracing::info!("handing out the client built in {}", client.dir.display());
         routes = weaveling_service_api::serving_the_client(routes, client);
@@ -113,7 +144,11 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
 
     (
         routes,
-        Relays::started(outboxes, consuming, backend.cadence()),
+        Relays::started(
+            outboxes,
+            |stopped| consumers.run(stopped),
+            backend.cadence(),
+        ),
         settling,
         Chores::started(chores),
     )
