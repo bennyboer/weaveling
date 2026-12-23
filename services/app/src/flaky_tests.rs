@@ -6,8 +6,8 @@ use messaging::{
 };
 use time::macros::datetime;
 
+use crate::Setting;
 use crate::flaky::{Flakiness, FlakyListener, WEAVELING_FLAKY};
-use crate::settings::Setting;
 
 struct Willing;
 

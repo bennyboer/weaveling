@@ -48,15 +48,16 @@ aes-gcm = "0.11.1"
 argon2 = "0.6.0"
 async-nats = "0.53.0"
 async-trait = "0.1.92"
-axum = "0.8.9"
+axum = { version = "0.8.9", default-features = false, features = ["form", "json", "matched-path", "original-uri", "query", "tower-log", "tracing"] }
 axum-test = "21.0.0"
+cfg_aliases = "0.2.2"
 console_error_panic_hook = "0.1.7"
 fluent-bundle = "0.16.0"
 fluent-syntax = "0.12.0"
 futures-util = "0.3.34"
 hmac = "0.13.0"
 gloo-net = { version = "0.7.0", features = ["json"] }
-lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "pool", "hostname", "tokio1-rustls-tls"] }
+lettre = { version = "0.11.26", default-features = false, features = ["builder"] }
 leptos = "0.9.0-rc1"
 leptos_router = "0.9.0-rc1"
 indexmap = "2.14.2"

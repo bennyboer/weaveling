@@ -10,7 +10,8 @@ use mailing::{
 use thiserror::Error;
 
 use crate::Accounts;
-use crate::settings::{Sending, Setting, Through, UnreadableSending};
+use crate::Setting;
+use crate::settings::{Sending, Through, UnreadableSending};
 
 pub const WEAVELING_MAIL_DROP: &str = "WEAVELING_MAIL_DROP";
 pub const WEAVELING_MAIL_LOG: &str = "WEAVELING_MAIL_LOG";

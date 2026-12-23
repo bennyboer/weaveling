@@ -5,117 +5,45 @@ edition.workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
-axum = { workspace = true, features = ["ws"] }
-sqlx = { workspace = true, optional = true }
+axum = { workspace = true, features = ["ws", "http1", "tokio"] }
 thiserror = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
-tower-http = { workspace = true, features = ["trace", "fs", "compression-br", "compression-gzip"] }
+tower-http = { workspace = true, features = ["fs"] }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
+serde = { workspace = true }
+toml = { workspace = true }
 
 #################
 ### LIBRARIES ###
 #################
 
 ending = { version = "0.1.0", path = "../../libraries/ending", package = "weaveling-ending" }
-authorizing = { version = "0.1.0", path = "../../libraries/authorizing", package = "weaveling-authorizing" }
 clock = { version = "0.1.0", path = "../../libraries/clock", package = "weaveling-clock" }
 units = { version = "0.1.0", path = "../../libraries/units", package = "weaveling-units" }
-eventsourcing = { version = "0.1.0", path = "../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 email = { version = "0.1.0", path = "../../libraries/email", package = "weaveling-email", features = ["digest"] }
 wiring = { version = "0.1.0", path = "../../libraries/wiring", package = "weaveling-wiring" }
 messaging = { version = "0.1.0", path = "../../libraries/messaging", package = "weaveling-messaging" }
 jetstream = { version = "0.1.0", path = "../../libraries/jetstream", package = "weaveling-jetstream" }
-serving = { version = "0.1.0", path = "../../libraries/serving", package = "weaveling-serving" }
 chores = { version = "0.1.0", path = "../../libraries/chores", package = "weaveling-chores" }
 mailing = { version = "0.1.0", path = "../../libraries/mailing", package = "weaveling-mailing" }
-live = { version = "0.1.0", path = "../../libraries/live", package = "weaveling-live" }
-live-contract = { version = "0.1.0", path = "../../libraries/live-contract", package = "weaveling-live-contract" }
-serde = { workspace = true }
-serde_json = { workspace = true }
-toml = { workspace = true }
-refusals-wiring = { version = "0.1.0", path = "../../features/refusals/wiring", package = "weaveling-refusals-wiring" }
 outbox = { version = "0.1.0", path = "../../libraries/outbox", package = "weaveling-outbox" }
 
 ################
 ### FEATURES ###
 ################
 
+service-app = { version = "0.1.0", path = "../app", package = "weaveling-service-app" }
 accounts-contract = { version = "0.1.0", path = "../../features/accounts/contract", package = "weaveling-accounts-contract" }
 guests-contract = { version = "0.1.0", path = "../../features/guests/contract", package = "weaveling-guests-contract" }
-blocks-wiring = { version = "0.1.0", path = "../../features/blocks/wiring", package = "weaveling-blocks-wiring" }
 accounts-core = { version = "0.1.0", path = "../../features/accounts/core", package = "weaveling-accounts-core" }
-guests-core = { version = "0.1.0", path = "../../features/guests/core", package = "weaveling-guests-core" }
-invitations-core = { version = "0.1.0", path = "../../features/invitations/core", package = "weaveling-invitations-core" }
-admitting = { version = "0.1.0", path = "../../libraries/admitting", package = "weaveling-admitting" }
-accounts-rest = { version = "0.1.0", path = "../../features/accounts/adapters/rest", package = "weaveling-accounts-rest" }
-accounts-wiring = { version = "0.1.0", path = "../../features/accounts/wiring", package = "weaveling-accounts-wiring" }
-invitations-wiring = { version = "0.1.0", path = "../../features/invitations/wiring", package = "weaveling-invitations-wiring" }
-members-wiring = { version = "0.1.0", path = "../../features/members/wiring", package = "weaveling-members-wiring" }
-guests-wiring = { version = "0.1.0", path = "../../features/guests/wiring", package = "weaveling-guests-wiring" }
-notifications-wiring = { version = "0.1.0", path = "../../features/notifications/wiring", package = "weaveling-notifications-wiring" }
-appearances-wiring = { version = "0.1.0", path = "../../features/appearances/wiring", package = "weaveling-appearances-wiring" }
-boards-wiring = { version = "0.1.0", path = "../../features/boards/wiring", package = "weaveling-boards-wiring" }
-outline-wiring = { version = "0.1.0", path = "../../features/outline/wiring", package = "weaveling-outline-wiring" }
-scenes-wiring = { version = "0.1.0", path = "../../features/scenes/wiring", package = "weaveling-scenes-wiring" }
-ideas-wiring = { version = "0.1.0", path = "../../features/ideas/wiring", package = "weaveling-ideas-wiring" }
-projects-wiring = { version = "0.1.0", path = "../../features/projects/wiring", package = "weaveling-projects-wiring" }
-statistics-wiring = { version = "0.1.0", path = "../../features/statistics/wiring", package = "weaveling-statistics-wiring" }
-readings-wiring = { version = "0.1.0", path = "../../features/readings/wiring", package = "weaveling-readings-wiring" }
-feedback-wiring = { version = "0.1.0", path = "../../features/feedback/wiring", package = "weaveling-feedback-wiring" }
 assets-wiring = { version = "0.1.0", path = "../../features/assets/wiring", package = "weaveling-assets-wiring" }
-
 
 [features]
 default = ["postgres", "sqlite"]
-postgres = [
-    "dep:sqlx",
-    "chores/postgres",
-    "outbox/postgres",
-    "wiring/postgres",
-    "accounts-wiring/postgres",
-    "invitations-wiring/postgres",
-    "members-wiring/postgres",
-    "guests-wiring/postgres",
-    "notifications-wiring/postgres",
-    "appearances-wiring/postgres",
-    "blocks-wiring/postgres",
-    "boards-wiring/postgres",
-    "outline-wiring/postgres",
-    "ideas-wiring/postgres",
-    "scenes-wiring/postgres",
-    "projects-wiring/postgres",
-    "refusals-wiring/postgres",
-    "statistics-wiring/postgres",
-    "readings-wiring/postgres",
-    "feedback-wiring/postgres",
-    "assets-wiring/postgres",
-]
-sqlite = [
-    "dep:sqlx",
-    "chores/sqlite",
-    "messaging/sqlite",
-    "outbox/sqlite",
-    "wiring/sqlite",
-    "accounts-wiring/sqlite",
-    "invitations-wiring/sqlite",
-    "members-wiring/sqlite",
-    "guests-wiring/sqlite",
-    "notifications-wiring/sqlite",
-    "appearances-wiring/sqlite",
-    "blocks-wiring/sqlite",
-    "boards-wiring/sqlite",
-    "outline-wiring/sqlite",
-    "ideas-wiring/sqlite",
-    "scenes-wiring/sqlite",
-    "projects-wiring/sqlite",
-    "refusals-wiring/sqlite",
-    "statistics-wiring/sqlite",
-    "readings-wiring/sqlite",
-    "feedback-wiring/sqlite",
-    "assets-wiring/sqlite",
-]
+postgres = ["service-app/postgres", "wiring/postgres"]
+sqlite = ["service-app/sqlite", "wiring/sqlite"]
 
 [dev-dependencies]
 live = { version = "0.1.0", path = "../../libraries/live", package = "weaveling-live", features = ["testing"] }
@@ -130,3 +58,7 @@ time = { workspace = true, features = ["macros"] }
 sqlx = { workspace = true }
 test-harness = { version = "0.1.0", path = "../../libraries/test-harness", package = "weaveling-test-harness", features = ["nats"] }
 transacting = { version = "0.1.0", path = "../../libraries/transacting", package = "weaveling-transacting", features = ["postgres"] }
+authorizing = { version = "0.1.0", path = "../../libraries/authorizing", package = "weaveling-authorizing" }
+eventsourcing = { version = "0.1.0", path = "../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+live-contract = { version = "0.1.0", path = "../../libraries/live-contract", package = "weaveling-live-contract" }
+serde_json = { workspace = true }

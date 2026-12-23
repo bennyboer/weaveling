@@ -352,6 +352,15 @@ These points are checked in the review of every slice that writes data or sends 
 - **A secret that must agree is a setting.** Every instance is given the same `address_key` and passkey sealing key. A key drawn at start is good for its own instance alone.
 - **It is tested with several instances.** A test that claims something holds across instances builds two of them in one process, on one store and one `InProcessBroadcasting`, as `relayed_scenes` and `key_service` do. What holds for the whole service is tested on three, each on a runtime of its own with pools and a NATS connection of its own, so one can crash or be swapped for a new one (`services/api/tests/instances`). The browser suite runs through two behind one address (`npm run test:instances`).
 
+## The app runs where a served instance cannot
+
+*Settled with the user 2026-12-23, for the demo in the browser.* **The app is assembled in `services/app`, which builds for the browser too.** `Adapters` and `app` live there, and nothing in that crate needs a machine of its own. What only a served instance has lives in `services/api`, the server around the app: reading the settings, the mail servers, NATS, serving the client's files, listening on a port.
+
+- **The server connects, the app is handed what it connected to.** NATS comes in as a `Carrier` and mail as a `Mailer`, so the app never learns what carries its messages or sends its mails.
+- **Code that cannot build for the browser is marked `#[cfg(served)]`.** The alias stands for `not(target_family = "wasm")`, and each crate that uses it sets it in a `build.rs` with `cfg_aliases`. Its dependencies go under `[target.'cfg(not(target_family = "wasm"))'.dependencies]`, since a manifest cannot use the alias. Cargo features are not used for this, because features add up across the whole build, so one crate forgetting `default-features = false` would bring the server back into the browser.
+- **Such code is kept in modules of its own**, so a crate marks a `mod` and its `pub use`, not item after item.
+- CI checks `weaveling-demo` for `wasm32-unknown-unknown`.
+
 ## A list is kept by listening
 
 *Decided with the user 2026-12-13.* **By default, a catalog is kept by a listener on the feature's own messages, apart from the transaction that changed the aggregate.** The listener takes only the aggregate's id from the message and reads the aggregate back from its store. So a message never needs to carry anything private, such as an address. The catalog keeps the newest version it heard, and a tombstone keeps a message heard late from bringing back what was forgotten.

@@ -6,6 +6,7 @@ use assets_wiring::Limits;
 use units::UnreadableSize;
 
 use super::*;
+use crate::{AssetSettings, MailCaps};
 
 static FOLDERS: AtomicUsize = AtomicUsize::new(0);
 

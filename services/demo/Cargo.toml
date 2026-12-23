@@ -1,0 +1,11 @@
+[package]
+name = "weaveling-demo"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+service-app = { version = "0.1.0", path = "../app", package = "weaveling-service-app", default-features = false }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+getrandom = { workspace = true, features = ["wasm_js"] }
+uuid = { workspace = true, features = ["js"] }

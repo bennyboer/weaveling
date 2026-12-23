@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 use crate::{
-    Accounts, Backend, Flakiness, Mailing, SignUp, Unchosen, Unflaky, Unmailable,
+    Accounts, Backend, Flakiness, Mailing, Setting, SignUp, Unchosen, Unflaky, Unmailable,
     UnreadableAccounts, UnreadableSignUp, WEAVELING_ACCOUNTS, WEAVELING_DATA,
     WEAVELING_DATABASE_URL, WEAVELING_FLAKY, WEAVELING_MAIL_DROP, WEAVELING_MAIL_LOG,
     WEAVELING_SIGN_UP,
@@ -31,9 +31,9 @@ use crate::{
 use file::BESIDE;
 
 pub use assets::{
-    AssetSettings, UnfitSize, UnreadableAssets, WEAVELING_ASSETS_FOLDER,
-    WEAVELING_ASSETS_MOST_EACH_ACCOUNT, WEAVELING_ASSETS_MOST_EACH_PROJECT,
-    WEAVELING_ASSETS_MOST_EACH_UPLOAD, WEAVELING_ASSETS_MOST_KEPT,
+    UnfitSize, UnreadableAssets, WEAVELING_ASSETS_FOLDER, WEAVELING_ASSETS_MOST_EACH_ACCOUNT,
+    WEAVELING_ASSETS_MOST_EACH_PROJECT, WEAVELING_ASSETS_MOST_EACH_UPLOAD,
+    WEAVELING_ASSETS_MOST_KEPT,
 };
 pub use client_dir::WEAVELING_CLIENT_DIR;
 pub use consumers::{
@@ -43,8 +43,8 @@ pub use consumers::{
 pub use hosts::{UnreadableHosts, WEAVELING_HOSTS};
 pub use listen::{Unlistenable, WEAVELING_LISTEN};
 pub use mail_caps::{
-    MailCaps, UnreadableMailCap, WEAVELING_MAIL_ANYONE_EACH_HOUR,
-    WEAVELING_MAIL_GUEST_LINKS_EACH_HOUR, WEAVELING_MAIL_INVITATIONS_EACH_HOUR,
+    UnreadableMailCap, WEAVELING_MAIL_ANYONE_EACH_HOUR, WEAVELING_MAIL_GUEST_LINKS_EACH_HOUR,
+    WEAVELING_MAIL_INVITATIONS_EACH_HOUR,
 };
 pub use passkey_sealing_key::{
     UnreadablePasskeySealingKey, WEAVELING_PASSKEY_SEALING_KEY, WEAVELING_PASSKEY_SEALING_KEY_FILE,
@@ -59,7 +59,6 @@ pub use sending::{
     WEAVELING_MAIL_SMTP_PASSWORD_FILE, WEAVELING_MAIL_SMTP_PORT, WEAVELING_MAIL_SMTP_SECURITY,
     WEAVELING_MAIL_SMTP_USER,
 };
-pub use setting::Setting;
 pub use totp_key::{UnreadableTotpKey, WEAVELING_TOTP_KEY, WEAVELING_TOTP_KEY_FILE};
 pub use transport::{
     Transport, UnreadableTransport, WEAVELING_NATS_MAX_BYTES, WEAVELING_NATS_ROOT,

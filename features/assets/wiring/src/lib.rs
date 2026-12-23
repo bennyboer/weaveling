@@ -7,7 +7,9 @@ use std::time::Duration;
 use tombstones::{InMemoryTombstones, Tombstones};
 
 use assets_catalog::{InMemoryAccountLimits, InMemoryAssetCatalog, InMemoryAssetUses};
-use assets_contents::{FolderContents, InMemoryContents};
+#[cfg(served)]
+use assets_contents::FolderContents;
+use assets_contents::InMemoryContents;
 use assets_core::{
     AccountLimits, AssetCatalog, AssetEvent, AssetStores, AssetUses, AssetsCore, Contents, Guards,
     InMemoryKnownProjects, ProjectParts, ReadingCopyParts, Remembered,
@@ -166,8 +168,9 @@ pub async fn assembled_assets(
     let ports = Ports {
         limits: keeping.limits,
         contents: match keeping.folder {
+            #[cfg(served)]
             Some(folder) => Arc::new(FolderContents::new(folder)),
-            None => ports.contents,
+            _ => ports.contents,
         },
         ..ports
     };

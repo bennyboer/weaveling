@@ -1,8 +1,10 @@
 use std::convert::Infallible;
 
 use axum::extract::FromRequestParts;
+#[cfg(served)]
 use axum::extract::ws::CloseFrame;
 use axum::http::request::Parts;
+#[cfg(served)]
 use live_contract::{SERVER_CLOSING, SESSION_ENDED};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::task_tracker::TaskTrackerToken;
@@ -17,6 +19,7 @@ pub enum End {
 }
 
 impl End {
+    #[cfg(served)]
     pub fn frame(&self) -> CloseFrame {
         match self {
             End::SessionEnded => CloseFrame {

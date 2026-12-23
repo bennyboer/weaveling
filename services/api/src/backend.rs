@@ -6,7 +6,7 @@ use outbox::Cadence;
 use thiserror::Error;
 use wiring::Storage;
 
-use crate::settings::Setting;
+use crate::Setting;
 
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use std::sync::Arc;

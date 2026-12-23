@@ -70,6 +70,9 @@ jobs:
       - name: lint the client
         run: cargo clippy -p weaveling-client-web --target wasm32-unknown-unknown -- -D warnings
 
+      - name: build the server for the browser demo
+        run: cargo check -p weaveling-demo --target wasm32-unknown-unknown
+
       - uses: taiki-e/install-action@nextest
 
       - name: test

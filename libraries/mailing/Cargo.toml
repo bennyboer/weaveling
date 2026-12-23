@@ -7,13 +7,19 @@ edition.workspace = true
 async-trait = { workspace = true }
 lettre = { workspace = true }
 maud = { workspace = true }
-resend-rs = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 speech = { version = "0.1.0", path = "../speech", package = "weaveling-speech" }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 tokio = { workspace = true, features = ["time"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+lettre = { workspace = true, features = ["smtp-transport", "pool", "hostname", "tokio1-rustls-tls"] }
+resend-rs = { workspace = true }
+
+[build-dependencies]
+cfg_aliases = { workspace = true }
 
 [dev-dependencies]
 speech = { version = "0.1.0", path = "../speech", package = "weaveling-speech", features = ["testing"] }

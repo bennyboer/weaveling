@@ -1,7 +1,10 @@
 mod dropping;
+#[cfg(served)]
 mod from;
 mod letter;
+#[cfg(served)]
 mod resend;
+#[cfg(served)]
 mod smtp;
 
 use std::fmt;
@@ -13,7 +16,9 @@ use thiserror::Error;
 
 pub use dropping::DroppingMailer;
 pub use letter::{Block, Foot, Letter, Link, Passage, Said, host_of};
+#[cfg(served)]
 pub use resend::{ResendKey, ResendMailer};
+#[cfg(served)]
 pub use smtp::{Security, SmtpLogin, SmtpMailer, SmtpServer};
 
 /// The Weaveling logo every mail shows above its card, as a PNG.

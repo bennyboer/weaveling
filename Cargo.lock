@@ -6359,6 +6359,7 @@ name = "weaveling-assets-contents"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "cfg_aliases",
  "sqlx",
  "tokio",
  "weaveling-assets-core",
@@ -6499,6 +6500,7 @@ name = "weaveling-assets-wiring"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "cfg_aliases",
  "sqlx",
  "time",
  "weaveling-access",
@@ -6950,6 +6952,15 @@ name = "weaveling-context"
 version = "0.1.0"
 
 [[package]]
+name = "weaveling-demo"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "uuid",
+ "weaveling-service-app",
+]
+
+[[package]]
 name = "weaveling-email"
 version = "0.1.0"
 dependencies = [
@@ -6965,6 +6976,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "cfg_aliases",
  "tokio",
  "tokio-util",
  "weaveling-live-contract",
@@ -7757,6 +7769,7 @@ dependencies = [
  "async-trait",
  "axum",
  "axum-test",
+ "cfg_aliases",
  "serde",
  "serde_json",
  "time",
@@ -7784,6 +7797,7 @@ name = "weaveling-mailing"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "cfg_aliases",
  "http",
  "lettre",
  "maud",
@@ -8942,6 +8956,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "cfg_aliases",
  "futures-util",
  "serde_json",
  "thiserror 2.0.21",
@@ -9005,6 +9020,7 @@ name = "weaveling-scenes-wiring"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "cfg_aliases",
  "sqlx",
  "time",
  "tokio",
@@ -9048,6 +9064,46 @@ dependencies = [
  "tracing-subscriber",
  "weaveling-accounts-contract",
  "weaveling-accounts-core",
+ "weaveling-assets-wiring",
+ "weaveling-authorizing",
+ "weaveling-chores",
+ "weaveling-clock",
+ "weaveling-email",
+ "weaveling-ending",
+ "weaveling-eventsourcing",
+ "weaveling-guests-contract",
+ "weaveling-jetstream",
+ "weaveling-live",
+ "weaveling-live-contract",
+ "weaveling-mailing",
+ "weaveling-messaging",
+ "weaveling-outbox",
+ "weaveling-scenes-core",
+ "weaveling-scenes-sync",
+ "weaveling-service-app",
+ "weaveling-test-harness",
+ "weaveling-transacting",
+ "weaveling-units",
+ "weaveling-wiring",
+ "yrs",
+]
+
+[[package]]
+name = "weaveling-service-app"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "axum-test",
+ "cfg_aliases",
+ "serde_json",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tower-http 0.7.1",
+ "tracing",
+ "weaveling-accounts-contract",
+ "weaveling-accounts-core",
  "weaveling-accounts-rest",
  "weaveling-accounts-wiring",
  "weaveling-admitting",
@@ -9058,19 +9114,14 @@ dependencies = [
  "weaveling-boards-wiring",
  "weaveling-chores",
  "weaveling-clock",
- "weaveling-email",
- "weaveling-ending",
  "weaveling-eventsourcing",
  "weaveling-feedback-wiring",
- "weaveling-guests-contract",
  "weaveling-guests-core",
  "weaveling-guests-wiring",
  "weaveling-ideas-wiring",
  "weaveling-invitations-core",
  "weaveling-invitations-wiring",
- "weaveling-jetstream",
  "weaveling-live",
- "weaveling-live-contract",
  "weaveling-mailing",
  "weaveling-members-wiring",
  "weaveling-messaging",
@@ -9080,16 +9131,9 @@ dependencies = [
  "weaveling-projects-wiring",
  "weaveling-readings-wiring",
  "weaveling-refusals-wiring",
- "weaveling-scenes-core",
- "weaveling-scenes-sync",
  "weaveling-scenes-wiring",
- "weaveling-serving",
  "weaveling-statistics-wiring",
- "weaveling-test-harness",
- "weaveling-transacting",
- "weaveling-units",
  "weaveling-wiring",
- "yrs",
 ]
 
 [[package]]

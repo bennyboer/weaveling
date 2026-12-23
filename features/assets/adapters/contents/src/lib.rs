@@ -1,3 +1,4 @@
+#[cfg(served)]
 mod folder;
 mod memory;
 #[cfg(test)]
@@ -8,6 +9,7 @@ pub mod postgres;
 #[cfg(all(test, feature = "postgres"))]
 mod postgres_tests;
 
+#[cfg(served)]
 pub use folder::FolderContents;
 pub use memory::InMemoryContents;
 

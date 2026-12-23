@@ -6,8 +6,11 @@ use std::sync::Arc;
 use admitting::Caller::SignedIn;
 use admitting::Routes;
 use async_trait::async_trait;
+#[cfg(served)]
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+#[cfg(served)]
 use axum::response::Response;
+#[cfg(served)]
 use axum::{Extension, routing};
 use ending::Ends;
 use eventsourcing::Agent;
@@ -128,6 +131,7 @@ impl Topics {
 
 /// Serves `/live`, the one socket a client uses to subscribe to every topic.
 /// It closes when its request's `Ends` say so.
+#[cfg(served)]
 pub fn live_socket(topics: Topics) -> Routes {
     Routes::new().route(
         "/live",
@@ -160,6 +164,7 @@ fn ended_as(id: &str, why: &str) -> String {
 
 type Following = HashMap<String, JoinHandle<()>>;
 
+#[cfg(served)]
 async fn serve(mut socket: WebSocket, agent: Agent, topics: Topics, ends: Ends) {
     let (sending, mut to_send) = mpsc::channel::<String>(WAITING_TO_BE_SENT);
     let mut following = Following::new();

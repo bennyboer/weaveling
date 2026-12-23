@@ -6,7 +6,7 @@ edition.workspace = true
 [dependencies]
 ending = { version = "0.1.0", path = "../ending", package = "weaveling-ending" }
 async-trait = { workspace = true }
-axum = { workspace = true, features = ["ws"] }
+axum = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["sync", "macros", "rt"] }
@@ -19,6 +19,12 @@ eventpublishing = { version = "0.1.0", path = "../eventpublishing", package = "w
 eventsourcing = { version = "0.1.0", path = "../eventsourcing", package = "weaveling-eventsourcing" }
 messaging = { version = "0.1.0", path = "../messaging", package = "weaveling-messaging" }
 live-contract = { version = "0.1.0", path = "../live-contract", package = "weaveling-live-contract" }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+axum = { workspace = true, features = ["ws"] }
+
+[build-dependencies]
+cfg_aliases = { workspace = true }
 
 [features]
 testing = ["dep:axum-test", "tokio/time"]

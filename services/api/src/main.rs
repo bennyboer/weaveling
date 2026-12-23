@@ -81,7 +81,7 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
     let storage = or_stop(backend.storage());
     let mut adapters = Adapters::keeping_assets(
         storage,
-        messages,
+        messages.carried(),
         accounts,
         or_stop(mailing.mailer()),
         settings.public_url(),
@@ -116,8 +116,8 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
         );
     }
     let outboxes = adapters.outboxes();
-    let consuming = adapters
-        .consuming_messages()
+    let consuming = messages
+        .consuming(&adapters)
         .with_consumers_for_each_listener(or_stop(settings.consumers_for_each_listener()))
         .handling_at_most_at_once(or_stop(settings.messages_handled_at_once()));
     let settling = adapters.settling();

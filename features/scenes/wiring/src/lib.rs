@@ -97,37 +97,37 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
         context.clock.clone(),
     );
 
-    let wired = Wired::serving(
-        scenes_rest::router(core.clone())
-            .merge(scenes_rest::quotation_restylings(core.clone()))
-            .merge(scenes_sync::router(live.clone())),
-    )
-    .followed_live(vec![
-        scenes_rest::scenes_topic(core.clone(), scenes_told),
-        scenes_rest::restylings_topic(core.clone(), restylings),
-    ])
-    .listening(vec![
-        Arc::new(sweep),
-        Arc::new(unlink),
-        Arc::new(remember_projects_of_ideas),
-        Arc::new(catalogue),
-        Arc::new(restyle),
-        Arc::new(remember_roles),
-        Arc::new(remember_standing),
-    ])
-    .settling_before_stopping(vec![Arc::new(SettlingLiveScenes(live.clone()))])
-    .doing_chores(vec![
-        Arc::new(TellTheUntold::of(live)),
-        Arc::new(ForgetOldTombstones::of(
-            "forget-old-scene-tombstones",
-            core.clone(),
-            |core: ScenesCore, before, at_most| async move {
-                core.forget_tombstones_laid_before(before, at_most).await
-            },
-            context.clock.clone(),
-        )),
-        Arc::new(hearing.forgetting("forget-old-scene-hearings", context.clock.clone())),
-    ]);
+    let routes =
+        scenes_rest::router(core.clone()).merge(scenes_rest::quotation_restylings(core.clone()));
+    #[cfg(served)]
+    let routes = routes.merge(scenes_sync::router(live.clone()));
+    let wired = Wired::serving(routes)
+        .followed_live(vec![
+            scenes_rest::scenes_topic(core.clone(), scenes_told),
+            scenes_rest::restylings_topic(core.clone(), restylings),
+        ])
+        .listening(vec![
+            Arc::new(sweep),
+            Arc::new(unlink),
+            Arc::new(remember_projects_of_ideas),
+            Arc::new(catalogue),
+            Arc::new(restyle),
+            Arc::new(remember_roles),
+            Arc::new(remember_standing),
+        ])
+        .settling_before_stopping(vec![Arc::new(SettlingLiveScenes(live.clone()))])
+        .doing_chores(vec![
+            Arc::new(TellTheUntold::of(live)),
+            Arc::new(ForgetOldTombstones::of(
+                "forget-old-scene-tombstones",
+                core.clone(),
+                |core: ScenesCore, before, at_most| async move {
+                    core.forget_tombstones_laid_before(before, at_most).await
+                },
+                context.clock.clone(),
+            )),
+            Arc::new(hearing.forgetting("forget-old-scene-hearings", context.clock.clone())),
+        ]);
 
     Ok(wired)
 }

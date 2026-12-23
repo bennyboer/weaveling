@@ -5,11 +5,17 @@ edition.workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
-axum = { workspace = true, features = ["ws"] }
+axum = { workspace = true }
 tokio = { workspace = true, features = ["macros", "sync"] }
 tokio-util = { workspace = true, features = ["rt"] }
 
 live-contract = { version = "0.1.0", path = "../live-contract", package = "weaveling-live-contract" }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+axum = { workspace = true, features = ["ws"] }
+
+[build-dependencies]
+cfg_aliases = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }

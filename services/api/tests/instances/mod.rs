@@ -168,7 +168,7 @@ impl Fleet {
                     .expect("the fleet's NATS takes the stream");
                 let adapters = Adapters::keeping_assets(
                     Storage::Postgres(Arc::new(PoolsOfItsOwn(Arc::new(pools)))),
-                    messages,
+                    messages.carried(),
                     Accounts::Off,
                     Arc::new(LoggingMailer),
                     None,
@@ -185,7 +185,7 @@ impl Fleet {
                     .expect("the service has chores")
                     .leases
                     .clone();
-                let consuming = adapters.consuming_messages().acking_within(ACK_WAIT);
+                let consuming = messages.consuming(&adapters).acking_within(ACK_WAIT);
                 let outboxes = adapters.outboxes();
                 let settling = adapters.settling();
                 let shutdown = Shutdown::new();

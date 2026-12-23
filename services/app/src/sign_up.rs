@@ -4,7 +4,7 @@ use accounts_contract::sign_up;
 use accounts_core::SigningUp;
 use thiserror::Error;
 
-use crate::settings::Setting;
+use crate::Setting;
 
 pub const WEAVELING_SIGN_UP: &str = "WEAVELING_SIGN_UP";
 

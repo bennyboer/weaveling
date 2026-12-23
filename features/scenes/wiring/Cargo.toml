@@ -28,6 +28,9 @@ scenes-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveli
 scenes-sync = { version = "0.1.0", path = "../adapters/sync", package = "weaveling-scenes-sync" }
 scenes-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-scenes-store" }
 
+[build-dependencies]
+cfg_aliases = { workspace = true }
+
 [features]
 postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "outbox/postgres", "scenes-store/postgres", "scenes-catalog/postgres", "transacting/postgres", "belonging/postgres", "projects-support/postgres", "tombstones/postgres"]
 sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "outbox/sqlite", "scenes-store/sqlite", "scenes-catalog/sqlite", "transacting/sqlite", "belonging/sqlite", "projects-support/sqlite", "tombstones/sqlite"]

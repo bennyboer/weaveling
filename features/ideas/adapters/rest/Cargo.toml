@@ -5,7 +5,7 @@ edition.workspace = true
 
 [dependencies]
 admitting = { version = "0.1.0", path = "../../../../libraries/admitting", package = "weaveling-admitting" }
-axum = { workspace = true, features = ["ws"] }
+axum = { workspace = true }
 serde = { workspace = true }
 
 async-trait = { workspace = true }

@@ -2,7 +2,7 @@ use std::fmt::{self, Display, Formatter};
 
 use thiserror::Error;
 
-use crate::settings::Setting;
+use crate::Setting;
 
 pub const WEAVELING_ACCOUNTS: &str = "WEAVELING_ACCOUNTS";
 

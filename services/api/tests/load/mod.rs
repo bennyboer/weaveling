@@ -81,7 +81,7 @@ impl Served {
     pub async fn on(load: Load, storage: Storage, messages: Messages) -> Self {
         let adapters = Adapters::keeping_assets(
             storage,
-            messages,
+            messages.carried(),
             Accounts::Off,
             Arc::new(LoggingMailer),
             None,
@@ -92,8 +92,8 @@ impl Served {
         )
         .await
         .expect("every feature's schema should lay down");
-        let consuming = adapters
-            .consuming_messages()
+        let consuming = messages
+            .consuming(&adapters)
             .with_consumers_for_each_listener(load.consumers_for_each_listener);
         let outboxes = adapters.outboxes();
         let server = TestServer::builder()

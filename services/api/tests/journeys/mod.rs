@@ -109,7 +109,7 @@ async fn adapters_mailing<B: Backend>(
 ) -> Adapters {
     Adapters::keeping_assets(
         backend.storage(),
-        backend.messages(),
+        backend.messages().carried(),
         accounts,
         mailer,
         Some("https://weaveling.example.com".to_owned()),
@@ -133,8 +133,8 @@ fn every_chore(adapters: &Adapters) -> Vec<Arc<dyn Chore>> {
         .collect()
 }
 
-async fn served_and_relayed(adapters: Adapters) -> (TestServer, Relays) {
-    let consuming = adapters.consuming_messages();
+async fn served_and_relayed(adapters: Adapters, messages: Messages) -> (TestServer, Relays) {
+    let consuming = messages.consuming(&adapters);
     let outboxes = adapters.outboxes();
     let server = TestServer::new(weaveling_service_api::app(adapters));
     let consumers = consuming
@@ -183,7 +183,7 @@ impl<B: Backend> Journey<B> {
         let clock = Arc::new(Later::default());
         let adapters = adapters_on(&backend, Accounts::Off, clock.clone()).await;
         let chores = every_chore(&adapters);
-        let (server, relays) = served_and_relayed(adapters).await;
+        let (server, relays) = served_and_relayed(adapters, backend.messages()).await;
 
         Self {
             backend,
@@ -234,7 +234,7 @@ impl<B: Backend> Journey<B> {
         )
         .await;
         let chores = every_chore(&adapters);
-        let (mut server, relays) = served_and_relayed(adapters).await;
+        let (mut server, relays) = served_and_relayed(adapters, backend.messages()).await;
         server.save_cookies();
         server
             .post("/api/accounts")

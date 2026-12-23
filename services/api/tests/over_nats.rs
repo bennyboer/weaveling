@@ -26,7 +26,7 @@ async fn over_nats_a_captured_idea_travels_all_the_way_to_its_catalog() {
     .expect("the test's NATS takes the stream");
     let adapters = Adapters::keeping_assets(
         Storage::InMemory,
-        messages,
+        messages.carried(),
         Accounts::Off,
         Arc::new(LoggingMailer),
         None,
@@ -37,7 +37,7 @@ async fn over_nats_a_captured_idea_travels_all_the_way_to_its_catalog() {
     )
     .await
     .expect("nothing kept in memory needs preparing");
-    let consuming = adapters.consuming_messages();
+    let consuming = messages.consuming(&adapters);
     let outboxes = adapters.outboxes();
     let server = TestServer::new(weaveling_service_api::app(adapters));
     // and: its listeners' consumers declared before its relays start

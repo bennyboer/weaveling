@@ -8,7 +8,7 @@ use messaging::{
 };
 use thiserror::Error;
 
-use crate::settings::Setting;
+use crate::Setting;
 
 pub const WEAVELING_FLAKY: &str = "WEAVELING_FLAKY";
 
