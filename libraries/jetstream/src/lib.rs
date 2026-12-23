@@ -1,3 +1,6 @@
+mod broadcasting;
+#[cfg(test)]
+mod broadcasting_tests;
 mod consuming;
 #[cfg(test)]
 mod consuming_tests;
@@ -13,6 +16,7 @@ mod subjects;
 #[cfg(test)]
 mod testing;
 
+pub use broadcasting::NatsBroadcasting;
 pub use consuming::{ACK_WAIT, IN_HAND_AT_MOST, JetStreamConsumer};
 pub use error::JetStreamError;
 pub use fleeting::FleetingSubscriptions;

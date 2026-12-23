@@ -25,6 +25,8 @@ Weaveling's messages on a NATS server with JetStream, for the served version. Lo
 
 **`FleetingSubscriptions` hands fleeting listeners what they hear over plain NATS**, the live broadcasts among them. Every instance subscribes for itself, so each hears every message, and its own connected clients are told. Nothing is kept for them: what comes while an instance does not listen is lost to it, and a message refused or unreadable is let go by. `subscribe` returns once the server knows of every subscription, so what is published from then on reaches them. Stopped, they take nothing more and let the message in hand be handled.
 
+**`NatsBroadcasting` broadcasts what is told over plain NATS** on `broadcast.<root>.<topic>`, for [broadcasting](../messaging/README.md) live tellings to every instance. The subject lies outside the stream, so nothing broadcast is kept, and no listener hears it. What is broadcast is sent in order. While the server is out of reach, up to 1,024 wait to be sent, and what comes beyond is lost.
+
 **Tests run against a real NATS server**, the one `compose.yaml` starts, or `NATS_URL`. `test_harness::NatsFixture` gives each test a root and a stream of its own, and deletes it afterwards.
 
 **Personal data:** what the messages carry, such as names and addresses in their payloads. A message goes once every listener that hears it has taken it.

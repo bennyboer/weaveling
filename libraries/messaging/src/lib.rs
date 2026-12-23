@@ -1,3 +1,5 @@
+mod broadcasting;
+mod broadcasting_in_process;
 mod concurrency_limit;
 mod consuming;
 mod deliveries;
@@ -20,6 +22,8 @@ pub mod postgres;
 #[cfg(feature = "sqlite")]
 pub mod sqlite;
 
+pub use broadcasting::{Broadcasting, Heard, Topic, Unheard};
+pub use broadcasting_in_process::InProcessBroadcasting;
 pub use concurrency_limit::{ConcurrencyLimit, LISTENERS_SHARE_OF_POOL};
 pub use consuming::{
     AT_MOST, CONSUMERS_FOR_EACH_LISTENER, DeliveryConsumer, HANDLED_AT_ONCE, LOOK_EVERY,
