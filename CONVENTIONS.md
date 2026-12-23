@@ -341,6 +341,17 @@ These points are checked in the review of every slice that writes data or sends 
 - **A listener writes in the inbox's transaction, or in none it holds.** A `KeptHandler` takes a message in within the transaction the inbox notes it in, and writes only there, so both commit together. A listener whose work runs in transactions of its own, as a sweep in batches or a mail does, is an `EffectHandler`, wired with `inboxed_effect`: the inbox asks first whether it heard the message, the work runs with no transaction open, and the message is noted after. Running that work twice must change nothing. A `KeptHandler` that ignores its transaction and writes in others holds SQLite's one write lock while waiting for it, and never finishes. *Found 2026-12-20 by the server journeys, in three listeners.*
 - **Answers out of order.** In the client, asking again keeps only the newest answer (`Asking`). A press cannot start something twice (`Act`).
 
+## Every instance works beside others
+
+*Asked for by the user 2026-12-23.* **The service runs as several instances at once**, behind one address, on the same database and the same NATS. Any request, socket or message may reach any of them, and the next one may reach another. So everything is written as if a second instance stood beside it:
+
+- **What decides something is kept where every instance reads it.** A ceremony under way, a sign-in already used, a lock or a count lives in the database, not in a map of one process. A map in memory is only a cache: losing it, or two instances holding different ones, may cost time but never change an answer.
+- **What a socket is told is broadcast.** A client may follow from another instance than the one where the change happened. So tellers, access changes and live scenes go over `messaging::Broadcasting`, which reaches every instance, itself included.
+- **A message is taken in by one instance, its neighbour perhaps by another at the same time.** So every listener follows "Received twice, received late" above.
+- **A chore is done once.** It takes its lease before it does anything (`chores::LeasedChores`).
+- **A secret that must agree is a setting.** Every instance is given the same `address_key` and passkey sealing key. A key drawn at start is good for its own instance alone.
+- **It is tested with two instances.** A test that claims something holds across instances builds two of them in one process, on one store and one `InProcessBroadcasting`, as `relayed_scenes` and `key_service` do.
+
 ## A list is kept by listening
 
 *Decided with the user 2026-12-13.* **By default, a catalog is kept by a listener on the feature's own messages, apart from the transaction that changed the aggregate.** The listener takes only the aggregate's id from the message and reads the aggregate back from its store. So a message never needs to carry anything private, such as an address. The catalog keeps the newest version it heard, and a tombstone keeps a message heard late from bringing back what was forgotten.

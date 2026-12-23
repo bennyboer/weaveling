@@ -4,6 +4,7 @@ mod envelope;
 mod live_scenes;
 mod peer;
 mod protocol;
+mod relaying;
 mod socket;
 
 pub use connection::Connection;

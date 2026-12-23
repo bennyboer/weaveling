@@ -88,7 +88,8 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
     let catalogue = hearing.inboxed(CatalogueScenesListener::new(core.clone()));
     let remember_roles = hearing.inboxed(RememberRolesListener::new(core.clone()));
     let remember_standing = hearing.inboxed(RememberStandingListener::new(core.clone()));
-    let live = LiveScenes::new(core.clone());
+    let live =
+        LiveScenes::relaying_over(core.clone(), context.messaging.broadcasting.clone()).await?;
     let restyle = RestyleOnQuotationChangedListener::new(
         core.clone(),
         Arc::new(live.clone()),

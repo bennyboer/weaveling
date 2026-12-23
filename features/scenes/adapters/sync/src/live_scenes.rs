@@ -2,25 +2,34 @@ use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard, Weak};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use authorizing::AccessWatch;
 use eventsourcing::Agent;
+use messaging::{Broadcasting, Unheard};
 use quotation::QuotationMarks;
 use scenes_core::{
     Access, Block, Scene, SceneError, SceneId, SceneRestyler, ScenesCore, ScenesError, StoreError,
 };
 use thiserror::Error;
 use tokio::sync::{Mutex as OneAtATime, broadcast};
+use tokio::task::AbortHandle;
 use tokio::time::Instant as Moment;
 use tracing::warn;
 
 use crate::awareness::Speakers;
 use crate::protocol::Message;
+use crate::relaying::{Relay, Relayed};
 
 pub type PeerId = usize;
+
+/// Who passes on what another instance relayed. No peer has this id, as they are counted from one.
+const RELAYED: PeerId = 0;
+
+/// An update that holds no edit, which an instance holding nothing more has no need to relay.
+const NOTHING_MISSED: [u8; 2] = [0, 0];
 
 type Rooms = HashMap<SceneId, Room>;
 
@@ -61,10 +70,11 @@ pub struct LiveScene {
     assets_told: Mutex<Option<BTreeSet<String>>>,
     text_told: Mutex<Option<Vec<Block>>>,
     speakers: Speakers,
+    relay: Option<Arc<Relay>>,
 }
 
 impl LiveScene {
-    pub(crate) fn open(scene: Scene) -> Self {
+    pub(crate) fn opened(scene: Scene, relay: Option<Arc<Relay>>) -> Self {
         LiveScene {
             scene,
             traffic: broadcast::channel(BACKLOG).0,
@@ -78,6 +88,7 @@ impl LiveScene {
             assets_told: Mutex::new(None),
             text_told: Mutex::new(None),
             speakers: Speakers::default(),
+            relay,
         }
     }
 
@@ -218,8 +229,54 @@ impl LiveScene {
         self.traffic.subscribe()
     }
 
+    /// Tells the peers in the scene what happened, and relays it to the same scene on the other instances.
     pub fn broadcast(&self, overheard: Overheard) {
+        if let Some(relay) = &self.relay {
+            relay.pass_on(self.id(), overheard.frame.clone());
+        }
+        self.tell_the_peers(overheard);
+    }
+
+    fn tell_the_peers(&self, overheard: Overheard) {
         let _ = self.traffic.send(overheard);
+    }
+
+    /// Asks the other instances for what they hold of the scene and this instance does not.
+    /// So what was written there but not yet stored reaches a scene just read from the store.
+    fn ask_the_others(&self) {
+        if let Some(relay) = &self.relay {
+            relay.pass_on(
+                self.id(),
+                Message::WhatDoYouHave(self.scene.state_vector()).encode(),
+            );
+        }
+    }
+
+    /// Takes in what another instance relayed for the scene, and passes it on to the peers here.
+    /// An edit heard twice changes nothing the second time.
+    fn hear_relayed(&self, message: Message) -> Result<(), LiveSceneError> {
+        let frame = match message {
+            Message::WhatDoYouHave(state_vector) => {
+                let missed = self.scene.changes_since(&state_vector)?;
+                if let Some(relay) = &self.relay
+                    && missed != NOTHING_MISSED
+                {
+                    relay.pass_on(self.id(), Message::HereIsWhatYouMissed(missed).encode());
+                }
+                return Ok(());
+            }
+            Message::HereIsWhatYouMissed(update) | Message::JustHappened(update) => {
+                self.scene.apply(&update)?;
+                Message::JustHappened(update).encode()
+            }
+            message @ (Message::Awareness(_) | Message::WhoIsHere) => message.encode(),
+        };
+        self.tell_the_peers(Overheard {
+            from: RELAYED,
+            frame,
+        });
+
+        Ok(())
     }
 
     pub fn greet(&self) -> Reaction {
@@ -367,6 +424,16 @@ struct Shared {
     rooms_let_go: AtomicUsize,
     scenes: ScenesCore,
     sweeping: AtomicBool,
+    relay: Option<Arc<Relay>>,
+    hearing: Option<AbortHandle>,
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        if let Some(hearing) = &self.hearing {
+            hearing.abort();
+        }
+    }
 }
 
 impl Shared {
@@ -385,15 +452,73 @@ pub struct LiveScenes {
 }
 
 impl LiveScenes {
+    /// Live scenes whose peers are those of this instance alone.
     pub fn new(scenes: ScenesCore) -> Self {
         LiveScenes {
-            shared: Arc::new(Shared {
-                rooms: RwLock::new(Rooms::new()),
-                peers: AtomicUsize::new(1),
-                rooms_let_go: AtomicUsize::new(0),
-                scenes,
-                sweeping: AtomicBool::new(false),
-            }),
+            shared: Arc::new(crate::live_scenes::shared(scenes, None, None)),
+        }
+    }
+
+    /// Live scenes that relay what happens in them over `broadcasting`,
+    /// and take in what the same scenes on the other instances relay.
+    /// So writers of one scene see each other type, whichever instance each is on.
+    /// They hear from when this returns.
+    pub async fn relaying_over(
+        scenes: ScenesCore,
+        broadcasting: Arc<dyn Broadcasting>,
+    ) -> Result<Self, Unheard> {
+        let (relay, mut heard) = Relay::over(broadcasting).await?;
+        let shared = Arc::new_cyclic(|shared: &Weak<Shared>| {
+            let shared = shared.clone();
+            let hearing = tokio::spawn(async move {
+                while let Some(relayed) = heard.next().await {
+                    let Some(shared) = shared.upgrade() else {
+                        return;
+                    };
+                    LiveScenes { shared }.hear_relayed(&relayed);
+                }
+            })
+            .abort_handle();
+
+            crate::live_scenes::shared(scenes, Some(Arc::new(relay)), Some(hearing))
+        });
+
+        Ok(LiveScenes { shared })
+    }
+
+    fn hear_relayed(&self, relayed: &[u8]) {
+        let relayed = match Relayed::decode(relayed) {
+            Ok(relayed) => relayed,
+            Err(problem) => {
+                warn!(%problem, "what was heard is no relayed frame, so it is let by");
+                return;
+            }
+        };
+        if self
+            .shared
+            .relay
+            .as_ref()
+            .is_none_or(|relay| relay.is_own(&relayed))
+        {
+            return;
+        }
+        let Ok(id) = relayed.scene.parse::<SceneId>() else {
+            warn!(scene = %relayed.scene, "a frame was relayed for no scene, so it is let by");
+            return;
+        };
+        let Some(scene) = self.shared.read().get(&id).map(|room| room.scene.clone()) else {
+            return;
+        };
+
+        let heard = Message::decode(&relayed.frame)
+            .map_err(|problem| problem.to_string())
+            .and_then(|message| {
+                scene
+                    .hear_relayed(message)
+                    .map_err(|problem| problem.to_string())
+            });
+        if let Err(problem) = heard {
+            warn!(scene = %id, %problem, "a relayed frame is let by");
         }
     }
 
@@ -511,8 +636,10 @@ impl LiveScenes {
                     return None;
                 }
 
+                let scene = LiveScene::opened(scene, self.shared.relay.clone());
+                scene.ask_the_others();
                 vacant.insert(Room {
-                    scene: Arc::new(LiveScene::open(scene)),
+                    scene: Arc::new(scene),
                     present: 0,
                     idle_since: None,
                 })
@@ -546,6 +673,18 @@ impl LiveScenes {
                 LiveScenes { shared }.sweep(idle_before).await;
             }
         });
+    }
+}
+
+fn shared(scenes: ScenesCore, relay: Option<Arc<Relay>>, hearing: Option<AbortHandle>) -> Shared {
+    Shared {
+        rooms: RwLock::new(Rooms::new()),
+        peers: AtomicUsize::new(1),
+        rooms_let_go: AtomicUsize::new(0),
+        scenes,
+        sweeping: AtomicBool::new(false),
+        relay,
+        hearing,
     }
 }
 
@@ -602,7 +741,7 @@ mod tests {
     }
 
     fn a_live_scene() -> LiveScene {
-        LiveScene::open(an_empty_scene(an_id(1_000)))
+        LiveScene::opened(an_empty_scene(an_id(1_000)), None)
     }
 
     fn deliver(scene: &LiveScene, message: Message) -> Reaction {

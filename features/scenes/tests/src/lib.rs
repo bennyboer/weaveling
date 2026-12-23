@@ -14,6 +14,9 @@ mod live_scenes;
 mod one_connection;
 
 #[cfg(test)]
+mod relayed_scenes;
+
+#[cfg(test)]
 mod scene_access;
 
 #[cfg(test)]

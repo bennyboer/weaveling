@@ -96,10 +96,13 @@ mod tests {
     #[tokio::test]
     async fn a_peer_that_fell_behind_is_sent_the_whole_scene_and_hears_on() {
         // given: a peer in a live scene
-        let scene = Arc::new(LiveScene::open(Scene::empty(
-            SceneId::generate(OffsetDateTime::UNIX_EPOCH),
-            ProjectLink::from("project_1"),
-        )));
+        let scene = Arc::new(LiveScene::opened(
+            Scene::empty(
+                SceneId::generate(OffsetDateTime::UNIX_EPOCH),
+                ProjectLink::from("project_1"),
+            ),
+            None,
+        ));
         let (to_peer, mut heard) = mpsc::unbounded_channel();
         let _peer = Peer::arrive(1, to_peer, Arc::new(|frame| frame), &scene);
 

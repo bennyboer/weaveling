@@ -15,9 +15,11 @@ tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
 tracing = { workspace = true }
 serde_json = { workspace = true }
 yrs = { workspace = true }
+uuid = { workspace = true, features = ["v4"] }
 
 authorizing = { version = "0.1.0", path = "../../../../libraries/authorizing", package = "weaveling-authorizing" }
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+messaging = { version = "0.1.0", path = "../../../../libraries/messaging", package = "weaveling-messaging" }
 scenes-core = { version = "0.1.0", path = "../../core", package = "weaveling-scenes-core" }
 quotation = { version = "0.1.0", path = "../../../../libraries/quotation", package = "weaveling-quotation" }
 
