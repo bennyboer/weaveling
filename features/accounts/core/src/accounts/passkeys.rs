@@ -33,12 +33,26 @@ impl AccountsCore {
             .map_err(|_| AccountsError::KeyRefused)?
             .state;
         let (key, credential) = self.passkey_named(&account, &holder, &named).await?;
-        let renewed = ceremonies
+        let sign_in = signing_in.digest();
+        if self.ceremonies_under_way.sign_in_used(&sign_in).await? {
+            return Err(AccountsError::NoKeyBeingAsked);
+        }
+        let (renewed, begun_at) = ceremonies
             .finish_signing_in(signing_in, answer, &credential, self.clock.now())
             .map_err(|failed| match failed {
                 CeremonyFailed::NothingUnderWay => AccountsError::NoKeyBeingAsked,
                 CeremonyFailed::Refused => AccountsError::KeyRefused,
             })?;
+        let first_use = transacting::retrying!(&*self.transactions, |transaction| {
+            Ok::<_, AccountsError>(
+                self.ceremonies_under_way
+                    .first_use_of_sign_in(transaction, &sign_in, begun_at)
+                    .await?,
+            )
+        })?;
+        if !first_use {
+            return Err(AccountsError::NoKeyBeingAsked);
+        }
         self.assert_may_sign_in(&holder)?;
         let began = self.clock.now();
 

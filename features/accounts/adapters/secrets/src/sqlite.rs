@@ -6,6 +6,7 @@ use transacting::sqlite;
 
 mod email_addresses;
 mod invitation_tickets;
+mod key_ceremonies;
 mod key_credentials;
 mod operators;
 mod passwords;

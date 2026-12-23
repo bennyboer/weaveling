@@ -80,3 +80,21 @@ CREATE TABLE account_second_steps (
     account           TEXT PRIMARY KEY,
     answered_last_by  TEXT NOT NULL
 );
+
+CREATE TABLE account_key_ceremonies (
+    account   TEXT    NOT NULL,
+    kind      TEXT    NOT NULL,
+    owing     TEXT,
+    written   TEXT    NOT NULL,
+    begun_at  INTEGER NOT NULL,
+    PRIMARY KEY (account, kind)
+);
+
+CREATE INDEX account_key_ceremonies_by_begun_at ON account_key_ceremonies (begun_at);
+
+CREATE TABLE account_passkey_sign_ins_used (
+    sign_in   TEXT    PRIMARY KEY,
+    begun_at  INTEGER NOT NULL
+);
+
+CREATE INDEX account_passkey_sign_ins_used_by_begun_at ON account_passkey_sign_ins_used (begun_at);

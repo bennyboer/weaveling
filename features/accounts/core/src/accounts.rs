@@ -32,8 +32,8 @@ use crate::id::AccountId;
 use crate::key_ceremonies::KeyCeremonies;
 use crate::password::PasswordHash;
 use crate::secrets::{
-    EmailAddresses, InvitationTickets, KeyCredentials, Operators, Passwords, SecondFactors,
-    SecretStores, SecretsError, Sessions, Verifications,
+    EmailAddresses, InvitationTickets, KeyCeremoniesUnderWay, KeyCredentials, Operators, Passwords,
+    SecondFactors, SecretStores, SecretsError, Sessions, Verifications,
 };
 use crate::signing_up::SigningUp;
 use crate::throttle::Guarded;
@@ -97,6 +97,7 @@ pub struct AccountsCore {
     totp_key: Option<TotpKey>,
     key_credentials: Arc<dyn KeyCredentials>,
     key_ceremonies: Option<KeyCeremonies>,
+    ceremonies_under_way: Arc<dyn KeyCeremoniesUnderWay>,
     catalog: Arc<dyn AccountCatalog>,
     trash: Arc<dyn Trash>,
     projects: ProjectParts,
@@ -130,6 +131,7 @@ impl AccountsCore {
             invitation_tickets,
             second_factors,
             key_credentials,
+            key_ceremonies: ceremonies_under_way,
         } = secrets;
         PasswordHash::ready_stand_in();
 
@@ -148,6 +150,7 @@ impl AccountsCore {
             key_credentials,
             totp_key: None,
             key_ceremonies: None,
+            ceremonies_under_way,
             catalog,
             trash,
             projects,

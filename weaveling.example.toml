@@ -81,6 +81,15 @@
 # Given itself as totp_key or WEAVELING_TOTP_KEY, or, better kept out of this
 # file, as totp_key_file or WEAVELING_TOTP_KEY_FILE, the path of a file that
 # holds it, such as /etc/weaveling/totp.key. Set one of the two, never both.
+#
+# The key that seals a sign-in by passkey while it is in progress: 64
+# hexadecimal digits, such as `openssl rand -hex 32` prints. Only needed when
+# more than one instance serves the same accounts, and then every instance
+# must be given the same key, so a sign-in begun on one can be finished on
+# another. Without it, each instance draws a key of its own when it starts.
+# Given itself as passkey_sealing_key or WEAVELING_PASSKEY_SEALING_KEY, or as
+# passkey_sealing_key_file or WEAVELING_PASSKEY_SEALING_KEY_FILE. Set one of
+# the two, never both.
 
 [mail]
 # Where mail goes. With accounts on, a mail server, Resend, the drop or the log

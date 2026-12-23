@@ -46,6 +46,8 @@ struct FiledAccounts {
     sign_up: Option<toml::Value>,
     totp_key: Option<toml::Value>,
     totp_key_file: Option<toml::Value>,
+    passkey_sealing_key: Option<toml::Value>,
+    passkey_sealing_key_file: Option<toml::Value>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -195,6 +197,16 @@ impl Settings {
             totp_key: setting::secret(
                 setting(key("accounts.totp_key"), filed.accounts.totp_key),
                 setting(key("accounts.totp_key_file"), filed.accounts.totp_key_file),
+            )?,
+            passkey_sealing_key: setting::secret(
+                setting(
+                    key("accounts.passkey_sealing_key"),
+                    filed.accounts.passkey_sealing_key,
+                ),
+                setting(
+                    key("accounts.passkey_sealing_key_file"),
+                    filed.accounts.passkey_sealing_key_file,
+                ),
             )?,
             address_key: setting::secret(
                 setting(key("secrets.address_key"), filed.secrets.address_key),

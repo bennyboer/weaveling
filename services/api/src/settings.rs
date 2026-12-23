@@ -5,6 +5,7 @@ mod file;
 mod hosts;
 mod listen;
 mod mail_caps;
+mod passkey_sealing_key;
 mod plain_http;
 mod pool;
 mod public_url;
@@ -44,6 +45,9 @@ pub use listen::{Unlistenable, WEAVELING_LISTEN};
 pub use mail_caps::{
     MailCaps, UnreadableMailCap, WEAVELING_MAIL_ANYONE_EACH_HOUR,
     WEAVELING_MAIL_GUEST_LINKS_EACH_HOUR, WEAVELING_MAIL_INVITATIONS_EACH_HOUR,
+};
+pub use passkey_sealing_key::{
+    UnreadablePasskeySealingKey, WEAVELING_PASSKEY_SEALING_KEY, WEAVELING_PASSKEY_SEALING_KEY_FILE,
 };
 pub use plain_http::{UnreadableSignInOverPlainHttp, WEAVELING_SIGN_IN_OVER_PLAIN_HTTP};
 pub use pool::{POOL_PER_FEATURE, UnreadablePool, WEAVELING_POOL_PER_FEATURE};
@@ -142,6 +146,7 @@ pub struct Settings {
     assets_most_each_project: Option<Setting>,
     assets_folder: Option<Setting>,
     totp_key: Option<Setting>,
+    passkey_sealing_key: Option<Setting>,
     address_key: Option<Setting>,
 }
 
@@ -301,6 +306,12 @@ impl Settings {
             setting::secret(set(WEAVELING_TOTP_KEY), set(WEAVELING_TOTP_KEY_FILE))?
         {
             self.totp_key = Some(totp_key);
+        }
+        if let Some(sealing_key) = setting::secret(
+            set(WEAVELING_PASSKEY_SEALING_KEY),
+            set(WEAVELING_PASSKEY_SEALING_KEY_FILE),
+        )? {
+            self.passkey_sealing_key = Some(sealing_key);
         }
         if let Some(address_key) =
             setting::secret(set(WEAVELING_ADDRESS_KEY), set(WEAVELING_ADDRESS_KEY_FILE))?

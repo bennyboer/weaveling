@@ -45,6 +45,7 @@ pub struct SecretStores {
     pub invitation_tickets: Arc<dyn InvitationTickets>,
     pub second_factors: Arc<dyn SecondFactors>,
     pub key_credentials: Arc<dyn KeyCredentials>,
+    pub key_ceremonies: Arc<dyn KeyCeremoniesUnderWay>,
 }
 
 impl SecretStores {
@@ -58,6 +59,7 @@ impl SecretStores {
             + InvitationTickets
             + SecondFactors
             + KeyCredentials
+            + KeyCeremoniesUnderWay
             + 'static,
     {
         Self {
@@ -69,7 +71,8 @@ impl SecretStores {
             operators: secrets.clone(),
             invitation_tickets: secrets.clone(),
             second_factors: secrets.clone(),
-            key_credentials: secrets,
+            key_credentials: secrets.clone(),
+            key_ceremonies: secrets,
         }
     }
 }
@@ -460,6 +463,77 @@ pub struct KeyCredential {
 }
 
 /// The credentials of every account's keys, one per key.
+/// The kind of a key ceremony an account has under way. It holds at most one of each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CeremonyKind {
+    /// A key or passkey being made.
+    Adding,
+    /// A touch of a key asked for, to answer the second step.
+    Answering,
+}
+
+impl CeremonyKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Adding => "adding",
+            Self::Answering => "answering",
+        }
+    }
+}
+
+/// Personal data: what was asked in a key ceremony an account has under way, and when it began.
+/// Also the digests of the sign-ins by passkey that were used, and when they began.
+/// Kept so that the browser's answer can be checked on whichever instance it reaches,
+/// and so that a sign-in by passkey counts only once.
+/// Cleaned up: a ceremony is taken out once it is answered, and one begun again replaces the one before.
+/// `forget-run-out-sessions-and-codes` forgets what began a day ago or more.
+/// `sweep-deleted-accounts` leaves them, as they are forgotten within a day all the same.
+#[async_trait]
+pub trait KeyCeremoniesUnderWay: Send + Sync {
+    /// Holds a ceremony that has begun for the account, replacing an earlier one of the same kind.
+    /// `owing` names the session that alone may finish it, if only one may.
+    async fn hold_ceremony(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        kind: CeremonyKind,
+        owing: Option<&TokenDigest>,
+        written: &str,
+        begun_at: OffsetDateTime,
+    ) -> Result<(), SecretsError>;
+
+    /// Takes out the account's ceremony of that kind, so it can be finished only once.
+    /// Returns what was asked and when it began.
+    /// A ceremony held for another session than `owing` stays held, and nothing is returned.
+    async fn take_ceremony(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        kind: CeremonyKind,
+        owing: Option<&TokenDigest>,
+    ) -> Result<Option<(String, OffsetDateTime)>, SecretsError>;
+
+    /// Whether the sign-in by passkey was used already.
+    async fn sign_in_used(&self, sign_in: &TokenDigest) -> Result<bool, SecretsError>;
+
+    /// Notes that the sign-in by passkey was used.
+    /// Returns false if it was used before.
+    async fn first_use_of_sign_in(
+        &self,
+        transaction: &mut Transaction,
+        sign_in: &TokenDigest,
+        begun_at: OffsetDateTime,
+    ) -> Result<bool, SecretsError>;
+
+    /// Forgets at most `at_most` ceremonies, and at most `at_most` used sign-ins, begun before the given time, oldest first.
+    /// Returns how many were forgotten.
+    async fn forget_ceremonies_begun_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, SecretsError>;
+}
+
 /// Each credential belongs to exactly one key of one account.
 /// Personal data: each key's credential, with its public key and counter.
 /// Kept so that the account's holder can sign in with the key.

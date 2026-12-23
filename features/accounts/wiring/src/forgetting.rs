@@ -13,8 +13,9 @@ const EACH_BATCH: u64 = 500;
 /// So if one is used a little late, the user is told that it expired, rather than that it does not exist.
 const KEPT_AFTER_RUNNING_OUT: time::Duration = time::Duration::days(1);
 
-/// Every hour, forgets sessions and codes that expired a day ago or more.
-/// Nothing else ever deletes them.
+/// Every hour, forgets sessions and codes that expired a day ago or more,
+/// and key ceremonies and used sign-ins by passkey begun a day ago or more.
+/// Nothing else ever deletes the sessions and codes.
 pub struct ForgetRunOutSessionsAndCodes {
     accounts: AccountsCore,
     clock: Arc<dyn Clock>,
@@ -41,12 +42,12 @@ impl Chore for ForgetRunOutSessionsAndCodes {
         let mut forgotten = 0;
 
         loop {
-            let (sessions, codes) = self
+            let (sessions, codes, ceremonies) = self
                 .accounts
                 .forget_run_out_before(before, EACH_BATCH)
                 .await?;
-            forgotten += sessions + codes;
-            if sessions < EACH_BATCH && codes < EACH_BATCH {
+            forgotten += sessions + codes + ceremonies;
+            if sessions < EACH_BATCH && codes < EACH_BATCH && ceremonies < EACH_BATCH {
                 return Ok(forgotten);
             }
         }

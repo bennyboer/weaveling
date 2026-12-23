@@ -9,10 +9,10 @@ use crate::account::{Account, AccountCommand, AccountError};
 use crate::error::AccountsError;
 use crate::id::AccountId;
 use crate::key::{Key, KeyId, KeyName, KeyRole};
-use crate::key_ceremonies::{CeremonyFailed, KeyCeremonies};
+use crate::key_ceremonies::{AskedInCeremony, CeremonyFailed, KeyCeremonies};
 use crate::recovery_code::RecoveryCode;
-use crate::secrets::KeyCredential;
-use crate::session::{SessionToken, Stage};
+use crate::secrets::{CeremonyKind, KeyCredential};
+use crate::session::{SessionToken, Stage, TokenDigest};
 use crate::throttle::Guarded;
 
 /// A key that was just added.
@@ -75,14 +75,30 @@ impl AccountsCore {
             .map(|(_, credential)| credential)
             .collect();
 
-        Ok(ceremonies.begin_adding(
+        let (asked, held_back) = ceremonies.begin_adding(
             account,
             role,
             holder.email().as_str(),
             holder.name().as_str(),
             &held,
-            self.clock.now(),
-        ))
+        );
+        let begun_at = self.clock.now();
+        transacting::retrying!(&*self.transactions, |transaction| {
+            self.ceremonies_under_way
+                .hold_ceremony(
+                    transaction,
+                    account,
+                    CeremonyKind::Adding,
+                    None,
+                    &held_back.0,
+                    begun_at,
+                )
+                .await?;
+
+            Ok::<_, AccountsError>(())
+        })?;
+
+        Ok(asked)
     }
 
     /// Adds the key the browser made, under the given name.
@@ -97,7 +113,7 @@ impl AccountsCore {
         let ceremonies = self.key_ceremonies()?;
         let name = KeyName::new(name).map_err(AccountsError::InvalidKeyName)?;
         self.assert_key_name_free(account, &name).await?;
-        let (role, credential) = self.made_key(ceremonies, account, answer)?;
+        let (role, credential) = self.made_key(ceremonies, account, answer).await?;
         let key = KeyId::generate(self.clock.now());
         let (codes, hashes) = RecoveryCode::drawn_and_hashed().await;
 
@@ -301,7 +317,7 @@ impl AccountsCore {
         answer: &Value,
     ) -> Result<Replacement, AccountsError> {
         let name = self.name_of_key(account, replaced).await?;
-        let (role, credential) = self.made_key(ceremonies, account, answer)?;
+        let (role, credential) = self.made_key(ceremonies, account, answer).await?;
         self.assert_signs_in_alone(role)?;
 
         Ok(Replacement {
@@ -326,19 +342,48 @@ impl AccountsCore {
     }
 
     /// The role and credential of the key the browser made.
+    /// The ceremony is taken out, so the answer counts only once.
     /// It refuses an answer when no key is being added, or when the answer does not fit.
-    fn made_key(
+    async fn made_key(
         &self,
         ceremonies: &KeyCeremonies,
         account: &AccountId,
         answer: &Value,
     ) -> Result<(KeyRole, KeyCredential), AccountsError> {
+        let asked = self
+            .ceremony_in_time(account, CeremonyKind::Adding, None)
+            .await?
+            .ok_or(AccountsError::NoKeyBeingAdded)?;
+
         ceremonies
-            .finish_adding(account, answer, self.clock.now())
+            .finish_adding(&asked, answer)
             .map_err(|refused| match refused {
                 CeremonyFailed::NothingUnderWay => AccountsError::NoKeyBeingAdded,
                 CeremonyFailed::Refused => AccountsError::KeyRefused,
             })
+    }
+
+    /// Takes out the account's ceremony of that kind, if it began in time.
+    /// One that ran out is taken out all the same, and not returned.
+    pub(super) async fn ceremony_in_time(
+        &self,
+        account: &AccountId,
+        kind: CeremonyKind,
+        owing: Option<&TokenDigest>,
+    ) -> Result<Option<AskedInCeremony>, AccountsError> {
+        let now = self.clock.now();
+
+        let taken = transacting::retrying!(&*self.transactions, |transaction| {
+            Ok::<_, AccountsError>(
+                self.ceremonies_under_way
+                    .take_ceremony(transaction, account, kind, owing)
+                    .await?,
+            )
+        })?;
+
+        Ok(taken
+            .filter(|(_, begun_at)| now - *begun_at < KeyCeremonies::LASTS)
+            .map(|(written, _)| AskedInCeremony(written)))
     }
 
     /// Keeps the credential of a new key. It refuses a credential that a key holds already.

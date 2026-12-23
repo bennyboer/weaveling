@@ -80,3 +80,21 @@ CREATE TABLE account_second_steps (
     account           TEXT COLLATE "C" PRIMARY KEY,
     answered_last_by  TEXT COLLATE "C" NOT NULL
 );
+
+CREATE TABLE account_key_ceremonies (
+    account   TEXT COLLATE "C" NOT NULL,
+    kind      TEXT COLLATE "C" NOT NULL,
+    owing     TEXT COLLATE "C",
+    written   TEXT             NOT NULL,
+    begun_at  BIGINT           NOT NULL,
+    PRIMARY KEY (account, kind)
+);
+
+CREATE INDEX account_key_ceremonies_by_begun_at ON account_key_ceremonies (begun_at);
+
+CREATE TABLE account_passkey_sign_ins_used (
+    sign_in   TEXT COLLATE "C" PRIMARY KEY,
+    begun_at  BIGINT           NOT NULL
+);
+
+CREATE INDEX account_passkey_sign_ins_used_by_begun_at ON account_passkey_sign_ins_used (begun_at);

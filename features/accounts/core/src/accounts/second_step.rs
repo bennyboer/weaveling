@@ -10,7 +10,7 @@ use crate::key::{KeyId, KeyRole};
 use crate::key_ceremonies::CeremonyFailed;
 use crate::recovery_code::RecoveryCode;
 use crate::second_factor::{PreferredWay, SecondStepWay};
-use crate::secrets::KeyCredential;
+use crate::secrets::{CeremonyKind, KeyCredential};
 use crate::session::{SessionToken, Stage};
 use crate::throttle::Guarded;
 use crate::totp::{TotpSecret, TotpStep};
@@ -128,9 +128,27 @@ impl AccountsCore {
         let held = self.second_step_credentials(&account).await?;
         self.assert_some_key_answers(&held)?;
 
-        ceremonies
-            .begin_answering(&account, &token.digest(), &held, self.clock.now())
-            .map_err(|_| AccountsError::KeyRefused)
+        let (asked, held_back) = ceremonies
+            .begin_answering(&held)
+            .map_err(|_| AccountsError::KeyRefused)?;
+        let begun_at = self.clock.now();
+        let owing = token.digest();
+        transacting::retrying!(&*self.transactions, |transaction| {
+            self.ceremonies_under_way
+                .hold_ceremony(
+                    transaction,
+                    &account,
+                    CeremonyKind::Answering,
+                    Some(&owing),
+                    &held_back.0,
+                    begun_at,
+                )
+                .await?;
+
+            Ok::<_, AccountsError>(())
+        })?;
+
+        Ok(asked)
     }
 
     /// Answers the second step a session owes with a touch of a key.
@@ -146,12 +164,17 @@ impl AccountsCore {
         let ceremonies = self.key_ceremonies()?;
         let who = account.to_string();
         let held = self.second_step_credentials(&account).await?;
-        let (key, renewed) = ceremonies
-            .finish_answering(&account, &token.digest(), answer, &held, self.clock.now())
-            .map_err(|failed| match failed {
-                CeremonyFailed::NothingUnderWay => AccountsError::NoKeyBeingAsked,
-                CeremonyFailed::Refused => AccountsError::KeyRefused,
-            })?;
+        let asked = self
+            .ceremony_in_time(&account, CeremonyKind::Answering, Some(&token.digest()))
+            .await?
+            .ok_or(AccountsError::NoKeyBeingAsked)?;
+        let (key, renewed) =
+            ceremonies
+                .finish_answering(&asked, answer, &held)
+                .map_err(|failed| match failed {
+                    CeremonyFailed::NothingUnderWay => AccountsError::NoKeyBeingAsked,
+                    CeremonyFailed::Refused => AccountsError::KeyRefused,
+                })?;
 
         let answered = transacting::retrying!(&*self.transactions, |transaction| {
             if !self

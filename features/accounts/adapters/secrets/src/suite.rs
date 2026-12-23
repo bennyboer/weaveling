@@ -1,8 +1,8 @@
 use accounts_core::{
     AccountId, Attempt, CodeDigest, CodePurpose, Dismissal, EmailAddress, EmailAddresses,
-    InvitationTickets, KeyCredentials, Operators, PasswordHash, Passwords, PendingVerification,
-    SecondFactors, SecretsError, Session, SessionToken, Sessions, Stage, TokenDigest,
-    Verifications,
+    InvitationTickets, KeyCeremoniesUnderWay, KeyCredentials, Operators, PasswordHash, Passwords,
+    PendingVerification, SecondFactors, SecretsError, Session, SessionToken, Sessions, Stage,
+    TokenDigest, Verifications,
 };
 use std::ops::Deref;
 
@@ -11,6 +11,7 @@ use transacting::{Transaction, Transactions};
 mod email_addresses;
 mod forgetting;
 mod invitation_tickets;
+mod key_ceremonies;
 mod key_credentials;
 mod operators;
 mod passwords;
@@ -21,6 +22,7 @@ mod verifications;
 pub use email_addresses::*;
 pub use forgetting::*;
 pub use invitation_tickets::*;
+pub use key_ceremonies::*;
 pub use key_credentials::*;
 pub use operators::*;
 pub use passwords::*;
@@ -35,6 +37,7 @@ pub trait Secrets:
     + Passwords
     + SecondFactors
     + KeyCredentials
+    + KeyCeremoniesUnderWay
     + Sessions
     + Verifications
 {
@@ -47,6 +50,7 @@ impl<
         + Passwords
         + SecondFactors
         + KeyCredentials
+        + KeyCeremoniesUnderWay
         + Sessions
         + Verifications,
 > Secrets for S
@@ -568,5 +572,30 @@ macro_rules! conformance_tests {
             a_code_held_for_the_first_to_sign_up_with_it_is_taken_by_nobody_else
         );
         $crate::secrets_conformance_case!($workbench, a_code_kept_anew_is_held_for_nobody);
+        $crate::secrets_conformance_case!(
+            $workbench,
+            a_ceremony_held_is_taken_once_with_what_was_asked_and_when
+        );
+        $crate::secrets_conformance_case!(
+            $workbench,
+            a_ceremony_begun_again_replaces_the_one_before
+        );
+        $crate::secrets_conformance_case!(
+            $workbench,
+            each_account_holds_a_ceremony_of_each_kind_of_its_own
+        );
+        $crate::secrets_conformance_case!(
+            $workbench,
+            a_ceremony_held_for_one_session_is_taken_by_that_session_alone
+        );
+        $crate::secrets_conformance_case!($workbench, a_ceremony_taken_by_many_at_once_goes_to_one);
+        $crate::secrets_conformance_case!(
+            $workbench,
+            a_sign_in_by_passkey_counts_once_even_used_by_many_at_once
+        );
+        $crate::secrets_conformance_case!(
+            $workbench,
+            ceremonies_and_sign_ins_begun_long_ago_are_forgotten_oldest_first_and_the_rest_kept
+        );
     };
 }

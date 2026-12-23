@@ -42,7 +42,9 @@ pub use email::{EmailAddress, InvalidEmailAddress};
 pub use error::AccountsError;
 pub use id::AccountId;
 pub use key::{InvalidKeyName, Key, KeyId, KeyName, KeyRole};
-pub use key_ceremonies::{InvalidPublicUrl, KeyCeremonies, SigningIn};
+pub use key_ceremonies::{
+    InvalidPublicUrl, InvalidSealingKey, KeyCeremonies, SealingKey, SigningIn,
+};
 pub use lock::{InvalidLockReason, Lock, LockKind, LockReason};
 pub use name::{AccountName, InvalidAccountName};
 pub use operator::OperatorCode;
@@ -52,8 +54,9 @@ pub use projects_support::{InMemoryKnownProjects, KnownProjects, ProjectTrash, P
 pub use recovery_code::{RecoveryCode, RecoveryCodeHash};
 pub use second_factor::{PreferredWay, SecondFactor, SecondStepWay, Totp};
 pub use secrets::{
-    Attempt, Dismissal, EmailAddresses, InvitationTickets, KeptTotp, KeyCredential, KeyCredentials,
-    Operators, Passwords, SecondFactors, SecretStores, SecretsError, Sessions, Verifications,
+    Attempt, CeremonyKind, Dismissal, EmailAddresses, InvitationTickets, KeptTotp,
+    KeyCeremoniesUnderWay, KeyCredential, KeyCredentials, Operators, Passwords, SecondFactors,
+    SecretStores, SecretsError, Sessions, Verifications,
 };
 pub use session::{Session, SessionToken, Stage, TokenDigest};
 pub use signing_up::SigningUp;

@@ -1,10 +1,9 @@
-use std::collections::HashMap;
 use std::fmt::{self, Debug, Formatter};
-use std::hash::Hash;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use aes_gcm::Aes256Gcm;
 use aes_gcm::aead::{Aead, Generate, KeyInit, Nonce, Payload};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 use time::{Duration, OffsetDateTime};
@@ -23,25 +22,61 @@ use crate::session::{TokenDigest, hex};
 /// Adds keys and passkeys, and signs in with them, for this instance.
 /// Every key is bound to the domain the instance is served at.
 /// So moving the instance to another domain makes every key invalid.
+///
+/// What a ceremony asked is handed back to be held in the accounts' store,
+/// so the browser's answer can be checked on whichever instance it reaches.
 #[derive(Debug, Clone)]
 pub struct KeyCeremonies {
     webauthn: Webauthn,
-    adding: Arc<UnderWay<AccountId, Registration>>,
-    answering: Arc<UnderWay<AccountId, Answering>>,
     sealing: Arc<Aes256Gcm>,
-    signed_in: Arc<Mutex<HashMap<SigningIn, OffsetDateTime>>>,
 }
 
-/// What the server keeps of a ceremony, between asking the browser and getting its answer.
-/// It is keyed by the account the ceremony is for, so each account holds at most one of each kind.
-/// A sign-in before anybody is known is not kept here; it is sealed and handed to the browser instead.
-/// It is never written to storage, so after a restart the ceremony just has to begin again.
-#[derive(Debug)]
-struct UnderWay<K, S>(Mutex<HashMap<K, (S, OffsetDateTime)>>);
+/// What a ceremony asked, written down to be held until the browser answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AskedInCeremony(pub String);
+
+/// The key that seals a sign-in by passkey while it is in progress.
+/// Every instance that serves the same accounts must be given the same key.
+/// Otherwise a sign-in begun on one instance cannot be finished on another.
+#[derive(Clone)]
+pub struct SealingKey(Aes256Gcm);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[error("a sealing key is {} hexadecimal digits", SealingKey::BYTES * 2)]
+pub struct InvalidSealingKey;
+
+impl SealingKey {
+    const BYTES: usize = 32;
+
+    pub fn from_hex(raw: &str) -> Result<Self, InvalidSealingKey> {
+        let bytes = bytes_of(raw.trim()).ok_or(InvalidSealingKey)?;
+        if bytes.len() != Self::BYTES {
+            return Err(InvalidSealingKey);
+        }
+
+        Aes256Gcm::new_from_slice(&bytes)
+            .map(Self)
+            .map_err(|_| InvalidSealingKey)
+    }
+
+    /// A key drawn at random, which only this instance knows.
+    fn drawn() -> Self {
+        let mut drawn = [0_u8; Self::BYTES];
+        getrandom::fill(&mut drawn).expect("the system draws random bytes");
+
+        Self(Aes256Gcm::new_from_slice(&drawn).expect("thirty-two bytes make an AES-256 key"))
+    }
+}
+
+impl Debug for SealingKey {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str("SealingKey(…)")
+    }
+}
 
 /// A sign-in by passkey in progress, before anybody is known.
 /// It holds what webauthn-rs asked, and when.
-/// Both are sealed with a random key drawn at startup, and handed to the browser, which brings them back.
+/// Both are sealed with the instance's sealing key, and handed to the browser, which brings them back.
 /// So the server stores nothing for it, and nobody can crowd it out.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct SigningIn(String);
@@ -96,6 +131,11 @@ impl SigningIn {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// The digest the sign-in is kept under once it was used.
+    pub(crate) fn digest(&self) -> TokenDigest {
+        TokenDigest::of(&self.0)
+    }
 }
 
 impl Debug for SigningIn {
@@ -104,16 +144,8 @@ impl Debug for SigningIn {
     }
 }
 
-/// A touch asked for to answer a second step, as webauthn-rs asked for it.
-/// It names the session that owes the second step, and only that session can finish it.
-#[derive(Debug)]
-struct Answering {
-    owing: TokenDigest,
-    state: SecurityKeyAuthentication,
-}
-
 /// A key being made, as webauthn-rs asked for it: a passkey or a security key.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 enum Registration {
     Passkey(PasskeyRegistration),
     SecurityKey(SecurityKeyRegistration),
@@ -126,56 +158,6 @@ pub enum CeremonyFailed {
     NothingUnderWay,
     #[error("this answer is no key's for this instance")]
     Refused,
-}
-
-impl<K, S> Default for UnderWay<K, S> {
-    fn default() -> Self {
-        Self(Mutex::default())
-    }
-}
-
-impl<K: Clone + Eq + Hash, S> UnderWay<K, S> {
-    /// Holds a ceremony that has begun, replacing an earlier one with the same key.
-    /// If too many are in progress, the oldest one is dropped.
-    fn hold(&self, by: &K, state: S, now: OffsetDateTime) {
-        let mut held = self.0.lock().expect("the ceremonies are not poisoned");
-        held.retain(|_, (_, begun)| now - *begun < KeyCeremonies::LASTS);
-        if held.len() >= KeyCeremonies::MOST_UNDER_WAY
-            && let Some(oldest) = held
-                .iter()
-                .min_by_key(|(_, (_, begun))| *begun)
-                .map(|(by, _)| by.clone())
-        {
-            held.remove(&oldest);
-        }
-        held.insert(by.clone(), (state, now));
-    }
-
-    /// Takes out the ceremony, so it can be used only once.
-    /// It must still be in time.
-    fn take(&self, by: &K, now: OffsetDateTime) -> Result<S, CeremonyFailed> {
-        self.take_if(by, now, |_| true)
-    }
-
-    /// Takes out the ceremony only if it is the one asked for, so it can be used only once.
-    /// It must still be in time.
-    /// A ceremony that is not the one asked for stays held.
-    fn take_if(
-        &self,
-        by: &K,
-        now: OffsetDateTime,
-        asked_for: impl FnOnce(&S) -> bool,
-    ) -> Result<S, CeremonyFailed> {
-        let mut held = self.0.lock().expect("the ceremonies are not poisoned");
-        if !held.get(by).is_some_and(|(state, _)| asked_for(state)) {
-            return Err(CeremonyFailed::NothingUnderWay);
-        }
-
-        held.remove(by)
-            .filter(|(_, begun)| now - *begun < KeyCeremonies::LASTS)
-            .map(|(state, _)| state)
-            .ok_or(CeremonyFailed::NothingUnderWay)
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -194,11 +176,12 @@ pub enum InvalidPublicUrl {
 
 impl KeyCeremonies {
     const NAME: &str = "Weaveling";
-    const LASTS: Duration = Duration::minutes(5);
-    const MOST_UNDER_WAY: usize = 1_000;
+    /// How long a ceremony may take, from asking the browser to its answer.
+    pub(crate) const LASTS: Duration = Duration::minutes(5);
 
     /// The ceremonies of an instance served at this public address.
     /// That is the address the browser shows, not the one the server listens on.
+    /// A sign-in by passkey is sealed with a key drawn at random, until `sealing_sign_ins_with` gives the one every instance shares.
     pub fn serving_at(public_url: &str) -> Result<Self, InvalidPublicUrl> {
         let url = Url::parse(public_url.trim()).map_err(|_| InvalidPublicUrl::NoUrl)?;
         if !url.has_host() {
@@ -224,17 +207,22 @@ impl KeyCeremonies {
             .and_then(|builder| builder.rp_name(Self::NAME).build())
             .map(|webauthn| Self {
                 webauthn,
-                adding: Arc::default(),
-                answering: Arc::default(),
-                sealing: Arc::new(drawn_key()),
-                signed_in: Arc::default(),
+                sealing: Arc::new(SealingKey::drawn().0),
             })
             .map_err(|_| InvalidPublicUrl::NoUrl)
     }
 
+    /// The same ceremonies, sealing sign-ins by passkey with the key every instance shares.
+    pub fn sealing_sign_ins_with(self, key: SealingKey) -> Self {
+        Self {
+            sealing: Arc::new(key.0),
+            ..self
+        }
+    }
+
     /// Asks the browser to make a key in the given role.
+    /// Returns what the browser is asked, and what is to be held until it answers.
     /// The new key must not be one of the keys the account already holds.
-    /// Beginning to add a key replaces any earlier adding that has begun.
     ///
     /// A passkey signs in alone.
     /// So it must verify its user, and be stored on the device so it can be found without typing an address.
@@ -249,8 +237,7 @@ impl KeyCeremonies {
         user_name: &str,
         display_name: &str,
         held: &[KeyCredential],
-        now: OffsetDateTime,
-    ) -> Value {
+    ) -> (Value, AskedInCeremony) {
         let exclude: Vec<CredentialID> = held
             .iter()
             .map(|credential| CredentialID::from(credential.id.clone()))
@@ -295,20 +282,18 @@ impl KeyCeremonies {
                 )
             }
         };
-        self.adding.hold(account, state, now);
 
-        asked
+        (asked, written(&state))
     }
 
-    /// Finishes the account's adding with the browser's answer, once.
+    /// Finishes adding a key with the browser's answer to what was asked.
     /// Returns the credential to keep, or why there is none.
     pub(crate) fn finish_adding(
         &self,
-        account: &AccountId,
+        asked: &AskedInCeremony,
         answer: &Value,
-        now: OffsetDateTime,
     ) -> Result<(KeyRole, KeyCredential), CeremonyFailed> {
-        let state = self.adding.take(account, now)?;
+        let state: Registration = read_back(asked)?;
         let answer: RegisterPublicKeyCredential =
             serde_json::from_value(answer.clone()).map_err(|_| CeremonyFailed::Refused)?;
         let (role, credential) = match state {
@@ -336,17 +321,12 @@ impl KeyCeremonies {
         ))
     }
 
-    /// Asks the browser for a touch of one of the held keys, to answer the second step this session owes.
-    /// The ceremony is held by the account, so one account cannot crowd out the ceremonies of others by asking again and again.
-    /// Asking again for the same account replaces what was asked before, from whichever of its sessions.
-    /// Only the session that asked can finish it.
+    /// Asks the browser for a touch of one of the held keys, to answer the second step.
+    /// Returns what the browser is asked, and what is to be held until it answers.
     pub(crate) fn begin_answering(
         &self,
-        account: &AccountId,
-        owing: &TokenDigest,
         held: &[(KeyId, KeyCredential)],
-        now: OffsetDateTime,
-    ) -> Result<Value, CeremonyFailed> {
+    ) -> Result<(Value, AskedInCeremony), CeremonyFailed> {
         let keys: Vec<SecurityKey> = held
             .iter()
             .filter_map(|(_, credential)| read(credential))
@@ -356,32 +336,22 @@ impl KeyCeremonies {
             .webauthn
             .start_securitykey_authentication(&keys)
             .map_err(|_| CeremonyFailed::Refused)?;
-        self.answering.hold(
-            account,
-            Answering {
-                owing: owing.clone(),
-                state,
-            },
-            now,
-        );
 
-        Ok(serde_json::to_value(asked).expect("what a browser is asked is plain data"))
+        Ok((
+            serde_json::to_value(asked).expect("what a browser is asked is plain data"),
+            written(&state),
+        ))
     }
 
-    /// Finishes the account's answering with the browser's answer, once.
-    /// Only the session that asked for the touch can finish it.
+    /// Finishes answering the second step with the browser's answer to what was asked.
     /// Returns the key that answered, and its updated credential with the counter moved on.
     pub(crate) fn finish_answering(
         &self,
-        account: &AccountId,
-        owing: &TokenDigest,
+        asked: &AskedInCeremony,
         answer: &Value,
         held: &[(KeyId, KeyCredential)],
-        now: OffsetDateTime,
     ) -> Result<(KeyId, String), CeremonyFailed> {
-        let Answering { state, .. } = self
-            .answering
-            .take_if(account, now, |answering| answering.owing == *owing)?;
+        let state: SecurityKeyAuthentication = read_back(asked)?;
         let answer: PublicKeyCredential =
             serde_json::from_value(answer.clone()).map_err(|_| CeremonyFailed::Refused)?;
         let answered = self
@@ -432,19 +402,18 @@ impl KeyCeremonies {
         Ok((AccountId::from(user), credential.to_vec()))
     }
 
-    /// Finishes the sign-in with the browser's answer and the passkey it names, once.
-    /// Returns the passkey's updated credential, with its counter moved on.
+    /// Finishes the sign-in with the browser's answer and the passkey it names.
+    /// Returns the passkey's updated credential, with its counter moved on, and when the sign-in began.
     ///
     /// What was asked comes back sealed from the browser, so the server does not keep it while the sign-in is in progress.
-    /// The server keeps it only after it has signed someone in, until it would have run out, so it cannot be used again.
-    /// Only a valid passkey answer adds to what is kept.
+    /// That the sign-in counts only once is for the caller to note, once the answer was checked here.
     pub(crate) fn finish_signing_in(
         &self,
         signing_in: &SigningIn,
         answer: &Value,
         held: &KeyCredential,
         now: OffsetDateTime,
-    ) -> Result<String, CeremonyFailed> {
+    ) -> Result<(String, OffsetDateTime), CeremonyFailed> {
         let (state, begun) = signing_in
             .unsealed(&self.sealing)
             .filter(|(_, begun)| now - *begun < Self::LASTS)
@@ -452,32 +421,29 @@ impl KeyCeremonies {
         let answer: PublicKeyCredential =
             serde_json::from_value(answer.clone()).map_err(|_| CeremonyFailed::Refused)?;
         let credential = read(held).ok_or(CeremonyFailed::Refused)?;
-        let mut signed_in = self
-            .signed_in
-            .lock()
-            .expect("the sign-ins are not poisoned");
-        signed_in.retain(|_, begun| now - *begun < Self::LASTS);
-        if signed_in.contains_key(signing_in) {
-            return Err(CeremonyFailed::NothingUnderWay);
-        }
         let answered = self
             .webauthn
             .finish_discoverable_authentication_v2(&answer, state, &credential)
             .map_err(|_| CeremonyFailed::Refused)?;
-        signed_in.insert(signing_in.clone(), begun);
-        drop(signed_in);
         let mut renewed = Passkey::from(credential);
         renewed.update_credential(&answered);
 
-        Ok(serde_json::to_string(&Credential::from(renewed)).expect("a credential is plain data"))
+        Ok((
+            serde_json::to_string(&Credential::from(renewed)).expect("a credential is plain data"),
+            begun,
+        ))
     }
 }
 
-fn drawn_key() -> Aes256Gcm {
-    let mut drawn = [0_u8; 32];
-    getrandom::fill(&mut drawn).expect("the system draws random bytes");
+/// What webauthn-rs asked, written down to be held.
+fn written(state: &impl Serialize) -> AskedInCeremony {
+    AskedInCeremony(serde_json::to_string(state).expect("what is asked is plain data"))
+}
 
-    Aes256Gcm::new_from_slice(&drawn).expect("thirty-two bytes make an AES-256 key")
+/// What webauthn-rs asked, read back from what was held.
+/// What cannot be read back counts as nothing under way, so the ceremony begins again.
+fn read_back<S: for<'de> Deserialize<'de>>(asked: &AskedInCeremony) -> Result<S, CeremonyFailed> {
+    serde_json::from_str(&asked.0).map_err(|_| CeremonyFailed::NothingUnderWay)
 }
 
 fn bytes_of(hex: &str) -> Option<Vec<u8>> {
@@ -581,13 +547,12 @@ mod tests {
         let account = AccountId::generate(clock::at(1_000));
 
         // when: adding a key begins
-        let asked = ceremonies.begin_adding(
+        let (asked, _) = ceremonies.begin_adding(
             &account,
             KeyRole::SecondFactor,
             "ada@example.com",
             "Ada",
             &[],
-            clock::at(1_000),
         );
 
         // then: the browser is asked for no credential protection, which it would refuse
@@ -612,19 +577,70 @@ mod tests {
         let account = AccountId::generate(clock::at(1_000));
 
         // when: adding a passkey begins
-        let asked = ceremonies.begin_adding(
-            &account,
-            KeyRole::Primary,
-            "ada@example.com",
-            "Ada",
-            &[],
-            clock::at(1_000),
-        );
+        let (asked, _) =
+            ceremonies.begin_adding(&account, KeyRole::Primary, "ada@example.com", "Ada", &[]);
 
         // then: the browser is asked for a resident credential that checks its user
         let selection = &asked["publicKey"]["authenticatorSelection"];
         assert_eq!(selection["residentKey"], "required", "{selection}");
         assert_eq!(selection["requireResidentKey"], true, "{selection}");
         assert_eq!(selection["userVerification"], "required", "{selection}");
+    }
+
+    const A_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+
+    fn sealed_sign_in(ceremonies: &KeyCeremonies) -> SigningIn {
+        ceremonies.begin_signing_in(clock::at(1_000)).0
+    }
+
+    #[test]
+    fn a_sign_in_begun_on_one_instance_is_unsealed_on_another_given_the_same_key() {
+        // given: two instances sealing with the same key
+        let key = SealingKey::from_hex(A_KEY).expect("a key");
+        let one = KeyCeremonies::serving_at("https://weaveling.example.com")
+            .expect("ceremonies")
+            .sealing_sign_ins_with(key.clone());
+        let other = KeyCeremonies::serving_at("https://weaveling.example.com")
+            .expect("ceremonies")
+            .sealing_sign_ins_with(key);
+
+        // when: a sign-in begins on one
+        let signing_in = sealed_sign_in(&one);
+
+        // then: the other unseals it
+        assert!(signing_in.unsealed(&other.sealing).is_some());
+    }
+
+    #[test]
+    fn a_sign_in_begun_on_one_instance_is_not_unsealed_on_another_with_a_key_of_its_own() {
+        // given: two instances, each with a key drawn at startup
+        let one = KeyCeremonies::serving_at("https://weaveling.example.com").expect("ceremonies");
+        let other = KeyCeremonies::serving_at("https://weaveling.example.com").expect("ceremonies");
+
+        // when: a sign-in begins on one
+        let signing_in = sealed_sign_in(&one);
+
+        // then: only that one unseals it
+        assert!(signing_in.unsealed(&one.sealing).is_some());
+        assert!(signing_in.unsealed(&other.sealing).is_none());
+    }
+
+    #[test]
+    fn a_sealing_key_is_sixty_four_hexadecimal_digits() {
+        // expect: the digits are read, space around them left out
+        assert!(SealingKey::from_hex(&format!(" {A_KEY}\n")).is_ok());
+        // and: too few, too many or other characters are refused
+        assert_eq!(
+            SealingKey::from_hex(&A_KEY[2..]).err(),
+            Some(InvalidSealingKey)
+        );
+        assert_eq!(
+            SealingKey::from_hex(&format!("{A_KEY}00")).err(),
+            Some(InvalidSealingKey)
+        );
+        assert_eq!(
+            SealingKey::from_hex(&A_KEY.replace('0', "x")).err(),
+            Some(InvalidSealingKey)
+        );
     }
 }

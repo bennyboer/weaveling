@@ -669,6 +669,81 @@ fn a_totp_key_by_variable_wins_over_the_files() {
 }
 
 #[test]
+fn without_a_passkey_sealing_key_there_is_none() {
+    // given: no settings
+    let folder = a_folder();
+
+    // when: the settings are read
+    let settings = Settings::read(no_arguments(), variables(&[]), &folder)
+        .expect("nothing to read is no failure");
+
+    // then: there is no key
+    assert!(
+        settings
+            .passkey_sealing_key()
+            .expect("none is fine")
+            .is_none()
+    );
+}
+
+#[test]
+fn a_passkey_sealing_key_is_given_itself_or_in_a_file_of_its_own() {
+    // given: a file holding a key, with a line break after it
+    let folder = a_folder();
+    let key_file = a_file(&folder, "sealing.key", &format!("{A_KEY}\n"));
+
+    // when: the key is given by a variable
+    let given = Settings::read(
+        no_arguments(),
+        variables(&[(WEAVELING_PASSKEY_SEALING_KEY, A_KEY)]),
+        &folder,
+    )
+    .expect("a key is read");
+    // then: there is a key
+    assert!(given.passkey_sealing_key().expect("a key").is_some());
+    // when: it is given as the file by the settings file
+    a_file(
+        &folder,
+        BESIDE,
+        &format!(
+            "[accounts]\npasskey_sealing_key_file = '{}'\n",
+            key_file.display()
+        ),
+    );
+    let filed = Settings::read(no_arguments(), variables(&[]), &folder).expect("both are read");
+    // then: there is a key
+    assert!(filed.passkey_sealing_key().expect("a key").is_some());
+}
+
+#[test]
+fn a_passkey_sealing_key_is_shown_nowhere() {
+    // given: settings with a key
+    let folder = a_folder();
+    let settings = Settings::read(
+        no_arguments(),
+        variables(&[(WEAVELING_PASSKEY_SEALING_KEY, A_KEY)]),
+        &folder,
+    )
+    .expect("a key is read");
+
+    // expect: debugging the settings does not show it
+    assert!(!format!("{settings:?}").contains(&A_KEY[..16]));
+    // when: a key that cannot be read is given
+    let refused = Settings::read(
+        no_arguments(),
+        variables(&[(WEAVELING_PASSKEY_SEALING_KEY, "0123456789abcdef-not-a-key")]),
+        &folder,
+    )
+    .expect("the variable is read")
+    .passkey_sealing_key()
+    .expect_err("not 64 hexadecimal digits");
+    // then: the refusal names where it was set, and not what it is
+    let refusal = refused.to_string();
+    assert!(refusal.contains(WEAVELING_PASSKEY_SEALING_KEY), "{refusal}");
+    assert!(!refusal.contains("0123456789abcdef"), "{refusal}");
+}
+
+#[test]
 fn the_browser_tests_settings_hold_a_totp_key() {
     // given: the settings file the browser tests start the server with
     let folder = a_folder();

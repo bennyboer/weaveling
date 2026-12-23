@@ -1,7 +1,7 @@
 use accounts_core::{
     AccountError, AccountId, AccountsCore, AccountsError, EmailAddress, EmailAddresses,
-    KeyCeremonies, KeyCredentials, KeyId, KeyRole, SecondFactors, SecondStepWay, SessionToken,
-    Stage,
+    KeyCeremonies, KeyCredentials, KeyId, KeyRole, SealingKey, SecondFactors, SecondStepWay,
+    SessionToken, Stage,
 };
 use eventsourcing::ServiceError;
 use serde_json::{Value, json};
@@ -986,8 +986,17 @@ async fn passkey_touch(
     authenticator: &mut SoftPasskey,
     account: &AccountId,
 ) -> (accounts_core::SigningIn, Value) {
-    let (signing_in, mut asked) = bench
-        .accounts
+    passkey_touch_begun_on(&bench.accounts, bench, authenticator, account).await
+}
+
+/// A touch of the passkey, the sign-in begun on the instance given.
+async fn passkey_touch_begun_on(
+    instance: &AccountsCore,
+    bench: &Bench,
+    authenticator: &mut SoftPasskey,
+    account: &AccountId,
+) -> (accounts_core::SigningIn, Value) {
+    let (signing_in, mut asked) = instance
         .begin_signing_in_with_passkey()
         .expect("signing in begins");
     let held: Vec<Value> = bench
@@ -1324,4 +1333,108 @@ async fn a_key_promoted_beside_totp_keeps_the_recovery_codes() {
 
     // then: TOTP still answers the second step, its codes kept
     assert_eq!(codes_kept(&bench, &ada).await, 10);
+}
+
+const SEALING_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+
+/// Another instance serving the same accounts, from the same stores.
+/// It seals sign-ins by passkey with the key given, or with one it draws itself.
+fn another_instance(bench: &Bench, sealing_key: Option<&str>) -> AccountsCore {
+    let ceremonies = KeyCeremonies::serving_at(SERVED_AT).expect("a public URL");
+    let ceremonies = match sealing_key {
+        Some(key) => {
+            ceremonies.sealing_sign_ins_with(SealingKey::from_hex(key).expect("a sealing key"))
+        }
+        None => ceremonies,
+    };
+
+    bench
+        .wired
+        .accounts
+        .clone()
+        .holding_key_ceremonies(ceremonies)
+}
+
+#[tokio::test]
+async fn a_key_whose_adding_began_on_one_instance_is_added_on_another() {
+    // given: Ada adding a key on one instance
+    let bench = bench();
+    let ada = signed_up(&bench.wired, ADA).await;
+    let session = bench.session_of(ADA).await;
+    let answer = bench.answered(&ada).await;
+
+    // when: the browser's answer reaches another instance
+    let added = another_instance(&bench, None)
+        .finish_adding_key(&ada, "YubiKey blue", &answer, &session)
+        .await;
+
+    // then: the key is added there
+    assert!(added.is_ok(), "{:?}", added.err());
+}
+
+#[tokio::test]
+async fn a_touch_asked_for_on_one_instance_answers_the_second_step_on_another() {
+    // given: Ada with a key for the second step, owing it after her password
+    let bench = bench();
+    let ada = signed_up(&bench.wired, ADA).await;
+    let session = bench.session_of(ADA).await;
+    let mut authenticator = SoftPasskey::new(true);
+    let answer = bench.answered_by(&mut authenticator, &ada).await;
+    bench
+        .accounts
+        .finish_adding_key(&ada, "YubiKey blue", &answer, &session)
+        .await
+        .expect("the key is added");
+    let owing = bench.session_of(ADA).await;
+    let touch = bench.touched_by(&mut authenticator, &owing).await;
+
+    // when: the touch reaches another instance
+    let answered = another_instance(&bench, None)
+        .answer_with_key(&owing, &touch)
+        .await;
+
+    // then: she is signed in all the way there
+    let (_, signed_in) = answered.expect("the touch answers the second step");
+    assert_eq!(signed_in.session.stage, Stage::SignedIn);
+}
+
+#[tokio::test]
+async fn a_passkey_sign_in_begun_on_one_instance_is_finished_on_another_sharing_its_sealing_key() {
+    // given: Ada with a passkey, and two instances sealing with the same key
+    let bench = bench();
+    let (ada, mut authenticator) = with_a_passkey(&bench, ADA).await;
+    let one = another_instance(&bench, Some(SEALING_KEY));
+    let other = another_instance(&bench, Some(SEALING_KEY));
+
+    // when: the sign-in begins on one and the touch reaches the other
+    let (signing_in, touch) = passkey_touch_begun_on(&one, &bench, &mut authenticator, &ada).await;
+    let signed_in = other.sign_in_with_passkey(&signing_in, &touch).await;
+
+    // then: she is signed in
+    assert!(signed_in.is_ok(), "{:?}", signed_in.err());
+    // and: the same touch signs in nobody on the first instance
+    let again = one.sign_in_with_passkey(&signing_in, &touch).await;
+    assert!(
+        matches!(again, Err(AccountsError::NoKeyBeingAsked)),
+        "{again:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_passkey_sign_in_is_not_finished_on_an_instance_sealing_with_a_key_of_its_own() {
+    // given: Ada with a passkey, and two instances each drawing a key of their own
+    let bench = bench();
+    let (ada, mut authenticator) = with_a_passkey(&bench, ADA).await;
+    let one = another_instance(&bench, None);
+    let other = another_instance(&bench, None);
+
+    // when: the sign-in begins on one and the touch reaches the other
+    let (signing_in, touch) = passkey_touch_begun_on(&one, &bench, &mut authenticator, &ada).await;
+    let refused = other.sign_in_with_passkey(&signing_in, &touch).await;
+
+    // then: nothing is under way there
+    assert!(
+        matches!(refused, Err(AccountsError::NoKeyBeingAsked)),
+        "{refused:?}"
+    );
 }

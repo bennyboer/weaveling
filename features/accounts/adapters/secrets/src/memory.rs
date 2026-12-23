@@ -3,8 +3,8 @@ use std::hash::Hash;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use accounts_core::{
-    AccountId, CodePurpose, EmailAddress, InvitationTicket, KeptTotp, KeyCredential, KeyId,
-    PasswordHash, PendingVerification, RecoveryCodeHash, SealedTotpSecret, SecondStepWay,
+    AccountId, CeremonyKind, CodePurpose, EmailAddress, InvitationTicket, KeptTotp, KeyCredential,
+    KeyId, PasswordHash, PendingVerification, RecoveryCodeHash, SealedTotpSecret, SecondStepWay,
     SecretsError, Session, TokenDigest,
 };
 use time::OffsetDateTime;
@@ -12,6 +12,7 @@ use transacting::{Transaction, memory};
 
 mod email_addresses;
 mod invitation_tickets;
+mod key_ceremonies;
 mod key_credentials;
 mod operators;
 mod passwords;
@@ -34,6 +35,9 @@ struct Kept {
     recovery_codes: HashMap<AccountId, Vec<RecoveryCodeHash>>,
     key_credentials: HashMap<AccountId, BTreeMap<KeyId, KeyCredential>>,
     answered_last_by: HashMap<AccountId, SecondStepWay>,
+    key_ceremonies:
+        HashMap<(AccountId, CeremonyKind), (Option<TokenDigest>, String, OffsetDateTime)>,
+    used_sign_ins: HashMap<TokenDigest, OffsetDateTime>,
 }
 
 #[derive(Clone, Default)]
@@ -83,6 +87,21 @@ impl InMemorySecrets {
 }
 
 impl InMemorySecrets {
+    fn undo_ceremony_on_rollback(
+        &self,
+        transaction: &mut Transaction,
+        kept: &Kept,
+        account: &AccountId,
+        kind: CeremonyKind,
+    ) -> Result<(), SecretsError> {
+        let held = (*account, kind);
+        let before = kept.key_ceremonies.get(&held).cloned();
+
+        self.undo_on_rollback(transaction, move |kept| {
+            restore(&mut kept.key_ceremonies, held, before);
+        })
+    }
+
     fn undo_credentials_on_rollback(
         &self,
         transaction: &mut Transaction,

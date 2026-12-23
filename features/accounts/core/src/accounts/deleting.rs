@@ -254,13 +254,14 @@ impl AccountsCore {
         })
     }
 
-    /// Forgets sessions and codes that expired before the given time, at most `at_most` of each.
-    /// Returns how many sessions and how many codes were forgotten.
+    /// Forgets sessions and codes that expired before the given time, at most `at_most` of each,
+    /// and key ceremonies and used sign-ins by passkey that began before it.
+    /// Returns how many sessions, how many codes, and how many ceremonies and sign-ins were forgotten.
     pub async fn forget_run_out_before(
         &self,
         before: OffsetDateTime,
         at_most: u64,
-    ) -> Result<(u64, u64), AccountsError> {
+    ) -> Result<(u64, u64, u64), AccountsError> {
         let sessions = self
             .sessions
             .forget_sessions_run_out_before(before, at_most)
@@ -269,8 +270,12 @@ impl AccountsCore {
             .verifications
             .forget_codes_run_out_before(before, at_most)
             .await?;
+        let ceremonies = self
+            .ceremonies_under_way
+            .forget_ceremonies_begun_before(before, at_most)
+            .await?;
 
-        Ok((sessions, codes))
+        Ok((sessions, codes, ceremonies))
     }
 
     /// Refuses while the account still owns projects it must hand over first.

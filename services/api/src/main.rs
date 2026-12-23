@@ -23,9 +23,19 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
     let mailing = or_stop(or_stop(settings.mailing()).ready_for(accounts));
     let sign_up = or_stop(settings.sign_up());
     let totp_key = or_stop(settings.totp_key());
-    let key_ceremonies = or_stop(settings.key_ceremonies());
     let secrets = or_stop(settings.secrets(&backend));
     let transport = or_stop(settings.transport());
+    let key_ceremonies = or_stop(settings.key_ceremonies()).map(|ceremonies| {
+        match or_stop(settings.passkey_sealing_key()) {
+            Some(key) => ceremonies.sealing_sign_ins_with(key),
+            None => {
+                tracing::warn!(
+                    "no passkey sealing key is set, so a sign-in by passkey begun on one instance cannot be finished on another; give every instance the same key, see weaveling.example.toml"
+                );
+                ceremonies
+            }
+        }
+    });
     match accounts {
         Accounts::On => {
             tracing::info!(
