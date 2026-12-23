@@ -254,7 +254,9 @@ impl Bench {
 async fn cost_per_change() {
     // expect: what each change costs is reported in memory
     let heard = Arc::new(FakePublisher::default());
-    let ports = OutlineFeature::in_memory(&a_context_telling(&heard));
+    let ports = OutlineFeature::in_memory(&a_context_telling(&heard))
+        .await
+        .expect("the ports should be ready");
     Bench::on(ports, heard).await.report("memory").await;
 
     // and: on sqlite
@@ -265,6 +267,7 @@ async fn cost_per_change() {
     }
     let heard = Arc::new(FakePublisher::default());
     let ports = OutlineFeature::on_sqlite(pool, &a_context_telling(&heard))
+        .await
         .expect("the outline wires on SQLite");
     Bench::on(ports, heard).await.report("sqlite").await;
     fixture.cleanup().await;

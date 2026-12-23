@@ -224,7 +224,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
 }
 
 /// What the feedback feature keeps, in memory.
-fn kept_in_memory(context: &Context) -> Ports {
+async fn kept_in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
     let outbox = Arc::new(InMemoryOutbox::new(
         context.publisher.clone(),
         context.clock.clone(),
@@ -232,7 +232,7 @@ fn kept_in_memory(context: &Context) -> Ports {
     let tombstones = InMemoryTombstones::new();
     let reading_copies = Arc::new(InMemoryKnownReadingCopies::new(tombstones.clone()));
 
-    Ports {
+    Ok(Ports {
         feedback: Arc::new(InMemoryFeedbackCatalog::new()),
         reading_copies: ReadingCopyParts::of(reading_copies.clone()),
         pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),
@@ -252,9 +252,9 @@ fn kept_in_memory(context: &Context) -> Ports {
         watchers: Arc::new(InMemoryWatchCatalog::new()),
         tombstones: Arc::new(tombstones),
         transactions: Arc::new(InMemoryTransactions::new()),
-        heard: Heard::in_memory(context),
+        heard: Heard::in_memory(context).await?,
         outbox,
-    }
+    })
 }
 
 pub struct FeedbackFeature;
@@ -264,12 +264,15 @@ impl Feature for FeedbackFeature {
 
     type Ports = Ports;
 
-    fn in_memory(context: &Context) -> Ports {
-        kept_in_memory(context)
+    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+        kept_in_memory(context).await
     }
 
     #[cfg(feature = "postgres")]
-    fn on_postgres(pool: sqlx::PgPool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_postgres(
+        pool: sqlx::PgPool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -307,7 +310,7 @@ impl Feature for FeedbackFeature {
             watchers: Arc::new(feedback_catalog::PostgresWatchCatalog::new(pool.clone())),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             transactions,
-            heard: Heard::on_postgres(&pool, context),
+            heard: Heard::on_postgres(&pool, context).await?,
             outbox,
         })
     }
@@ -329,7 +332,10 @@ impl Feature for FeedbackFeature {
     }
 
     #[cfg(feature = "sqlite")]
-    fn on_sqlite(pool: sqlx::SqlitePool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_sqlite(
+        pool: sqlx::SqlitePool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -367,7 +373,7 @@ impl Feature for FeedbackFeature {
             watchers: Arc::new(feedback_catalog::SqliteWatchCatalog::new(pool.clone())),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             transactions,
-            heard: Heard::on_sqlite(&pool, context),
+            heard: Heard::on_sqlite(&pool, context).await?,
             outbox,
         })
     }
@@ -392,7 +398,7 @@ impl Feature for FeedbackFeature {
         Some(ports.outbox.clone())
     }
 
-    fn wire(ports: &Ports, context: &Context) -> Wired {
-        wire(ports, context)
+    async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
+        Ok(wire(ports, context))
     }
 }

@@ -87,7 +87,7 @@ impl Feature for IdeaFeature {
 
     type Ports = Ports;
 
-    fn in_memory(context: &Context) -> Ports {
+    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -95,19 +95,22 @@ impl Feature for IdeaFeature {
         } = EventSourced::in_memory(ideas_messaging::message_for, context);
         let tombstones = InMemoryTombstones::new();
 
-        Ports {
+        Ok(Ports {
             events,
             transactions,
             catalog: Arc::new(InMemoryIdeaCatalog::new(tombstones.clone())),
             projects: Arc::new(InMemoryKnownProjects::new(tombstones.clone())),
             tombstones: Arc::new(tombstones),
-            heard: Heard::in_memory(context),
+            heard: Heard::in_memory(context).await?,
             outbox,
-        }
+        })
     }
 
     #[cfg(feature = "postgres")]
-    fn on_postgres(pool: sqlx::PgPool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_postgres(
+        pool: sqlx::PgPool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -125,7 +128,7 @@ impl Feature for IdeaFeature {
             catalog: Arc::new(ideas_catalog::PostgresIdeaCatalog::new(pool.clone())),
             projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
-            heard: Heard::on_postgres(&pool, context),
+            heard: Heard::on_postgres(&pool, context).await?,
             outbox,
         })
     }
@@ -145,7 +148,10 @@ impl Feature for IdeaFeature {
     }
 
     #[cfg(feature = "sqlite")]
-    fn on_sqlite(pool: sqlx::SqlitePool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_sqlite(
+        pool: sqlx::SqlitePool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -163,7 +169,7 @@ impl Feature for IdeaFeature {
             catalog: Arc::new(ideas_catalog::SqliteIdeaCatalog::new(pool.clone())),
             projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
-            heard: Heard::on_sqlite(&pool, context),
+            heard: Heard::on_sqlite(&pool, context).await?,
             outbox,
         })
     }
@@ -186,7 +192,7 @@ impl Feature for IdeaFeature {
         Some(ports.outbox.clone())
     }
 
-    fn wire(ports: &Ports, context: &Context) -> Wired {
-        wire(ports, context)
+    async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
+        Ok(wire(ports, context))
     }
 }

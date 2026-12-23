@@ -135,14 +135,14 @@ impl Feature for SceneFeature {
 
     type Ports = Ports;
 
-    fn in_memory(context: &Context) -> Ports {
+    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
         let tombstones = InMemoryTombstones::new();
         let outbox = Arc::new(InMemoryOutbox::new(
             context.publisher.clone(),
             context.clock.clone(),
         ));
 
-        Ports {
+        Ok(Ports {
             transactions: Arc::new(InMemoryTransactions::new()),
             store: Arc::new(InMemorySceneStore::new().enqueuing_to(
                 outbox.clone(),
@@ -154,13 +154,16 @@ impl Feature for SceneFeature {
             quotation_restyling_tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
             projects: Arc::new(InMemoryKnownProjects::new(tombstones)),
-            heard: Heard::in_memory(context),
+            heard: Heard::in_memory(context).await?,
             outbox,
-        }
+        })
     }
 
     #[cfg(feature = "postgres")]
-    fn on_postgres(pool: sqlx::PgPool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_postgres(
+        pool: sqlx::PgPool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
             transactions: Arc::new(transacting::PostgresTransactions::new(pool.clone())),
             store: Arc::new(
@@ -174,7 +177,7 @@ impl Feature for SceneFeature {
             ),
             belongings: Arc::new(belonging::PostgresBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
-            heard: Heard::on_postgres(&pool, context),
+            heard: Heard::on_postgres(&pool, context).await?,
             outbox: Arc::new(outbox::PostgresOutbox::new(
                 pool,
                 context.publisher.clone(),
@@ -199,7 +202,10 @@ impl Feature for SceneFeature {
     }
 
     #[cfg(feature = "sqlite")]
-    fn on_sqlite(pool: sqlx::SqlitePool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_sqlite(
+        pool: sqlx::SqlitePool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
             transactions: Arc::new(transacting::SqliteTransactions::new(pool.clone())),
             store: Arc::new(
@@ -213,7 +219,7 @@ impl Feature for SceneFeature {
             ),
             belongings: Arc::new(belonging::SqliteBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
-            heard: Heard::on_sqlite(&pool, context),
+            heard: Heard::on_sqlite(&pool, context).await?,
             outbox: Arc::new(outbox::SqliteOutbox::new(
                 pool,
                 context.publisher.clone(),
@@ -241,8 +247,8 @@ impl Feature for SceneFeature {
         Some(ports.outbox.clone())
     }
 
-    fn wire(ports: &Ports, context: &Context) -> Wired {
-        wire(ports, context)
+    async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
+        Ok(wire(ports, context))
     }
 }
 
@@ -280,8 +286,12 @@ mod tests {
      {
         // given: a wired feature
         let context = a_context();
-        let ports = SceneFeature::in_memory(&context);
-        let wired = SceneFeature::wire(&ports, &context);
+        let ports = SceneFeature::in_memory(&context)
+            .await
+            .expect("the ports should be ready");
+        let wired = SceneFeature::wire(&ports, &context)
+            .await
+            .expect("the feature should be wired");
         // and: one tombstone old enough to forget and one not
         for (made, laid) in [(1, NOW), (2, NOW + Duration::SECOND)] {
             let mut transaction = ports

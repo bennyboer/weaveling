@@ -88,7 +88,7 @@ pub async fn assembled_notifications(
         mailing: links_to.map(|public_url| NoticeMailing::through(mailer, &public_url, mail_cap)),
         ..wiring::ports::<NotificationsFeature>(storage, context).await?
     };
-    let wired = NotificationsFeature::wire(&ports, context);
+    let wired = NotificationsFeature::wire(&ports, context).await?;
 
     Ok(Assembled {
         outbox: Some(ports.outbox.clone()),
@@ -185,7 +185,7 @@ impl Feature for NotificationsFeature {
 
     type Ports = Ports;
 
-    fn in_memory(context: &Context) -> Ports {
+    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -193,7 +193,7 @@ impl Feature for NotificationsFeature {
         } = EventSourced::in_memory(notifications_messaging::message_for, context);
         let tombstones = InMemoryTombstones::new();
 
-        Ports {
+        Ok(Ports {
             events,
             settings: Arc::new(InMemoryEventStore::new()),
             transactions,
@@ -205,11 +205,14 @@ impl Feature for NotificationsFeature {
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             outbox,
             mailing: None,
-        }
+        })
     }
 
     #[cfg(feature = "postgres")]
-    fn on_postgres(pool: sqlx::PgPool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_postgres(
+        pool: sqlx::PgPool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -263,7 +266,10 @@ impl Feature for NotificationsFeature {
     }
 
     #[cfg(feature = "sqlite")]
-    fn on_sqlite(pool: sqlx::SqlitePool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_sqlite(
+        pool: sqlx::SqlitePool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -318,8 +324,8 @@ impl Feature for NotificationsFeature {
         Some(ports.outbox.clone())
     }
 
-    fn wire(ports: &Ports, context: &Context) -> Wired {
-        wire(ports, context)
+    async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
+        Ok(wire(ports, context))
     }
 }
 
@@ -344,14 +350,21 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_feature_notes_lists_names_tells_live_and_forgets_old_notices_tombstones_and_hearings() {
+    #[tokio::test]
+    async fn the_feature_notes_lists_names_tells_live_and_forgets_old_notices_tombstones_and_hearings()
+     {
         // given: what the feature is wired with
         let context = a_context();
 
         // when: it is wired
-        let wired =
-            NotificationsFeature::wire(&NotificationsFeature::in_memory(&context), &context);
+        let wired = NotificationsFeature::wire(
+            &NotificationsFeature::in_memory(&context)
+                .await
+                .expect("the ports should be ready"),
+            &context,
+        )
+        .await
+        .expect("the feature should be wired");
 
         // then: it notes, lists and names through its listeners
         let named: Vec<String> = wired
@@ -492,6 +505,7 @@ mod postgres_tests {
 
         // then: the list keeps a noted notice
         let ports = NotificationsFeature::on_postgres(pool.clone(), &super::tests::a_context())
+            .await
             .expect("wiring should succeed");
         super::tests::the_list_keeps_a_noted_notice(&ports).await;
         // and: the settings chosen are kept
@@ -535,6 +549,7 @@ mod sqlite_tests {
 
         // then: the list keeps a noted notice
         let ports = NotificationsFeature::on_sqlite(pool.clone(), &super::tests::a_context())
+            .await
             .expect("wiring should succeed");
         super::tests::the_list_keeps_a_noted_notice(&ports).await;
         // and: the settings chosen are kept

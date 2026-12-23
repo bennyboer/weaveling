@@ -71,7 +71,7 @@ pub async fn assembled_members(
     };
     let ports = wiring::ports::<MembersFeature>(storage, &context).await?;
     let authorizer = ports.authorizer.clone();
-    let wired = MembersFeature::wire(&ports, &context);
+    let wired = MembersFeature::wire(&ports, &context).await?;
 
     Ok(AssembledMembers {
         assembled: Assembled {
@@ -93,7 +93,7 @@ impl Feature for MembersFeature {
 
     type Ports = Ports;
 
-    fn in_memory(context: &Context) -> Ports {
+    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -104,7 +104,7 @@ impl Feature for MembersFeature {
         let catalog: Arc<dyn MembershipCatalog> = Arc::new(InMemoryMembershipCatalog::new());
         let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
 
-        Ports {
+        Ok(Ports {
             events,
             transactions,
             accounts,
@@ -114,11 +114,14 @@ impl Feature for MembersFeature {
             authorizer: Arc::new(MembersAuthorizer::new(catalog, projects.clone(), projects)),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             outbox,
-        }
+        })
     }
 
     #[cfg(feature = "postgres")]
-    fn on_postgres(pool: sqlx::PgPool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_postgres(
+        pool: sqlx::PgPool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -164,7 +167,10 @@ impl Feature for MembersFeature {
     }
 
     #[cfg(feature = "sqlite")]
-    fn on_sqlite(pool: sqlx::SqlitePool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_sqlite(
+        pool: sqlx::SqlitePool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -212,12 +218,12 @@ impl Feature for MembersFeature {
         Some(ports.outbox.clone())
     }
 
-    fn wire(ports: &Ports, context: &Context) -> Wired {
+    async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
         let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
         let broadcaster = Broadcaster::new();
         let members = core(ports, context);
 
-        Wired::serving(members_rest::router(members.clone()))
+        let wired = Wired::serving(members_rest::router(members.clone()))
             .followed_live(vec![Arc::new(members_rest::MembersTopic::new(
                 members.clone(),
                 broadcaster.clone(),
@@ -253,7 +259,9 @@ impl Feature for MembersFeature {
                     },
                     context.clock.clone(),
                 )),
-            ])
+            ]);
+
+        Ok(wired)
     }
 }
 
@@ -317,14 +325,21 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_feature_founds_the_members_of_a_started_project_lets_the_invited_join_remembers_who_signed_up_disbands_those_of_a_deleted_project_lists_every_change_tells_it_and_forgets_old_hearings()
+    #[tokio::test]
+    async fn the_feature_founds_the_members_of_a_started_project_lets_the_invited_join_remembers_who_signed_up_disbands_those_of_a_deleted_project_lists_every_change_tells_it_and_forgets_old_hearings()
      {
         // given: a context
         let context = a_context();
 
         // when: the feature is wired in memory
-        let wired = MembersFeature::wire(&MembersFeature::in_memory(&context), &context);
+        let wired = MembersFeature::wire(
+            &MembersFeature::in_memory(&context)
+                .await
+                .expect("the ports should be ready"),
+            &context,
+        )
+        .await
+        .expect("the feature should be wired");
 
         // then: it listens as it should, in that order
         let named: Vec<String> = wired
@@ -386,6 +401,7 @@ mod postgres_tests {
 
         // then: the feature wired on it keeps what its list is told
         let ports = MembersFeature::on_postgres(pool.clone(), &super::tests::a_context())
+            .await
             .expect("wiring should succeed");
         super::tests::the_list_keeps_what_it_is_told(&ports).await;
         // and: keeps it in the database
@@ -410,6 +426,7 @@ mod postgres_tests {
             schema.run(&pool).await.expect("the schema lays down");
         }
         let ports = MembersFeature::on_postgres(pool, &super::tests::a_context())
+            .await
             .expect("wiring should succeed");
         let members = core(&ports, &super::tests::a_context());
 
@@ -453,6 +470,7 @@ mod postgres_tests {
             schema.run(&pool).await.expect("the schema lays down");
         }
         let ports = MembersFeature::on_postgres(pool, &super::tests::a_context())
+            .await
             .expect("wiring should succeed");
         let members = core(&ports, &super::tests::a_context());
         // and: a project being founded in a transaction not yet committed
@@ -537,6 +555,7 @@ mod sqlite_tests {
 
         // then: the feature wired on it keeps what its list is told
         let ports = MembersFeature::on_sqlite(pool.clone(), &super::tests::a_context())
+            .await
             .expect("wiring should succeed");
         super::tests::the_list_keeps_what_it_is_told(&ports).await;
         // and: keeps it in the database

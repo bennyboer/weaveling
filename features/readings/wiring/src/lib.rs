@@ -165,7 +165,7 @@ impl Feature for ReadingsFeature {
 
     type Ports = Ports;
 
-    fn in_memory(context: &Context) -> Ports {
+    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -174,7 +174,7 @@ impl Feature for ReadingsFeature {
 
         let tombstones = InMemoryTombstones::new();
 
-        Ports {
+        Ok(Ports {
             books: Arc::new(InMemoryKnownBooks::new(tombstones.clone())),
             scene_texts: Arc::new(InMemoryKnownSceneTexts::new(tombstones.clone())),
             copies: Arc::new(InMemoryReadingCopyCatalog::new()),
@@ -184,13 +184,16 @@ impl Feature for ReadingsFeature {
             events,
             tombstones: Arc::new(tombstones),
             transactions,
-            heard: Heard::in_memory(context),
+            heard: Heard::in_memory(context).await?,
             outbox,
-        }
+        })
     }
 
     #[cfg(feature = "postgres")]
-    fn on_postgres(pool: sqlx::PgPool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_postgres(
+        pool: sqlx::PgPool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -218,7 +221,7 @@ impl Feature for ReadingsFeature {
             events,
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             transactions,
-            heard: Heard::on_postgres(&pool, context),
+            heard: Heard::on_postgres(&pool, context).await?,
             outbox,
         })
     }
@@ -239,7 +242,10 @@ impl Feature for ReadingsFeature {
     }
 
     #[cfg(feature = "sqlite")]
-    fn on_sqlite(pool: sqlx::SqlitePool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_sqlite(
+        pool: sqlx::SqlitePool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -267,7 +273,7 @@ impl Feature for ReadingsFeature {
             events,
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             transactions,
-            heard: Heard::on_sqlite(&pool, context),
+            heard: Heard::on_sqlite(&pool, context).await?,
             outbox,
         })
     }
@@ -291,8 +297,8 @@ impl Feature for ReadingsFeature {
         Some(ports.outbox.clone())
     }
 
-    fn wire(ports: &Ports, context: &Context) -> Wired {
-        wire(ports, context)
+    async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
+        Ok(wire(ports, context))
     }
 }
 
@@ -327,8 +333,12 @@ mod tests {
             ))),
             secrets: Secrets::drawn(),
         };
-        let ports = ReadingsFeature::in_memory(&context);
-        let wired = ReadingsFeature::wire(&ports, &context);
+        let ports = ReadingsFeature::in_memory(&context)
+            .await
+            .expect("the ports should be ready");
+        let wired = ReadingsFeature::wire(&ports, &context)
+            .await
+            .expect("the feature should be wired");
         // and: one scene deleted long ago and one just now
         for (scene, laid) in [
             ("scene_long_gone", NOW),

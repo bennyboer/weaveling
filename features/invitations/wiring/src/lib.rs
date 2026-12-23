@@ -95,7 +95,7 @@ pub async fn assembled_invitations(
         invitations_each_hour,
         ..wiring::ports::<InvitationFeature>(storage, context).await?
     };
-    let wired = InvitationFeature::wire(&ports, context);
+    let wired = InvitationFeature::wire(&ports, context).await?;
 
     Ok(Assembled {
         outbox: Some(ports.outbox.clone()),
@@ -114,7 +114,7 @@ impl Feature for InvitationFeature {
 
     type Ports = Ports;
 
-    fn in_memory(context: &Context) -> Ports {
+    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -123,7 +123,7 @@ impl Feature for InvitationFeature {
 
         let tombstones = InMemoryTombstones::new();
 
-        Ports {
+        Ok(Ports {
             events,
             transactions,
             keys: Arc::new(InMemoryTokenKeys::new()),
@@ -133,15 +133,18 @@ impl Feature for InvitationFeature {
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
             projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
             tombstones: Arc::new(tombstones),
-            heard: Heard::in_memory(context),
+            heard: Heard::in_memory(context).await?,
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
             outbox,
-        }
+        })
     }
 
     #[cfg(feature = "postgres")]
-    fn on_postgres(pool: sqlx::PgPool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_postgres(
+        pool: sqlx::PgPool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -169,7 +172,7 @@ impl Feature for InvitationFeature {
             projects: ProjectParts::of(Arc::new(projects_support::PostgresKnownProjects::new(
                 pool.clone(),
             ))),
-            heard: Heard::on_postgres(&pool, context),
+            heard: Heard::on_postgres(&pool, context).await?,
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
             outbox,
@@ -194,7 +197,10 @@ impl Feature for InvitationFeature {
     }
 
     #[cfg(feature = "sqlite")]
-    fn on_sqlite(pool: sqlx::SqlitePool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_sqlite(
+        pool: sqlx::SqlitePool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -222,7 +228,7 @@ impl Feature for InvitationFeature {
             projects: ProjectParts::of(Arc::new(projects_support::SqliteKnownProjects::new(
                 pool.clone(),
             ))),
-            heard: Heard::on_sqlite(&pool, context),
+            heard: Heard::on_sqlite(&pool, context).await?,
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
             outbox,
@@ -250,7 +256,7 @@ impl Feature for InvitationFeature {
         Some(ports.outbox.clone())
     }
 
-    fn wire(ports: &Ports, context: &Context) -> Wired {
+    async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
         let hearing = ports.heard.hearing(ports.transactions.clone());
         let broadcaster = Broadcaster::new();
         let telling = Arc::new(TellingInvitations::around(
@@ -282,7 +288,7 @@ impl Feature for InvitationFeature {
         );
         let invitations = crate::limited(invitations, ports);
 
-        Wired::serving(invitations_rest::router(invitations.clone()))
+        let wired = Wired::serving(invitations_rest::router(invitations.clone()))
             .followed_live(vec![Arc::new(InvitationsTopic::new(
                 invitations.clone(),
                 broadcaster,
@@ -332,7 +338,9 @@ impl Feature for InvitationFeature {
                     ports.throttles.clone(),
                     context.clock.clone(),
                 )),
-            ])
+            ]);
+
+        Ok(wired)
     }
 }
 
@@ -413,8 +421,12 @@ mod tests {
             clock: clock.clone(),
             ..a_context()
         };
-        let ports = InvitationFeature::in_memory(&context);
-        let wired = InvitationFeature::wire(&ports, &context);
+        let ports = InvitationFeature::in_memory(&context)
+            .await
+            .expect("the ports should be ready");
+        let wired = InvitationFeature::wire(&ports, &context)
+            .await
+            .expect("the feature should be wired");
         core(&ports, &context)
             .forget_project(None, "project_long_gone", OffsetDateTime::UNIX_EPOCH)
             .await
@@ -439,13 +451,20 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_feature_retires_forgets_its_tombstones_and_forgets_old_hearings_as_chores() {
+    #[tokio::test]
+    async fn the_feature_retires_forgets_its_tombstones_and_forgets_old_hearings_as_chores() {
         // given: what the feature is wired with
         let context = a_context();
 
         // when: it is wired
-        let wired = InvitationFeature::wire(&InvitationFeature::in_memory(&context), &context);
+        let wired = InvitationFeature::wire(
+            &InvitationFeature::in_memory(&context)
+                .await
+                .expect("the ports should be ready"),
+            &context,
+        )
+        .await
+        .expect("the feature should be wired");
 
         // then: its chores retire, forget its tombstones and forget old hearings
         assert_eq!(
@@ -467,8 +486,12 @@ mod tests {
     async fn the_feature_retires_what_is_due_as_a_chore() {
         // given: the feature wired with an invitation due for retiring
         let context = a_context();
-        let ports = InvitationFeature::in_memory(&context);
-        let wired = InvitationFeature::wire(&ports, &context);
+        let ports = InvitationFeature::in_memory(&context)
+            .await
+            .expect("the ports should be ready");
+        let wired = InvitationFeature::wire(&ports, &context)
+            .await
+            .expect("the feature should be wired");
         let issued = core(&ports, &context)
             .invite_to_instance(
                 &Acting {
@@ -531,14 +554,21 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_feature_mails_and_hears_its_invitations_taken_up_declined_and_listed_who_signed_up_and_the_projects_names()
+    #[tokio::test]
+    async fn the_feature_mails_and_hears_its_invitations_taken_up_declined_and_listed_who_signed_up_and_the_projects_names()
      {
         // given: what the feature is wired with
         let context = a_context();
 
         // when: it is wired
-        let wired = InvitationFeature::wire(&InvitationFeature::in_memory(&context), &context);
+        let wired = InvitationFeature::wire(
+            &InvitationFeature::in_memory(&context)
+                .await
+                .expect("the ports should be ready"),
+            &context,
+        )
+        .await
+        .expect("the feature should be wired");
 
         // then: it hears its invitations issued, taken up, declined and listed, who signed up, the projects' names
         // and the blocks
@@ -590,6 +620,7 @@ mod postgres_tests {
 
         // then: the list keeps what it is told
         let ports = InvitationFeature::on_postgres(pool.clone(), &super::tests::a_context())
+            .await
             .expect("wiring should succeed");
         super::tests::the_list_keeps_what_it_is_told(&ports).await;
         // and: in the database
@@ -630,6 +661,7 @@ mod sqlite_tests {
 
         // then: the list keeps what it is told
         let ports = InvitationFeature::on_sqlite(pool.clone(), &super::tests::a_context())
+            .await
             .expect("wiring should succeed");
         super::tests::the_list_keeps_what_it_is_told(&ports).await;
         // and: in the database

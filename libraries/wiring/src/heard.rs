@@ -5,7 +5,7 @@ use authorizing::Authorizer;
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use transacting::Transactions;
 
-use crate::Context;
+use crate::{Context, Unprepared};
 
 /// What a feature keeps of what the other features tell it: who may do what in its projects,
 /// and which messages it has taken in already.
@@ -16,19 +16,19 @@ pub struct Heard {
 }
 
 impl Heard {
-    pub fn in_memory(context: &Context) -> Self {
-        Self {
+    pub async fn in_memory(context: &Context) -> Result<Self, Unprepared> {
+        Ok(Self {
             access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
-        }
+        })
     }
 
     #[cfg(feature = "postgres")]
-    pub fn on_postgres(pool: &sqlx::PgPool, context: &Context) -> Self {
-        Self {
+    pub async fn on_postgres(pool: &sqlx::PgPool, context: &Context) -> Result<Self, Unprepared> {
+        Ok(Self {
             access: AccessAuthorizer::new(Arc::new(access::PostgresAccess::new(pool.clone()))),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
-        }
+        })
     }
 
     /// The tables of what is heard, to be set up beside the feature's own.
@@ -41,11 +41,11 @@ impl Heard {
     }
 
     #[cfg(feature = "sqlite")]
-    pub fn on_sqlite(pool: &sqlx::SqlitePool, context: &Context) -> Self {
-        Self {
+    pub async fn on_sqlite(pool: &sqlx::SqlitePool, context: &Context) -> Result<Self, Unprepared> {
+        Ok(Self {
             access: AccessAuthorizer::new(Arc::new(access::SqliteAccess::new(pool.clone()))),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
-        }
+        })
     }
 
     /// The tables of what is heard, to be set up beside the feature's own.

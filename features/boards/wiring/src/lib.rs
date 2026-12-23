@@ -123,7 +123,7 @@ impl Feature for BoardFeature {
 
     type Ports = Ports;
 
-    fn in_memory(context: &Context) -> Ports {
+    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -132,7 +132,7 @@ impl Feature for BoardFeature {
 
         let tombstones = InMemoryTombstones::new();
 
-        Ports {
+        Ok(Ports {
             events,
             transactions,
             catalog: Arc::new(InMemoryBoardCatalog::new(tombstones.clone())),
@@ -140,13 +140,16 @@ impl Feature for BoardFeature {
             registry: Arc::new(InMemoryRegistry::new()),
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
             projects: Arc::new(InMemoryKnownProjects::new(tombstones)),
-            heard: Heard::in_memory(context),
+            heard: Heard::in_memory(context).await?,
             outbox,
-        }
+        })
     }
 
     #[cfg(feature = "postgres")]
-    fn on_postgres(pool: sqlx::PgPool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_postgres(
+        pool: sqlx::PgPool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -166,7 +169,7 @@ impl Feature for BoardFeature {
             registry: Arc::new(registry::PostgresRegistry::new(pool.clone())),
             belongings: Arc::new(belonging::PostgresBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
-            heard: Heard::on_postgres(&pool, context),
+            heard: Heard::on_postgres(&pool, context).await?,
             outbox,
         })
     }
@@ -188,7 +191,10 @@ impl Feature for BoardFeature {
     }
 
     #[cfg(feature = "sqlite")]
-    fn on_sqlite(pool: sqlx::SqlitePool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_sqlite(
+        pool: sqlx::SqlitePool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -208,7 +214,7 @@ impl Feature for BoardFeature {
             registry: Arc::new(registry::SqliteRegistry::new(pool.clone())),
             belongings: Arc::new(belonging::SqliteBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
-            heard: Heard::on_sqlite(&pool, context),
+            heard: Heard::on_sqlite(&pool, context).await?,
             outbox,
         })
     }
@@ -233,8 +239,8 @@ impl Feature for BoardFeature {
         Some(ports.outbox.clone())
     }
 
-    fn wire(ports: &Ports, context: &Context) -> Wired {
-        wire(ports, context)
+    async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
+        Ok(wire(ports, context))
     }
 }
 
@@ -270,8 +276,12 @@ mod tests {
     async fn the_feature_forgets_its_old_tombstones_and_hearings_as_chores() {
         // given: the wired feature with a tombstone past keeping and one not
         let context = a_context();
-        let ports = BoardFeature::in_memory(&context);
-        let wired = BoardFeature::wire(&ports, &context);
+        let ports = BoardFeature::in_memory(&context)
+            .await
+            .expect("the ports should be ready");
+        let wired = BoardFeature::wire(&ports, &context)
+            .await
+            .expect("the feature should be wired");
         for (idea, laid) in [
             ("idea_long_gone", NOW),
             ("idea_just_gone", NOW + Duration::SECOND),

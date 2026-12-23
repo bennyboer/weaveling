@@ -10,6 +10,8 @@ A feature implements **`Feature`**. It provides:
 - its outbox, if it has one,
 - how to `wire` itself into a **`Wired`**: its routes, and the listeners it wants subscribed.
 
+Building the ports and wiring are `async` and may fail with `Unprepared`. So a feature can talk to a server while it is set up, for instance to subscribe to a broadcast, and stop the start when that fails.
+
 **`assemble::<F>(storage, context)`** does the rest, the same way for every feature. It picks the ports, prepares the database and creates the schema. It returns an **`Assembled { outbox, routes, topics, listeners, settling, chores }`**. So the service names a feature once, and reads everything else from that list.
 
 A feature receives a **`Context`**. It holds the clock, the publisher and the [`Authorizer`](../authorizing). These are the things every feature needs and no feature should construct itself. The server builds the members feature first, since it has nobody to ask. Then it hands the members' `Authorizer` to every other feature. Without accounts, the `Authorizer` is `AllowingEverything`.
@@ -22,26 +24,26 @@ The ideas feature is a `Feature`, and the service assembles it like every other 
 use std::sync::Arc;
 
 use outbox::Outbox;
-use wiring::{Context, EventSourced, Feature, Wired};
+use wiring::{Context, EventSourced, Feature, Unprepared, Wired};
 
 impl Feature for IdeaFeature {
     const NAME: &'static str = "ideas";
 
     type Ports = Ports;
 
-    fn in_memory(context: &Context) -> Ports {
+    async fn in_memory(context: &Context) -> Result<Ports, Unprepared> {
         let EventSourced { events, transactions, outbox } =
             EventSourced::in_memory(ideas_messaging::message_for, context);
 
-        Ports { events, transactions, catalog: Arc::new(InMemoryIdeaCatalog::new()), outbox }
+        Ok(Ports { events, transactions, catalog: Arc::new(InMemoryIdeaCatalog::new()), outbox })
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {
         Some(ports.outbox.clone())
     }
 
-    fn wire(ports: &Ports, context: &Context) -> Wired {
-        Wired::serving(ideas_rest::router(core(ports, context)))
+    async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared> {
+        Ok(Wired::serving(ideas_rest::router(core(ports, context))))
     }
 }
 

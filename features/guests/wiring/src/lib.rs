@@ -157,14 +157,14 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
 }
 
 /// What the guests feature keeps, in memory: the invitations' events and the guests', through one outbox.
-fn kept_in_memory(context: &Context) -> Ports {
+async fn kept_in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
     let outbox = Arc::new(InMemoryOutbox::new(
         context.publisher.clone(),
         context.clock.clone(),
     ));
     let tombstones = InMemoryTombstones::new();
 
-    Ports {
+    Ok(Ports {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new(tombstones.clone())),
         accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
         projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
@@ -192,9 +192,9 @@ fn kept_in_memory(context: &Context) -> Ports {
         tombstones: Arc::new(tombstones),
         mailing: None,
         transactions: Arc::new(InMemoryTransactions::new()),
-        heard: Heard::in_memory(context),
+        heard: Heard::in_memory(context).await?,
         outbox,
-    }
+    })
 }
 
 /// The guests feature, assembled, and what recognises a guest signed in, for the service to know who calls.
@@ -243,7 +243,7 @@ pub async fn assembled_guests(
         }),
         ..kept
     };
-    let wired = GuestsFeature::wire(&ports, context);
+    let wired = GuestsFeature::wire(&ports, context).await?;
     let recognising = RecognisingGuests::new(core(&ports, context));
 
     Ok(AssembledGuests {
@@ -266,12 +266,15 @@ impl Feature for GuestsFeature {
 
     type Ports = Ports;
 
-    fn in_memory(context: &Context) -> Ports {
-        kept_in_memory(context)
+    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+        kept_in_memory(context).await
     }
 
     #[cfg(feature = "postgres")]
-    fn on_postgres(pool: sqlx::PgPool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_postgres(
+        pool: sqlx::PgPool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -320,7 +323,7 @@ impl Feature for GuestsFeature {
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             mailing: None,
             transactions,
-            heard: Heard::on_postgres(&pool, context),
+            heard: Heard::on_postgres(&pool, context).await?,
             outbox,
         })
     }
@@ -344,7 +347,10 @@ impl Feature for GuestsFeature {
     }
 
     #[cfg(feature = "sqlite")]
-    fn on_sqlite(pool: sqlx::SqlitePool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_sqlite(
+        pool: sqlx::SqlitePool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -393,7 +399,7 @@ impl Feature for GuestsFeature {
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             mailing: None,
             transactions,
-            heard: Heard::on_sqlite(&pool, context),
+            heard: Heard::on_sqlite(&pool, context).await?,
             outbox,
         })
     }
@@ -420,8 +426,8 @@ impl Feature for GuestsFeature {
         Some(ports.outbox.clone())
     }
 
-    fn wire(ports: &Ports, context: &Context) -> Wired {
-        wire(ports, context)
+    async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
+        Ok(wire(ports, context))
     }
 }
 
@@ -435,8 +441,9 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn the_feature_lists_invitations_and_hears_reading_copies_names_and_who_may_invite_guests() {
+    #[tokio::test]
+    async fn the_feature_lists_invitations_and_hears_reading_copies_names_and_who_may_invite_guests()
+     {
         // given: what the feature is wired with
         let context = Context {
             with_accounts: true,
@@ -446,7 +453,14 @@ mod tests {
         };
 
         // when: it is wired
-        let wired = GuestsFeature::wire(&GuestsFeature::in_memory(&context), &context);
+        let wired = GuestsFeature::wire(
+            &GuestsFeature::in_memory(&context)
+                .await
+                .expect("the ports should be ready"),
+            &context,
+        )
+        .await
+        .expect("the feature should be wired");
 
         // then: it hears the invitations to contact known guests, the guests renamed, the reading copies and its own word to invite those waiting for one,
         // the accounts' names, the roles, the projects' standing,

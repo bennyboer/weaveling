@@ -104,20 +104,23 @@ impl Feature for RefusalFeature {
 
     type Ports = Ports;
 
-    fn in_memory(context: &Context) -> Ports {
-        Ports {
+    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+        Ok(Ports {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryRefusalCatalog::new()),
             outbox: Arc::new(InMemoryOutbox::new(
                 context.publisher.clone(),
                 context.clock.clone(),
             )),
-            heard: Heard::in_memory(context),
-        }
+            heard: Heard::in_memory(context).await?,
+        })
     }
 
     #[cfg(feature = "postgres")]
-    fn on_postgres(pool: sqlx::PgPool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_postgres(
+        pool: sqlx::PgPool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
             transactions: Arc::new(transacting::PostgresTransactions::new(pool.clone())),
             catalog: Arc::new(refusals_catalog::PostgresRefusalCatalog::new(pool.clone())),
@@ -126,7 +129,7 @@ impl Feature for RefusalFeature {
                 context.publisher.clone(),
                 context.clock.clone(),
             )),
-            heard: Heard::on_postgres(&pool, context),
+            heard: Heard::on_postgres(&pool, context).await?,
         })
     }
 
@@ -142,7 +145,10 @@ impl Feature for RefusalFeature {
     }
 
     #[cfg(feature = "sqlite")]
-    fn on_sqlite(pool: sqlx::SqlitePool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_sqlite(
+        pool: sqlx::SqlitePool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
             transactions: Arc::new(transacting::SqliteTransactions::new(pool.clone())),
             catalog: Arc::new(refusals_catalog::SqliteRefusalCatalog::new(pool.clone())),
@@ -151,7 +157,7 @@ impl Feature for RefusalFeature {
                 context.publisher.clone(),
                 context.clock.clone(),
             )),
-            heard: Heard::on_sqlite(&pool, context),
+            heard: Heard::on_sqlite(&pool, context).await?,
         })
     }
 
@@ -170,8 +176,8 @@ impl Feature for RefusalFeature {
         Some(ports.outbox.clone())
     }
 
-    fn wire(ports: &Ports, context: &Context) -> Wired {
-        wire(ports, context)
+    async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
+        Ok(wire(ports, context))
     }
 }
 
@@ -212,7 +218,9 @@ mod tests {
             with_accounts: false,
             secrets: Secrets::drawn(),
         };
-        let ports = RefusalFeature::in_memory(&context);
+        let ports = RefusalFeature::in_memory(&context)
+            .await
+            .expect("the ports should be ready");
         // and: an old refusal acknowledged, an old one not, and a recent one
         let old = NOW - refusals_core::RETRIABLE_FOR - time::Duration::DAY;
         transacting::retrying!(&*ports.transactions, |transaction| {

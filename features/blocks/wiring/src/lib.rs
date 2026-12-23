@@ -78,7 +78,7 @@ pub async fn assembled_blocks(
         }),
         ..wiring::ports::<BlockFeature>(storage, context).await?
     };
-    let wired = BlockFeature::wire(&ports, context);
+    let wired = BlockFeature::wire(&ports, context).await?;
 
     Ok(Assembled {
         outbox: Some(ports.outbox.clone()),
@@ -145,7 +145,7 @@ impl Feature for BlockFeature {
 
     type Ports = Ports;
 
-    fn in_memory(context: &Context) -> Ports {
+    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -154,7 +154,7 @@ impl Feature for BlockFeature {
 
         let tombstones = InMemoryTombstones::new();
 
-        Ports {
+        Ok(Ports {
             events,
             transactions,
             catalog: Arc::new(InMemoryBlockCatalog::new()),
@@ -166,11 +166,14 @@ impl Feature for BlockFeature {
             mailing: None,
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             outbox,
-        }
+        })
     }
 
     #[cfg(feature = "postgres")]
-    fn on_postgres(pool: sqlx::PgPool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_postgres(
+        pool: sqlx::PgPool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -214,7 +217,10 @@ impl Feature for BlockFeature {
     }
 
     #[cfg(feature = "sqlite")]
-    fn on_sqlite(pool: sqlx::SqlitePool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_sqlite(
+        pool: sqlx::SqlitePool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -261,8 +267,8 @@ impl Feature for BlockFeature {
         Some(ports.outbox.clone())
     }
 
-    fn wire(ports: &Ports, context: &Context) -> Wired {
-        wire(ports, context)
+    async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
+        Ok(wire(ports, context))
     }
 }
 
@@ -301,8 +307,12 @@ mod tests {
     async fn the_feature_hears_projects_accounts_and_addresses_and_sweeps_blocks() {
         // given: the wired feature
         let context = a_context();
-        let ports = BlockFeature::in_memory(&context);
-        let wired = BlockFeature::wire(&ports, &context);
+        let ports = BlockFeature::in_memory(&context)
+            .await
+            .expect("the ports should be ready");
+        let wired = BlockFeature::wire(&ports, &context)
+            .await
+            .expect("the feature should be wired");
 
         // then: it listens to remember projects, to forget deleted accounts, to block projects for addresses,
         // to hand an address's blocks to its account, and to sweep
@@ -332,7 +342,9 @@ mod tests {
             publisher: published.clone(),
             ..a_context()
         };
-        let ports = BlockFeature::in_memory(&context);
+        let ports = BlockFeature::in_memory(&context)
+            .await
+            .expect("the ports should be ready");
         let blocks = crate::core(&ports, &context);
         let the_loom = ProjectLink::from("project_loom");
         blocks
@@ -380,8 +392,12 @@ mod tests {
             clock: clock.clone(),
             ..a_context()
         };
-        let ports = BlockFeature::in_memory(&context);
-        let wired = BlockFeature::wire(&ports, &context);
+        let ports = BlockFeature::in_memory(&context)
+            .await
+            .expect("the ports should be ready");
+        let wired = BlockFeature::wire(&ports, &context)
+            .await
+            .expect("the feature should be wired");
         for (project, heard) in [
             ("project_long_gone", NOW),
             ("project_just_gone", NOW + Duration::SECOND),

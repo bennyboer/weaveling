@@ -70,26 +70,29 @@ impl Feature for StatisticsFeature {
 
     type Ports = Ports;
 
-    fn in_memory(context: &Context) -> Ports {
+    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
         let tombstones = InMemoryTombstones::new();
 
-        Ports {
+        Ok(Ports {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryWordCountCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones),
-            heard: Heard::in_memory(context),
-        }
+            heard: Heard::in_memory(context).await?,
+        })
     }
 
     #[cfg(feature = "postgres")]
-    fn on_postgres(pool: sqlx::PgPool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_postgres(
+        pool: sqlx::PgPool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
             transactions: Arc::new(transacting::PostgresTransactions::new(pool.clone())),
             catalog: Arc::new(statistics_catalog::PostgresWordCountCatalog::new(
                 pool.clone(),
             )),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
-            heard: Heard::on_postgres(&pool, context),
+            heard: Heard::on_postgres(&pool, context).await?,
         })
     }
 
@@ -105,14 +108,17 @@ impl Feature for StatisticsFeature {
     }
 
     #[cfg(feature = "sqlite")]
-    fn on_sqlite(pool: sqlx::SqlitePool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn on_sqlite(
+        pool: sqlx::SqlitePool,
+        context: &Context,
+    ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
             transactions: Arc::new(transacting::SqliteTransactions::new(pool.clone())),
             catalog: Arc::new(statistics_catalog::SqliteWordCountCatalog::new(
                 pool.clone(),
             )),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
-            heard: Heard::on_sqlite(&pool, context),
+            heard: Heard::on_sqlite(&pool, context).await?,
         })
     }
 
@@ -131,8 +137,8 @@ impl Feature for StatisticsFeature {
         None
     }
 
-    fn wire(ports: &Ports, context: &Context) -> Wired {
-        wire(ports, context)
+    async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
+        Ok(wire(ports, context))
     }
 }
 
@@ -166,8 +172,12 @@ mod tests {
             ))),
             secrets: Secrets::drawn(),
         };
-        let ports = StatisticsFeature::in_memory(&context);
-        let wired = StatisticsFeature::wire(&ports, &context);
+        let ports = StatisticsFeature::in_memory(&context)
+            .await
+            .expect("the ports should be ready");
+        let wired = StatisticsFeature::wire(&ports, &context)
+            .await
+            .expect("the feature should be wired");
         // and: one tombstone kept long enough and one not
         for (scene, laid) in [
             ("scene_long_gone", NOW),

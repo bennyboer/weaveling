@@ -223,7 +223,9 @@ mod tests {
             publisher: Arc::new(FakePublisher::default()),
             secrets: Secrets::drawn(),
         };
-        let ports = GuestsFeature::in_memory(&context);
+        let ports = GuestsFeature::in_memory(&context)
+            .await
+            .expect("the ports should be ready");
         let begun_for_running_out_at = |at| GuestSession {
             guest: GuestId::generate(now),
             begun: at - GuestSession::LASTS,

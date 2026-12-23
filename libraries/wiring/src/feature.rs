@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::sync::Arc;
 
 use admitting::Routes;
@@ -12,18 +13,22 @@ use crate::{Context, Settling, Unprepared, Wired};
 pub trait Feature {
     const NAME: &'static str;
 
-    type Ports;
+    type Ports: Send;
 
-    fn in_memory(context: &Context) -> Self::Ports;
+    fn in_memory(context: &Context)
+    -> impl Future<Output = Result<Self::Ports, Unprepared>> + Send;
 
     #[cfg(feature = "postgres")]
-    fn on_postgres(pool: sqlx::PgPool, context: &Context) -> Result<Self::Ports, Unprepared> {
+    fn on_postgres(
+        pool: sqlx::PgPool,
+        context: &Context,
+    ) -> impl Future<Output = Result<Self::Ports, Unprepared>> + Send {
         let _ = (pool, context);
 
-        Err(Unprepared::NotBuiltIn {
+        std::future::ready(Err(Unprepared::NotBuiltIn {
             feature: Self::NAME,
             backend: "PostgreSQL",
-        })
+        }))
     }
 
     #[cfg(feature = "postgres")]
@@ -32,13 +37,16 @@ pub trait Feature {
     }
 
     #[cfg(feature = "sqlite")]
-    fn on_sqlite(pool: sqlx::SqlitePool, context: &Context) -> Result<Self::Ports, Unprepared> {
+    fn on_sqlite(
+        pool: sqlx::SqlitePool,
+        context: &Context,
+    ) -> impl Future<Output = Result<Self::Ports, Unprepared>> + Send {
         let _ = (pool, context);
 
-        Err(Unprepared::NotBuiltIn {
+        std::future::ready(Err(Unprepared::NotBuiltIn {
             feature: Self::NAME,
             backend: "SQLite",
-        })
+        }))
     }
 
     #[cfg(feature = "sqlite")]
@@ -48,7 +56,10 @@ pub trait Feature {
 
     fn outbox(ports: &Self::Ports) -> Option<Arc<dyn Outbox>>;
 
-    fn wire(ports: &Self::Ports, context: &Context) -> Wired;
+    fn wire(
+        ports: &Self::Ports,
+        context: &Context,
+    ) -> impl Future<Output = Result<Wired, Unprepared>> + Send;
 }
 
 pub enum Storage {
@@ -88,7 +99,7 @@ pub async fn assemble<F: Feature>(
     context: &Context,
 ) -> Result<Assembled, Unprepared> {
     let ports = ports::<F>(storage, context).await?;
-    let wired = F::wire(&ports, context);
+    let wired = F::wire(&ports, context).await?;
 
     Ok(Assembled {
         outbox: F::outbox(&ports),
@@ -105,7 +116,7 @@ pub async fn ports<F: Feature>(
     context: &Context,
 ) -> Result<F::Ports, Unprepared> {
     Ok(match storage {
-        Storage::InMemory => F::in_memory(context),
+        Storage::InMemory => F::in_memory(context).await?,
         #[cfg(feature = "postgres")]
         Storage::Postgres(databases) => {
             let pool = databases.ready(F::NAME).await?;
@@ -113,7 +124,7 @@ pub async fn ports<F: Feature>(
                 crate::postgres::lay_out(F::NAME, &pool, schema).await?;
             }
 
-            F::on_postgres(pool, context)?
+            F::on_postgres(pool, context).await?
         }
         #[cfg(feature = "sqlite")]
         Storage::Sqlite(files) => {
@@ -122,7 +133,7 @@ pub async fn ports<F: Feature>(
                 crate::sqlite::lay_out(F::NAME, &pool, schema).await?;
             }
 
-            F::on_sqlite(pool, context)?
+            F::on_sqlite(pool, context).await?
         }
     })
 }

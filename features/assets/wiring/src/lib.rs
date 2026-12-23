@@ -168,7 +168,7 @@ pub async fn assembled_assets(
         },
         ..ports
     };
-    let wired = AssetFeature::wire(&ports, context);
+    let wired = AssetFeature::wire(&ports, context).await?;
 
     Ok(Assembled {
         outbox: Some(ports.outbox.clone()),
@@ -196,7 +196,7 @@ impl Feature for AssetFeature {
 
     type Ports = Ports;
 
-    fn in_memory(context: &Context) -> Ports {
+    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -204,7 +204,7 @@ impl Feature for AssetFeature {
         } = EventSourced::in_memory(assets_messaging::message_for, context);
         let tombstones = InMemoryTombstones::new();
 
-        Ports {
+        Ok(Ports {
             events,
             transactions,
             catalog: Arc::new(InMemoryAssetCatalog::new()),
@@ -217,14 +217,14 @@ impl Feature for AssetFeature {
             ))),
             tombstones: Arc::new(tombstones),
             contents: Arc::new(InMemoryContents::new()),
-            heard: Heard::in_memory(context),
+            heard: Heard::in_memory(context).await?,
             outbox,
             limits: Limits::default(),
-        }
+        })
     }
 
     #[cfg(feature = "postgres")]
-    fn on_postgres(pool: sqlx::PgPool, context: &Context) -> Result<Ports, Unprepared> {
+    async fn on_postgres(pool: sqlx::PgPool, context: &Context) -> Result<Ports, Unprepared> {
         let EventSourced {
             events,
             transactions,
@@ -251,7 +251,7 @@ impl Feature for AssetFeature {
             )),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             contents: Arc::new(assets_contents::PostgresContents::new(pool.clone())),
-            heard: Heard::on_postgres(&pool, context),
+            heard: Heard::on_postgres(&pool, context).await?,
             outbox,
             limits: Limits::default(),
         })
@@ -275,7 +275,7 @@ impl Feature for AssetFeature {
     }
 
     #[cfg(feature = "sqlite")]
-    fn on_sqlite(pool: sqlx::SqlitePool, context: &Context) -> Result<Ports, Unprepared> {
+    async fn on_sqlite(pool: sqlx::SqlitePool, context: &Context) -> Result<Ports, Unprepared> {
         let folder = beside(pool.connect_options().get_filename());
         let EventSourced {
             events,
@@ -303,7 +303,7 @@ impl Feature for AssetFeature {
             )),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             contents: Arc::new(FolderContents::new(folder)),
-            heard: Heard::on_sqlite(&pool, context),
+            heard: Heard::on_sqlite(&pool, context).await?,
             outbox,
             limits: Limits::default(),
         })
@@ -329,8 +329,8 @@ impl Feature for AssetFeature {
         Some(ports.outbox.clone())
     }
 
-    fn wire(ports: &Ports, context: &Context) -> Wired {
-        wire(ports, context)
+    async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
+        Ok(wire(ports, context))
     }
 }
 
