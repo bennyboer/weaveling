@@ -2,14 +2,20 @@ mod consuming;
 #[cfg(test)]
 mod consuming_tests;
 mod error;
+mod fleeting;
+#[cfg(test)]
+mod fleeting_tests;
 mod publishing;
 #[cfg(test)]
 mod publishing_tests;
 mod stream;
 mod subjects;
+#[cfg(test)]
+mod testing;
 
 pub use consuming::{ACK_WAIT, IN_HAND_AT_MOST, JetStreamConsumer};
 pub use error::JetStreamError;
+pub use fleeting::FleetingSubscriptions;
 pub use publishing::JetStreamPublisher;
 pub use stream::{DEDUPLICATED_FOR, JetStream, ROOT};
 pub use subjects::Untranslatable;

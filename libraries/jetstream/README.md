@@ -23,7 +23,7 @@ Weaveling's messages on a NATS server with JetStream, for the served version. Lo
 - **A listener held up holds up no other**, as each pulls from its own consumer. A message waits without holding the feature's connections or a place among those handled at once.
 - **Stopped, it pulls nothing more** and settles what it holds before it returns.
 
-Fleeting listeners have no durable consumer here.
+**`FleetingSubscriptions` hands fleeting listeners what they hear over plain NATS**, the live broadcasts among them. Every instance subscribes for itself, so each hears every message, and its own connected clients are told. Nothing is kept for them: what comes while an instance does not listen is lost to it, and a message refused or unreadable is let go by. `subscribe` returns once the server knows of every subscription, so what is published from then on reaches them. Stopped, they take nothing more and let the message in hand be handled.
 
 **Tests run against a real NATS server**, the one `compose.yaml` starts, or `NATS_URL`. `test_harness::NatsFixture` gives each test a root and a stream of its own, and deletes it afterwards.
 
