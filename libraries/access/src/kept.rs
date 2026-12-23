@@ -36,6 +36,11 @@ impl AccessAuthorizer {
         }
     }
 
+    /// The same access, telling its changes through `changes`, such as changes broadcast to every instance.
+    pub fn telling_through(self, changes: AccessChanges) -> Self {
+        Self { changes, ..self }
+    }
+
     /// The same access, answering as an instance without accounts does.
     pub fn without_accounts(self) -> Self {
         Self {

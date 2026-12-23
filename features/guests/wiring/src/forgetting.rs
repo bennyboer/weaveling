@@ -207,7 +207,7 @@ mod tests {
     use clock::FixedClock;
     use guests_core::{GuestId, GuestSession, GuestSessionToken};
     use messaging::FakePublisher;
-    use wiring::{Context, Feature, Secrets};
+    use wiring::{Context, Feature, Messaging, Secrets};
 
     use super::*;
     use crate::GuestsFeature;
@@ -220,7 +220,7 @@ mod tests {
         let context = Context {
             with_accounts: true,
             clock: clock.clone(),
-            publisher: Arc::new(FakePublisher::default()),
+            messaging: Messaging::in_process(Arc::new(FakePublisher::default())),
             secrets: Secrets::drawn(),
         };
         let ports = GuestsFeature::in_memory(&context)

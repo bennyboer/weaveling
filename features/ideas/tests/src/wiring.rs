@@ -11,7 +11,7 @@ use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Liste
 use outbox::{InMemoryOutbox, Outbox};
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
-use wiring::{Context, Heard, Secrets};
+use wiring::{Context, Heard, Messaging, Secrets};
 
 const CATALOGUING: &str = "catalogue-idea";
 
@@ -71,7 +71,7 @@ pub fn a_workbench_keeping(
     let context = Context {
         with_accounts,
         clock,
-        publisher: dispatcher.clone(),
+        messaging: Messaging::in_process(dispatcher.clone()),
         secrets: Secrets::drawn(),
     };
     let wired = ideas_wiring::wire(&ports, &context);

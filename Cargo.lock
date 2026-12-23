@@ -7152,6 +7152,7 @@ dependencies = [
  "weaveling-feedback-store",
  "weaveling-guests-support",
  "weaveling-live",
+ "weaveling-messaging",
  "weaveling-outbox",
  "weaveling-readings-support",
  "weaveling-tombstones",
@@ -8047,6 +8048,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "serde",
  "time",
  "weaveling-admitting",
  "weaveling-clock",
@@ -9300,6 +9302,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "serde",
  "sqlx",
  "thiserror 2.0.21",
  "tokio",

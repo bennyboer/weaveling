@@ -13,6 +13,7 @@ readings-support = { version = "0.1.0", path = "../../../libraries/readings-supp
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live" }
+messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }

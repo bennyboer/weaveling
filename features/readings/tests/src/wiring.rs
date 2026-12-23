@@ -15,7 +15,7 @@ use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
 use readings_core::{AccountParts, KnownBooks, KnownSceneTexts, ReadingsCore};
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
-use wiring::{Context, Heard, Secrets};
+use wiring::{Context, Heard, Messaging, Secrets};
 
 use crate::sample::SampleBook;
 
@@ -47,7 +47,7 @@ impl Bench {
     }
 
     /// The readings wired as production wires them, on these ports.
-    pub fn wired(self) -> Wired {
+    pub async fn wired(self) -> Wired {
         let deliveries = Arc::new(InMemoryDeliveries::new());
         let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
         let outbox = Arc::new(InMemoryOutbox::new(dispatcher.clone(), self.clock.clone()));
@@ -77,18 +77,20 @@ impl Bench {
         let context = Context {
             with_accounts: self.with_accounts,
             clock: self.clock,
-            publisher: dispatcher.clone(),
+            messaging: Messaging::in_process(dispatcher.clone()),
             secrets: Secrets::drawn(),
         };
         let broadcaster = Broadcaster::new();
-        let wired = readings_wiring::wire_telling(&ports, &context, broadcaster.clone());
+        let wired = readings_wiring::wire_telling(&ports, &context, broadcaster.clone())
+            .await
+            .expect("the feature should be wired");
 
         for listener in &wired.listeners {
             dispatcher.listen(listener.clone());
         }
 
         Wired {
-            readings: readings_wiring::core(&ports, &context, &broadcaster),
+            readings: readings_wiring::core(&ports, &context, live::Teller::new(broadcaster)),
             routes: wired
                 .routes
                 .merge(live::live_socket(Topics::of(wired.topics))),
@@ -102,18 +104,19 @@ impl Bench {
 }
 
 /// The readings without accounts around the sample book, as `Bench::sample` sets them up.
-pub fn a_workbench(clock: Arc<dyn Clock>) -> Wired {
-    Bench::sample(clock).wired()
+pub async fn a_workbench(clock: Arc<dyn Clock>) -> Wired {
+    Bench::sample(clock).wired().await
 }
 
 /// The readings with accounts around the sample book, where nobody has been heard of yet.
-pub fn a_workbench_with_accounts(clock: Arc<dyn Clock>) -> Wired {
+pub async fn a_workbench_with_accounts(clock: Arc<dyn Clock>) -> Wired {
     Bench {
         access: Arc::new(InMemoryAccess::new()),
         with_accounts: true,
         ..Bench::sample(clock)
     }
     .wired()
+    .await
 }
 
 pub struct Wired {

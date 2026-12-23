@@ -140,7 +140,7 @@ impl Feature for BoardFeature {
             registry: Arc::new(InMemoryRegistry::new()),
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
             projects: Arc::new(InMemoryKnownProjects::new(tombstones)),
-            heard: Heard::in_memory(context).await?,
+            heard: Heard::in_memory(Self::NAME, context).await?,
             outbox,
         })
     }
@@ -169,7 +169,7 @@ impl Feature for BoardFeature {
             registry: Arc::new(registry::PostgresRegistry::new(pool.clone())),
             belongings: Arc::new(belonging::PostgresBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
-            heard: Heard::on_postgres(&pool, context).await?,
+            heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
         })
     }
@@ -214,7 +214,7 @@ impl Feature for BoardFeature {
             registry: Arc::new(registry::SqliteRegistry::new(pool.clone())),
             belongings: Arc::new(belonging::SqliteBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
-            heard: Heard::on_sqlite(&pool, context).await?,
+            heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
         })
     }
@@ -247,6 +247,7 @@ impl Feature for BoardFeature {
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+    use wiring::Messaging;
 
     use clock::FixedClock;
     use messaging::{InMemoryDeliveries, InProcessDispatcher};
@@ -265,9 +266,9 @@ mod tests {
             clock: Arc::new(FixedClock::new(
                 NOW + TOMBSTONES_KEPT_FOR + Duration::SECOND,
             )),
-            publisher: Arc::new(InProcessDispatcher::queueing_to(Arc::new(
+            messaging: Messaging::in_process(Arc::new(InProcessDispatcher::queueing_to(Arc::new(
                 InMemoryDeliveries::new(),
-            ))),
+            )))),
             secrets: Secrets::drawn(),
         }
     }

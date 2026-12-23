@@ -9,6 +9,9 @@ pub mod postgres;
 #[cfg(feature = "sqlite")]
 pub mod sqlite;
 
+#[cfg(test)]
+mod context_tests;
+
 pub use event_sourced::EventSourced;
 pub use feature::{Assembled, Feature, Storage, assemble, ports};
 pub use heard::Heard;
@@ -21,21 +24,69 @@ use std::sync::Arc;
 
 use admitting::Routes;
 use async_trait::async_trait;
+use authorizing::AccessChanges;
 use chores::Chore;
 use clock::Clock;
 use email::AddressKey;
-use live::Topic;
-use messaging::{Listener, Publisher};
+use live::{Broadcaster, Channel, Teller, Topic};
+use messaging::{Broadcasting, InProcessBroadcasting, Listener, Publisher};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 pub struct Context {
     pub clock: Arc<dyn Clock>,
-    pub publisher: Arc<dyn Publisher>,
+    pub messaging: Messaging,
     /// Whether there are accounts.
     /// If there are, a feature decides who may do what from the access updates it received itself.
     /// If there are none, it allows everyone.
     pub with_accounts: bool,
     /// What the instance keeps secret, the same for every feature.
     pub secrets: Secrets,
+}
+
+/// What carries what a feature says beyond itself.
+#[derive(Clone)]
+pub struct Messaging {
+    /// Hands the feature's messages to the listeners, each taken in by one instance.
+    pub publisher: Arc<dyn Publisher>,
+    /// Carries what one instance tells to every instance: what the tellers tell and whose access changed.
+    pub broadcasting: Arc<dyn Broadcasting>,
+}
+
+impl Messaging {
+    /// Messages handed to `publisher`, and what is told broadcast within this process alone.
+    pub fn in_process(publisher: Arc<dyn Publisher>) -> Self {
+        Self {
+            publisher,
+            broadcasting: Arc::new(InProcessBroadcasting::new()),
+        }
+    }
+}
+
+impl Context {
+    /// A teller whose frames reach the sockets following it on every instance, broadcast on `topic`.
+    pub async fn teller<C>(
+        &self,
+        broadcaster: Broadcaster<C>,
+        topic: messaging::Topic,
+    ) -> Result<Teller<C>, Unprepared>
+    where
+        C: Channel + Serialize + DeserializeOwned,
+    {
+        Ok(Teller::broadcast_over(broadcaster, self.messaging.broadcasting.clone(), topic).await?)
+    }
+
+    /// The changes to who may do what in `feature`, told to its watches on every instance.
+    pub async fn access_changes_of(
+        &self,
+        feature: &'static str,
+    ) -> Result<AccessChanges, Unprepared> {
+        Ok(AccessChanges::broadcast_over(
+            self.messaging.broadcasting.clone(),
+            messaging::Topic::named("access").of(feature),
+        )
+        .await?)
+    }
 }
 
 /// What the instance keeps secret, the same for every feature.

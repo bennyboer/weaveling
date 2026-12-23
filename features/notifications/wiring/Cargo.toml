@@ -13,6 +13,7 @@ accounts-support = { version = "0.1.0", path = "../../../libraries/accounts-supp
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
 live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live" }
+messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }
@@ -34,6 +35,5 @@ sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", 
 
 [dev-dependencies]
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
-messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 test-harness = { version = "0.1.0", path = "../../../libraries/test-harness", package = "weaveling-test-harness" }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

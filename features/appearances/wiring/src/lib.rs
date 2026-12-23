@@ -13,7 +13,7 @@ use projects_support::{InMemoryKnownProjects, KnownProjects};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::{InMemoryTransactions, Transactions};
-use wiring::{Context, Feature, Heard, Wired};
+use wiring::{Context, Feature, Heard, Unprepared, Wired};
 
 pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
@@ -23,12 +23,16 @@ pub struct Ports {
     pub heard: Heard,
 }
 
-pub fn wire(ports: &Ports, context: &Context) -> Wired {
+pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared> {
     let hearing = ports.heard.hearing(ports.transactions.clone());
     let broadcaster = Broadcaster::new();
-    let telling: Arc<dyn AppearanceCatalog> = Arc::new(
-        appearances_rest::TellingAppearances::around(ports.catalog.clone(), broadcaster.clone()),
-    );
+    let telling: Arc<dyn AppearanceCatalog> =
+        Arc::new(appearances_rest::TellingAppearances::around(
+            ports.catalog.clone(),
+            context
+                .teller(broadcaster.clone(), messaging::Topic::named("appearances"))
+                .await?,
+        ));
 
     let appearances = AppearancesCore::new(
         AppearanceStores {
@@ -44,7 +48,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         context.clock.clone(),
     );
 
-    Wired::serving(appearances_rest::router(appearances.clone()))
+    let wired = Wired::serving(appearances_rest::router(appearances.clone()))
         .followed_live(vec![Arc::new(appearances_rest::AppearancesTopic::new(
             appearances.clone(),
             broadcaster,
@@ -71,7 +75,9 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-appearance-hearings", context.clock.clone())),
-        ])
+        ]);
+
+    Ok(wired)
 }
 
 pub struct AppearanceFeature;
@@ -89,7 +95,7 @@ impl Feature for AppearanceFeature {
             catalog: Arc::new(InMemoryAppearanceCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones.clone()),
             projects: Arc::new(InMemoryKnownProjects::new(tombstones)),
-            heard: Heard::in_memory(context).await?,
+            heard: Heard::in_memory(Self::NAME, context).await?,
         })
     }
 
@@ -105,7 +111,7 @@ impl Feature for AppearanceFeature {
             )),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
-            heard: Heard::on_postgres(&pool, context).await?,
+            heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
         })
     }
 
@@ -133,7 +139,7 @@ impl Feature for AppearanceFeature {
             )),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
-            heard: Heard::on_sqlite(&pool, context).await?,
+            heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
         })
     }
 
@@ -154,13 +160,14 @@ impl Feature for AppearanceFeature {
     }
 
     async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
-        Ok(wire(ports, context))
+        wire(ports, context).await
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+    use wiring::Messaging;
 
     use appearances_core::{IdeaLink, Subject};
 
@@ -184,9 +191,9 @@ mod tests {
             clock: Arc::new(FixedClock::new(
                 NOW + TOMBSTONES_KEPT_FOR + Duration::SECOND,
             )),
-            publisher: Arc::new(InProcessDispatcher::queueing_to(Arc::new(
+            messaging: Messaging::in_process(Arc::new(InProcessDispatcher::queueing_to(Arc::new(
                 InMemoryDeliveries::new(),
-            ))),
+            )))),
             secrets: Secrets::drawn(),
         };
         let ports = AppearanceFeature::in_memory(&context)

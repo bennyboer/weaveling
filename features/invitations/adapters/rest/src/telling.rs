@@ -10,7 +10,7 @@ use invitations_core::{
     CatalogError, InvitationCatalog, InvitationId, InvitationSummary, InvitationTokenDigest,
     KnownProjects, ProjectLink, ProjectNames, ProjectParts, ProjectTrash, ProjectsError,
 };
-use live::{Broadcaster, Teller};
+use live::Teller;
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -20,13 +20,10 @@ pub struct TellingInvitations {
 }
 
 impl TellingInvitations {
-    pub fn around(
-        kept: Arc<dyn InvitationCatalog>,
-        broadcaster: Broadcaster<InvitationChanges>,
-    ) -> Self {
+    pub fn around(kept: Arc<dyn InvitationCatalog>, teller: Teller<InvitationChanges>) -> Self {
         Self {
             kept,
-            teller: Arc::new(Teller::new(broadcaster)),
+            teller: Arc::new(teller),
         }
     }
 

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use eventsourcing::{AccountId, Version};
-use live::{Broadcaster, Teller};
+use live::Teller;
 use notifications_core::{
     CatalogError, Channel, Gone, GuestLink, KnownProjects, NoticeCatalog, NoticeId, NoticeSummary,
     ProjectLink, ProjectNames, ProjectParts, ProjectsError, Subject,
@@ -19,10 +19,10 @@ pub struct TellingNotices {
 }
 
 impl TellingNotices {
-    pub fn around(kept: Arc<dyn NoticeCatalog>, broadcaster: Broadcaster<NoticeChanges>) -> Self {
+    pub fn around(kept: Arc<dyn NoticeCatalog>, teller: Teller<NoticeChanges>) -> Self {
         Self {
             kept,
-            teller: Arc::new(Teller::new(broadcaster)),
+            teller: Arc::new(teller),
         }
     }
 

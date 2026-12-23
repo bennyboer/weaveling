@@ -33,7 +33,7 @@ where
 {
     pub fn in_memory(message_for: MessageMapping<E>, context: &Context) -> Self {
         let outbox = Arc::new(InMemoryOutbox::new(
-            context.publisher.clone(),
+            context.messaging.publisher.clone(),
             context.clock.clone(),
         ));
 
@@ -59,7 +59,7 @@ where
             transactions: Arc::new(PostgresTransactions::new(pool.clone())),
             outbox: Arc::new(PostgresOutbox::new(
                 pool.clone(),
-                context.publisher.clone(),
+                context.messaging.publisher.clone(),
                 context.clock.clone(),
             )),
         }
@@ -77,7 +77,7 @@ where
             transactions: Arc::new(SqliteTransactions::new(pool.clone())),
             outbox: Arc::new(SqliteOutbox::new(
                 pool.clone(),
-                context.publisher.clone(),
+                context.messaging.publisher.clone(),
                 context.clock.clone(),
             )),
         }

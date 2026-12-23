@@ -29,7 +29,8 @@ async fn a_book_followed() -> Followed {
         scene_texts: Arc::new(InMemoryKnownSceneTexts::new(sample.tombstones.clone())),
         ..sample
     }
-    .wired();
+    .wired()
+    .await;
     let server = wired.socket_as(Agent::Local);
     let mut reader = Subscriber::on(&server).await;
     reader

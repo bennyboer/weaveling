@@ -217,7 +217,7 @@ impl Feature for AssetFeature {
             ))),
             tombstones: Arc::new(tombstones),
             contents: Arc::new(InMemoryContents::new()),
-            heard: Heard::in_memory(context).await?,
+            heard: Heard::in_memory(Self::NAME, context).await?,
             outbox,
             limits: Limits::default(),
         })
@@ -251,7 +251,7 @@ impl Feature for AssetFeature {
             )),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             contents: Arc::new(assets_contents::PostgresContents::new(pool.clone())),
-            heard: Heard::on_postgres(&pool, context).await?,
+            heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
             limits: Limits::default(),
         })
@@ -303,7 +303,7 @@ impl Feature for AssetFeature {
             )),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             contents: Arc::new(FolderContents::new(folder)),
-            heard: Heard::on_sqlite(&pool, context).await?,
+            heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
             limits: Limits::default(),
         })

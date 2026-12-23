@@ -33,7 +33,7 @@ fn a_workbench() -> Told {
     let tombstones = InMemoryTombstones::new();
     let telling = Arc::new(TellingInvitations::around(
         Arc::new(InMemoryInvitationCatalog::new(tombstones.clone())),
-        broadcaster.clone(),
+        live::Teller::new(broadcaster.clone()),
     ));
 
     Told {
@@ -246,7 +246,7 @@ async fn nobody_is_told_of_an_invitation_remembered_in_a_transaction_that_is_dro
         .expect("remembering should succeed");
     let telling = TellingInvitations::around(
         Arc::new(InMemoryInvitationCatalog::new(InMemoryTombstones::new())),
-        told.broadcaster.clone(),
+        live::Teller::new(told.broadcaster.clone()),
     );
     let server = on_one_socket(&told, Agent::Account(AccountId::from("account_ada")));
     let mut socket = subscribed(&server, &[("mine", "true")]).await;

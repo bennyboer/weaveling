@@ -23,8 +23,8 @@ use serving::Problem;
 pub use telling::{TellingInvitations, TellingProjects};
 pub use topic::InvitationsTopic;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InvitationChanges(pub EmailAddress);
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct InvitationChanges(#[serde(with = "live::as_text")] pub EmailAddress);
 
 pub fn router(invitations: InvitationsCore) -> Routes {
     Routes::new()

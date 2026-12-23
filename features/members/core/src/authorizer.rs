@@ -31,6 +31,11 @@ impl MembersAuthorizer {
             changes: AccessChanges::new(),
         }
     }
+
+    /// The same members, telling their changes through `changes`, such as changes broadcast to every instance.
+    pub fn telling_through(self, changes: AccessChanges) -> Self {
+        Self { changes, ..self }
+    }
 }
 
 impl Role {

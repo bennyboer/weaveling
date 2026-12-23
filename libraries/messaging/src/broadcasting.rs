@@ -6,33 +6,52 @@ use async_trait::async_trait;
 use futures_util::{Stream, StreamExt};
 use thiserror::Error;
 
-/// The name of a topic, saying what it carries, such as `feedback-given`.
+/// The name of a topic, saying what it carries, such as `feedback-given`,
+/// and, for a kind of topic each feature has its own of, whose it is, such as `access` of `ideas`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Topic(&'static str);
+pub struct Topic {
+    name: &'static str,
+    of: Option<&'static str>,
+}
 
 impl Topic {
     /// A topic of the given name. Only lowercase letters, digits and hyphens make one.
     /// The name is written at compile time, so a malformed one is a mistake in the code and panics.
     pub fn named(name: &'static str) -> Self {
-        assert!(
-            !name.is_empty()
-                && name
-                    .chars()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
-            "a topic's name holds only lowercase letters, digits and hyphens, not `{name}`"
-        );
-
-        Self(name)
+        Self {
+            name: crate::broadcasting::assert_well_formed(name),
+            of: None,
+        }
     }
 
-    pub fn as_str(&self) -> &'static str {
-        self.0
+    /// The same kind of topic, kept apart for `whose`, such as one feature.
+    /// `whose` is held to the same letters as a name.
+    pub fn of(self, whose: &'static str) -> Self {
+        Self {
+            of: Some(crate::broadcasting::assert_well_formed(whose)),
+            ..self
+        }
     }
+}
+
+fn assert_well_formed(name: &'static str) -> &'static str {
+    assert!(
+        !name.is_empty()
+            && name
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
+        "a topic's name holds only lowercase letters, digits and hyphens, not `{name}`"
+    );
+
+    name
 }
 
 impl Display for Topic {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str(self.0)
+        match self.of {
+            Some(whose) => write!(f, "{}.{whose}", self.name),
+            None => f.write_str(self.name),
+        }
     }
 }
 

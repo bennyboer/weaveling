@@ -7,14 +7,16 @@ use readings_contract::{BlockDTO, ContentsDTO, MarksDTO, OutlinedSectionDTO, Par
 
 use crate::wiring;
 
-fn server() -> TestServer {
-    wiring::a_workbench(Arc::new(FixedClock::new(clock::at(1_700_000_000)))).served_as(Agent::Local)
+async fn server() -> TestServer {
+    wiring::a_workbench(Arc::new(FixedClock::new(clock::at(1_700_000_000))))
+        .await
+        .served_as(Agent::Local)
 }
 
 #[tokio::test]
 async fn a_project_answers_with_its_book() {
     // given: the readings
-    let server = server();
+    let server = server().await;
 
     // when: a project's live book is asked for
     let response = server.get("/readings/live?project=project_loom").await;
@@ -38,7 +40,7 @@ async fn a_project_answers_with_its_book() {
 #[tokio::test]
 async fn a_scene_answers_with_its_blocks_and_marked_runs() {
     // given: the readings
-    let server = server();
+    let server = server().await;
 
     // when: a project's live book is asked for
     let book = server
@@ -78,7 +80,7 @@ async fn a_scene_answers_with_its_blocks_and_marked_runs() {
 #[tokio::test]
 async fn asking_without_a_project_is_a_bad_request() {
     // given: the readings
-    let server = server();
+    let server = server().await;
 
     // when: the live book is asked for without a project
     let response = server.get("/readings/live").expect_failure().await;
@@ -90,7 +92,7 @@ async fn asking_without_a_project_is_a_bad_request() {
 #[tokio::test]
 async fn a_project_answers_with_its_outline_alone() {
     // given: the readings
-    let server = server();
+    let server = server().await;
 
     // when: a project's live outline is asked for
     let response = server

@@ -22,7 +22,7 @@ async fn counts_followed(project: &str) -> CountsFollowed {
     let broadcaster = Broadcaster::new();
     let catalog = TellingWordCounts::around(
         Arc::new(InMemoryWordCountCatalog::new(InMemoryTombstones::new())),
-        broadcaster.clone(),
+        live::Teller::new(broadcaster.clone()),
     );
     let server = TestServer::builder().http_transport().build(
         live::live_socket(live::Topics::of(vec![statistics_rest::topic(

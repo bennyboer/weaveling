@@ -20,7 +20,7 @@ use throttling::{HourlyCap, InMemoryThrottles};
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
-use wiring::{Context, Secrets};
+use wiring::{Context, Messaging, Secrets};
 
 pub const ORIGIN: &str = "https://weaveling.example";
 
@@ -37,34 +37,34 @@ pub struct Wired {
 }
 
 /// The feature wired to mail notices into a mailbox.
-pub fn a_workbench() -> Wired {
-    a_workbench_with(true)
+pub async fn a_workbench() -> Wired {
+    a_workbench_with(true).await
 }
 
 /// The feature wired on an instance that mails nothing, so every notice by mail is not delivered.
-pub fn a_workbench_mailing_nothing() -> Wired {
-    a_workbench_with(false)
+pub async fn a_workbench_mailing_nothing() -> Wired {
+    a_workbench_with(false).await
 }
 
-fn a_workbench_with(mailing: bool) -> Wired {
+async fn a_workbench_with(mailing: bool) -> Wired {
     let mailbox = Arc::new(FakeMailbox::default());
     let mailer: Arc<dyn Mailer> = mailbox.clone();
 
-    a_workbench_through(mailing.then_some(mailer), mailbox)
+    a_workbench_through(mailing.then_some(mailer), mailbox).await
 }
 
 /// The feature wired to mail notices through the mailer given, the mailbox kept to look into.
-pub fn a_workbench_mailing_through(mailer: Arc<dyn Mailer>) -> Wired {
-    a_workbench_through(Some(mailer), Arc::new(FakeMailbox::default()))
+pub async fn a_workbench_mailing_through(mailer: Arc<dyn Mailer>) -> Wired {
+    a_workbench_through(Some(mailer), Arc::new(FakeMailbox::default())).await
 }
 
-fn a_workbench_through(mailer: Option<Arc<dyn Mailer>>, mailbox: Arc<FakeMailbox>) -> Wired {
+async fn a_workbench_through(mailer: Option<Arc<dyn Mailer>>, mailbox: Arc<FakeMailbox>) -> Wired {
     let tombstones = InMemoryTombstones::new();
     let clock = Arc::new(FixedClock::new(clock::at(1_700_000_000)));
     let published = Arc::new(FakePublisher::default());
     let context = Context {
         clock: clock.clone(),
-        publisher: published.clone(),
+        messaging: Messaging::in_process(published.clone()),
         with_accounts: true,
         secrets: Secrets::drawn(),
     };
@@ -96,7 +96,10 @@ fn a_workbench_through(mailer: Option<Arc<dyn Mailer>>, mailbox: Arc<FakeMailbox
 
     Wired {
         notifications: notifications_wiring::core(&ports, &context),
-        listeners: notifications_wiring::wire(&ports, &context).listeners,
+        listeners: notifications_wiring::wire(&ports, &context)
+            .await
+            .expect("the feature should be wired")
+            .listeners,
         store,
         outbox,
         published,

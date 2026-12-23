@@ -31,7 +31,7 @@ async fn scenes_followed(project: &str) -> ScenesFollowed {
     let tombstones = InMemoryTombstones::new();
     let catalog = TellingScenes::around(
         Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
-        broadcaster.clone(),
+        live::Teller::new(broadcaster.clone()),
     );
     let scenes = ScenesCore::new(
         SceneStores {

@@ -27,7 +27,7 @@ fn a_workbench() -> Told {
     let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
     let telling = Arc::new(TellingNotices::around(
         Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
-        broadcaster.clone(),
+        live::Teller::new(broadcaster.clone()),
     ));
 
     Told {
@@ -192,7 +192,7 @@ async fn nobody_is_told_of_a_notice_remembered_in_a_transaction_that_is_dropped(
     let told = a_workbench();
     let telling = TellingNotices::around(
         Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
-        told.broadcaster.clone(),
+        live::Teller::new(told.broadcaster.clone()),
     );
     let (_bo_s, mut bo) = told.following(an_account("account_bo"), MINE).await;
     // and: a notice for him remembered in a transaction
@@ -221,7 +221,7 @@ async fn nobody_is_told_of_a_project_deleted_in_a_transaction_that_is_dropped() 
     let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
     let telling = Arc::new(TellingNotices::around(
         Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
-        told.broadcaster.clone(),
+        live::Teller::new(told.broadcaster.clone()),
     ));
     let deleting = TellingProjects::around(ProjectParts::of(projects), telling.clone());
     let transactions = InMemoryTransactions::new();

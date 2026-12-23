@@ -249,7 +249,7 @@ async fn guarded() -> Guarded {
     }
 
     Guarded {
-        telling: TellingAppearances::around(kept.clone(), broadcaster),
+        telling: TellingAppearances::around(kept.clone(), live::Teller::new(broadcaster)),
         kept,
         access,
         server,

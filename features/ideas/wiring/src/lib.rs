@@ -47,7 +47,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let ideas = core(ports, context);
     let sweep = DiscardOnProjectDeletedListener::new(
         ideas.clone(),
-        context.publisher.clone(),
+        context.messaging.publisher.clone(),
         context.clock.clone(),
     );
 
@@ -101,7 +101,7 @@ impl Feature for IdeaFeature {
             catalog: Arc::new(InMemoryIdeaCatalog::new(tombstones.clone())),
             projects: Arc::new(InMemoryKnownProjects::new(tombstones.clone())),
             tombstones: Arc::new(tombstones),
-            heard: Heard::in_memory(context).await?,
+            heard: Heard::in_memory(Self::NAME, context).await?,
             outbox,
         })
     }
@@ -128,7 +128,7 @@ impl Feature for IdeaFeature {
             catalog: Arc::new(ideas_catalog::PostgresIdeaCatalog::new(pool.clone())),
             projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
-            heard: Heard::on_postgres(&pool, context).await?,
+            heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
         })
     }
@@ -169,7 +169,7 @@ impl Feature for IdeaFeature {
             catalog: Arc::new(ideas_catalog::SqliteIdeaCatalog::new(pool.clone())),
             projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
-            heard: Heard::on_sqlite(&pool, context).await?,
+            heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
         })
     }

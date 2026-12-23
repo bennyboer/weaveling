@@ -48,8 +48,8 @@ impl Gate for ScenesGate {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SceneChanges(pub ProjectLink);
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SceneChanges(#[serde(with = "live::as_text")] pub ProjectLink);
 
 impl Display for SceneChanges {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -57,8 +57,8 @@ impl Display for SceneChanges {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RestylingChanges(pub ProjectLink);
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RestylingChanges(#[serde(with = "live::as_text")] pub ProjectLink);
 
 impl Display for RestylingChanges {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -105,10 +105,10 @@ pub struct TellingScenes {
 }
 
 impl TellingScenes {
-    pub fn around(kept: Arc<dyn SceneCatalog>, broadcaster: Broadcaster<SceneChanges>) -> Self {
+    pub fn around(kept: Arc<dyn SceneCatalog>, teller: Teller<SceneChanges>) -> Self {
         Self {
             kept,
-            teller: Arc::new(Teller::new(broadcaster)),
+            teller: Arc::new(teller),
         }
     }
 
@@ -233,11 +233,11 @@ pub struct TellingRestylingTasks {
 impl TellingRestylingTasks {
     pub fn around(
         kept: Arc<dyn QuotationRestylingTasks>,
-        broadcaster: Broadcaster<RestylingChanges>,
+        teller: Teller<RestylingChanges>,
     ) -> Self {
         Self {
             kept,
-            teller: Arc::new(Teller::new(broadcaster)),
+            teller: Arc::new(teller),
         }
     }
 

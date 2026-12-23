@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use clock::Clock;
+use jetstream::NatsBroadcasting;
 use jetstream::{FleetingSubscriptions, JetStream, JetStreamConsumer, JetStreamError};
-use messaging::{DeliveryConsumer, InProcessDispatcher};
+use messaging::{Broadcasting, DeliveryConsumer, InProcessBroadcasting, InProcessDispatcher};
 use tokio::sync::watch;
 
 /// Where the features' messages travel, once connected.
@@ -12,6 +13,17 @@ pub enum Messages {
     InTheDatabase,
     /// On a NATS JetStream stream, declared already.
     OverNats(Box<JetStream>),
+}
+
+impl Messages {
+    /// What carries the tellings and access changes to every instance:
+    /// with the messages in the database only this instance, on NATS every instance on the stream.
+    pub fn broadcasting(&self) -> Arc<dyn Broadcasting> {
+        match self {
+            Self::InTheDatabase => Arc::new(InProcessBroadcasting::new()),
+            Self::OverNats(jetstream) => Arc::new(NatsBroadcasting::new(jetstream)),
+        }
+    }
 }
 
 /// How the listeners will take their messages, before they are ready to.

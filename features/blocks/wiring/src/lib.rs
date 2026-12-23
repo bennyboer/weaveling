@@ -275,6 +275,7 @@ impl Feature for BlockFeature {
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+    use wiring::Messaging;
 
     use blocks_core::{BlockedFrom, BlockedSubject, Blocking, ProjectLink};
     use clock::FixedClock;
@@ -296,9 +297,9 @@ mod tests {
             clock: Arc::new(FixedClock::new(
                 NOW + TOMBSTONES_KEPT_FOR + Duration::SECOND,
             )),
-            publisher: Arc::new(InProcessDispatcher::queueing_to(Arc::new(
+            messaging: Messaging::in_process(Arc::new(InProcessDispatcher::queueing_to(Arc::new(
                 InMemoryDeliveries::new(),
-            ))),
+            )))),
             secrets: Secrets::drawn(),
         }
     }
@@ -339,7 +340,7 @@ mod tests {
         // given: the wired feature knowing the loom, publishing what happens
         let published = Arc::new(FakePublisher::default());
         let context = Context {
-            publisher: published.clone(),
+            messaging: Messaging::in_process(published.clone()),
             ..a_context()
         };
         let ports = BlockFeature::in_memory(&context)

@@ -30,8 +30,8 @@ pub fn router(appearances: AppearancesCore) -> Routes {
         .with_state(appearances)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AppearanceChanges(pub String);
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AppearanceChanges(#[serde(with = "live::as_text")] pub String);
 
 pub struct AppearancesTopic {
     appearances: AppearancesCore,
@@ -78,13 +78,10 @@ pub struct TellingAppearances {
 }
 
 impl TellingAppearances {
-    pub fn around(
-        kept: Arc<dyn AppearanceCatalog>,
-        broadcaster: Broadcaster<AppearanceChanges>,
-    ) -> Self {
+    pub fn around(kept: Arc<dyn AppearanceCatalog>, teller: Teller<AppearanceChanges>) -> Self {
         Self {
             kept,
-            teller: Arc::new(Teller::new(broadcaster)),
+            teller: Arc::new(teller),
         }
     }
 

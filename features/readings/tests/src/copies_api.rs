@@ -35,7 +35,11 @@ fn started() -> OffsetDateTime {
 async fn readings() -> Readings {
     let clock = Arc::new(FixedClock::new(started()));
 
-    readings_on(wiring::a_workbench_with_accounts(clock.clone()), clock).await
+    readings_on(
+        wiring::a_workbench_with_accounts(clock.clone()).await,
+        clock,
+    )
+    .await
 }
 
 /// The readings as `readings` sets them up, but keeping the books they hear of in place of the sample book.
@@ -48,7 +52,8 @@ async fn readings_keeping_books() -> Readings {
         books: Arc::new(InMemoryKnownBooks::new(sample.tombstones.clone())),
         ..sample
     }
-    .wired();
+    .wired()
+    .await;
 
     readings_on(wired, clock).await
 }

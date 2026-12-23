@@ -13,4 +13,6 @@ pub enum Unprepared {
         feature: &'static str,
         backend: &'static str,
     },
+    #[error(transparent)]
+    Unheard(#[from] messaging::Unheard),
 }

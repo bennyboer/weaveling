@@ -16,17 +16,24 @@ pub struct Heard {
 }
 
 impl Heard {
-    pub async fn in_memory(context: &Context) -> Result<Self, Unprepared> {
+    /// What `feature` hears, kept in memory, its access changes told to its watches on every instance.
+    pub async fn in_memory(feature: &'static str, context: &Context) -> Result<Self, Unprepared> {
         Ok(Self {
-            access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
+            access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new()))
+                .telling_through(context.access_changes_of(feature).await?),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
         })
     }
 
     #[cfg(feature = "postgres")]
-    pub async fn on_postgres(pool: &sqlx::PgPool, context: &Context) -> Result<Self, Unprepared> {
+    pub async fn on_postgres(
+        feature: &'static str,
+        pool: &sqlx::PgPool,
+        context: &Context,
+    ) -> Result<Self, Unprepared> {
         Ok(Self {
-            access: AccessAuthorizer::new(Arc::new(access::PostgresAccess::new(pool.clone()))),
+            access: AccessAuthorizer::new(Arc::new(access::PostgresAccess::new(pool.clone())))
+                .telling_through(context.access_changes_of(feature).await?),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
         })
     }
@@ -41,9 +48,14 @@ impl Heard {
     }
 
     #[cfg(feature = "sqlite")]
-    pub async fn on_sqlite(pool: &sqlx::SqlitePool, context: &Context) -> Result<Self, Unprepared> {
+    pub async fn on_sqlite(
+        feature: &'static str,
+        pool: &sqlx::SqlitePool,
+        context: &Context,
+    ) -> Result<Self, Unprepared> {
         Ok(Self {
-            access: AccessAuthorizer::new(Arc::new(access::SqliteAccess::new(pool.clone()))),
+            access: AccessAuthorizer::new(Arc::new(access::SqliteAccess::new(pool.clone())))
+                .telling_through(context.access_changes_of(feature).await?),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
         })
     }

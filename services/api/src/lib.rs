@@ -46,7 +46,7 @@ use refusals_wiring::RefusalFeature;
 use scenes_wiring::SceneFeature;
 use statistics_wiring::StatisticsFeature;
 use tower_http::trace::TraceLayer;
-use wiring::{Assembled, Context};
+use wiring::{Assembled, Context, Messaging};
 
 use crate::flaky::FlakyListener;
 
@@ -146,9 +146,13 @@ impl Adapters {
             Messages::InTheDatabase => dispatcher.clone(),
             Messages::OverNats(jetstream) => Arc::new(jetstream.publisher()),
         };
+        let messaging = Messaging {
+            publisher,
+            broadcasting: messages.broadcasting(),
+        };
         let members = match accounts {
             Accounts::On => Some(
-                members_wiring::assembled_members(&storage, clock.clone(), publisher.clone())
+                members_wiring::assembled_members(&storage, clock.clone(), messaging.clone())
                     .await?,
             ),
             Accounts::Off => None,
@@ -161,7 +165,7 @@ impl Adapters {
         let context = Context {
             with_accounts,
             clock: clock.clone(),
-            publisher,
+            messaging,
             secrets,
         };
 

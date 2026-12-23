@@ -68,7 +68,7 @@ impl Refused {
         let transactions: Arc<dyn Transactions> = Arc::new(InMemoryTransactions::new());
         let catalog: Arc<dyn RefusalCatalog> = Arc::new(TellingRefusals::around(
             Arc::new(InMemoryRefusalCatalog::new()),
-            broadcaster.clone(),
+            live::Teller::new(broadcaster.clone()),
         ));
         let clock = Arc::new(FixedClock::new(ASKED));
         let heard = Arc::new(FakePublisher::default());

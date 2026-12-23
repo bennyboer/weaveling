@@ -22,7 +22,7 @@ use registry::InMemoryRegistry;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};
-use wiring::{Context, Heard, Secrets};
+use wiring::{Context, Heard, Messaging, Secrets};
 
 const CATALOGUING: &str = "catalogue-outline";
 const INDEXING: &str = "index-attachments";
@@ -327,7 +327,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
     let context = Context {
         with_accounts,
         clock,
-        publisher: dispatcher.clone(),
+        messaging: Messaging::in_process(dispatcher.clone()),
         secrets: Secrets::drawn(),
     };
     let wired = outline_wiring::wire(&ports, &context);
@@ -362,7 +362,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
                 &Context {
                     with_accounts,
                     clock: clock.clone(),
-                    publisher: publisher.clone(),
+                    messaging: Messaging::in_process(publisher.clone()),
                     secrets: Secrets::drawn(),
                 },
             )

@@ -199,7 +199,8 @@ async fn a_project_only_ada_may_read() -> Guarded {
         with_accounts: true,
         ..Bench::sample(Arc::new(FixedClock::new(clock::at(1_700_000_000))))
     }
-    .wired();
+    .wired()
+    .await;
     wired
         .readings
         .remember_role(

@@ -18,7 +18,7 @@ use registry::InMemoryRegistry;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};
-use wiring::{Context, Heard, Secrets};
+use wiring::{Context, Heard, Messaging, Secrets};
 
 const CATALOGUING: &str = "catalogue-board";
 const INDEXING: &str = "index-pinned-ideas";
@@ -104,7 +104,7 @@ pub fn a_workbench_keeping(
     let context = Context {
         with_accounts,
         clock,
-        publisher: dispatcher.clone(),
+        messaging: Messaging::in_process(dispatcher.clone()),
         secrets: Secrets::drawn(),
     };
     let wired = boards_wiring::wire(&ports, &context);

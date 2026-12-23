@@ -11,6 +11,7 @@ time = { workspace = true }
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 
 live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live" }
+messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
@@ -28,4 +29,3 @@ sqlite = ["dep:sqlx", "wiring/sqlite", "appearances-catalog/sqlite", "projects-s
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
-messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }

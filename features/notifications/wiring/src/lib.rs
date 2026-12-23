@@ -100,12 +100,17 @@ pub async fn assembled_notifications(
     })
 }
 
-pub fn wire(ports: &Ports, context: &Context) -> Wired {
+pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared> {
     let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
     let broadcaster = Broadcaster::new();
     let telling = Arc::new(TellingNotices::around(
         ports.catalog.clone(),
-        broadcaster.clone(),
+        context
+            .teller(
+                broadcaster.clone(),
+                messaging::Topic::named("notifications"),
+            )
+            .await?,
     ));
     let notifications = mailing_as_set_up(
         NotificationsCore::new(
@@ -128,7 +133,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ports,
     );
 
-    Wired::serving(notifications_rest::router(notifications.clone()))
+    let wired = Wired::serving(notifications_rest::router(notifications.clone()))
         .followed_live(vec![Arc::new(NotificationsTopic::new(broadcaster))])
         .listening(vec![
             Arc::new(hearing.inboxed(NoteRoleChangedListener::new(notifications.clone()))),
@@ -175,7 +180,9 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-notification-hearings", context.clock.clone())),
-        ])
+        ]);
+
+    Ok(wired)
 }
 
 pub struct NotificationsFeature;
@@ -325,12 +332,13 @@ impl Feature for NotificationsFeature {
     }
 
     async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
-        Ok(wire(ports, context))
+        wire(ports, context).await
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use wiring::Messaging;
 
     use clock::SystemClock;
     use messaging::{InMemoryDeliveries, InProcessDispatcher};
@@ -342,9 +350,9 @@ mod tests {
     pub(super) fn a_context() -> Context {
         Context {
             clock: Arc::new(SystemClock),
-            publisher: Arc::new(InProcessDispatcher::queueing_to(Arc::new(
+            messaging: Messaging::in_process(Arc::new(InProcessDispatcher::queueing_to(Arc::new(
                 InMemoryDeliveries::new(),
-            ))),
+            )))),
             with_accounts: false,
             secrets: Secrets::drawn(),
         }

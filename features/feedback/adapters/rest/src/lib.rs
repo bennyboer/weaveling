@@ -47,8 +47,8 @@ impl Gate for ReadersGate {
 }
 
 /// The changes to the feedback given in one project.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GivenFeedbackChanges(pub ProjectLink);
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct GivenFeedbackChanges(#[serde(with = "live::as_text")] pub ProjectLink);
 
 impl Display for GivenFeedbackChanges {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {

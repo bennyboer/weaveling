@@ -46,8 +46,8 @@ impl Gate for ReadersGate {
 }
 
 /// The changes to one project's live book.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BookChanges(pub ProjectLink);
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct BookChanges(#[serde(with = "live::as_text")] pub ProjectLink);
 
 impl Display for BookChanges {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {

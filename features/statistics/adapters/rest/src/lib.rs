@@ -49,8 +49,8 @@ impl Gate for StatisticsGate {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WordCountChanges(pub ProjectLink);
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WordCountChanges(#[serde(with = "live::as_text")] pub ProjectLink);
 
 impl Display for WordCountChanges {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -82,13 +82,10 @@ pub struct TellingWordCounts {
 }
 
 impl TellingWordCounts {
-    pub fn around(
-        kept: Arc<dyn WordCountCatalog>,
-        broadcaster: Broadcaster<WordCountChanges>,
-    ) -> Self {
+    pub fn around(kept: Arc<dyn WordCountCatalog>, teller: Teller<WordCountChanges>) -> Self {
         Self {
             kept,
-            teller: Arc::new(Teller::new(broadcaster)),
+            teller: Arc::new(teller),
         }
     }
 

@@ -103,7 +103,7 @@ async fn bell_of(wired: &Wired, account: &str) -> Vec<About> {
 #[tokio::test]
 async fn a_notice_for_a_bare_address_is_forgotten_once_its_mail_went_out() {
     // given: the feature as wired, mailing
-    let wired = a_workbench();
+    let wired = a_workbench().await;
 
     // when: a guest without an account is mentioned, and all that follows is heard
     wired.hearing(&priya_mentioned()).await;
@@ -125,7 +125,7 @@ async fn a_notice_for_a_bare_address_is_forgotten_once_its_mail_went_out() {
 async fn a_notice_for_a_bare_address_not_delivered_is_forgotten_and_its_sharer_told_without_its_tokens()
  {
     // given: the feature as wired on an instance that mails nothing
-    let wired = a_workbench_mailing_nothing();
+    let wired = a_workbench_mailing_nothing().await;
 
     // when: ada shares a copy with lena's bare address, and all that follows is heard
     shared_with_the_address_of_lena(&wired).await;
@@ -159,7 +159,7 @@ async fn a_notice_for_a_bare_address_not_delivered_is_forgotten_and_its_sharer_t
 #[tokio::test]
 async fn the_notices_of_a_forgotten_guest_go_with_what_they_published() {
     // given: the feature as wired, mailing
-    let wired = a_workbench();
+    let wired = a_workbench().await;
     // and: a guest without an account mentioned, the notice listed but its mail not yet sent
     wired.hearing(&priya_mentioned()).await;
     let noticed = wired.noted().await;
@@ -185,7 +185,7 @@ async fn the_notices_of_a_forgotten_guest_go_with_what_they_published() {
 #[tokio::test]
 async fn a_guest_forgotten_before_their_mention_is_heard_is_noted_nothing() {
     // given: the feature as wired, mailing
-    let wired = a_workbench();
+    let wired = a_workbench().await;
     // and: a guest without an account who asked to be forgotten
     wired.hearing(&priya_forgotten()).await;
 
@@ -201,7 +201,7 @@ async fn a_guest_forgotten_before_their_mention_is_heard_is_noted_nothing() {
 #[tokio::test]
 async fn a_notice_noted_before_its_guest_was_forgotten_but_not_listed_yet_goes_once_it_is() {
     // given: the feature as wired, mailing
-    let wired = a_workbench();
+    let wired = a_workbench().await;
     // and: a guest without an account mentioned, the notice noted but neither listed nor mailed yet
     wired.hearing(&priya_mentioned()).await;
     let noticed = wired.noted().await;
@@ -220,7 +220,7 @@ async fn a_notice_noted_before_its_guest_was_forgotten_but_not_listed_yet_goes_o
 #[tokio::test]
 async fn a_notice_whose_guest_was_forgotten_is_not_mailed_even_before_it_is_listed() {
     // given: the feature as wired, mailing
-    let wired = a_workbench();
+    let wired = a_workbench().await;
     // and: a guest without an account mentioned, then forgotten before the notice is listed
     wired.hearing(&priya_mentioned()).await;
     wired.hearing(&priya_forgotten()).await;
@@ -237,7 +237,7 @@ async fn a_notice_whose_guest_was_forgotten_is_not_mailed_even_before_it_is_list
 #[tokio::test]
 async fn an_invitation_of_guests_ended_before_it_is_heard_of_is_noted_nothing() {
     // given: the feature as wired, mailing
-    let wired = a_workbench();
+    let wired = a_workbench().await;
     // and: the invitation of guests lena would be told of, ended already
     wired
         .notifications
@@ -272,7 +272,7 @@ async fn an_invitation_of_guests_ended_before_it_is_heard_of_is_noted_nothing() 
 async fn a_role_changed_is_heard_through_the_wired_listeners_and_leaves_the_bell_with_its_project()
 {
     // given: the feature as wired
-    let wired = a_workbench();
+    let wired = a_workbench().await;
 
     // when: bo's role in a project is changed by ada, and all that follows is heard
     wired
@@ -357,7 +357,8 @@ async fn a_mail_whose_sender_stopped_after_claiming_it_is_recorded_not_delivered
     let wired = a_workbench_mailing_through(Arc::new(StoppingOnce {
         stopped: AtomicBool::new(false),
         handed: handed.clone(),
-    }));
+    }))
+    .await;
     shared_with_the_address_of_lena(&wired).await;
     let lena = wired.noted().await[0];
     // and: its sender stops after claiming its mail
@@ -415,7 +416,7 @@ async fn a_sender_recording_after_its_claim_was_taken_for_stopped_tells_nobody_a
     let slow = Arc::new(FailingTooLate {
         meanwhile: Mutex::new(None),
     });
-    let wired = a_workbench_mailing_through(slow.clone());
+    let wired = a_workbench_mailing_through(slow.clone()).await;
     *slow.meanwhile.lock().expect("never poisoned") =
         Some((wired.notifications.clone(), wired.clock.clone()));
     shared_with_the_address_of_lena(&wired).await;
@@ -443,7 +444,7 @@ async fn a_sender_recording_after_its_claim_was_taken_for_stopped_tells_nobody_a
 #[tokio::test]
 async fn a_mail_recorded_leaves_no_claim_behind_to_be_recorded_again() {
     // given: a mention of bo, an account with an address, mailed
-    let wired = a_workbench();
+    let wired = a_workbench().await;
     wired
         .notifications
         .remember_person(

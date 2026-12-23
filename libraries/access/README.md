@@ -37,6 +37,8 @@ if !authorizer.may(&agent, Act::Write, project).await? {
 - An account can read the projects it is a member of.
 - An account is an operator if the last message about it said so (`Authorizer::operates`).
 
+**`AccessAuthorizer::telling_through(changes)` tells its changes through the `AccessChanges` given**, such as those `wiring` broadcasts to every instance, so a watch on any instance hears that its project's access changed.
+
 **Without accounts, `AccessAuthorizer::without_accounts` answers instead.** The one person working there may do everything an owner may, but only in a project the feature has heard of (`is_heard_of`), and only restore it while it is in the trash. They read everything and are the operator. So a feature refuses to start an outline, a board or a scene in a project that was never started or was deleted, as it would for an account that is no member. In tests, `InMemoryAccess::having_heard_of(projects)` starts a catalog that has already heard of the projects the tests work in.
 
 A feature's listener updates the catalog through `remember_role`, `remember_disbanded`, `remember_trash` and `remember_operator`, in the listener's transaction. Once that transaction is committed, everyone who follows the project live is notified that its access changed. So a live socket closes for someone who is no longer allowed. `share_a_project` answers whether two accounts are both members of some project. The assets feature asks this before it shows one account's own assets to another account.

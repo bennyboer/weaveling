@@ -17,12 +17,13 @@ use members_messaging::{
     LetGoOfDeletedAccountListener, RememberPicturesListener, RememberTrashedProjectsListener,
     RememberWhoIsLeavingListener, RememberWhoSignedUpListener,
 };
-use messaging::Publisher;
 use outbox::Outbox;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
-use wiring::{Assembled, Context, EventSourced, Feature, Secrets, Storage, Unprepared, Wired};
+use wiring::{
+    Assembled, Context, EventSourced, Feature, Messaging, Secrets, Storage, Unprepared, Wired,
+};
 
 pub const LIVE: &str = "broadcast-membership-changes";
 
@@ -61,12 +62,12 @@ pub struct AssembledMembers {
 pub async fn assembled_members(
     storage: &Storage,
     clock: Arc<dyn Clock>,
-    publisher: Arc<dyn Publisher>,
+    messaging: Messaging,
 ) -> Result<AssembledMembers, Unprepared> {
     let context = Context {
         with_accounts: true,
         clock,
-        publisher,
+        messaging,
         secrets: Secrets::drawn(),
     };
     let ports = wiring::ports::<MembersFeature>(storage, &context).await?;
@@ -111,7 +112,10 @@ impl Feature for MembersFeature {
             catalog: catalog.clone(),
             projects: projects.clone(),
             tombstones: Arc::new(tombstones),
-            authorizer: Arc::new(MembersAuthorizer::new(catalog, projects.clone(), projects)),
+            authorizer: Arc::new(
+                MembersAuthorizer::new(catalog, projects.clone(), projects)
+                    .telling_through(context.access_changes_of(Self::NAME).await?),
+            ),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             outbox,
         })
@@ -147,7 +151,10 @@ impl Feature for MembersFeature {
             catalog: catalog.clone(),
             projects: projects.clone(),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool)),
-            authorizer: Arc::new(MembersAuthorizer::new(catalog, projects.clone(), projects)),
+            authorizer: Arc::new(
+                MembersAuthorizer::new(catalog, projects.clone(), projects)
+                    .telling_through(context.access_changes_of(Self::NAME).await?),
+            ),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             outbox,
         })
@@ -195,7 +202,10 @@ impl Feature for MembersFeature {
             catalog: catalog.clone(),
             projects: projects.clone(),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool)),
-            authorizer: Arc::new(MembersAuthorizer::new(catalog, projects.clone(), projects)),
+            authorizer: Arc::new(
+                MembersAuthorizer::new(catalog, projects.clone(), projects)
+                    .telling_through(context.access_changes_of(Self::NAME).await?),
+            ),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             outbox,
         })
@@ -279,9 +289,9 @@ mod tests {
         Context {
             with_accounts: false,
             clock: Arc::new(SystemClock),
-            publisher: Arc::new(InProcessDispatcher::queueing_to(Arc::new(
+            messaging: Messaging::in_process(Arc::new(InProcessDispatcher::queueing_to(Arc::new(
                 InMemoryDeliveries::new(),
-            ))),
+            )))),
             secrets: Secrets::drawn(),
         }
     }

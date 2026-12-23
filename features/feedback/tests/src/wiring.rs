@@ -26,7 +26,7 @@ use outbox::{InMemoryOutbox, Outbox};
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
-use wiring::{Context, Heard, Secrets};
+use wiring::{Context, Heard, Messaging, Secrets};
 
 use crate::counting::CountedAccess;
 use crate::late_heard::LateHeardCopies;
@@ -68,7 +68,7 @@ pub async fn a_workbench() -> Fed {
 /// that ada and bea signed up as Ada and Bea; that ada owns the loom project, otto and hedy write it,
 /// and bea reads it; and that ada owns the shuttle project, of which bea is no member.
 pub async fn a_workbench_on(clock: Arc<dyn Clock>) -> Fed {
-    let fed = wired(clock.clone());
+    let fed = wired(clock.clone()).await;
     fed.hear_the_members().await;
     for (copy, project, open_until) in [
         (READING_COPY, "project_loom", None),
@@ -87,7 +87,7 @@ pub async fn a_workbench_on(clock: Arc<dyn Clock>) -> Fed {
 }
 
 /// The feedback feature wired over ports kept in memory, having heard nothing yet.
-fn wired(clock: Arc<dyn Clock>) -> Fed {
+async fn wired(clock: Arc<dyn Clock>) -> Fed {
     let deliveries = Arc::new(InMemoryDeliveries::new());
     let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
     let outbox = Arc::new(InMemoryOutbox::new(dispatcher.clone(), clock.clone()));
@@ -128,16 +128,18 @@ fn wired(clock: Arc<dyn Clock>) -> Fed {
     let context = Context {
         with_accounts: true,
         clock,
-        publisher: dispatcher.clone(),
+        messaging: Messaging::in_process(dispatcher.clone()),
         secrets: Secrets::drawn(),
     };
-    let wired = feedback_wiring::wire(&ports, &context);
+    let wired = feedback_wiring::wire(&ports, &context)
+        .await
+        .expect("the feature should be wired");
     for listener in &wired.listeners {
         dispatcher.listen(listener.clone());
     }
 
     Fed {
-        core: feedback_wiring::core(&ports, &context, Broadcaster::new()),
+        core: feedback_wiring::core(&ports, &context, live::Teller::new(Broadcaster::new())),
         routes: wired
             .routes
             .merge(live::live_socket(Topics::of(wired.topics))),

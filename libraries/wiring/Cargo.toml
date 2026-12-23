@@ -7,6 +7,7 @@ edition.workspace = true
 async-trait = { workspace = true }
 sqlx = { workspace = true, optional = true }
 thiserror = { workspace = true }
+serde = { workspace = true }
 tracing = { workspace = true }
 axum = { workspace = true }
 

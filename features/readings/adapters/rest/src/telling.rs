@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use live::{Broadcaster, Teller};
+use live::Teller;
 use readings_contract::BookChangeDTO;
 use readings_core::{BookFollowers, KnownBooks, KnownSceneTexts, ProjectLink, SceneLink};
 use transacting::Transaction;
@@ -20,12 +20,12 @@ impl TellingFollowers {
     pub fn new(
         books: Arc<dyn KnownBooks>,
         scene_texts: Arc<dyn KnownSceneTexts>,
-        broadcaster: Broadcaster<BookChanges>,
+        teller: Teller<BookChanges>,
     ) -> Self {
         Self {
             books,
             scene_texts,
-            teller: Arc::new(Teller::new(broadcaster)),
+            teller: Arc::new(teller),
         }
     }
 }

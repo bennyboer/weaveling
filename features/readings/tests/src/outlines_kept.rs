@@ -27,7 +27,8 @@ async fn a_workbench() -> Wired {
         scene_texts: Arc::new(InMemoryKnownSceneTexts::new(sample.tombstones.clone())),
         ..sample
     }
-    .wired();
+    .wired()
+    .await;
     for scene in ["scene_harbour", "scene_wall", "scene_stalls"] {
         wired
             .readings

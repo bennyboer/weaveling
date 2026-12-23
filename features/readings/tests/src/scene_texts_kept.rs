@@ -14,7 +14,7 @@ use crate::wiring::{Bench, Wired};
 const KEEPING: &str = "readings-keep-scene-texts";
 
 /// The readings around the sample outline, whose scenes' texts are kept as they are heard.
-fn a_workbench() -> Wired {
+async fn a_workbench() -> Wired {
     let sample = Bench::sample(Arc::new(FixedClock::new(clock::at(1_700_000_000))));
 
     Bench {
@@ -22,6 +22,7 @@ fn a_workbench() -> Wired {
         ..sample
     }
     .wired()
+    .await
 }
 
 /// The scenes of the book that have a text, each with it, in reading order.
@@ -79,10 +80,10 @@ fn saying(words: &str) -> Vec<Block> {
     vec![Block::Paragraph(vec![Run::plain(words)])]
 }
 
-#[test]
-fn it_listens_for_settled_texts_and_for_deletions() {
+#[tokio::test]
+async fn it_listens_for_settled_texts_and_for_deletions() {
     // given: the listener
-    let bench = a_workbench();
+    let bench = a_workbench().await;
 
     // expect: it hears a scene's settled text and its deletion
     for routing in [TEXT_STATE_CHANGED, DELETED] {
@@ -98,7 +99,7 @@ fn it_listens_for_settled_texts_and_for_deletions() {
 #[tokio::test]
 async fn a_book_shows_the_texts_its_scenes_were_told_and_leaves_out_the_others() {
     // given: the listener
-    let bench = a_workbench();
+    let bench = a_workbench().await;
 
     // when: the texts of two of the book's three scenes are heard
     bench
@@ -119,7 +120,7 @@ async fn a_book_shows_the_texts_its_scenes_were_told_and_leaves_out_the_others()
 #[tokio::test]
 async fn a_late_text_does_not_undo_a_newer_one() {
     // given: a scene's text heard at a version
-    let bench = a_workbench();
+    let bench = a_workbench().await;
     bench
         .told(settled("scene_harbour", "The boats came in at dawn.", 4))
         .await;
@@ -142,7 +143,7 @@ async fn a_late_text_does_not_undo_a_newer_one() {
 #[tokio::test]
 async fn a_deleted_scene_is_left_out_for_good() {
     // given: a scene's text heard
-    let bench = a_workbench();
+    let bench = a_workbench().await;
     bench
         .told(settled("scene_harbour", "The boats came in.", 1))
         .await;

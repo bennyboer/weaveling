@@ -21,7 +21,7 @@ use scenes_sync::LiveScenes;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::{InMemoryTransactions, Transactions};
-use wiring::{Context, Feature, Heard, Settling, Wired};
+use wiring::{Context, Feature, Heard, Settling, Unprepared, Wired};
 
 use crate::telling::TellTheUntold;
 
@@ -37,18 +37,25 @@ pub struct Ports {
     pub outbox: Arc<dyn Outbox>,
 }
 
-pub fn wire(ports: &Ports, context: &Context) -> Wired {
+pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared> {
     let hearing = ports.heard.hearing(ports.transactions.clone());
     let scenes_told = Broadcaster::new();
     let catalog: Arc<dyn SceneCatalog> = Arc::new(scenes_rest::TellingScenes::around(
         ports.catalog.clone(),
-        scenes_told.clone(),
+        context
+            .teller(scenes_told.clone(), messaging::Topic::named("scenes"))
+            .await?,
     ));
     let restylings = Broadcaster::new();
     let tasks: Arc<dyn QuotationRestylingTasks> =
         Arc::new(scenes_rest::TellingRestylingTasks::around(
             ports.quotation_restyling_tasks.clone(),
-            restylings.clone(),
+            context
+                .teller(
+                    restylings.clone(),
+                    messaging::Topic::named("quotation-restylings"),
+                )
+                .await?,
         ));
     let core = ScenesCore::new(
         SceneStores {
@@ -72,7 +79,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         hearing.inboxed(RememberProjectsOfIdeasListener::new(core.clone()));
     let sweep = DeleteOnProjectDeletedListener::new(
         core.clone(),
-        context.publisher.clone(),
+        context.messaging.publisher.clone(),
         context.clock.clone(),
     );
     let catalogue = hearing.inboxed(CatalogueScenesListener::new(core.clone()));
@@ -82,11 +89,11 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let restyle = RestyleOnQuotationChangedListener::new(
         core.clone(),
         Arc::new(live.clone()),
-        context.publisher.clone(),
+        context.messaging.publisher.clone(),
         context.clock.clone(),
     );
 
-    Wired::serving(
+    let wired = Wired::serving(
         scenes_rest::router(core.clone())
             .merge(scenes_rest::quotation_restylings(core.clone()))
             .merge(scenes_sync::router(live.clone())),
@@ -116,7 +123,9 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             context.clock.clone(),
         )),
         Arc::new(hearing.forgetting("forget-old-scene-hearings", context.clock.clone())),
-    ])
+    ]);
+
+    Ok(wired)
 }
 
 struct SettlingLiveScenes(LiveScenes);
@@ -138,7 +147,7 @@ impl Feature for SceneFeature {
     async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
         let tombstones = InMemoryTombstones::new();
         let outbox = Arc::new(InMemoryOutbox::new(
-            context.publisher.clone(),
+            context.messaging.publisher.clone(),
             context.clock.clone(),
         ));
 
@@ -154,7 +163,7 @@ impl Feature for SceneFeature {
             quotation_restyling_tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
             projects: Arc::new(InMemoryKnownProjects::new(tombstones)),
-            heard: Heard::in_memory(context).await?,
+            heard: Heard::in_memory(Self::NAME, context).await?,
             outbox,
         })
     }
@@ -177,10 +186,10 @@ impl Feature for SceneFeature {
             ),
             belongings: Arc::new(belonging::PostgresBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
-            heard: Heard::on_postgres(&pool, context).await?,
+            heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox: Arc::new(outbox::PostgresOutbox::new(
                 pool,
-                context.publisher.clone(),
+                context.messaging.publisher.clone(),
                 context.clock.clone(),
             )),
         })
@@ -219,10 +228,10 @@ impl Feature for SceneFeature {
             ),
             belongings: Arc::new(belonging::SqliteBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
-            heard: Heard::on_sqlite(&pool, context).await?,
+            heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox: Arc::new(outbox::SqliteOutbox::new(
                 pool,
-                context.publisher.clone(),
+                context.messaging.publisher.clone(),
                 context.clock.clone(),
             )),
         })
@@ -248,13 +257,14 @@ impl Feature for SceneFeature {
     }
 
     async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
-        Ok(wire(ports, context))
+        wire(ports, context).await
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+    use wiring::Messaging;
 
     use clock::FixedClock;
     use messaging::{InMemoryDeliveries, InProcessDispatcher};
@@ -274,9 +284,9 @@ mod tests {
             clock: Arc::new(FixedClock::new(
                 NOW + TOMBSTONES_KEPT_FOR + Duration::SECOND,
             )),
-            publisher: Arc::new(InProcessDispatcher::queueing_to(Arc::new(
+            messaging: Messaging::in_process(Arc::new(InProcessDispatcher::queueing_to(Arc::new(
                 InMemoryDeliveries::new(),
-            ))),
+            )))),
             secrets: Secrets::drawn(),
         }
     }

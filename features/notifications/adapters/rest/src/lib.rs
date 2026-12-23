@@ -21,8 +21,8 @@ use serving::Problem;
 pub use telling::{TellingNotices, TellingProjects};
 pub use topic::NotificationsTopic;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NoticeChanges(pub AccountId);
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct NoticeChanges(#[serde(with = "live::as_text")] pub AccountId);
 
 pub fn router(notifications: NotificationsCore) -> Routes {
     Routes::new()

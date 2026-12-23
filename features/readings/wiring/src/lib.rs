@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use chores::Chore;
 use eventsourcing::EventStore;
 use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
-use live::Broadcaster;
+use live::{Broadcaster, Teller};
 use outbox::Outbox;
 use readings_catalog::{
     InMemoryKnownBooks, InMemoryKnownSceneTexts, InMemoryReadingCopyCatalog,
@@ -27,7 +27,7 @@ use readings_rest::BookChanges;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
-use wiring::{Context, EventSourced, Feature, Heard, Wired};
+use wiring::{Context, EventSourced, Feature, Heard, Unprepared, Wired};
 
 /// How many copies due for deletion are deleted together, before the chore asks for more.
 const DUE_EACH_BATCH: u64 = 100;
@@ -77,12 +77,8 @@ pub struct Ports {
     pub outbox: Arc<dyn Outbox>,
 }
 
-/// The core, telling whoever follows a book through the broadcaster.
-pub fn core(
-    ports: &Ports,
-    context: &Context,
-    broadcaster: &Broadcaster<BookChanges>,
-) -> ReadingsCore {
+/// The core, telling whoever follows a book through the teller.
+pub fn core(ports: &Ports, context: &Context, teller: Teller<BookChanges>) -> ReadingsCore {
     ReadingsCore::new(
         ReadingStores {
             events: ports.events.clone(),
@@ -91,7 +87,7 @@ pub fn core(
             followers: Arc::new(readings_rest::TellingFollowers::new(
                 ports.books.clone(),
                 ports.scene_texts.clone(),
-                broadcaster.clone(),
+                teller,
             )),
             tombstones: ports.tombstones.clone(),
             transactions: ports.transactions.clone(),
@@ -108,21 +104,27 @@ pub fn core(
     )
 }
 
-pub fn wire(ports: &Ports, context: &Context) -> Wired {
-    wire_telling(ports, context, Broadcaster::new())
+pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared> {
+    wire_telling(ports, context, Broadcaster::new()).await
 }
 
 /// Wires the feature, telling whoever follows a book through the broadcaster given.
-/// A core built with `core` on the same broadcaster tells the same followers.
-pub fn wire_telling(
+/// A core built with `core` on a teller of the same broadcaster tells the same followers.
+pub async fn wire_telling(
     ports: &Ports,
     context: &Context,
     broadcaster: Broadcaster<BookChanges>,
-) -> Wired {
+) -> Result<Wired, Unprepared> {
     let hearing = ports.heard.hearing(ports.transactions.clone());
-    let readings = core(ports, context, &broadcaster);
+    let readings = core(
+        ports,
+        context,
+        context
+            .teller(broadcaster.clone(), messaging::Topic::named("readings"))
+            .await?,
+    );
 
-    Wired::serving(readings_rest::router(readings.clone()))
+    let wired = Wired::serving(readings_rest::router(readings.clone()))
         .followed_live(vec![readings_rest::topic(readings.clone(), broadcaster)])
         .listening(vec![
             Arc::new(hearing.inboxed(RememberRolesListener::new(readings.clone()))),
@@ -155,7 +157,9 @@ pub fn wire_telling(
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-readings-hearings", context.clock.clone())),
-        ])
+        ]);
+
+    Ok(wired)
 }
 
 pub struct ReadingsFeature;
@@ -184,7 +188,7 @@ impl Feature for ReadingsFeature {
             events,
             tombstones: Arc::new(tombstones),
             transactions,
-            heard: Heard::in_memory(context).await?,
+            heard: Heard::in_memory(Self::NAME, context).await?,
             outbox,
         })
     }
@@ -221,7 +225,7 @@ impl Feature for ReadingsFeature {
             events,
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             transactions,
-            heard: Heard::on_postgres(&pool, context).await?,
+            heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
         })
     }
@@ -273,7 +277,7 @@ impl Feature for ReadingsFeature {
             events,
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             transactions,
-            heard: Heard::on_sqlite(&pool, context).await?,
+            heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
         })
     }
@@ -298,13 +302,14 @@ impl Feature for ReadingsFeature {
     }
 
     async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
-        Ok(wire(ports, context))
+        wire(ports, context).await
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+    use wiring::Messaging;
 
     use clock::FixedClock;
     use eventsourcing::{AccountId, Version};
@@ -328,9 +333,9 @@ mod tests {
             clock: Arc::new(FixedClock::new(
                 NOW + TOMBSTONES_KEPT_FOR + Duration::SECOND,
             )),
-            publisher: Arc::new(InProcessDispatcher::queueing_to(Arc::new(
+            messaging: Messaging::in_process(Arc::new(InProcessDispatcher::queueing_to(Arc::new(
                 InMemoryDeliveries::new(),
-            ))),
+            )))),
             secrets: Secrets::drawn(),
         };
         let ports = ReadingsFeature::in_memory(&context)

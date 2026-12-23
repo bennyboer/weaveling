@@ -10,7 +10,7 @@ use statistics_messaging::{
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::{InMemoryTransactions, Transactions};
-use wiring::{Context, Feature, Heard, Wired};
+use wiring::{Context, Feature, Heard, Unprepared, Wired};
 
 pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
@@ -19,12 +19,14 @@ pub struct Ports {
     pub heard: Heard,
 }
 
-pub fn wire(ports: &Ports, context: &Context) -> Wired {
+pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared> {
     let hearing = ports.heard.hearing(ports.transactions.clone());
     let broadcaster = Broadcaster::new();
     let telling: Arc<dyn WordCountCatalog> = Arc::new(statistics_rest::TellingWordCounts::around(
         ports.catalog.clone(),
-        broadcaster.clone(),
+        context
+            .teller(broadcaster.clone(), messaging::Topic::named("word-counts"))
+            .await?,
     ));
 
     let statistics = StatisticsCore::new(
@@ -38,7 +40,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         context.clock.clone(),
     );
 
-    Wired::serving(statistics_rest::router(statistics.clone()))
+    let wired = Wired::serving(statistics_rest::router(statistics.clone()))
         .followed_live(vec![statistics_rest::topic(
             statistics.clone(),
             broadcaster,
@@ -60,7 +62,9 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-statistics-hearings", context.clock.clone())),
-        ])
+        ]);
+
+    Ok(wired)
 }
 
 pub struct StatisticsFeature;
@@ -77,7 +81,7 @@ impl Feature for StatisticsFeature {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryWordCountCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones),
-            heard: Heard::in_memory(context).await?,
+            heard: Heard::in_memory(Self::NAME, context).await?,
         })
     }
 
@@ -92,7 +96,7 @@ impl Feature for StatisticsFeature {
                 pool.clone(),
             )),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
-            heard: Heard::on_postgres(&pool, context).await?,
+            heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
         })
     }
 
@@ -118,7 +122,7 @@ impl Feature for StatisticsFeature {
                 pool.clone(),
             )),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
-            heard: Heard::on_sqlite(&pool, context).await?,
+            heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
         })
     }
 
@@ -138,13 +142,14 @@ impl Feature for StatisticsFeature {
     }
 
     async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
-        Ok(wire(ports, context))
+        wire(ports, context).await
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+    use wiring::Messaging;
 
     use clock::FixedClock;
     use eventsourcing::{AccountId, Version};
@@ -167,9 +172,9 @@ mod tests {
             clock: Arc::new(FixedClock::new(
                 NOW + TOMBSTONES_KEPT_FOR + Duration::SECOND,
             )),
-            publisher: Arc::new(InProcessDispatcher::queueing_to(Arc::new(
+            messaging: Messaging::in_process(Arc::new(InProcessDispatcher::queueing_to(Arc::new(
                 InMemoryDeliveries::new(),
-            ))),
+            )))),
             secrets: Secrets::drawn(),
         };
         let ports = StatisticsFeature::in_memory(&context)

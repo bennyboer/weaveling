@@ -133,7 +133,7 @@ impl Feature for InvitationFeature {
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
             projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
             tombstones: Arc::new(tombstones),
-            heard: Heard::in_memory(context).await?,
+            heard: Heard::in_memory(Self::NAME, context).await?,
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
             outbox,
@@ -172,7 +172,7 @@ impl Feature for InvitationFeature {
             projects: ProjectParts::of(Arc::new(projects_support::PostgresKnownProjects::new(
                 pool.clone(),
             ))),
-            heard: Heard::on_postgres(&pool, context).await?,
+            heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
             outbox,
@@ -228,7 +228,7 @@ impl Feature for InvitationFeature {
             projects: ProjectParts::of(Arc::new(projects_support::SqliteKnownProjects::new(
                 pool.clone(),
             ))),
-            heard: Heard::on_sqlite(&pool, context).await?,
+            heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
             outbox,
@@ -261,7 +261,9 @@ impl Feature for InvitationFeature {
         let broadcaster = Broadcaster::new();
         let telling = Arc::new(TellingInvitations::around(
             ports.catalog.clone(),
-            broadcaster.clone(),
+            context
+                .teller(broadcaster.clone(), messaging::Topic::named("invitations"))
+                .await?,
         ));
         let invitations = InvitationsCore::new(
             InvitationStores {
@@ -347,6 +349,7 @@ impl Feature for InvitationFeature {
 #[cfg(test)]
 mod tests {
     use acting::Acting;
+    use wiring::Messaging;
 
     use clock::{Clock, FixedClock, SystemClock};
     use email::EmailAddress;
@@ -366,9 +369,9 @@ mod tests {
         Context {
             with_accounts: false,
             clock: Arc::new(SystemClock),
-            publisher: Arc::new(InProcessDispatcher::queueing_to(Arc::new(
+            messaging: Messaging::in_process(Arc::new(InProcessDispatcher::queueing_to(Arc::new(
                 InMemoryDeliveries::new(),
-            ))),
+            )))),
             secrets: Secrets::drawn(),
         }
     }

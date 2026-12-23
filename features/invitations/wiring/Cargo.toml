@@ -23,6 +23,7 @@ invitations-catalog = { version = "0.1.0", path = "../adapters/catalog", package
 invitations-core = { version = "0.1.0", path = "../core", package = "weaveling-invitations-core" }
 invitations-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-invitations-rest" }
 live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live" }
+messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 invitations-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-invitations-messaging" }
 invitations-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-invitations-store" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
@@ -36,5 +37,4 @@ sqlite = ["dep:sqlx", "invitations-catalog/sqlite", "wiring/sqlite", "eventsourc
 acting = { version = "0.1.0", path = "../../../libraries/acting", package = "weaveling-acting" }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
 test-harness = { version = "0.1.0", path = "../../../libraries/test-harness", package = "weaveling-test-harness" }
-messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email" }

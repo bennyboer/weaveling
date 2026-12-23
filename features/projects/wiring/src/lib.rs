@@ -122,7 +122,7 @@ impl Feature for ProjectFeature {
             catalog: Arc::new(InMemoryProjectCatalog::new(tombstones.clone())),
             trash: Arc::new(InMemoryTrash::new()),
             tombstones: Arc::new(tombstones),
-            heard: Heard::in_memory(context).await?,
+            heard: Heard::in_memory(Self::NAME, context).await?,
             outbox,
         })
     }
@@ -149,7 +149,7 @@ impl Feature for ProjectFeature {
             catalog: Arc::new(projects_catalog::PostgresProjectCatalog::new(pool.clone())),
             trash: Arc::new(trash::PostgresTrash::new(pool.clone())),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
-            heard: Heard::on_postgres(&pool, context).await?,
+            heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
         })
     }
@@ -190,7 +190,7 @@ impl Feature for ProjectFeature {
             catalog: Arc::new(projects_catalog::SqliteProjectCatalog::new(pool.clone())),
             trash: Arc::new(trash::SqliteTrash::new(pool.clone())),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
-            heard: Heard::on_sqlite(&pool, context).await?,
+            heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
         })
     }

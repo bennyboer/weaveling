@@ -159,7 +159,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
 /// What the guests feature keeps, in memory: the invitations' events and the guests', through one outbox.
 async fn kept_in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
     let outbox = Arc::new(InMemoryOutbox::new(
-        context.publisher.clone(),
+        context.messaging.publisher.clone(),
         context.clock.clone(),
     ));
     let tombstones = InMemoryTombstones::new();
@@ -192,7 +192,7 @@ async fn kept_in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> 
         tombstones: Arc::new(tombstones),
         mailing: None,
         transactions: Arc::new(InMemoryTransactions::new()),
-        heard: Heard::in_memory(context).await?,
+        heard: Heard::in_memory(GuestsFeature::NAME, context).await?,
         outbox,
     })
 }
@@ -323,7 +323,7 @@ impl Feature for GuestsFeature {
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             mailing: None,
             transactions,
-            heard: Heard::on_postgres(&pool, context).await?,
+            heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
         })
     }
@@ -399,7 +399,7 @@ impl Feature for GuestsFeature {
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             mailing: None,
             transactions,
-            heard: Heard::on_sqlite(&pool, context).await?,
+            heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
         })
     }
@@ -436,6 +436,7 @@ mod tests {
     use clock::FixedClock;
     use messaging::FakePublisher;
     use time::OffsetDateTime;
+    use wiring::Messaging;
 
     use wiring::Secrets;
 
@@ -448,7 +449,7 @@ mod tests {
         let context = Context {
             with_accounts: true,
             clock: Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
-            publisher: Arc::new(FakePublisher::default()),
+            messaging: Messaging::in_process(Arc::new(FakePublisher::default())),
             secrets: Secrets::drawn(),
         };
 

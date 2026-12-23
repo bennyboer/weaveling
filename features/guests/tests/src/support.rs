@@ -35,7 +35,7 @@ use throttling::InMemoryThrottles;
 use time::{Duration, OffsetDateTime};
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
-use wiring::{Context, Heard, Secrets};
+use wiring::{Context, Heard, Messaging, Secrets};
 
 /// When the tests' clock stands.
 pub const NOW: i64 = 1_700_000_000;
@@ -320,7 +320,7 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
     let context = Context {
         with_accounts: true,
         clock: clock.clone(),
-        publisher: dispatcher.clone(),
+        messaging: Messaging::in_process(dispatcher.clone()),
         secrets: Secrets::drawn(),
     };
     let wired = guests_wiring::wire(&ports, &context);

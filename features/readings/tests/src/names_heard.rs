@@ -43,7 +43,7 @@ fn deleted() -> Message {
 
 /// The readings without accounts, where everyone may do everything, with a copy Ada made.
 async fn a_copy_by_ada() -> (Wired, TestServer) {
-    let wired = wiring::a_workbench(Arc::new(FixedClock::new(clock::at(1_700_000_000))));
+    let wired = wiring::a_workbench(Arc::new(FixedClock::new(clock::at(1_700_000_000)))).await;
     let as_ = |account: &str| wired.served_as(Agent::Account(AccountId::from(account)));
     as_(ADA)
         .post("/readings/copies")

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use feedback_contract::{GivenFeedbackChangeDTO, SubjectDTO};
 use feedback_core::{FeedbackFollowers, FeedbackId, ProjectLink, Subject};
-use live::{Broadcaster, Teller};
+use live::Teller;
 use transacting::Transaction;
 
 use crate::GivenFeedbackChanges;
@@ -13,9 +13,9 @@ pub struct TellingFollowers {
 }
 
 impl TellingFollowers {
-    pub fn new(broadcaster: Broadcaster<GivenFeedbackChanges>) -> Self {
+    pub fn new(teller: Teller<GivenFeedbackChanges>) -> Self {
         Self {
-            teller: Arc::new(Teller::new(broadcaster)),
+            teller: Arc::new(teller),
         }
     }
 

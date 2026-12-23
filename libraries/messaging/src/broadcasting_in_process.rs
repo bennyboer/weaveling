@@ -118,4 +118,38 @@ mod tests {
     fn a_topic_named_with_a_dot_is_a_mistake() {
         Topic::named("feedback.given");
     }
+
+    #[test]
+    #[should_panic(expected = "only lowercase letters, digits and hyphens")]
+    fn a_topic_of_someone_named_with_a_dot_is_a_mistake() {
+        Topic::named("access").of("ideas.scenes");
+    }
+
+    #[tokio::test]
+    async fn the_same_kind_of_topic_of_two_features_is_heard_apart() {
+        // given: the access topic of two features, each heard
+        let broadcasting = InProcessBroadcasting::new();
+        let (ideas, scenes) = (
+            Topic::named("access").of("ideas"),
+            Topic::named("access").of("scenes"),
+        );
+        let mut of_ideas = broadcasting
+            .hear(ideas)
+            .await
+            .expect("in process it is heard");
+        let mut of_scenes = broadcasting
+            .hear(scenes)
+            .await
+            .expect("in process it is heard");
+
+        // when: something is broadcast on the topic of ideas
+        broadcasting.broadcast(ideas, b"project_loom".to_vec());
+
+        // then: only the topic of ideas hears it
+        assert_eq!(next(&mut of_ideas).await, Some(b"project_loom".to_vec()));
+        assert_eq!(next(&mut of_scenes).await, None);
+        // and: each says whose it is
+        assert_eq!(ideas.to_string(), "access.ideas");
+        assert_eq!(Topic::named("access").to_string(), "access");
+    }
 }

@@ -45,7 +45,7 @@ async fn followed(ideas: &[&str]) -> Followed {
             .await
             .expect("remembering should succeed");
     }
-    let catalog = TellingAppearances::around(kept.clone(), broadcaster.clone());
+    let catalog = TellingAppearances::around(kept.clone(), live::Teller::new(broadcaster.clone()));
     let server = TestServer::builder().http_transport().build(
         live::live_socket(live::Topics::of(vec![Arc::new(
             appearances_rest::AppearancesTopic::new(

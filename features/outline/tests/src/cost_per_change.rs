@@ -14,7 +14,7 @@ use outline_core::{
 use outline_wiring::{OutlineFeature, Ports};
 use test_harness::SqliteFixture;
 use transacting::{InMemoryTransactions, Transactions};
-use wiring::{Context, Feature, Secrets};
+use wiring::{Context, Feature, Messaging, Secrets};
 
 const SIZES: [usize; 3] = [1_000, 2_500, 5_000];
 const SAMPLES: usize = 9;
@@ -47,7 +47,7 @@ fn a_context_telling(heard: &Arc<FakePublisher>) -> Context {
     Context {
         with_accounts: false,
         clock: Arc::new(SystemClock) as Arc<dyn Clock>,
-        publisher: heard.clone(),
+        messaging: Messaging::in_process(heard.clone()),
         secrets: Secrets::drawn(),
     }
 }

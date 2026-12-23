@@ -18,8 +18,8 @@ const ROLES: &str = "readings-remember-roles";
 const STANDING: &str = "readings-remember-standing";
 
 /// The readings with accounts, where no member has been heard of yet.
-fn heard() -> Wired {
-    wiring::a_workbench_with_accounts(Arc::new(FixedClock::new(clock::at(1_700_000_000))))
+async fn heard() -> Wired {
+    wiring::a_workbench_with_accounts(Arc::new(FixedClock::new(clock::at(1_700_000_000)))).await
 }
 
 fn told(routing: &str, kind: &str, version: u64, event: Value) -> Message {
@@ -103,7 +103,7 @@ async fn reads(heard: &Wired, account: &str) -> bool {
 #[tokio::test]
 async fn the_listeners_hear_who_is_a_member_in_which_role_and_what_is_in_the_trash() {
     // given: the listeners
-    let heard = heard();
+    let heard = heard().await;
 
     // expect: one hears every word on who is a member in which role
     for routing in [FOUNDED, JOINED, ROLE_CHANGED, LEFT, REMOVED, DISBANDED] {
@@ -134,7 +134,7 @@ async fn the_listeners_hear_who_is_a_member_in_which_role_and_what_is_in_the_tra
 #[tokio::test]
 async fn the_book_of_a_project_is_read_by_its_members_alone() {
     // given: Ada founding the loom and Bo joining it, as the members told the readings
-    let heard = heard();
+    let heard = heard().await;
     heard.told(founded("account_ada")).await;
     heard.told(joined(2, "account_bo")).await;
 
@@ -147,7 +147,7 @@ async fn the_book_of_a_project_is_read_by_its_members_alone() {
 #[tokio::test]
 async fn one_who_left_or_whose_project_was_disbanded_reads_no_more() {
     // given: Ada and Bo in the loom
-    let heard = heard();
+    let heard = heard().await;
     heard.told(founded("account_ada")).await;
     heard.told(joined(2, "account_bo")).await;
 
@@ -166,7 +166,7 @@ async fn one_who_left_or_whose_project_was_disbanded_reads_no_more() {
 #[tokio::test]
 async fn a_project_in_the_trash_is_read_by_nobody_until_restored() {
     // given: Ada in the loom
-    let heard = heard();
+    let heard = heard().await;
     heard.told(founded("account_ada")).await;
 
     // when: the loom is put in the trash
@@ -183,7 +183,7 @@ async fn a_project_in_the_trash_is_read_by_nobody_until_restored() {
 #[tokio::test]
 async fn a_joining_heard_after_the_leaving_that_followed_it_changes_nothing() {
     // given: Ada in the loom
-    let heard = heard();
+    let heard = heard().await;
     heard.told(founded("account_ada")).await;
 
     // when: Grace's leaving of the loom is heard before her joining

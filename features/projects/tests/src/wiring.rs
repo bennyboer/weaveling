@@ -17,7 +17,7 @@ use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};
 use trash::InMemoryTrash;
-use wiring::{Context, Heard, Secrets};
+use wiring::{Context, Heard, Messaging, Secrets};
 
 const CATALOGUING: &str = "catalogue-project";
 const PURGING: &str = "purge-the-projects-trash";
@@ -240,7 +240,7 @@ fn a_workbench_with(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
     };
     let context = Context {
         clock,
-        publisher: dispatcher.clone(),
+        messaging: Messaging::in_process(dispatcher.clone()),
         with_accounts,
         secrets: Secrets::drawn(),
     };

@@ -27,7 +27,7 @@ use feedback_messaging::{
 };
 use feedback_rest::{GivenFeedbackChanges, TellingFollowers};
 use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
-use live::Broadcaster;
+use live::{Broadcaster, Teller};
 use outbox::{InMemoryOutbox, Outbox};
 use readings_support::InMemoryKnownReadingCopies;
 use tombstones::ForgetOldTombstones;
@@ -35,7 +35,7 @@ use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::{InMemoryTransactions, Transactions};
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use wiring::EventSourced;
-use wiring::{Context, Feature, Heard, Wired};
+use wiring::{Context, Feature, Heard, Unprepared, Wired};
 
 /// How many closed reading copies have their drafts dropped together, before the chore asks for more.
 const CLOSED_EACH_BATCH: usize = 100;
@@ -125,11 +125,11 @@ pub struct Ports {
     pub outbox: Arc<dyn Outbox>,
 }
 
-/// The feedback core over its ports, telling whoever follows its projects live on the broadcaster.
+/// The feedback core over its ports, telling whoever follows its projects live through the teller.
 pub fn core(
     ports: &Ports,
     context: &Context,
-    broadcaster: Broadcaster<GivenFeedbackChanges>,
+    teller: Teller<GivenFeedbackChanges>,
 ) -> FeedbackCore {
     FeedbackCore::new(
         FeedbackStores {
@@ -139,7 +139,7 @@ pub fn core(
             drafts_dropped: ports.drafts_dropped.clone(),
             watches: ports.watches.clone(),
             watchers: ports.watchers.clone(),
-            followers: Arc::new(TellingFollowers::new(broadcaster)),
+            followers: Arc::new(TellingFollowers::new(teller)),
             tombstones: ports.tombstones.clone(),
             transactions: ports.transactions.clone(),
         },
@@ -156,12 +156,18 @@ pub fn core(
     )
 }
 
-pub fn wire(ports: &Ports, context: &Context) -> Wired {
+pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared> {
     let hearing = ports.heard.hearing(ports.transactions.clone());
     let broadcaster = Broadcaster::new();
-    let feedback = core(ports, context, broadcaster.clone());
+    let feedback = core(
+        ports,
+        context,
+        context
+            .teller(broadcaster.clone(), messaging::Topic::named("feedback"))
+            .await?,
+    );
 
-    Wired::serving(feedback_rest::router(feedback.clone()))
+    let wired = Wired::serving(feedback_rest::router(feedback.clone()))
         .followed_live(vec![feedback_rest::topic(feedback.clone(), broadcaster)])
         .listening(vec![
             Arc::new(hearing.inboxed(CatalogueFeedbackListener::new(
@@ -220,13 +226,15 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-feedback-hearings", context.clock.clone())),
-        ])
+        ]);
+
+    Ok(wired)
 }
 
 /// What the feedback feature keeps, in memory.
 async fn kept_in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
     let outbox = Arc::new(InMemoryOutbox::new(
-        context.publisher.clone(),
+        context.messaging.publisher.clone(),
         context.clock.clone(),
     ));
     let tombstones = InMemoryTombstones::new();
@@ -252,7 +260,7 @@ async fn kept_in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> 
         watchers: Arc::new(InMemoryWatchCatalog::new()),
         tombstones: Arc::new(tombstones),
         transactions: Arc::new(InMemoryTransactions::new()),
-        heard: Heard::in_memory(context).await?,
+        heard: Heard::in_memory(FeedbackFeature::NAME, context).await?,
         outbox,
     })
 }
@@ -310,7 +318,7 @@ impl Feature for FeedbackFeature {
             watchers: Arc::new(feedback_catalog::PostgresWatchCatalog::new(pool.clone())),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             transactions,
-            heard: Heard::on_postgres(&pool, context).await?,
+            heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
         })
     }
@@ -373,7 +381,7 @@ impl Feature for FeedbackFeature {
             watchers: Arc::new(feedback_catalog::SqliteWatchCatalog::new(pool.clone())),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             transactions,
-            heard: Heard::on_sqlite(&pool, context).await?,
+            heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
         })
     }
@@ -399,6 +407,6 @@ impl Feature for FeedbackFeature {
     }
 
     async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
-        Ok(wire(ports, context))
+        wire(ports, context).await
     }
 }

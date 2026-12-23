@@ -504,7 +504,7 @@ async fn a_restyling_followed(project: &str) -> RestylingFollowed {
     let broadcaster = Broadcaster::new();
     let tasks: Arc<dyn QuotationRestylingTasks> = Arc::new(TellingRestylingTasks::around(
         Arc::new(InMemoryQuotationRestylingTasks::new()),
-        broadcaster.clone(),
+        live::Teller::new(broadcaster.clone()),
     ));
     let scenes = a_core_of(
         Arc::new(InMemorySceneStore::new()),

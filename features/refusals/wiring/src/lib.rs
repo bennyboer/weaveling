@@ -12,7 +12,7 @@ use refusals_catalog::InMemoryRefusalCatalog;
 use refusals_core::{RefusalCatalog, RefusalsCore, RefusalsStores};
 use refusals_messaging::{KeepRefusalsListener, OutboxRedelivering, RememberOperatorsListener};
 use transacting::{InMemoryTransactions, Transactions};
-use wiring::{Context, Feature, Heard, Wired};
+use wiring::{Context, Feature, Heard, Unprepared, Wired};
 
 const REFUSALS_EACH_BATCH: u64 = 500;
 
@@ -51,12 +51,14 @@ pub struct Ports {
     pub heard: Heard,
 }
 
-pub fn wire(ports: &Ports, context: &Context) -> Wired {
+pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared> {
     let hearing = ports.heard.hearing(ports.transactions.clone());
     let broadcaster = Broadcaster::new();
     let telling: Arc<dyn RefusalCatalog> = Arc::new(refusals_rest::TellingRefusals::around(
         ports.catalog.clone(),
-        broadcaster.clone(),
+        context
+            .teller(broadcaster.clone(), messaging::Topic::named("refusals"))
+            .await?,
     ));
 
     let refusals = RefusalsCore::new(
@@ -70,7 +72,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         context.clock.clone(),
     );
 
-    Wired::serving(refusals_rest::router(
+    let wired = Wired::serving(refusals_rest::router(
         refusals.clone(),
         context.clock.clone(),
     ))
@@ -94,7 +96,9 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             context.clock.clone(),
         )),
         Arc::new(hearing.forgetting("forget-old-refusals-hearings", context.clock.clone())),
-    ])
+    ]);
+
+    Ok(wired)
 }
 
 pub struct RefusalFeature;
@@ -109,10 +113,10 @@ impl Feature for RefusalFeature {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryRefusalCatalog::new()),
             outbox: Arc::new(InMemoryOutbox::new(
-                context.publisher.clone(),
+                context.messaging.publisher.clone(),
                 context.clock.clone(),
             )),
-            heard: Heard::in_memory(context).await?,
+            heard: Heard::in_memory(Self::NAME, context).await?,
         })
     }
 
@@ -126,10 +130,10 @@ impl Feature for RefusalFeature {
             catalog: Arc::new(refusals_catalog::PostgresRefusalCatalog::new(pool.clone())),
             outbox: Arc::new(outbox::PostgresOutbox::new(
                 pool.clone(),
-                context.publisher.clone(),
+                context.messaging.publisher.clone(),
                 context.clock.clone(),
             )),
-            heard: Heard::on_postgres(&pool, context).await?,
+            heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
         })
     }
 
@@ -154,10 +158,10 @@ impl Feature for RefusalFeature {
             catalog: Arc::new(refusals_catalog::SqliteRefusalCatalog::new(pool.clone())),
             outbox: Arc::new(outbox::SqliteOutbox::new(
                 pool.clone(),
-                context.publisher.clone(),
+                context.messaging.publisher.clone(),
                 context.clock.clone(),
             )),
-            heard: Heard::on_sqlite(&pool, context).await?,
+            heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
         })
     }
 
@@ -177,7 +181,7 @@ impl Feature for RefusalFeature {
     }
 
     async fn wire(ports: &Ports, context: &Context) -> Result<Wired, wiring::Unprepared> {
-        Ok(wire(ports, context))
+        wire(ports, context).await
     }
 }
 
@@ -189,6 +193,7 @@ mod tests {
     use serde_json::json;
     use time::OffsetDateTime;
     use time::macros::datetime;
+    use wiring::Messaging;
     use wiring::Secrets;
 
     use super::*;
@@ -214,7 +219,7 @@ mod tests {
         // given: the refusals wired in memory
         let context = Context {
             clock: Arc::new(FixedClock::new(NOW)),
-            publisher: Arc::new(FakePublisher::default()),
+            messaging: Messaging::in_process(Arc::new(FakePublisher::default())),
             with_accounts: false,
             secrets: Secrets::drawn(),
         };
@@ -263,7 +268,10 @@ mod tests {
         .expect("acknowledging should succeed");
 
         // when: the chore forgetting old refusals is carried out
-        let chores = wire(&ports, &context).chores;
+        let chores = wire(&ports, &context)
+            .await
+            .expect("the feature should be wired")
+            .chores;
         let chore = chores
             .iter()
             .find(|chore| chore.named() == "forget-old-refusals")

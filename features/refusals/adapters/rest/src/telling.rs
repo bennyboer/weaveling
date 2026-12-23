@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use live::{Broadcaster, Teller};
+use live::Teller;
 use refusals_core::{
     CatalogError, GivenUp, Refusal, RefusalCatalog, RefusalFilter, RefusalId, RefusalsFound,
     RefusalsSummary,
@@ -11,7 +11,7 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 
 /// Whatever changed among the refusals; whoever follows them asks for them again.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RefusalChanges;
 
 /// The refusals, telling whoever follows them once a change is committed.
@@ -21,10 +21,10 @@ pub struct TellingRefusals {
 }
 
 impl TellingRefusals {
-    pub fn around(kept: Arc<dyn RefusalCatalog>, broadcaster: Broadcaster<RefusalChanges>) -> Self {
+    pub fn around(kept: Arc<dyn RefusalCatalog>, teller: Teller<RefusalChanges>) -> Self {
         Self {
             kept,
-            teller: Arc::new(Teller::new(broadcaster)),
+            teller: Arc::new(teller),
         }
     }
 
