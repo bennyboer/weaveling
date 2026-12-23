@@ -6997,10 +6997,10 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
- "cfg_aliases",
  "tokio",
  "tokio-util",
  "weaveling-live-contract",
+ "weaveling-sockets",
 ]
 
 [[package]]
@@ -7791,7 +7791,6 @@ dependencies = [
  "async-trait",
  "axum",
  "axum-test",
- "cfg_aliases",
  "serde",
  "serde_json",
  "time",
@@ -7805,6 +7804,7 @@ dependencies = [
  "weaveling-live-contract",
  "weaveling-messaging",
  "weaveling-runtime",
+ "weaveling-sockets",
 ]
 
 [[package]]
@@ -8994,7 +8994,6 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
- "cfg_aliases",
  "futures-util",
  "serde_json",
  "thiserror 2.0.21",
@@ -9011,6 +9010,7 @@ dependencies = [
  "weaveling-quotation",
  "weaveling-runtime",
  "weaveling-scenes-core",
+ "weaveling-sockets",
  "web-time",
  "yrs",
 ]
@@ -9060,7 +9060,6 @@ name = "weaveling-scenes-wiring"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "cfg_aliases",
  "sqlx",
  "time",
  "tokio",
@@ -9135,7 +9134,6 @@ dependencies = [
  "async-trait",
  "axum",
  "axum-test",
- "cfg_aliases",
  "serde_json",
  "thiserror 2.0.21",
  "time",
@@ -9188,6 +9186,18 @@ dependencies = [
  "tokio",
  "tracing",
  "weaveling-eventsourcing",
+]
+
+[[package]]
+name = "weaveling-sockets"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "cfg_aliases",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "weaveling-runtime",
 ]
 
 [[package]]

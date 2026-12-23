@@ -31,7 +31,6 @@ use eventsourcing::Agent;
 use feedback_wiring::FeedbackFeature;
 use guests_wiring::RecognisingGuests;
 use ideas_wiring::IdeaFeature;
-#[cfg(served)]
 use live::Topics;
 use mailing::{LoggingMailer, Mailer};
 use messaging::{
@@ -459,7 +458,6 @@ pub fn app(adapters: Adapters) -> Router {
         });
     }
 
-    #[cfg(served)]
     let routes = routes.merge(live::live_socket(Topics::of(topics)));
 
     let recognising = Recognising {

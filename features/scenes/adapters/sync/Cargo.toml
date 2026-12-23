@@ -24,12 +24,7 @@ scenes-core = { version = "0.1.0", path = "../../core", package = "weaveling-sce
 quotation = { version = "0.1.0", path = "../../../../libraries/quotation", package = "weaveling-quotation" }
 runtime = { version = "0.1.0", path = "../../../../libraries/runtime", package = "weaveling-runtime" }
 web-time = { workspace = true }
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies]
-axum = { workspace = true, features = ["ws"] }
-
-[build-dependencies]
-cfg_aliases = { workspace = true }
+sockets = { version = "0.1.0", path = "../../../../libraries/sockets", package = "weaveling-sockets" }
 
 [dev-dependencies]
 time = { workspace = true }

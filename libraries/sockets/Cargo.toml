@@ -1,0 +1,21 @@
+[package]
+name = "weaveling-sockets"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+axum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+
+runtime = { version = "0.1.0", path = "../runtime", package = "weaveling-runtime" }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+axum = { workspace = true, features = ["ws"] }
+
+[build-dependencies]
+cfg_aliases = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+tower = { workspace = true }

@@ -99,7 +99,6 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
 
     let routes =
         scenes_rest::router(core.clone()).merge(scenes_rest::quotation_restylings(core.clone()));
-    #[cfg(served)]
     let routes = routes.merge(scenes_sync::router(live.clone()));
     let wired = Wired::serving(routes)
         .followed_live(vec![

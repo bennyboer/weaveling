@@ -2,12 +2,12 @@ use admitting::Caller::SignedIn;
 use admitting::Routes;
 use axum::Extension;
 use axum::extract::State;
-use axum::extract::ws::{Message as Frame, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
 use axum::routing;
 use ending::Ends;
 use eventsourcing::Agent;
 use futures_util::FutureExt;
+use sockets::{Frame, Socket, Upgrade};
 use tokio::sync::mpsc;
 
 use crate::connection::Connection;
@@ -29,18 +29,17 @@ pub fn router(live: LiveScenes) -> Routes {
 }
 
 async fn attach(
-    upgrade: WebSocketUpgrade,
+    upgrade: Upgrade,
     State(live): State<LiveScenes>,
     Extension(agent): Extension<Agent>,
     ends: Ends,
 ) -> Response {
     upgrade
-        .max_message_size(LARGEST_SENT)
-        .max_frame_size(LARGEST_SENT)
+        .taking_at_most(LARGEST_SENT)
         .on_upgrade(move |socket| stay(socket, live, agent, ends))
 }
 
-async fn stay(mut socket: WebSocket, live: LiveScenes, agent: Agent, ends: Ends) {
+async fn stay(mut socket: Socket, live: LiveScenes, agent: Agent, ends: Ends) {
     let (to_client, mut outgoing) = mpsc::unbounded_channel();
     let mut connection = Connection::new(live, agent, to_client);
     let ended = ends.reached();
@@ -49,7 +48,7 @@ async fn stay(mut socket: WebSocket, live: LiveScenes, agent: Agent, ends: Ends)
     loop {
         tokio::select! {
             end = &mut ended => {
-                _ = socket.send(Frame::Close(Some(end.frame()))).await;
+                _ = socket.send(Frame::Close(Some(end.closing()))).await;
                 break;
             }
             Some(frame) = outgoing.recv() => {

@@ -1,11 +1,9 @@
 use std::convert::Infallible;
 
 use axum::extract::FromRequestParts;
-#[cfg(served)]
-use axum::extract::ws::CloseFrame;
 use axum::http::request::Parts;
-#[cfg(served)]
 use live_contract::{SERVER_CLOSING, SESSION_ENDED};
+use sockets::Closing;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::task_tracker::TaskTrackerToken;
 
@@ -19,16 +17,16 @@ pub enum End {
 }
 
 impl End {
-    #[cfg(served)]
-    pub fn frame(&self) -> CloseFrame {
+    /// How the socket is closed, so the client knows why.
+    pub fn closing(&self) -> Closing {
         match self {
-            End::SessionEnded => CloseFrame {
+            End::SessionEnded => Closing {
                 code: SESSION_ENDED,
-                reason: "session-ended".into(),
+                reason: "session-ended".to_owned(),
             },
-            End::ServerClosing => CloseFrame {
+            End::ServerClosing => Closing {
                 code: SERVER_CLOSING,
-                reason: "server-closing".into(),
+                reason: "server-closing".to_owned(),
             },
         }
     }

@@ -10,12 +10,7 @@ tokio = { workspace = true, features = ["macros", "sync"] }
 tokio-util = { workspace = true, features = ["rt"] }
 
 live-contract = { version = "0.1.0", path = "../live-contract", package = "weaveling-live-contract" }
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies]
-axum = { workspace = true, features = ["ws"] }
-
-[build-dependencies]
-cfg_aliases = { workspace = true }
+sockets = { version = "0.1.0", path = "../sockets", package = "weaveling-sockets" }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }

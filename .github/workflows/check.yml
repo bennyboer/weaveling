@@ -72,6 +72,8 @@ jobs:
 
       - name: build the server for the browser demo
         run: cargo check -p weaveling-demo --target wasm32-unknown-unknown
+        env:
+          RUSTFLAGS: -D warnings
 
       - uses: taiki-e/install-action@nextest
 

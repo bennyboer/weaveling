@@ -7,7 +7,7 @@ use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
-use crate::from::FromAddress;
+use crate::servers::from::FromAddress;
 use crate::{LOGO, LOGO_CONTENT_ID, Mail, Mailer, UnfitMailer, Unsent};
 
 /// How the mailer talks to the mail server.

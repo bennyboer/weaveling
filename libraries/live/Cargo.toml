@@ -20,12 +20,7 @@ eventsourcing = { version = "0.1.0", path = "../eventsourcing", package = "weave
 messaging = { version = "0.1.0", path = "../messaging", package = "weaveling-messaging" }
 live-contract = { version = "0.1.0", path = "../live-contract", package = "weaveling-live-contract" }
 runtime = { version = "0.1.0", path = "../runtime", package = "weaveling-runtime" }
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies]
-axum = { workspace = true, features = ["ws"] }
-
-[build-dependencies]
-cfg_aliases = { workspace = true }
+sockets = { version = "0.1.0", path = "../sockets", package = "weaveling-sockets" }
 
 [features]
 testing = ["dep:axum-test", "tokio/time"]

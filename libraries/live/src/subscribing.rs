@@ -6,17 +6,14 @@ use std::sync::Arc;
 use admitting::Caller::SignedIn;
 use admitting::Routes;
 use async_trait::async_trait;
-#[cfg(served)]
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-#[cfg(served)]
 use axum::response::Response;
-#[cfg(served)]
 use axum::{Extension, routing};
 use ending::Ends;
 use eventsourcing::Agent;
 use live_contract::{ACCESS_CHANGED, AskedDTO, FrameDTO, ToldDTO, ended};
 use runtime::Task;
 use serde_json::Value;
+use sockets::{Frame, Socket, Upgrade};
 use tokio::sync::mpsc;
 
 use crate::gate::{Access, Admission};
@@ -131,18 +128,14 @@ impl Topics {
 
 /// Serves `/live`, the one socket a client uses to subscribe to every topic.
 /// It closes when its request's `Ends` say so.
-#[cfg(served)]
 pub fn live_socket(topics: Topics) -> Routes {
     Routes::new().route(
         "/live",
         routing::get(
-            move |upgrade: WebSocketUpgrade,
-                  Extension(agent): Extension<Agent>,
-                  ends: Ends| async move {
+            move |upgrade: Upgrade, Extension(agent): Extension<Agent>, ends: Ends| async move {
                 let topics = topics.clone();
                 let answer: Response = upgrade
-                    .max_message_size(LARGEST_ASKED)
-                    .max_frame_size(LARGEST_ASKED)
+                    .taking_at_most(LARGEST_ASKED)
                     .on_upgrade(move |socket| serve(socket, agent, topics, ends));
                 answer
             },
@@ -164,8 +157,7 @@ fn ended_as(id: &str, why: &str) -> String {
 
 type Following = HashMap<String, Task<()>>;
 
-#[cfg(served)]
-async fn serve(mut socket: WebSocket, agent: Agent, topics: Topics, ends: Ends) {
+async fn serve(mut socket: Socket, agent: Agent, topics: Topics, ends: Ends) {
     let (sending, mut to_send) = mpsc::channel::<String>(WAITING_TO_BE_SENT);
     let mut following = Following::new();
     let ended = ends.reached();
@@ -174,22 +166,22 @@ async fn serve(mut socket: WebSocket, agent: Agent, topics: Topics, ends: Ends) 
     loop {
         tokio::select! {
             end = &mut ended => {
-                _ = socket.send(Message::Close(Some(end.frame()))).await;
+                _ = socket.send(Frame::Close(Some(end.closing()))).await;
                 break;
             }
             Some(said) = to_send.recv() => {
-                if socket.send(Message::Text(said.into())).await.is_err() {
+                if socket.send(Frame::Text(said)).await.is_err() {
                     break;
                 }
             }
             heard = socket.recv() => match heard {
-                Some(Ok(Message::Text(text))) => {
+                Some(Ok(Frame::Text(text))) => {
                     if let Ok(asked) = serde_json::from_str::<AskedDTO>(&text) {
                         answer(asked, &mut following, &topics, &agent, &sending);
                     }
                 }
-                Some(Ok(Message::Close(_)) | Err(_)) | None => break,
-                Some(Ok(_)) => {}
+                Some(Ok(Frame::Close(_)) | Err(_)) | None => break,
+                Some(Ok(Frame::Binary(_))) => {}
             },
         }
     }

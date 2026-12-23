@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use resend_rs::types::{CreateAttachment, CreateEmailBaseOptions};
 use resend_rs::{Config, ConfigBuilder, Resend};
 
-use crate::from::FromAddress;
+use crate::servers::from::FromAddress;
 use crate::{LOGO, LOGO_CONTENT_ID, Mail, Mailer, UnfitMailer, Unsent};
 
 /// The key Resend's API is called with.
@@ -175,7 +175,7 @@ mod tests {
     }
 
     fn sent() -> (ResendMailer, Asked) {
-        crate::resend::tests::answering(200, r#"{"id":"mail_1"}"#)
+        crate::servers::resend::tests::answering(200, r#"{"id":"mail_1"}"#)
     }
 
     fn a_mail() -> Mail {
@@ -192,7 +192,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_mail_resend_does_not_answer_is_given_up_after_a_while() {
         // given: Resend, never answering
-        let mailer = crate::resend::tests::unanswering();
+        let mailer = crate::servers::resend::tests::unanswering();
 
         // when: a mail is sent
         let sent = mailer.send(a_mail()).await;
@@ -210,7 +210,7 @@ mod tests {
     #[tokio::test]
     async fn a_mail_goes_to_resend_with_the_key_from_the_instance_to_its_address() {
         // given: a mailer
-        let (mailer, asked) = crate::resend::tests::sent();
+        let (mailer, asked) = crate::servers::resend::tests::sent();
 
         // when: a mail is sent to ada
         mailer.send(a_mail()).await.expect("sending should succeed");
@@ -227,7 +227,7 @@ mod tests {
     #[tokio::test]
     async fn a_mail_goes_as_plain_text_and_as_html_with_the_logo_inline() {
         // given: a mailer
-        let (mailer, asked) = crate::resend::tests::sent();
+        let (mailer, asked) = crate::servers::resend::tests::sent();
 
         // when: a mail is sent
         mailer.send(a_mail()).await.expect("sending should succeed");
@@ -246,7 +246,7 @@ mod tests {
     #[tokio::test]
     async fn a_mail_someone_caused_goes_as_them_via_the_instance() {
         // given: a mailer
-        let (mailer, asked) = crate::resend::tests::sent();
+        let (mailer, asked) = crate::servers::resend::tests::sent();
 
         // when: a mail ada caused is sent
         mailer
@@ -267,7 +267,7 @@ mod tests {
     #[tokio::test]
     async fn a_mail_tells_mail_programs_how_to_unsubscribe_only_where_it_may() {
         // given: a mailer
-        let (mailer, asked) = crate::resend::tests::sent();
+        let (mailer, asked) = crate::servers::resend::tests::sent();
 
         // when: a notice is sent that may be unsubscribed from, and a code that may not
         mailer
@@ -294,7 +294,7 @@ mod tests {
     #[tokio::test]
     async fn a_mail_resend_refuses_is_unsent() {
         // given: resend refusing the mail
-        let (mailer, _) = crate::resend::tests::answering(
+        let (mailer, _) = crate::servers::resend::tests::answering(
             422,
             r#"{"statusCode":422,"name":"validation_error","message":"The from domain is not verified."}"#,
         );

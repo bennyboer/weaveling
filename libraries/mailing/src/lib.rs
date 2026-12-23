@@ -1,11 +1,7 @@
 mod dropping;
-#[cfg(served)]
-mod from;
 mod letter;
 #[cfg(served)]
-mod resend;
-#[cfg(served)]
-mod smtp;
+mod servers;
 
 use std::fmt;
 use std::sync::Mutex;
@@ -17,9 +13,7 @@ use thiserror::Error;
 pub use dropping::DroppingMailer;
 pub use letter::{Block, Foot, Letter, Link, Passage, Said, host_of};
 #[cfg(served)]
-pub use resend::{ResendKey, ResendMailer};
-#[cfg(served)]
-pub use smtp::{Security, SmtpLogin, SmtpMailer, SmtpServer};
+pub use servers::{ResendKey, ResendMailer, Security, SmtpLogin, SmtpMailer, SmtpServer};
 
 /// The Weaveling logo every mail shows above its card, as a PNG.
 /// A mailer attaches it inline, named by `LOGO_CONTENT_ID`, as many mail programs show neither SVG nor `data:` images.

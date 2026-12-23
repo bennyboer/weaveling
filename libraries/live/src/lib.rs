@@ -15,7 +15,7 @@ pub use authorizing::AccessWatch;
 pub use broadcaster::{Broadcaster, Channel, Frames, Hearing};
 pub use broadcasting::{BroadcastChangesListener, frame_of};
 pub use gate::{Admission, Gate, GatedTopic, admitted};
-#[cfg(served)]
-pub use subscribing::live_socket;
-pub use subscribing::{About, LARGEST_ASKED, Refused, Sieve, Subscribed, Topic, Topics};
+pub use subscribing::{
+    About, LARGEST_ASKED, Refused, Sieve, Subscribed, Topic, Topics, live_socket,
+};
 pub use telling::Teller;
