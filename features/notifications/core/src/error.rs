@@ -29,6 +29,8 @@ pub enum NotificationsError {
     Projects(#[from] ProjectsError),
     #[error(transparent)]
     Tombstones(#[from] TombstonesError),
+    #[error("the account's address is not known to the notifications yet")]
+    AddressNotKnownYet,
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
 }

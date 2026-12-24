@@ -10,6 +10,8 @@ use crate::writing::structure::Structure;
 #[derive(Clone, Copy)]
 pub struct LooseScenes {
     listed: RwSignal<Option<Vec<SceneId>>>,
+    /// The scenes deleted here, kept out when a listing or a summary told late still names them.
+    deleted: StoredValue<HashSet<SceneId>>,
     structure: Structure,
     scenes: SceneCopies,
 }
@@ -18,6 +20,7 @@ impl LooseScenes {
     pub fn of(structure: Structure, scenes: SceneCopies) -> Self {
         Self {
             listed: RwSignal::new(None),
+            deleted: StoredValue::new(HashSet::new()),
             structure,
             scenes,
         }
@@ -25,26 +28,43 @@ impl LooseScenes {
 
     pub fn delete(self, scene: SceneId) {
         let before = self.listed.get_untracked();
+        self.deleted
+            .update_value(|deleted| _ = deleted.insert(scene.clone()));
         self.listed.update(|listed| {
             if let Some(listed) = listed {
                 listed.retain(|held| held != &scene);
             }
         });
-        let deleting = self.scenes.deleted(scene);
+        let deleting = self.scenes.deleted(scene.clone());
 
         task::spawn_local(async move {
             if !deleting.await {
+                _ = self
+                    .deleted
+                    .try_update_value(|deleted| deleted.remove(&scene));
                 _ = self.listed.try_set(before);
             }
         });
     }
 
     pub fn remember(self, listed: &[SceneSummary]) {
-        self.listed
-            .set(Some(listed.iter().map(|scene| scene.id.clone()).collect()));
+        let kept = self.deleted.with_value(|deleted| {
+            listed
+                .iter()
+                .map(|scene| scene.id.clone())
+                .filter(|scene| !deleted.contains(scene))
+                .collect()
+        });
+        self.listed.set(Some(kept));
     }
 
     pub fn include(self, scenes: Vec<SceneId>) {
+        let scenes: Vec<SceneId> = self.deleted.with_value(|deleted| {
+            scenes
+                .into_iter()
+                .filter(|scene| !deleted.contains(scene))
+                .collect()
+        });
         self.listed.update(|listed| {
             if let Some(listed) = listed {
                 for scene in scenes {

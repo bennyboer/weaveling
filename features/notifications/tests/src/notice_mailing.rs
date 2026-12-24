@@ -14,8 +14,8 @@ use notifications_core::{
     About, AccountLanguages, AccountParts, AccountsError, AddressDigest, AddressKey, Block,
     BlockLink, BlockedBy, BlockedFrom, BlockedSubject, Channel, FeedbackLink, GuestInvitationLink,
     GuestLink, HearsBlocks, InMemoryAccountPeople, NoticeId, NoticeMailing, NotificationStores,
-    NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
-    SpokenLanguage, Undelivered, UnsubscribeToken,
+    NotificationsCore, NotificationsError, Person, ProjectLink, ReadingCopyLink, Recipient, Role,
+    Sharable, Shared, SpokenLanguage, Undelivered, UnsubscribeToken,
 };
 use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use notifications_messaging::MailNoticeListener;
@@ -675,22 +675,36 @@ async fn a_notice_is_recorded_as_not_delivered_where_its_mail_cannot_go_out() {
 }
 
 #[tokio::test]
-async fn a_notice_for_an_account_whose_address_is_not_known_is_recorded_as_not_delivered() {
-    // given: a mention of bo, who is not remembered with an address
+async fn a_notice_for_an_account_whose_address_is_not_heard_of_yet_is_refused_and_mailed_once_it_is()
+ {
+    // given: a mention of bo, whose address the notifications have not heard of yet
     let mailing = a_workbench();
     let notice = noted_for_bo(&mailing.notifications, mentioned()).await;
 
     // when: it is mailed
-    let told = mailed(&mailing.notifications, &notice).await;
+    let refused = mailing.notifications.deliver_by_mail(&notice).await;
 
-    // then: nothing is sent, and it is recorded as not delivered by mail
+    // then: it is refused, so it is offered again later, with nothing sent or recorded
+    assert!(matches!(
+        refused,
+        Err(NotificationsError::AddressNotKnownYet)
+    ));
     assert!(mailing.mailbox.sent_to(BO).is_empty());
     assert_eq!(
         delivered_by_mail(&mailing.notifications, &notice).await,
-        Some(false)
+        None
     );
-    // and: nobody is told instead, as bo has the bell for it
-    assert_eq!(told, None);
+
+    // when: bo's address is heard of, and the notice offered again
+    bo_signed_up(&mailing.notifications).await;
+    mailed(&mailing.notifications, &notice).await;
+
+    // then: bo gets its mail, recorded as delivered
+    assert_eq!(mailing.mailbox.sent_to(BO).len(), 1);
+    assert_eq!(
+        delivered_by_mail(&mailing.notifications, &notice).await,
+        Some(true)
+    );
 }
 
 fn the_unsubscribe_token_in(mail: &Mail) -> UnsubscribeToken {

@@ -415,6 +415,8 @@ impl NotificationsCore {
     /// A notice for a bare address is forgotten in that transaction too, whether it went out or not,
     /// as nobody ever dismisses it, and its address and the token of its link are of no use any more.
     /// A notice that does not come by mail, was tried by it already, or is gone, is left as it is.
+    /// A notice for an account whose address the notifications have not heard of yet is refused,
+    /// so it is offered again once the address may have come; a deleted account's notices are gone.
     /// The mail is claimed in a transaction of its own before it is sent, so of two senders
     /// only one sends it. If the sender stops between the claim and the record, the claim is kept
     /// until `record_claims_held_too_long` records the mail as not delivered.
@@ -435,27 +437,21 @@ impl NotificationsCore {
         }
         let (to, language) = match standing.state.recipient() {
             Recipient::Account(account) => (
-                self.address_of(None, account).await?,
+                self.known_address_of(account).await?,
                 self.accounts
                     .languages
                     .language_of(None, account)
                     .await?
                     .unwrap_or_default(),
             ),
-            Recipient::Address { email, language } => (Some(email.clone()), *language),
+            Recipient::Address { email, language } => (email.clone(), *language),
         };
         let names = self.names_about(&[about]).await?;
         if !self.claim_mail_of(notice).await? {
             return Ok(None);
         }
         let delivered = self
-            .send_mail(
-                to.as_ref(),
-                &standing.state,
-                &names,
-                language,
-                self.clock.now(),
-            )
+            .send_mail(&to, &standing.state, &names, language, self.clock.now())
             .await;
 
         self.record_mail(notice, &standing.state, delivered).await
@@ -695,6 +691,16 @@ impl NotificationsCore {
             About::not_delivered(to, about),
         )
         .await
+    }
+
+    /// The account's address, refused while the notifications have not heard of it yet.
+    async fn known_address_of(
+        &self,
+        account: &AccountId,
+    ) -> Result<EmailAddress, NotificationsError> {
+        self.address_of(None, account)
+            .await?
+            .ok_or(NotificationsError::AddressNotKnownYet)
     }
 
     async fn address_of(
