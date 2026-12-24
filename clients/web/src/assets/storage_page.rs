@@ -11,6 +11,7 @@ use crate::shared::browser::moment;
 use crate::shared::components::blocks;
 use crate::shared::components::blocks::{ListCard, PageFrame, Row};
 use crate::shared::components::dialog;
+use crate::shared::components::image;
 use crate::shared::networking::act::{Act, Here};
 use crate::shared::networking::paged::Paged;
 use crate::shared::networking::problem::Refused;
@@ -222,11 +223,10 @@ impl StorageShelf {
                 .attr("aria-label", move || speech.say("storage-view"))
                 .on(ev::click, move |_| self.look_at(viewed()))
                 .child(
-                    html::img()
+                    image::of(service::content(id.as_str(), THUMBNAIL))
                         .class("thumbnail")
-                        .src(service::content(id.as_str(), THUMBNAIL))
-                        .alt("")
-                        .attr("loading", "lazy"),
+                        .lazy()
+                        .shown(),
                 ),
             name: move || {
                 upload.with_value(|upload| crate::assets::storage_page::whose(upload, speech))
@@ -266,10 +266,9 @@ impl StorageShelf {
             "viewing-upload",
             close,
             (
-                html::img()
+                image::of(service::content(viewed.id.as_str(), VIEWED))
                     .class("viewed")
-                    .src(service::content(viewed.id.as_str(), VIEWED))
-                    .alt(""),
+                    .shown(),
                 used_in,
                 html::div().class("dialog-actions").child(
                     html::button()

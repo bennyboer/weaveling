@@ -1,6 +1,7 @@
 import { NodeSelection, Plugin, TextSelection } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
 
+import { shownIn } from "../pictures.js";
 import { SIZES, assetOf, contentOf, schema, sizeOf } from "./schema.js";
 
 export class FigureView {
@@ -33,10 +34,16 @@ export class FigureView {
     this.dom.classList.toggle("missing", !asset);
     this.contentDOM.classList.toggle("empty", node.content.size === 0);
     this.contentDOM.dataset.placeholder = this.labels().caption ?? "";
-    const src = asset ? contentOf(asset, size) : "";
-    if (this.picture.getAttribute("src") !== src) {
-      this.picture.setAttribute("src", src);
+    const address = asset ? contentOf(asset, size) : "";
+    if (this.address !== address) {
+      this.address = address;
+      this.release?.();
+      this.release = shownIn(this.picture, address);
     }
+  }
+
+  destroy() {
+    this.release?.();
   }
 
   update(node) {

@@ -1,3 +1,4 @@
+import { pictureFetched } from "../pictures.js";
 import { chosenFigure } from "./figures.js";
 import { assetOf, contentOf, sizeOf } from "./schema.js";
 
@@ -38,13 +39,7 @@ export function holdsText(data) {
 }
 
 async function pictureOf(asset, size) {
-  const fetched = await fetch(contentOf(asset, size), {
-    credentials: "same-origin",
-  });
-  if (!fetched.ok) {
-    throw new Error(`the picture could not be fetched: ${fetched.status}`);
-  }
-  const bitmap = await createImageBitmap(await fetched.blob());
+  const bitmap = await createImageBitmap(await pictureFetched(contentOf(asset, size)));
   const canvas = document.createElement("canvas");
   canvas.width = bitmap.width;
   canvas.height = bitmap.height;

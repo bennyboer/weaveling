@@ -8,6 +8,7 @@ use crate::outline::model::SectionId;
 use crate::readings::comment_here::CommentHere;
 use crate::readings::model::{Block, Book, FigureSize, Marks, Run};
 use crate::scenes::model::SceneId;
+use crate::shared::components::image;
 use crate::shared::components::scene_break;
 use crate::speech;
 
@@ -243,9 +244,7 @@ fn figure_block(asset: &str, size: FigureSize, caption: String, written: String)
     html::figure()
         .class(format!("figure {}", size.name()))
         .child((
-            html::img()
-                .src(assets::content(asset, FIGURE_WIDTH))
-                .alt(""),
+            image::of(assets::content(asset, FIGURE_WIDTH)).shown(),
             (!caption.is_empty()).then(|| {
                 html::figcaption()
                     .attr("data-block", written)

@@ -9,6 +9,7 @@ use crate::shared::components::avatar;
 use crate::shared::components::disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
+use crate::shared::components::image;
 use crate::speech;
 use crate::speech::Speech;
 
@@ -73,11 +74,9 @@ impl AccountMenu {
             (
                 avatar::tint_of(account.account.as_str()),
                 match &account.picture {
-                    Some(picture) => html::img()
+                    Some(picture) => image::of(assets::content(picture, MASTHEAD_PICTURE))
                         .class("picture")
-                        .src(assets::content(picture, MASTHEAD_PICTURE))
-                        .alt("")
-                        .into_any(),
+                        .shown(),
                     None => avatar::initial_of(&account.name).into_any(),
                 },
             )

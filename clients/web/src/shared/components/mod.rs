@@ -16,6 +16,8 @@ pub mod drawer;
 pub mod forms;
 /// The icons the page draws.
 pub mod icons;
+/// An image fetched from the server, shown wherever the client runs.
+pub mod image;
 /// Which row of a list has its menu open.
 pub mod open_menu;
 /// Cards of which one is chosen, each telling what it offers.

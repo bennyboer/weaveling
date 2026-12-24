@@ -9,6 +9,8 @@ use web_sys::AbortSignal;
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::request::{Body, Request, Response};
 
+/// Pictures the client and its scripts fetch from the app in the page.
+pub(crate) mod pictures;
 mod socket;
 
 /// A request the client hands to the app running in the same page, in plain parts.
@@ -45,6 +47,7 @@ thread_local! {
 pub fn answered_by(app: impl Answering + 'static) {
     ANSWERING.with(|kept| *kept.borrow_mut() = Some(Rc::new(app)));
     crate::shared::networking::in_page::socket::offered();
+    crate::shared::networking::in_page::pictures::offered();
 }
 
 /// The app the client was handed.

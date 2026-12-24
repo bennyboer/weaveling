@@ -9,6 +9,7 @@ use crate::assets::choosing::model::Offered;
 use crate::assets::choosing::offered;
 use crate::assets::model::AssetId;
 use crate::assets::service;
+use crate::shared::components::image;
 use crate::shared::networking::problem;
 
 /// The width the assets are fetched at to be offered as small tiles.
@@ -80,7 +81,7 @@ impl Tile {
             })
             .on(ev::click, move |_| choice.choose(self.image.get_value()))
             .child((
-                html::img().src(source).alt("").attr("loading", "lazy"),
+                image::of(source).lazy().shown(),
                 move || {
                     self.image
                         .with_value(|image| choice.copying_in(image))

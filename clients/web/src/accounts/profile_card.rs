@@ -12,6 +12,7 @@ use crate::assets::{framing, squaring};
 use crate::shared::components::avatar;
 use crate::shared::components::blocks;
 use crate::shared::components::dialog;
+use crate::shared::components::image;
 use crate::shared::networking::act::{Act, Here};
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::problem::Refused;
@@ -230,11 +231,9 @@ impl ProfileCard {
         });
 
         move || match self.shown.get() {
-            Some(picture) => html::img()
+            Some(picture) => image::of(assets::content(&picture, SHOWN))
                 .class("account-picture")
-                .src(assets::content(&picture, SHOWN))
-                .alt("")
-                .into_any(),
+                .shown(),
             None => html::span()
                 .class(format!("account-picture initial {tint}"))
                 .attr("aria-hidden", "true")

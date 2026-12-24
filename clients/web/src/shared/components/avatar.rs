@@ -2,6 +2,7 @@ use leptos::prelude::*;
 use leptos::{IntoView, html};
 
 use crate::assets::service as assets;
+use crate::shared::components::image;
 
 const TINTS: usize = 5;
 
@@ -29,12 +30,10 @@ pub fn tint_of(account: &str) -> String {
 /// The avatar is only decoration, as the name is always written beside it.
 pub fn avatar(account: &str, name: Option<&str>, picture: Option<&str>) -> impl IntoView + use<> {
     match picture {
-        Some(picture) => html::img()
+        Some(picture) => image::of(assets::content(picture, PICTURE))
             .class("avatar")
-            .src(assets::content(picture, PICTURE))
-            .alt("")
-            .attr("aria-hidden", "true")
-            .into_any(),
+            .hidden()
+            .shown(),
         None => html::span()
             .class(format!("avatar {}", tint_of(account)))
             .attr("aria-hidden", "true")
