@@ -262,6 +262,7 @@ Two things to know before you write more of these tests:
 | `cargo build-release` | Produces the optimised client, split by view, in `target/site`, and the server next to it (`cargo leptos build --release --split --project weaveling`). |
 | `cargo demo` | Builds the demo, the app and the client together in one WebAssembly file that needs no server, into `target/site-demo`, serves it at http://localhost:3300 and rebuilds it on every change (`cargo leptos watch --split --project demo`). |
 | `cd clients/web && npm test` | Runs the client's end-to-end tests in a real browser. Starts the server itself if it is not already running, and reuses it if it is. |
+| `cd clients/web && npm run test:demo` | Tries the demo in a real browser, on a desktop and on a phone, at :3310. With `DEMO_SITE=target/site-demo` it serves a demo already built there instead of building one. CI builds the release demo, tries it so and publishes it to GitHub Pages at https://demo.weaveling.de on every push to `main` ([.github/workflows/demo.yml](./.github/workflows/demo.yml)). |
 
 ### Layout
 

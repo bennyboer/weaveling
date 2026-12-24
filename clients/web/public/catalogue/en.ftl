@@ -16,6 +16,12 @@ theme-dark = Dark
 language = Language
 masthead-more = More
 masthead-this-project = This project
+demo-note-label = About this demo
+demo-note-title = Demo
+demo-note = Your work stays only in this tab. A reload loses it. Please don't use the demo for real work.
+demo-note-link = Go to weaveling.de
+demo-note-hide = Hide
+demo-note-show = Show the note about the demo
 language-machine-translated = { $language } (machine-translated)
 
 workspace-heading = Your projects

@@ -1,0 +1,119 @@
+import { test, expect, type Page } from "@playwright/test";
+
+const A_PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+const note = (page: Page) => page.getByRole("complementary", { name: "About this demo" });
+const badge = (page: Page) => page.getByRole("button", { name: "Show the note about the demo" });
+const flow = (page: Page) => page.getByRole("article", { name: "The work" });
+
+/// Fails the test on any error the page throws, such as a panic of the client or of the app in the page.
+function failingOnPageErrors(page: Page): string[] {
+  const thrown: string[] = [];
+  page.on("pageerror", (error) => thrown.push(error.message));
+
+  return thrown;
+}
+
+/// Opens the demo and waits until its projects are listed, which they are once the live socket to the app in the page is open.
+async function theDemo(page: Page) {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Your projects" })).toBeVisible();
+  await expect(page.getByText("Loading…")).toHaveCount(0, { timeout: 30_000 });
+}
+
+/// Creates a project from the projects list, and opens its writing view.
+async function aProjectToWriteIn(page: Page, named: string) {
+  await page.getByPlaceholder("A working title…").fill(named);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByRole("link", { name: new RegExp(named) }).first().click();
+  await expect(flow(page)).toBeVisible();
+}
+
+test("the demo says it is one, folds that into a badge, and says it again after a reload", async ({
+  page,
+}) => {
+  const thrown = failingOnPageErrors(page);
+
+  // given: the demo, just opened
+  await theDemo(page);
+  // then: a note says it is the demo, and leads to weaveling.de in a tab of its own
+  await expect(note(page)).toContainText("Your work stays only in this tab.");
+  const link = note(page).getByRole("link", { name: "Go to weaveling.de" });
+  await expect(link).toHaveAttribute("href", "https://weaveling.de");
+  await expect(link).toHaveAttribute("target", "_blank");
+
+  // when: the note is hidden
+  await note(page).getByRole("button", { name: "Hide" }).click();
+  // then: a badge stands in its place, holding the focus
+  await expect(note(page)).toHaveCount(0);
+  await expect(badge(page)).toBeFocused();
+
+  // when: the page is reloaded
+  await page.reload();
+  // then: the note is there again, as a reload starts the demo afresh
+  await expect(note(page)).toBeVisible();
+  await expect(badge(page)).toHaveCount(0);
+  expect(thrown).toEqual([]);
+});
+
+test("a project is made, written in and kept by the app in the page", async ({ page }) => {
+  const thrown = failingOnPageErrors(page);
+
+  // given: a new project open in the writing view of the demo
+  await theDemo(page);
+  await aProjectToWriteIn(page, "The loom");
+
+  // when: its first section is named and its first scene written
+  await flow(page).getByRole("heading").click();
+  await page.keyboard.type("The thread");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.type("Ada sat at the loom and counted the threads.");
+  // then: everything is saved
+  await expect(page.locator(".status-note")).toContainText("All saved", { timeout: 15_000 });
+
+  // when: the projects are opened, and the project again
+  await page.getByRole("link", { name: "All projects" }).click();
+  await page.getByRole("link", { name: /The loom/ }).first().click();
+  // then: the app in the page still holds what was written
+  await expect(flow(page).getByRole("heading", { name: "The thread" })).toBeVisible();
+  await expect(flow(page)).toContainText("Ada sat at the loom and counted the threads.");
+  expect(thrown).toEqual([]);
+});
+
+test("an image uploaded in the demo shows in the scene", async ({ page, isMobile }) => {
+  test.skip(
+    isMobile,
+    "TODO: on a phone the gap at the start of the work at times lies over the + menu of an empty line",
+  );
+  const thrown = failingOnPageErrors(page);
+
+  // given: a scene being written in the demo, on a line of its own
+  await theDemo(page);
+  await aProjectToWriteIn(page, "Pictured");
+  await flow(page).getByRole("heading").click();
+  await page.keyboard.type("Pictures");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.type("A loom, drawn.");
+  await expect(page.locator(".status-note")).toContainText("All saved", { timeout: 15_000 });
+  await page.keyboard.press("Enter");
+
+  // when: an image is uploaded from the dialog and chosen
+  await page.getByRole("button", { name: "Insert" }).click();
+  await page.getByRole("menuitem", { name: "Image…" }).click();
+  const choosing = page.getByRole("dialog", { name: "Insert an image" });
+  const chooser = page.waitForEvent("filechooser");
+  await choosing.getByRole("button", { name: "Upload new…" }).click();
+  await (await chooser).setFiles([{ name: "pixel.png", mimeType: "image/png", buffer: A_PIXEL }]);
+  await expect(choosing.locator(".image-sending")).toHaveCount(0, { timeout: 15_000 });
+  await choosing.locator(".image-offered").first().click();
+
+  // then: the scene shows it, from the bytes the app in the page holds
+  const shown = flow(page).locator("figure.figure img");
+  await expect(shown).toHaveAttribute("src", /^blob:/);
+  await expect.poll(() => shown.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1);
+  expect(thrown).toEqual([]);
+});

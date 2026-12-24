@@ -1,3 +1,5 @@
+/// The note that tells the demo is not for real work, where the build is the demo.
+mod demo_note;
 /// The link to a project's members in the masthead.
 mod members_link;
 /// The masthead's ⋮ menu: the language, the theme and further ways.
@@ -24,6 +26,7 @@ use crate::shared::browser::theme;
 use crate::shared::components::disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
+use crate::shell::demo_note::DemoNote;
 use crate::speech;
 use crate::speech::picker;
 
@@ -89,6 +92,8 @@ pub fn masthead(inside: Option<Inside>) -> impl IntoView {
         .as_ref()
         .map(|inside| Views::of(&inside.project, inside.here));
 
+    let demo_note = DemoNote::here();
+
     let header = html::header().class("masthead").child((
         view! {
             <A href=route::WORKSPACE attr:class="wordmark" attr:aria-label=speech::said("masthead-all-projects")>
@@ -96,6 +101,7 @@ pub fn masthead(inside: Option<Inside>) -> impl IntoView {
                 <span>"Weaveling"</span>
             </A>
         },
+        demo_note.clone().badge(),
         inside
             .zip(views.clone())
             .map(|(inside, views)| whereabouts(inside, views, phone_sized, sharing)),
@@ -111,7 +117,7 @@ pub fn masthead(inside: Option<Inside>) -> impl IntoView {
         },
     ));
 
-    (header, path::path_bar(views))
+    (demo_note.band(), header, path::path_bar(views))
 }
 
 const PHONE: &str = "(width <= 30rem)";

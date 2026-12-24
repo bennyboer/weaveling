@@ -54,6 +54,11 @@ pub enum Icon {
     Remark,
     Watch,
     Chevron,
+    #[cfg_attr(
+        not(feature = "in-page"),
+        expect(dead_code, reason = "only the demo's note shows it")
+    )]
+    Info,
 }
 
 impl Icon {
@@ -74,6 +79,7 @@ impl Icon {
             Icon::Remove => "M18 6 6 18M6 6l12 12",
             Icon::Scene => "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6",
             Icon::Hollow => "M12 8v4M12 16h.01",
+            Icon::Info => "M12 11v5M12 8h.01",
             Icon::Plus => "M12 5v14M5 12h14",
             Icon::Quill => "M17.25 2.25 21.75 6.75 8.25 20.25 2.25 21.75 3.75 15.75z",
             Icon::Idea => "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z",
@@ -149,7 +155,7 @@ impl Icon {
 
 pub fn mark(icon: Icon) -> impl IntoView {
     let drawn = icon.drawn();
-    let ringed = matches!(icon, Icon::Hollow);
+    let ringed = matches!(icon, Icon::Hollow | Icon::Info);
 
     view! {
         <svg

@@ -8,6 +8,7 @@
     "test:accounts": "playwright test --config playwright.accounts.config.ts",
     "test:nats": "playwright test --config playwright.nats.config.ts",
     "test:instances": "playwright test --config playwright.instances.config.ts",
+    "test:demo": "playwright test --config playwright.demo.config.ts",
     "build:js": "node js/build.mjs"
   },
   "devDependencies": {
