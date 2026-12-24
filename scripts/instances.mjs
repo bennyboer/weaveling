@@ -41,7 +41,7 @@ run("docker", [
   "--force-recreate",
   "postgres-instances",
 ]);
-run("cargo", ["leptos", "build", "--split"]);
+run("cargo", ["leptos", "build", "--split", "--project", "weaveling"]);
 
 const shared = {
   ...process.env,

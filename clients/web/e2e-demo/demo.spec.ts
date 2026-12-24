@@ -70,6 +70,7 @@ test("a project is made, written in and kept by the app in the page", async ({ p
   // when: its first section is named and its first scene written
   await flow(page).getByRole("heading").click();
   await page.keyboard.type("The thread");
+  await expect(page.locator(".status-note")).toContainText("All saved", { timeout: 15_000 });
   await page.keyboard.press("ArrowDown");
   await page.keyboard.type("Ada sat at the loom and counted the threads.");
   // then: everything is saved
@@ -79,7 +80,7 @@ test("a project is made, written in and kept by the app in the page", async ({ p
   await page.getByRole("link", { name: "All projects" }).click();
   await page.getByRole("link", { name: /The loom/ }).first().click();
   // then: the app in the page still holds what was written
-  await expect(flow(page).getByRole("heading", { name: "The thread" })).toBeVisible();
+  await expect(flow(page).getByRole("heading", { name: "The thread", exact: true })).toBeVisible();
   await expect(flow(page)).toContainText("Ada sat at the loom and counted the threads.");
   expect(thrown).toEqual([]);
 });
@@ -96,6 +97,7 @@ test("an image uploaded in the demo shows in the scene", async ({ page, isMobile
   await aProjectToWriteIn(page, "Pictured");
   await flow(page).getByRole("heading").click();
   await page.keyboard.type("Pictures");
+  await expect(page.locator(".status-note")).toContainText("All saved", { timeout: 15_000 });
   await page.keyboard.press("ArrowDown");
   await page.keyboard.type("A loom, drawn.");
   await expect(page.locator(".status-note")).toContainText("All saved", { timeout: 15_000 });

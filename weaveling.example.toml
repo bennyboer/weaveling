@@ -38,7 +38,7 @@
 # sign_in_over_plain_http = false
 #
 # The built client the server hands out beside /api, the folder
-# `cargo leptos build --release --split` makes. Left out, the server hands out no
+# `cargo leptos build --release --split --project weaveling` makes. Left out, the server hands out no
 # client, unless cargo-leptos started it, which names the folder it built.
 # WEAVELING_CLIENT_DIR
 # client_dir = "target/site"
