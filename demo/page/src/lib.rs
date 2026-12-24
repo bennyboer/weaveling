@@ -2,13 +2,13 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use assembly::{Accounts, Adapters, Chores, Relays};
 use axum::Router;
 use axum::body::Body;
 use axum::http::{self, StatusCode};
 use client_web::in_page::{Answered, Answering, Asked};
 use clock::{Clock, SystemClock};
 use outbox::Cadence;
-use service_app::{Accounts, Adapters, Chores, Relays};
 use sockets::in_the_page::{Arriving, Socket};
 use tower::ServiceExt;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -29,7 +29,7 @@ impl InThePage {
         let outboxes = adapters.outboxes();
         let consumer = adapters.consuming();
         let chores = adapters.chores();
-        let routes = service_app::app(adapters);
+        let routes = assembly::app(adapters);
 
         Self {
             routes,

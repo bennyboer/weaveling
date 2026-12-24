@@ -11,7 +11,7 @@ use tokio::net::TcpListener;
 use tokio::signal::unix::SignalKind;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
-use weaveling_service_api::{
+use weaveling_instance::{
     Accounts, Adapters, Backend, Chores, Mailing, Relays, Settings, Settling, Transport,
 };
 
@@ -123,7 +123,7 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
         .handling_at_most_at_once(or_stop(settings.messages_handled_at_once()));
     let settling = adapters.settling();
     let chores = adapters.chores();
-    let mut routes = weaveling_service_api::app(adapters).layer(TraceLayer::new_for_http());
+    let mut routes = weaveling_instance::app(adapters).layer(TraceLayer::new_for_http());
     let consumers = or_stop(
         consuming
             .ready()
@@ -132,14 +132,14 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
     );
     if let Some(client) = settings.client() {
         tracing::info!("handing out the client built in {}", client.dir.display());
-        routes = weaveling_service_api::serving_the_client(routes, client);
+        routes = weaveling_instance::serving_the_client(routes, client);
     }
-    let routes = weaveling_service_api::answering_only_its_own(
+    let routes = weaveling_instance::answering_only_its_own(
         routes,
         settings.public_url().as_deref(),
         or_stop(settings.hosts()),
     );
-    let routes = weaveling_service_api::shielded(
+    let routes = weaveling_instance::shielded(
         routes,
         settings.public_url().as_deref(),
         settings.client().and_then(|client| client.changes_told_at),
@@ -148,7 +148,7 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
         tracing::warn!(
             "sign-in over plain http is on: session cookies go out without Secure, so whoever listens on the network can take them and act as whoever they belong to; only ever on a network you trust"
         );
-        weaveling_service_api::signing_in_over_plain_http(routes)
+        weaveling_instance::signing_in_over_plain_http(routes)
     } else {
         routes
     };

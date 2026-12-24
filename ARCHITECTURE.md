@@ -140,7 +140,7 @@ There are four test scopes, and keeping them apart matters:
 | **Unit** | is this type's logic right? (`ProjectName` validation, id ordering) | the crate that owns the code |
 | **Port conformance** | does every backend honor what the port promises? | `adapters/<port>/src/suite.rs` |
 | **Feature behavior** | does the feature behave correctly through its facade and router, with real adapters? | `features/<name>/tests` |
-| **App wiring** | is the feature mounted at the right path with the right middleware? | `services/api/tests` — smoke tests only |
+| **App wiring** | is the feature mounted at the right path with the right middleware? | `services/instance/tests` — smoke tests only |
 | **Client behavior** | does the browser actually do the right thing? | `clients/web/e2e` — Playwright, real browser, real stack |
 
 Feature tests are written **from a business perspective**: they assert observable outcomes, never collaborations. "The store was not called" is a technical detail invisible to any client, and asserting it couples the test to the current call order. Spy on a collaborator only when the interaction *is* the requirement — don't charge a card twice, don't send two emails — which a read from our own store never is.

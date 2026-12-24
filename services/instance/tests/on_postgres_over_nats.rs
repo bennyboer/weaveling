@@ -8,7 +8,7 @@ mod postgres;
 
 use async_trait::async_trait;
 use test_harness::NatsFixture;
-use weaveling_service_api::{Messages, Storage, Transport};
+use weaveling_instance::{Messages, Storage, Transport};
 
 use journeys::{Backend, Journey, until};
 use postgres::OnPostgres;

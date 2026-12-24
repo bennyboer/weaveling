@@ -247,7 +247,7 @@ Nothing is kept for ever by default. A store that is never cleaned up says why. 
 *Decided with the user 2026-12-20.* A log line or a log field never holds a name, an email address, a token or a code, nor a mail's body. An id is enough to find something again: a notice's, an account's, a message's. An error that is logged says so in its `Display` and in its `Debug`, as `mailing::Unsent` leaves out the address it was for. There are two exceptions, both named here:
 
 - The `LoggingMailer` writes whole mails into the log. It is chosen only to try out an instance on one's own.
-- The service writes the operator's setup code into the log once at start, while the instance has no operator yet (`services/api/src/main.rs`). Whoever runs the instance reads it there to open `/setup`. It is good for nothing once an operator is set up. *Agreed with the user 2026-12-20.*
+- The service writes the operator's setup code into the log once at start, while the instance has no operator yet (`services/instance/src/main.rs`). Whoever runs the instance reads it there to open `/setup`. It is good for nothing once an operator is set up. *Agreed with the user 2026-12-20.*
 
 ## Mail nobody asked for goes through notifications
 
@@ -350,11 +350,11 @@ These points are checked in the review of every slice that writes data or sends 
 - **A message is taken in by one instance, its neighbour perhaps by another at the same time.** So every listener follows "Received twice, received late" above.
 - **A chore is done once.** It takes its lease before it does anything (`chores::LeasedChores`).
 - **A secret that must agree is a setting.** Every instance is given the same `address_key` and passkey sealing key. A key drawn at start is good for its own instance alone.
-- **It is tested with several instances.** A test that claims something holds across instances builds two of them in one process, on one store and one `InProcessBroadcasting`, as `relayed_scenes` and `key_service` do. What holds for the whole service is tested on three, each on a runtime of its own with pools and a NATS connection of its own, so one can crash or be swapped for a new one (`services/api/tests/instances`). The browser suite runs through two behind one address (`npm run test:instances`).
+- **It is tested with several instances.** A test that claims something holds across instances builds two of them in one process, on one store and one `InProcessBroadcasting`, as `relayed_scenes` and `key_service` do. What holds for the whole service is tested on three, each on a runtime of its own with pools and a NATS connection of its own, so one can crash or be swapped for a new one (`services/instance/tests/instances`). The browser suite runs through two behind one address (`npm run test:instances`).
 
 ## The app runs where a served instance cannot
 
-*Settled with the user 2026-12-23, for the demo in the browser.* **The app is assembled in `services/app`, which builds for the browser too.** `Adapters` and `app` live there, and nothing in that crate needs a machine of its own. What only a served instance has lives in `services/api`, the server around the app: reading the settings, the mail servers, NATS, serving the client's files, listening on a port.
+*Settled with the user 2026-12-23, for the demo in the browser.* **The app is assembled in `services/assembly`, which builds for the browser too.** The two names say what each is: the assembly is every feature put together, and `services/instance` is one served instance of it. `Adapters` and `app` live there, and nothing in that crate needs a machine of its own. What only a served instance has lives in `services/instance`, the server around the app: reading the settings, the mail servers, NATS, serving the client's files, listening on a port.
 
 - **The server connects, the app is handed what it connected to.** NATS comes in as a `Carrier` and mail as a `Mailer`, so the app never learns what carries its messages or sends its mails.
 - **Code that cannot build for the browser is marked `#[cfg(served)]`.** The alias stands for `not(target_family = "wasm")`, and each crate that uses it sets it in a `build.rs` with `cfg_aliases`. Its dependencies go under `[target.'cfg(not(target_family = "wasm"))'.dependencies]`, since a manifest cannot use the alias. Cargo features are not used for this, because features add up across the whole build, so one crate forgetting `default-features = false` would bring the server back into the browser.

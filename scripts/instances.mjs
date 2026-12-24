@@ -18,7 +18,7 @@ const target = process.env.CARGO_TARGET_DIR ?? resolve(root, "target");
 const binary = resolve(
   target,
   "debug",
-  process.platform === "win32" ? "weaveling-service-api.exe" : "weaveling-service-api",
+  process.platform === "win32" ? "weaveling-instance.exe" : "weaveling-instance",
 );
 const ports = [3201, 3202];
 const balancedAt = 3200;

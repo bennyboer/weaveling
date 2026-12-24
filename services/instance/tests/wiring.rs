@@ -20,12 +20,12 @@ use outbox::Cadence;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tower::ServiceExt;
-use weaveling_service_api::{
+use weaveling_instance::{
     Accounts, Adapters, MailCaps, Mailing, Relays, Secrets, ServedClient, SignUp, Storage,
 };
 
 async fn an_app() -> Router {
-    weaveling_service_api::app(Adapters::in_memory(Accounts::Off, Arc::new(SystemClock)).await)
+    weaveling_instance::app(Adapters::in_memory(Accounts::Off, Arc::new(SystemClock)).await)
 }
 
 async fn get(path: &str) -> (StatusCode, String) {
@@ -110,7 +110,7 @@ fn a_built_client() -> PathBuf {
 }
 
 async fn handed_out(client: ServedClient, path: &str) -> (StatusCode, String) {
-    let response = weaveling_service_api::serving_the_client(an_app().await, client)
+    let response = weaveling_instance::serving_the_client(an_app().await, client)
         .oneshot(
             Request::builder()
                 .uri(path)
@@ -169,7 +169,7 @@ async fn handed_out_encoded(
         asked = asked.header(ACCEPT_ENCODING, accepted);
     }
 
-    weaveling_service_api::serving_the_client(an_app().await, client)
+    weaveling_instance::serving_the_client(an_app().await, client)
         .oneshot(asked.body(Body::empty()).expect("should build the request"))
         .await
         .expect("the app should respond")
@@ -217,7 +217,7 @@ async fn a_file_of_the_client_is_handed_out_compressed_where_taken_and_asked_aga
 #[tokio::test]
 async fn an_answer_of_the_api_is_compressed_where_the_browser_takes_it() {
     // given: a project made, on the server beside the client
-    let served = weaveling_service_api::serving_the_client(
+    let served = weaveling_instance::serving_the_client(
         an_app().await,
         ServedClient {
             dir: a_built_client(),
@@ -295,7 +295,7 @@ async fn an_address_under_the_api_that_is_none_is_not_found() {
 }
 
 async fn signing_up(accounts: Accounts) -> StatusCode {
-    let server = TestServer::new(weaveling_service_api::app(
+    let server = TestServer::new(weaveling_instance::app(
         Adapters::in_memory(accounts, Arc::new(SystemClock)).await,
     ));
 
@@ -334,7 +334,7 @@ async fn the_service_says_whether_it_keeps_accounts_and_who_may_sign_up() {
             json!({ "accounts": null }),
         ),
     ] {
-        let server = TestServer::new(weaveling_service_api::app(
+        let server = TestServer::new(weaveling_instance::app(
             Adapters::in_memory(accounts, Arc::new(SystemClock))
                 .await
                 .signing_up(sign_up),
@@ -356,7 +356,7 @@ async fn the_service_says_whether_it_keeps_accounts_and_who_may_sign_up() {
 #[tokio::test]
 async fn the_service_says_whether_totp_can_be_set_up_and_keys_added() {
     // given: a server holding a TOTP key and told where it is served
-    let server = TestServer::new(weaveling_service_api::app(
+    let server = TestServer::new(weaveling_instance::app(
         Adapters::in_memory(Accounts::On, Arc::new(SystemClock))
             .await
             .sealing_totp_secrets(
@@ -383,7 +383,7 @@ async fn the_service_says_whether_totp_can_be_set_up_and_keys_added() {
 #[tokio::test]
 async fn a_server_signing_up_by_invitation_refuses_a_plain_sign_up_and_takes_links() {
     // given: a server signing up by invitation
-    let server = TestServer::new(weaveling_service_api::app(
+    let server = TestServer::new(weaveling_instance::app(
         Adapters::in_memory(Accounts::On, Arc::new(SystemClock))
             .await
             .signing_up(SignUp::ByInvitation),
@@ -417,7 +417,7 @@ async fn a_server_signing_up_by_invitation_refuses_a_plain_sign_up_and_takes_lin
 #[tokio::test]
 async fn unless_told_otherwise_anyone_may_sign_up() {
     // given: a server with accounts told nothing about signing up
-    let server = TestServer::new(weaveling_service_api::app(
+    let server = TestServer::new(weaveling_instance::app(
         Adapters::in_memory(Accounts::On, Arc::new(SystemClock)).await,
     ));
 
@@ -431,7 +431,7 @@ async fn unless_told_otherwise_anyone_may_sign_up() {
 #[tokio::test]
 async fn with_accounts_on_the_work_waits_behind_signing_in() {
     // given: a server with accounts
-    let server = TestServer::new(weaveling_service_api::app(
+    let server = TestServer::new(weaveling_instance::app(
         Adapters::in_memory(Accounts::On, Arc::new(SystemClock)).await,
     ));
 
@@ -459,7 +459,7 @@ async fn with_accounts_on_the_work_waits_behind_signing_in() {
 #[tokio::test]
 async fn with_accounts_on_becoming_the_operator_waits_behind_signing_in_too() {
     // given: a server with accounts
-    let server = TestServer::new(weaveling_service_api::app(
+    let server = TestServer::new(weaveling_instance::app(
         Adapters::in_memory(Accounts::On, Arc::new(SystemClock)).await,
     ));
 
@@ -500,7 +500,7 @@ async fn a_code_is_drawn_at_start_only_where_accounts_are_on() {
 #[tokio::test]
 async fn with_accounts_off_the_work_is_done_by_the_one_local_person() {
     // given: a server without accounts
-    let server = TestServer::new(weaveling_service_api::app(
+    let server = TestServer::new(weaveling_instance::app(
         Adapters::in_memory(Accounts::Off, Arc::new(SystemClock)).await,
     ));
 
@@ -696,7 +696,7 @@ async fn in_memory_a_captured_idea_travels_all_the_way_to_its_catalog() {
             ..Cadence::default()
         },
     );
-    let server = TestServer::new(weaveling_service_api::app(adapters));
+    let server = TestServer::new(weaveling_instance::app(adapters));
     let project = server
         .post("/api/projects")
         .json(&json!({ "name": "Kept in mind" }))
@@ -747,7 +747,7 @@ async fn a_server_with_a_mail_drop_leaves_each_code_there() {
     let drop = std::env::temp_dir().join(format!("weaveling-app-mail-drop-{}", std::process::id()));
     let _gone = fs::remove_dir_all(&drop);
     let mailing = Mailing::Dropped { into: drop.clone() };
-    let server = TestServer::new(weaveling_service_api::app(
+    let server = TestServer::new(weaveling_instance::app(
         Adapters::assembled(
             Storage::InMemory,
             Accounts::On,
@@ -861,7 +861,7 @@ async fn an_operator_signed_in_on_a_server_mailing_at_most(
     let server = TestServer::builder()
         .http_transport()
         .save_cookies()
-        .build(weaveling_service_api::app(adapters));
+        .build(weaveling_instance::app(adapters));
     server
         .post("/api/accounts")
         .json(&json!({ "email": "ada@example.com", "name": "Ada", "password": "correct horse battery", "operator_code": operator_code.as_str() }))
@@ -1202,7 +1202,7 @@ async fn invitations_are_made_only_where_there_are_accounts_and_only_behind_sign
         (Accounts::On, StatusCode::UNAUTHORIZED),
         (Accounts::Off, StatusCode::NOT_FOUND),
     ] {
-        let server = TestServer::new(weaveling_service_api::app(
+        let server = TestServer::new(weaveling_instance::app(
             Adapters::in_memory(accounts, Arc::new(SystemClock)).await,
         ));
 
@@ -1222,7 +1222,7 @@ async fn an_invitation_is_turned_down_by_its_link_without_signing_in_where_there
         (Accounts::On, StatusCode::UNPROCESSABLE_ENTITY),
         (Accounts::Off, StatusCode::NOT_FOUND),
     ] {
-        let server = TestServer::new(weaveling_service_api::app(
+        let server = TestServer::new(weaveling_instance::app(
             Adapters::in_memory(accounts, Arc::new(SystemClock)).await,
         ));
 
@@ -1472,7 +1472,7 @@ async fn the_one_socket_knows_every_topic_a_project_is_followed_by() {
     // given: a socket to a server
     let server = TestServer::builder()
         .http_transport()
-        .build(weaveling_service_api::app(
+        .build(weaveling_instance::app(
             Adapters::in_memory(Accounts::Off, Arc::new(SystemClock)).await,
         ));
     let mut socket = server
@@ -1524,7 +1524,7 @@ async fn the_one_socket_is_there_only_behind_signing_in_where_there_are_accounts
     ] {
         let server = TestServer::builder()
             .http_transport()
-            .build(weaveling_service_api::app(
+            .build(weaveling_instance::app(
                 Adapters::in_memory(accounts, Arc::new(SystemClock)).await,
             ));
 

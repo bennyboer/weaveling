@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
+use assembly::{Adapters, Carried, Carrier};
 use chores::{Chore, ChoreLeases};
 use clock::Clock;
 use jetstream::{FillingAlarm, JetStream, NatsBroadcasting};
 use messaging::{Broadcasting, Publisher};
-use service_app::{Adapters, Carried, Carrier};
 
 use crate::{Consuming, NatsConsuming};
 

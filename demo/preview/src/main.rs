@@ -2,11 +2,11 @@ use std::env;
 use std::path::PathBuf;
 
 use axum::Router;
-use service_api::ServedClient;
+use instance::ServedClient;
 use tokio::net::TcpListener;
 
 const SITE_ROOT: &str = "target/site-demo";
-const SITE_ADDR: &str = "127.0.0.1:3200";
+const SITE_ADDR: &str = "127.0.0.1:3300";
 
 /// Serves the demo's built files, as GitHub Pages will, so it can be tried here first.
 /// There is no server behind it: the app runs in the page.
@@ -18,7 +18,7 @@ async fn main() {
     let changes_told_at = (env::var("LEPTOS_WATCH").as_deref() == Ok("true"))
         .then(|| env::var("LEPTOS_RELOAD_PORT").ok()?.trim().parse().ok())
         .flatten();
-    let routes = service_api::serving_the_client(
+    let routes = instance::serving_the_client(
         Router::new(),
         ServedClient {
             dir,

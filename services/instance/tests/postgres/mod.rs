@@ -4,7 +4,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
-use weaveling_service_api::{Storage, Unprepared};
+use weaveling_instance::{Storage, Unprepared};
 use wiring::Databases;
 
 use crate::journeys::{Backend, DATABASES};

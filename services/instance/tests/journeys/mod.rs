@@ -14,7 +14,7 @@ use mailing::{LoggingMailer, Mailer};
 use outbox::Cadence;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
-use weaveling_service_api::{
+use weaveling_instance::{
     Accounts, Adapters, AssetSettings, MailCaps, Mailing, Messages, Relays, Secrets, Storage,
 };
 
@@ -91,7 +91,7 @@ const PURGING_PROJECTS: &str = "purge-the-projects-trash";
 const PAST_THE_TRASH: time::Duration = time::Duration::days(31);
 
 pub async fn a_server_on<B: Backend>(backend: &B) -> TestServer {
-    TestServer::new(weaveling_service_api::app(
+    TestServer::new(weaveling_instance::app(
         adapters_on(backend, Accounts::Off, Arc::new(Later::default())).await,
     ))
 }
@@ -136,7 +136,7 @@ fn every_chore(adapters: &Adapters) -> Vec<Arc<dyn Chore>> {
 async fn served_and_relayed(adapters: Adapters, messages: Messages) -> (TestServer, Relays) {
     let consuming = messages.consuming(&adapters);
     let outboxes = adapters.outboxes();
-    let server = TestServer::new(weaveling_service_api::app(adapters));
+    let server = TestServer::new(weaveling_instance::app(adapters));
     let consumers = consuming
         .ready()
         .await
@@ -170,7 +170,7 @@ impl<B: Backend> Journey<B> {
 
         Self {
             backend,
-            server: TestServer::new(weaveling_service_api::app(adapters)),
+            server: TestServer::new(weaveling_instance::app(adapters)),
             relays: None,
             drop: None,
             clock,

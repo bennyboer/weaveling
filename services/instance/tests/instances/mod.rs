@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use test_harness::NatsFixture;
 use tokio::runtime::Runtime;
-use weaveling_service_api::{
+use weaveling_instance::{
     Accounts, Adapters, AssetSettings, Chore, ChoreLeases, Chores, LeasedChores, MailCaps, Relays,
     Secrets, Settling, Storage, Transport, Unprepared,
 };
@@ -191,7 +191,7 @@ impl Fleet {
                 let shutdown = Shutdown::new();
                 let server = TestServer::builder()
                     .http_transport()
-                    .build(weaveling_service_api::app(adapters).layer(Extension(shutdown.clone())));
+                    .build(weaveling_instance::app(adapters).layer(Extension(shutdown.clone())));
                 let consumers = consuming
                     .ready()
                     .await

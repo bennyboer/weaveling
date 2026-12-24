@@ -8,6 +8,12 @@ mod plain_http;
 mod settings;
 mod shielding;
 
+pub use assembly::{
+    Accounts, Adapters, AssetSettings, Carried, Carrier, Chore, ChoreLeases, Chores, Flakiness,
+    LeasedChores, MailCaps, Relays, Secrets, Setting, Settling, SignUp, Storage, Unflaky,
+    Unprepared, UnreadableAccounts, UnreadableSignUp, WEAVELING_ACCOUNTS, WEAVELING_FLAKY,
+    WEAVELING_SIGN_UP, app,
+};
 pub use backend::{Backend, Unchosen, WEAVELING_DATA, WEAVELING_DATABASE_URL};
 pub use client::{ServedClient, serving_the_client};
 pub use consuming::{Consumers, Consuming, NatsConsuming};
@@ -15,12 +21,6 @@ pub use its_own::answering_only_its_own;
 pub use mail::{Mailing, Unmailable, WEAVELING_MAIL_DROP, WEAVELING_MAIL_LOG};
 pub use messages::Messages;
 pub use plain_http::signing_in_over_plain_http;
-pub use service_app::{
-    Accounts, Adapters, AssetSettings, Carried, Carrier, Chore, ChoreLeases, Chores, Flakiness,
-    LeasedChores, MailCaps, Relays, Secrets, Setting, Settling, SignUp, Storage, Unflaky,
-    Unprepared, UnreadableAccounts, UnreadableSignUp, WEAVELING_ACCOUNTS, WEAVELING_FLAKY,
-    WEAVELING_SIGN_UP, app,
-};
 pub use settings::{
     POOL_PER_FEATURE, Sending, Settings, Through, Transport, UnfitSize, Unlistenable,
     UnreadableAssets, UnreadableConsumers, UnreadableHosts, UnreadableMailCap,

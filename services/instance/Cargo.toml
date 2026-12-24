@@ -1,5 +1,5 @@
 [package]
-name = "weaveling-service-api"
+name = "weaveling-instance"
 version.workspace = true
 edition.workspace = true
 
@@ -34,7 +34,7 @@ outbox = { version = "0.1.0", path = "../../libraries/outbox", package = "weavel
 ### FEATURES ###
 ################
 
-service-app = { version = "0.1.0", path = "../app", package = "weaveling-service-app" }
+assembly = { version = "0.1.0", path = "../assembly", package = "weaveling-assembly" }
 accounts-contract = { version = "0.1.0", path = "../../features/accounts/contract", package = "weaveling-accounts-contract" }
 guests-contract = { version = "0.1.0", path = "../../features/guests/contract", package = "weaveling-guests-contract" }
 accounts-core = { version = "0.1.0", path = "../../features/accounts/core", package = "weaveling-accounts-core" }
@@ -42,8 +42,8 @@ assets-wiring = { version = "0.1.0", path = "../../features/assets/wiring", pack
 
 [features]
 default = ["postgres", "sqlite"]
-postgres = ["service-app/postgres", "wiring/postgres"]
-sqlite = ["service-app/sqlite", "wiring/sqlite"]
+postgres = ["assembly/postgres", "wiring/postgres"]
+sqlite = ["assembly/sqlite", "wiring/sqlite"]
 
 [dev-dependencies]
 live = { version = "0.1.0", path = "../../libraries/live", package = "weaveling-live", features = ["testing"] }

@@ -157,7 +157,7 @@ Arguments for the server go after `--`, as in `cargo dev -- --config my.toml`.
 RUST_LOG=info,tower_http=debug cargo dev
 ```
 
-The API alone, without the client, still runs as `cargo run -p weaveling-service-api`.
+The API alone, without the client, still runs as `cargo run -p weaveling-instance`.
 
 ### Running a release build
 
@@ -167,10 +167,10 @@ Build the client and the server next to it. The client is split by view and size
 cargo build-release
 ```
 
-`cargo build-release` is an alias for `cargo leptos build --release --split --project weaveling`, defined in `.cargo/config.toml`. It writes the client to `target/site`: `page.html`, the styles, fonts and icons, and `pkg/` with the WebAssembly chunks. It writes the server to `target/release/weaveling-service-api` (`.exe` on Windows). The two belong together: copy both to wherever the instance runs. Then start the server and name the client's folder:
+`cargo build-release` is an alias for `cargo leptos build --release --split --project weaveling`, defined in `.cargo/config.toml`. It writes the client to `target/site`: `page.html`, the styles, fonts and icons, and `pkg/` with the WebAssembly chunks. It writes the server to `target/release/weaveling-instance` (`.exe` on Windows). The two belong together: copy both to wherever the instance runs. Then start the server and name the client's folder:
 
 ```bash
-WEAVELING_CLIENT_DIR=target/site ./target/release/weaveling-service-api --config weaveling.toml
+WEAVELING_CLIENT_DIR=target/site ./target/release/weaveling-instance --config weaveling.toml
 ```
 
 Instead of the variable, you can set `client_dir = "target/site"` under `[server]` in the settings file. Without either, the server answers only on `/api` and serves no client.
@@ -201,10 +201,10 @@ Because of that `public_url`, open the client at localhost, not at 127.0.0.1, or
 Setting both is refused. The server does not guess which one you meant. Both names have the `WEAVELING_` prefix on purpose: a `DATABASE_URL` exported for some other project must never decide where an author's work goes. Only the test harness reads the plain `DATABASE_URL`. The harness is developer tooling, so it follows the common convention.
 
 ```bash
-WEAVELING_DATA=~/weaveling cargo run -p weaveling-service-api
+WEAVELING_DATA=~/weaveling cargo run -p weaveling-instance
 
 docker compose up -d
-WEAVELING_DATABASE_URL=postgres://weaveling:weaveling@127.0.0.1:5432/weaveling cargo run -p weaveling-service-api
+WEAVELING_DATABASE_URL=postgres://weaveling:weaveling@127.0.0.1:5432/weaveling cargo run -p weaveling-instance
 ```
 
 **On PostgreSQL, size `max_connections` for the server.** Each feature keeps its own database, 17 of them, and each holds a pool of `pool_per_feature` connections (`[storage]` in the settings file, `WEAVELING_POOL_PER_FEATURE`, 3 unless set). Each feature also holds at most one connection more, which listens for the notifications that wake its relay. So set PostgreSQL's `max_connections` to at least 17 × (`pool_per_feature` + 1), which is 68 unless set, plus what else connects, such as `psql` or a backup. PostgreSQL allows 100 unless it is told otherwise, so a pool larger than 4 needs a larger `max_connections`. Each instance started beside it needs as many again.
@@ -232,7 +232,7 @@ Playwright starts its own test server with `cargo leptos serve --split --project
 
 ```sh
 WEAVELING_LOAD_WRITERS=200 WEAVELING_LOAD_SECONDS=30 \
-  cargo nextest run --release -p weaveling-service-api --all-features \
+  cargo nextest run --release -p weaveling-instance --all-features \
   --test on_postgres_over_nats --run-ignored only --no-capture
 ```
 
@@ -260,7 +260,7 @@ Two things to know before you write more of these tests:
 | — | CI runs all of the above plus the browser suite, against a PostgreSQL service container. See [.github/workflows/check.yml](./.github/workflows/check.yml). |
 | `cargo check -p weaveling-client-web --target wasm32-unknown-unknown` | Type-checks the client without building it. |
 | `cargo build-release` | Produces the optimised client, split by view, in `target/site`, and the server next to it (`cargo leptos build --release --split --project weaveling`). |
-| `cargo demo` | Builds the demo, the app and the client together in one WebAssembly file that needs no server, into `target/site-demo`, serves it at http://localhost:3200 and rebuilds it on every change (`cargo leptos watch --split --project demo`). |
+| `cargo demo` | Builds the demo, the app and the client together in one WebAssembly file that needs no server, into `target/site-demo`, serves it at http://localhost:3300 and rebuilds it on every change (`cargo leptos watch --split --project demo`). |
 | `cd clients/web && npm test` | Runs the client's end-to-end tests in a real browser. Starts the server itself if it is not already running, and reuses it if it is. |
 
 ### Layout

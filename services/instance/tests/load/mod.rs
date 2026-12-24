@@ -14,7 +14,7 @@ use scenes_sync::{Envelope, Message};
 use serde_json::{Value, json};
 use test_harness::NatsFixture;
 use tokio::task::JoinHandle;
-use weaveling_service_api::{
+use weaveling_instance::{
     Accounts, Adapters, AssetSettings, MailCaps, Messages, Relays, Secrets, Storage,
 };
 use yrs::{
@@ -98,7 +98,7 @@ impl Served {
         let outboxes = adapters.outboxes();
         let server = TestServer::builder()
             .http_transport()
-            .build(weaveling_service_api::app(adapters));
+            .build(weaveling_instance::app(adapters));
         let consumers = consuming
             .ready()
             .await

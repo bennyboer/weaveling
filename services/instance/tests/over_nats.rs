@@ -8,7 +8,7 @@ use mailing::LoggingMailer;
 use outbox::Cadence;
 use serde_json::{Value, json};
 use test_harness::NatsFixture;
-use weaveling_service_api::{
+use weaveling_instance::{
     Accounts, Adapters, AssetSettings, MailCaps, Relays, Secrets, Storage, Transport,
 };
 
@@ -39,7 +39,7 @@ async fn over_nats_a_captured_idea_travels_all_the_way_to_its_catalog() {
     .expect("nothing kept in memory needs preparing");
     let consuming = messages.consuming(&adapters);
     let outboxes = adapters.outboxes();
-    let server = TestServer::new(weaveling_service_api::app(adapters));
+    let server = TestServer::new(weaveling_instance::app(adapters));
     // and: its listeners' consumers declared before its relays start
     let consumers = consuming
         .ready()

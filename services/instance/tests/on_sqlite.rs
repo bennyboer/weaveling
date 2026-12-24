@@ -13,7 +13,7 @@ use mailing::LoggingMailer;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use test_harness::SqliteFixture;
-use weaveling_service_api::{Accounts, Adapters, MailCaps, Secrets, Storage, Unprepared};
+use weaveling_instance::{Accounts, Adapters, MailCaps, Secrets, Storage, Unprepared};
 use wiring::sqlite::{DataDirectory, Files};
 
 use journeys::{Backend, DATABASES};
@@ -142,7 +142,7 @@ async fn what_was_written_survives_the_service_starting_again_from_its_files() {
     let local = || Storage::Sqlite(files.clone());
 
     let id = {
-        let first = TestServer::new(weaveling_service_api::app(
+        let first = TestServer::new(weaveling_instance::app(
             Adapters::assembled(
                 local(),
                 Accounts::Off,
@@ -168,7 +168,7 @@ async fn what_was_written_survives_the_service_starting_again_from_its_files() {
     files.close_everything().await;
 
     // when: the service starts again from its files
-    let second = TestServer::new(weaveling_service_api::app(
+    let second = TestServer::new(weaveling_instance::app(
         Adapters::assembled(
             local(),
             Accounts::Off,
