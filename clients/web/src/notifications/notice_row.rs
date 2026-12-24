@@ -16,6 +16,7 @@ use crate::speech::Speech;
 /// A notice in the bell: who it is from, what it says with its names set apart, how long ago,
 /// what it leads to, and its Dismiss; one that leads somewhere is put away once it is followed,
 /// and the bell closed with `leaving`.
+/// A shared copy is joined on a page outside the router's routes, so its link loads the page afresh.
 /// What a project shared also offers to keep the project from inviting again, asked in place.
 pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -> impl IntoView {
     let speech = expect_context::<Speech>();
@@ -27,6 +28,7 @@ pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -
         Told::SharedWithYou { project, .. } => Some(project.clone()),
         _ => None,
     };
+    let loaded_afresh = shared_by.is_some().then_some("external");
     let lead = crate::notifications::notice_row::lead(&news);
     let said = move || crate::notifications::names_set_apart::emphasised(&said(speech, &news));
 
@@ -43,6 +45,7 @@ pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -
                 html::a()
                     .class("button act primary")
                     .href(href)
+                    .attr("rel", loaded_afresh)
                     .on(ev::click, move |_| {
                         noticed.dismiss(id.get_value());
                         leaving();
