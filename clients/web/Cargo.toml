@@ -68,6 +68,7 @@ web-sys = { workspace = true, features = [
     "XmlHttpRequestEventTarget",
     "XmlHttpRequestUpload",
 ] }
+tokio = { workspace = true, features = ["sync", "macros"], optional = true }
 time = { workspace = true, features = [
     "parsing",
     "formatting",
@@ -80,6 +81,7 @@ live-contract = { version = "0.1.0", path = "../../libraries/live-contract", pac
 refusals-contract = { version = "0.1.0", path = "../../features/refusals/contract", package = "weaveling-refusals-contract" }
 invitations-contract = { version = "0.1.0", path = "../../features/invitations/contract", package = "weaveling-invitations-contract" }
 quotation = { version = "0.1.0", path = "../../libraries/quotation", package = "weaveling-quotation" }
+sockets = { version = "0.1.0", path = "../../libraries/sockets", package = "weaveling-sockets", optional = true }
 outline-tree = { version = "0.1.0", path = "../../libraries/outline-tree", package = "weaveling-outline-tree" }
 words = { version = "0.1.0", path = "../../libraries/words", package = "weaveling-words" }
 email = { version = "0.1.0", path = "../../libraries/email", package = "weaveling-email" }
@@ -101,7 +103,7 @@ feedback-contract = { version = "0.1.0", path = "../../features/feedback/contrac
 statistics-contract = { version = "0.1.0", path = "../../features/statistics/contract", package = "weaveling-statistics-contract" }
 
 [features]
-in-page = ["dep:form_urlencoded"]
+in-page = ["dep:form_urlencoded", "dep:sockets", "dep:tokio"]
 
 [dev-dependencies]
 fluent-syntax = { workspace = true }

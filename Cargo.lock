@@ -6933,6 +6933,7 @@ dependencies = [
  "serde",
  "serde_json",
  "time",
+ "tokio",
  "unic-langid",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -6956,6 +6957,7 @@ dependencies = [
  "weaveling-readings-contract",
  "weaveling-refusals-contract",
  "weaveling-scenes-contract",
+ "weaveling-sockets",
  "weaveling-statistics-contract",
  "weaveling-words",
  "web-sys",
@@ -6990,6 +6992,16 @@ dependencies = [
  "weaveling-clock",
  "weaveling-outbox",
  "weaveling-service-app",
+ "weaveling-sockets",
+]
+
+[[package]]
+name = "weaveling-demo-preview"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "tokio",
+ "weaveling-service-api",
 ]
 
 [[package]]

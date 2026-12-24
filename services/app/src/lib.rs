@@ -42,7 +42,6 @@ use readings_wiring::ReadingsFeature;
 use refusals_wiring::RefusalFeature;
 use scenes_wiring::SceneFeature;
 use statistics_wiring::StatisticsFeature;
-use tower_http::trace::TraceLayer;
 use wiring::{Assembled, Context, Messaging};
 
 use crate::flaky::FlakyListener;
@@ -476,13 +475,11 @@ pub fn app(adapters: Adapters) -> Router {
         recognising_callers,
     ));
 
-    Router::new()
-        .nest(
-            "/api",
-            api.fallback(no_such_route)
-                .layer(crate::compressing::answers()),
-        )
-        .layer(TraceLayer::new_for_http())
+    Router::new().nest(
+        "/api",
+        api.fallback(no_such_route)
+            .layer(crate::compressing::answers()),
+    )
 }
 
 /// What recognises who calls: the accounts, if the instance runs with them, and the guests.

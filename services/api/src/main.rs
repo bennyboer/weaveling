@@ -9,6 +9,7 @@ use ending::Shutdown;
 use tokio::net::TcpListener;
 #[cfg(unix)]
 use tokio::signal::unix::SignalKind;
+use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 use weaveling_service_api::{
     Accounts, Adapters, Backend, Chores, Mailing, Relays, Settings, Settling, Transport,
@@ -122,7 +123,7 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
         .handling_at_most_at_once(or_stop(settings.messages_handled_at_once()));
     let settling = adapters.settling();
     let chores = adapters.chores();
-    let mut routes = weaveling_service_api::app(adapters);
+    let mut routes = weaveling_service_api::app(adapters).layer(TraceLayer::new_for_http());
     let consumers = or_stop(
         consuming
             .ready()

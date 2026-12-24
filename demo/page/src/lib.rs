@@ -9,6 +9,7 @@ use client_web::in_page::{Answered, Answering, Asked};
 use clock::{Clock, SystemClock};
 use outbox::Cadence;
 use service_app::{Accounts, Adapters, Chores, Relays};
+use sockets::in_the_page::{Arriving, Socket};
 use tower::ServiceExt;
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -68,6 +69,20 @@ impl Answering for InThePage {
                 headers,
                 body: body.to_vec(),
             }
+        })
+    }
+
+    fn connect(&self, asked: Asked, socket: Socket) -> Pin<Box<dyn Future<Output = u16>>> {
+        let routes = self.routes.clone();
+
+        Box::pin(async move {
+            let Ok(mut request) = crate::request_of(asked) else {
+                return StatusCode::BAD_REQUEST.as_u16();
+            };
+            request.extensions_mut().insert(Arriving::new(socket));
+            let Ok(response) = routes.oneshot(request).await;
+
+            response.status().as_u16()
         })
     }
 }

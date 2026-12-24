@@ -1,5 +1,5 @@
 export { LiveSubscription } from "./live.js";
-export { whenSessionEnded } from "./reconnecting.js";
+export { openingSocketsWith, whenSessionEnded } from "./reconnecting.js";
 export {
   keysSupported,
   makeKey,

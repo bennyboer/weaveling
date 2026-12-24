@@ -8,7 +8,7 @@ async-trait = { workspace = true }
 axum = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync", "macros"] }
-tower-http = { workspace = true, features = ["trace", "compression-br", "compression-gzip"] }
+tower-http = { workspace = true, features = ["compression-br", "compression-gzip"] }
 tracing = { workspace = true }
 
 #################

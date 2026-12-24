@@ -16,7 +16,8 @@ wasm-bindgen-futures = { workspace = true }
 client-web = { version = "0.1.0", path = "../../clients/web", package = "weaveling-client-web", features = ["in-page"] }
 clock = { version = "0.1.0", path = "../../libraries/clock", package = "weaveling-clock" }
 outbox = { version = "0.1.0", path = "../../libraries/outbox", package = "weaveling-outbox" }
-service-app = { version = "0.1.0", path = "../app", package = "weaveling-service-app", default-features = false }
+service-app = { version = "0.1.0", path = "../../services/app", package = "weaveling-service-app", default-features = false }
+sockets = { version = "0.1.0", path = "../../libraries/sockets", package = "weaveling-sockets" }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 getrandom = { workspace = true, features = ["wasm_js"] }

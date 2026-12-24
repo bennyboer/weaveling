@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "clients/*",
+    "demo/*",
     "libraries/*",
     "services/*",
     "features/*/contract",
@@ -11,6 +12,7 @@ members = [
     "features/*/wiring",
 ]
 default-members = [
+    "demo/*",
     "libraries/*",
     "services/*",
     "features/*/contract",
@@ -33,6 +35,23 @@ site-root = "target/site"
 site-pkg-dir = "pkg"
 site-addr = "127.0.0.1:3000"
 reload-port = 3001
+style-file = "clients/web/scss/main.scss"
+assets-dir = "clients/web/public"
+js-dir = "clients/web/js"
+disable-erase-components = true
+lib-profile-release = "wasm-release"
+
+[[workspace.metadata.leptos]]
+name = "demo"
+output-name = "weaveling"
+lib-package = "weaveling-demo"
+lib-default-features = true
+bin-package = "weaveling-demo-preview"
+bin-default-features = true
+site-root = "target/site-demo"
+site-pkg-dir = "pkg"
+site-addr = "127.0.0.1:3200"
+reload-port = 3201
 style-file = "clients/web/scss/main.scss"
 assets-dir = "clients/web/public"
 js-dir = "clients/web/js"

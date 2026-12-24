@@ -18,7 +18,7 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: "cargo leptos serve --split -- --config clients/web/e2e/weaveling.toml",
+    command: "cargo leptos serve --split --project weaveling -- --config clients/web/e2e/weaveling.toml",
     cwd: "../..",
     url: "http://127.0.0.1:3100/api/service/health",
     reuseExistingServer: true,

@@ -3,10 +3,13 @@ use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
 
+use sockets::in_the_page::Socket;
 use web_sys::AbortSignal;
 
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::request::{Body, Request, Response};
+
+mod socket;
 
 /// A request the client hands to the app running in the same page, in plain parts.
 /// The address is a path with its query, as the app's routes read it.
@@ -27,16 +30,21 @@ pub struct Answered {
 /// The app in the page, as the client asks it instead of a server.
 pub trait Answering {
     fn answer(&self, asked: Asked) -> Pin<Box<dyn Future<Output = Answered>>>;
+
+    /// Asks for a socket, handing over the app's end with the request, and tells the status it was answered with.
+    /// A socket is open once the app answers that it switched to it.
+    fn connect(&self, asked: Asked, socket: Socket) -> Pin<Box<dyn Future<Output = u16>>>;
 }
 
 thread_local! {
     static ANSWERING: RefCell<Option<Rc<dyn Answering>>> = const { RefCell::new(None) };
 }
 
-/// Hands each request the client makes from now on to that app.
+/// Hands each request and each socket the client opens from now on to that app.
 /// It is called once, before the client starts.
 pub fn answered_by(app: impl Answering + 'static) {
     ANSWERING.with(|kept| *kept.borrow_mut() = Some(Rc::new(app)));
+    crate::shared::networking::in_page::socket::offered();
 }
 
 /// The app the client was handed.
@@ -49,8 +57,11 @@ pub(crate) fn answering() -> Rc<dyn Answering> {
 
 impl Request {
     /// Hands it to the app in the page, and reads its answer.
-    /// It fails as if the server could not be reached when its signal was aborted before.
+    /// It waits for the page's next turn first, as an answer over the network always does,
+    /// so whatever sent it has finished before the answer comes.
+    /// It fails as if the server could not be reached when its signal was aborted by then.
     pub(crate) async fn sent(self) -> Result<Response, ApiError> {
+        crate::shared::networking::http::a_moment(0).await;
         if self.halted.as_ref().is_some_and(AbortSignal::aborted) {
             return Err(ApiError::Offline);
         }

@@ -60,7 +60,13 @@ impl NewHeading {
         self.desk.beginnings.begin_section(self.after.get_value());
     }
 
+    /// Left empty, the pending section is dropped.
+    /// Once typing began the section, the heading is replaced and its own values are gone,
+    /// so a focus it loses only then has nothing left to drop.
     fn left(self) {
+        if self.after.is_disposed() {
+            return;
+        }
         let empty = self
             .host
             .get_untracked()

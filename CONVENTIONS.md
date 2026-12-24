@@ -287,7 +287,7 @@ Nothing is kept for ever by default. A store that is never cleaned up says why. 
   - a scene's prose reaching the server (poll its text).
 
   A missing wait shows up in local mode, because there the catalogs lag a moment behind.
-- Browser tests run against a **fresh build**. Playwright starts `cargo leptos serve --split`. That command builds the client and the server before the server starts listening. So no test runs against an old client. If a mutation check passes within a second, that is the sign that it did not run against a fresh build. The tests' server runs at :3100, from `target/site-tests`. It is separate from a `cargo dev` at :3000. If an interrupted run left a server at :3100, that server is reused as it is. So stop it before you trust a run.
+- Browser tests run against a **fresh build**. Playwright starts `cargo leptos serve --split --project weaveling`. That command builds the client and the server before the server starts listening. So no test runs against an old client. If a mutation check passes within a second, that is the sign that it did not run against a fresh build. The tests' server runs at :3100, from `target/site-tests`. It is separate from a `cargo dev` at :3000. If an interrupted run left a server at :3100, that server is reused as it is. So stop it before you trust a run.
 
 ## Rust
 

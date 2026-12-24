@@ -6,9 +6,14 @@ const CURRENT_SESSION = "/api/sessions/current";
 const RENEWAL_ON_ITS_WAY = 1500;
 
 let sessionEnded = () => {};
+let opening = (path) => new WebSocket(address(path));
 
 export function whenSessionEnded(told) {
   sessionEnded = told;
+}
+
+export function openingSocketsWith(open) {
+  opening = open;
 }
 
 function signedIn() {
@@ -47,7 +52,7 @@ export class ReconnectingSocket {
     if (this.closed) {
       return;
     }
-    const socket = new WebSocket(address(this.path));
+    const socket = opening(this.path);
     if (this.binary) {
       socket.binaryType = "arraybuffer";
     }

@@ -143,7 +143,7 @@ Development runs as one process. The API serves the client next to `/api`. [carg
 cargo dev
 ```
 
-`cargo dev` is an alias for `cargo leptos watch --split`, defined in `.cargo/config.toml`. Then **open http://localhost:3000**. Always pass `--split` when you call cargo-leptos yourself. The views are loaded only when they are opened (`clients/web/src/app/lazy.rs`). A build without `--split` shows a blank page, because its code asks for a module that only the split build makes. While it runs:
+`cargo dev` is an alias for `cargo leptos watch --split --project weaveling`, defined in `.cargo/config.toml`. Then **open http://localhost:3000**. Always pass `--split` when you call cargo-leptos yourself, and `--project weaveling`: the workspace holds a second project, the demo, and cargo-leptos serves and watches only one at a time. The views are loaded only when they are opened (`clients/web/src/app/lazy.rs`). A build without `--split` shows a blank page, because its code asks for a module that only the split build makes. While it runs:
 
 - a change to the client rebuilds the client and reloads the page,
 - a change to the styles swaps them in without a reload,
@@ -167,7 +167,7 @@ Build the client and the server next to it. The client is split by view and size
 cargo build-release
 ```
 
-`cargo build-release` is an alias for `cargo leptos build --release --split`, defined in `.cargo/config.toml`. It writes the client to `target/site`: `page.html`, the styles, fonts and icons, and `pkg/` with the WebAssembly chunks. It writes the server to `target/release/weaveling-service-api` (`.exe` on Windows). The two belong together: copy both to wherever the instance runs. Then start the server and name the client's folder:
+`cargo build-release` is an alias for `cargo leptos build --release --split --project weaveling`, defined in `.cargo/config.toml`. It writes the client to `target/site`: `page.html`, the styles, fonts and icons, and `pkg/` with the WebAssembly chunks. It writes the server to `target/release/weaveling-service-api` (`.exe` on Windows). The two belong together: copy both to wherever the instance runs. Then start the server and name the client's folder:
 
 ```bash
 WEAVELING_CLIENT_DIR=target/site ./target/release/weaveling-service-api --config weaveling.toml
@@ -222,7 +222,7 @@ cd clients/web
 npm test
 ```
 
-Playwright starts its own test server with `cargo leptos serve --split`. That server runs at :3100 and serves from `target/site-tests`. So a `cargo dev` of yours at :3000 is neither reused nor overwritten. A test server that is already running at :3100 is reused. The suite takes a few minutes.
+Playwright starts its own test server with `cargo leptos serve --split --project weaveling`. That server runs at :3100 and serves from `target/site-tests`. So a `cargo dev` of yours at :3000 is neither reused nor overwritten. A test server that is already running at :3100 is reused. The suite takes a few minutes.
 
 `npm run test:local` runs the same suite against local mode. It always starts its own API, on a fresh `WEAVELING_DATA` directory under `target/web/local-data/`. So it needs port 3100 to be free. It must not reuse an in-memory server, because that would test the wrong thing. Local mode is the honest one about timing. Its outbox is polled, so a catalog lags a moment behind a write. Anything in the client that only worked because answers came back instantly fails here first.
 
@@ -259,7 +259,8 @@ Two things to know before you write more of these tests:
 | `cargo clippy -p weaveling-client-web --target wasm32-unknown-unknown` | Lints the client. It is needed as a separate command, because of the row above. |
 | — | CI runs all of the above plus the browser suite, against a PostgreSQL service container. See [.github/workflows/check.yml](./.github/workflows/check.yml). |
 | `cargo check -p weaveling-client-web --target wasm32-unknown-unknown` | Type-checks the client without building it. |
-| `cargo build-release` | Produces the optimised client, split by view, in `target/site`, and the server next to it (`cargo leptos build --release --split`). |
+| `cargo build-release` | Produces the optimised client, split by view, in `target/site`, and the server next to it (`cargo leptos build --release --split --project weaveling`). |
+| `cargo demo` | Builds the demo, the app and the client together in one WebAssembly file that needs no server, into `target/site-demo`, serves it at http://localhost:3200 and rebuilds it on every change (`cargo leptos watch --split --project demo`). |
 | `cd clients/web && npm test` | Runs the client's end-to-end tests in a real browser. Starts the server itself if it is not already running, and reuses it if it is. |
 
 ### Layout
