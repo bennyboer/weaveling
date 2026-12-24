@@ -905,6 +905,13 @@ body:has(.writing .scene-slot.carried) {
 }
 
 .writing .formatting.figure-sizes {
+  scroll-margin: 4rem 0;
+
+  @media (pointer: coarse) {
+    top: var(--above);
+    translate: -50% 0.5rem;
+  }
+
   button.sized {
     width: auto;
     padding: 0 0.6rem;
@@ -955,6 +962,11 @@ body:has(.writing .scene-slot.carried) {
       border: none;
       text-align: left;
       padding: 0.45rem 0.6rem;
+    }
+
+    &.toward-the-start {
+      left: auto;
+      right: 0;
     }
   }
 

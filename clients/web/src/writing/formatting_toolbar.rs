@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use wasm_bindgen::JsCast;
-use web_sys::HtmlElement;
+use web_sys::{Element, HtmlElement, ScrollIntoViewOptions, ScrollLogicalPosition};
 
 use crate::scenes::model::SceneId;
 use crate::scenes::prose::ProseEditor;
@@ -53,6 +53,7 @@ fn placed_at(selected: &Selected) -> String {
 }
 
 /// The toolbar shown over a chosen image: its size, small, medium or the full width, and removing it.
+/// It is scrolled into sight as it shows, since a tall image can push it past the window's edge.
 fn figure_buttons(
     scene: StoredValue<SceneId>,
     size: String,
@@ -75,7 +76,15 @@ fn figure_buttons(
             .child(speech::said(label))
     };
 
+    let bar: NodeRef<html::Div> = NodeRef::new();
+    bar.on_load(|bar| {
+        let nearby = ScrollIntoViewOptions::new();
+        nearby.set_block(ScrollLogicalPosition::Nearest);
+        bar.scroll_into_view_with_scroll_into_view_options(&nearby);
+    });
+
     html::div()
+        .node_ref(bar)
         .class("formatting figure-sizes")
         .role("toolbar")
         .attr("aria-label", move || speech::say("figure-toolbar"))
@@ -103,6 +112,7 @@ fn figure_buttons(
 /// Choosing an image opens the dialog for images, and the image chosen goes where the line is.
 fn adding(scene: StoredValue<SceneId>, placed: String, desk: WritingDesk) -> impl IntoView {
     let open = RwSignal::new(false);
+    let toward_the_start = RwSignal::new(false);
 
     html::div()
         .class("adding")
@@ -128,9 +138,17 @@ fn adding(scene: StoredValue<SceneId>, placed: String, desk: WritingDesk) -> imp
                 .attr("tabindex", "-1")
                 .attr("aria-expanded", move || open.get().to_string())
                 .on(ev::pointerdown, |event| event.prevent_default())
-                .on(ev::click, move |_| open.update(|open| *open = !*open))
+                .on(ev::click, move |event| {
+                    toward_the_start.set(crate::writing::formatting_toolbar::in_the_right_half(
+                        &event,
+                    ));
+                    open.update(|open| *open = !*open);
+                })
                 .child(icons::mark(Icon::Plus)),
-            move || open.get().then(|| adding_menu(scene, open, desk)),
+            move || {
+                open.get()
+                    .then(|| adding_menu(scene, open, desk, toward_the_start.get_untracked()))
+            },
         ))
 }
 
@@ -138,24 +156,58 @@ fn adding_menu(
     scene: StoredValue<SceneId>,
     open: RwSignal<bool>,
     desk: WritingDesk,
+    toward_the_start: bool,
 ) -> impl IntoView {
-    html::div().class("menu").role("menu").child(
-        html::button()
-            .r#type("button")
-            .role("menuitem")
-            .on(ev::pointerdown, |event| event.prevent_default())
-            .on(ev::click, move |_| {
-                open.set(false);
-                let scene = scene.get_value();
-                if let Some(ticket) = desk
-                    .editors
-                    .with_editor(&scene, ProseEditor::asked_for_image)
-                {
-                    desk.image_choice.ask(scene, ticket);
-                }
-            })
-            .child(speech::said("adding-image")),
-    )
+    html::div()
+        .class(crate::writing::formatting_toolbar::menu_class(
+            toward_the_start,
+        ))
+        .role("menu")
+        .child(
+            html::button()
+                .r#type("button")
+                .role("menuitem")
+                .on(ev::pointerdown, |event| event.prevent_default())
+                .on(ev::click, move |_| {
+                    open.set(false);
+                    let scene = scene.get_value();
+                    if let Some(ticket) = desk
+                        .editors
+                        .with_editor(&scene, ProseEditor::asked_for_image)
+                    {
+                        desk.image_choice.ask(scene, ticket);
+                    }
+                })
+                .child(speech::said("adding-image")),
+        )
+}
+
+/// Whether a "+" was pressed in the right half of the window, so that its menu opens toward the start
+/// of the line instead of past the window's edge.
+pub(super) fn in_the_right_half(event: &ev::MouseEvent) -> bool {
+    let Some(pressed) = event
+        .current_target()
+        .and_then(|target| target.dyn_into::<Element>().ok())
+    else {
+        return false;
+    };
+    let shown = pressed.get_bounding_client_rect();
+    let wide = window()
+        .inner_width()
+        .ok()
+        .and_then(|wide| wide.as_f64())
+        .unwrap_or(f64::MAX);
+
+    shown.left() + shown.width() / 2.0 > wide / 2.0
+}
+
+/// The class of the menu of a "+", opening toward the start of the line where `toward_the_start`.
+pub(super) fn menu_class(toward_the_start: bool) -> &'static str {
+    if toward_the_start {
+        "menu toward-the-start"
+    } else {
+        "menu"
+    }
 }
 
 fn back_to_the_text(scene: StoredValue<SceneId>, desk: WritingDesk) {

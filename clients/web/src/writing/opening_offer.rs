@@ -14,6 +14,7 @@ use crate::writing::opening::OpeningLine;
 pub(super) struct Offer {
     line: OpeningLine,
     open: RwSignal<bool>,
+    toward_the_start: RwSignal<bool>,
 }
 
 impl Offer {
@@ -21,6 +22,7 @@ impl Offer {
         Self {
             line,
             open: RwSignal::new(false),
+            toward_the_start: RwSignal::new(false),
         }
     }
 
@@ -67,23 +69,35 @@ impl Offer {
                     .attr("tabindex", "-1")
                     .attr("aria-expanded", move || open.get().to_string())
                     .on(ev::pointerdown, |event| event.prevent_default())
-                    .on(ev::click, move |_| open.update(|open| *open = !*open))
+                    .on(ev::click, move |event| {
+                        self.toward_the_start.set(
+                            crate::writing::formatting_toolbar::in_the_right_half(&event),
+                        );
+                        open.update(|open| *open = !*open);
+                    })
                     .child(icons::mark(Icon::Plus)),
                 move || open.get().then(|| self.menu()),
             ))
     }
 
     fn menu(self) -> impl IntoView {
-        html::div().class("menu").role("menu").child(
-            html::button()
-                .r#type("button")
-                .role("menuitem")
-                .on(ev::pointerdown, |event| event.prevent_default())
-                .on(ev::click, move |_| {
-                    self.open.set(false);
-                    self.line.ask_for_an_image();
-                })
-                .child(speech::said("adding-image")),
-        )
+        let toward_the_start = self.toward_the_start.get_untracked();
+
+        html::div()
+            .class(crate::writing::formatting_toolbar::menu_class(
+                toward_the_start,
+            ))
+            .role("menu")
+            .child(
+                html::button()
+                    .r#type("button")
+                    .role("menuitem")
+                    .on(ev::pointerdown, |event| event.prevent_default())
+                    .on(ev::click, move |_| {
+                        self.open.set(false);
+                        self.line.ask_for_an_image();
+                    })
+                    .child(speech::said("adding-image")),
+            )
     }
 }

@@ -138,3 +138,50 @@ test("switching to the reading view keeps what was written", async ({ page, isMo
   await expect(page.getByRole("heading", { name: "Kept across views", exact: true })).toBeVisible();
   expect(thrown).toEqual([]);
 });
+
+test("an image begins a new scene from the + on its line, Enter leaves its caption, and its size is set", async ({
+  page,
+  isMobile,
+}) => {
+  const thrown = failingOnPageErrors(page);
+
+  // given: a section just written, with the caret on the line its first scene begins on
+  await theDemo(page);
+  await aProjectToWriteIn(page, "Begun");
+  await flow(page).getByRole("heading").click();
+  await page.keyboard.type("Pictures");
+  await expect(page.locator(".status-note")).toContainText("All saved", { timeout: 15_000 });
+  await page.keyboard.press("ArrowDown");
+
+  // when: an image is uploaded from the + on that line and chosen
+  await page.locator(".opening-line").getByRole("button", { name: "Insert" }).click();
+  const offered = page.locator(".opening-line").getByRole("menuitem", { name: "Image…" });
+  await expect(offered).toBeInViewport({ ratio: 1 });
+  await offered.click();
+  const choosing = page.getByRole("dialog", { name: "Insert an image" });
+  const chooser = page.waitForEvent("filechooser");
+  await choosing.getByRole("button", { name: "Upload new…" }).click();
+  await (await chooser).setFiles([{ name: "pixel.png", mimeType: "image/png", buffer: A_PIXEL }]);
+  await expect(choosing.locator(".image-sending")).toHaveCount(0, { timeout: 15_000 });
+  await choosing.locator(".image-offered").first().click();
+  // and: a caption is typed, then Enter, then more words
+  const figure = flow(page).locator("figure.figure");
+  await expect(figure).toBeVisible();
+  await page.keyboard.type("A loom");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Drawn by hand.");
+
+  // then: the caption holds only itself, and the words after Enter begin a line below the image
+  await expect(figure.locator("figcaption")).toHaveText(["A loom"]);
+  await expect(figure.locator("xpath=following-sibling::p[1]")).toHaveText("Drawn by hand.");
+
+  // when: the image is chosen, and Small pressed in its toolbar
+  await (isMobile ? figure.locator("img").tap() : figure.locator("img").click());
+  const sizes = page.getByRole("toolbar", { name: "Image" });
+  await expect(sizes).toBeInViewport({ ratio: 1 });
+  await sizes.getByRole("button", { name: "Small" }).click();
+
+  // then: the image is small
+  await expect(figure).toHaveAttribute("data-size", "small");
+  expect(thrown).toEqual([]);
+});

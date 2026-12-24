@@ -57,6 +57,10 @@ export class FigureView {
   }
 
   ignoreMutation(mutation) {
+    if (mutation.type === "childList" && mutation.target === this.dom) {
+      return false;
+    }
+
     return !this.contentDOM.contains(mutation.target);
   }
 }
