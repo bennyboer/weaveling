@@ -30,7 +30,7 @@ pub fn more_menu(project: Option<String>, sharing: RwSignal<bool>) -> impl IntoV
 
     html::div()
         .class("more")
-        .on(ev::click, |event| event.stop_propagation())
+        .on(ev::click, crate::shared::components::clicks::kept_inside)
         .on(
             ev::keydown,
             disclosure::closed_on_escape(

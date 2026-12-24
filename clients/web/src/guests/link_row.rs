@@ -137,7 +137,7 @@ impl LinkRow {
 
         html::div()
             .class("acts")
-            .on(ev::click, |event| event.stop_propagation())
+            .on(ev::click, crate::shared::components::clicks::kept_inside)
             .child((
                 address.map(|address| {
                     crate::shared::components::copy_button::copy_button("links-copy", address)

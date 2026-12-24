@@ -53,7 +53,7 @@ impl KnownRow {
             self.what(),
             html::div()
                 .class("acts")
-                .on(ev::click, |event| event.stop_propagation())
+                .on(ev::click, crate::shared::components::clicks::kept_inside)
                 .child((
                     self.in_reading_copy(made),
                     html::button()

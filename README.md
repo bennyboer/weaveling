@@ -1,5 +1,7 @@
 # Weaveling
 
+**Try it: [demo.weaveling.de](https://demo.weaveling.de)** runs Weaveling wholly in your browser, without an account. Your work stays only in that tab and is gone once you reload, so it is for trying, not for real work.
+
 > Bring us your tiny, fragile story ideas, and we will help you weave them into a full epic.
 
 ## What is Weaveling?

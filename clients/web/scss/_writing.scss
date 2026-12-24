@@ -93,6 +93,7 @@
   .opening {
     min-height: 1.6em;
     outline: none;
+    white-space: pre-wrap;
     caret-color: var(--accent);
   }
 

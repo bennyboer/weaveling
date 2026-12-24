@@ -63,6 +63,7 @@ web-sys = { workspace = true, features = [
     "ScrollLogicalPosition",
     "Selection",
     "Storage",
+    "Text",
     "Url",
     "UrlSearchParams",
     "Window",

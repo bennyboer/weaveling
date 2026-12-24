@@ -169,7 +169,9 @@ impl OpeningLine {
         }
     }
 
-    /// Alt+F10 reaches the "+", Enter begins a section, and the arrows walk on from the line.
+    /// Alt+F10 reaches the "+", and the arrows walk on from the line.
+    /// Enter on the empty line begins a section. Once words are typed, the line is a scene's beginning,
+    /// so Enter breaks it there, and the scene takes the break in as a new paragraph once its editor is there.
     fn key_pressed(self, event: &KeyboardEvent) {
         if event.key() == "F10" && event.alt_key() {
             event.prevent_default();
@@ -180,8 +182,14 @@ impl OpeningLine {
         }
         if event.key() == "Enter" {
             event.prevent_default();
-            self.section
-                .with_value(|section| self.desk.beginnings.start_pending_section_after(section));
+            if self.typed().is_empty() {
+                self.section.with_value(|section| {
+                    self.desk.beginnings.start_pending_section_after(section);
+                });
+            } else {
+                crate::writing::opening::broken_at_the_caret();
+                self.type_in();
+            }
 
             return;
         }
@@ -330,6 +338,24 @@ fn placed(line: Option<HtmlElement>, measured: Option<HtmlElement>) -> String {
         ),
         false => format!("--above: 0px; --below: {high}px; --across: {across}px"),
     }
+}
+
+/// Puts a line break where the caret is, in place of whatever is chosen, and the caret after it.
+fn broken_at_the_caret() {
+    let Ok(Some(selection)) = window().get_selection() else {
+        return;
+    };
+    let Ok(range) = selection.get_range_at(0) else {
+        return;
+    };
+    let broken = document().create_text_node("\n");
+    if range.delete_contents().is_err() || range.insert_node(&broken).is_err() {
+        return;
+    }
+    let _ = range.set_start_after(&broken);
+    range.collapse_with_to_start(true);
+    let _ = selection.remove_all_ranges();
+    let _ = selection.add_range(&range);
 }
 
 fn focus_when_mounted(host: NodeRef<Div>) {

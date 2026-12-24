@@ -423,12 +423,19 @@ export class ProseEditor {
   }
 
   seed(text) {
-    const { state } = this.view;
+    const tr = this.view.state.tr;
+    text.split("\n").forEach((line, nth) => {
+      if (nth > 0) {
+        tr.split(Selection.atEnd(tr.doc).from);
+      }
+      if (line !== "") {
+        tr.insertText(line, Selection.atEnd(tr.doc).from);
+      }
+    });
 
-    this.view.dispatch(
-      state.tr.insertText(text, Selection.atEnd(state.doc).from),
-    );
+    this.view.dispatch(tr);
     focusEnd(this.view);
+    this.tellSelection();
   }
 
   landAt(at) {

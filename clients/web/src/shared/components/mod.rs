@@ -4,6 +4,8 @@ pub mod avatar;
 pub mod blocks;
 /// A row of buttons of which one is chosen.
 pub mod button_group;
+/// Clicks kept inside a menu or dialog, so that only clicks away from it close it.
+pub mod clicks;
 /// A button that copies a text and says whether the browser allowed it.
 pub mod copy_button;
 /// A dialog over the page, and the answers at its foot.

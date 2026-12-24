@@ -94,7 +94,7 @@ fn framed(
         .attr("aria-modal", "true")
         .attr("aria-label", title)
         .attr("tabindex", "-1")
-        .on(ev::click, |event| event.stop_propagation())
+        .on(ev::click, crate::shared::components::clicks::kept_inside)
         .on(ev::keydown, move |event| {
             if let Some(dialog) = held.get_untracked() {
                 crate::shared::components::dialog::kept_within(&event, &dialog);

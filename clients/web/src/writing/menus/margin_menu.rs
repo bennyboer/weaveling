@@ -70,7 +70,7 @@ impl MarginMenu {
     pub(super) fn view(self, items: impl Fn() -> AnyView + Send + Sync + 'static) -> impl IntoView {
         html::div()
             .class("margin-actions")
-            .on(ev::click, |event| event.stop_propagation())
+            .on(ev::click, crate::shared::components::clicks::kept_inside)
             .child((self.button(), move || {
                 self.open.get().then(|| {
                     html::div()

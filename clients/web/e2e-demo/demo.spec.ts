@@ -85,11 +85,7 @@ test("a project is made, written in and kept by the app in the page", async ({ p
   expect(thrown).toEqual([]);
 });
 
-test("an image uploaded in the demo shows in the scene", async ({ page, isMobile }) => {
-  test.skip(
-    isMobile,
-    "TODO: on a phone the gap at the start of the work at times lies over the + menu of an empty line",
-  );
+test("an image uploaded in the demo shows in the scene", async ({ page }) => {
   const thrown = failingOnPageErrors(page);
 
   // given: a scene being written in the demo, on a line of its own
@@ -117,5 +113,27 @@ test("an image uploaded in the demo shows in the scene", async ({ page, isMobile
   const shown = flow(page).locator("figure.figure img");
   await expect(shown).toHaveAttribute("src", /^blob:/);
   await expect.poll(() => shown.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1);
+  expect(thrown).toEqual([]);
+});
+
+test("switching to the reading view keeps what was written", async ({ page, isMobile }) => {
+  const thrown = failingOnPageErrors(page);
+
+  // given: a heading written in the demo
+  await theDemo(page);
+  await aProjectToWriteIn(page, "Switched");
+  await flow(page).getByRole("heading").click();
+  await page.keyboard.type("Kept across views");
+  await expect(page.locator(".status-note")).toContainText("All saved", { timeout: 15_000 });
+
+  // when: the reading view is chosen, on a phone from the list of views
+  if (isMobile) {
+    await page.locator(".views-button").click();
+  }
+  await page.getByRole("link", { name: "Read", exact: true }).click();
+
+  // then: the page was not loaded again, so the work is still there to read
+  await expect(page).toHaveURL(/\/read$/);
+  await expect(page.getByRole("heading", { name: "Kept across views", exact: true })).toBeVisible();
   expect(thrown).toEqual([]);
 });

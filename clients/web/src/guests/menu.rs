@@ -98,7 +98,7 @@ impl GuestMenu {
 
         html::div()
             .class("account guest-menu")
-            .on(ev::click, |event| event.stop_propagation())
+            .on(ev::click, crate::shared::components::clicks::kept_inside)
             .on(
                 ev::keydown,
                 disclosure::closed_on_escape(

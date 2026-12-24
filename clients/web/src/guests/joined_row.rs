@@ -116,7 +116,7 @@ impl JoinedRow {
 
         html::div()
             .class("acts")
-            .on(ev::click, |event| event.stop_propagation())
+            .on(ev::click, crate::shared::components::clicks::kept_inside)
             .child((
                 self.may_be_sent_again().then(|| {
                     html::button()
