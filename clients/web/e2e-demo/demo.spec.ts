@@ -22,6 +22,7 @@ async function theDemo(page: Page) {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Your projects" })).toBeVisible();
   await expect(page.getByText("Loading…")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator(".demo-loading")).toHaveCount(0);
 }
 
 /// Creates a project from the projects list, and opens its writing view.

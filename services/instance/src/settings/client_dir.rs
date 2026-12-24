@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use super::Settings;
-use crate::ServedClient;
+use crate::{CLIENT_PAGE, ServedClient};
 
 pub const WEAVELING_CLIENT_DIR: &str = "WEAVELING_CLIENT_DIR";
 pub(super) const LEPTOS_SITE_ROOT: &str = "LEPTOS_SITE_ROOT";
@@ -16,6 +16,7 @@ impl Settings {
 
         Some(ServedClient {
             dir: PathBuf::from(dir.value.trim()),
+            page: CLIENT_PAGE,
             changes_told_at: self.reload_port,
         })
     }

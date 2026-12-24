@@ -67,8 +67,10 @@ jobs:
 
       - name: lay the demo out for GitHub Pages
         run: |
-          cp target/site-demo/page.html target/site-demo/index.html
-          cp target/site-demo/page.html target/site-demo/404.html
+          bytes=$(stat -c%s target/site-demo/pkg/weaveling.wasm)
+          sed -i "s/name=\"demo-wasm-bytes\" content=\"\"/name=\"demo-wasm-bytes\" content=\"$bytes\"/" target/site-demo/demo.html
+          cp target/site-demo/demo.html target/site-demo/index.html
+          cp target/site-demo/demo.html target/site-demo/404.html
 
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

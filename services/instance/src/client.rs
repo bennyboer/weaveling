@@ -9,15 +9,17 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing;
 use tower_http::services::ServeDir;
 
-const PAGE: &str = "page.html";
+/// The client's page, which every address the server has no file for is answered with.
+pub const CLIENT_PAGE: &str = "page.html";
 const LIVE_RELOAD_AT: &str = "/live-reload.js";
 const LIVE_RELOAD: &str = include_str!("client/live_reload.js");
 
-/// The built client this server serves next to `/api`.
+/// The built client this server serves next to `/api`, and the page in it that starts the client.
 /// It also holds the port that `cargo leptos watch` reports changes on, while it is watching.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServedClient {
     pub dir: PathBuf,
+    pub page: &'static str,
     pub changes_told_at: Option<u16>,
 }
 
@@ -54,7 +56,7 @@ async fn asked_again(mut handed: Response) -> Response {
 }
 
 async fn page(State(client): State<ServedClient>) -> Response {
-    let Ok(written) = tokio::fs::read_to_string(client.dir.join(PAGE)).await else {
+    let Ok(written) = tokio::fs::read_to_string(client.dir.join(client.page)).await else {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             "the client is not built yet: run cargo leptos build",

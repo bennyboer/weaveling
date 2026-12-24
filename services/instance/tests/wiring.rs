@@ -21,7 +21,8 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tower::ServiceExt;
 use weaveling_instance::{
-    Accounts, Adapters, MailCaps, Mailing, Relays, Secrets, ServedClient, SignUp, Storage,
+    Accounts, Adapters, CLIENT_PAGE, MailCaps, Mailing, Relays, Secrets, ServedClient, SignUp,
+    Storage,
 };
 
 async fn an_app() -> Router {
@@ -132,6 +133,7 @@ async fn the_client_is_handed_out_beside_the_api_its_page_at_every_address_of_it
     // given: a built client, handed out by the server
     let client = ServedClient {
         dir: a_built_client(),
+        page: CLIENT_PAGE,
         changes_told_at: None,
     };
 
@@ -187,6 +189,7 @@ async fn a_file_of_the_client_is_handed_out_compressed_where_taken_and_asked_aga
     // given: a built client, with a brotli copy beside one of its files
     let client = ServedClient {
         dir: a_built_client(),
+        page: CLIENT_PAGE,
         changes_told_at: None,
     };
     fs::write(client.dir.join("pkg/weaveling.js.br"), "brotli bytes")
@@ -221,6 +224,7 @@ async fn an_answer_of_the_api_is_compressed_where_the_browser_takes_it() {
         an_app().await,
         ServedClient {
             dir: a_built_client(),
+            page: CLIENT_PAGE,
             changes_told_at: None,
         },
     );
@@ -281,6 +285,7 @@ async fn while_cargo_leptos_watches_the_page_reloads_on_changes() {
 fn client_reloading() -> ServedClient {
     ServedClient {
         dir: a_built_client(),
+        page: CLIENT_PAGE,
         changes_told_at: Some(3001),
     }
 }

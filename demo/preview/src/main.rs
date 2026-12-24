@@ -7,6 +7,7 @@ use tokio::net::TcpListener;
 
 const SITE_ROOT: &str = "target/site-demo";
 const SITE_ADDR: &str = "127.0.0.1:3300";
+const DEMO_PAGE: &str = "demo.html";
 
 /// Serves the demo's built files, as GitHub Pages will, so it can be tried here first.
 /// There is no server behind it: the app runs in the page.
@@ -22,6 +23,7 @@ async fn main() {
         Router::new(),
         ServedClient {
             dir,
+            page: DEMO_PAGE,
             changes_told_at,
         },
     );
