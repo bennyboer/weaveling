@@ -101,6 +101,7 @@ async fn remembering_and_forgetting_at_once_never_leaves_a_forgotten_scene_stand
                         .forget(
                             transaction,
                             id,
+                            &ProjectLink::from("project_1"),
                             OffsetDateTime::UNIX_EPOCH + Duration::seconds(5_000),
                         )
                         .await

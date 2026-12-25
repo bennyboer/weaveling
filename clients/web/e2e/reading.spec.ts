@@ -4041,7 +4041,7 @@ test("a passage whose scene changed before its copy was made is kept on the scen
   // when: an author changes that scene meanwhile
   const writer = await page.context().newPage();
   await writer.goto(page.url().replace(/\/read$/, "/write"));
-  await scene(writer, placed.harbour).click();
+  await scene(writer, placed.harbour).focus();
   await writer.keyboard.press("ControlOrMeta+Home");
   await writer.keyboard.type("At dusk ");
   await expect(book(page)).toContainText("At dusk The boats came in");
@@ -5129,7 +5129,7 @@ test("feedback pending is marked in the writing view's text by its words, which 
   expect(listings.some((asked) => !asked.has("places"))).toBe(false);
 
   // when: words are written before them
-  await scene(page, placed.harbour).click();
+  await scene(page, placed.harbour).focus();
   await page.keyboard.press("ControlOrMeta+Home");
   await page.keyboard.type("At dusk ");
 

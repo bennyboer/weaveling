@@ -54,6 +54,10 @@ pub fn hold(held: &mut Vec<SceneSummary>, summary: SceneSummary) {
     }
 }
 
+pub fn let_go(held: &mut Vec<SceneSummary>, gone: &SceneId) {
+    held.retain(|known| &known.id != gone);
+}
+
 pub fn to_scene_summary(dto: SceneSummaryDTO) -> SceneSummary {
     SceneSummary {
         id: SceneId::from(dto.id),
@@ -102,5 +106,20 @@ mod tests {
 
         // then: only the retitled one is held
         assert_eq!(held, vec![a_summary("scene_1", "The departure")]);
+    }
+
+    #[test]
+    fn a_scene_gone_is_let_go_and_the_others_stay() {
+        // given: two scenes held
+        let mut held = vec![
+            a_summary("scene_1", "The arrival"),
+            a_summary("scene_2", "The loom"),
+        ];
+
+        // when: the first is let go
+        let_go(&mut held, &SceneId::from("scene_1".to_owned()));
+
+        // then: only the other is held
+        assert_eq!(held, vec![a_summary("scene_2", "The loom")]);
     }
 }

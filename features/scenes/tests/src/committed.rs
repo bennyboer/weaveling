@@ -44,7 +44,12 @@ pub trait Committed {
         version: u64,
     ) -> Result<(), CatalogError>;
 
-    async fn forget_committed(&self, id: SceneId, at: OffsetDateTime) -> Result<(), CatalogError>;
+    async fn forget_committed(
+        &self,
+        id: SceneId,
+        project: &ProjectLink,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
 }
 
 #[async_trait]
@@ -91,9 +96,14 @@ impl<C: SceneCatalog + ?Sized> Committed for C {
         Ok(())
     }
 
-    async fn forget_committed(&self, id: SceneId, at: OffsetDateTime) -> Result<(), CatalogError> {
+    async fn forget_committed(
+        &self,
+        id: SceneId,
+        project: &ProjectLink,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
         let mut transaction = begun().await;
-        self.forget(&mut transaction, id, at).await?;
+        self.forget(&mut transaction, id, project, at).await?;
         finished(transaction).await;
 
         Ok(())

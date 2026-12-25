@@ -110,9 +110,14 @@ impl<K: SceneCatalog> Committing<'_, K> {
         Ok(())
     }
 
-    async fn forget(&self, id: SceneId, at: OffsetDateTime) -> Result<(), CatalogError> {
+    async fn forget(
+        &self,
+        id: SceneId,
+        project: &ProjectLink,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
         let mut transaction = self.begun().await;
-        self.kept.forget(&mut transaction, id, at).await?;
+        self.kept.forget(&mut transaction, id, project, at).await?;
         Self::finished(transaction).await;
 
         Ok(())
@@ -248,7 +253,7 @@ async fn forgotten(catalog: &Committing<'_, impl SceneCatalog>, id: SceneId) {
 
 async fn forgotten_at(catalog: &Committing<'_, impl SceneCatalog>, id: SceneId, seconds: i64) {
     catalog
-        .forget(id, clock::at(seconds))
+        .forget(id, &a_project("project_1"), clock::at(seconds))
         .await
         .expect("forgetting should succeed");
 }
@@ -859,7 +864,12 @@ pub async fn what_was_catalogued_in_a_transaction_that_is_dropped_is_gone(
         .await
         .expect("retitling should succeed");
     uncommitted
-        .forget(&mut transaction, kept, clock::at(3_000))
+        .forget(
+            &mut transaction,
+            kept,
+            &a_project("project_1"),
+            clock::at(3_000),
+        )
         .await
         .expect("forgetting should succeed");
 

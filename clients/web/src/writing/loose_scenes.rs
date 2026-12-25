@@ -10,7 +10,7 @@ use crate::writing::structure::Structure;
 #[derive(Clone, Copy)]
 pub struct LooseScenes {
     listed: RwSignal<Option<Vec<SceneId>>>,
-    /// The scenes deleted here, kept out when a listing or a summary told late still names them.
+    /// The scenes deleted here or told gone, kept out when a listing or a summary told late still names them.
     deleted: StoredValue<HashSet<SceneId>>,
     structure: Structure,
     scenes: SceneCopies,
@@ -28,13 +28,7 @@ impl LooseScenes {
 
     pub fn delete(self, scene: SceneId) {
         let before = self.listed.get_untracked();
-        self.deleted
-            .update_value(|deleted| _ = deleted.insert(scene.clone()));
-        self.listed.update(|listed| {
-            if let Some(listed) = listed {
-                listed.retain(|held| held != &scene);
-            }
-        });
+        self.let_go(&scene);
         let deleting = self.scenes.deleted(scene.clone());
 
         task::spawn_local(async move {
@@ -43,6 +37,17 @@ impl LooseScenes {
                     .deleted
                     .try_update_value(|deleted| deleted.remove(&scene));
                 _ = self.listed.try_set(before);
+            }
+        });
+    }
+
+    /// Lets go of a scene that is gone, and keeps it out from now on.
+    pub fn let_go(self, scene: &SceneId) {
+        self.deleted
+            .update_value(|deleted| _ = deleted.insert(scene.clone()));
+        self.listed.update(|listed| {
+            if let Some(listed) = listed {
+                listed.retain(|held| held != scene);
             }
         });
     }

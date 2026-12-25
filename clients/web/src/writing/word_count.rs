@@ -52,15 +52,19 @@ impl WordCount {
             .try_update_value(|here| _ = here.remove(scene));
     }
 
+    /// Takes in the counts of the scenes not counted here.
+    /// Counts that arrive once the view is gone are let go.
     pub fn take_in_counts(self, counted: Vec<SceneWordCount>) {
-        let elsewhere = self.counting_here.with_value(|here| {
+        let Some(elsewhere) = self.counting_here.try_with_value(|here| {
             counted
                 .into_iter()
                 .filter(|count| !here.contains(&count.scene))
                 .collect::<Vec<_>>()
-        });
+        }) else {
+            return;
+        };
 
-        self.words.update(|words| {
+        _ = self.words.try_update(|words| {
             for count in elsewhere {
                 words.insert(count.scene, count.words);
             }

@@ -316,7 +316,7 @@ mod tests {
 
     use clock::FixedClock;
     use messaging::{InMemoryDeliveries, InProcessDispatcher};
-    use scenes_core::SceneId;
+    use scenes_core::{ProjectLink, SceneId};
     use time::{Duration, OffsetDateTime};
     use tombstones::TOMBSTONES_KEPT_FOR;
 
@@ -362,6 +362,7 @@ mod tests {
                 .forget(
                     &mut transaction,
                     SceneId::generate(NOW + Duration::seconds(made)),
+                    &ProjectLink::from("project_1"),
                     laid,
                 )
                 .await

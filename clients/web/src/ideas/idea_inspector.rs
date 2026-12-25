@@ -121,6 +121,7 @@ impl IdeaInspector {
             &id,
             move |listed| _ = scenes.try_set(listed.to_vec()),
             move |summary| scenes.update(|held| model::hold(held, summary.clone())),
+            move |gone| scenes.update(|held| model::let_go(held, gone)),
             move |failure| refused.tell(failure),
         );
         self.scenes_followed

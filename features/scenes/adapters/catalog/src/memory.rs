@@ -161,6 +161,7 @@ impl SceneCatalog for InMemorySceneCatalog {
         &self,
         transaction: &mut Transaction,
         id: SceneId,
+        _project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;

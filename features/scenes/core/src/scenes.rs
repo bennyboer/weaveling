@@ -464,10 +464,13 @@ impl ScenesCore {
         &self,
         within: Option<&mut Transaction>,
         scene: &str,
+        project: &str,
         at: OffsetDateTime,
     ) -> Result<(), ScenesError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.catalog.forget(transaction, scene.parse()?, at).await?;
+            self.catalog
+                .forget(transaction, scene.parse()?, &ProjectLink::from(project), at)
+                .await?;
 
             Ok(())
         })

@@ -67,6 +67,7 @@ pub trait SceneCatalog: Send + Sync {
         &self,
         transaction: &mut Transaction,
         id: SceneId,
+        project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 

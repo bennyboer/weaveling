@@ -238,5 +238,8 @@ The catalog's writes, and the restyling tasks' `begin`, `standing` and `progress
 Each cataloguing and each step of a restyle runs in a transaction of its own.
 `TellingScenes` and `TellingRestylingTasks` read what they report and report it in an `after_commit`.
 So a write that was rolled back is reported to nobody.
+A scene the catalog forgets, because it was deleted, is told on `scenes` as `SceneGoneDTO`.
+Its project comes with the deletion, in the context of `scene.deleted`, so the telling knows whom to reach.
+Open tabs let go of it, so it shows neither in the work nor outside it.
 
 **Crates:** `core` (`ScenesCore`, `Scene`, the ports, the service) · `contract` · `adapters/store` (in memory, PostgreSQL and SQLite; append-only plus compaction) · `adapters/sync` (the `y-websocket` server: sockets, peers, protocol, live scenes) · `adapters/rest` · `wiring` · `tests`.

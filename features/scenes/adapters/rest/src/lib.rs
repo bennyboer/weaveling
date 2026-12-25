@@ -19,7 +19,7 @@ use eventsourcing::{Agent, Standing, Version};
 use live::{About, AccessWatch, Broadcaster, Gate, GatedTopic, Teller, Topic};
 use scenes_contract::{
     CreateSceneRequest, LinkIdeaRequest, QuotationRestylingDTO, RetitleSceneRequest, SceneDTO,
-    ScenePageDTO, refused,
+    SceneGoneDTO, ScenePageDTO, refused,
 };
 use scenes_core::{
     CatalogError, InvalidSceneTitle, Page, ProjectLink, QuotationRestylingProgress,
@@ -127,6 +127,20 @@ impl TellingScenes {
                 .await;
         });
     }
+
+    fn tell_gone_after(&self, transaction: &mut Transaction, id: SceneId, project: ProjectLink) {
+        let teller = self.teller.clone();
+
+        transaction.after_commit(async move {
+            let gone = SceneGoneDTO {
+                gone: id.to_string(),
+                project: project.to_string(),
+            };
+            teller
+                .tell_latest(SceneChanges(project), &id.to_string(), async { Some(gone) })
+                .await;
+        });
+    }
 }
 
 #[async_trait]
@@ -179,9 +193,13 @@ impl SceneCatalog for TellingScenes {
         &self,
         transaction: &mut Transaction,
         id: SceneId,
+        project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        self.kept.forget(transaction, id, at).await
+        self.kept.forget(transaction, id, project, at).await?;
+        self.tell_gone_after(transaction, id, project.clone());
+
+        Ok(())
     }
 
     async fn summary_of(&self, id: SceneId) -> Result<Option<SceneSummary>, CatalogError> {

@@ -159,7 +159,8 @@ impl WritingDesk {
         });
     }
 
-    /// Takes in the project's scenes as they are listed and told, for their labels and the loose ones.
+    /// Takes in the project's scenes as they are listed and told, for their labels and the loose ones,
+    /// and lets go of a loose one once it is told gone.
     fn follow_the_scenes(self, project: &ProjectId) {
         let (followed, _) = scenes_followed::follow(
             project,
@@ -171,6 +172,7 @@ impl WritingDesk {
                 self.labels.take_in_title(summary);
                 self.loose.include(vec![summary.id.clone()]);
             },
+            move |gone| self.loose.let_go(gone),
             move |failure| self.problems.tell(failure),
         );
         StoredValue::new_local(followed);

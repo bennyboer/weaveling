@@ -147,13 +147,21 @@ async fn a_late_retitle_is_told_as_the_title_that_is_kept() {
 async fn a_forgotten_scene_and_one_of_another_project_tell_nothing() {
     // given: a project's scenes followed
     let mut followed = scenes_followed("project_1").await;
-    // and: a forgotten scene of it
+    // and: a forgotten scene of it, its going told
     let gone = a_scene(1_000);
     followed
         .catalog
-        .forget_committed(gone, OffsetDateTime::UNIX_EPOCH)
+        .forget_committed(
+            gone,
+            &ProjectLink::from("project_1"),
+            OffsetDateTime::UNIX_EPOCH,
+        )
         .await
         .expect("forgetting should succeed");
+    assert_eq!(
+        told(&mut followed.socket).await["event"]["gone"],
+        gone.to_string()
+    );
     let theirs = a_scene(2_000);
     let mine = a_scene(3_000);
 
@@ -194,6 +202,76 @@ async fn a_scene_catalogued_in_a_transaction_that_is_dropped_tells_nobody() {
         )
         .await
         .expect("remembering should succeed");
+
+    // when: the transaction is dropped
+    drop(transaction);
+
+    // then: nobody is told
+    assert!(followed.socket.silent().await);
+}
+
+#[tokio::test]
+async fn whoever_follows_the_scenes_of_a_project_is_told_a_scene_once_it_is_deleted() {
+    // given: a project's scenes followed
+    let mut followed = scenes_followed("project_1").await;
+    // and: a scene of it kept
+    let id = a_scene(1_000);
+    followed
+        .catalog
+        .remember_committed(id, &ProjectLink::from("project_1"))
+        .await
+        .expect("remembering should succeed");
+    let made = told(&mut followed.socket).await;
+
+    // when: the scene is forgotten, as it is deleted
+    followed
+        .catalog
+        .forget_committed(
+            id,
+            &ProjectLink::from("project_1"),
+            OffsetDateTime::UNIX_EPOCH,
+        )
+        .await
+        .expect("forgetting should succeed");
+    let gone = told(&mut followed.socket).await;
+
+    // then: the follower is told it is gone, in a frame of the scene
+    assert_eq!(gone["of"], id.to_string());
+    assert_eq!(
+        gone["event"],
+        json!({ "gone": id.to_string(), "project": "project_1" })
+    );
+    // and: after what was told of it before
+    assert!(gone["version"].as_u64() > made["version"].as_u64());
+}
+
+#[tokio::test]
+async fn a_scene_forgotten_in_a_transaction_that_is_dropped_tells_nobody() {
+    // given: a project's scenes followed
+    let mut followed = scenes_followed("project_1").await;
+    // and: a scene of it kept
+    let id = a_scene(1_000);
+    followed
+        .catalog
+        .remember_committed(id, &ProjectLink::from("project_1"))
+        .await
+        .expect("remembering should succeed");
+    told(&mut followed.socket).await;
+    // and: forgotten in an open transaction
+    let mut transaction = InMemoryTransactions::new()
+        .begin()
+        .await
+        .expect("beginning should succeed");
+    followed
+        .catalog
+        .forget(
+            &mut transaction,
+            id,
+            &ProjectLink::from("project_1"),
+            OffsetDateTime::UNIX_EPOCH,
+        )
+        .await
+        .expect("forgetting should succeed");
 
     // when: the transaction is dropped
     drop(transaction);

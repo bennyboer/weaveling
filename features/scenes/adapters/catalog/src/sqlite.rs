@@ -175,6 +175,7 @@ impl SceneCatalog for SqliteSceneCatalog {
         &self,
         transaction: &mut Transaction,
         id: SceneId,
+        _project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.tombstones

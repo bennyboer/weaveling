@@ -120,6 +120,7 @@ impl SceneCatalog for OutOfReach {
         &self,
         _transaction: &mut Transaction,
         _id: SceneId,
+        _project: &ProjectLink,
         _at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         Err(out_of_reach())
@@ -341,6 +342,32 @@ async fn a_message_naming_no_scene_is_refused() {
     );
     // and: nothing is listed
     assert!(bench.listed().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_deletion_that_tells_not_its_project_is_refused() {
+    // given: a catalogued scene
+    let bench = a_workbench();
+    let scene = a_scene();
+    bench.hears(created(scene), 1_000).await;
+
+    // when: its deletion is heard without the project in its context
+    let refused = bench
+        .catalogue
+        .handle(&Message::opening(
+            RoutingKey::parse(DELETED).expect("a declared key"),
+            json!({ "scene": scene.to_string() }),
+            clock::at(2_000),
+        ))
+        .await;
+
+    // then: it is refused
+    assert!(
+        refused.is_err(),
+        "a deletion nobody can tell the project of is kept for a look, not taken in half"
+    );
+    // and: the scene is still listed
+    assert_eq!(bench.listed().await.len(), 1);
 }
 
 #[tokio::test]

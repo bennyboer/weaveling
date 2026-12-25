@@ -99,6 +99,13 @@ impl ProjectOutline {
                     }
                 })
             },
+            move |gone| {
+                scenes.update(|held| {
+                    if let Some(held) = held {
+                        model::let_go(held, gone);
+                    }
+                })
+            },
             move |failure| failed.tell(failure),
         );
         StoredValue::new_local(scenes_followed);

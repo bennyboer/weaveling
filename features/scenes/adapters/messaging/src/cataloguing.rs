@@ -1,5 +1,6 @@
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
+use projects_contract::context::PROJECT;
 use scenes_contract::{
     CREATED, DELETED, OPENING_CHANGED, OpeningChangedDTO, RETITLED, SceneCreatedDTO,
     SceneDeletedDTO, SceneRetitledDTO,
@@ -54,8 +55,17 @@ impl CatalogueScenesListener {
             }
             DELETED => {
                 let deleted: SceneDeletedDTO = message.payload_as()?;
+                let project = eventpublishing::context_in(message)
+                    .get(PROJECT)
+                    .map(str::to_owned)
+                    .ok_or("a deleted scene tells not the project it was in")?;
                 self.scenes
-                    .forget_scene(Some(transaction), &deleted.scene, message.occurred_at)
+                    .forget_scene(
+                        Some(transaction),
+                        &deleted.scene,
+                        &project,
+                        message.occurred_at,
+                    )
                     .await?;
             }
             _ => {}

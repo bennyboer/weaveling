@@ -166,6 +166,14 @@ pub struct SceneSummaryDTO {
     pub opening: String,
 }
 
+/// What whoever follows a project's scenes live is told of a scene once it is deleted.
+/// The frame is of the scene, as for a summary. A summary told late about it is to be let go.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SceneGoneDTO {
+    pub gone: String,
+    pub project: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ScenePageDTO {
     pub scenes: Vec<SceneSummaryDTO>,

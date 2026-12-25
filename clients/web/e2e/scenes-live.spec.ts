@@ -10,6 +10,7 @@ import {
   sceneCatalogued,
 } from "./support/shell";
 import {
+  asked,
   flow,
   label,
   menuItem,
@@ -460,3 +461,50 @@ test("a scene another author renames is renamed in the inspector of an idea it d
   await expect(appearances.getByRole("link", { name: "The glade" })).toBeVisible();
 });
 
+
+test("a scene deleted in another window goes from the book and is not offered outside it", async ({
+  page,
+}) => {
+  // given: a book of two scenes open in the writing view
+  await aNewProject(page, "DeletedLive");
+  const [first, second] = (await aBookWithScenes(page, { "Part One": 2 }))["Part One"];
+  await openTheWritingView(page);
+  await expect(scene(page, first)).toBeVisible();
+  // and: the same book open in another window
+  const elsewhere = await page.context().newPage();
+  await elsewhere.goto(page.url());
+  await expect(scene(elsewhere, first)).toBeVisible();
+
+  // when: the first scene is deleted there
+  await sceneActions(elsewhere, first).click();
+  await menuItem(elsewhere, "Delete scene").click();
+  await asked(elsewhere).getByRole("button", { name: "Delete" }).click();
+  await expect(scene(elsewhere, first)).toHaveCount(0);
+
+  // then: it goes from the book here
+  await expect(scene(page, first)).toHaveCount(0);
+  await expect(scene(page, second)).toBeVisible();
+  // and: it is not offered outside the book
+  await expect(
+    sides(page),
+    "a deleted scene is gone, not a scene left outside the book",
+  ).toHaveCount(0);
+});
+
+test("a scene outside the book another author deletes is no longer offered", async ({
+  page,
+}) => {
+  // given: a book open in the writing view, with one scene outside it
+  await aNewProject(page, "LooseDeletedLive");
+  await aBookWithScenes(page, { "Part One": 1 });
+  const loose = await aLooseScene(page);
+  await openTheWritingView(page);
+  await expect(sides(page).getByRole("link", { name: /Not in the work/ })).toContainText("1");
+
+  // when: another author deletes it
+  const deleted = await page.request.delete(`${API}/scenes/${loose}`);
+  expect(deleted.ok(), await deleted.text()).toBe(true);
+
+  // then: nothing is offered outside the book
+  await expect(sides(page)).toHaveCount(0);
+});
