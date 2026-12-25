@@ -1,5 +1,11 @@
 /// The working copy of one aggregate.
 mod aggregate;
+/// Changes reported before the versions in between, kept until those arrive.
+mod ahead;
+#[cfg(test)]
+mod ahead_tests;
+/// The changes reported about one aggregate, put back in the order of their versions.
+mod in_order;
 /// The author's intents not answered yet, sent one at a time.
 mod intent_queue;
 #[cfg(test)]
@@ -20,6 +26,7 @@ use std::rc::Rc;
 use crate::shared::networking::http::ApiError;
 
 pub use aggregate::WorkingCopy;
+pub use in_order::InOrder;
 pub use landed::Landed;
 pub use list::{Awaited, WorkingCopies};
 #[cfg(test)]

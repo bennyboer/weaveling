@@ -7,7 +7,7 @@ use crate::projects::service;
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::live::{Following, Subscription};
 use crate::shared::networking::problem::Refused;
-use crate::shared::networking::working_copy::{Landed, WorkingCopies};
+use crate::shared::networking::working_copy::{InOrder, Landed, Versioned, WorkingCopies};
 use live_contract::FrameDTO;
 use quotation::QuotationMarks;
 
@@ -19,6 +19,7 @@ pub struct OpenProject {
     refused: Refused,
     details_built_on: StoredValue<Option<Version>>,
     following: StoredValue<Option<Subscription>, LocalStorage>,
+    in_order: InOrder,
 }
 
 impl OpenProject {
@@ -60,6 +61,7 @@ impl OpenProject {
             refused: Refused::new(),
             details_built_on,
             following: StoredValue::new_local(None),
+            in_order: InOrder::default(),
         }
     }
 
@@ -76,6 +78,7 @@ impl OpenProject {
         self.project.set(Some(project.clone()));
         self.held.set(Some(project.clone()));
         self.refused.clear();
+        self.in_order.let_go();
         self.following
             .set_value(Some(Subscription::start_told_not_there(Following {
                 topic: "projects",
@@ -109,14 +112,30 @@ impl OpenProject {
         if held.trashed_by(&told) {
             return self.let_go(service::moved_to_the_trash());
         }
-        match held.clone().taken_in(told) {
-            Some(next) => {
-                if next != held {
-                    self.working.take_in(project, next);
+
+        let version_held = move || self.confirmed().map(|held| held.version());
+        let next = move |told: FrameDTO| {
+            let (Some(project), Some(held)) = (self.project.get_untracked(), self.confirmed())
+            else {
+                return true;
+            };
+            match held.clone().taken_in(told) {
+                Some(next) => {
+                    if next != held {
+                        self.working.take_in(project, next);
+                    }
+                    true
                 }
+                None => false,
             }
-            None => self.ask(),
-        }
+        };
+        self.in_order
+            .heard(told, version_held, next, move || self.ask());
+    }
+
+    fn confirmed(self) -> Option<DescribedProject> {
+        let project = self.project.try_get_untracked().flatten()?;
+        self.working.confirmed_one(&project)
     }
 
     fn let_go(self, failure: ApiError) {

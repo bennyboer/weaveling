@@ -660,7 +660,9 @@ test("an outline is opened once, and a change made before it is followed is caug
     "told where the outline stands, a newer version than held, it is opened again",
   ).toBeVisible();
   // and: the outline was opened once more
-  expect(reloads()).toBe(2);
+  await expect
+    .poll(() => reloads(), "the section can arrive live before the outline is read again")
+    .toBe(2);
 });
 
 test("an idea noted elsewhere that the list of ideas does not hold yet is asked for, and named", async ({

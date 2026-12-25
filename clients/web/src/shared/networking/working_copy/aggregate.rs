@@ -7,6 +7,7 @@ use serde::de::DeserializeOwned;
 
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::live::Subscription;
+use crate::shared::networking::working_copy::in_order::InOrder;
 use crate::shared::networking::working_copy::intent_queue::IntentQueue;
 use crate::shared::networking::working_copy::landed::{Lander, Landing};
 use crate::shared::networking::working_copy::{Answer, Failing, Intent, Landed, Versioned};
@@ -41,6 +42,7 @@ pub struct WorkingCopy<A: Send + Sync + 'static, I: Send + Sync + 'static> {
     reading_again: StoredValue<ReadingAgain>,
     noticing: StoredValue<Option<Noticing<A>>, LocalStorage>,
     told_meanwhile: StoredValue<bool>,
+    in_order: InOrder,
 }
 
 impl<A: Send + Sync + 'static, I: Send + Sync + 'static> Clone for WorkingCopy<A, I> {
@@ -77,6 +79,7 @@ impl<A: Versioned, I: Intent<A>> WorkingCopy<A, I> {
             reading_again: StoredValue::new(ReadingAgain::Not),
             noticing: StoredValue::new_local(None),
             told_meanwhile: StoredValue::new(false),
+            in_order: InOrder::default(),
         }
     }
 
@@ -236,11 +239,13 @@ impl<A: Versioned, I: Intent<A>> WorkingCopy<A, I> {
     ///
     /// An older or repeated version changes nothing.
     /// The next version is applied to what is held, using `taken_in`.
-    /// In any other case, such as a skipped version or a change that cannot be understood, the aggregate is read again.
+    /// A version further ahead is kept for a short while, as the versions in between may still come.
+    /// Once they came, it is applied after them.
+    /// If they do not come in time, or a change cannot be understood, the aggregate is read again.
     pub fn heard<E: DeserializeOwned>(
         self,
         told: FrameDTO,
-        taken_in: impl FnOnce(A, E) -> Option<A>,
+        taken_in: impl Fn(A, E) -> Option<A> + Copy + 'static,
     ) {
         let Some(Some(held)) = self.confirmed.try_get_untracked() else {
             return;
@@ -248,10 +253,32 @@ impl<A: Versioned, I: Intent<A>> WorkingCopy<A, I> {
         if told.version <= held.version() || self.held_back() {
             return;
         }
-        match crate::shared::networking::working_copy::told::told_next(held, told, taken_in) {
-            Some(next) => self.take_in_from_others(next),
-            None => self.read_again(),
+        if told.version > held.version() + 1
+            && serde_json::from_value::<E>(told.event.clone()).is_err()
+        {
+            return self.read_again();
         }
+
+        let version_held = move || {
+            self.confirmed
+                .try_get_untracked()
+                .flatten()
+                .map(|held| held.version())
+        };
+        let next = move |told: FrameDTO| {
+            let Some(Some(held)) = self.confirmed.try_get_untracked() else {
+                return true;
+            };
+            match crate::shared::networking::working_copy::told::told_next(held, told, taken_in) {
+                Some(next) => {
+                    self.take_in_from_others(next);
+                    true
+                }
+                None => false,
+            }
+        };
+        self.in_order
+            .heard(told, version_held, next, move || self.read_again());
     }
 
     /// Subscribes to the server's changes of the aggregate, starting when it is first confirmed.

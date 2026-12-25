@@ -229,7 +229,7 @@ fn asking_places(
                 Ok(appearing) => appearing,
                 Err(failure) => return refused.tell(failure),
             };
-            let still_asked = inspected.get_untracked().as_ref() == Some(&asked);
+            let still_asked = inspected.try_get_untracked().flatten().as_ref() == Some(&asked);
             if still_asked && asking.is_latest(asked_at) {
                 places.set(appearing);
             }

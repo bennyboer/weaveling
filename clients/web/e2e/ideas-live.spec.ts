@@ -153,6 +153,7 @@ test("a change missed on the way asks for the ideas again, and the pool comes ou
 
   // when: another author captures an idea and renames it
   const shuttle = await anIdea(page, "The shuttle");
+  await expect.poll(() => passed, "the capture is the change missed").toBe(1);
   await anotherAuthor(page, "patch", `/ideas/${shuttle}`, { title: "The heddle" });
 
   // then: the pool shows it under its new name
