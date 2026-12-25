@@ -66,6 +66,7 @@ impl Drawer {
         self.width
     }
 
+    #[track_caller]
     pub fn is_open(self) -> bool {
         self.open.is_on()
     }

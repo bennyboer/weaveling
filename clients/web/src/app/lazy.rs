@@ -32,6 +32,7 @@ pub struct WorkspaceOpened {
 }
 
 /// A project, opened at its first view.
+#[derive(Clone)]
 pub struct ProjectRoute;
 
 #[lazy_route]
@@ -48,6 +49,7 @@ impl LazyRoute for ProjectRoute {
 /// The writing view.
 /// It is shown only after the editor is fetched too.
 /// Fetching the editor starts at the same time as fetching the view's own code.
+#[derive(Clone)]
 pub struct WriteRoute {
     editor: LocalResource<()>,
 }
@@ -67,6 +69,7 @@ impl LazyRoute for WriteRoute {
 
 /// The scenes that are not in the book.
 /// They are shown only after the editor is fetched too.
+#[derive(Clone)]
 pub struct LooseScenesRoute {
     editor: LocalResource<()>,
 }
@@ -89,6 +92,7 @@ fn with_the_editor() -> LocalResource<()> {
 }
 
 /// The reading view, of the book as it is written now.
+#[derive(Clone)]
 pub struct ReadRoute;
 
 #[lazy_route]
@@ -103,6 +107,7 @@ impl LazyRoute for ReadRoute {
 }
 
 /// The board.
+#[derive(Clone)]
 pub struct BoardRoute;
 
 #[lazy_route]
@@ -117,6 +122,7 @@ impl LazyRoute for BoardRoute {
 }
 
 /// The outline.
+#[derive(Clone)]
 pub struct OutlineRoute;
 
 #[lazy_route]
@@ -131,6 +137,7 @@ impl LazyRoute for OutlineRoute {
 }
 
 /// The feedback given on the project.
+#[derive(Clone)]
 pub struct FeedbackRoute;
 
 #[lazy_route]
@@ -145,6 +152,7 @@ impl LazyRoute for FeedbackRoute {
 }
 
 /// A piece of feedback on a page of its own.
+#[derive(Clone)]
 pub struct FeedbackPieceRoute;
 
 #[lazy_route]
@@ -159,6 +167,7 @@ impl LazyRoute for FeedbackPieceRoute {
 }
 
 /// The ideas.
+#[derive(Clone)]
 pub struct IdeasRoute;
 
 #[lazy_route]
@@ -173,6 +182,7 @@ impl LazyRoute for IdeasRoute {
 }
 
 /// One idea.
+#[derive(Clone)]
 pub struct IdeaRoute;
 
 #[lazy_route]
@@ -187,6 +197,7 @@ impl LazyRoute for IdeaRoute {
 }
 
 /// A project's members.
+#[derive(Clone)]
 pub struct MembersRoute;
 
 #[lazy_route]
@@ -201,6 +212,7 @@ impl LazyRoute for MembersRoute {
 }
 
 /// The people invited into a project.
+#[derive(Clone)]
 pub struct MembersInvitedRoute;
 
 #[lazy_route]
@@ -215,6 +227,7 @@ impl LazyRoute for MembersInvitedRoute {
 }
 
 /// The account's security.
+#[derive(Clone)]
 pub struct SecurityRoute;
 
 #[lazy_route]
@@ -229,6 +242,7 @@ impl LazyRoute for SecurityRoute {
 }
 
 /// The account's uploads and the storage they use.
+#[derive(Clone)]
 pub struct StorageRoute;
 
 #[lazy_route]
@@ -243,6 +257,7 @@ impl LazyRoute for StorageRoute {
 }
 
 /// The page for operating this Weaveling instance.
+#[derive(Clone)]
 pub struct InstanceRoute;
 
 #[lazy_route]
@@ -257,6 +272,7 @@ impl LazyRoute for InstanceRoute {
 }
 
 /// The accounts of this Weaveling instance.
+#[derive(Clone)]
 pub struct InstanceAccountsRoute;
 
 #[lazy_route]
@@ -271,6 +287,7 @@ impl LazyRoute for InstanceAccountsRoute {
 }
 
 /// The invitations of this Weaveling instance.
+#[derive(Clone)]
 pub struct InstanceInvitationsRoute;
 
 #[lazy_route]
@@ -285,6 +302,7 @@ impl LazyRoute for InstanceInvitationsRoute {
 }
 
 /// The storage the instance and its accounts use.
+#[derive(Clone)]
 pub struct InstanceStorageRoute;
 
 #[lazy_route]
@@ -299,6 +317,7 @@ impl LazyRoute for InstanceStorageRoute {
 }
 
 /// The projects in the trash.
+#[derive(Clone)]
 pub struct TrashRoute {
     workspace: Workspace,
 }
@@ -320,6 +339,7 @@ impl LazyRoute for TrashRoute {
 }
 
 /// What others shared with the account.
+#[derive(Clone)]
 pub struct SharedWithYouRoute {
     with_accounts: bool,
 }
@@ -342,6 +362,7 @@ impl LazyRoute for SharedWithYouRoute {
 
 /// The guest's view, of the one reading copy a guest signed in on this device joined.
 /// It lies outside the router's routes, as it is shown the same whether an account is signed in or not.
+#[derive(Clone)]
 pub struct GuestReadingRoute;
 
 #[lazy_route]
@@ -356,6 +377,7 @@ impl LazyRoute for GuestReadingRoute {
 }
 
 /// One thing shared with the account, read as a guest reads it.
+#[derive(Clone)]
 pub struct SharedSubjectRoute;
 
 #[lazy_route]
@@ -370,6 +392,7 @@ impl LazyRoute for SharedSubjectRoute {
 }
 
 /// The account itself.
+#[derive(Clone)]
 pub struct YourAccountRoute;
 
 #[lazy_route]
@@ -384,6 +407,7 @@ impl LazyRoute for YourAccountRoute {
 }
 
 /// Another person, as the account knows them.
+#[derive(Clone)]
 pub struct PersonRoute;
 
 #[lazy_route]
@@ -398,6 +422,7 @@ impl LazyRoute for PersonRoute {
 }
 
 /// How the account is told of what happens.
+#[derive(Clone)]
 pub struct NotificationSettingsRoute;
 
 #[lazy_route]
@@ -412,6 +437,7 @@ impl LazyRoute for NotificationSettingsRoute {
 }
 
 /// Those the account blocked.
+#[derive(Clone)]
 pub struct BlockedRoute;
 
 #[lazy_route]

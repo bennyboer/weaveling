@@ -12,12 +12,12 @@ pub fn typewriter_scrolling(desk: WritingDesk) {
     let pressing = window_event_listener(ev::pointerdown, move |_| pressed.set_value(true));
     let letting_go = window_event_listener(ev::pointerup, move |_| {
         pressed.set_value(false);
-        if desk.settings.scrolls_like_a_typewriter() {
+        if untrack(|| desk.settings.scrolls_like_a_typewriter()) {
             to_the_middle();
         }
     });
     let moved = Closure::<dyn Fn(Event)>::new(move |_: Event| {
-        if !pressed.get_value() && desk.settings.scrolls_like_a_typewriter() {
+        if !pressed.get_value() && untrack(|| desk.settings.scrolls_like_a_typewriter()) {
             to_the_middle();
         }
     });
@@ -36,7 +36,7 @@ pub fn typewriter_scrolling(desk: WritingDesk) {
         });
     });
     let resized = window_event_listener(ev::resize, move |_| {
-        if desk.settings.scrolls_like_a_typewriter() {
+        if untrack(|| desk.settings.scrolls_like_a_typewriter()) {
             make_room_above();
         }
     });

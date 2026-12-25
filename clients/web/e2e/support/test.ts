@@ -1,4 +1,9 @@
-import { test as base, type APIResponse, type BrowserContext } from "@playwright/test";
+import {
+  test as base,
+  expect,
+  type APIResponse,
+  type BrowserContext,
+} from "@playwright/test";
 
 import { withAccounts } from "./signed-in";
 
@@ -28,7 +33,10 @@ export async function keepingNoLanguageForTheAccount(context: BrowserContext) {
         return route.fulfill({ response });
       }
 
-      return route.fulfill({ response, json: await sessionToldWithoutItsLanguage(response) });
+      return route.fulfill({
+        response,
+        json: await sessionToldWithoutItsLanguage(response),
+      });
     });
   }
 }
@@ -40,14 +48,28 @@ export async function sessionToldWithoutItsLanguage(response: APIResponse) {
   return told;
 }
 
-/** Playwright's `test`, for every spec, keeping no language for the account in any context. */
-export const test = base.extend<object, { keepingNoLanguage: void }>({
+/** What pages threw and nothing caught during the running test, in any of its contexts. */
+let thrown: string[] = [];
+
+function keepingWhatIsThrown(context: BrowserContext) {
+  context.on("weberror", (failure) => thrown.push(failure.error().message));
+}
+
+/**
+ * Playwright's `test`, for every spec, keeping no language for the account in any context.
+ * A test fails when a page threw something nothing caught, in the context it is given or in one made by hand.
+ */
+export const test = base.extend<
+  { failingOnWhatIsThrown: void },
+  { keepingNoLanguage: void }
+>({
   keepingNoLanguage: [
     async ({ browser }, use) => {
       const made = browser.newContext.bind(browser);
       browser.newContext = async (options) => {
         const context = await made(options);
         await keepingNoLanguageForTheAccount(context);
+        keepingWhatIsThrown(context);
 
         return context;
       };
@@ -57,6 +79,15 @@ export const test = base.extend<object, { keepingNoLanguage: void }>({
   ],
   context: async ({ context }, use) => {
     await keepingNoLanguageForTheAccount(context);
+    keepingWhatIsThrown(context);
     await use(context);
   },
+  failingOnWhatIsThrown: [
+    async ({}, use) => {
+      thrown = [];
+      await use();
+      expect(thrown, "what pages threw and nothing caught").toEqual([]);
+    },
+    { auto: true },
+  ],
 });

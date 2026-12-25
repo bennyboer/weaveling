@@ -24,6 +24,7 @@ impl Settings {
         }
     }
 
+    #[track_caller]
     pub fn checks_spelling(self) -> bool {
         self.spelling.is_on()
     }
@@ -32,6 +33,7 @@ impl Settings {
         self.spelling.set(wanted);
     }
 
+    #[track_caller]
     pub fn justifies(self) -> bool {
         self.justified.is_on()
     }
@@ -40,6 +42,7 @@ impl Settings {
         self.justified.set(wanted);
     }
 
+    #[track_caller]
     pub fn scrolls_like_a_typewriter(self) -> bool {
         self.typewriter.is_on()
     }

@@ -26,6 +26,7 @@ impl Switch {
         }
     }
 
+    #[track_caller]
     pub fn is_on(self) -> bool {
         self.on.get()
     }
