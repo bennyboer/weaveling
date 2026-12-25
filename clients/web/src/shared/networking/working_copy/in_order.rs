@@ -37,12 +37,12 @@ impl InOrder {
     pub fn heard(
         self,
         told: FrameDTO,
-        held: impl Fn() -> Option<u64> + Copy + 'static,
-        next: impl Fn(FrameDTO) -> bool + Copy + 'static,
-        missing: impl Fn() + Copy + 'static,
+        held: impl Fn() -> Option<u64> + 'static,
+        next: impl Fn(FrameDTO) -> bool + 'static,
+        missing: impl Fn() + 'static,
     ) {
         _ = self.ahead.try_update_value(|ahead| ahead.keep(told));
-        if self.take_in_what_came_ahead(held, next, missing) {
+        if self.take_in_what_came_ahead(&held, &next, &missing) {
             self.await_what_is_missing(held, next, missing);
         }
     }
@@ -56,9 +56,9 @@ impl InOrder {
     /// Tells whether changes are still kept, waiting for a version in between.
     fn take_in_what_came_ahead(
         self,
-        held: impl Fn() -> Option<u64>,
-        next: impl Fn(FrameDTO) -> bool,
-        missing: impl Fn(),
+        held: &impl Fn() -> Option<u64>,
+        next: &impl Fn(FrameDTO) -> bool,
+        missing: &impl Fn(),
     ) -> bool {
         loop {
             let Some(version) = held() else {
@@ -81,16 +81,16 @@ impl InOrder {
 
     fn await_what_is_missing(
         self,
-        held: impl Fn() -> Option<u64> + Copy + 'static,
-        next: impl Fn(FrameDTO) -> bool + Copy + 'static,
-        missing: impl Fn() + Copy + 'static,
+        held: impl Fn() -> Option<u64> + 'static,
+        next: impl Fn(FrameDTO) -> bool + 'static,
+        missing: impl Fn() + 'static,
     ) {
         if self.awaiting.try_with_value(Option::is_some) != Some(false) {
             return;
         }
         let waited = move || {
             _ = self.awaiting.try_set_value(None);
-            if self.take_in_what_came_ahead(held, next, missing) {
+            if self.take_in_what_came_ahead(&held, &next, &missing) {
                 _ = self.ahead.try_update_value(Ahead::let_go);
                 missing();
             }

@@ -184,30 +184,66 @@ where
 
     /// Takes in a change to one item reported by the server: the item changed, dropped, or left as it is.
     /// What the change does to the item is what `changed_by` says, as `told_about` works it out.
+    /// The changes to an item held are put back in the order of their versions first, as `InOrder` does.
     /// While the list was never read, or where the change cannot be told about, `read_again` is called instead.
     pub fn heard<E: DeserializeOwned>(
         self,
         told: FrameDTO,
-        changed_by: impl FnOnce(Option<&A>, Heard<K, E>) -> Option<Told<A>>,
-        read_again: impl FnOnce(),
+        changed_by: impl Fn(Option<&A>, Heard<K, E>) -> Option<Told<A>> + Copy + 'static,
+        read_again: impl Fn() + 'static,
     ) where
         K: From<String>,
     {
         if !untrack(|| self.is_read()) {
             return read_again();
         }
-        let about = told.of.clone().map(K::from);
-        let held = about.as_ref().and_then(|about| self.confirmed_one(about));
-        match about.zip(crate::shared::networking::working_copy::told::told_about(
+        let Some(about) = told.of.clone().map(K::from) else {
+            return read_again();
+        };
+        let held = self
+            .held(&about)
+            .zip(self.confirmed_one(&about).map(|held| held.version()));
+        let Some((copy, version)) = held else {
+            if !self.told_about_one(&about, told, changed_by) {
+                read_again();
+            }
+            return;
+        };
+        if told.version > version + 1 && serde_json::from_value::<E>(told.event.clone()).is_err() {
+            return read_again();
+        }
+
+        let version_held = {
+            let about = about.clone();
+            move || self.confirmed_one(&about).map(|held| held.version())
+        };
+        let next = move |told: FrameDTO| self.told_about_one(&about, told, changed_by);
+        copy.in_order().heard(told, version_held, next, read_again);
+    }
+
+    /// Takes in what a change does to one item, and tells whether it could be told about.
+    fn told_about_one<E: DeserializeOwned>(
+        self,
+        about: &K,
+        told: FrameDTO,
+        changed_by: impl FnOnce(Option<&A>, Heard<K, E>) -> Option<Told<A>>,
+    ) -> bool
+    where
+        K: From<String>,
+    {
+        let held = self.confirmed_one(about);
+        match crate::shared::networking::working_copy::told::told_about(
             held.as_ref(),
             told,
             changed_by,
-        )) {
-            Some((about, Told::Changed(item))) => self.take_in(about, item),
-            Some((about, Told::Gone)) => self.forget(&about),
-            Some((_, Told::Unchanged)) => {}
-            None => read_again(),
+        ) {
+            Some(Told::Changed(item)) => self.take_in(about.clone(), item),
+            Some(Told::Gone) => self.forget(about),
+            Some(Told::Unchanged) => {}
+            None => return false,
         }
+
+        true
     }
 
     /// Reads one whole item and takes it in, and keeps it from now on.

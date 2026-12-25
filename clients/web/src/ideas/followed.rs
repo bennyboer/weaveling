@@ -63,7 +63,7 @@ impl FollowedIdeas {
     fn heard(self, told: FrameDTO) {
         let awaited = model::awaited(&told);
         self.copies
-            .heard(told, model::changed_by, move || self.read(awaited));
+            .heard(told, model::changed_by, move || self.read(awaited.clone()));
     }
 
     fn read(self, awaited: Option<Awaited<IdeaId>>) {

@@ -83,6 +83,11 @@ impl<A: Versioned, I: Intent<A>> WorkingCopy<A, I> {
         }
     }
 
+    /// Puts the changes reported about this aggregate back in the order of their versions.
+    pub fn in_order(self) -> InOrder {
+        self.in_order
+    }
+
     /// Calls `noticed` for every change by other authors that is taken in, whether reported by the server or read.
     ///
     /// `noticed` gets the state before, the state after, and a function that does the actual taking in.

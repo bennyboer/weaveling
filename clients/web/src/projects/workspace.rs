@@ -108,8 +108,9 @@ impl Workspace {
             self.read_the_trash(Some(awaited));
         }
         let awaited = model::awaited_in_the_list(&told);
-        self.listed
-            .heard(told, model::changed_by, move || self.read_the_list(awaited));
+        self.listed.heard(told, model::changed_by, move || {
+            self.read_the_list(awaited.clone())
+        });
     }
 
     fn read_the_list(self, awaited: Option<Awaited<ProjectId>>) {
