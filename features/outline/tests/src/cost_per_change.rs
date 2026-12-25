@@ -254,7 +254,7 @@ impl Bench {
 async fn cost_per_change() {
     // expect: what each change costs is reported in memory
     let heard = Arc::new(FakePublisher::default());
-    let ports = OutlineFeature::in_memory(&a_context_telling(&heard))
+    let ports = OutlineFeature::in_memory(&a_context_telling(&heard), None)
         .await
         .expect("the ports should be ready");
     Bench::on(ports, heard).await.report("memory").await;

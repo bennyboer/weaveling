@@ -23,7 +23,8 @@ use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
 use wiring::{
-    Assembled, Context, EventSourced, Feature, Messaging, Secrets, Storage, Unprepared, Wired,
+    Assembled, Context, EventSourced, Feature, Messaging, Secrets, Snapshots, Storage, Unprepared,
+    Wired,
 };
 
 pub const LIVE: &str = "broadcast-membership-changes";
@@ -99,12 +100,15 @@ impl Feature for MembersFeature {
 
     type Ports = Ports;
 
-    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn in_memory(
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(members_messaging::message_for, context);
+        } = EventSourced::in_memory(members_messaging::message_for, context, snapshots);
         let tombstones = InMemoryTombstones::new();
         let accounts = AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone())));
         let catalog: Arc<dyn MembershipCatalog> = Arc::new(InMemoryMembershipCatalog::new());
@@ -357,7 +361,7 @@ mod tests {
 
         // when: the feature is wired in memory
         let wired = MembersFeature::wire(
-            &MembersFeature::in_memory(&context)
+            &MembersFeature::in_memory(&context, None)
                 .await
                 .expect("the ports should be ready"),
             &context,

@@ -55,7 +55,7 @@ pub use mail_caps::MailCaps;
 pub use relays::Relays;
 pub use setting::Setting;
 pub use sign_up::{SignUp, UnreadableSignUp, WEAVELING_SIGN_UP};
-pub use wiring::{Secrets, Settling, Storage, Unprepared};
+pub use wiring::{Secrets, Settling, Snapshots, Storage, Unprepared};
 
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 const MESSAGING: &str = "messaging";
@@ -230,8 +230,25 @@ impl Adapters {
     }
 
     pub async fn in_memory(accounts: Accounts, clock: Arc<dyn Clock>) -> Self {
+        Self::kept_in_memory(accounts, clock, None).await
+    }
+
+    /// Kept in memory like `in_memory`, every store joining `snapshots`.
+    pub async fn snapshotted(
+        accounts: Accounts,
+        clock: Arc<dyn Clock>,
+        snapshots: Snapshots,
+    ) -> Self {
+        Self::kept_in_memory(accounts, clock, Some(snapshots)).await
+    }
+
+    async fn kept_in_memory(
+        accounts: Accounts,
+        clock: Arc<dyn Clock>,
+        snapshots: Option<Snapshots>,
+    ) -> Self {
         Self::assembled(
-            Storage::InMemory,
+            Storage::InMemory(snapshots),
             accounts,
             Arc::new(LoggingMailer),
             None,
@@ -374,7 +391,7 @@ async fn messaging_database(
     #[cfg(any(feature = "postgres", feature = "sqlite"))]
     let in_the_database = matches!(carried, Carried::InTheDatabase);
     match storage {
-        Storage::InMemory => Ok(MessagingDatabase {
+        Storage::InMemory(_) => Ok(MessagingDatabase {
             deliveries: Arc::new(InMemoryDeliveries::new()),
             leases: Arc::new(InMemoryChoreLeases::new()),
         }),

@@ -13,8 +13,8 @@ use outbox::Outbox;
 use projects_support::{InMemoryKnownProjects, KnownProjects};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::{InMemoryTransactions, Transactions};
-use wiring::{Context, Feature, Heard, Unprepared, Wired};
+use transacting::Transactions;
+use wiring::{Context, Feature, Heard, Snapshots, Unprepared, Wired};
 
 pub struct Ports {
     /// The leases its chores take, kept beside its own tables.
@@ -90,12 +90,15 @@ impl Feature for AppearanceFeature {
 
     type Ports = Ports;
 
-    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn in_memory(
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> Result<Ports, wiring::Unprepared> {
         let tombstones = InMemoryTombstones::new();
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
-            transactions: Arc::new(InMemoryTransactions::new()),
+            transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
             catalog: Arc::new(InMemoryAppearanceCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones.clone()),
             projects: Arc::new(InMemoryKnownProjects::new(tombstones)),
@@ -208,7 +211,7 @@ mod tests {
             )))),
             secrets: Secrets::drawn(),
         };
-        let ports = AppearanceFeature::in_memory(&context)
+        let ports = AppearanceFeature::in_memory(&context, None)
             .await
             .expect("the ports should be ready");
         let wired = AppearanceFeature::wire(&ports, &context)

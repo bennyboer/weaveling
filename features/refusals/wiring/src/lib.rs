@@ -11,8 +11,8 @@ use outbox::{InMemoryOutbox, Outbox};
 use refusals_catalog::InMemoryRefusalCatalog;
 use refusals_core::{RefusalCatalog, RefusalsCore, RefusalsStores};
 use refusals_messaging::{KeepRefusalsListener, OutboxRedelivering, RememberOperatorsListener};
-use transacting::{InMemoryTransactions, Transactions};
-use wiring::{Context, Feature, Heard, Unprepared, Wired};
+use transacting::Transactions;
+use wiring::{Context, Feature, Heard, Snapshots, Unprepared, Wired};
 
 const REFUSALS_EACH_BATCH: u64 = 500;
 
@@ -110,10 +110,13 @@ impl Feature for RefusalFeature {
 
     type Ports = Ports;
 
-    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn in_memory(
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
-            transactions: Arc::new(InMemoryTransactions::new()),
+            transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
             catalog: Arc::new(InMemoryRefusalCatalog::new()),
             outbox: Arc::new(InMemoryOutbox::new(
                 context.messaging.publisher.clone(),
@@ -234,7 +237,7 @@ mod tests {
             with_accounts: false,
             secrets: Secrets::drawn(),
         };
-        let ports = RefusalFeature::in_memory(&context)
+        let ports = RefusalFeature::in_memory(&context, None)
             .await
             .expect("the ports should be ready");
         // and: an old refusal acknowledged, an old one not, and a recent one

@@ -33,8 +33,7 @@ impl InThePage {
     /// A snapshot that cannot be put back is let go, and the app starts empty.
     pub async fn started_from(snapshots: &Snapshots, recalled: Option<Snapshot>) -> Self {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-        // TODO: hand the snapshots to the adapters, so each store kept in memory joins them
-        let adapters = Adapters::in_memory(Accounts::Off, clock.clone()).await;
+        let adapters = Adapters::snapshotted(Accounts::Off, clock.clone(), snapshots.clone()).await;
         if let Some(recalled) = recalled {
             _ = snapshots.put_back(recalled);
         }

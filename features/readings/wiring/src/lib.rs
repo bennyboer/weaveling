@@ -27,7 +27,7 @@ use readings_rest::BookChanges;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
-use wiring::{Context, EventSourced, Feature, Heard, Unprepared, Wired};
+use wiring::{Context, EventSourced, Feature, Heard, Snapshots, Unprepared, Wired};
 
 /// How many copies due for deletion are deleted together, before the chore asks for more.
 const DUE_EACH_BATCH: u64 = 100;
@@ -171,12 +171,15 @@ impl Feature for ReadingsFeature {
 
     type Ports = Ports;
 
-    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn in_memory(
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(readings_messaging::message_for, context);
+        } = EventSourced::in_memory(readings_messaging::message_for, context, snapshots);
 
         let tombstones = InMemoryTombstones::new();
 
@@ -349,7 +352,7 @@ mod tests {
             )))),
             secrets: Secrets::drawn(),
         };
-        let ports = ReadingsFeature::in_memory(&context)
+        let ports = ReadingsFeature::in_memory(&context, None)
             .await
             .expect("the ports should be ready");
         let wired = ReadingsFeature::wire(&ports, &context)

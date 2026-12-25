@@ -26,7 +26,7 @@ use throttling::{ForgetOldTries, InMemoryThrottles};
 use tombstones::ForgetOldTombstones;
 use transacting::Transactions;
 use trash::{InMemoryTrash, PurgeTheTrash, Trash};
-use wiring::{Context, EventSourced, Feature, Storage, Unprepared, Wired};
+use wiring::{Context, EventSourced, Feature, Snapshots, Storage, Unprepared, Wired};
 
 pub struct Ports {
     /// The leases its chores take, kept beside its own tables.
@@ -204,12 +204,15 @@ impl Feature for AccountFeature {
 
     type Ports = Ports;
 
-    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn in_memory(
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(accounts_messaging::message_for, context);
+        } = EventSourced::in_memory(accounts_messaging::message_for, context, snapshots);
         let secrets = Arc::new(InMemorySecrets::default());
 
         let tombstones = InMemoryTombstones::new();

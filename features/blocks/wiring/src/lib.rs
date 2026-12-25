@@ -23,7 +23,7 @@ use throttling::{ForgetOldTries, HourlyCap, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
-use wiring::{Assembled, Context, EventSourced, Feature, Storage, Unprepared, Wired};
+use wiring::{Assembled, Context, EventSourced, Feature, Snapshots, Storage, Unprepared, Wired};
 
 pub struct Ports {
     /// The leases its chores take, kept beside its own tables.
@@ -150,12 +150,15 @@ impl Feature for BlockFeature {
 
     type Ports = Ports;
 
-    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn in_memory(
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(blocks_messaging::message_for, context);
+        } = EventSourced::in_memory(blocks_messaging::message_for, context, snapshots);
 
         let tombstones = InMemoryTombstones::new();
 
@@ -322,7 +325,7 @@ mod tests {
     async fn the_feature_hears_projects_accounts_and_addresses_and_sweeps_blocks() {
         // given: the wired feature
         let context = a_context();
-        let ports = BlockFeature::in_memory(&context)
+        let ports = BlockFeature::in_memory(&context, None)
             .await
             .expect("the ports should be ready");
         let wired = BlockFeature::wire(&ports, &context)
@@ -357,7 +360,7 @@ mod tests {
             messaging: Messaging::in_process(published.clone()),
             ..a_context()
         };
-        let ports = BlockFeature::in_memory(&context)
+        let ports = BlockFeature::in_memory(&context, None)
             .await
             .expect("the ports should be ready");
         let blocks = crate::core(&ports, &context);
@@ -407,7 +410,7 @@ mod tests {
             clock: clock.clone(),
             ..a_context()
         };
-        let ports = BlockFeature::in_memory(&context)
+        let ports = BlockFeature::in_memory(&context, None)
             .await
             .expect("the ports should be ready");
         let wired = BlockFeature::wire(&ports, &context)

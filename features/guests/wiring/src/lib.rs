@@ -29,12 +29,12 @@ use readings_support::InMemoryKnownReadingCopies;
 use throttling::{ForgetOldTries, HourlyCap, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::{InMemoryTransactions, Transactions};
+use transacting::Transactions;
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use wiring::EventSourced;
 
 pub use guests_rest::RecognisingGuests;
-use wiring::{Assembled, Context, Feature, Heard, Storage, Unprepared, Wired};
+use wiring::{Assembled, Context, Feature, Heard, Snapshots, Storage, Unprepared, Wired};
 
 use crate::forgetting::{
     DeleteEndedGuestInvitations, DropPendingGuestInvitations, ForgetDeletedGuestInvitations,
@@ -160,7 +160,10 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
 }
 
 /// What the guests feature keeps, in memory: the invitations' events and the guests', through one outbox.
-async fn kept_in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+async fn kept_in_memory(
+    context: &Context,
+    snapshots: Option<&Snapshots>,
+) -> Result<Ports, wiring::Unprepared> {
     let outbox = Arc::new(InMemoryOutbox::new(
         context.messaging.publisher.clone(),
         context.clock.clone(),
@@ -195,7 +198,7 @@ async fn kept_in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> 
         pending: Arc::new(InMemoryPendingGuestInvitations::new()),
         tombstones: Arc::new(tombstones),
         mailing: None,
-        transactions: Arc::new(InMemoryTransactions::new()),
+        transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
         heard: Heard::in_memory(GuestsFeature::NAME, context).await?,
         outbox,
     })
@@ -272,8 +275,11 @@ impl Feature for GuestsFeature {
 
     type Ports = Ports;
 
-    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
-        kept_in_memory(context).await
+    async fn in_memory(
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> Result<Ports, wiring::Unprepared> {
+        kept_in_memory(context, snapshots).await
     }
 
     #[cfg(feature = "postgres")]
@@ -469,7 +475,7 @@ mod tests {
 
         // when: it is wired
         let wired = GuestsFeature::wire(
-            &GuestsFeature::in_memory(&context)
+            &GuestsFeature::in_memory(&context, None)
                 .await
                 .expect("the ports should be ready"),
             &context,

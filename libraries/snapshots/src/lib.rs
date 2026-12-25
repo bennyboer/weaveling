@@ -127,6 +127,23 @@ impl Snapshots {
     }
 }
 
+/// Transactions in memory, watched by `snapshots` if there are any, otherwise on their own.
+pub fn transactions(snapshots: Option<&Snapshots>) -> InMemoryTransactions {
+    snapshots.map_or_else(InMemoryTransactions::new, Snapshots::transactions)
+}
+
+/// `store` joins `snapshots` under `name` if there are any.
+pub fn join(
+    snapshots: Option<&Snapshots>,
+    name: &str,
+    store: Arc<dyn Snapshotted>,
+) -> Result<(), SnapshotError> {
+    match snapshots {
+        Some(snapshots) => snapshots.join(name, store),
+        None => Ok(()),
+    }
+}
+
 impl Gathered {
     fn stores(&self) -> MutexGuard<'_, BTreeMap<String, Arc<dyn Snapshotted>>> {
         self.stores

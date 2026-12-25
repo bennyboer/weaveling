@@ -25,7 +25,7 @@ async fn over_nats_a_captured_idea_travels_all_the_way_to_its_catalog() {
     .await
     .expect("the test's NATS takes the stream");
     let adapters = Adapters::keeping_assets(
-        Storage::InMemory,
+        Storage::InMemory(None),
         messages.carried(),
         Accounts::Off,
         Arc::new(LoggingMailer),

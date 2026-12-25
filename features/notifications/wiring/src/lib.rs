@@ -28,7 +28,7 @@ use throttling::HourlyCap;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
-use wiring::{Assembled, Context, EventSourced, Feature, Storage, Unprepared, Wired};
+use wiring::{Assembled, Context, EventSourced, Feature, Snapshots, Storage, Unprepared, Wired};
 
 use crate::claims::RecordClaimsHeldTooLong;
 use crate::forgetting::ForgetOldNotices;
@@ -197,12 +197,15 @@ impl Feature for NotificationsFeature {
 
     type Ports = Ports;
 
-    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn in_memory(
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(notifications_messaging::message_for, context);
+        } = EventSourced::in_memory(notifications_messaging::message_for, context, snapshots);
         let tombstones = InMemoryTombstones::new();
 
         Ok(Ports {
@@ -380,7 +383,7 @@ mod tests {
 
         // when: it is wired
         let wired = NotificationsFeature::wire(
-            &NotificationsFeature::in_memory(&context)
+            &NotificationsFeature::in_memory(&context, None)
                 .await
                 .expect("the ports should be ready"),
             &context,

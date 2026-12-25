@@ -9476,6 +9476,7 @@ dependencies = [
  "weaveling-live",
  "weaveling-messaging",
  "weaveling-outbox",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]

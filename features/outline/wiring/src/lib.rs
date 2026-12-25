@@ -20,7 +20,7 @@ use registry::{InMemoryRegistry, Registry};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
-use wiring::{Context, EventSourced, Feature, Heard, Wired};
+use wiring::{Context, EventSourced, Feature, Heard, Snapshots, Wired};
 
 pub const LIVE: &str = "broadcast-outline-changes";
 
@@ -141,12 +141,15 @@ impl Feature for OutlineFeature {
 
     type Ports = Ports;
 
-    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn in_memory(
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(outline_messaging::message_for, context);
+        } = EventSourced::in_memory(outline_messaging::message_for, context, snapshots);
 
         let tombstones = InMemoryTombstones::new();
 
@@ -305,7 +308,7 @@ mod tests {
     async fn the_feature_forgets_its_old_tombstones_and_hearings_as_chores() {
         // given: a feature whose clock is past how long tombstones are kept
         let context = a_context();
-        let ports = OutlineFeature::in_memory(&context)
+        let ports = OutlineFeature::in_memory(&context, None)
             .await
             .expect("the ports should be ready");
         let wired = OutlineFeature::wire(&ports, &context)

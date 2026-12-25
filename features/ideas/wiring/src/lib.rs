@@ -14,7 +14,7 @@ use projects_support::{InMemoryKnownProjects, KnownProjects};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
-use wiring::{Context, EventSourced, Feature, Heard, Wired};
+use wiring::{Context, EventSourced, Feature, Heard, Snapshots, Wired};
 
 pub struct Ports {
     /// The leases its chores take, kept beside its own tables.
@@ -90,12 +90,15 @@ impl Feature for IdeaFeature {
 
     type Ports = Ports;
 
-    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn in_memory(
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(ideas_messaging::message_for, context);
+        } = EventSourced::in_memory(ideas_messaging::message_for, context, snapshots);
         let tombstones = InMemoryTombstones::new();
 
         Ok(Ports {

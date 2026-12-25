@@ -32,10 +32,10 @@ use outbox::{InMemoryOutbox, Outbox};
 use readings_support::InMemoryKnownReadingCopies;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::{InMemoryTransactions, Transactions};
+use transacting::Transactions;
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use wiring::EventSourced;
-use wiring::{Context, Feature, Heard, Unprepared, Wired};
+use wiring::{Context, Feature, Heard, Snapshots, Unprepared, Wired};
 
 /// How many closed reading copies have their drafts dropped together, before the chore asks for more.
 const CLOSED_EACH_BATCH: usize = 100;
@@ -234,7 +234,10 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
 }
 
 /// What the feedback feature keeps, in memory.
-async fn kept_in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+async fn kept_in_memory(
+    context: &Context,
+    snapshots: Option<&Snapshots>,
+) -> Result<Ports, wiring::Unprepared> {
     let outbox = Arc::new(InMemoryOutbox::new(
         context.messaging.publisher.clone(),
         context.clock.clone(),
@@ -262,7 +265,7 @@ async fn kept_in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> 
         )),
         watchers: Arc::new(InMemoryWatchCatalog::new()),
         tombstones: Arc::new(tombstones),
-        transactions: Arc::new(InMemoryTransactions::new()),
+        transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
         heard: Heard::in_memory(FeedbackFeature::NAME, context).await?,
         outbox,
     })
@@ -275,8 +278,11 @@ impl Feature for FeedbackFeature {
 
     type Ports = Ports;
 
-    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
-        kept_in_memory(context).await
+    async fn in_memory(
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> Result<Ports, wiring::Unprepared> {
+        kept_in_memory(context, snapshots).await
     }
 
     #[cfg(feature = "postgres")]

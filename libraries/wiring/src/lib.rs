@@ -15,6 +15,8 @@ mod context_tests;
 pub use event_sourced::EventSourced;
 pub use feature::{Assembled, Feature, Storage, assemble, ports};
 pub use heard::Heard;
+pub use snapshots;
+pub use snapshots::Snapshots;
 pub use unprepared::Unprepared;
 
 #[cfg(feature = "postgres")]

@@ -21,6 +21,7 @@ admitting = { version = "0.1.0", path = "../admitting", package = "weaveling-adm
 eventsourcing = { version = "0.1.0", path = "../eventsourcing", package = "weaveling-eventsourcing" }
 live = { version = "0.1.0", path = "../live", package = "weaveling-live" }
 outbox = { version = "0.1.0", path = "../outbox", package = "weaveling-outbox" }
+snapshots = { version = "0.1.0", path = "../snapshots", package = "weaveling-snapshots" }
 transacting = { version = "0.1.0", path = "../transacting", package = "weaveling-transacting" }
 messaging = { version = "0.1.0", path = "../messaging", package = "weaveling-messaging" }
 

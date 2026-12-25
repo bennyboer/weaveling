@@ -223,7 +223,7 @@ mod tests {
             messaging: Messaging::in_process(Arc::new(FakePublisher::default())),
             secrets: Secrets::drawn(),
         };
-        let ports = GuestsFeature::in_memory(&context)
+        let ports = GuestsFeature::in_memory(&context, None)
             .await
             .expect("the ports should be ready");
         let begun_for_running_out_at = |at| GuestSession {

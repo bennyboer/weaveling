@@ -21,8 +21,8 @@ use scenes_store::InMemorySceneStore;
 use scenes_sync::LiveScenes;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::{InMemoryTransactions, Transactions};
-use wiring::{Context, Feature, Heard, Settling, Unprepared, Wired};
+use transacting::Transactions;
+use wiring::{Context, Feature, Heard, Settling, Snapshots, Unprepared, Wired};
 
 use crate::telling::TellTheUntold;
 
@@ -147,7 +147,10 @@ impl Feature for SceneFeature {
 
     type Ports = Ports;
 
-    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn in_memory(
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> Result<Ports, wiring::Unprepared> {
         let tombstones = InMemoryTombstones::new();
         let outbox = Arc::new(InMemoryOutbox::new(
             context.messaging.publisher.clone(),
@@ -156,7 +159,7 @@ impl Feature for SceneFeature {
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
-            transactions: Arc::new(InMemoryTransactions::new()),
+            transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
             store: Arc::new(InMemorySceneStore::new().enqueuing_to(
                 outbox.clone(),
                 context.clock.clone(),
@@ -308,7 +311,7 @@ mod tests {
      {
         // given: a wired feature
         let context = a_context();
-        let ports = SceneFeature::in_memory(&context)
+        let ports = SceneFeature::in_memory(&context, None)
             .await
             .expect("the ports should be ready");
         let wired = SceneFeature::wire(&ports, &context)

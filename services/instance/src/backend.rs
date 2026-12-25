@@ -66,7 +66,7 @@ impl Backend {
 
     pub fn storage(&self) -> Result<Storage, Unchosen> {
         match self {
-            Self::InMemory => Ok(Storage::InMemory),
+            Self::InMemory => Ok(Storage::InMemory(None)),
             Self::Postgres {
                 server,
                 pool_per_feature,

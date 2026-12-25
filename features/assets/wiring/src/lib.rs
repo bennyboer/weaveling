@@ -28,7 +28,9 @@ use eventsourcing::EventStore;
 use outbox::Outbox;
 use tombstones::ForgetOldTombstones;
 use transacting::Transactions;
-use wiring::{Assembled, Context, EventSourced, Feature, Heard, Storage, Unprepared, Wired};
+use wiring::{
+    Assembled, Context, EventSourced, Feature, Heard, Snapshots, Storage, Unprepared, Wired,
+};
 
 pub use assets_core::Limits;
 
@@ -203,12 +205,15 @@ impl Feature for AssetFeature {
 
     type Ports = Ports;
 
-    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn in_memory(
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(assets_messaging::message_for, context);
+        } = EventSourced::in_memory(assets_messaging::message_for, context, snapshots);
         let tombstones = InMemoryTombstones::new();
 
         Ok(Ports {

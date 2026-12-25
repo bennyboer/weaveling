@@ -7,6 +7,7 @@ use messaging::Listener;
 use outbox::Outbox;
 
 use chores::{Chore, ChoreLeases, LeasedChores};
+use snapshots::Snapshots;
 
 use crate::{Context, Settling, Unprepared, Wired};
 
@@ -15,8 +16,12 @@ pub trait Feature {
 
     type Ports: Send;
 
-    fn in_memory(context: &Context)
-    -> impl Future<Output = Result<Self::Ports, Unprepared>> + Send;
+    /// The feature's ports kept in memory.
+    /// With `snapshots`, each store joins them and writes in transactions they hand out.
+    fn in_memory(
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> impl Future<Output = Result<Self::Ports, Unprepared>> + Send;
 
     #[cfg(feature = "postgres")]
     fn on_postgres(
@@ -66,7 +71,8 @@ pub trait Feature {
 }
 
 pub enum Storage {
-    InMemory,
+    /// Kept in memory, every store joining the snapshots if there are any.
+    InMemory(Option<Snapshots>),
     #[cfg(feature = "postgres")]
     Postgres(Arc<dyn crate::Databases>),
     #[cfg(feature = "sqlite")]
@@ -78,7 +84,7 @@ impl Storage {
     /// Kept in memory, there is no pool.
     pub fn pool_each_feature(&self) -> Option<u32> {
         match self {
-            Storage::InMemory => None,
+            Storage::InMemory(_) => None,
             #[cfg(feature = "postgres")]
             Storage::Postgres(databases) => Some(databases.connections_each()),
             #[cfg(feature = "sqlite")]
@@ -132,7 +138,7 @@ pub async fn ports<F: Feature>(
     context: &Context,
 ) -> Result<F::Ports, Unprepared> {
     Ok(match storage {
-        Storage::InMemory => F::in_memory(context).await?,
+        Storage::InMemory(snapshots) => F::in_memory(context, snapshots.as_ref()).await?,
         #[cfg(feature = "postgres")]
         Storage::Postgres(databases) => {
             let pool = databases.ready(F::NAME).await?;
@@ -161,7 +167,7 @@ mod tests {
     #[test]
     fn kept_in_memory_a_feature_has_no_pool() {
         // given: storage kept in memory
-        let storage = Storage::InMemory;
+        let storage = Storage::InMemory(None);
 
         // then: there is no pool to share out
         assert_eq!(storage.pool_each_feature(), None);

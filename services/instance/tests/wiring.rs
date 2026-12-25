@@ -754,7 +754,7 @@ async fn a_server_with_a_mail_drop_leaves_each_code_there() {
     let mailing = Mailing::Dropped { into: drop.clone() };
     let server = TestServer::new(weaveling_instance::app(
         Adapters::assembled(
-            Storage::InMemory,
+            Storage::InMemory(None),
             Accounts::On,
             mailing.mailer().expect("a drop needs nothing more"),
             None,
@@ -836,7 +836,7 @@ async fn an_operator_signed_in_on_a_server_mailing_at_most(
     ));
     let _gone = fs::remove_dir_all(&drop);
     let adapters = Adapters::assembled(
-        Storage::InMemory,
+        Storage::InMemory(None),
         Accounts::On,
         Mailing::Dropped { into: drop.clone() }
             .mailer()

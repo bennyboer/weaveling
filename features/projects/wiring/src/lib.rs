@@ -18,7 +18,7 @@ use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
 use trash::{InMemoryTrash, PurgeTheTrash, Trash};
-use wiring::{Context, EventSourced, Feature, Heard, Wired};
+use wiring::{Context, EventSourced, Feature, Heard, Snapshots, Wired};
 
 use crate::purging::ProjectsPurge;
 
@@ -110,12 +110,15 @@ impl Feature for ProjectFeature {
 
     type Ports = Ports;
 
-    async fn in_memory(context: &Context) -> Result<Ports, wiring::Unprepared> {
+    async fn in_memory(
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> Result<Ports, wiring::Unprepared> {
         let EventSourced {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(projects_messaging::message_for, context);
+        } = EventSourced::in_memory(projects_messaging::message_for, context, snapshots);
 
         let tombstones = InMemoryTombstones::new();
 

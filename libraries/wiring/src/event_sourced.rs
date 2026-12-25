@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use eventsourcing::{Event, EventStore, InMemoryEventStore, MessageMapping};
 use outbox::{InMemoryOutbox, Outbox};
-use transacting::{InMemoryTransactions, Transactions};
+use snapshots::Snapshots;
+use transacting::Transactions;
 
 use crate::Context;
 
@@ -31,7 +32,12 @@ impl<E> EventSourced<E>
 where
     E: Event + Clone + Send + Sync + 'static,
 {
-    pub fn in_memory(message_for: MessageMapping<E>, context: &Context) -> Self {
+    /// Events kept in memory, written in transactions `snapshots` hand out if there are any.
+    pub fn in_memory(
+        message_for: MessageMapping<E>,
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> Self {
         let outbox = Arc::new(InMemoryOutbox::new(
             context.messaging.publisher.clone(),
             context.clock.clone(),
@@ -42,7 +48,7 @@ where
                 outbox.clone(),
                 message_for,
             )),
-            transactions: Arc::new(InMemoryTransactions::new()),
+            transactions: Arc::new(::snapshots::transactions(snapshots)),
             outbox,
         }
     }

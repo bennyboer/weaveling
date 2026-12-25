@@ -216,3 +216,64 @@ async fn a_snapshot_is_taken_only_once_the_open_transaction_is_over() {
     // then: it holds what the transaction wrote, never half of it
     assert_eq!(snapshot.parts["projects/catalog"], json!(["Kept"]));
 }
+
+#[tokio::test]
+async fn without_snapshots_transactions_are_on_their_own_and_a_store_joins_nothing() {
+    // given: no snapshots
+    let snapshots = None;
+
+    // when: transactions are handed out and a store joins
+    let transactions = crate::transactions(snapshots);
+    let joined = crate::join(
+        snapshots,
+        "projects/catalog",
+        Remembered::holding(Value::Null),
+    );
+
+    // then: the transactions work on their own, and the joining is no error
+    assert!(
+        transactions
+            .begin()
+            .await
+            .expect("beginning should succeed")
+            .finish()
+            .await
+            .is_ok()
+    );
+    assert_eq!(joined, Ok(()));
+}
+
+#[tokio::test]
+async fn with_snapshots_the_transactions_handed_out_are_watched_and_a_store_joins_them() {
+    // given: snapshots
+    let snapshots = Snapshots::new();
+
+    // when: transactions are handed out, a store joins, and a transaction commits
+    let transactions = crate::transactions(Some(&snapshots));
+    crate::join(
+        Some(&snapshots),
+        "projects/catalog",
+        Remembered::holding(json!(["Kept"])),
+    )
+    .expect("the name is free");
+    transactions
+        .begin()
+        .await
+        .expect("beginning should succeed")
+        .finish()
+        .await
+        .expect("finishing should succeed");
+
+    // then: the commit is a change
+    assert!(
+        tokio::time::timeout(A_MOMENT, snapshots.changed())
+            .await
+            .is_ok()
+    );
+    // and: the store is in the snapshot
+    let snapshot = snapshots
+        .taken()
+        .await
+        .expect("every store gives what it holds");
+    assert_eq!(snapshot.parts["projects/catalog"], json!(["Kept"]));
+}
