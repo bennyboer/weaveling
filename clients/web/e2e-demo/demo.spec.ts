@@ -185,3 +185,25 @@ test("an image begins a new scene from the + on its line, Enter leaves its capti
   await expect(figure).toHaveAttribute("data-size", "small");
   expect(thrown).toEqual([]);
 });
+
+// TODO: passes once every store kept in memory joins the snapshots
+test.fixme("with keeping on, a project made in the demo is there after a reload", async ({ page }) => {
+  const thrown = failingOnPageErrors(page);
+
+  // given: the demo keeping the work in this browser, and a project made in it
+  await page.addInitScript(() => localStorage.setItem("weaveling.demo.keeping", "on"));
+  await theDemo(page);
+  await page.getByPlaceholder("A working title…").fill("Kept");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByRole("link", { name: /Kept/ }).first()).toBeVisible();
+
+  // when: the page is reloaded once the snapshot had a moment to be written
+  await page.waitForTimeout(2_000);
+  await page.reload();
+  await expect(page.getByText("Loading…")).toHaveCount(0, { timeout: 30_000 });
+
+  // then: the project is still there
+  await expect(page.getByRole("link", { name: /Kept/ }).first()).toBeVisible();
+  expect(thrown).toEqual([]);
+});

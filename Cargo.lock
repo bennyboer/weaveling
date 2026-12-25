@@ -7029,6 +7029,7 @@ dependencies = [
  "axum",
  "console_error_panic_hook",
  "getrandom 0.4.3",
+ "js-sys",
  "serde_json",
  "time",
  "tokio",
@@ -7040,7 +7041,10 @@ dependencies = [
  "weaveling-client-web",
  "weaveling-clock",
  "weaveling-outbox",
+ "weaveling-runtime",
+ "weaveling-snapshots",
  "weaveling-sockets",
+ "web-sys",
 ]
 
 [[package]]
@@ -9209,6 +9213,15 @@ dependencies = [
  "tokio",
  "tracing",
  "weaveling-eventsourcing",
+]
+
+[[package]]
+name = "weaveling-snapshots"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

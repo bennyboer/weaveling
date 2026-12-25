@@ -9,6 +9,7 @@ use axum::http::{self, StatusCode};
 use client_web::in_page::{Answered, Answering, Asked};
 use clock::{Clock, SystemClock};
 use outbox::Cadence;
+use snapshots::{Snapshot, Snapshots};
 use sockets::in_the_page::{Arriving, Socket};
 use tower::ServiceExt;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -24,8 +25,19 @@ pub struct InThePage {
 impl InThePage {
     /// Starts the app as a served instance starts it, only in memory and in the page.
     pub async fn started() -> Self {
+        Self::started_from(&Snapshots::new(), None).await
+    }
+
+    /// Starts the app with every store kept in memory joining the snapshots,
+    /// holding what the snapshot recalled holds before anything is asked of it.
+    /// A snapshot that cannot be put back is let go, and the app starts empty.
+    pub async fn started_from(snapshots: &Snapshots, recalled: Option<Snapshot>) -> Self {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        // TODO: hand the snapshots to the adapters, so each store kept in memory joins them
         let adapters = Adapters::in_memory(Accounts::Off, clock.clone()).await;
+        if let Some(recalled) = recalled {
+            _ = snapshots.put_back(recalled);
+        }
         let outboxes = adapters.outboxes();
         let consumer = adapters.consuming();
         let chores = adapters.chores();
@@ -106,15 +118,27 @@ fn answered_only(status: StatusCode) -> Answered {
     }
 }
 
-/// Starts the app in the page, hands it to the client, then starts the client.
+/// Starts the app in the page from what this browser kept, hands it to the client, then starts the client.
+/// From then on the work is kept in this browser a moment after each change.
 #[wasm_bindgen(start)]
 pub fn start() {
     console_error_panic_hook::set_once();
     wasm_bindgen_futures::spawn_local(async {
-        client_web::in_page::answered_by(InThePage::started().await);
+        let snapshots = Snapshots::new();
+        let keeping = crate::keeping::is_on();
+        let recalled = match keeping {
+            true => crate::keeping::recalled().await,
+            false => None,
+        };
+        client_web::in_page::answered_by(InThePage::started_from(&snapshots, recalled).await);
+        if keeping {
+            wasm_bindgen_futures::spawn_local(crate::keeping::keep_from_now_on(snapshots));
+        }
         client_web::start();
     });
 }
+
+mod keeping;
 
 #[cfg(test)]
 mod tests;
