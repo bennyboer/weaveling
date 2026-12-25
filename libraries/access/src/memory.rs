@@ -8,6 +8,10 @@ use transacting::{Transaction, memory};
 
 use crate::{AccessError, KnownAccess, Role};
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 type Key = (String, String);
 
 #[derive(Debug, Clone, Default)]

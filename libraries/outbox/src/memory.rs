@@ -11,6 +11,10 @@ use messaging::Notifications;
 
 use crate::outbox::{CLAIM_FOR, Delivered, Origin, Outbox, OutboxError};
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 struct Entry {
     entry: i64,
     origin: Option<(String, String)>,
@@ -88,7 +92,7 @@ impl InMemoryOutbox {
 
     /// The routing keys of the published messages that are still kept, in the order they were sent.
     pub fn kept_published(&self) -> Vec<String> {
-        self.held()
+        self.entries()
             .held
             .iter()
             .filter(|entry| entry.published_at.is_some())
@@ -97,19 +101,19 @@ impl InMemoryOutbox {
     }
 
     pub fn waiting_to_be_published(&self) -> usize {
-        self.held()
+        self.entries()
             .held
             .iter()
             .filter(|entry| entry.published_at.is_none())
             .count()
     }
 
-    fn held(&self) -> MutexGuard<'_, Entries> {
+    fn entries(&self) -> MutexGuard<'_, Entries> {
         self.entries.lock().expect("outbox lock poisoned")
     }
 
     fn claim(&self, at_most: i64, now: OffsetDateTime) -> Vec<(i64, Message)> {
-        self.held()
+        self.entries()
             .held
             .iter_mut()
             .filter(|entry| entry.published_at.is_none())
@@ -124,7 +128,7 @@ impl InMemoryOutbox {
     }
 
     fn release(&self, entries: &[i64]) {
-        for held in self.held().held.iter_mut() {
+        for held in self.entries().held.iter_mut() {
             if entries.contains(&held.entry) {
                 held.claimed_until = None;
             }
@@ -132,7 +136,7 @@ impl InMemoryOutbox {
     }
 
     fn mark_published(&self, entries: &[i64], now: OffsetDateTime) {
-        for held in self.held().held.iter_mut() {
+        for held in self.entries().held.iter_mut() {
             if entries.contains(&held.entry) {
                 held.published_at = Some(now);
             }
@@ -207,7 +211,7 @@ impl Outbox for InMemoryOutbox {
         before: OffsetDateTime,
         at_most: i64,
     ) -> Result<u64, OutboxError> {
-        let mut entries = self.held();
+        let mut entries = self.entries();
         let mut gone = 0;
 
         entries.held.retain(|entry| {
@@ -286,7 +290,7 @@ mod tests {
 
         async fn published(&self) -> Vec<bool> {
             self.0
-                .held()
+                .entries()
                 .held
                 .iter()
                 .map(|entry| entry.published_at.is_some())
@@ -295,7 +299,7 @@ mod tests {
 
         async fn all_published_at(&self, when: OffsetDateTime) {
             self.0
-                .held()
+                .entries()
                 .held
                 .iter_mut()
                 .for_each(|entry| entry.published_at = Some(when));

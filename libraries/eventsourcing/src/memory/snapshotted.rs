@@ -17,7 +17,6 @@ use crate::version::Version;
 pub struct SnapshottedEvents<E> {
     pub(super) streams: Arc<RwLock<Streams<E>>>,
     pub(super) codec: Codec<E>,
-    pub(super) kinds: Vec<AggregateType>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -90,12 +89,6 @@ impl<E> SnapshottedEvents<E> {
                 written.version, written.kind, written.aggregate
             ),
         };
-        let kind = self
-            .kinds
-            .iter()
-            .copied()
-            .find(|kind| kind.as_str() == written.kind)
-            .ok_or_else(|| unreadable("is of a kind this store does not keep"))?;
         let occurred_at = clock::from_microseconds(written.occurred_at)
             .ok_or_else(|| unreadable("happened at no moment there is"))?;
         let context = AggregateContext::read(&written.context)
@@ -107,7 +100,7 @@ impl<E> SnapshottedEvents<E> {
             event,
             metadata: EventMetadata {
                 aggregate: AggregateId::from(written.aggregate),
-                kind,
+                kind: AggregateType::read(&written.kind),
                 version: Version::of(written.version),
                 agent: crate::stored_agent::decode(&written.agent),
                 occurred_at,

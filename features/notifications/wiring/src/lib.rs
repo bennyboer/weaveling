@@ -28,6 +28,7 @@ use throttling::HourlyCap;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
+use wiring::snapshots::Snapshotted;
 use wiring::{Assembled, Context, EventSourced, Feature, Snapshots, Storage, Unprepared, Wired};
 
 use crate::claims::RecordClaimsHeldTooLong;
@@ -208,24 +209,44 @@ impl Feature for NotificationsFeature {
         } = EventSourced::in_memory(
             Self::NAME,
             notifications_store::codec(),
-            &[notifications_core::KIND],
             notifications_messaging::message_for,
             context,
             snapshots,
         )?;
         let tombstones = InMemoryTombstones::new();
+        let settings = InMemoryEventStore::new();
+        let accounts = Arc::new(InMemoryAccountPeople::new(tombstones.clone()));
+        let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
+        let catalog = Arc::new(InMemoryNoticeCatalog::new(tombstones.clone()));
+        let blocks = Arc::new(InMemoryKnownBlocks::new(tombstones.clone()));
+        let inbox = Arc::new(InMemoryInbox::new(context.clock.clone()));
+        let kept: [(&str, Arc<dyn Snapshotted>); 7] = [
+            (
+                "settings",
+                Arc::new(settings.snapshotted(notifications_store::settings_codec())),
+            ),
+            ("accounts", accounts.clone()),
+            ("projects", projects.clone()),
+            ("catalog", catalog.clone()),
+            ("blocks", blocks.clone()),
+            ("tombstones", Arc::new(tombstones.clone())),
+            ("inbox", inbox.clone()),
+        ];
+        for (part, store) in kept {
+            wiring::snapshots::join(snapshots, &format!("{}/{part}", Self::NAME), store)?;
+        }
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
             events,
-            settings: Arc::new(InMemoryEventStore::new()),
+            settings: Arc::new(settings),
             transactions,
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
-            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
-            catalog: Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
-            blocks: Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
+            accounts: AccountParts::of(accounts),
+            projects: ProjectParts::of(projects),
+            catalog,
+            blocks,
             tombstones: Arc::new(tombstones),
-            inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+            inbox,
             outbox,
             mailing: None,
         })

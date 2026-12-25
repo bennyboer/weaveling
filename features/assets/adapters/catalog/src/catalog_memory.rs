@@ -10,6 +10,10 @@ use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
 use transacting::{Transaction, memory};
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 /// A name as heard at a version.
 /// It holds the name, an account's email, the text it is searched by, and when it was forgotten.
 /// The time it was forgotten is missing while the name is known.

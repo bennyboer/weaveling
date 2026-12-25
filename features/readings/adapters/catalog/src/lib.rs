@@ -14,7 +14,6 @@ mod scene_texts_suite;
 #[cfg(test)]
 mod suite;
 
-#[cfg(any(feature = "postgres", feature = "sqlite"))]
 mod kept;
 
 #[cfg(feature = "postgres")]

@@ -216,28 +216,41 @@ impl Feature for AssetFeature {
         } = EventSourced::in_memory(
             Self::NAME,
             assets_store::codec(),
-            &[assets_core::KIND],
             assets_messaging::message_for,
             context,
             snapshots,
         )?;
         let tombstones = InMemoryTombstones::new();
+        let catalog = Arc::new(InMemoryAssetCatalog::new());
+        let account_limits = Arc::new(InMemoryAccountLimits::new());
+        let uses = Arc::new(InMemoryAssetUses::new());
+        let guest_access = Arc::new(InMemoryGuestAccess::new(tombstones.clone()));
+        let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
+        let reading_copies = Arc::new(InMemoryKnownReadingCopies::new(tombstones.clone()));
+        let contents = Arc::new(InMemoryContents::new());
+        let part = |store: &str| format!("{}/{store}", Self::NAME);
+        wiring::snapshots::join(snapshots, &part("catalog"), catalog.clone())?;
+        wiring::snapshots::join(snapshots, &part("account-limits"), account_limits.clone())?;
+        wiring::snapshots::join(snapshots, &part("uses"), uses.clone())?;
+        wiring::snapshots::join(snapshots, &part("guest-access"), guest_access.clone())?;
+        wiring::snapshots::join(snapshots, &part("projects"), projects.clone())?;
+        wiring::snapshots::join(snapshots, &part("reading-copies"), reading_copies.clone())?;
+        wiring::snapshots::join(snapshots, &part("tombstones"), Arc::new(tombstones.clone()))?;
+        wiring::snapshots::join(snapshots, &part("contents"), contents.clone())?;
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
             events,
             transactions,
-            catalog: Arc::new(InMemoryAssetCatalog::new()),
-            account_limits: Arc::new(InMemoryAccountLimits::new()),
-            uses: Arc::new(InMemoryAssetUses::new()),
-            guest_access: Arc::new(InMemoryGuestAccess::new(tombstones.clone())),
-            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
-            reading_copies: ReadingCopyParts::of(Arc::new(InMemoryKnownReadingCopies::new(
-                tombstones.clone(),
-            ))),
+            catalog,
+            account_limits,
+            uses,
+            guest_access,
+            projects: ProjectParts::of(projects),
+            reading_copies: ReadingCopyParts::of(reading_copies),
             tombstones: Arc::new(tombstones),
-            contents: Arc::new(InMemoryContents::new()),
-            heard: Heard::in_memory(Self::NAME, context).await?,
+            contents,
+            heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
             limits: Limits::default(),
         })

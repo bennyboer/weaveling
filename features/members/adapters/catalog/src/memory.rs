@@ -10,6 +10,10 @@ use members_core::{
 use time::OffsetDateTime;
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 type Kept = BTreeMap<String, ProjectMembers>;
 
 type LeavingAccounts = BTreeMap<String, (Version, Option<OffsetDateTime>, Option<OffsetDateTime>)>;

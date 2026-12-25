@@ -12,6 +12,10 @@ use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 const NOTICE: &str = "notice";
 const PROJECT: &str = "project";
 const FEEDBACK: &str = "feedback";

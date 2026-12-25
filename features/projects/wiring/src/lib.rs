@@ -121,22 +121,35 @@ impl Feature for ProjectFeature {
         } = EventSourced::in_memory(
             Self::NAME,
             projects_store::codec(),
-            &[projects_core::KIND],
             projects_messaging::message_for,
             context,
             snapshots,
         )?;
 
         let tombstones = InMemoryTombstones::new();
+        let catalog = Arc::new(InMemoryProjectCatalog::new(tombstones.clone()));
+        let trash = Arc::new(InMemoryTrash::new());
+        let tombstones = Arc::new(tombstones);
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/catalog", Self::NAME),
+            catalog.clone(),
+        )?;
+        wiring::snapshots::join(snapshots, &format!("{}/trash", Self::NAME), trash.clone())?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/tombstones", Self::NAME),
+            tombstones.clone(),
+        )?;
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
             events,
             transactions,
-            catalog: Arc::new(InMemoryProjectCatalog::new(tombstones.clone())),
-            trash: Arc::new(InMemoryTrash::new()),
-            tombstones: Arc::new(tombstones),
-            heard: Heard::in_memory(Self::NAME, context).await?,
+            catalog,
+            trash,
+            tombstones,
+            heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
         })
     }

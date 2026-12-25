@@ -215,25 +215,34 @@ impl Feature for AccountFeature {
         } = EventSourced::in_memory(
             Self::NAME,
             accounts_store::codec(),
-            &[accounts_core::KIND],
             accounts_messaging::message_for,
             context,
             snapshots,
         )?;
         let secrets = Arc::new(InMemorySecrets::default());
-
+        let catalog = Arc::new(InMemoryAccountCatalog::new());
+        let trash = Arc::new(InMemoryTrash::new());
         let tombstones = InMemoryTombstones::new();
+        let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
+        let inbox = Arc::new(InMemoryInbox::new(context.clock.clone()));
+        let part = |store: &str| format!("{}/{store}", Self::NAME);
+        wiring::snapshots::join(snapshots, &part("secrets"), secrets.clone())?;
+        wiring::snapshots::join(snapshots, &part("catalog"), catalog.clone())?;
+        wiring::snapshots::join(snapshots, &part("trash"), trash.clone())?;
+        wiring::snapshots::join(snapshots, &part("projects"), projects.clone())?;
+        wiring::snapshots::join(snapshots, &part("tombstones"), Arc::new(tombstones.clone()))?;
+        wiring::snapshots::join(snapshots, &part("inbox"), inbox.clone())?;
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
             events,
             transactions,
             secrets: SecretStores::kept_by(secrets, Arc::new(InMemoryThrottles::default())),
-            catalog: Arc::new(InMemoryAccountCatalog::new()),
-            trash: Arc::new(InMemoryTrash::new()),
-            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+            catalog,
+            trash,
+            projects: ProjectParts::of(projects),
             tombstones: Arc::new(tombstones),
-            inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+            inbox,
             mailer: Arc::new(LoggingMailer),
             outbox,
         })

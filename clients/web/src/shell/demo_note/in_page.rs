@@ -7,16 +7,16 @@ use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// Where Weaveling itself is, for real work.
-/// It opens in a tab of its own, as leaving this one would lose the demo's work.
+/// It opens in a tab of its own, so the demo stays open.
 const WEAVELING: &str = "https://weaveling.de";
 
 thread_local! {
     static FOLDED: ArcRwSignal<bool> = ArcRwSignal::new(false);
 }
 
-/// Tells that this is the demo: its work stays only in this tab and is lost on a reload.
+/// Tells that this is the demo: its work is kept only in this browser, and it can be started afresh.
 /// It is a band above the masthead that folds into a badge beside the wordmark, and the badge opens it again.
-/// It stays folded from page to page, but a reload opens it again, as a reload starts the demo afresh.
+/// It stays folded from page to page, but a reload opens it again.
 #[derive(Clone)]
 pub struct DemoNote {
     folded: ArcRwSignal<bool>,
@@ -37,6 +37,7 @@ impl DemoNote {
 
     pub fn band(self) -> impl IntoView {
         let folded = self.folded.clone();
+        let asked = speech::said("demo-note-afresh-asked");
 
         move || {
             let note = self.clone();
@@ -56,6 +57,14 @@ impl DemoNote {
                                 .attr("target", "_blank")
                                 .attr("rel", "noopener")
                                 .child(speech::said("demo-note-link")),
+                            " ",
+                            html::button()
+                                .r#type("button")
+                                .class("demo-afresh")
+                                .on(ev::click, move |_| {
+                                    Self::start_afresh_once_confirmed(&asked())
+                                })
+                                .child(speech::said("demo-note-afresh")),
                         )),
                         html::button()
                             .node_ref(note.hide)
@@ -81,6 +90,15 @@ impl DemoNote {
                     .on(ev::click, move |_| note.unfolded_into(note.hide))
                     .child(speech::said("demo-note-title"))
             })
+        }
+    }
+
+    /// Starts the demo afresh once the visitor confirms that all their work is to be deleted.
+    fn start_afresh_once_confirmed(asked: &str) {
+        let confirmed =
+            web_sys::window().and_then(|window| window.confirm_with_message(asked).ok());
+        if confirmed == Some(true) {
+            crate::shared::networking::in_page::answering().start_afresh();
         }
     }
 

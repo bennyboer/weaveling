@@ -5,19 +5,21 @@ edition.workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
-serde_json = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 sqlx = { workspace = true, optional = true }
 thiserror = { workspace = true }
-time = { workspace = true }
+time = { workspace = true, features = ["serde-well-known"] }
 
 chores = { version = "0.1.0", path = "../chores", package = "weaveling-chores" }
 clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
 messaging = { version = "0.1.0", path = "../messaging", package = "weaveling-messaging" }
+snapshots = { version = "0.1.0", path = "../snapshots", package = "weaveling-snapshots" }
 transacting = { version = "0.1.0", path = "../transacting", package = "weaveling-transacting" }
 
 [features]
 postgres = ["dep:sqlx", "transacting/postgres"]
-sqlite = ["dep:sqlx", "dep:serde_json", "sqlx/sqlite", "transacting/sqlite"]
+sqlite = ["dep:sqlx", "sqlx/sqlite", "transacting/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }

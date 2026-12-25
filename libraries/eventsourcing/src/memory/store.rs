@@ -41,12 +41,10 @@ impl<E> InMemoryEventStore<E> {
     }
 
     /// This store as a part of a snapshot, its events written through `codec`.
-    /// Only streams of `kinds` are read back.
-    pub fn snapshotted(&self, codec: Codec<E>, kinds: &[AggregateType]) -> SnapshottedEvents<E> {
+    pub fn snapshotted(&self, codec: Codec<E>) -> SnapshottedEvents<E> {
         SnapshottedEvents {
             streams: self.streams.clone(),
             codec,
-            kinds: kinds.to_vec(),
         }
     }
 

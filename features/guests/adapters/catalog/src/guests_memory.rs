@@ -13,6 +13,10 @@ use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 /// The guests who joined, in memory, with a tombstone for each one forgotten among the feature's tombstones.
 #[derive(Clone)]
 pub struct InMemoryGuestCatalog {
@@ -33,13 +37,13 @@ impl InMemoryGuestCatalog {
         }
     }
 
-    fn held(&self) -> MutexGuard<'_, Guests> {
+    fn kept(&self) -> MutexGuard<'_, Guests> {
         self.kept.lock().expect("the guests list lock poisoned")
     }
 
     /// Puts back what the list held, should the transaction be rolled back.
     fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
-        let held = self.held().clone();
+        let held = self.kept().clone();
         let into = self.kept.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
@@ -69,7 +73,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
             return Ok(());
         }
         self.undo_on_rollback(transaction)?;
-        let mut kept = self.held();
+        let mut kept = self.kept();
         if kept.listed.values().any(|other| {
             other.id != summary.id
                 && other.who.access_token().is_some()
@@ -95,7 +99,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
         digest: &AccessTokenDigest,
     ) -> Result<Option<GuestSummary>, CatalogError> {
         Ok(self
-            .held()
+            .kept()
             .listed
             .values()
             .find(|summary| summary.who.access_token() == Some(digest))
@@ -108,7 +112,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
         email: &EmailAddress,
     ) -> Result<Option<GuestSummary>, CatalogError> {
         Ok(self
-            .held()
+            .kept()
             .listed
             .values()
             .filter(|summary| {
@@ -120,7 +124,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
 
     async fn joined_by(&self, account: &AccountId) -> Result<Vec<GuestSummary>, CatalogError> {
         let mut joined: Vec<GuestSummary> = self
-            .held()
+            .kept()
             .listed
             .values()
             .filter(|summary| summary.who.account() == Some(account))
@@ -136,7 +140,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
         invitation: &GuestInvitationId,
     ) -> Result<Vec<GuestId>, CatalogError> {
         let mut joined: Vec<GuestId> = self
-            .held()
+            .kept()
             .listed
             .values()
             .filter(|summary| summary.invitation == *invitation)
@@ -154,7 +158,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.held().listed.remove(guest);
+        self.kept().listed.remove(guest);
 
         self.tombstones
             .lay_again(
@@ -173,7 +177,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
         at_most: usize,
     ) -> Result<Vec<GuestId>, CatalogError> {
         let mut due: Vec<(OffsetDateTime, GuestId)> = self
-            .held()
+            .kept()
             .listed
             .values()
             .filter(|summary| !summary.shut_out_settled)
@@ -188,7 +192,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
 
     async fn guests_on(&self, subject: &Subject) -> Result<Vec<GuestSummary>, CatalogError> {
         let mut joined: Vec<GuestSummary> = self
-            .held()
+            .kept()
             .listed
             .values()
             .filter(|summary| &summary.subject == subject)

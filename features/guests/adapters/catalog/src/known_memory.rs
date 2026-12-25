@@ -10,6 +10,10 @@ use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 #[derive(Debug, Clone, Default)]
 struct Known {
     kept: HashMap<KnownProjectGuestId, KnownProjectGuestSummary>,

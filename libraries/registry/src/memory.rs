@@ -6,6 +6,10 @@ use transacting::{Transaction, memory};
 
 use crate::{Registry, RegistryError};
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 #[derive(Debug, Default)]
 pub struct InMemoryRegistry {
     claimed: Arc<Mutex<HashMap<(String, String), String>>>,

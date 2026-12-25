@@ -9,6 +9,10 @@ use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 type Listed = HashMap<OutlineId, OutlineSummary>;
 
 #[derive(Debug, Clone, Default)]
@@ -52,7 +56,7 @@ impl InMemoryOutlineCatalog {
             .expect("outline catalog lock poisoned")
     }
 
-    fn held(&self, outline: OutlineId, attachments: &[Attachment]) {
+    fn attach(&self, outline: OutlineId, attachments: &[Attachment]) {
         let mut attached = self.write_attachments();
         let arriving: HashSet<&Attachment> = attachments.iter().collect();
         let left_behind = attached
@@ -149,7 +153,7 @@ impl OutlineCatalog for InMemoryOutlineCatalog {
             .await
             .map_err(CatalogError::backend)?;
         self.write().remove(outline);
-        self.held(*outline, &[]);
+        self.attach(*outline, &[]);
 
         Ok(())
     }
@@ -185,7 +189,7 @@ impl OutlineCatalog for InMemoryOutlineCatalog {
             }
             attached.indexed_as_of.insert(outline, version);
         }
-        self.held(outline, attachments);
+        self.attach(outline, attachments);
 
         Ok(())
     }

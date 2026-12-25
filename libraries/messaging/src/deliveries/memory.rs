@@ -8,6 +8,10 @@ use crate::listening::{ListenerName, Wakes, Woken};
 use crate::message::Message;
 use tokio::sync::broadcast;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 struct QueuedDelivery {
     id: i64,
     listener: ListenerName,

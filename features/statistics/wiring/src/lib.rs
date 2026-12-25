@@ -82,13 +82,25 @@ impl Feature for StatisticsFeature {
         snapshots: Option<&Snapshots>,
     ) -> Result<Ports, wiring::Unprepared> {
         let tombstones = InMemoryTombstones::new();
+        let catalog = Arc::new(InMemoryWordCountCatalog::new(tombstones.clone()));
+        let tombstones = Arc::new(tombstones);
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/catalog", Self::NAME),
+            catalog.clone(),
+        )?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/tombstones", Self::NAME),
+            tombstones.clone(),
+        )?;
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
             transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
-            catalog: Arc::new(InMemoryWordCountCatalog::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones),
-            heard: Heard::in_memory(Self::NAME, context).await?,
+            catalog,
+            tombstones,
+            heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
         })
     }
 

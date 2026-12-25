@@ -3,7 +3,7 @@ use snapshots::Snapshotted;
 use transacting::{InMemoryTransactions, Transactions};
 
 use crate::agent::{AccountId, Agent};
-use crate::aggregate::{AggregateId, AggregateType};
+use crate::aggregate::AggregateId;
 use crate::context::AggregateContext;
 use crate::event::Recorded;
 use crate::memory::InMemoryEventStore;
@@ -90,10 +90,10 @@ async fn the_events_put_back_read_as_they_were_appended() {
     appended(&store, &second_events).await;
 
     // when: what it holds is put back into a store begun anew
-    let held = store.snapshotted(stored::codec(), &[SAMPLE]).held();
+    let held = store.snapshotted(stored::codec()).held();
     let begun_anew = InMemoryEventStore::<SampleEvent>::new();
     begun_anew
-        .snapshotted(stored::codec(), &[SAMPLE])
+        .snapshotted(stored::codec())
         .put_back(held)
         .expect("the store reads back what it wrote");
 
@@ -115,33 +115,12 @@ async fn putting_back_takes_the_place_of_what_the_store_held() {
 
     // when: a snapshot of no events is put back
     store
-        .snapshotted(stored::codec(), &[SAMPLE])
+        .snapshotted(stored::codec())
         .put_back(json!([]))
         .expect("no events read back as none");
 
     // then: the stream is gone
     assert!(stream(&store, &aggregate).await.is_empty());
-}
-
-#[tokio::test]
-async fn a_stream_of_a_kind_the_store_does_not_keep_is_unreadable() {
-    // given: a store holding a stream of the sample kind
-    let store = InMemoryEventStore::<SampleEvent>::new();
-    appended(
-        &store,
-        &sample::recorded(&sample::a_sample(), vec![SampleEvent::Deleted]),
-    )
-    .await;
-    let held = store.snapshotted(stored::codec(), &[SAMPLE]).held();
-
-    // when: it is put back into a store keeping only boards
-    let put_back = InMemoryEventStore::<SampleEvent>::new()
-        .snapshotted(stored::codec(), &[AggregateType::of("board")])
-        .put_back(held);
-
-    // then: it is refused, naming the kind
-    let unreadable = put_back.expect_err("a kind the store does not keep cannot be read back");
-    assert!(unreadable.why.contains("sample"), "{}", unreadable.why);
 }
 
 #[tokio::test]
@@ -153,12 +132,12 @@ async fn an_event_written_in_a_shape_nothing_can_read_is_unreadable() {
         &sample::recorded(&sample::a_sample(), vec![SampleEvent::Deleted]),
     )
     .await;
-    let mut held = store.snapshotted(stored::codec(), &[SAMPLE]).held();
+    let mut held = store.snapshotted(stored::codec()).held();
     held[0]["body"] = json!({"Unheard": 1});
 
     // when: it is put back
     let put_back = InMemoryEventStore::<SampleEvent>::new()
-        .snapshotted(stored::codec(), &[SAMPLE])
+        .snapshotted(stored::codec())
         .put_back(held);
 
     // then: it is refused
@@ -171,7 +150,7 @@ fn what_a_store_holds_is_written_as_plain_json() {
     let store = InMemoryEventStore::<SampleEvent>::new();
 
     // when: what it holds is taken
-    let held = store.snapshotted(stored::codec(), &[SAMPLE]).held();
+    let held = store.snapshotted(stored::codec()).held();
 
     // then: it is an empty list
     assert_eq!(held, Value::Array(Vec::new()));

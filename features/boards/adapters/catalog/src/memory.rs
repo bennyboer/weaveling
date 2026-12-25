@@ -7,6 +7,10 @@ use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 type Listed = HashMap<BoardId, BoardSummary>;
 
 #[derive(Debug, Clone, Default)]

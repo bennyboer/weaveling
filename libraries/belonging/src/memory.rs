@@ -8,6 +8,10 @@ use transacting::{Transaction, memory};
 
 use crate::{Belongings, BelongingsError};
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 #[derive(Debug, Clone, Default)]
 struct Kept {
     owners: HashMap<(String, String, String), String>,

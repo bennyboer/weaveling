@@ -5,13 +5,15 @@ edition.workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
-serde_json = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 sqlx = { workspace = true, optional = true }
-time = { workspace = true }
+time = { workspace = true, features = ["serde-well-known"] }
 
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 
+snapshots = { version = "0.1.0", path = "../../../../libraries/snapshots", package = "weaveling-snapshots" }
 tombstones = { version = "0.1.0", path = "../../../../libraries/tombstones", package = "weaveling-tombstones" }
 transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
 
@@ -19,7 +21,7 @@ projects-core = { version = "0.1.0", path = "../../core", package = "weaveling-p
 
 [features]
 postgres = ["dep:sqlx", "tombstones/postgres", "transacting/postgres"]
-sqlite = ["dep:sqlx", "sqlx/sqlite", "dep:serde_json", "tombstones/sqlite", "transacting/sqlite"]
+sqlite = ["dep:sqlx", "sqlx/sqlite", "tombstones/sqlite", "transacting/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

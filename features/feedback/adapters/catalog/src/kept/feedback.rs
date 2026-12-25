@@ -3,16 +3,18 @@
 use std::str::FromStr;
 
 use eventsourcing::{AccountId, GuestId};
+#[cfg(any(feature = "postgres", feature = "sqlite"))]
+use feedback_core::FeedbackKind;
 use feedback_core::{
-    About, BlockPath, CatalogError, Comment, CommentBlock, CommentRun, FeedbackId, FeedbackKind,
-    Mentioned, ReadingCopyLink, ReadingCopyPlace, SceneLink, SectionLink,
+    About, BlockPath, CatalogError, Comment, CommentBlock, CommentRun, FeedbackId, Mentioned,
+    ReadingCopyLink, ReadingCopyPlace, SceneLink, SectionLink,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::kept::NoLongerReadable;
 
 #[derive(Serialize, Deserialize)]
-enum KeptAbout {
+pub(crate) enum KeptAbout {
     ReadingCopy {
         reading_copy: String,
         place: KeptPlace,
@@ -23,7 +25,7 @@ enum KeptAbout {
 }
 
 #[derive(Serialize, Deserialize)]
-enum KeptPlace {
+pub(crate) enum KeptPlace {
     Passage {
         scene: String,
         block_path: Vec<u32>,
@@ -37,7 +39,7 @@ enum KeptPlace {
 }
 
 #[derive(Serialize, Deserialize)]
-enum KeptBlock {
+pub(crate) enum KeptBlock {
     Paragraph(Vec<KeptRun>),
     List {
         ordered: bool,
@@ -47,7 +49,7 @@ enum KeptBlock {
 }
 
 #[derive(Serialize, Deserialize)]
-enum KeptRun {
+pub(crate) enum KeptRun {
     Text {
         text: String,
         emphasis: bool,
@@ -61,14 +63,20 @@ enum KeptRun {
 }
 
 #[derive(Serialize, Deserialize)]
-enum KeptMentioned {
+pub(crate) enum KeptMentioned {
     Account(String),
     Guest(String),
 }
 
+#[cfg(any(feature = "postgres", feature = "sqlite"))]
 /// What a piece is about, as its row keeps it.
 pub(crate) fn to_about_column(about: &About) -> String {
-    let kept = match about {
+    serde_json::to_string(&kept_about(about)).expect("what a piece is about is plain data")
+}
+
+/// What a piece is about, in the catalog's own form.
+pub(crate) fn kept_about(about: &About) -> KeptAbout {
+    match about {
         About::ReadingCopy {
             reading_copy,
             place,
@@ -96,15 +104,19 @@ pub(crate) fn to_about_column(about: &About) -> String {
         About::Feedback { feedback } => KeptAbout::Feedback {
             feedback: feedback.to_string(),
         },
-    };
-
-    serde_json::to_string(&kept).expect("what a piece is about is plain data")
+    }
 }
 
+#[cfg(any(feature = "postgres", feature = "sqlite"))]
 /// What a piece is about, read back from its row.
 pub(crate) fn to_about(json: &str) -> Result<About, CatalogError> {
     let kept: KeptAbout = serde_json::from_str(json).map_err(CatalogError::backend)?;
 
+    about_of(kept)
+}
+
+/// What a piece is about, read back from the catalog's own form.
+pub(crate) fn about_of(kept: KeptAbout) -> Result<About, CatalogError> {
     Ok(match kept {
         KeptAbout::ReadingCopy {
             reading_copy,
@@ -188,9 +200,15 @@ fn to_run(kept: KeptRun) -> CommentRun {
     }
 }
 
+#[cfg(any(feature = "postgres", feature = "sqlite"))]
 /// What a piece says, as its row keeps it.
 pub(crate) fn to_comment_column(comment: &Comment) -> String {
-    let kept: Vec<KeptBlock> = comment
+    serde_json::to_string(&kept_comment(comment)).expect("what a piece says is plain data")
+}
+
+/// What a piece says, in the catalog's own form.
+pub(crate) fn kept_comment(comment: &Comment) -> Vec<KeptBlock> {
+    comment
         .blocks()
         .iter()
         .map(|block| match block {
@@ -206,14 +224,19 @@ pub(crate) fn to_comment_column(comment: &Comment) -> String {
             },
             CommentBlock::Quote(runs) => KeptBlock::Quote(runs.iter().map(to_kept_run).collect()),
         })
-        .collect();
-
-    serde_json::to_string(&kept).expect("what a piece says is plain data")
+        .collect()
 }
 
+#[cfg(any(feature = "postgres", feature = "sqlite"))]
 /// What a piece says, read back from its row.
 pub(crate) fn to_comment(json: &str) -> Result<Comment, CatalogError> {
     let kept: Vec<KeptBlock> = serde_json::from_str(json).map_err(CatalogError::backend)?;
+
+    comment_of(kept)
+}
+
+/// What a piece says, read back from the catalog's own form.
+pub(crate) fn comment_of(kept: Vec<KeptBlock>) -> Result<Comment, CatalogError> {
     let blocks = kept
         .into_iter()
         .map(|block| match block {
@@ -234,6 +257,7 @@ pub(crate) fn to_comment(json: &str) -> Result<Comment, CatalogError> {
     Comment::new(blocks).map_err(|_| CatalogError::backend(NoLongerReadable("a comment")))
 }
 
+#[cfg(any(feature = "postgres", feature = "sqlite"))]
 /// Where in its subject a piece lies, as two columns keep it to be asked by: in a reading copy's text the scene,
 /// on it or a passage in it, or the section itself; none for a whole copy. The exact place is kept with what it is about.
 pub(crate) fn to_place_columns(about: &About) -> (Option<String>, Option<String>) {
@@ -244,6 +268,7 @@ pub(crate) fn to_place_columns(about: &About) -> (Option<String>, Option<String>
     }
 }
 
+#[cfg(any(feature = "postgres", feature = "sqlite"))]
 /// What a piece is, as its row keeps it.
 pub(crate) fn to_kind_column(kind: FeedbackKind) -> &'static str {
     match kind {
@@ -252,6 +277,7 @@ pub(crate) fn to_kind_column(kind: FeedbackKind) -> &'static str {
     }
 }
 
+#[cfg(any(feature = "postgres", feature = "sqlite"))]
 /// What a piece is, read back from its row.
 pub(crate) fn to_kind(text: &str) -> Result<FeedbackKind, CatalogError> {
     match text {
@@ -263,10 +289,11 @@ pub(crate) fn to_kind(text: &str) -> Result<FeedbackKind, CatalogError> {
     }
 }
 
+#[cfg(any(feature = "postgres", feature = "sqlite"))]
 /// How a comment's row names its kind, which is all that is ever pending.
 pub(crate) const COMMENT: &str = "comment";
 
-#[cfg(test)]
+#[cfg(all(test, any(feature = "postgres", feature = "sqlite")))]
 mod tests {
     use super::*;
 

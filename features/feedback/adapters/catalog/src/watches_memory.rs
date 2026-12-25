@@ -6,6 +6,10 @@ use eventsourcing::AccountId;
 use feedback_core::{CatalogError, Subject, WatchCatalog};
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 /// Who watches what, in memory.
 #[derive(Debug, Default)]
 pub struct InMemoryWatchCatalog {

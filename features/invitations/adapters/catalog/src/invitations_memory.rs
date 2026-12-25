@@ -13,6 +13,10 @@ use transacting::Transaction;
 
 use crate::TOMBSTONE_KIND;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 type Kept = BTreeMap<InvitationId, InvitationSummary>;
 
 #[derive(Debug)]

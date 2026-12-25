@@ -22,6 +22,7 @@ use outbox::Outbox;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
+use wiring::snapshots::Snapshotted;
 use wiring::{
     Assembled, Context, EventSourced, Feature, Messaging, Secrets, Snapshots, Storage, Unprepared,
     Wired,
@@ -111,21 +112,32 @@ impl Feature for MembersFeature {
         } = EventSourced::in_memory(
             Self::NAME,
             members_store::codec(),
-            &[members_core::KIND],
             members_messaging::message_for,
             context,
             snapshots,
         )?;
         let tombstones = InMemoryTombstones::new();
-        let accounts = AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone())));
-        let catalog: Arc<dyn MembershipCatalog> = Arc::new(InMemoryMembershipCatalog::new());
+        let accounts = Arc::new(InMemoryAccountPeople::new(tombstones.clone()));
+        let catalog = Arc::new(InMemoryMembershipCatalog::new());
         let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
+        let inbox = Arc::new(InMemoryInbox::new(context.clock.clone()));
+        let kept: [(&str, Arc<dyn Snapshotted>); 5] = [
+            ("accounts", accounts.clone()),
+            ("catalog", catalog.clone()),
+            ("projects", projects.clone()),
+            ("tombstones", Arc::new(tombstones.clone())),
+            ("inbox", inbox.clone()),
+        ];
+        for (part, store) in kept {
+            wiring::snapshots::join(snapshots, &format!("{}/{part}", Self::NAME), store)?;
+        }
+        let catalog: Arc<dyn MembershipCatalog> = catalog;
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
             events,
             transactions,
-            accounts,
+            accounts: AccountParts::of(accounts),
             catalog: catalog.clone(),
             projects: projects.clone(),
             tombstones: Arc::new(tombstones),
@@ -133,7 +145,7 @@ impl Feature for MembersFeature {
                 MembersAuthorizer::new(catalog, projects.clone(), projects)
                     .telling_through(context.access_changes_of(Self::NAME).await?),
             ),
-            inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+            inbox,
             outbox,
         })
     }

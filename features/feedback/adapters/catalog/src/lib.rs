@@ -7,7 +7,6 @@ mod feedback_suite;
 mod guest_names_memory;
 #[cfg(test)]
 mod guest_names_suite;
-#[cfg(any(feature = "postgres", feature = "sqlite"))]
 mod kept;
 mod known_project_guests_memory;
 #[cfg(test)]
@@ -21,6 +20,7 @@ mod watches_memory;
 mod watches_suite;
 #[cfg(test)]
 mod workbench;
+mod written;
 
 #[cfg(feature = "postgres")]
 mod drafts_dropped_postgres;

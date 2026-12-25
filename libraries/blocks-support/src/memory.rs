@@ -9,6 +9,10 @@ use transacting::Transaction;
 
 use crate::{Block, BlockLink, KnownBlocks, KnownBlocksError};
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 /// A block as kept: what it is, once heard, whether it is active, and as of which version.
 #[derive(Debug, Clone)]
 struct KeptBlock {

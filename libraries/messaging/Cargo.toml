@@ -19,6 +19,7 @@ clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
 transacting = { version = "0.1.0", path = "../transacting", package = "weaveling-transacting", optional = true }
 ids = { version = "0.1.0", path = "../ids", package = "weaveling-ids" }
 runtime = { version = "0.1.0", path = "../runtime", package = "weaveling-runtime" }
+snapshots = { version = "0.1.0", path = "../snapshots", package = "weaveling-snapshots" }
 
 [features]
 postgres = ["dep:sqlx", "dep:transacting", "transacting/postgres"]

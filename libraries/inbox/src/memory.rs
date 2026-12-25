@@ -9,6 +9,10 @@ use transacting::{Transaction, memory};
 
 use crate::{Inbox, InboxError};
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 type Heard = HashMap<(ListenerName, MessageId), OffsetDateTime>;
 
 pub struct InMemoryInbox {
@@ -24,7 +28,7 @@ impl InMemoryInbox {
         }
     }
 
-    fn held(&self) -> MutexGuard<'_, Heard> {
+    fn heard(&self) -> MutexGuard<'_, Heard> {
         self.heard.lock().expect("inbox lock poisoned")
     }
 
@@ -50,7 +54,7 @@ impl Inbox for InMemoryInbox {
         message: MessageId,
     ) -> Result<bool, InboxError> {
         let key = (listener.clone(), message);
-        let mut heard = self.held();
+        let mut heard = self.heard();
         if heard.contains_key(&key) {
             return Ok(true);
         }
@@ -70,7 +74,7 @@ impl Inbox for InMemoryInbox {
         listener: &ListenerName,
         message: MessageId,
     ) -> Result<bool, InboxError> {
-        Ok(self.held().contains_key(&(listener.clone(), message)))
+        Ok(self.heard().contains_key(&(listener.clone(), message)))
     }
 
     async fn forget_heard_before(
@@ -79,7 +83,7 @@ impl Inbox for InMemoryInbox {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, InboxError> {
-        let mut heard = self.held();
+        let mut heard = self.heard();
         let mut old: Vec<_> = heard
             .iter()
             .filter(|(_, at)| **at < before)

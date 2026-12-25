@@ -1,4 +1,6 @@
+use std::collections::HashSet;
 use std::fmt::{self, Display, Formatter};
+use std::sync::{Mutex, OnceLock};
 
 use crate::agent::Agent;
 use crate::context::AggregateContext;
@@ -75,6 +77,24 @@ impl AggregateType {
         Self(named)
     }
 
+    /// The kind of a name read back from where it was written, as a snapshot.
+    /// Each name is kept once for as long as the process runs,
+    /// so reading the same names again keeps nothing more.
+    pub fn read(named: &str) -> Self {
+        static NAMES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+        let mut names = NAMES
+            .get_or_init(Mutex::default)
+            .lock()
+            .expect("nothing panics holding the names of kinds");
+        if let Some(name) = names.get(named) {
+            return Self(name);
+        }
+        let name: &'static str = Box::leak(named.to_owned().into_boxed_str());
+        names.insert(name);
+
+        Self(name)
+    }
+
     pub fn as_str(self) -> &'static str {
         self.0
     }
@@ -91,6 +111,18 @@ mod tests {
     use super::*;
 
     const SAMPLE: AggregateType = AggregateType::of("sample");
+
+    #[test]
+    fn a_kind_read_back_from_its_name_is_the_kind_of_that_name() {
+        // when: a kind is read back from its name, twice
+        let read = AggregateType::read("sample");
+        let read_again = AggregateType::read(&String::from("sample"));
+
+        // then: it is the kind of that name
+        assert_eq!(read, SAMPLE);
+        // and: the name is kept only once
+        assert!(std::ptr::eq(read.as_str(), read_again.as_str()));
+    }
 
     #[test]
     fn an_aggregate_type_is_nameable_at_compile_time() {

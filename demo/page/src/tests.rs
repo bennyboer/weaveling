@@ -124,6 +124,9 @@ async fn the_events_of_a_project_made_in_the_page_are_back_in_an_app_started_fro
             .to_string()
             .contains("The loom")
     );
+    // and: its outbox and the deliveries are kept beside them
+    assert!(snapshot.parts.contains_key("projects/outbox"));
+    assert!(snapshot.parts.contains_key("messaging/deliveries"));
     // and: the app started anew holds them again
     assert_eq!(
         started_anew.taken().await.parts["projects/events"],

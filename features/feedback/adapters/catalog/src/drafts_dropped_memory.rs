@@ -7,6 +7,10 @@ use readings_support::ReadingCopyOpenings;
 use time::{Duration, OffsetDateTime};
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 type Dropped = HashMap<ReadingCopyLink, OffsetDateTime>;
 
 /// Which closed reading copies had their drafts dropped, in memory,

@@ -9,6 +9,10 @@ use transacting::Transaction;
 
 use crate::TOMBSTONE_KIND;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 type Listed = HashMap<ProjectId, ProjectSummary>;
 
 #[derive(Debug)]

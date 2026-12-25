@@ -8,6 +8,10 @@ use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 /// Whom their project knows the guests as, and whether they consent to be told of mentions by mail, in memory,
 /// with a tombstone for each forgotten among the feature's tombstones.
 #[derive(Debug)]

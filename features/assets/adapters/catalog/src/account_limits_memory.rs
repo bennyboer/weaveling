@@ -6,6 +6,10 @@ use async_trait::async_trait;
 use eventsourcing::AccountId;
 use transacting::{Transaction, memory};
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 type Kept = HashMap<String, u64>;
 
 #[derive(Debug, Default)]

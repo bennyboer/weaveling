@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use serde::{Deserialize, Serialize};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use serde::de::{DeserializeOwned, Error as _};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 use thiserror::Error;
 use tokio::sync::Notify;
@@ -137,6 +140,36 @@ impl Snapshots {
 
         Ok(())
     }
+}
+
+/// Bytes a store holds, such as an image or a scene's text, written as base64 text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bytes(pub Vec<u8>);
+
+impl Serialize for Bytes {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&STANDARD.encode(&self.0))
+    }
+}
+
+impl<'de> Deserialize<'de> for Bytes {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        STANDARD.decode(text).map(Self).map_err(D::Error::custom)
+    }
+}
+
+/// What a store holds, written as JSON.
+/// A store writes plain data it mirrored for the snapshot, which cannot fail to be written.
+pub fn written(held: &impl Serialize) -> Value {
+    serde_json::to_value(held).expect("what a store holds is mirrored as plain data")
+}
+
+/// What a store held, read back from the JSON `written` gave.
+pub fn read<T: DeserializeOwned>(held: Value) -> Result<T, Unreadable> {
+    serde_json::from_value(held).map_err(|error| Unreadable {
+        why: error.to_string(),
+    })
 }
 
 /// Transactions in memory, watched by `snapshots` if there are any, otherwise on their own.

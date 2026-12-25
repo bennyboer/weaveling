@@ -1,16 +1,30 @@
+use std::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
+
 use async_trait::async_trait;
 use invitations_core::{CatalogError, TokenKey, TokenKeys};
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 #[derive(Debug)]
 pub struct InMemoryTokenKeys {
-    key: TokenKey,
+    key: RwLock<TokenKey>,
 }
 
 impl InMemoryTokenKeys {
     pub fn new() -> Self {
         Self {
-            key: TokenKey::drawn(),
+            key: RwLock::new(TokenKey::drawn()),
         }
+    }
+
+    fn read(&self) -> RwLockReadGuard<'_, TokenKey> {
+        self.key.read().expect("token key lock poisoned")
+    }
+
+    fn write(&self) -> RwLockWriteGuard<'_, TokenKey> {
+        self.key.write().expect("token key lock poisoned")
     }
 }
 
@@ -23,7 +37,7 @@ impl Default for InMemoryTokenKeys {
 #[async_trait]
 impl TokenKeys for InMemoryTokenKeys {
     async fn key(&self) -> Result<TokenKey, CatalogError> {
-        Ok(self.key.clone())
+        Ok(self.read().clone())
     }
 }
 

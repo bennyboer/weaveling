@@ -114,15 +114,24 @@ impl Feature for RefusalFeature {
         context: &Context,
         snapshots: Option<&Snapshots>,
     ) -> Result<Ports, wiring::Unprepared> {
+        let catalog = Arc::new(InMemoryRefusalCatalog::new());
+        let outbox = Arc::new(InMemoryOutbox::new(
+            context.messaging.publisher.clone(),
+            context.clock.clone(),
+        ));
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/catalog", Self::NAME),
+            catalog.clone(),
+        )?;
+        wiring::snapshots::join(snapshots, &format!("{}/outbox", Self::NAME), outbox.clone())?;
+
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
             transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
-            catalog: Arc::new(InMemoryRefusalCatalog::new()),
-            outbox: Arc::new(InMemoryOutbox::new(
-                context.messaging.publisher.clone(),
-                context.clock.clone(),
-            )),
-            heard: Heard::in_memory(Self::NAME, context).await?,
+            catalog,
+            outbox,
+            heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
         })
     }
 

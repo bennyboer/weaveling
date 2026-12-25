@@ -20,6 +20,10 @@ mod second_factors;
 mod sessions;
 mod verifications;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 #[derive(Default)]
 struct Kept {
     email_addresses: HashMap<EmailAddress, (AccountId, OffsetDateTime)>,

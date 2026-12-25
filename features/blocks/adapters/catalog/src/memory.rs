@@ -11,6 +11,10 @@ use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 /// The active blocks, and since when each lifted one is lifted, kept in memory.
 #[derive(Debug, Default)]
 pub struct InMemoryBlockCatalog {

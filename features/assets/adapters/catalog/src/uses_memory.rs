@@ -7,6 +7,10 @@ use eventsourcing::Version;
 use time::OffsetDateTime;
 use transacting::{Transaction, memory};
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 /// What a holder uses for one purpose as of a version: a set of assets, and when it was emptied.
 #[derive(Debug, Clone)]
 struct Uses {

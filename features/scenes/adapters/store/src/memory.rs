@@ -10,6 +10,10 @@ use scenes_core::{
 };
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 type Scenes = HashMap<SceneId, StoredScene>;
 
 #[derive(Debug, Clone)]

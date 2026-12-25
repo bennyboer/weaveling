@@ -156,21 +156,54 @@ impl Feature for SceneFeature {
             context.messaging.publisher.clone(),
             context.clock.clone(),
         ));
+        let store = Arc::new(InMemorySceneStore::new().enqueuing_to(
+            outbox.clone(),
+            context.clock.clone(),
+            scenes_messaging::message_for,
+        ));
+        let catalog = Arc::new(InMemorySceneCatalog::new(tombstones.clone()));
+        let quotation_restyling_tasks = Arc::new(InMemoryQuotationRestylingTasks::new());
+        let belongings = Arc::new(InMemoryBelongings::new(tombstones.clone()));
+        let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
+        let tombstones = Arc::new(tombstones);
+        wiring::snapshots::join(snapshots, &format!("{}/outbox", Self::NAME), outbox.clone())?;
+        wiring::snapshots::join(snapshots, &format!("{}/store", Self::NAME), store.clone())?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/catalog", Self::NAME),
+            catalog.clone(),
+        )?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/tombstones", Self::NAME),
+            tombstones.clone(),
+        )?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/quotation-restyling-tasks", Self::NAME),
+            quotation_restyling_tasks.clone(),
+        )?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/belongings", Self::NAME),
+            belongings.clone(),
+        )?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/projects", Self::NAME),
+            projects.clone(),
+        )?;
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
             transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
-            store: Arc::new(InMemorySceneStore::new().enqueuing_to(
-                outbox.clone(),
-                context.clock.clone(),
-                scenes_messaging::message_for,
-            )),
-            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones.clone()),
-            quotation_restyling_tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
-            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-            projects: Arc::new(InMemoryKnownProjects::new(tombstones)),
-            heard: Heard::in_memory(Self::NAME, context).await?,
+            store,
+            catalog,
+            tombstones,
+            quotation_restyling_tasks,
+            belongings,
+            projects,
+            heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
         })
     }

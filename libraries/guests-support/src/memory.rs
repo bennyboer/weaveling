@@ -9,6 +9,10 @@ use transacting::{Transaction, memory};
 
 use crate::{GuestAccessError, KnownGuestAccess, Subject, kept_as};
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 #[derive(Debug, Clone, Default)]
 struct Kept {
     /// Who was let in or out where, by the subject, the kind of guest and their id:

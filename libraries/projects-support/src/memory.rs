@@ -9,6 +9,10 @@ use transacting::Transaction;
 
 use crate::{KnownProjects, ProjectNames, ProjectTrash, ProjectsError};
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 #[derive(Debug, Clone, Default)]
 struct Row {
     name: Option<(String, Version)>,

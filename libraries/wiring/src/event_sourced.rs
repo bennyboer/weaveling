@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use eventsourcing::{AggregateType, Codec, Event, EventStore, InMemoryEventStore, MessageMapping};
+use eventsourcing::{Codec, Event, EventStore, InMemoryEventStore, MessageMapping};
 use outbox::{InMemoryOutbox, Outbox};
 use snapshots::Snapshots;
 use transacting::Transactions;
@@ -33,11 +33,10 @@ where
     /// Events of `feature` kept in memory.
     /// With `snapshots`, they are written in transactions the snapshots hand out,
     /// and join them as `<feature>/events`, each written through `codec`.
-    /// Only streams of `kinds` are read back.
+    /// The outbox joins as `<feature>/outbox`.
     pub fn in_memory(
         feature: &'static str,
         codec: Codec<E>,
-        kinds: &[AggregateType],
         message_for: MessageMapping<E>,
         context: &Context,
         snapshots: Option<&Snapshots>,
@@ -50,8 +49,9 @@ where
         ::snapshots::join(
             snapshots,
             &format!("{feature}/events"),
-            Arc::new(events.snapshotted(codec, kinds)),
+            Arc::new(events.snapshotted(codec)),
         )?;
+        ::snapshots::join(snapshots, &format!("{feature}/outbox"), outbox.clone())?;
 
         Ok(Self {
             events: Arc::new(events),

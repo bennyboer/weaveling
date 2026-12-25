@@ -34,6 +34,7 @@ use transacting::Transactions;
 use wiring::EventSourced;
 
 pub use guests_rest::RecognisingGuests;
+use wiring::snapshots::Snapshotted;
 use wiring::{Assembled, Context, Feature, Heard, Snapshots, Storage, Unprepared, Wired};
 
 use crate::forgetting::{
@@ -169,37 +170,73 @@ async fn kept_in_memory(
         context.clock.clone(),
     ));
     let tombstones = InMemoryTombstones::new();
+    let invitations = Arc::new(InMemoryGuestInvitationCatalog::new(tombstones.clone()));
+    let accounts = Arc::new(InMemoryAccountPeople::new(tombstones.clone()));
+    let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
+    let reading_copies = Arc::new(InMemoryKnownReadingCopies::new(tombstones.clone()));
+    let guests = Arc::new(InMemoryGuestCatalog::new(tombstones.clone()));
+    let known_project_guests = Arc::new(InMemoryKnownProjectGuestCatalog::new(tombstones.clone()));
+    let sessions = Arc::new(InMemoryGuestSessions::new());
+    let invitation_events =
+        InMemoryEventStore::enqueuing_to(outbox.clone(), guests_messaging::message_for);
+    let guest_events =
+        InMemoryEventStore::enqueuing_to(outbox.clone(), guests_messaging::guest_message_for);
+    let known_project_guest_events = InMemoryEventStore::enqueuing_to(
+        outbox.clone(),
+        guests_messaging::known_project_guest_message_for,
+    );
+    let blocks = Arc::new(InMemoryKnownBlocks::new(tombstones.clone()));
+    let pending = Arc::new(InMemoryPendingGuestInvitations::new());
+    let kept: [(&str, Arc<dyn Snapshotted>); 14] = [
+        ("invitations", invitations.clone()),
+        ("accounts", accounts.clone()),
+        ("projects", projects.clone()),
+        ("reading-copies", reading_copies.clone()),
+        ("guests", guests.clone()),
+        ("known-project-guests", known_project_guests.clone()),
+        ("sessions", sessions.clone()),
+        (
+            "invitation-events",
+            Arc::new(invitation_events.snapshotted(guests_store::codec())),
+        ),
+        (
+            "guest-events",
+            Arc::new(guest_events.snapshotted(guests_store::guest_codec())),
+        ),
+        (
+            "known-project-guest-events",
+            Arc::new(
+                known_project_guest_events.snapshotted(guests_store::known_project_guest_codec()),
+            ),
+        ),
+        ("blocks", blocks.clone()),
+        ("pending", pending.clone()),
+        ("tombstones", Arc::new(tombstones.clone())),
+        ("outbox", outbox.clone()),
+    ];
+    for (part, store) in kept {
+        wiring::snapshots::join(snapshots, &format!("{}/{part}", GuestsFeature::NAME), store)?;
+    }
 
     Ok(Ports {
         chore_leases: Arc::new(InMemoryChoreLeases::new()),
-        invitations: Arc::new(InMemoryGuestInvitationCatalog::new(tombstones.clone())),
-        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
-        projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
-        reading_copies: ReadingCopyParts::of(Arc::new(InMemoryKnownReadingCopies::new(
-            tombstones.clone(),
-        ))),
-        guests: Arc::new(InMemoryGuestCatalog::new(tombstones.clone())),
-        known_project_guests: Arc::new(InMemoryKnownProjectGuestCatalog::new(tombstones.clone())),
-        sessions: Arc::new(InMemoryGuestSessions::new()),
-        invitation_events: Arc::new(InMemoryEventStore::enqueuing_to(
-            outbox.clone(),
-            guests_messaging::message_for,
-        )),
-        guest_events: Arc::new(InMemoryEventStore::enqueuing_to(
-            outbox.clone(),
-            guests_messaging::guest_message_for,
-        )),
-        known_project_guest_events: Arc::new(InMemoryEventStore::enqueuing_to(
-            outbox.clone(),
-            guests_messaging::known_project_guest_message_for,
-        )),
+        invitations,
+        accounts: AccountParts::of(accounts),
+        projects: ProjectParts::of(projects),
+        reading_copies: ReadingCopyParts::of(reading_copies),
+        guests,
+        known_project_guests,
+        sessions,
+        invitation_events: Arc::new(invitation_events),
+        guest_events: Arc::new(guest_events),
+        known_project_guest_events: Arc::new(known_project_guest_events),
         throttles: Arc::new(InMemoryThrottles::default()),
-        blocks: Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
-        pending: Arc::new(InMemoryPendingGuestInvitations::new()),
+        blocks,
+        pending,
         tombstones: Arc::new(tombstones),
         mailing: None,
         transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
-        heard: Heard::in_memory(GuestsFeature::NAME, context).await?,
+        heard: Heard::in_memory(GuestsFeature::NAME, context, snapshots).await?,
         outbox,
     })
 }

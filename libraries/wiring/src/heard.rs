@@ -3,6 +3,7 @@ use std::sync::Arc;
 use access::{AccessAuthorizer, InMemoryAccess};
 use authorizing::Authorizer;
 use inbox::{Hearing, InMemoryInbox, Inbox};
+use snapshots::Snapshots;
 use transacting::Transactions;
 
 use crate::{Context, Unprepared};
@@ -17,11 +18,21 @@ pub struct Heard {
 
 impl Heard {
     /// What `feature` hears, kept in memory, its access changes told to its watches on every instance.
-    pub async fn in_memory(feature: &'static str, context: &Context) -> Result<Self, Unprepared> {
+    /// With `snapshots`, the access joins them as `<feature>/access` and the inbox as `<feature>/inbox`.
+    pub async fn in_memory(
+        feature: &'static str,
+        context: &Context,
+        snapshots: Option<&Snapshots>,
+    ) -> Result<Self, Unprepared> {
+        let access = Arc::new(InMemoryAccess::new());
+        let inbox = Arc::new(InMemoryInbox::new(context.clock.clone()));
+        ::snapshots::join(snapshots, &format!("{feature}/access"), access.clone())?;
+        ::snapshots::join(snapshots, &format!("{feature}/inbox"), inbox.clone())?;
+
         Ok(Self {
-            access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new()))
+            access: AccessAuthorizer::new(access)
                 .telling_through(context.access_changes_of(feature).await?),
-            inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+            inbox,
         })
     }
 

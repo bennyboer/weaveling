@@ -5,6 +5,10 @@ use async_trait::async_trait;
 use readings_core::{CatalogError, Contents, ProjectLink, ReadingCopyContents, ReadingCopyId};
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 #[derive(Debug, Default)]
 pub struct InMemoryReadingCopyContents {
     contents: Arc<RwLock<HashMap<ReadingCopyId, Contents>>>,

@@ -101,21 +101,38 @@ impl Feature for IdeaFeature {
         } = EventSourced::in_memory(
             Self::NAME,
             ideas_store::codec(),
-            &[ideas_core::KIND],
             ideas_messaging::message_for,
             context,
             snapshots,
         )?;
         let tombstones = InMemoryTombstones::new();
+        let catalog = Arc::new(InMemoryIdeaCatalog::new(tombstones.clone()));
+        let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
+        let tombstones = Arc::new(tombstones);
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/catalog", Self::NAME),
+            catalog.clone(),
+        )?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/projects", Self::NAME),
+            projects.clone(),
+        )?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/tombstones", Self::NAME),
+            tombstones.clone(),
+        )?;
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
             events,
             transactions,
-            catalog: Arc::new(InMemoryIdeaCatalog::new(tombstones.clone())),
-            projects: Arc::new(InMemoryKnownProjects::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones),
-            heard: Heard::in_memory(Self::NAME, context).await?,
+            catalog,
+            projects,
+            tombstones,
+            heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
         })
     }

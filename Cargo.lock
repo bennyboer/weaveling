@@ -5976,6 +5976,8 @@ name = "weaveling-access"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "sqlx",
  "thiserror 2.0.21",
  "time",
@@ -5983,6 +5985,7 @@ dependencies = [
  "weaveling-authorizing",
  "weaveling-clock",
  "weaveling-eventsourcing",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]
@@ -6000,6 +6003,7 @@ dependencies = [
  "weaveling-accounts-core",
  "weaveling-clock",
  "weaveling-eventsourcing",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]
@@ -6090,11 +6094,14 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "serde",
+ "serde_json",
  "sqlx",
  "time",
  "tokio",
  "weaveling-accounts-core",
  "weaveling-clock",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]
@@ -6116,6 +6123,7 @@ name = "weaveling-accounts-support"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
  "serde_json",
  "sqlx",
  "thiserror 2.0.21",
@@ -6124,6 +6132,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-email",
  "weaveling-eventsourcing",
+ "weaveling-snapshots",
  "weaveling-speech",
  "weaveling-test-harness",
  "weaveling-tombstones",
@@ -6227,11 +6236,14 @@ name = "weaveling-appearances-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "sqlx",
  "time",
  "tokio",
  "weaveling-appearances-core",
  "weaveling-clock",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -6408,6 +6420,8 @@ name = "weaveling-assets-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "sqlx",
  "time",
  "tokio",
@@ -6415,6 +6429,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-ids",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]
@@ -6425,10 +6440,13 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "cfg_aliases",
+ "serde",
+ "serde_json",
  "sqlx",
  "tokio",
  "weaveling-assets-core",
  "weaveling-ids",
+ "weaveling-snapshots",
  "weaveling-test-harness",
 ]
 
@@ -6607,11 +6625,14 @@ name = "weaveling-belonging"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "sqlx",
  "thiserror 2.0.21",
  "time",
  "tokio",
  "weaveling-clock",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -6622,12 +6643,15 @@ name = "weaveling-blocks-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "sqlx",
  "time",
  "tokio",
  "weaveling-blocks-core",
  "weaveling-clock",
  "weaveling-eventsourcing",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -6719,6 +6743,8 @@ name = "weaveling-blocks-support"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "sqlx",
  "thiserror 2.0.21",
  "time",
@@ -6726,6 +6752,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-email",
  "weaveling-eventsourcing",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -6796,6 +6823,8 @@ name = "weaveling-boards-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "sqlx",
  "time",
  "tokio",
@@ -6803,6 +6832,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-projects-support",
  "weaveling-registry",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -7028,6 +7058,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "console_error_panic_hook",
+ "futures-util",
  "getrandom 0.4.3",
  "js-sys",
  "serde_json",
@@ -7125,6 +7156,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-feedback-core",
  "weaveling-readings-support",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -7283,6 +7315,8 @@ name = "weaveling-guests-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "sqlx",
  "time",
  "tokio",
@@ -7291,6 +7325,7 @@ dependencies = [
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-guests-core",
+ "weaveling-snapshots",
  "weaveling-speech",
  "weaveling-test-harness",
  "weaveling-tombstones",
@@ -7406,12 +7441,15 @@ name = "weaveling-guests-support"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "sqlx",
  "thiserror 2.0.21",
  "time",
  "tokio",
  "weaveling-clock",
  "weaveling-eventsourcing",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -7495,6 +7533,8 @@ name = "weaveling-ideas-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "sqlx",
  "time",
  "tokio",
@@ -7502,6 +7542,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-ideas-core",
  "weaveling-projects-support",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -7652,6 +7693,7 @@ name = "weaveling-inbox"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
  "serde_json",
  "sqlx",
  "thiserror 2.0.21",
@@ -7661,6 +7703,7 @@ dependencies = [
  "weaveling-chores",
  "weaveling-clock",
  "weaveling-messaging",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -7718,6 +7761,8 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "serde",
+ "serde_json",
  "sqlx",
  "time",
  "tokio",
@@ -7726,6 +7771,7 @@ dependencies = [
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-invitations-core",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -7961,12 +8007,15 @@ name = "weaveling-members-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "sqlx",
  "time",
  "tokio",
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-members-core",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]
@@ -8130,6 +8179,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-ids",
  "weaveling-runtime",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]
@@ -8140,6 +8190,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "serde",
+ "serde_json",
  "sqlx",
  "time",
  "tokio",
@@ -8149,6 +8200,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-notifications-core",
  "weaveling-projects-support",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -8339,6 +8391,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-messaging",
  "weaveling-runtime",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]
@@ -8348,6 +8401,8 @@ name = "weaveling-outline-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "sqlx",
  "thiserror 2.0.21",
  "time",
@@ -8356,6 +8411,7 @@ dependencies = [
  "weaveling-outline-core",
  "weaveling-projects-support",
  "weaveling-registry",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -8517,6 +8573,7 @@ name = "weaveling-projects-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
  "serde_json",
  "sqlx",
  "time",
@@ -8524,6 +8581,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-projects-core",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -8608,6 +8666,7 @@ name = "weaveling-projects-support"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
  "serde_json",
  "sqlx",
  "thiserror 2.0.21",
@@ -8615,6 +8674,7 @@ dependencies = [
  "tokio",
  "weaveling-clock",
  "weaveling-eventsourcing",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -8699,6 +8759,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-readings-core",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -8794,6 +8855,7 @@ name = "weaveling-readings-support"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
  "serde_json",
  "sqlx",
  "thiserror 2.0.21",
@@ -8801,6 +8863,7 @@ dependencies = [
  "tokio",
  "weaveling-clock",
  "weaveling-eventsourcing",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -8875,6 +8938,7 @@ name = "weaveling-refusals-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
  "serde_json",
  "sqlx",
  "time",
@@ -8882,6 +8946,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-messaging",
  "weaveling-refusals-core",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]
@@ -8985,9 +9050,12 @@ name = "weaveling-registry"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "sqlx",
  "thiserror 2.0.21",
  "tokio",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]
@@ -9010,11 +9078,14 @@ name = "weaveling-scenes-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "sqlx",
  "time",
  "tokio",
  "weaveling-clock",
  "weaveling-scenes-core",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -9094,6 +9165,7 @@ name = "weaveling-scenes-store"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
  "serde_json",
  "sqlx",
  "time",
@@ -9104,6 +9176,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-support",
  "weaveling-scenes-core",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -9220,6 +9293,7 @@ dependencies = [
 name = "weaveling-snapshots"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -9253,10 +9327,13 @@ name = "weaveling-statistics-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "sqlx",
  "time",
  "tokio",
  "weaveling-clock",
+ "weaveling-snapshots",
  "weaveling-statistics-core",
  "weaveling-test-harness",
  "weaveling-tombstones",
@@ -9406,6 +9483,7 @@ name = "weaveling-tombstones"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
  "serde_json",
  "sqlx",
  "thiserror 2.0.21",
@@ -9414,6 +9492,7 @@ dependencies = [
  "weaveling-chores",
  "weaveling-clock",
  "weaveling-messaging",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]
@@ -9436,6 +9515,8 @@ name = "weaveling-trash"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "sqlx",
  "thiserror 2.0.21",
  "time",
@@ -9443,6 +9524,7 @@ dependencies = [
  "tracing",
  "weaveling-chores",
  "weaveling-clock",
+ "weaveling-snapshots",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]

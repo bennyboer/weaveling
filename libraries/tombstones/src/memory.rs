@@ -7,6 +7,10 @@ use transacting::Transaction;
 
 use crate::{Tombstones, TombstonesError};
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 type Laid = HashMap<(String, String), OffsetDateTime>;
 
 /// The tombstones a feature lays, in memory.

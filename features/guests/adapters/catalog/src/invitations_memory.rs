@@ -12,6 +12,10 @@ use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 /// The invitations to each subject, in memory, with a tombstone for each one forgotten among the feature's own.
 #[derive(Clone)]
 pub struct InMemoryGuestInvitationCatalog {
@@ -32,7 +36,7 @@ impl InMemoryGuestInvitationCatalog {
         }
     }
 
-    fn held(&self) -> MutexGuard<'_, Invitations> {
+    fn kept(&self) -> MutexGuard<'_, Invitations> {
         self.kept.lock().expect("a guests list lock poisoned")
     }
 }
@@ -57,7 +61,7 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
             return Ok(());
         }
         crate::memory::undo_on_rollback(transaction, &self.kept)?;
-        let mut kept = self.held();
+        let mut kept = self.kept();
         if kept
             .listed
             .values()
@@ -84,7 +88,7 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
         subject: &Subject,
     ) -> Result<Vec<GuestInvitationSummary>, CatalogError> {
         let mut on: Vec<GuestInvitationSummary> = self
-            .held()
+            .kept()
             .listed
             .values()
             .filter(|summary| summary.subject == *subject && summary.deleted_at.is_none())
@@ -100,7 +104,7 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
         token: &LinkToken,
     ) -> Result<Option<GuestInvitationSummary>, CatalogError> {
         Ok(self
-            .held()
+            .kept()
             .listed
             .values()
             .find(|summary| summary.token == *token)
@@ -115,7 +119,7 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
         leaving_version: Version,
     ) -> Result<Vec<GuestInvitationId>, CatalogError> {
         let mut standing: Vec<GuestInvitationId> = self
-            .held()
+            .kept()
             .listed
             .values()
             .filter(|summary| {
@@ -140,7 +144,7 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
         at_most: usize,
     ) -> Result<Vec<GuestInvitationId>, CatalogError> {
         let mut due: Vec<GuestInvitationId> = self
-            .held()
+            .kept()
             .listed
             .values()
             .filter(|summary| {
@@ -163,7 +167,7 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
         at_most: usize,
     ) -> Result<Vec<GuestInvitationId>, CatalogError> {
         let mut due: Vec<GuestInvitationId> = self
-            .held()
+            .kept()
             .listed
             .values()
             .filter(|summary| {
@@ -186,7 +190,7 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         crate::memory::undo_on_rollback(transaction, &self.kept)?;
-        self.held().listed.remove(id);
+        self.kept().listed.remove(id);
         self.tombstones
             .lay(
                 transaction,

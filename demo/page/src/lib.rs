@@ -96,6 +96,10 @@ impl Answering for InThePage {
             response.status().as_u16()
         })
     }
+
+    fn start_afresh(&self) {
+        wasm_bindgen_futures::spawn_local(crate::keeping::forgotten_and_reloaded());
+    }
 }
 
 fn request_of(asked: Asked) -> Result<http::Request<Body>, http::Error> {
@@ -124,15 +128,9 @@ pub fn start() {
     console_error_panic_hook::set_once();
     wasm_bindgen_futures::spawn_local(async {
         let snapshots = Snapshots::new();
-        let keeping = crate::keeping::is_on();
-        let recalled = match keeping {
-            true => crate::keeping::recalled().await,
-            false => None,
-        };
+        let recalled = crate::keeping::recalled().await;
         client_web::in_page::answered_by(InThePage::started_from(&snapshots, recalled).await);
-        if keeping {
-            wasm_bindgen_futures::spawn_local(crate::keeping::keep_from_now_on(snapshots));
-        }
+        wasm_bindgen_futures::spawn_local(crate::keeping::keep_from_now_on(snapshots));
         client_web::start();
     });
 }

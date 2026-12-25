@@ -14,6 +14,10 @@ use crate::{
     Person,
 };
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 #[derive(Debug, Clone, Default)]
 struct Row {
     name: Option<String>,

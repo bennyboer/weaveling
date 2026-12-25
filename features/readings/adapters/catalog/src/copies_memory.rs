@@ -9,6 +9,10 @@ use readings_core::{
 use time::OffsetDateTime;
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 #[derive(Debug, Default)]
 pub struct InMemoryReadingCopyCatalog {
     copies: Arc<RwLock<BTreeMap<ReadingCopyId, ReadingCopySummary>>>,

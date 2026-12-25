@@ -5,6 +5,10 @@ use feedback_core::{CatalogError, FeedbackId, PendingDraft, PendingDraftCatalog,
 use time::OffsetDateTime;
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 /// The drafts waiting on a reading copy not heard of yet, in memory.
 #[derive(Debug, Default)]
 pub struct InMemoryPendingDraftCatalog {

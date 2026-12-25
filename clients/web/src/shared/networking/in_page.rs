@@ -36,6 +36,9 @@ pub trait Answering {
     /// Asks for a socket, handing over the app's end with the request, and tells the status it was answered with.
     /// A socket is open once the app answers that it switched to it.
     fn connect(&self, asked: Asked, socket: Socket) -> Pin<Box<dyn Future<Output = u16>>>;
+
+    /// Forgets all the work the app kept in this browser and starts it afresh.
+    fn start_afresh(&self);
 }
 
 thread_local! {

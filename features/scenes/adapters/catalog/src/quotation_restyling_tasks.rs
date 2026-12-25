@@ -8,6 +8,10 @@ use scenes_core::{
 };
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 #[derive(Debug, Clone)]
 struct Task {
     progress: QuotationRestylingProgress,

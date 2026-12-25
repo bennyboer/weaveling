@@ -307,3 +307,27 @@ fn a_part_a_store_cannot_read_back_is_refused_under_its_name() {
         })
     );
 }
+
+#[test]
+fn bytes_are_written_as_base64_and_read_back_as_they_were() {
+    // given: some bytes
+    let bytes = Bytes(vec![0, 1, 254, 255]);
+
+    // when: they are written and read back
+    let written = crate::written(&bytes);
+    let read: Result<Bytes, Unreadable> = crate::read(written.clone());
+
+    // then: they are written as base64 text
+    assert_eq!(written, json!("AAH+/w=="));
+    // and: read back as they were
+    assert_eq!(read, Ok(bytes));
+}
+
+#[test]
+fn text_that_is_no_base64_is_no_bytes() {
+    // when: text that is no base64 is read as bytes
+    let read: Result<Bytes, Unreadable> = crate::read(json!("not base64!"));
+
+    // then: it is unreadable
+    assert!(read.is_err());
+}

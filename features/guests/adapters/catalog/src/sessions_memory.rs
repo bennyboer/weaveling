@@ -6,6 +6,10 @@ use guests_core::{CatalogError, GuestId, GuestSession, GuestSessionDigest, Guest
 use time::OffsetDateTime;
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 /// The guests' sessions, in memory, by the digest of their tokens.
 #[derive(Default, Clone)]
 pub struct InMemoryGuestSessions {
@@ -17,7 +21,7 @@ impl InMemoryGuestSessions {
         Self::default()
     }
 
-    fn held(&self) -> MutexGuard<'_, HashMap<GuestSessionDigest, GuestSession>> {
+    fn kept(&self) -> MutexGuard<'_, HashMap<GuestSessionDigest, GuestSession>> {
         self.kept
             .lock()
             .expect("the guests' sessions lock poisoned")
@@ -25,7 +29,7 @@ impl InMemoryGuestSessions {
 
     /// Puts back what was kept, should the transaction be rolled back.
     fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
-        let held = self.held().clone();
+        let held = self.kept().clone();
         let into = self.kept.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
@@ -44,7 +48,7 @@ impl GuestSessions for InMemoryGuestSessions {
         session: &GuestSession,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.held().insert(digest.clone(), session.clone());
+        self.kept().insert(digest.clone(), session.clone());
 
         Ok(())
     }
@@ -53,7 +57,7 @@ impl GuestSessions for InMemoryGuestSessions {
         &self,
         digest: &GuestSessionDigest,
     ) -> Result<Option<GuestSession>, CatalogError> {
-        Ok(self.held().get(digest).cloned())
+        Ok(self.kept().get(digest).cloned())
     }
 
     async fn extend(
@@ -63,7 +67,7 @@ impl GuestSessions for InMemoryGuestSessions {
         until: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        if let Some(session) = self.held().get_mut(digest) {
+        if let Some(session) = self.kept().get_mut(digest) {
             session.until = session.until.max(until);
         }
 
@@ -76,7 +80,7 @@ impl GuestSessions for InMemoryGuestSessions {
         digest: &GuestSessionDigest,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.held().remove(digest);
+        self.kept().remove(digest);
 
         Ok(())
     }
@@ -88,7 +92,7 @@ impl GuestSessions for InMemoryGuestSessions {
         keeping: Option<&GuestSessionDigest>,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.held()
+        self.kept()
             .retain(|digest, session| session.guest != *guest || Some(digest) == keeping);
 
         Ok(())
@@ -101,7 +105,7 @@ impl GuestSessions for InMemoryGuestSessions {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         self.undo_on_rollback(transaction)?;
-        let mut kept = self.held();
+        let mut kept = self.kept();
         let mut run_out: Vec<(OffsetDateTime, GuestSessionDigest)> = kept
             .iter()
             .filter(|(_, session)| session.until < before)

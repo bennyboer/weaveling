@@ -7,6 +7,10 @@ use eventsourcing::Version;
 use time::OffsetDateTime;
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 type Listed = BTreeMap<AccountId, AccountSummary>;
 
 type Holdings = BTreeMap<(String, String), (Version, Option<InProject>, Option<OffsetDateTime>)>;

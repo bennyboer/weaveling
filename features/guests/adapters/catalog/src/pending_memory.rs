@@ -7,6 +7,10 @@ use guests_core::{
 use time::OffsetDateTime;
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 /// The people invited to subjects not heard of yet, in memory, in the order they were kept.
 #[derive(Debug, Default)]
 pub struct InMemoryPendingGuestInvitations {

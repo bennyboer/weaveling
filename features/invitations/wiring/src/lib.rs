@@ -24,6 +24,7 @@ use throttling::{ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
+use wiring::snapshots::Snapshotted;
 use wiring::{
     Assembled, Context, EventSourced, Feature, Heard, Snapshots, Storage, Unprepared, Wired,
 };
@@ -132,26 +133,41 @@ impl Feature for InvitationFeature {
         } = EventSourced::in_memory(
             Self::NAME,
             invitations_store::codec(),
-            &[invitations_core::KIND],
             invitations_messaging::message_for,
             context,
             snapshots,
         )?;
 
         let tombstones = InMemoryTombstones::new();
+        let keys = Arc::new(InMemoryTokenKeys::new());
+        let catalog = Arc::new(InMemoryInvitationCatalog::new(tombstones.clone()));
+        let blocks = Arc::new(InMemoryKnownBlocks::new(tombstones.clone()));
+        let accounts = Arc::new(InMemoryAccountPeople::new(tombstones.clone()));
+        let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
+        let kept: [(&str, Arc<dyn Snapshotted>); 6] = [
+            ("keys", keys.clone()),
+            ("catalog", catalog.clone()),
+            ("blocks", blocks.clone()),
+            ("accounts", accounts.clone()),
+            ("projects", projects.clone()),
+            ("tombstones", Arc::new(tombstones.clone())),
+        ];
+        for (part, store) in kept {
+            wiring::snapshots::join(snapshots, &format!("{}/{part}", Self::NAME), store)?;
+        }
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
             events,
             transactions,
-            keys: Arc::new(InMemoryTokenKeys::new()),
+            keys,
             throttles: Arc::new(InMemoryThrottles::default()),
-            catalog: Arc::new(InMemoryInvitationCatalog::new(tombstones.clone())),
-            blocks: Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
-            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
+            catalog,
+            blocks,
+            accounts: AccountParts::of(accounts),
+            projects: ProjectParts::of(projects),
             tombstones: Arc::new(tombstones),
-            heard: Heard::in_memory(Self::NAME, context).await?,
+            heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
             outbox,

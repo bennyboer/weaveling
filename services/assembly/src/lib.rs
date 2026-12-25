@@ -391,10 +391,19 @@ async fn messaging_database(
     #[cfg(any(feature = "postgres", feature = "sqlite"))]
     let in_the_database = matches!(carried, Carried::InTheDatabase);
     match storage {
-        Storage::InMemory(_) => Ok(MessagingDatabase {
-            deliveries: Arc::new(InMemoryDeliveries::new()),
-            leases: Arc::new(InMemoryChoreLeases::new()),
-        }),
+        Storage::InMemory(snapshots) => {
+            let deliveries = Arc::new(InMemoryDeliveries::new());
+            wiring::snapshots::join(
+                snapshots.as_ref(),
+                "messaging/deliveries",
+                deliveries.clone(),
+            )?;
+
+            Ok(MessagingDatabase {
+                deliveries,
+                leases: Arc::new(InMemoryChoreLeases::new()),
+            })
+        }
         #[cfg(feature = "postgres")]
         Storage::Postgres(databases) => {
             let pool = databases.ready(MESSAGING).await?;
@@ -547,5 +556,7 @@ async fn mode(told: ServiceModeDTO) -> Json<ServiceModeDTO> {
 mod flaky_tests;
 #[cfg(test)]
 mod given_up_tests;
+#[cfg(test)]
+mod snapshotted_tests;
 #[cfg(test)]
 mod worded_tests;

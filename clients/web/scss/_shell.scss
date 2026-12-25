@@ -855,6 +855,17 @@
     color: var(--accent);
   }
 
+  .demo-afresh {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    font-weight: 500;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
   button {
     flex-shrink: 0;
     padding: 0.3rem 0.75rem;

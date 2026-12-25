@@ -5,9 +5,12 @@ edition.workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 sqlx = { workspace = true, optional = true }
 thiserror = { workspace = true }
 
+snapshots = { version = "0.1.0", path = "../snapshots", package = "weaveling-snapshots" }
 transacting = { version = "0.1.0", path = "../transacting", package = "weaveling-transacting" }
 
 [features]

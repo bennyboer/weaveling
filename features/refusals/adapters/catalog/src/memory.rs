@@ -12,6 +12,10 @@ use serde_json::Value;
 use time::OffsetDateTime;
 use transacting::Transaction;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 #[derive(Debug, Clone, Default)]
 struct Kept {
     refusals: BTreeMap<RefusalId, Refusal>,

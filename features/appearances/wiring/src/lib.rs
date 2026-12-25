@@ -95,14 +95,32 @@ impl Feature for AppearanceFeature {
         snapshots: Option<&Snapshots>,
     ) -> Result<Ports, wiring::Unprepared> {
         let tombstones = InMemoryTombstones::new();
+        let catalog = Arc::new(InMemoryAppearanceCatalog::new(tombstones.clone()));
+        let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
+        let tombstones = Arc::new(tombstones);
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/catalog", Self::NAME),
+            catalog.clone(),
+        )?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/tombstones", Self::NAME),
+            tombstones.clone(),
+        )?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/projects", Self::NAME),
+            projects.clone(),
+        )?;
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
             transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
-            catalog: Arc::new(InMemoryAppearanceCatalog::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones.clone()),
-            projects: Arc::new(InMemoryKnownProjects::new(tombstones)),
-            heard: Heard::in_memory(Self::NAME, context).await?,
+            catalog,
+            tombstones,
+            projects,
+            heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
         })
     }
 

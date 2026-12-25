@@ -35,6 +35,7 @@ use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use wiring::EventSourced;
+use wiring::snapshots::Snapshotted;
 use wiring::{Context, Feature, Heard, Snapshots, Unprepared, Wired};
 
 /// How many closed reading copies have their drafts dropped together, before the chore asks for more.
@@ -243,30 +244,62 @@ async fn kept_in_memory(
         context.clock.clone(),
     ));
     let tombstones = InMemoryTombstones::new();
+    let feedback = Arc::new(InMemoryFeedbackCatalog::new());
     let reading_copies = Arc::new(InMemoryKnownReadingCopies::new(tombstones.clone()));
+    let pending_drafts = Arc::new(InMemoryPendingDraftCatalog::new());
+    let drafts_dropped = Arc::new(InMemoryDraftsDropped::new(reading_copies.clone()));
+    let accounts = Arc::new(InMemoryAccountPeople::new(tombstones.clone()));
+    let guests = Arc::new(InMemoryKnownGuests::new(tombstones.clone()));
+    let project_guests = Arc::new(InMemoryKnownProjectGuests::new(tombstones.clone()));
+    let guest_access = Arc::new(InMemoryGuestAccess::new(tombstones.clone()));
+    let events = InMemoryEventStore::enqueuing_to(outbox.clone(), feedback_messaging::message_for);
+    let watches =
+        InMemoryEventStore::enqueuing_to(outbox.clone(), feedback_messaging::watches_message_for);
+    let watchers = Arc::new(InMemoryWatchCatalog::new());
+    let tombstones = Arc::new(tombstones);
+    let join = |part: &str, store: Arc<dyn Snapshotted>| {
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/{part}", FeedbackFeature::NAME),
+            store,
+        )
+    };
+    join("outbox", outbox.clone())?;
+    join(
+        "events",
+        Arc::new(events.snapshotted(feedback_store::codec())),
+    )?;
+    join(
+        "watches",
+        Arc::new(watches.snapshotted(feedback_store::watches_codec())),
+    )?;
+    join("feedback", feedback.clone())?;
+    join("reading-copies", reading_copies.clone())?;
+    join("pending-drafts", pending_drafts.clone())?;
+    join("drafts-dropped", drafts_dropped.clone())?;
+    join("accounts", accounts.clone())?;
+    join("guests", guests.clone())?;
+    join("project-guests", project_guests.clone())?;
+    join("guest-access", guest_access.clone())?;
+    join("watchers", watchers.clone())?;
+    join("tombstones", tombstones.clone())?;
 
     Ok(Ports {
         chore_leases: Arc::new(InMemoryChoreLeases::new()),
-        feedback: Arc::new(InMemoryFeedbackCatalog::new()),
-        reading_copies: ReadingCopyParts::of(reading_copies.clone()),
-        pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),
-        drafts_dropped: Arc::new(InMemoryDraftsDropped::new(reading_copies)),
-        accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
-        guests: Arc::new(InMemoryKnownGuests::new(tombstones.clone())),
-        project_guests: Arc::new(InMemoryKnownProjectGuests::new(tombstones.clone())),
-        guest_access: Arc::new(InMemoryGuestAccess::new(tombstones.clone())),
-        events: Arc::new(InMemoryEventStore::enqueuing_to(
-            outbox.clone(),
-            feedback_messaging::message_for,
-        )),
-        watches: Arc::new(InMemoryEventStore::enqueuing_to(
-            outbox.clone(),
-            feedback_messaging::watches_message_for,
-        )),
-        watchers: Arc::new(InMemoryWatchCatalog::new()),
-        tombstones: Arc::new(tombstones),
+        feedback,
+        reading_copies: ReadingCopyParts::of(reading_copies),
+        pending_drafts,
+        drafts_dropped,
+        accounts: AccountParts::of(accounts),
+        guests,
+        project_guests,
+        guest_access,
+        events: Arc::new(events),
+        watches: Arc::new(watches),
+        watchers,
+        tombstones,
         transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
-        heard: Heard::in_memory(FeedbackFeature::NAME, context).await?,
+        heard: Heard::in_memory(FeedbackFeature::NAME, context, snapshots).await?,
         outbox,
     })
 }

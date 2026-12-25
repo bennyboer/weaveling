@@ -137,24 +137,53 @@ impl Feature for BoardFeature {
         } = EventSourced::in_memory(
             Self::NAME,
             boards_store::codec(),
-            &[boards_core::KIND],
             boards_messaging::message_for,
             context,
             snapshots,
         )?;
 
         let tombstones = InMemoryTombstones::new();
+        let catalog = Arc::new(InMemoryBoardCatalog::new(tombstones.clone()));
+        let registry = Arc::new(InMemoryRegistry::new());
+        let belongings = Arc::new(InMemoryBelongings::new(tombstones.clone()));
+        let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
+        let tombstones = Arc::new(tombstones);
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/catalog", Self::NAME),
+            catalog.clone(),
+        )?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/registry", Self::NAME),
+            registry.clone(),
+        )?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/belongings", Self::NAME),
+            belongings.clone(),
+        )?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/projects", Self::NAME),
+            projects.clone(),
+        )?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/tombstones", Self::NAME),
+            tombstones.clone(),
+        )?;
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
             events,
             transactions,
-            catalog: Arc::new(InMemoryBoardCatalog::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones.clone()),
-            registry: Arc::new(InMemoryRegistry::new()),
-            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-            projects: Arc::new(InMemoryKnownProjects::new(tombstones)),
-            heard: Heard::in_memory(Self::NAME, context).await?,
+            catalog,
+            tombstones,
+            registry,
+            belongings,
+            projects,
+            heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
         })
     }

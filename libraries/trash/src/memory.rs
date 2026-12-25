@@ -7,6 +7,10 @@ use transacting::{Transaction, memory};
 
 use crate::{Trash, TrashError, Trashed};
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 type Kept = HashMap<(String, String), OffsetDateTime>;
 
 #[derive(Default)]
@@ -19,12 +23,12 @@ impl InMemoryTrash {
         Self::default()
     }
 
-    fn held(&self) -> MutexGuard<'_, Kept> {
+    fn kept(&self) -> MutexGuard<'_, Kept> {
         self.kept.lock().expect("trash lock poisoned")
     }
 
     fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), TrashError> {
-        let (before, kept) = (self.held().clone(), self.kept.clone());
+        let (before, kept) = (self.kept().clone(), self.kept.clone());
 
         Ok(memory::undo_on_rollback(transaction, move || {
             *kept.lock().expect("trash lock poisoned") = before;
@@ -42,7 +46,7 @@ impl Trash for InMemoryTrash {
         until: OffsetDateTime,
     ) -> Result<(), TrashError> {
         self.undo_on_rollback(transaction)?;
-        self.held().insert((kind.to_owned(), id.to_owned()), until);
+        self.kept().insert((kind.to_owned(), id.to_owned()), until);
 
         Ok(())
     }
@@ -56,14 +60,14 @@ impl Trash for InMemoryTrash {
         self.undo_on_rollback(transaction)?;
 
         Ok(self
-            .held()
+            .kept()
             .remove(&(kind.to_owned(), id.to_owned()))
             .is_some())
     }
 
     async fn due(&self, at: OffsetDateTime, at_most: u64) -> Result<Vec<Trashed>, TrashError> {
         let mut due: Vec<(OffsetDateTime, String, String)> = self
-            .held()
+            .kept()
             .iter()
             .filter(|(_, kept_until)| **kept_until <= at)
             .map(|((kind, id), kept_until)| (*kept_until, kind.clone(), id.clone()))

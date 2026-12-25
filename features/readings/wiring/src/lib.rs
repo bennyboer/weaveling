@@ -182,26 +182,59 @@ impl Feature for ReadingsFeature {
         } = EventSourced::in_memory(
             Self::NAME,
             readings_store::codec(),
-            &[readings_core::KIND],
             readings_messaging::message_for,
             context,
             snapshots,
         )?;
 
         let tombstones = InMemoryTombstones::new();
+        let books = Arc::new(InMemoryKnownBooks::new(tombstones.clone()));
+        let scene_texts = Arc::new(InMemoryKnownSceneTexts::new(tombstones.clone()));
+        let copies = Arc::new(InMemoryReadingCopyCatalog::new());
+        let accounts = Arc::new(InMemoryAccountPeople::new(tombstones.clone()));
+        let guest_access = Arc::new(InMemoryGuestAccess::new(tombstones.clone()));
+        let reading_copy_contents = Arc::new(InMemoryReadingCopyContents::new());
+        let tombstones = Arc::new(tombstones);
+        wiring::snapshots::join(snapshots, &format!("{}/books", Self::NAME), books.clone())?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/scene-texts", Self::NAME),
+            scene_texts.clone(),
+        )?;
+        wiring::snapshots::join(snapshots, &format!("{}/copies", Self::NAME), copies.clone())?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/accounts", Self::NAME),
+            accounts.clone(),
+        )?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/guest-access", Self::NAME),
+            guest_access.clone(),
+        )?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/reading-copy-contents", Self::NAME),
+            reading_copy_contents.clone(),
+        )?;
+        wiring::snapshots::join(
+            snapshots,
+            &format!("{}/tombstones", Self::NAME),
+            tombstones.clone(),
+        )?;
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
-            books: Arc::new(InMemoryKnownBooks::new(tombstones.clone())),
-            scene_texts: Arc::new(InMemoryKnownSceneTexts::new(tombstones.clone())),
-            copies: Arc::new(InMemoryReadingCopyCatalog::new()),
-            accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
-            guest_access: Arc::new(InMemoryGuestAccess::new(tombstones.clone())),
-            reading_copy_contents: Arc::new(InMemoryReadingCopyContents::new()),
+            books,
+            scene_texts,
+            copies,
+            accounts: AccountParts::of(accounts),
+            guest_access,
+            reading_copy_contents,
             events,
-            tombstones: Arc::new(tombstones),
+            tombstones,
             transactions,
-            heard: Heard::in_memory(Self::NAME, context).await?,
+            heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
         })
     }

@@ -5,12 +5,14 @@ edition.workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
-serde = { workspace = true, features = ["derive"], optional = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
 sqlx = { workspace = true, optional = true }
-time = { workspace = true }
+time = { workspace = true, features = ["serde-well-known"] }
 
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
 email = { version = "0.1.0", path = "../../../../libraries/email", package = "weaveling-email" }
+snapshots = { version = "0.1.0", path = "../../../../libraries/snapshots", package = "weaveling-snapshots" }
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 tombstones = { version = "0.1.0", path = "../../../../libraries/tombstones", package = "weaveling-tombstones" }
 transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
@@ -20,8 +22,8 @@ projects-support = { version = "0.1.0", path = "../../../../libraries/projects-s
 notifications-core = { version = "0.1.0", path = "../../core", package = "weaveling-notifications-core" }
 
 [features]
-postgres = ["dep:sqlx", "dep:serde", "transacting/postgres", "blocks-support/postgres", "projects-support/postgres", "tombstones/postgres"]
-sqlite = ["dep:sqlx", "dep:serde", "sqlx/sqlite", "transacting/sqlite", "blocks-support/sqlite", "projects-support/sqlite", "tombstones/sqlite"]
+postgres = ["dep:sqlx", "transacting/postgres", "blocks-support/postgres", "projects-support/postgres", "tombstones/postgres"]
+sqlite = ["dep:sqlx", "sqlx/sqlite", "transacting/sqlite", "blocks-support/sqlite", "projects-support/sqlite", "tombstones/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }

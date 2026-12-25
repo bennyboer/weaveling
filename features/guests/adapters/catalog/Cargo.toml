@@ -5,8 +5,10 @@ edition.workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 sqlx = { workspace = true, optional = true }
-time = { workspace = true }
+time = { workspace = true, features = ["serde-well-known"] }
 
 email = { version = "0.1.0", path = "../../../../libraries/email", package = "weaveling-email" }
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
@@ -14,6 +16,7 @@ speech = { version = "0.1.0", path = "../../../../libraries/speech", package = "
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
 blocks-support = { version = "0.1.0", path = "../../../../libraries/blocks-support", package = "weaveling-blocks-support" }
+snapshots = { version = "0.1.0", path = "../../../../libraries/snapshots", package = "weaveling-snapshots" }
 tombstones = { version = "0.1.0", path = "../../../../libraries/tombstones", package = "weaveling-tombstones" }
 
 guests-core = { version = "0.1.0", path = "../../core", package = "weaveling-guests-core" }

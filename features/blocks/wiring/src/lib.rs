@@ -23,6 +23,7 @@ use throttling::{ForgetOldTries, HourlyCap, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
+use wiring::snapshots::Snapshotted;
 use wiring::{Assembled, Context, EventSourced, Feature, Snapshots, Storage, Unprepared, Wired};
 
 pub struct Ports {
@@ -161,26 +162,41 @@ impl Feature for BlockFeature {
         } = EventSourced::in_memory(
             Self::NAME,
             blocks_store::codec(),
-            &[blocks_core::KIND],
             blocks_messaging::message_for,
             context,
             snapshots,
         )?;
 
         let tombstones = InMemoryTombstones::new();
+        let catalog = Arc::new(InMemoryBlockCatalog::new());
+        let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
+        let accounts = Arc::new(InMemoryKnownAccounts::new(tombstones.clone()));
+        let registry = Arc::new(InMemoryRegistry::new());
+        let inbox = Arc::new(InMemoryInbox::new(context.clock.clone()));
+        let kept: [(&str, Arc<dyn Snapshotted>); 6] = [
+            ("catalog", catalog.clone()),
+            ("projects", projects.clone()),
+            ("accounts", accounts.clone()),
+            ("tombstones", Arc::new(tombstones.clone())),
+            ("registry", registry.clone()),
+            ("inbox", inbox.clone()),
+        ];
+        for (part, store) in kept {
+            wiring::snapshots::join(snapshots, &format!("{}/{part}", Self::NAME), store)?;
+        }
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
             events,
             transactions,
-            catalog: Arc::new(InMemoryBlockCatalog::new()),
-            projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
-            accounts: Arc::new(InMemoryKnownAccounts::new(tombstones.clone())),
+            catalog,
+            projects: ProjectParts::of(projects),
+            accounts,
             tombstones: Arc::new(tombstones),
-            registry: Arc::new(InMemoryRegistry::new()),
+            registry,
             throttles: Arc::new(InMemoryThrottles::default()),
             mailing: None,
-            inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+            inbox,
             outbox,
         })
     }

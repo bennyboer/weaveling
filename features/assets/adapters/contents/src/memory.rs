@@ -4,6 +4,10 @@ use std::sync::{Mutex, MutexGuard};
 use assets_core::{AssetId, Contents, ContentsError, Piece};
 use async_trait::async_trait;
 
+mod snapshotted;
+#[cfg(test)]
+mod snapshotted_tests;
+
 #[derive(Debug, Default)]
 pub struct InMemoryContents {
     kept: Mutex<HashMap<(AssetId, Piece), Vec<u8>>>,
