@@ -8,12 +8,20 @@ use tokio::sync::{Mutex, OwnedMutexGuard};
 use crate::{Failure, Transaction, Transactions, Unit};
 
 type Undo = Box<dyn FnOnce() + Send>;
+type CommitObserver = Arc<dyn Fn() + Send + Sync>;
 
 #[derive(Clone, Default)]
 pub struct InMemoryTransactions {
     writing: Arc<Mutex<()>>,
     refusing_commits: bool,
     races_to_lose: Arc<AtomicU8>,
+    commit_observer: Option<CommitObserver>,
+}
+
+/// Keeps every transaction of an `InMemoryTransactions` from beginning while it lasts.
+#[must_use = "the pause ends as soon as it is dropped"]
+pub struct Pause {
+    _writing: OwnedMutexGuard<()>,
 }
 
 impl InMemoryTransactions {
@@ -33,6 +41,22 @@ impl InMemoryTransactions {
     pub fn lose_next_race(&self) {
         self.races_to_lose.fetch_add(1, Ordering::SeqCst);
     }
+
+    /// The same transactions, calling `observer` after each commit.
+    /// A transaction rolled back is not observed.
+    pub fn observed_by(self, observer: impl Fn() + Send + Sync + 'static) -> Self {
+        Self {
+            commit_observer: Some(Arc::new(observer)),
+            ..self
+        }
+    }
+
+    /// Waits until no transaction is open, then keeps new ones from beginning until it is dropped.
+    pub async fn paused(&self) -> Pause {
+        Pause {
+            _writing: self.writing.clone().lock_owned().await,
+        }
+    }
 }
 
 #[async_trait]
@@ -43,6 +67,7 @@ impl Transactions for InMemoryTransactions {
             undos: Vec::new(),
             refusing_commits: self.refusing_commits,
             races_to_lose: self.races_to_lose.clone(),
+            commit_observer: self.commit_observer.clone(),
         }))
     }
 }
@@ -52,6 +77,7 @@ struct InMemoryUnit {
     undos: Vec<Undo>,
     refusing_commits: bool,
     races_to_lose: Arc<AtomicU8>,
+    commit_observer: Option<CommitObserver>,
 }
 
 #[async_trait]
@@ -70,6 +96,9 @@ impl Unit for InMemoryUnit {
             return Err(Failure::LostRace);
         }
         self.undos.clear();
+        if let Some(observer) = &self.commit_observer {
+            observer();
+        }
 
         Ok(())
     }

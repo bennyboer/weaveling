@@ -173,3 +173,70 @@ async fn a_transaction_whose_commit_is_refused_is_rolled_back_and_runs_nothing_t
     // and: the follow-up never ran
     assert!(!*followed.lock().expect("nothing panics holding it"));
 }
+
+#[tokio::test]
+async fn a_commit_is_observed_and_a_rollback_is_not() {
+    // given: transactions whose commits are observed
+    let commits = Arc::new(Mutex::new(0));
+    let counting = commits.clone();
+    let transactions = InMemoryTransactions::new().observed_by(move || {
+        *counting.lock().expect("nothing panics holding it") += 1;
+    });
+
+    // when: one transaction is finished and another dropped
+    transactions
+        .begin()
+        .await
+        .expect("beginning should succeed")
+        .finish()
+        .await
+        .expect("finishing should succeed");
+    drop(
+        transactions
+            .begin()
+            .await
+            .expect("beginning should succeed"),
+    );
+
+    // then: only the commit was observed
+    assert_eq!(*commits.lock().expect("nothing panics holding it"), 1);
+}
+
+#[tokio::test]
+async fn a_pause_waits_for_the_open_transaction_and_keeps_the_next_from_beginning() {
+    // given: a transaction begun in memory
+    let transactions = InMemoryTransactions::new();
+    let open = transactions
+        .begin()
+        .await
+        .expect("beginning should succeed");
+
+    // when: the transactions are paused while it lasts
+    let pausing = tokio::spawn({
+        let transactions = transactions.clone();
+        async move { transactions.paused().await }
+    });
+    tokio::time::sleep(A_MOMENT).await;
+    let waited = !pausing.is_finished();
+    open.finish().await.expect("finishing should succeed");
+    let pause = tokio::time::timeout(A_MOMENT * 20, pausing)
+        .await
+        .expect("the pause begins once the transaction is finished")
+        .expect("the pause should not panic");
+
+    // then: the pause waited for it
+    assert!(waited);
+    // and: no transaction begins while it lasts
+    assert!(
+        tokio::time::timeout(A_MOMENT, transactions.begin())
+            .await
+            .is_err()
+    );
+    // and: one begins once it is dropped
+    drop(pause);
+    assert!(
+        tokio::time::timeout(A_MOMENT * 20, transactions.begin())
+            .await
+            .is_ok()
+    );
+}
