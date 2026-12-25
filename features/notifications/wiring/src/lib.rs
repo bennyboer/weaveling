@@ -205,7 +205,14 @@ impl Feature for NotificationsFeature {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(notifications_messaging::message_for, context, snapshots);
+        } = EventSourced::in_memory(
+            Self::NAME,
+            notifications_store::codec(),
+            &[notifications_core::KIND],
+            notifications_messaging::message_for,
+            context,
+            snapshots,
+        )?;
         let tombstones = InMemoryTombstones::new();
 
         Ok(Ports {

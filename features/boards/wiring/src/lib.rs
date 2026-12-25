@@ -134,7 +134,14 @@ impl Feature for BoardFeature {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(boards_messaging::message_for, context, snapshots);
+        } = EventSourced::in_memory(
+            Self::NAME,
+            boards_store::codec(),
+            &[boards_core::KIND],
+            boards_messaging::message_for,
+            context,
+            snapshots,
+        )?;
 
         let tombstones = InMemoryTombstones::new();
 

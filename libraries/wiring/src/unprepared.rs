@@ -15,4 +15,6 @@ pub enum Unprepared {
     },
     #[error(transparent)]
     Unheard(#[from] messaging::Unheard),
+    #[error(transparent)]
+    Unsnapshotted(#[from] snapshots::SnapshotError),
 }

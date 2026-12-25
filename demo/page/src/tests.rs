@@ -98,3 +98,35 @@ async fn a_request_that_cannot_be_put_together_is_refused_as_bad() {
     // then: it is refused as a bad request
     assert_eq!(answered.status, 400);
 }
+
+#[tokio::test]
+async fn the_events_of_a_project_made_in_the_page_are_back_in_an_app_started_from_its_snapshot() {
+    // given: the app started in the page, joining its snapshots, and a project made in it
+    let snapshots = Snapshots::new();
+    let app = InThePage::started_from(&snapshots, None).await;
+    let created = app
+        .answer(asked(
+            "POST",
+            "/api/projects",
+            Some(json!({ "name": "The loom" })),
+        ))
+        .await;
+    assert_eq!(created.status, 201);
+
+    // when: a snapshot is taken and an app is started anew from it
+    let snapshot = snapshots.taken().await;
+    let started_anew = Snapshots::new();
+    let _anew = InThePage::started_from(&started_anew, Some(snapshot.clone())).await;
+
+    // then: the snapshot holds the project's events
+    assert!(
+        snapshot.parts["projects/events"]
+            .to_string()
+            .contains("The loom")
+    );
+    // and: the app started anew holds them again
+    assert_eq!(
+        started_anew.taken().await.parts["projects/events"],
+        snapshot.parts["projects/events"]
+    );
+}

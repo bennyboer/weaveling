@@ -98,7 +98,14 @@ impl Feature for IdeaFeature {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(ideas_messaging::message_for, context, snapshots);
+        } = EventSourced::in_memory(
+            Self::NAME,
+            ideas_store::codec(),
+            &[ideas_core::KIND],
+            ideas_messaging::message_for,
+            context,
+            snapshots,
+        )?;
         let tombstones = InMemoryTombstones::new();
 
         Ok(Ports {

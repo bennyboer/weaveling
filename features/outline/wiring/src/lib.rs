@@ -149,7 +149,14 @@ impl Feature for OutlineFeature {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(outline_messaging::message_for, context, snapshots);
+        } = EventSourced::in_memory(
+            Self::NAME,
+            outline_store::codec(),
+            &[outline_core::KIND],
+            outline_messaging::message_for,
+            context,
+            snapshots,
+        )?;
 
         let tombstones = InMemoryTombstones::new();
 

@@ -213,7 +213,14 @@ impl Feature for AssetFeature {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(assets_messaging::message_for, context, snapshots);
+        } = EventSourced::in_memory(
+            Self::NAME,
+            assets_store::codec(),
+            &[assets_core::KIND],
+            assets_messaging::message_for,
+            context,
+            snapshots,
+        )?;
         let tombstones = InMemoryTombstones::new();
 
         Ok(Ports {

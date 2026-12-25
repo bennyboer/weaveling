@@ -212,7 +212,14 @@ impl Feature for AccountFeature {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(accounts_messaging::message_for, context, snapshots);
+        } = EventSourced::in_memory(
+            Self::NAME,
+            accounts_store::codec(),
+            &[accounts_core::KIND],
+            accounts_messaging::message_for,
+            context,
+            snapshots,
+        )?;
         let secrets = Arc::new(InMemorySecrets::default());
 
         let tombstones = InMemoryTombstones::new();

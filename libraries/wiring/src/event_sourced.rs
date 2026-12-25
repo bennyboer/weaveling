@@ -1,14 +1,12 @@
 use std::sync::Arc;
 
-use eventsourcing::{Event, EventStore, InMemoryEventStore, MessageMapping};
+use eventsourcing::{AggregateType, Codec, Event, EventStore, InMemoryEventStore, MessageMapping};
 use outbox::{InMemoryOutbox, Outbox};
 use snapshots::Snapshots;
 use transacting::Transactions;
 
-use crate::Context;
+use crate::{Context, Unprepared};
 
-#[cfg(any(feature = "postgres", feature = "sqlite"))]
-use eventsourcing::Codec;
 #[cfg(feature = "postgres")]
 use eventsourcing::PostgresEventStore;
 #[cfg(feature = "sqlite")]
@@ -32,25 +30,34 @@ impl<E> EventSourced<E>
 where
     E: Event + Clone + Send + Sync + 'static,
 {
-    /// Events kept in memory, written in transactions `snapshots` hand out if there are any.
+    /// Events of `feature` kept in memory.
+    /// With `snapshots`, they are written in transactions the snapshots hand out,
+    /// and join them as `<feature>/events`, each written through `codec`.
+    /// Only streams of `kinds` are read back.
     pub fn in_memory(
+        feature: &'static str,
+        codec: Codec<E>,
+        kinds: &[AggregateType],
         message_for: MessageMapping<E>,
         context: &Context,
         snapshots: Option<&Snapshots>,
-    ) -> Self {
+    ) -> Result<Self, Unprepared> {
         let outbox = Arc::new(InMemoryOutbox::new(
             context.messaging.publisher.clone(),
             context.clock.clone(),
         ));
+        let events = InMemoryEventStore::enqueuing_to(outbox.clone(), message_for);
+        ::snapshots::join(
+            snapshots,
+            &format!("{feature}/events"),
+            Arc::new(events.snapshotted(codec, kinds)),
+        )?;
 
-        Self {
-            events: Arc::new(InMemoryEventStore::enqueuing_to(
-                outbox.clone(),
-                message_for,
-            )),
+        Ok(Self {
+            events: Arc::new(events),
             transactions: Arc::new(::snapshots::transactions(snapshots)),
             outbox,
-        }
+        })
     }
 
     #[cfg(feature = "postgres")]

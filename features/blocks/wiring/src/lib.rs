@@ -158,7 +158,14 @@ impl Feature for BlockFeature {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(blocks_messaging::message_for, context, snapshots);
+        } = EventSourced::in_memory(
+            Self::NAME,
+            blocks_store::codec(),
+            &[blocks_core::KIND],
+            blocks_messaging::message_for,
+            context,
+            snapshots,
+        )?;
 
         let tombstones = InMemoryTombstones::new();
 

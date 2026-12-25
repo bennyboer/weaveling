@@ -21,10 +21,17 @@ pub struct Snapshot {
 /// A store kept in memory that can give what it holds and take it back.
 pub trait Snapshotted: Send + Sync {
     /// Everything the store holds.
-    fn held(&self) -> Result<Value, SnapshotError>;
+    fn held(&self) -> Value;
 
     /// Takes back what `held` gave, in place of what the store holds.
-    fn put_back(&self, held: Value) -> Result<(), SnapshotError>;
+    fn put_back(&self, held: Value) -> Result<(), Unreadable>;
+}
+
+/// Why a store could not read back what it was handed.
+#[derive(Debug, Error, PartialEq, Eq)]
+#[error("{why}")]
+pub struct Unreadable {
+    pub why: String,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -89,7 +96,7 @@ impl Snapshots {
     }
 
     /// What every store holds, taken while no transaction is open.
-    pub async fn taken(&self) -> Result<Snapshot, SnapshotError> {
+    pub async fn taken(&self) -> Snapshot {
         let transactions = self.gathered.transactions().clone();
         let mut pauses = Vec::with_capacity(transactions.len());
         for each in &transactions {
@@ -98,13 +105,13 @@ impl Snapshots {
         let stores = self.gathered.stores().clone();
         let mut parts = BTreeMap::new();
         for (name, store) in stores {
-            parts.insert(name, store.held()?);
+            parts.insert(name, store.held());
         }
 
-        Ok(Snapshot {
+        Snapshot {
             format: FORMAT,
             parts,
-        })
+        }
     }
 
     /// Puts what a snapshot holds back into the stores, before anything is asked of them.
@@ -119,7 +126,12 @@ impl Snapshots {
         let stores = self.gathered.stores().clone();
         for (name, part) in snapshot.parts {
             if let Some(store) = stores.get(&name) {
-                store.put_back(part)?;
+                store
+                    .put_back(part)
+                    .map_err(|unreadable| SnapshotError::Unreadable {
+                        part: name,
+                        why: unreadable.why,
+                    })?;
             }
         }
 

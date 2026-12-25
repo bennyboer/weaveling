@@ -179,7 +179,14 @@ impl Feature for ReadingsFeature {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(readings_messaging::message_for, context, snapshots);
+        } = EventSourced::in_memory(
+            Self::NAME,
+            readings_store::codec(),
+            &[readings_core::KIND],
+            readings_messaging::message_for,
+            context,
+            snapshots,
+        )?;
 
         let tombstones = InMemoryTombstones::new();
 

@@ -1,7 +1,6 @@
 #![cfg_attr(not(any(feature = "postgres", feature = "sqlite")), allow(dead_code))]
 
 pub mod sample;
-#[cfg(all(test, any(feature = "postgres", feature = "sqlite")))]
 pub(crate) mod stored;
 pub mod suite;
 

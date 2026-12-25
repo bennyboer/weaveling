@@ -45,9 +45,7 @@ pub async fn keep_from_now_on(snapshots: Snapshots) {
     loop {
         snapshots.changed().await;
         runtime::sleep(SETTLING).await;
-        let Ok(snapshot) = snapshots.taken().await else {
-            continue;
-        };
+        let snapshot = snapshots.taken().await;
         _ = crate::keeping::written(&snapshot).await;
     }
 }

@@ -129,7 +129,14 @@ impl Feature for InvitationFeature {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(invitations_messaging::message_for, context, snapshots);
+        } = EventSourced::in_memory(
+            Self::NAME,
+            invitations_store::codec(),
+            &[invitations_core::KIND],
+            invitations_messaging::message_for,
+            context,
+            snapshots,
+        )?;
 
         let tombstones = InMemoryTombstones::new();
 

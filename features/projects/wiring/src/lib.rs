@@ -118,7 +118,14 @@ impl Feature for ProjectFeature {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(projects_messaging::message_for, context, snapshots);
+        } = EventSourced::in_memory(
+            Self::NAME,
+            projects_store::codec(),
+            &[projects_core::KIND],
+            projects_messaging::message_for,
+            context,
+            snapshots,
+        )?;
 
         let tombstones = InMemoryTombstones::new();
 

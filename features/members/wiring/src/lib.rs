@@ -108,7 +108,14 @@ impl Feature for MembersFeature {
             events,
             transactions,
             outbox,
-        } = EventSourced::in_memory(members_messaging::message_for, context, snapshots);
+        } = EventSourced::in_memory(
+            Self::NAME,
+            members_store::codec(),
+            &[members_core::KIND],
+            members_messaging::message_for,
+            context,
+            snapshots,
+        )?;
         let tombstones = InMemoryTombstones::new();
         let accounts = AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone())));
         let catalog: Arc<dyn MembershipCatalog> = Arc::new(InMemoryMembershipCatalog::new());

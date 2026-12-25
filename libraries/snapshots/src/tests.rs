@@ -57,11 +57,11 @@ impl Remembered {
 }
 
 impl Snapshotted for Remembered {
-    fn held(&self) -> Result<Value, SnapshotError> {
-        Ok(self.what_it_holds())
+    fn held(&self) -> Value {
+        self.what_it_holds()
     }
 
-    fn put_back(&self, held: Value) -> Result<(), SnapshotError> {
+    fn put_back(&self, held: Value) -> Result<(), Unreadable> {
         *self.0.lock().expect("nothing panics holding it") = held;
         Ok(())
     }
@@ -79,10 +79,7 @@ async fn what_the_stores_joined_hold_is_put_back_into_the_stores_of_a_new_start(
         .expect("the name is free");
 
     // when: a snapshot is taken and put back into the same stores begun anew
-    let snapshot = snapshots
-        .taken()
-        .await
-        .expect("every store gives what it holds");
+    let snapshot = snapshots.taken().await;
     let started_anew = Snapshots::new();
     let projects = Remembered::holding(Value::Null);
     let ideas = Remembered::holding(Value::Null);
@@ -210,8 +207,7 @@ async fn a_snapshot_is_taken_only_once_the_open_transaction_is_over() {
     let snapshot = tokio::time::timeout(A_MOMENT * 20, taking)
         .await
         .expect("the snapshot is taken once the transaction is over")
-        .expect("taking should not panic")
-        .expect("every store gives what it holds");
+        .expect("taking should not panic");
 
     // then: it holds what the transaction wrote, never half of it
     assert_eq!(snapshot.parts["projects/catalog"], json!(["Kept"]));
@@ -271,9 +267,43 @@ async fn with_snapshots_the_transactions_handed_out_are_watched_and_a_store_join
             .is_ok()
     );
     // and: the store is in the snapshot
-    let snapshot = snapshots
-        .taken()
-        .await
-        .expect("every store gives what it holds");
+    let snapshot = snapshots.taken().await;
     assert_eq!(snapshot.parts["projects/catalog"], json!(["Kept"]));
+}
+
+#[test]
+fn a_part_a_store_cannot_read_back_is_refused_under_its_name() {
+    // given: a store that cannot read what it is handed
+    struct Unreading;
+    impl Snapshotted for Unreading {
+        fn held(&self) -> Value {
+            Value::Null
+        }
+
+        fn put_back(&self, _held: Value) -> Result<(), Unreadable> {
+            Err(Unreadable {
+                why: "it is no list".to_owned(),
+            })
+        }
+    }
+    let snapshots = Snapshots::new();
+    snapshots
+        .join("projects/catalog", Arc::new(Unreading))
+        .expect("the name is free");
+    let written = Snapshot {
+        format: FORMAT,
+        parts: BTreeMap::from([("projects/catalog".to_owned(), json!({}))]),
+    };
+
+    // when: it is put back
+    let put_back = snapshots.put_back(written);
+
+    // then: it is refused, naming the part and why
+    assert_eq!(
+        put_back,
+        Err(SnapshotError::Unreadable {
+            part: "projects/catalog".to_owned(),
+            why: "it is no list".to_owned()
+        })
+    );
 }

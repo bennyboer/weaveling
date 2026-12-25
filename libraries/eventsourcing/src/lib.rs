@@ -19,7 +19,6 @@ pub mod postgres;
 #[cfg(feature = "sqlite")]
 pub mod sqlite;
 
-#[cfg(any(feature = "postgres", feature = "sqlite"))]
 mod stored_agent;
 
 #[cfg(test)]
@@ -32,7 +31,7 @@ pub use aggregate::{Aggregate, AggregateId, AggregateType};
 pub use codec::Codec;
 pub use context::AggregateContext;
 pub use event::{Event, EventName, Recorded};
-pub use memory::InMemoryEventStore;
+pub use memory::{InMemoryEventStore, SnapshottedEvents};
 pub use message_mapping::MessageMapping;
 pub use metadata::EventMetadata;
 pub use patch::{Patch, Patcher};

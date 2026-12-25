@@ -5,13 +5,15 @@ use async_trait::async_trait;
 use transacting::{Transaction, memory};
 
 use crate::aggregate::{AggregateId, AggregateType};
+use crate::codec::Codec;
 use crate::event::Recorded;
+use crate::memory::SnapshottedEvents;
 use crate::message_mapping::MessageMapping;
 use crate::store::{EventStore, StoreError};
 use crate::version::Version;
 use outbox::{InMemoryOutbox, Origin};
 
-type Streams<E> = HashMap<(AggregateId, AggregateType), Vec<Recorded<E>>>;
+pub(super) type Streams<E> = HashMap<(AggregateId, AggregateType), Vec<Recorded<E>>>;
 
 pub struct InMemoryEventStore<E> {
     streams: Arc<RwLock<Streams<E>>>,
@@ -35,6 +37,16 @@ impl<E> InMemoryEventStore<E> {
                 outbox,
                 message_for,
             }),
+        }
+    }
+
+    /// This store as a part of a snapshot, its events written through `codec`.
+    /// Only streams of `kinds` are read back.
+    pub fn snapshotted(&self, codec: Codec<E>, kinds: &[AggregateType]) -> SnapshottedEvents<E> {
+        SnapshottedEvents {
+            streams: self.streams.clone(),
+            codec,
+            kinds: kinds.to_vec(),
         }
     }
 
