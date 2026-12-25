@@ -112,11 +112,26 @@ export class ProseEditor {
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": host.dataset.label ?? "",
+        spellcheck:
+          host.closest("[spellcheck]")?.getAttribute("spellcheck") ?? "true",
       }),
       nodeViews: {
         figure: (node) => new FigureView(node, () => editor.labels),
       },
       state: EditorState.create({ schema, plugins: this.plugins() }),
+    });
+    this.spelling = new MutationObserver((changes) => {
+      if (
+        changes.some(
+          (change) => !change.target.classList.contains("ProseMirror"),
+        )
+      ) {
+        this.view.setProps({});
+      }
+    });
+    this.spelling.observe(document.documentElement, {
+      attributeFilter: ["spellcheck"],
+      subtree: true,
     });
   }
 
@@ -468,6 +483,7 @@ export class ProseEditor {
 
   destroy() {
     document.removeEventListener("pointerup", this.letGo);
+    this.spelling.disconnect();
     this.presence.destroy();
     this.view.destroy();
     this.sync.destroy();

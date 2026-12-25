@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "./support/test";
+import { test, expect, lettingThrow, type Page } from "./support/test";
 
 import { aNewProject } from "./support/shell";
 
@@ -71,6 +71,7 @@ test("the stored theme is applied before the app boots", async ({ page }) => {
   await theming(page).getByRole("button", { name: "Light" }).click();
 
   // when: the page loads again, with no Rust let run
+  lettingThrow("Failed to fetch");
   await page.route("**/*.wasm", (route) => route.abort());
   await page.goto("/", { waitUntil: "domcontentloaded" });
 
@@ -195,7 +196,9 @@ test("on a phone, the theme and the language are chosen behind the masthead's Mo
   // when: german is chosen behind more
   await menu.getByRole("combobox", { name: "Language" }).selectOption("de");
   // then: the app speaks german
-  await expect(page.getByRole("button", { name: "Mehr", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Mehr", exact: true }),
+  ).toBeVisible();
 
   // when: Escape is pressed
   await page.keyboard.press("Escape");
@@ -209,7 +212,9 @@ test("growing past a phone's width brings the theme and the language back to the
   // given: the app open on a phone
   await page.setViewportSize({ width: 375, height: 700 });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "More", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "More", exact: true }),
+  ).toBeVisible();
 
   // when: the window grows wider
   await page.setViewportSize({ width: 1100, height: 700 });
@@ -218,7 +223,9 @@ test("growing past a phone's width brings the theme and the language back to the
   await expect(theming(page)).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Language" })).toBeVisible();
   // and: more is gone
-  await expect(page.getByRole("button", { name: "More", exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "More", exact: true }),
+  ).toHaveCount(0);
 });
 
 test("on a wide window, the three themes stand side by side", async ({
@@ -232,5 +239,7 @@ test("on a wide window, the three themes stand side by side", async ({
   // then: the themes stand in the masthead
   await expect(theming(page)).toBeVisible();
   // and: more is not offered
-  await expect(page.getByRole("button", { name: "More", exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "More", exact: true }),
+  ).toHaveCount(0);
 });

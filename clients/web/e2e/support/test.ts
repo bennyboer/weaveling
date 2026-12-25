@@ -50,9 +50,21 @@ export async function sessionToldWithoutItsLanguage(response: APIResponse) {
 
 /** What pages threw and nothing caught during the running test, in any of its contexts. */
 let thrown: string[] = [];
+/** What the running test lets its pages throw, as it cuts them off from something on purpose. */
+let letThrown: string[] = [];
+
+/** Lets the pages of the running test throw this, as when the test cuts them off from what they load on purpose. */
+export function lettingThrow(message: string) {
+  letThrown.push(message);
+}
 
 function keepingWhatIsThrown(context: BrowserContext) {
   context.on("weberror", (failure) => thrown.push(failure.error().message));
+  context.on("console", (message) => {
+    if (message.type() === "error" && message.text().includes("panicked at")) {
+      thrown.push(message.text());
+    }
+  });
 }
 
 /**
@@ -85,8 +97,12 @@ export const test = base.extend<
   failingOnWhatIsThrown: [
     async ({}, use) => {
       thrown = [];
+      letThrown = [];
       await use();
-      expect(thrown, "what pages threw and nothing caught").toEqual([]);
+      expect(
+        thrown.filter((one) => !letThrown.includes(one)),
+        "what pages threw and nothing caught",
+      ).toEqual([]);
     },
     { auto: true },
   ],

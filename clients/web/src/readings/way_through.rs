@@ -66,6 +66,9 @@ impl WayThrough {
     }
 
     fn measure(self) {
+        if self.progress.left_off.is_disposed() {
+            return;
+        }
         if let Some((furthest, place)) = crate::readings::way_through::measured() {
             self.progress.read_on(furthest, place);
         }

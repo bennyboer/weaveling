@@ -1,4 +1,6 @@
+use std::cell::Cell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::time::Duration;
 
 use feedback_contract::{GivenFeedbackChangeDTO, SubjectDTO};
@@ -123,16 +125,16 @@ impl FollowedFeedback {
         self.project.set_value(Some(project.to_owned()));
         self.following.set_value(None);
         self.gathered.set_value(Heard::default());
-        let opened_before = StoredValue::new(false);
+        let opened_before = Rc::new(Cell::new(false));
         self.following.set_value(Some(Subscription::start(
             "feedback",
             &[("project", project)],
             move |frame| self.gathering(|heard| heard.hear(frame)),
             move || {
-                if opened_before.get_value() {
+                if opened_before.get() {
                     self.gathering(|heard| heard.missed = true);
                 }
-                opened_before.set_value(true);
+                opened_before.set(true);
             },
         )));
     }
