@@ -7,6 +7,9 @@ const AT_FIRST: f64 = 320.0;
 pub const NARROWEST: f64 = 224.0;
 pub const PAGE_LEFT_IN_SIGHT: f64 = 160.0;
 const SHARE_OF_A_SMALL_WINDOW: f64 = 0.85;
+/// The widest window still taken for a phone's, as wide as 46rem, where the drawers open from a bar above the text.
+const WIDEST_PHONE: f64 = 736.0;
+const SHARE_OF_A_PHONE: f64 = 0.92;
 
 #[derive(Clone, Copy)]
 pub struct DrawerWidth {
@@ -51,6 +54,11 @@ impl DrawerWidth {
         self.window.get()
     }
 
+    /// Whether the window is a phone's, where a drawer takes nearly all of it and is not drawn wider or narrower.
+    pub fn on_a_phone(self) -> bool {
+        self.window.get() <= WIDEST_PHONE
+    }
+
     pub fn share(self, room: Option<f64>) {
         if self.room.get_untracked() != room {
             self.room.set(room);
@@ -72,7 +80,11 @@ impl DrawerWidth {
             .set(within(width, self.window.get_untracked()).min(room));
     }
 
+    /// Keeps the width chosen for the next visit, though not one shown on a phone, which nobody chose.
     pub fn keep(self) {
+        if untrack(|| self.on_a_phone()) {
+            return;
+        }
         let width = self.shown_untracked().round().to_string();
         self.kept.with_value(|kept| kept::keep(kept, &width));
     }
@@ -83,6 +95,9 @@ fn widest_for(window: f64) -> f64 {
 }
 
 fn within(width: f64, window: f64) -> f64 {
+    if window <= WIDEST_PHONE {
+        return window * SHARE_OF_A_PHONE;
+    }
     width.max(NARROWEST).min(widest_for(window))
 }
 

@@ -27,6 +27,7 @@ pub fn bell_in_masthead() -> impl IntoView {
 #[derive(Clone, Copy)]
 struct Bell {
     open: RwSignal<bool>,
+    root: NodeRef<html::Div>,
     button: NodeRef<html::Button>,
     invited: Invited,
     noticed: Noticed,
@@ -39,6 +40,7 @@ impl Bell {
         let noticed = Noticed::following();
         let bell = Self {
             open: RwSignal::new(false),
+            root: NodeRef::new(),
             button: NodeRef::new(),
             invited,
             noticed,
@@ -54,16 +56,15 @@ impl Bell {
     }
 
     fn close_on_a_click_elsewhere_or_escape(self) {
-        let clicking_away = window_event_listener(ev::click, move |_| self.close());
+        crate::shared::components::clicks::closed_by_a_click_outside(self.root, move || {
+            self.close();
+        });
         let escaping = window_event_listener(ev::keydown, move |event| {
             if event.key() == "Escape" {
                 self.close();
             }
         });
-        on_cleanup(move || {
-            clicking_away.remove();
-            escaping.remove();
-        });
+        on_cleanup(move || escaping.remove());
     }
 
     fn close(self) {
@@ -81,8 +82,8 @@ impl Bell {
 
     fn view(self) -> impl IntoView {
         html::div()
+            .node_ref(self.root)
             .class("bell")
-            .on(ev::click, crate::shared::components::clicks::kept_inside)
             .on(
                 ev::keydown,
                 disclosure::closed_on_escape(

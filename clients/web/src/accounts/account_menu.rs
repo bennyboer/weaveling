@@ -25,6 +25,7 @@ pub fn account_in_masthead() -> impl IntoView {
 struct AccountMenu {
     session: CurrentSession,
     open: RwSignal<bool>,
+    root: NodeRef<html::Div>,
     button: NodeRef<html::Button>,
 }
 
@@ -33,6 +34,7 @@ impl AccountMenu {
         let menu = Self {
             session: expect_context::<CurrentSession>(),
             open: RwSignal::new(false),
+            root: NodeRef::new(),
             button: NodeRef::new(),
         };
         menu.close_when_away();
@@ -42,16 +44,15 @@ impl AccountMenu {
 
     fn close_when_away(self) {
         let open = self.open;
-        let clicking_away = window_event_listener(ev::click, move |_| open.set(false));
+        crate::shared::components::clicks::closed_by_a_click_outside(self.root, move || {
+            open.set(false);
+        });
         let escaping = window_event_listener(ev::keydown, move |event| {
             if event.key() == "Escape" {
                 open.set(false);
             }
         });
-        on_cleanup(move || {
-            clicking_away.remove();
-            escaping.remove();
-        });
+        on_cleanup(move || escaping.remove());
     }
 
     fn toggle(self) {
@@ -83,8 +84,8 @@ impl AccountMenu {
         });
 
         html::div()
+            .node_ref(self.root)
             .class("account")
-            .on(ev::click, crate::shared::components::clicks::kept_inside)
             .on(
                 ev::keydown,
                 disclosure::closed_on_escape(

@@ -141,12 +141,46 @@ test("a drawer is never wider than the window allows, even one kept from a wider
 
   // when: the window is phone-sized
   await page.setViewportSize({ width: 375, height: 700 });
-  // then: the drawer takes most of it, never all
+  // then: the drawer takes nearly all of it, never all
   await expect
     .poll(() => widthOf(page, rail(page)), {
-      message: "on a phone it may take most of the screen, never all of it",
+      message: "on a phone it takes nearly the whole screen, never all of it",
     })
-    .toBeCloseTo(375 * 0.85, 0);
+    .toBeCloseTo(375 * 0.92, 0);
+});
+
+test("on a phone a drawer takes nearly the whole screen and has no edge to drag, on a tablet it has", async ({
+  page,
+}) => {
+  // given: a drawer drawn narrow on a wide window
+  await aWritingView(page);
+  await page.evaluate(() =>
+    localStorage.setItem("weaveling.book-rail.width", "240"),
+  );
+
+  // when: the window is phone-sized and the drawer opened
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await page.getByRole("button", { name: "Contents", exact: true }).click();
+
+  // then: it takes nearly the whole screen, whatever width was kept
+  await expect(rail(page)).toBeVisible();
+  expect(
+    await widthOf(page, rail(page)),
+    "on a phone the drawer takes nearly the whole screen",
+  ).toBeCloseTo(390 * 0.92, 0);
+  // and: it has no edge to drag
+  await expect(railHandle(page)).toHaveCount(0);
+
+  // when: the window is as wide as a tablet's
+  await page.setViewportSize({ width: 820, height: 1180 });
+  // then: the drawer has its edge again, and the width kept
+  await expect(railHandle(page)).toBeVisible();
+  await expect
+    .poll(() => widthOf(page, rail(page)), {
+      message: "on a tablet the drawer is as wide as it was drawn",
+    })
+    .toBe(240);
 });
 
 test("a drawer's edge moves with the arrow keys", async ({ page }) => {

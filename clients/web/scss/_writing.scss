@@ -381,6 +381,10 @@
       padding-right: 2.5rem;
     }
 
+    .heading-row:has(.feedback-flag) .heading {
+      padding-right: 6.5rem;
+    }
+
     .menu-button {
       opacity: 1;
     }

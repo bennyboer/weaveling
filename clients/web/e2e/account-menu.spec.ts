@@ -58,6 +58,29 @@ test("the menu closes again by its button, by Escape and by a click elsewhere", 
   await expect(accountButton(page)).toHaveAttribute("aria-expanded", "false");
 });
 
+test("the menu and the notifications are never open at once", async ({
+  page,
+}) => {
+  // given: an author signed in
+  await signedIn(page);
+  const bell = masthead(page).locator(".bell-button");
+  const notifications = page.locator(".bell-menu");
+
+  // when: the menu is open and the bell is pressed
+  await accountButton(page).click();
+  await bell.click();
+  // then: the notifications open and the menu closes
+  await expect(notifications).toBeVisible();
+  await expect(menu(page)).toHaveCount(0);
+
+  // when: the account is pressed while the notifications are open
+  await accountButton(page).click();
+  // then: the menu opens and the notifications close
+  await expect(menu(page)).toBeVisible();
+  await expect(notifications).toHaveCount(0);
+  await expect(bell).toHaveAttribute("aria-expanded", "false");
+});
+
 test("on a phone, the account takes no row of its own", async ({ page }) => {
   // given: a phone
   await page.setViewportSize({ width: 390, height: 800 });

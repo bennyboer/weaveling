@@ -1,5 +1,6 @@
-use leptos::ev;
-use wasm_bindgen::JsCast;
+use leptos::prelude::*;
+use leptos::{ev, html};
+use wasm_bindgen::{JsCast, JsValue};
 use web_sys::Element;
 
 /// Keeps a click inside a menu or dialog from reaching the page around it, where a click closes the menu.
@@ -14,4 +15,20 @@ pub fn kept_inside(event: ev::MouseEvent) {
     if !on_a_link {
         event.stop_propagation();
     }
+}
+
+/// Closes a menu on any click outside it, while the click still reaches everything else.
+/// So opening one menu closes another that is open.
+/// The click's path is the one it took when it happened, so a click on a part of the menu
+/// that the click itself takes away still counts as inside.
+pub fn closed_by_a_click_outside(inside: NodeRef<html::Div>, close: impl Fn() + 'static) {
+    let clicking = window_event_listener(ev::click, move |event| {
+        let Some(menu) = inside.get_untracked() else {
+            return;
+        };
+        if !event.composed_path().includes(&JsValue::from(menu), 0) {
+            close();
+        }
+    });
+    on_cleanup(move || clicking.remove());
 }

@@ -153,7 +153,7 @@ fn tab(
         }))
 }
 
-/// The drawer itself, hidden while shut: its handle to make it wider, its head with what closes it, and its body.
+/// The drawer itself, hidden while shut: its handle to make it wider, but not on a phone, its head with what closes it, and its body.
 fn held<Head, Body>(drawer: Drawer, edge: Edge, inside: Inside<Head, Body>) -> impl IntoView
 where
     Head: IntoView + 'static,
@@ -180,11 +180,15 @@ where
         .style(("--shown-above", move || format!("{}px", shown_above.get())))
         .on(ev::keydown, move |event| drawer.close_on_escape(&event))
         .child((
-            crate::shared::components::drawer::handle::drawer_handle(
-                width,
-                edge.grows(),
-                move || speech::say_with("drawer-resize", &[("drawer", called.into())]),
-            ),
+            move || {
+                (!width.on_a_phone()).then(|| {
+                    crate::shared::components::drawer::handle::drawer_handle(
+                        width,
+                        edge.grows(),
+                        move || speech::say_with("drawer-resize", &[("drawer", called.into())]),
+                    )
+                })
+            },
             html::div().class("inside").child((
                 html::div().class("head").child((
                     head,

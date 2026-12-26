@@ -250,23 +250,21 @@ fn whereabouts(
 /// The view open, as a step of the path: a button naming it, opening a list of every view to switch to.
 pub(crate) fn views_switch(views: Views, here: bool) -> impl IntoView {
     let open = RwSignal::new(false);
-    let clicking_away = window_event_listener(ev::click, move |_| open.set(false));
+    let root: NodeRef<html::Div> = NodeRef::new();
+    crate::shared::components::clicks::closed_by_a_click_outside(root, move || open.set(false));
     let escaping = window_event_listener(ev::keydown, move |event| {
         if event.key() == "Escape" {
             open.set(false);
         }
     });
-    on_cleanup(move || {
-        clicking_away.remove();
-        escaping.remove();
-    });
+    on_cleanup(move || escaping.remove());
     let named = views.here.map_or("masthead-views", |view| view.message());
     let pending = views.pending;
     let button: NodeRef<html::Button> = NodeRef::new();
 
     html::div()
+        .node_ref(root)
         .class("views-switch")
-        .on(ev::click, crate::shared::components::clicks::kept_inside)
         .on(
             ev::keydown,
             disclosure::closed_on_escape(

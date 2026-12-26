@@ -4806,6 +4806,55 @@ test("a section's own feedback is in its inspector, and the writing view's conte
   await expect(given.locator(".note")).toContainText("Slow start.");
 });
 
+test("on a phone, a heading's words stop short of its feedback flag", async ({
+  page,
+}) => {
+  // given: a phone
+  await page.setViewportSize({ width: 390, height: 800 });
+  // and: a copy of a written book, its first section commented on
+  await aBookWritten(page, "WritingSectionFlagOnAPhone");
+  await aCopyMade(page, {
+    name: "As written",
+    shared: { kind: "book" },
+    open_until: null,
+    deleted_on: null,
+  });
+  await copiesListed(page, ["As written"]);
+  await openTheReadingView(page);
+  await switcher(page).click();
+  await whatToRead(page)
+    .getByRole("link", { name: /As written/ })
+    .click();
+  await expect(switcher(page)).toContainText("As written");
+  await aDraftOn(
+    page,
+    { kind: "section", section: await aSectionOfTheCopy(page) },
+    "Slow start.",
+  );
+  const copy = new URL(page.url()).pathname.split("/").pop()!;
+  const submitted = await draftsSubmitted(page, copy);
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+
+  // when: the writing view is opened
+  await openView(page, "Write");
+  const flag = page.getByRole("button", {
+    name: "1 comment not done on this section",
+  });
+  await expect(flag).toBeVisible();
+
+  // then: the heading's words end before its flag begins
+  const { words, flagged } = await flag.evaluate((shown) => {
+    const heading = shown.closest(".heading-row")!.querySelector(".heading")!;
+    const box = heading.getBoundingClientRect();
+
+    return {
+      words: box.right - parseFloat(getComputedStyle(heading).paddingRight),
+      flagged: shown.getBoundingClientRect().left,
+    };
+  });
+  expect(words, "the heading's words stop short of its flag").toBeLessThanOrEqual(flagged);
+});
+
 /// The words a highlight paints, as the page holds them.
 const painted = (page: Page, name: string) => () =>
   page.evaluate((name) => {

@@ -17,20 +17,18 @@ pub fn more_menu(project: Option<String>, sharing: RwSignal<bool>) -> impl IntoV
     let session = expect_context::<CurrentSession>();
     let signed_in = Memo::new(move |_| matches!(session.state(), SignInState::SignedIn(_)));
 
-    let clicking_away = window_event_listener(ev::click, move |_| open.set(false));
+    let root: NodeRef<html::Div> = NodeRef::new();
+    crate::shared::components::clicks::closed_by_a_click_outside(root, move || open.set(false));
     let escaping = window_event_listener(ev::keydown, move |event| {
         if event.key() == "Escape" {
             open.set(false);
         }
     });
-    on_cleanup(move || {
-        clicking_away.remove();
-        escaping.remove();
-    });
+    on_cleanup(move || escaping.remove());
 
     html::div()
+        .node_ref(root)
         .class("more")
-        .on(ev::click, crate::shared::components::clicks::kept_inside)
         .on(
             ev::keydown,
             disclosure::closed_on_escape(
