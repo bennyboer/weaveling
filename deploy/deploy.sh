@@ -30,21 +30,21 @@ docker rm "$taken" > /dev/null
 echo "WEAVELING_IMAGE=$image" > image.env
 
 compose() {
-    docker compose --env-file /etc/weaveling/weaveling.env --env-file image.env "$@"
+    weaveling-compose "$@"
 }
 
 case "$way" in
     rolling)
-        compose up -d --wait caddy postgres nats
+        compose up -d --quiet-pull --wait caddy postgres nats
         compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
         for instance in instance-a instance-b; do
-            compose up -d --no-deps --wait --wait-timeout 180 "$instance"
+            compose up -d --quiet-pull --no-deps --wait --wait-timeout 180 "$instance"
         done
         ;;
     afresh)
         compose rm --stop --force instance-a instance-b postgres nats
         docker volume rm --force weaveling_written weaveling_streamed
-        compose up -d --wait --wait-timeout 180
+        compose up -d --quiet-pull --wait --wait-timeout 180
         compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
         ;;
     *)

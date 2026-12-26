@@ -87,3 +87,26 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           ssh -i ~/.ssh/deploy -p "$PORT" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             "deploy@$HOST" "$WAY $IMAGE"
+
+      - name: smoke check
+        run: |
+          failed=0
+          answers() {
+            got=$(curl -fsS --retry 5 --retry-all-errors --retry-delay 3 --max-time 20 \
+              -o /dev/null -w '%{content_type}' "$1") || got="no answer"
+            case $got in
+              "$2"*) echo "ok   $1 ($got)" ;;
+              *) echo "::error::$1 came as '$got', not $2"; failed=1 ;;
+            esac
+          }
+          answers https://weaveling.de/ text/html
+          answers https://app.weaveling.de/ text/html
+          answers https://app.weaveling.de/api/service/health text/plain
+          answers https://app.weaveling.de/start.js text/javascript
+          answers https://app.weaveling.de/pkg/weaveling.js text/javascript
+          answers https://app.weaveling.de/pkg/weaveling.css text/css
+          answers https://app.weaveling.de/pkg/weaveling.wasm application/wasm
+          for module in shell prose comment; do
+            answers "https://app.weaveling.de/js/$module.js" text/javascript
+          done
+          exit "$failed"
