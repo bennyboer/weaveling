@@ -2,7 +2,7 @@ name: weaveling
 
 services:
   postgres:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     # The tests run many at once, each with a schema and a small pool of its own.
     command: ["postgres", "-c", "max_connections=300"]
@@ -42,7 +42,7 @@ services:
   # the service on, and nginx in front of them, as a deployment would put it.
   # The browser tests go through the script's own balancer instead.
   postgres-instances:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     profiles: ["instances"]
     command: ["postgres", "-c", "max_connections=300"]
     environment:

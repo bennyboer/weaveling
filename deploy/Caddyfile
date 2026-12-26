@@ -1,0 +1,52 @@
+app.weaveling.de {
+	encode zstd gzip
+
+	# TODO served-builds: /b/<hash>/ from the volume of kept builds, cached for good, 404 when missing
+
+	reverse_proxy instance-a:3000 instance-b:3000 {
+		lb_policy round_robin
+		lb_try_duration 10s
+		lb_try_interval 250ms
+		fail_duration 10s
+
+		health_uri /api/service/health
+		health_interval 2s
+		health_timeout 2s
+		health_headers {
+			Host app.weaveling.de
+		}
+	}
+
+	handle_errors 502 503 504 {
+		header Retry-After 120
+		header Cache-Control no-store
+
+		handle /api/* {
+			respond "Weaveling is not answering right now." 503
+		}
+
+		handle {
+			header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+			root * /srv/homepage
+			rewrite * /unavailable.html
+			file_server {
+				status 503
+			}
+		}
+	}
+}
+
+weaveling.de {
+	encode zstd gzip
+
+	root * /srv/homepage
+	file_server
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Cache-Control "public, max-age=3600"
+	}
+}

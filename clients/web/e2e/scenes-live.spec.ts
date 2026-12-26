@@ -192,6 +192,10 @@ test("a title told while my own rename is on its way does not undo it", async ({
     await held;
     await route.fulfill({ response });
   });
+  const renamed = page.waitForResponse(
+    (answer) =>
+      answer.url().endsWith(`/api/scenes/${first}`) && answer.request().method() === "PATCH",
+  );
 
   // when: i rename it
   await sceneActions(page, first).click();
@@ -211,6 +215,7 @@ test("a title told while my own rename is on its way does not undo it", async ({
   // and: my rename stands
   await expect(label(page, first), "my rename is newer than what was told").toHaveText("The loom");
   release();
+  await renamed;
 });
 
 test("scenes answered after newer ones were told keep the newer ones and take in the rest", async ({ page }) => {
@@ -362,6 +367,10 @@ test("scenes asked for again while my own rename is on its way do not undo it", 
     await held;
     await route.continue();
   });
+  const renamed = page.waitForResponse(
+    (answer) =>
+      answer.url().endsWith(`/api/scenes/${first}`) && answer.request().method() === "PATCH",
+  );
   const askedAgain = page.waitForResponse(
     (response) => new URL(response.url()).pathname === "/api/scenes",
   );
@@ -384,6 +393,7 @@ test("scenes asked for again while my own rename is on its way do not undo it", 
     "the server still has the old title, and my rename has not reached it yet",
   ).toHaveText("The loom");
   release();
+  await renamed;
 });
 
 test("a scene another author renames is renamed in the outline without asking again", async ({

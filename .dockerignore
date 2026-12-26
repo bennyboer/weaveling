@@ -1,0 +1,12 @@
+.git
+.github
+.worktrees
+target
+test-results
+**/node_modules
+**/target
+**/test-results
+clients/web/dist
+clients/web/public/js
+weaveling.toml
+*.key

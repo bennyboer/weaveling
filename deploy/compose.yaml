@@ -1,0 +1,106 @@
+name: weaveling
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "5"
+
+x-instance: &instance
+  image: ${WEAVELING_IMAGE:?the image to run, by digest}
+  restart: unless-stopped
+  stop_grace_period: 90s
+  logging: *logging
+  environment:
+    WEAVELING_CONFIG: /etc/weaveling/weaveling.toml
+    WEAVELING_DATABASE_URL: postgres://weaveling:${POSTGRES_PASSWORD:?}@postgres:5432/weaveling
+  volumes:
+    - ./weaveling.toml:/etc/weaveling/weaveling.toml:ro
+  secrets:
+    - resend_key
+    - totp_key
+    - address_key
+    - passkey_sealing_key
+  networks:
+    - edge
+    - inside
+  depends_on:
+    postgres:
+      condition: service_healthy
+    nats:
+      condition: service_healthy
+
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    logging: *logging
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./homepage:/srv/homepage:ro
+      - certified:/data
+      - configured:/config
+    networks:
+      - edge
+
+  instance-a: *instance
+  instance-b: *instance
+
+  postgres:
+    image: postgres:19-alpine
+    logging: *logging
+    restart: unless-stopped
+    command: ["postgres", "-c", "max_connections=300"]
+    environment:
+      POSTGRES_USER: weaveling
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: weaveling
+    volumes:
+      - written:/var/lib/postgresql
+    networks:
+      - inside
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U weaveling -d weaveling"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  nats:
+    image: nats:2.15-alpine
+    logging: *logging
+    restart: unless-stopped
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    volumes:
+      - streamed:/data
+    networks:
+      - inside
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+networks:
+  edge:
+  inside:
+    internal: true
+
+volumes:
+  certified:
+  configured:
+  written:
+  streamed:
+
+secrets:
+  resend_key:
+    file: /etc/weaveling/resend.key
+  totp_key:
+    file: /etc/weaveling/totp.key
+  address_key:
+    file: /etc/weaveling/address.key
+  passkey_sealing_key:
+    file: /etc/weaveling/passkey_sealing.key

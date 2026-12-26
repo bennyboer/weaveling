@@ -1,0 +1,19 @@
+[server]
+public_url = "https://app.weaveling.de"
+
+[accounts]
+enabled = true
+sign_up = "invitation"
+totp_key_file = "/run/secrets/totp_key"
+passkey_sealing_key_file = "/run/secrets/passkey_sealing_key"
+
+[mail]
+from = "Weaveling <mail@weaveling.de>"
+resend_key_file = "/run/secrets/resend_key"
+
+[secrets]
+address_key_file = "/run/secrets/address_key"
+
+[messaging]
+transport = "nats"
+nats_url = "nats://nats:4222"

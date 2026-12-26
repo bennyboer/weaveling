@@ -126,12 +126,8 @@ test("a link is set from the toolbar, opens with Ctrl and a click, and is taken 
   // then: the address opens in a tab of its own
   expect((await opened).url()).toBe("https://example.com/");
 
-  // when: the link is taken off from the toolbar
-  await scene(page, only).click();
-  await page.keyboard.press("Home");
-  for (let step = 0; step < "She".length; step++) {
-    await page.keyboard.press("Shift+ArrowRight");
-  }
+  // when: the linked word is selected again, and the link taken off from the toolbar
+  await scene(page, only).locator("a").dblclick();
   await toolbar(page).getByRole("button", { name: "Link" }).click();
   await toolbar(page).getByRole("button", { name: "Remove link" }).click();
 
