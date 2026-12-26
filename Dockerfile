@@ -19,10 +19,13 @@ RUN cd clients/web && npm ci
 
 COPY . .
 
+RUN cd clients/web && node js/build.mjs
+
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/weaveling/target \
     cargo leptos build --release --split --precompress --project weaveling \
+ && test -s target/site/js/shell.js \
  && mkdir /built \
  && cp target/release/weaveling-instance /built/ \
  && cp -r target/site /built/site
