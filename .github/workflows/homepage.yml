@@ -1,0 +1,91 @@
+name: homepage
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "homepage/**"
+      - ".github/workflows/homepage.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    permissions:
+      contents: read
+      packages: write
+
+    outputs:
+      image: ${{ steps.named.outputs.image }}@${{ steps.built.outputs.digest }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: named
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}-homepage" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: built
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: homepage
+          push: true
+          tags: ${{ steps.named.outputs.image }}:${{ github.sha }}
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions: {}
+
+    environment:
+      name: weaveling.de
+      url: https://weaveling.de
+
+    steps:
+      - name: deploy over SSH
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          PORT: ${{ secrets.DEPLOY_PORT }}
+          IMAGE: ${{ needs.image.outputs.image }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -p "$PORT" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "deploy@$HOST" "homepage $IMAGE"
+
+      - name: smoke check
+        run: |
+          failed=0
+          for path in / /en/ /es/ /fr/ /pt-br/ /impressum/ /privacy/ /site.css; do
+            got=$(curl -fsS --retry 5 --retry-all-errors --retry-delay 3 --max-time 20 \
+              -H 'Accept-Language: de' -o /dev/null -w '%{http_code} %{content_type}' \
+              "https://weaveling.de$path") || got="no answer"
+            case $got in
+              "200 text/"*) echo "ok   $path ($got)" ;;
+              *) echo "::error::$path came as '$got'"; failed=1 ;;
+            esac
+          done
+          exit "$failed"

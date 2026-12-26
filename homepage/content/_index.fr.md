@@ -5,6 +5,8 @@ description = "Weaveling est une application d’écriture pour romans et récit
 [extra]
 how = "Comment ça marche"
 h1 = "Les histoires se tissent."
+weave_threads = ["un personnage", "un lieu", "une scène", "et si…"]
+weave_lines = ["Mira était sur le port,", "la lettre encore à la main.", "Le bateau partit.", "Et si elle restait ?"]
 lead = "Elles commencent comme des fils épars : un personnage, une scène, un « et si ». Weaveling vous aide à leur donner forme, sans vous imposer de modèle."
 views_h = "Un même tissu, vu sous plusieurs angles"
 views_p = "Chaque vue montre les mêmes idées et scènes. Une scène peut figurer dans le plan et rester visible sur le tableau. Rien n’a besoin d’être placé avant d’être écrit."

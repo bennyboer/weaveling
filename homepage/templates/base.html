@@ -35,11 +35,8 @@
       {%- block main_nav %}{% endblock main_nav %}
       <a class="button button-small" href="{{ config.extra.app }}">{{ trans(key="open", lang=lang) }}</a>
     </nav>
-    <nav class="languages" aria-label="{{ trans(key="language", lang=lang) }}"><ul>
-      {%- for language in config.extra.languages %}
-      <li><a href="{{ rest if language.code == config.default_language else "/" ~ language.code ~ rest }}" hreflang="{{ language.html }}" lang="{{ language.html }}" aria-label="{{ language.name }}"{% if language.code == lang %} aria-current="page"{% endif %}>{{ language.short }}</a></li>
-      {%- endfor %}
-    </ul></nav>
+    {%- set menu_place = "top" %}
+    {% include "partials/languages.html" %}
   </header>
   {%- block hero %}{% endblock hero %}
 </div>
@@ -47,11 +44,6 @@
 <footer class="bottom">
   <div class="wrap">
     <span class="brand-small">Weaveling</span>
-    <nav aria-label="{{ trans(key="language", lang=lang) }}" class="footer-languages"><ul>
-      {%- for language in config.extra.languages %}
-      <li><a href="{{ rest if language.code == config.default_language else "/" ~ language.code ~ rest }}" hreflang="{{ language.html }}" lang="{{ language.html }}"{% if language.code == lang %} aria-current="page"{% endif %}>{{ language.name }}</a></li>
-      {%- endfor %}
-    </ul></nav>
     <nav aria-label="Weaveling" class="footer-links">
       {%- if rest != "/" %}
       <a href="{{ home }}">{{ trans(key="home", lang=lang) }}</a>
@@ -61,6 +53,8 @@
       <a href="{{ home }}impressum/"{% if rest == "/impressum/" %} aria-current="page"{% endif %}>{{ trans(key="imprint", lang=lang) }}</a>
       <a href="{{ home }}privacy/"{% if rest == "/privacy/" %} aria-current="page"{% endif %}>{{ trans(key="privacy", lang=lang) }}</a>
     </nav>
+    {%- set menu_place = "bottom" %}
+    {% include "partials/languages.html" %}
   </div>
 </footer>
 </body>

@@ -5,6 +5,8 @@ description = "Weaveling is a writing app for novels and stories. Collect ideas 
 [extra]
 how = "How it works"
 h1 = "Stories are woven."
+weave_threads = ["a character", "a place", "a scene", "what if"]
+weave_lines = ["Mira stood at the harbour,", "the letter still in her hand.", "The ship cast off.", "What if she stayed?"]
 lead = "They start as loose threads: a character, a scene, a “what if”. Weaveling helps you give them shape, without forcing a template on you."
 views_h = "One fabric, seen from several sides"
 views_p = "Every view shows the same ideas and scenes. A scene can sit in the outline and still be found on the board. Nothing has to be placed before you can write it."

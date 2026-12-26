@@ -5,6 +5,8 @@ description = "Weaveling ist eine Schreib-App für Romane und Geschichten. Samml
 [extra]
 how = "So funktioniert’s"
 h1 = "Geschichten werden gewebt."
+weave_threads = ["eine Figur", "ein Ort", "eine Szene", "was wäre, wenn"]
+weave_lines = ["Mira stand am Hafen,", "den Brief noch in der Hand.", "Das Schiff legte ab.", "Was, wenn sie bliebe?"]
 lead = "Sie beginnen als lose Fäden: eine Figur, eine Szene, ein „Was wäre, wenn“. Weaveling hilft dir, ihnen Form zu geben. Eine Vorlage zwingt es dir nicht auf."
 views_h = "Ein Gewebe, von mehreren Seiten gesehen"
 views_p = "Jede Ansicht zeigt dieselben Ideen und Szenen. Eine Szene kann in der Gliederung stehen und trotzdem auf der Pinnwand zu finden sein. Nichts muss einen Platz haben, bevor du es schreibst."
