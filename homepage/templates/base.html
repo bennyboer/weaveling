@@ -1,0 +1,67 @@
+{%- set item = page if page is defined else section -%}
+{%- set html_lang = trans(key="html_lang", lang=lang) -%}
+{%- set home = "/" if lang == config.default_language else "/" ~ lang ~ "/" -%}
+{%- set rest = current_path if lang == config.default_language else current_path | replace(from=home, to="/") -%}
+<!DOCTYPE html>
+<html lang="{{ html_lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ item.title }}</title>
+  <meta name="description" content="{{ item.description }}">
+  <link rel="canonical" href="{{ item.permalink }}">
+  {%- for language in config.extra.languages %}
+  <link rel="alternate" hreflang="{{ language.html }}" href="{{ config.base_url }}{{ rest if language.code == config.default_language else "/" ~ language.code ~ rest }}">
+  {%- endfor %}
+  <link rel="alternate" hreflang="x-default" href="{{ config.base_url }}/en{{ rest }}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Weaveling">
+  <meta property="og:title" content="{{ item.title }}">
+  <meta property="og:description" content="{{ item.description }}">
+  <meta property="og:url" content="{{ item.permalink }}">
+  <meta property="og:locale" content="{{ html_lang | replace(from="-", to="_") }}">
+  <meta name="theme-color" content="#14232a">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/lexend-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<a class="skip" href="#content">{{ trans(key="skip", lang=lang) }}</a>
+<div class="hero-band">
+  <header class="top{% block top_class %}{% endblock top_class %} wrap">
+    <a class="brand" href="{{ home }}"><img src="/logo.svg" alt="" width="44" height="30"><span>Weaveling</span></a>
+    <nav class="main-nav" aria-label="Weaveling">
+      {%- block main_nav %}{% endblock main_nav %}
+      <a class="button button-small" href="{{ config.extra.app }}">{{ trans(key="open", lang=lang) }}</a>
+    </nav>
+    <nav class="languages" aria-label="{{ trans(key="language", lang=lang) }}"><ul>
+      {%- for language in config.extra.languages %}
+      <li><a href="{{ rest if language.code == config.default_language else "/" ~ language.code ~ rest }}" hreflang="{{ language.html }}" lang="{{ language.html }}" aria-label="{{ language.name }}"{% if language.code == lang %} aria-current="page"{% endif %}>{{ language.short }}</a></li>
+      {%- endfor %}
+    </ul></nav>
+  </header>
+  {%- block hero %}{% endblock hero %}
+</div>
+{% block main %}{% endblock main %}
+<footer class="bottom">
+  <div class="wrap">
+    <span class="brand-small">Weaveling</span>
+    <nav aria-label="{{ trans(key="language", lang=lang) }}" class="footer-languages"><ul>
+      {%- for language in config.extra.languages %}
+      <li><a href="{{ rest if language.code == config.default_language else "/" ~ language.code ~ rest }}" hreflang="{{ language.html }}" lang="{{ language.html }}"{% if language.code == lang %} aria-current="page"{% endif %}>{{ language.name }}</a></li>
+      {%- endfor %}
+    </ul></nav>
+    <nav aria-label="Weaveling" class="footer-links">
+      {%- if rest != "/" %}
+      <a href="{{ home }}">{{ trans(key="home", lang=lang) }}</a>
+      {%- endif %}
+      <a href="{{ config.extra.github }}">{{ trans(key="source", lang=lang) }}</a>
+      <a href="{{ config.extra.app }}">{{ trans(key="open", lang=lang) }}</a>
+      <a href="{{ home }}impressum/"{% if rest == "/impressum/" %} aria-current="page"{% endif %}>{{ trans(key="imprint", lang=lang) }}</a>
+      <a href="{{ home }}privacy/"{% if rest == "/privacy/" %} aria-current="page"{% endif %}>{{ trans(key="privacy", lang=lang) }}</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

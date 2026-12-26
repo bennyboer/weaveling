@@ -100,6 +100,7 @@ jobs:
             esac
           }
           answers https://weaveling.de/ text/html
+          answers https://weaveling.de/en/ text/html
           answers https://app.weaveling.de/ text/html
           answers https://app.weaveling.de/api/service/health text/plain
           answers https://app.weaveling.de/start.js text/javascript

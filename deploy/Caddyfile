@@ -39,14 +39,47 @@ app.weaveling.de {
 weaveling.de {
 	encode zstd gzip
 
+	@root path /
+	@rest not path /
+	@arriving {
+		path /
+		not header Referer https://weaveling.de/*
+	}
+	@es header_regexp Accept-Language (?i)^\s*es
+	@fr header_regexp Accept-Language (?i)^\s*fr
+	@pt header_regexp Accept-Language (?i)^\s*pt
+	@other {
+		header_regexp Accept-Language (?i)^\s*[a-z]
+		not header_regexp Accept-Language (?i)^\s*de
+	}
+
+	header @root {
+		Cache-Control no-cache
+		Vary "Accept-Language, Referer"
+	}
+	header @rest Cache-Control "public, max-age=3600"
+
+	route @arriving {
+		redir @es /es/
+		redir @fr /fr/
+		redir @pt /pt-br/
+		redir @other /en/
+	}
+
 	root * /srv/homepage
 	file_server
+
+	handle_errors 404 {
+		rewrite * /404.html
+		file_server {
+			status 404
+		}
+	}
 
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
-		Cache-Control "public, max-age=3600"
 	}
 }

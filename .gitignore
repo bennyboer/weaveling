@@ -10,3 +10,5 @@ clients/web/stress/seeded-*.json
 /weaveling.dev.key
 
 /.worktrees/
+
+/homepage/public/

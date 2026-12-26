@@ -1,5 +1,11 @@
 # syntax=docker/dockerfile:1
 
+FROM ghcr.io/getzola/zola:v0.23.6@sha256:722c7af3c6a7c0ccc37f01d85d47ee3e8b53ea6399f2b7dd7f9b82af7624fd61 AS homepage
+
+COPY homepage /homepage
+WORKDIR /homepage
+RUN ["/zola", "build"]
+
 FROM rust:1-trixie AS build
 
 RUN apt-get update \
@@ -40,7 +46,7 @@ RUN apt-get update \
 COPY --from=build /built/weaveling-instance /usr/local/bin/weaveling-instance
 COPY --from=build /built/site /usr/share/weaveling/site
 COPY deploy/compose.yaml deploy/Caddyfile deploy/weaveling.toml /usr/share/weaveling/deploy/
-COPY homepage /usr/share/weaveling/homepage
+COPY --from=homepage /homepage/public /usr/share/weaveling/homepage
 
 ENV NO_COLOR=1 \
     WEAVELING_LISTEN=0.0.0.0:3000 \

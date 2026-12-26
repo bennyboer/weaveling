@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block top_class %} top-plain{% endblock top_class %}
+
+{% block main %}
+<main id="content" class="legal wrap">
+  <h1>{{ page.extra.heading }}</h1>
+  {{ page.content | safe }}
+</main>
+{%- endblock main %}
+

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+
+{% block main_nav %}
+      <a href="#views">{{ section.extra.how }}</a>
+      <a class="with-icon" href="{{ config.extra.github }}"><svg class="github-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg>GitHub</a>
+{%- endblock main_nav %}
+
+
+{% block hero %}
+  <section class="hero wrap">
+    <div class="hero-text">
+      <h1>{{ section.extra.h1 }}</h1>
+      <p class="lead">{{ section.extra.lead }}</p>
+      <p class="actions">
+        <a class="button" href="{{ config.extra.app }}">{{ trans(key="open", lang=lang) }}</a>
+        <a class="button button-quiet" href="{{ config.extra.github }}">{{ trans(key="source", lang=lang) }}</a>
+      </p>
+    </div>
+    {% include "partials/weave.html" %}
+  </section>
+{%- endblock hero %}
+
+{% block main %}
+<main id="content">
+  <section id="views" class="views wrap">
+    <h2>{{ section.extra.views_h }}</h2>
+    <p class="intro">{{ section.extra.views_p }}</p>
+    <div class="cards">
+      {%- for card in section.extra.cards %}
+      <article class="card card-{{ card.kind }}">
+        <svg class="icon" viewBox="0 0 24 24" width="32" height="32" aria-hidden="true">
+          {%- if card.kind == "board" %}<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="5" width="7" height="6" rx="1"/><rect x="5" y="14" width="6" height="7" rx="1"/><rect x="14" y="15" width="7" height="5" rx="1"/>
+          {%- elif card.kind == "outline" %}<path d="M4 5h16M8 10h12M8 15h12M12 20h8"/><circle cx="4" cy="10" r="0.8"/><circle cx="4" cy="15" r="0.8"/>
+          {%- elif card.kind == "write" %}<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 7l3 3"/>
+          {%- elif card.kind == "read" %}<path d="M4 5h11a3 3 0 0 1 3 3v11H7a3 3 0 0 1-3-3z"/><path d="M8 9h6M8 13h4"/><path d="M18 8h2v12"/>
+          {%- endif -%}
+        </svg>
+        <h3>{{ card.heading }}</h3>
+        <p>{{ card.text }}</p>
+      </article>
+      {%- endfor %}
+    </div>
+  </section>
+  <section class="more wrap">
+    <div><h2>{{ section.extra.next_h }}</h2><p>{{ section.extra.next_p }}</p></div>
+    <div><h2>{{ section.extra.type_h }}</h2><p>{{ section.extra.type_p }}</p></div>
+    <aside class="testing"><h2>{{ section.extra.test_h }}</h2><p>{{ section.extra.test_p }}</p></aside>
+  </section>
+</main>
+{%- endblock main %}
+

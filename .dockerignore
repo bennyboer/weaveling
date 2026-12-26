@@ -10,3 +10,4 @@ clients/web/dist
 clients/web/public/js
 weaveling.toml
 *.key
+homepage/public

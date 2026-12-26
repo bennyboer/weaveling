@@ -1,0 +1,83 @@
+base_url = "https://weaveling.de"
+title = "Weaveling"
+default_language = "de"
+compile_sass = false
+build_search_index = false
+generate_sitemap = true
+generate_robots_txt = true
+
+[markdown]
+smart_punctuation = false
+
+[extra]
+app = "https://app.weaveling.de"
+github = "https://github.com/bennyboer/weaveling"
+languages = [
+  { code = "de", html = "de", name = "Deutsch", short = "DE" },
+  { code = "en", html = "en", name = "English", short = "EN" },
+  { code = "es", html = "es", name = "Español", short = "ES" },
+  { code = "fr", html = "fr", name = "Français", short = "FR" },
+  { code = "pt-br", html = "pt-BR", name = "Português (Brasil)", short = "PT" },
+]
+
+[translations]
+html_lang = "de"
+skip = "Zum Inhalt"
+open = "App öffnen"
+source = "Quellcode auf GitHub"
+language = "Sprache"
+home = "Startseite"
+imprint = "Impressum"
+privacy = "Datenschutz"
+
+[languages.en]
+title = "Weaveling"
+
+[languages.en.translations]
+html_lang = "en"
+skip = "Skip to content"
+open = "Open app"
+source = "Source on GitHub"
+language = "Language"
+home = "Home"
+imprint = "Legal notice"
+privacy = "Privacy"
+
+[languages.es]
+title = "Weaveling"
+
+[languages.es.translations]
+html_lang = "es"
+skip = "Ir al contenido"
+open = "Abrir la app"
+source = "Código en GitHub"
+language = "Idioma"
+home = "Inicio"
+imprint = "Aviso legal"
+privacy = "Privacidad"
+
+[languages.fr]
+title = "Weaveling"
+
+[languages.fr.translations]
+html_lang = "fr"
+skip = "Aller au contenu"
+open = "Ouvrir l’app"
+source = "Code source sur GitHub"
+language = "Langue"
+home = "Accueil"
+imprint = "Mentions légales"
+privacy = "Confidentialité"
+
+[languages.pt-br]
+title = "Weaveling"
+
+[languages.pt-br.translations]
+html_lang = "pt-BR"
+skip = "Pular para o conteúdo"
+open = "Abrir o app"
+source = "Código no GitHub"
+language = "Idioma"
+home = "Início"
+imprint = "Aviso legal"
+privacy = "Privacidade"

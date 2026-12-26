@@ -1,10 +1,9 @@
 name: weaveling
 
 x-logging: &logging
-  driver: json-file
+  driver: journald
   options:
-    max-size: 20m
-    max-file: "5"
+    tag: "{{.Name}}"
 
 x-instance: &instance
   image: ${WEAVELING_IMAGE:?the image to run, by digest}
