@@ -22,7 +22,11 @@ pub fn modal(
 
     html::div()
         .class("overlay")
-        .on(ev::click, move |_| close())
+        .on(ev::click, move |event| {
+            if event.target() == event.current_target() {
+                close();
+            }
+        })
         .child(crate::shared::components::dialog::framed(
             title.into(),
             style_class,
