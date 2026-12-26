@@ -6,7 +6,7 @@ use crate::guests::forgetting;
 use crate::guests::service;
 use crate::shared::browser::route;
 use crate::shared::components::dialog;
-use crate::shared::components::disclosure;
+use crate::shared::components::disclosure::Disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::shared::components::quiet_note::QuietNote;
@@ -30,8 +30,7 @@ struct GuestMenu {
     left_email: bool,
     mentions_by_mail: RwSignal<bool>,
     invite_again: RwSignal<bool>,
-    open: RwSignal<bool>,
-    button: NodeRef<html::Button>,
+    disclosure: Disclosure,
     renaming: RwSignal<bool>,
     forgetting: RwSignal<bool>,
     note: QuietNote,
@@ -42,40 +41,22 @@ impl GuestMenu {
         let given = |consent: consents::Consent| {
             RwSignal::new(consents.iter().any(|given| given == consent.purpose))
         };
-        let menu = Self {
+        Self {
             name: RwSignal::new(name),
             left_email,
             mentions_by_mail: given(consents::MENTIONS_BY_MAIL),
             invite_again: given(consents::INVITE_AGAIN),
-            open: RwSignal::new(false),
-            button: NodeRef::new(),
+            disclosure: Disclosure::new(),
             renaming: RwSignal::new(false),
             forgetting: RwSignal::new(false),
             note: expect_context::<QuietNote>(),
-        };
-        menu.close_when_left();
-
-        menu
-    }
-
-    /// Closes the menu once a click lands elsewhere, or Escape is pressed outside it.
-    fn close_when_left(self) {
-        let clicking_away = window_event_listener(ev::click, move |_| self.open.set(false));
-        let escaping = window_event_listener(ev::keydown, move |event| {
-            if event.key() == "Escape" {
-                self.open.set(false);
-            }
-        });
-        on_cleanup(move || {
-            clicking_away.remove();
-            escaping.remove();
-        });
+        }
     }
 
     /// Closes the menu, and gives the focus back to the guest's name.
     fn close(self) {
-        self.open.set(false);
-        disclosure::focus_given_back(self.button);
+        self.disclosure.close();
+        self.disclosure.give_focus_back();
     }
 
     fn rename(self) {
@@ -96,40 +77,26 @@ impl GuestMenu {
     fn view(self) -> impl IntoView {
         let name = self.name;
 
-        html::div()
-            .class("account guest-menu")
-            .on(ev::click, crate::shared::components::clicks::kept_inside)
-            .on(
-                ev::keydown,
-                disclosure::closed_on_escape(
-                    move || self.open.get_untracked(),
-                    move || self.open.set(false),
-                    self.button,
-                ),
-            )
-            .child((
-                html::button()
-                    .node_ref(self.button)
-                    .r#type("button")
-                    .class("guest-name")
-                    .attr("aria-label", move || {
-                        speech::say_with("guest-menu", &[("name", name.get().into())])
-                    })
-                    .attr("aria-expanded", move || self.open.get().to_string())
-                    .on(ev::click, move |_| self.open.update(|open| *open = !*open))
-                    .child(move || name.get()),
-                move || self.open.get().then(|| self.menu()),
-                move || {
-                    self.renaming
-                        .get()
-                        .then(|| untrack(|| NewName::for_guest(name, self.renaming)).view())
-                },
-                move || {
-                    self.forgetting
-                        .get()
-                        .then(|| forgetting::forget_me_dialog(move || self.forgetting.set(false)))
-                },
-            ))
+        self.disclosure.holder().class("account guest-menu").child((
+            self.disclosure
+                .button()
+                .class("guest-name")
+                .attr("aria-label", move || {
+                    speech::say_with("guest-menu", &[("name", name.get().into())])
+                })
+                .child(move || name.get()),
+            self.disclosure.shown(move || self.menu()),
+            move || {
+                self.renaming
+                    .get()
+                    .then(|| untrack(|| NewName::for_guest(name, self.renaming)).view())
+            },
+            move || {
+                self.forgetting
+                    .get()
+                    .then(|| forgetting::forget_me_dialog(move || self.forgetting.set(false)))
+            },
+        ))
     }
 
     fn menu(self) -> impl IntoView {

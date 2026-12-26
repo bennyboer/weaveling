@@ -1,5 +1,5 @@
 use leptos::prelude::*;
-use leptos::{IntoView, ev, html};
+use leptos::{IntoView, html};
 use leptos_router::hooks;
 
 use crate::accounts::key_dialogs::KeyChangeAsked;
@@ -66,7 +66,7 @@ impl Overview {
         let keys = HeldKeys::asked(refused);
         let said = RwSignal::new(None);
         let change = KeyChange::of(keys, session, step, said);
-        let overview = Self {
+        Self {
             session,
             step,
             turned_off,
@@ -85,24 +85,7 @@ impl Overview {
             removing: Act::new(move |password: String, _: Here| change.remove(password)),
             promoting: Act::new(move |password: String, _: Here| change.promote(password)),
             demoting: Act::new(move |password: String, _: Here| change.demote(password)),
-        };
-        overview.close_the_menu_when_away();
-
-        overview
-    }
-
-    fn close_the_menu_when_away(self) {
-        let menu = self.menu;
-        let clicking_away = window_event_listener(ev::click, move |_| menu.close());
-        let escaping = window_event_listener(ev::keydown, move |event| {
-            if event.key() == "Escape" {
-                menu.close();
-            }
-        });
-        on_cleanup(move || {
-            clicking_away.remove();
-            escaping.remove();
-        });
+        }
     }
 
     /// Asks for the password before a change, or stops asking.

@@ -5,6 +5,7 @@ use crate::guests::model::{GuestId, JoinedGuest, Reached, Through};
 use crate::guests::row_menu;
 use crate::guests::who_joined::{Question, WhoJoined};
 use crate::shared::browser::moment;
+use crate::shared::components::disclosure::Disclosure;
 use crate::speech;
 
 /// One who joined, with what may be done about them.
@@ -109,41 +110,33 @@ impl JoinedRow {
 
     /// Sending them a new link and shutting them out, each asked first; on a narrow screen in a menu of their own.
     fn acts(self) -> impl IntoView {
-        let open = Memo::new(move |_| self.joined.menu.is_open(&self.id()));
+        let disclosure = Disclosure::of_row(self.joined.menu, self.id());
         let labelled = self
             .name
             .with_value(|name| speech::say_with("links-more", &[("link", name.as_str().into())]));
 
-        html::div()
-            .class("acts")
-            .on(ev::click, crate::shared::components::clicks::kept_inside)
-            .child((
-                self.may_be_sent_again().then(|| {
-                    html::button()
-                        .r#type("button")
-                        .class("wide")
-                        .attr("aria-busy", move || {
-                            self.joined.sending_again.busy_on(&self.id())
-                        })
-                        .on(ev::click, move |_| {
-                            self.joined.ask(&self.id(), Question::SendLinkAgain)
-                        })
-                        .child(speech::said("joined-send-again"))
-                }),
+        html::div().class("acts").child((
+            self.may_be_sent_again().then(|| {
                 html::button()
                     .r#type("button")
-                    .class("quiet wide")
-                    .on(ev::click, move |_| {
-                        self.joined.ask(&self.id(), Question::ShutOut)
+                    .class("wide")
+                    .attr("aria-busy", move || {
+                        self.joined.sending_again.busy_on(&self.id())
                     })
-                    .child(speech::said("joined-shut-out")),
-                row_menu::row_menu(
-                    labelled,
-                    open,
-                    move || self.joined.menu.toggle(&self.id()),
-                    move || self.menu_items(),
-                ),
-            ))
+                    .on(ev::click, move |_| {
+                        self.joined.ask(&self.id(), Question::SendLinkAgain)
+                    })
+                    .child(speech::said("joined-send-again"))
+            }),
+            html::button()
+                .r#type("button")
+                .class("quiet wide")
+                .on(ev::click, move |_| {
+                    self.joined.ask(&self.id(), Question::ShutOut)
+                })
+                .child(speech::said("joined-shut-out")),
+            row_menu::row_menu(labelled, disclosure, move || self.menu_items()),
+        ))
     }
 
     fn menu_items(self) -> impl IntoView {

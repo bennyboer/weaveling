@@ -7006,6 +7006,7 @@ dependencies = [
  "leptos",
  "leptos_router",
  "qrcodegen",
+ "send_wrapper",
  "serde",
  "serde_json",
  "time",

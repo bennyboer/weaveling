@@ -1,5 +1,6 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
+use web_sys::Element;
 
 use crate::feedback::column::Commenting;
 use crate::feedback::model::{FeedbackKind, ReadingCopyPlace};
@@ -111,7 +112,15 @@ impl CommentHere {
     /// each marked where you have a draft of it there.
     fn menu(self) -> impl IntoView {
         let menu: NodeRef<html::Div> = NodeRef::new();
-        crate::readings::switcher::closed_when_clicked_away(menu, self.choosing);
+        let button = self.button;
+        disclosure::closed_by_a_click_outside(
+            move || {
+                let menu = menu.try_get_untracked().flatten().map(Element::from);
+                let button = button.try_get_untracked().flatten().map(Element::from);
+                menu.into_iter().chain(button).collect()
+            },
+            move || _ = self.choosing.try_set(false),
+        );
 
         html::div()
             .class("comment-here-menu")

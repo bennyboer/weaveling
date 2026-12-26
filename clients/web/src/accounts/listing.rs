@@ -12,7 +12,7 @@ use crate::shared::browser::moment;
 use crate::shared::components::avatar;
 use crate::shared::components::blocks;
 use crate::shared::components::blocks::{ListCard, Row};
-use crate::shared::components::disclosure;
+use crate::shared::components::disclosure::Disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::speech;
@@ -171,39 +171,25 @@ fn actions(roster: Roster, account: ListedAccount, yourself: bool) -> impl IntoV
     );
     let account = StoredValue::new(account);
     let id = move || account.with_value(|account| account.id.clone());
-    let open = Memo::new(move |_| roster.menu.is_open(&id()));
-    let button: NodeRef<html::Button> = NodeRef::new();
+    let disclosure = Disclosure::of_row(roster.menu, id());
 
-    html::div()
+    disclosure
+        .holder()
         .class("actions")
-        .on(ev::click, crate::shared::components::clicks::kept_inside)
-        .on(
-            ev::keydown,
-            disclosure::closed_on_escape(
-                move || open.get_untracked(),
-                move || roster.menu.close(),
-                button,
-            ),
-        )
         .child(anything.then(|| {
             (
-                html::button()
-                    .node_ref(button)
-                    .r#type("button")
+                disclosure
+                    .button()
                     .class("menu-button")
                     .attr("aria-label", labelled.clone())
                     .attr("title", labelled)
-                    .attr("aria-expanded", move || open.get().to_string())
-                    .on(ev::click, move |_| roster.menu.toggle(&id()))
                     .child(icons::mark(Icon::More)),
-                move || {
-                    open.get().then(|| {
-                        html::div()
-                            .class("menu")
-                            .on(ev::click, move |_| disclosure::focus_given_back(button))
-                            .child(menu_items(roster, account, yourself))
-                    })
-                },
+                disclosure.shown(move || {
+                    html::div()
+                        .class("menu")
+                        .on(ev::click, move |_| disclosure.give_focus_back())
+                        .child(menu_items(roster, account, yourself))
+                }),
             )
         }))
 }

@@ -54,12 +54,6 @@ impl LinksDialog {
         let joined = WhoJoined::of(reading_copy.clone());
         let known = KnownGuests::of(reading_copy.clone(), named.clone());
         let invitations = Invitations::of(reading_copy);
-        let clicking_away = window_event_listener(ev::click, move |_| {
-            invitations.menu.close();
-            joined.menu.close();
-            known.menu.close();
-        });
-        on_cleanup(move || clicking_away.remove());
 
         Self {
             invitations,

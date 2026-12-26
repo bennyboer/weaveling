@@ -23,7 +23,7 @@ use crate::projects::project_details;
 use crate::refusals::alarm::Alarm;
 use crate::shared::browser::route;
 use crate::shared::browser::theme;
-use crate::shared::components::disclosure;
+use crate::shared::components::disclosure::Disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::shell::demo_note::DemoNote;
@@ -249,53 +249,28 @@ fn whereabouts(
 
 /// The view open, as a step of the path: a button naming it, opening a list of every view to switch to.
 pub(crate) fn views_switch(views: Views, here: bool) -> impl IntoView {
-    let open = RwSignal::new(false);
-    let root: NodeRef<html::Div> = NodeRef::new();
-    crate::shared::components::clicks::closed_by_a_click_outside(root, move || open.set(false));
-    let escaping = window_event_listener(ev::keydown, move |event| {
-        if event.key() == "Escape" {
-            open.set(false);
-        }
-    });
-    on_cleanup(move || escaping.remove());
+    let disclosure = Disclosure::new();
     let named = views.here.map_or("masthead-views", |view| view.message());
     let pending = views.pending;
-    let button: NodeRef<html::Button> = NodeRef::new();
 
-    html::div()
-        .node_ref(root)
-        .class("views-switch")
-        .on(
-            ev::keydown,
-            disclosure::closed_on_escape(
-                move || open.get_untracked(),
-                move || open.set(false),
-                button,
-            ),
-        )
-        .child((
-            html::button()
-                .node_ref(button)
-                .r#type("button")
-                .class("views-button")
-                .attr("aria-current", here.then_some("page"))
-                .attr("aria-expanded", move || open.get().to_string())
-                .on(ev::click, move |_| open.update(|open| *open = !*open))
-                .child((
-                    html::span().child(speech::said(named)),
-                    (views.here != Some(Viewing::Feedback)).then(|| counted(pending)),
-                    icons::mark(Icon::Open),
-                )),
-            move || {
-                open.get().then(|| {
-                    html::nav()
-                        .class("views-list")
-                        .attr("aria-label", speech::said("masthead-views"))
-                        .on(ev::click, move |_| open.set(false))
-                        .child(views.tabs())
-                })
-            },
-        ))
+    disclosure.holder().class("views-switch").child((
+        disclosure
+            .button()
+            .class("views-button")
+            .attr("aria-current", here.then_some("page"))
+            .child((
+                html::span().child(speech::said(named)),
+                (views.here != Some(Viewing::Feedback)).then(|| counted(pending)),
+                icons::mark(Icon::Open),
+            )),
+        disclosure.shown(move || {
+            html::nav()
+                .class("views-list")
+                .attr("aria-label", speech::said("masthead-views"))
+                .on(ev::click, move |_| disclosure.close())
+                .child(views.tabs())
+        }),
+    ))
 }
 
 /// How much feedback is still to be worked through, when there is any.

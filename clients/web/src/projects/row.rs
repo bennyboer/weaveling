@@ -10,7 +10,7 @@ use crate::projects::overlays::Overlays;
 use crate::projects::workspace::Workspace;
 use crate::shared::browser::moment;
 use crate::shared::browser::route;
-use crate::shared::components::disclosure;
+use crate::shared::components::disclosure::Disclosure;
 use crate::speech;
 
 /// A project in the workspace's list: its name leading into it, when it last changed, and its menu;
@@ -21,7 +21,7 @@ pub struct ProjectRow {
     renaming: RwSignal<bool>,
     draft: RwSignal<String>,
     field: NodeRef<Input>,
-    menu_button: NodeRef<html::Button>,
+    disclosure: Disclosure,
     owning: Memo<bool>,
     workspace: Workspace,
     overlays: Overlays,
@@ -31,12 +31,13 @@ impl ProjectRow {
     pub fn of(project: Project, workspace: Workspace, overlays: Overlays) -> Self {
         let roles = expect_context::<Roles>();
         let owned = project.id.to_string();
+        let disclosure = Disclosure::of_row(overlays.menu, project.id.clone());
         let row = Self {
             draft: RwSignal::new(project.name.clone()),
             project: StoredValue::new(project),
             renaming: RwSignal::new(false),
             field: NodeRef::new(),
-            menu_button: NodeRef::new(),
+            disclosure,
             owning: Memo::new(move |_| roles.owns(&owned)),
             workspace,
             overlays,
@@ -78,11 +79,6 @@ impl ProjectRow {
 
     fn blank(self) -> bool {
         self.draft.with(|draft| draft.trim().is_empty())
-    }
-
-    fn menu_open(self) -> bool {
-        self.project
-            .with_value(|project| self.overlays.menu.is_open(&project.id))
     }
 
     pub fn view(self) -> impl IntoView {
@@ -150,35 +146,19 @@ impl ProjectRow {
     }
 
     /// The menu that renames or trashes the project, which only its owner sees.
-    /// Escape closes it and gives the focus back to its button, as trashing does before it asks.
+    /// Trashing gives the focus back to its button before it asks.
     fn menu(self) -> impl IntoView {
-        html::div()
-            .class("actions")
-            .on(ev::click, crate::shared::components::clicks::kept_inside)
-            .on(
-                ev::keydown,
-                disclosure::closed_on_escape(
-                    move || self.menu_open(),
-                    move || self.overlays.menu.close(),
-                    self.menu_button,
-                ),
-            )
-            .child((
-                move || self.owning.get().then(|| self.menu_button()),
-                move || self.menu_open().then(|| self.menu_items()),
-            ))
+        self.disclosure.holder().class("actions").child((
+            move || self.owning.get().then(|| self.menu_button()),
+            self.disclosure.shown(move || self.menu_items()),
+        ))
     }
 
     fn menu_button(self) -> impl IntoView {
-        html::button()
-            .node_ref(self.menu_button)
+        self.disclosure
+            .button()
             .class("menu-button")
             .attr("aria-label", speech::said("project-more-actions"))
-            .attr("aria-expanded", move || self.menu_open().to_string())
-            .on(ev::click, move |_| {
-                self.project
-                    .with_value(|project| self.overlays.menu.toggle(&project.id))
-            })
             .child(crate::projects::row::kebab())
     }
 
@@ -186,15 +166,15 @@ impl ProjectRow {
         html::div().class("menu").child((
             html::button()
                 .on(ev::click, move |_| {
-                    self.overlays.menu.close();
+                    self.disclosure.close();
                     self.begin_renaming();
                 })
                 .child(speech::said("project-rename")),
             html::button()
                 .class("danger")
                 .on(ev::click, move |_| {
-                    self.overlays.menu.close();
-                    disclosure::focus_given_back(self.menu_button);
+                    self.disclosure.close();
+                    self.disclosure.give_focus_back();
                     self.overlays.ask_to_trash(self.project.get_value());
                 })
                 .child(speech::said("project-trash")),

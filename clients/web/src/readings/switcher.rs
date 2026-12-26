@@ -1,13 +1,12 @@
 use leptos::prelude::*;
-use leptos::{IntoView, ev, html};
-use wasm_bindgen::JsCast;
-use web_sys::Node;
+use leptos::{IntoView, html};
 
 use crate::members::roles::Roles;
 use crate::readings::reading_bar::ReadingBar;
 use crate::readings::reading_copies::ListedReadingCopy;
 use crate::readings::what_to_read::WhatToRead;
 use crate::shared::browser::moment;
+use crate::shared::components::disclosure::Disclosure;
 use crate::speech;
 
 /// The id of the panel the switcher opens.
@@ -15,24 +14,6 @@ pub(super) const PANEL: &str = "what-to-read";
 
 pub(super) fn day(moment: time::OffsetDateTime) -> String {
     moment::human_day(moment)
-}
-
-/// Closes what `open` shows once a click lands anywhere outside `holder`.
-pub(crate) fn closed_when_clicked_away(holder: NodeRef<html::Div>, open: RwSignal<bool>) {
-    let clicking_away = window_event_listener(ev::click, move |event| {
-        let inside = holder
-            .get_untracked()
-            .zip(
-                event
-                    .target()
-                    .and_then(|target| target.dyn_into::<Node>().ok()),
-            )
-            .is_some_and(|(held, clicked)| held.contains(Some(&clicked)));
-        if !inside {
-            _ = open.try_set(false);
-        }
-    });
-    on_cleanup(move || clicking_away.remove());
 }
 
 /// The mark of the live work: a dot and the word, as it follows the authors' changes.
@@ -47,8 +28,7 @@ pub(super) fn live_mark() -> impl IntoView {
 #[derive(Clone, Copy)]
 pub(crate) struct Switcher {
     pub(super) bar: ReadingBar,
-    open: RwSignal<bool>,
-    button: NodeRef<html::Button>,
+    disclosure: Disclosure,
     pub(super) may_share: Memo<bool>,
 }
 
@@ -58,8 +38,7 @@ impl Switcher {
 
         Self {
             bar,
-            open: RwSignal::new(false),
-            button: NodeRef::new(),
+            disclosure: Disclosure::new(),
             may_share: Memo::new(move |_| bar.slug.with_value(|slug| roles.may_write(slug))),
         }
     }
@@ -98,43 +77,30 @@ impl Switcher {
 
     /// Closes the panel, and gives the focus back to the switcher.
     pub(super) fn close(self) {
-        self.open.set(false);
-        if let Some(button) = self.button.get_untracked() {
-            _ = button.focus();
-        }
+        self.disclosure.close();
+        self.disclosure.give_focus_back();
     }
 
     /// Closes the panel, and opens the dialog that makes a new copy.
     pub(super) fn share(self) {
-        self.open.set(false);
+        self.disclosure.close();
         self.bar.sharing.set(true);
     }
 
     pub(crate) fn view(self) -> impl IntoView {
-        let holder: NodeRef<html::Div> = NodeRef::new();
-        crate::readings::switcher::closed_when_clicked_away(holder, self.open);
-
-        html::div().class("switching").node_ref(holder).child((
-            html::button()
-                .node_ref(self.button)
-                .r#type("button")
+        self.disclosure.holder().class("switching").child((
+            self.disclosure
+                .button()
                 .class("switcher")
                 .attr("aria-haspopup", "dialog")
                 .attr("aria-controls", PANEL)
-                .attr("aria-expanded", move || self.open.get().to_string())
-                .on(ev::click, move |_| {
-                    self.open.update(|shown| *shown = !*shown)
-                })
                 .child((
                     html::small().child(speech::said("reading-reading")),
                     html::b().child(move || self.name()),
                     html::span().class("when").child(move || self.when()),
                 )),
-            move || {
-                self.open
-                    .get()
-                    .then(|| untrack(|| WhatToRead::in_switcher(self)).view())
-            },
+            self.disclosure
+                .shown(move || untrack(|| WhatToRead::in_switcher(self)).view()),
         ))
     }
 }

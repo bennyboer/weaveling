@@ -31,6 +31,12 @@ Here too, the server's logs may contain your IP address. They are likewise delet
 
 Your data stays until you delete your account. The app is still at an early stage of development, so we may delete all of its data completely from time to time.
 
+## The demo at demo.weaveling.de
+
+The demo runs entirely in your browser. What you write there is stored only in your browser (IndexedDB), so that it is still there on your next visit. It reaches neither us nor any other provider. This storage is strictly necessary for the demo and so needs no consent (§ 25 (2) TDDDG). You can delete it at any time in your browser's settings.
+
+The demo is delivered through GitHub Pages by GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, USA. For this, GitHub processes your IP address and, by its own account, logs it for security purposes. The legal basis is our legitimate interest in offering the demo freely (Art. 6 (1) (f) GDPR). GitHub is certified under the EU-US Data Privacy Framework. The transfer to the USA is therefore based on the adequacy decision of the European Commission (Art. 45 GDPR). More on this is in [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
 ## Hosting
 
 The server is run by Contabo GmbH, Welfenstraße 22, 81541 Munich, in a data centre in the EU. We have a data processing agreement with Contabo (Art. 28 GDPR).

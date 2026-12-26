@@ -1,10 +1,12 @@
 use std::path::PathBuf;
 
 use axum::Router;
+use axum::extract::Request;
 use axum::extract::State;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware;
+use axum::middleware::Next;
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing;
 use tower_http::services::ServeDir;
@@ -41,9 +43,34 @@ pub fn serving_the_client(routes: Router, client: ServedClient) -> Router {
     let served = Router::new()
         .route("/", page)
         .fallback_service(files)
+        .layer(middleware::from_fn_with_state(
+            client,
+            crate::client::page_where_no_file_could_be,
+        ))
         .layer(middleware::map_response(crate::client::asked_again));
 
     routes.merge(served)
+}
+
+/// The longest name a file may have, and the longest path, on the systems the server runs on.
+const LONGEST_NAME: usize = 255;
+const LONGEST_PATH: usize = 4096;
+
+/// Answers with the page, as for any address without a file, where the address is longer than any file's could be.
+/// Asked for such a file, the system refuses with an error of its own instead of saying there is none.
+async fn page_where_no_file_could_be(
+    State(client): State<ServedClient>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let path = request.uri().path();
+    let too_long =
+        path.len() > LONGEST_PATH || path.split('/').any(|part| part.len() > LONGEST_NAME);
+
+    match too_long {
+        true => crate::client::page(State(client)).await,
+        false => next.run(request).await,
+    }
 }
 
 /// Lets the browser keep what it was handed, as long as it asks again before using it.

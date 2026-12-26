@@ -5,6 +5,7 @@ use crate::guests::known_guests::KnownGuests;
 use crate::guests::model::{GuestInvitation, InReadingCopy, KnownGuest, KnownGuestId};
 use crate::guests::row_menu;
 use crate::shared::browser::moment;
+use crate::shared::components::disclosure::Disclosure;
 use crate::speech;
 
 /// One known guest: their name, the copies they joined, when they were last contacted,
@@ -44,30 +45,24 @@ impl KnownRow {
         self,
         made: impl Fn(Vec<GuestInvitation>) + Copy + Send + Sync + 'static,
     ) -> impl IntoView {
-        let open = Memo::new(move |_| self.known.menu.is_open(&self.id()));
+        let disclosure = Disclosure::of_row(self.known.menu, self.id());
         let labelled = self
             .name
             .with_value(|name| speech::say_with("links-more", &[("link", name.as_str().into())]));
 
         html::li().class("link").child((
             self.what(),
-            html::div()
-                .class("acts")
-                .on(ev::click, crate::shared::components::clicks::kept_inside)
-                .child((
-                    self.in_reading_copy(made),
-                    html::button()
-                        .r#type("button")
-                        .class("quiet wide")
-                        .on(ev::click, move |_| self.ask())
-                        .child(speech::said("known-remove")),
-                    row_menu::row_menu(
-                        labelled,
-                        open,
-                        move || self.known.menu.toggle(&self.id()),
-                        move || row_menu::row_menu_item("known-remove", true, move || self.ask()),
-                    ),
-                )),
+            html::div().class("acts").child((
+                self.in_reading_copy(made),
+                html::button()
+                    .r#type("button")
+                    .class("quiet wide")
+                    .on(ev::click, move |_| self.ask())
+                    .child(speech::said("known-remove")),
+                row_menu::row_menu(labelled, disclosure, move || {
+                    row_menu::row_menu_item("known-remove", true, move || self.ask())
+                }),
+            )),
         ))
     }
 

@@ -1,8 +1,8 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::readings::switcher;
 use crate::shared::browser::kept;
+use crate::shared::components::disclosure::Disclosure;
 use crate::speech;
 
 const PANEL: &str = "reading-set-up";
@@ -140,50 +140,34 @@ pub fn set_up_button(set_up: SetUp) -> impl IntoView {
 #[derive(Clone, Copy)]
 struct SetUpButton {
     set_up: SetUp,
-    open: RwSignal<bool>,
-    button: NodeRef<html::Button>,
-    holder: NodeRef<html::Div>,
+    disclosure: Disclosure,
 }
 
 impl SetUpButton {
     fn of(set_up: SetUp) -> Self {
-        let set_up_button = Self {
+        Self {
             set_up,
-            open: RwSignal::new(false),
-            button: NodeRef::new(),
-            holder: NodeRef::new(),
-        };
-        switcher::closed_when_clicked_away(set_up_button.holder, set_up_button.open);
-
-        set_up_button
-    }
-
-    fn toggle(self) {
-        self.open.update(|shown| *shown = !*shown);
+            disclosure: Disclosure::new(),
+        }
     }
 
     /// Closes the panel, and gives the focus back to the button.
     fn close(self) {
-        self.open.set(false);
-        if let Some(button) = self.button.get_untracked() {
-            _ = button.focus();
-        }
+        self.disclosure.close();
+        self.disclosure.give_focus_back();
     }
 
     fn view(self) -> impl IntoView {
-        html::div().class("set-up").node_ref(self.holder).child((
-            html::button()
-                .node_ref(self.button)
-                .r#type("button")
+        self.disclosure.holder().class("set-up").child((
+            self.disclosure
+                .button()
                 .class("set-up-button")
                 .attr("aria-label", speech::said("reading-set-up"))
                 .attr("title", speech::said("reading-set-up"))
                 .attr("aria-haspopup", "dialog")
                 .attr("aria-controls", PANEL)
-                .attr("aria-expanded", move || self.open.get().to_string())
-                .on(ev::click, move |_| self.toggle())
                 .child(html::span().attr("aria-hidden", "true").child("Aa")),
-            move || self.open.get().then(|| self.panel()),
+            self.disclosure.shown(move || self.panel()),
         ))
     }
 

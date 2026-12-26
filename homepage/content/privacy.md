@@ -31,6 +31,12 @@ Auch hier können die Protokolle des Servers Ihre IP-Adresse enthalten. Sie werd
 
 Ihre Daten bleiben, bis Sie Ihr Konto löschen. Die Anwendung befindet sich noch in einem frühen Entwicklungsstadium, daher kann es vorkommen, dass wir alle Daten periodisch vollständig löschen.
 
+## Die Demo unter demo.weaveling.de
+
+Die Demo läuft ganz in Ihrem Browser. Was Sie dort schreiben, speichert sie nur in Ihrem Browser (IndexedDB), damit es beim nächsten Besuch noch da ist. Es erreicht weder uns noch einen anderen Anbieter. Diese Speicherung ist für die Demo technisch notwendig und braucht deshalb keine Einwilligung (§ 25 Abs. 2 TDDDG). Sie können sie jederzeit in den Einstellungen Ihres Browsers löschen.
+
+Ausgeliefert wird die Demo über GitHub Pages von GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, USA. Dabei verarbeitet GitHub Ihre IP-Adresse und protokolliert sie nach eigenen Angaben aus Sicherheitsgründen. Rechtsgrundlage ist unser berechtigtes Interesse, die Demo frei zugänglich anzubieten (Art. 6 Abs. 1 lit. f DSGVO). GitHub ist unter dem EU-US Data Privacy Framework zertifiziert. Die Übermittlung in die USA stützt sich daher auf den Angemessenheitsbeschluss der EU-Kommission (Art. 45 DSGVO). Mehr dazu steht in der [Datenschutzerklärung von GitHub](https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement).
+
 ## Hosting
 
 Der Server steht bei der Contabo GmbH, Welfenstraße 22, 81541 München, in einem Rechenzentrum in der EU. Mit Contabo besteht ein Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO).

@@ -51,11 +51,9 @@ pub(super) fn follow_the_pointer_and_the_keys(
         dragging_from.set_value(None);
         choosing_by_dragging.set_value(false);
     });
-    let clicking = window_event_listener(ev::click, move |_| desk.margin.let_go());
     let copying = window_event_listener(ev::copy, move |event| desk.copying.copied(&event));
     let typing = window_event_listener(ev::keydown, move |event| typed(&event, desk));
     on_cleanup(move || {
-        clicking.remove();
         pressing.remove();
         dragging.remove();
         letting_go.remove();

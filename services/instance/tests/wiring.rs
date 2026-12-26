@@ -160,6 +160,31 @@ async fn the_client_is_handed_out_beside_the_api_its_page_at_every_address_of_it
     );
 }
 
+#[tokio::test]
+async fn an_address_no_file_could_have_is_answered_with_the_page_too() {
+    // given: a built client, handed out by the server
+    let client = ServedClient {
+        dir: a_built_client(),
+        page: CLIENT_PAGE,
+        changes_told_at: None,
+    };
+
+    // expect: an address with a part longer than any file name gets the page, as any other address does
+    for address in [
+        format!("/{}", "a".repeat(300)),
+        format!("/pkg/{}.js", "b".repeat(300)),
+        format!("/{}", "c/".repeat(3000)),
+    ] {
+        let (status, page) = handed_out(client.clone(), &address).await;
+        assert_eq!(status, StatusCode::OK, "{} bytes", address.len());
+        assert!(
+            page.contains("<title>Weaveling</title>"),
+            "{} bytes",
+            address.len()
+        );
+    }
+}
+
 /// What the server hands out for an address, asked by a browser that takes these encodings, if any.
 async fn handed_out_encoded(
     client: ServedClient,

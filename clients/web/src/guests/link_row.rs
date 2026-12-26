@@ -6,6 +6,7 @@ use crate::guests::model::{GuestInvitation, GuestInvitationId};
 use crate::guests::row_menu;
 use crate::shared::browser::moment;
 use crate::shared::browser::route;
+use crate::shared::components::disclosure::Disclosure;
 use crate::speech;
 
 /// One link: what it is for, or the address it was made for, how many joined,
@@ -132,38 +133,30 @@ impl LinkRow {
     /// may follow it, mailed again where it was made for an address nobody joined from yet, and withdrawn, asked first.
     /// On a narrow screen, all but the copying go into a menu of their own.
     fn acts(self, address: Option<String>) -> impl IntoView {
-        let open = Memo::new(move |_| self.invitations.menu.is_open(&self.id()));
+        let disclosure = Disclosure::of_row(self.invitations.menu, self.id());
         let labelled = speech::say_with("links-more", &[("link", self.named.get_value().into())]);
 
-        html::div()
-            .class("acts")
-            .on(ev::click, crate::shared::components::clicks::kept_inside)
-            .child((
-                address.map(|address| {
-                    crate::shared::components::copy_button::copy_button("links-copy", address)
-                }),
-                self.may_be_mailed_again().then(|| {
-                    html::button()
-                        .r#type("button")
-                        .class("wide")
-                        .attr("aria-busy", move || {
-                            self.invitations.mailing_again.busy_on(&self.id())
-                        })
-                        .on(ev::click, move |_| self.ask(Question::MailAgain))
-                        .child(speech::said("links-mail-again"))
-                }),
+        html::div().class("acts").child((
+            address.map(|address| {
+                crate::shared::components::copy_button::copy_button("links-copy", address)
+            }),
+            self.may_be_mailed_again().then(|| {
                 html::button()
                     .r#type("button")
-                    .class("quiet wide")
-                    .on(ev::click, move |_| self.ask(Question::Withdraw))
-                    .child(speech::said("links-withdraw")),
-                row_menu::row_menu(
-                    labelled,
-                    open,
-                    move || self.invitations.menu.toggle(&self.id()),
-                    move || self.menu_items(),
-                ),
-            ))
+                    .class("wide")
+                    .attr("aria-busy", move || {
+                        self.invitations.mailing_again.busy_on(&self.id())
+                    })
+                    .on(ev::click, move |_| self.ask(Question::MailAgain))
+                    .child(speech::said("links-mail-again"))
+            }),
+            html::button()
+                .r#type("button")
+                .class("quiet wide")
+                .on(ev::click, move |_| self.ask(Question::Withdraw))
+                .child(speech::said("links-withdraw")),
+            row_menu::row_menu(labelled, disclosure, move || self.menu_items()),
+        ))
     }
 
     fn menu_items(self) -> impl IntoView {

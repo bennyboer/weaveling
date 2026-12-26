@@ -8,9 +8,8 @@ use crate::accounts::{HeldKey, SecondFactorInUse, authenticator};
 use crate::shared::browser::moment;
 use crate::shared::components::blocks;
 use crate::shared::components::blocks::Row;
-use crate::shared::components::disclosure;
+use crate::shared::components::disclosure::Disclosure;
 use crate::shared::components::icons::{self, Icon};
-use crate::shared::components::open_menu::OpenMenu;
 use crate::speech;
 
 const THE_APP: &str = "app";
@@ -77,47 +76,24 @@ fn way_menu(
     labelled: String,
     items: Vec<MenuItem>,
 ) -> impl IntoView {
-    let menu = overview.menu;
-    let this = StoredValue::new(named);
-    let open = Memo::new(move |_| this.with_value(|this| menu.is_open(this)));
+    let disclosure = Disclosure::of_row(overview.menu, named);
     let items = StoredValue::new(items);
-    let button: NodeRef<html::Button> = NodeRef::new();
 
-    html::div()
-        .class("way-actions")
-        .on(ev::click, crate::shared::components::clicks::kept_inside)
-        .on(
-            ev::keydown,
-            disclosure::closed_on_escape(
-                move || open.get_untracked(),
-                move || menu.close(),
-                button,
-            ),
-        )
-        .child((
-            html::button()
-                .node_ref(button)
-                .r#type("button")
-                .class("menu-button")
-                .attr("aria-label", labelled.clone())
-                .attr("title", labelled)
-                .attr("aria-expanded", move || open.get().to_string())
-                .on(ev::click, move |_| {
-                    this.with_value(|this| menu.toggle(this))
-                })
-                .child(icons::mark(Icon::More)),
-            move || open.get().then(|| menu_items(menu, items, button)),
-        ))
+    disclosure.holder().class("way-actions").child((
+        disclosure
+            .button()
+            .class("menu-button")
+            .attr("aria-label", labelled.clone())
+            .attr("title", labelled)
+            .child(icons::mark(Icon::More)),
+        disclosure.shown(move || menu_items(disclosure, items)),
+    ))
 }
 
-fn menu_items(
-    menu: OpenMenu<String>,
-    items: StoredValue<Vec<MenuItem>>,
-    button: NodeRef<html::Button>,
-) -> impl IntoView {
+fn menu_items(disclosure: Disclosure, items: StoredValue<Vec<MenuItem>>) -> impl IntoView {
     html::div()
         .class("menu")
-        .on(ev::click, move |_| disclosure::focus_given_back(button))
+        .on(ev::click, move |_| disclosure.give_focus_back())
         .child(items.with_value(|listed| {
             listed
                 .iter()
@@ -127,7 +103,7 @@ fn menu_items(
                         .r#type("button")
                         .class(("danger", *danger))
                         .on(ev::click, move |_| {
-                            menu.close();
+                            disclosure.close();
                             items.with_value(|listed| (listed[at].2)());
                         })
                         .child(speech::said(label))

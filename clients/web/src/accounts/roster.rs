@@ -2,7 +2,6 @@ use std::future::Future;
 use std::mem;
 
 use accounts_contract::refused;
-use leptos::ev;
 use leptos::prelude::*;
 use time::OffsetDateTime;
 
@@ -87,7 +86,6 @@ impl Roster {
             menu: OpenMenu::new(),
         };
         roster.take_in_each_page();
-        roster.close_the_menu_when_away();
         roster.load(None);
 
         roster
@@ -107,19 +105,6 @@ impl Roster {
                 return;
             }
             untrack(|| self.accounts.take_in_all(listed));
-        });
-    }
-
-    fn close_the_menu_when_away(self) {
-        let clicking_away = window_event_listener(ev::click, move |_| self.menu.close());
-        let escaping = window_event_listener(ev::keydown, move |event| {
-            if event.key() == "Escape" {
-                self.menu.close();
-            }
-        });
-        on_cleanup(move || {
-            clicking_away.remove();
-            escaping.remove();
         });
     }
 

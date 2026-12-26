@@ -5,84 +5,51 @@ use leptos_router::components::A;
 use crate::accounts::{CurrentSession, SignInState};
 use crate::shared::browser::route;
 use crate::shared::browser::theme;
-use crate::shared::components::disclosure;
+use crate::shared::components::disclosure::Disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::speech;
 use crate::speech::picker;
 
 pub fn more_menu(project: Option<String>, sharing: RwSignal<bool>) -> impl IntoView {
-    let open = RwSignal::new(false);
-    let button: NodeRef<html::Button> = NodeRef::new();
+    let disclosure = Disclosure::new();
     let session = expect_context::<CurrentSession>();
     let signed_in = Memo::new(move |_| matches!(session.state(), SignInState::SignedIn(_)));
 
-    let root: NodeRef<html::Div> = NodeRef::new();
-    crate::shared::components::clicks::closed_by_a_click_outside(root, move || open.set(false));
-    let escaping = window_event_listener(ev::keydown, move |event| {
-        if event.key() == "Escape" {
-            open.set(false);
-        }
-    });
-    on_cleanup(move || escaping.remove());
-
-    html::div()
-        .node_ref(root)
-        .class("more")
-        .on(
-            ev::keydown,
-            disclosure::closed_on_escape(
-                move || open.get_untracked(),
-                move || open.set(false),
-                button,
-            ),
-        )
-        .child((
-            html::button()
-                .node_ref(button)
-                .r#type("button")
-                .class("more-button")
+    disclosure.holder().class("more").child((
+        disclosure
+            .button()
+            .class("more-button")
+            .attr("aria-label", speech::said("masthead-more"))
+            .attr("title", speech::said("masthead-more"))
+            .attr("aria-haspopup", "dialog")
+            .child(icons::mark(Icon::More)),
+        disclosure.shown(move || {
+            html::div()
+                .class("menu more-menu")
+                .role("dialog")
                 .attr("aria-label", speech::said("masthead-more"))
-                .attr("title", speech::said("masthead-more"))
-                .attr("aria-haspopup", "dialog")
-                .attr("aria-expanded", move || open.get().to_string())
-                .on(ev::click, move |_| open.update(|open| *open = !*open))
-                .child(icons::mark(Icon::More)),
-            move || {
-                open.get().then(|| {
-                    html::div()
-                        .class("menu more-menu")
-                        .role("dialog")
-                        .attr("aria-label", speech::said("masthead-more"))
-                        .child((
-                            signed_in
-                                .get()
-                                .then(|| project.clone())
-                                .flatten()
-                                .map(|project| this_project(project, open, sharing, button)),
-                            html::section()
-                                .child((html::h2().child(speech::said("theme")), theme::picker())),
-                            html::section().child((
-                                html::h2().child(speech::said("language")),
-                                picker::picker(),
-                            )),
-                        ))
-                })
-            },
-        ))
+                .child((
+                    signed_in
+                        .get()
+                        .then(|| project.clone())
+                        .flatten()
+                        .map(|project| this_project(project, disclosure, sharing)),
+                    html::section()
+                        .child((html::h2().child(speech::said("theme")), theme::picker())),
+                    html::section()
+                        .child((html::h2().child(speech::said("language")), picker::picker())),
+                ))
+        }),
+    ))
 }
 
-fn this_project(
-    project: String,
-    open: RwSignal<bool>,
-    sharing: RwSignal<bool>,
-    button: NodeRef<html::Button>,
-) -> impl IntoView {
+fn this_project(project: String, disclosure: Disclosure, sharing: RwSignal<bool>) -> impl IntoView {
     html::section().class("this-project").child((
         html::h2().child(speech::said("masthead-this-project")),
         html::div().class("actions").child((
             view! {
-                <A href=route::members(&project) on:click=move |_| open.set(false)>
+                <A href=route::members(&project) on:click=move |_| disclosure.close()>
                     {icons::mark(Icon::People)}
                     <span>{speech::said("members-link")}</span>
                 </A>
@@ -90,8 +57,8 @@ fn this_project(
             html::button()
                 .r#type("button")
                 .on(ev::click, move |_| {
-                    open.set(false);
-                    disclosure::focus_given_back(button);
+                    disclosure.close();
+                    disclosure.give_focus_back();
                     sharing.set(true);
                 })
                 .child((

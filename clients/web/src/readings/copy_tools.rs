@@ -6,7 +6,7 @@ use crate::readings::copy_extension::CopyExtension;
 use crate::readings::copy_renaming::CopyRenaming;
 use crate::readings::left_off::Progress;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
-use crate::readings::switcher;
+use crate::shared::components::disclosure::Disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::speech;
@@ -53,9 +53,8 @@ pub fn copy_tools(progress: Progress, changing: Option<Changing>) -> impl IntoVi
 struct CopyTools {
     progress: Progress,
     changing: Option<Changing>,
-    open: RwSignal<bool>,
+    disclosure: Disclosure,
     asking: RwSignal<Option<Asking>>,
-    button: NodeRef<html::Button>,
     may_change: Memo<bool>,
 }
 
@@ -66,9 +65,8 @@ impl CopyTools {
         Self {
             progress,
             changing,
-            open: RwSignal::new(false),
+            disclosure: Disclosure::new(),
             asking: RwSignal::new(None),
-            button: NodeRef::new(),
             may_change: Memo::new(move |_| {
                 chosen.is_some_and(|chosen| {
                     chosen.with(|held| held.as_ref().is_some_and(|copy| copy.may_change))
@@ -79,10 +77,8 @@ impl CopyTools {
 
     /// Closes the menu, and gives the focus back to its button.
     fn close(self) {
-        self.open.set(false);
-        if let Some(button) = self.button.get_untracked() {
-            _ = button.focus();
-        }
+        self.disclosure.close();
+        self.disclosure.give_focus_back();
     }
 
     /// Closes the menu, and opens one of its dialogs, which gives the focus back to the menu's button.
@@ -98,23 +94,15 @@ impl CopyTools {
     }
 
     fn view(self) -> impl IntoView {
-        let holder: NodeRef<html::Div> = NodeRef::new();
-        switcher::closed_when_clicked_away(holder, self.open);
-
-        html::div().class("copy-tools").node_ref(holder).child((
-            html::button()
-                .node_ref(self.button)
-                .r#type("button")
+        self.disclosure.holder().class("copy-tools").child((
+            self.disclosure
+                .button()
                 .class("tools-button")
                 .attr("aria-label", speech::said("copy-tools"))
                 .attr("title", speech::said("copy-tools"))
                 .attr("aria-controls", MENU)
-                .attr("aria-expanded", move || self.open.get().to_string())
-                .on(ev::click, move |_| {
-                    self.open.update(|shown| *shown = !*shown)
-                })
                 .child(icons::mark(Icon::More)),
-            move || self.open.get().then(|| self.menu()),
+            self.disclosure.shown(move || self.menu()),
             move || self.dialog(),
         ))
     }

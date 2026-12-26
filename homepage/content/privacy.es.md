@@ -31,6 +31,12 @@ También aquí los registros del servidor pueden contener su dirección IP. Igua
 
 Sus datos se conservan hasta que elimine su cuenta. La aplicación está todavía en una fase temprana de desarrollo, por lo que puede ocurrir que borremos todos sus datos por completo de vez en cuando.
 
+## La demo en demo.weaveling.de
+
+La demo funciona por completo en su navegador. Lo que escriba allí solo se guarda en su navegador (IndexedDB), para que siga ahí en su próxima visita. No nos llega ni a nosotros ni a ningún otro proveedor. Este almacenamiento es técnicamente necesario para la demo y por eso no requiere consentimiento (§ 25, apdo. 2 TDDDG). Puede borrarlo en cualquier momento en los ajustes de su navegador.
+
+La demo se sirve a través de GitHub Pages de GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, EE. UU. Para ello, GitHub trata su dirección IP y, según indica, la registra por motivos de seguridad. La base jurídica es nuestro interés legítimo en ofrecer la demo de libre acceso (art. 6, apdo. 1, letra f del RGPD). GitHub está certificado en el Marco de Privacidad de Datos UE-EE. UU. Por eso, la transferencia a EE. UU. se basa en la decisión de adecuación de la Comisión Europea (art. 45 del RGPD). Encontrará más información en la [declaración de privacidad de GitHub](https://docs.github.com/es/site-policy/privacy-policies/github-general-privacy-statement).
+
 ## Alojamiento
 
 El servidor está en Contabo GmbH, Welfenstraße 22, 81541 Múnich, en un centro de datos en la UE. Tenemos con Contabo un contrato de encargo de tratamiento (art. 28 del RGPD).

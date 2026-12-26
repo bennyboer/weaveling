@@ -11,6 +11,7 @@ smart_punctuation = false
 
 [extra]
 app = "https://app.weaveling.de"
+demo = "https://demo.weaveling.de"
 github = "https://github.com/bennyboer/weaveling"
 languages = [
   { code = "de", html = "de", name = "Deutsch", short = "DE" },
@@ -29,6 +30,9 @@ language = "Sprache"
 home = "Startseite"
 imprint = "Impressum"
 privacy = "Datenschutz"
+try_demo = "Demo ausprobieren"
+demo = "Demo"
+demo_note = "Die Demo läuft ganz in deinem Browser. Was du dort schreibst, bleibt in ihm."
 
 [languages.en]
 title = "Weaveling"
@@ -42,6 +46,9 @@ language = "Language"
 home = "Home"
 imprint = "Legal notice"
 privacy = "Privacy"
+try_demo = "Try the demo"
+demo = "Demo"
+demo_note = "The demo runs entirely in your browser. What you write there stays in it."
 
 [languages.es]
 title = "Weaveling"
@@ -55,6 +62,9 @@ language = "Idioma"
 home = "Inicio"
 imprint = "Aviso legal"
 privacy = "Privacidad"
+try_demo = "Probar la demo"
+demo = "Demo"
+demo_note = "La demo funciona por completo en tu navegador. Lo que escribes allí se queda en él."
 
 [languages.fr]
 title = "Weaveling"
@@ -68,6 +78,9 @@ language = "Langue"
 home = "Accueil"
 imprint = "Mentions légales"
 privacy = "Confidentialité"
+try_demo = "Essayer la démo"
+demo = "Démo"
+demo_note = "La démo fonctionne entièrement dans votre navigateur. Ce que vous y écrivez y reste."
 
 [languages.pt-br]
 title = "Weaveling"
@@ -81,3 +94,6 @@ language = "Idioma"
 home = "Início"
 imprint = "Aviso legal"
 privacy = "Privacidade"
+try_demo = "Experimentar a demo"
+demo = "Demo"
+demo_note = "A demo roda inteiramente no seu navegador. O que você escreve lá fica nele."

@@ -65,7 +65,6 @@ pub fn App() -> impl IntoView {
     provide_context(FollowedFeedback::none());
     crate::accounts::follow_the_accounts_language(session, speech);
 
-    window_event_listener(ev::click, move |_| overlays.menu.close());
     window_event_listener(ev::keydown, move |event| {
         if event.key() == "Escape" {
             overlays.close_all();

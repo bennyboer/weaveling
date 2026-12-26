@@ -23,6 +23,7 @@ pub(super) enum Face {
 
 /// A menu in the margin, beside what it is marked on: a button that opens it, and its items once open.
 /// Opened by the keys, it puts the focus on its first item; the arrows step through the items.
+/// A click anywhere outside it closes it.
 #[derive(Clone, Copy)]
 pub(super) struct MarginMenu {
     named: &'static str,
@@ -31,6 +32,7 @@ pub(super) struct MarginMenu {
     kind: Menu,
     desk: WritingDesk,
     open: Memo<bool>,
+    holder: NodeRef<Div>,
     menu: NodeRef<Div>,
 }
 
@@ -49,8 +51,25 @@ impl MarginMenu {
             kind,
             desk,
             open: Memo::new(move |_| marked.with_value(|marked| desk.margin.is_open(marked, kind))),
+            holder: NodeRef::new(),
             menu: NodeRef::new(),
         };
+        crate::shared::components::disclosure::closed_by_a_click_outside(
+            move || {
+                margin_menu
+                    .holder
+                    .try_get_untracked()
+                    .flatten()
+                    .map(Element::from)
+                    .into_iter()
+                    .collect()
+            },
+            move || {
+                if margin_menu.open.try_get_untracked().unwrap_or(false) {
+                    desk.margin.let_go();
+                }
+            },
+        );
         Effect::new(move || {
             if let Some(shown) = margin_menu.menu.get()
                 && desk.margin.opened_by_keys()
@@ -70,7 +89,7 @@ impl MarginMenu {
     pub(super) fn view(self, items: impl Fn() -> AnyView + Send + Sync + 'static) -> impl IntoView {
         html::div()
             .class("margin-actions")
-            .on(ev::click, crate::shared::components::clicks::kept_inside)
+            .node_ref(self.holder)
             .child((self.button(), move || {
                 self.open.get().then(|| {
                     html::div()

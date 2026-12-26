@@ -6,7 +6,7 @@ use crate::accounts::{CurrentSession, SignInState, SignedInAccount};
 use crate::assets::service as assets;
 use crate::shared::browser::route;
 use crate::shared::components::avatar;
-use crate::shared::components::disclosure;
+use crate::shared::components::disclosure::Disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::shared::components::image;
@@ -20,43 +20,18 @@ pub fn account_in_masthead() -> impl IntoView {
 }
 
 /// The signed-in account's button in the masthead, and the menu it opens.
-/// A click elsewhere or Escape closes the menu; Escape inside it gives the focus back to the button.
 #[derive(Clone, Copy)]
 struct AccountMenu {
     session: CurrentSession,
-    open: RwSignal<bool>,
-    root: NodeRef<html::Div>,
-    button: NodeRef<html::Button>,
+    disclosure: Disclosure,
 }
 
 impl AccountMenu {
     fn in_the_masthead() -> Self {
-        let menu = Self {
+        Self {
             session: expect_context::<CurrentSession>(),
-            open: RwSignal::new(false),
-            root: NodeRef::new(),
-            button: NodeRef::new(),
-        };
-        menu.close_when_away();
-
-        menu
-    }
-
-    fn close_when_away(self) {
-        let open = self.open;
-        crate::shared::components::clicks::closed_by_a_click_outside(self.root, move || {
-            open.set(false);
-        });
-        let escaping = window_event_listener(ev::keydown, move |event| {
-            if event.key() == "Escape" {
-                open.set(false);
-            }
-        });
-        on_cleanup(move || escaping.remove());
-    }
-
-    fn toggle(self) {
-        self.open.update(|open| *open = !*open);
+            disclosure: Disclosure::new(),
+        }
     }
 
     fn view(self) -> impl IntoView {
@@ -83,28 +58,14 @@ impl AccountMenu {
             )
         });
 
-        html::div()
-            .node_ref(self.root)
-            .class("account")
-            .on(
-                ev::keydown,
-                disclosure::closed_on_escape(
-                    move || self.open.get_untracked(),
-                    move || self.open.set(false),
-                    self.button,
-                ),
-            )
-            .child((
-                html::button()
-                    .node_ref(self.button)
-                    .r#type("button")
-                    .class(format!("account-button {tint}"))
-                    .attr("aria-label", labelled)
-                    .attr("aria-expanded", move || self.open.get().to_string())
-                    .on(ev::click, move |_| self.toggle())
-                    .child(pictured),
-                move || self.open.get().then(|| self.menu(account)),
-            ))
+        self.disclosure.holder().class("account").child((
+            self.disclosure
+                .button()
+                .class(format!("account-button {tint}"))
+                .attr("aria-label", labelled)
+                .child(pictured),
+            self.disclosure.shown(move || self.menu(account)),
+        ))
     }
 
     fn menu(self, account: StoredValue<SignedInAccount>) -> impl IntoView {

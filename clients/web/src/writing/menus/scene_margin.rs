@@ -119,7 +119,6 @@ fn renaming_field(scene: SceneId, desk: WritingDesk) -> impl IntoView {
         .attr("placeholder", placeholder)
         .prop("value", title)
         .node_ref(field)
-        .on(ev::click, crate::shared::components::clicks::kept_inside)
         .on(ev::blur, move |_| finish())
         .on(ev::keydown, move |event| match event.key().as_str() {
             "Enter" => {
