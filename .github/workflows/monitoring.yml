@@ -1,0 +1,115 @@
+name: monitoring
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/monitoring/**"
+      - ".github/workflows/monitoring.yml"
+  pull_request:
+    paths:
+      - "deploy/monitoring/**"
+      - ".github/workflows/monitoring.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: monitoring
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+
+    defaults:
+      run:
+        working-directory: deploy/monitoring
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: the images compose.yaml runs
+        id: images
+        run: |
+          for name in prometheus alertmanager caddy; do
+            echo "$name=$(grep -Eo "image: .*\b$name:[^ ]+" compose.yaml | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Prometheus's configuration and rules
+        env:
+          IMAGE: ${{ steps.images.outputs.prometheus }}
+        run: |
+          docker run --rm -v "$PWD:/etc/prometheus:ro" --entrypoint promtool "$IMAGE" \
+            check config /etc/prometheus/prometheus.yml
+          docker run --rm -v "$PWD:/m:ro" -w /m --entrypoint promtool "$IMAGE" \
+            test rules rules_test.yml
+
+      - name: Alertmanager's configuration
+        env:
+          IMAGE: ${{ steps.images.outputs.alertmanager }}
+        run: |
+          checked=$(mktemp -d)
+          sed 's|@ALERTS_TO@|alerts@example.com|; s|/run/secrets/|/checked/|' alertmanager.yml \
+            > "$checked/alertmanager.yml"
+          echo re_placeholder > "$checked/resend_key"
+          docker run --rm -v "$checked:/checked:ro" --entrypoint amtool "$IMAGE" \
+            check-config /checked/alertmanager.yml
+
+      - name: the Caddyfile
+        env:
+          IMAGE: ${{ steps.images.outputs.caddy }}
+        run: |
+          checked=$(mktemp -d)
+          printf 'basic_auth {\n\twatcher %s\n}\n' \
+            '$2a$14$Zkx19XLiW6VYouLHR5NmfOFU0z2GTNmpkT/5qqR7hx4IjWJPDhjvG' \
+            > "$checked/watchers.caddy"
+          docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -v "$checked/watchers.caddy:/etc/caddy/watchers.caddy:ro" "$IMAGE" \
+            caddy validate --config /etc/caddy/Caddyfile
+
+      - name: the Compose file
+        run: ALERTS_TO=alerts@example.com docker compose config --quiet
+
+  deploy:
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions: {}
+
+    environment:
+      name: monitoring.weaveling.de
+      url: https://monitoring.weaveling.de
+
+    steps:
+      - name: deploy over SSH
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -p "$PORT" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "deploy@$HOST" "$GITHUB_SHA"
+
+      - name: smoke check
+        run: |
+          got=$(curl -sS --retry 5 --retry-all-errors --retry-delay 3 --max-time 20 \
+            -o /dev/null -w '%{http_code}' https://monitoring.weaveling.de/) || got="no answer"
+          if [ "$got" != 401 ]; then
+            echo "::error::monitoring.weaveling.de answered '$got', not 401 asking to sign in"
+            exit 1
+          fi
+          echo "ok: monitoring.weaveling.de asks to sign in"

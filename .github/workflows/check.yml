@@ -6,10 +6,14 @@ on:
     paths-ignore:
       - "homepage/**"
       - ".github/workflows/homepage.yml"
+      - "deploy/monitoring/**"
+      - ".github/workflows/monitoring.yml"
   pull_request:
     paths-ignore:
       - "homepage/**"
       - ".github/workflows/homepage.yml"
+      - "deploy/monitoring/**"
+      - ".github/workflows/monitoring.yml"
 
 env:
   CARGO_TERM_COLOR: always
