@@ -59,6 +59,7 @@ jobs:
           sed 's|@ALERTS_TO@|alerts@example.com|; s|/run/secrets/|/checked/|' alertmanager.yml \
             > "$checked/alertmanager.yml"
           echo re_placeholder > "$checked/resend_key"
+          chmod -R a+rX "$checked"
           docker run --rm -v "$checked:/checked:ro" --entrypoint amtool "$IMAGE" \
             check-config /checked/alertmanager.yml
 
@@ -70,6 +71,7 @@ jobs:
           printf 'basic_auth {\n\twatcher %s\n}\n' \
             '$2a$14$Zkx19XLiW6VYouLHR5NmfOFU0z2GTNmpkT/5qqR7hx4IjWJPDhjvG' \
             > "$checked/watchers.caddy"
+          chmod -R a+rX "$checked"
           docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" \
             -v "$checked/watchers.caddy:/etc/caddy/watchers.caddy:ro" "$IMAGE" \
             caddy validate --config /etc/caddy/Caddyfile
