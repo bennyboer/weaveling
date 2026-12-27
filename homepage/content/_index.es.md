@@ -1,5 +1,5 @@
 +++
-title = "Weaveling – escribe historias a partir de hilos sueltos"
+title = "Weaveling | escribe historias a partir de hilos sueltos"
 description = "Weaveling es una aplicación de escritura para novelas e historias. Reúne ideas en un tablero, dales forma en un esquema, escribe escenas en equipo y comparte copias de lectura para recibir comentarios."
 
 [extra]

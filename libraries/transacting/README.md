@@ -35,7 +35,7 @@ transacting::retrying!(&*self.transactions, |transaction| {
 
 The block runs in a fresh transaction. If it returns `Ok`, the transaction is finished. If it returns `Err`, the transaction is dropped and so rolled back. `?` and `return` end the try, not the method.
 
-An error that is a **`LostRace`** (`lost_race()` is true) is retried, up to `retrying::TRIES` (five) times. Before each retry there is a pause. The pause is random, up to 10 ms at first, and the limit doubles after each try. So writers that collided spread out. Any other error is returned as the result. So is the fifth lost race. The error type takes a `Failure` through `From`.
+An error that is a **`LostRace`** (`lost_race()` is true) is retried, up to `retrying::TRIES` (eight) times. Before each retry there is a pause. The pause is random, between 5 and 10 ms at first, and both limits double after each try. So writers that collided spread out. The pause is never shorter than half its limit: under load a transaction can take longer than the first pauses, and a retry that started again at once would often collide again. Any other error is returned as the result. So is the eighth lost race. The error type takes a `Failure` through `From`.
 
 *Lost races on PostgreSQL too, since 2026-11-04.* A try is also retried in two more cases:
 

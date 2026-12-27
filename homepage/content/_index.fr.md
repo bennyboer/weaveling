@@ -1,5 +1,5 @@
 +++
-title = "Weaveling – écrire des histoires à partir de fils épars"
+title = "Weaveling | écrire des histoires à partir de fils épars"
 description = "Weaveling est une application d’écriture pour romans et récits. Rassemblez vos idées sur un tableau, structurez-les dans un plan, écrivez des scènes à plusieurs et partagez des copies de lecture pour recueillir des retours."
 
 [extra]

@@ -1,5 +1,5 @@
 +++
-title = "Weaveling – write stories from loose threads"
+title = "Weaveling | write stories from loose threads"
 description = "Weaveling is a writing app for novels and stories. Collect ideas on a board, shape them in an outline, write scenes together and share reading copies for feedback."
 
 [extra]

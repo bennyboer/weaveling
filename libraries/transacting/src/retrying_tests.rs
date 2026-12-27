@@ -191,8 +191,8 @@ async fn a_retried_write_runs_on_any_task() {
 }
 
 #[test]
-fn each_pause_is_drawn_up_to_twice_the_one_before_starting_at_ten_milliseconds() {
-    // expect: each pause drawn at random, up to twice the one before, from ten milliseconds
+fn each_pause_is_drawn_from_the_upper_half_of_twice_the_one_before_starting_at_ten_milliseconds() {
+    // expect: each pause drawn at random between half and all of its longest, which doubles from ten milliseconds
     for (tried, longest) in [(1, 10), (2, 20), (3, 40), (4, 80)] {
         let longest = Duration::from_millis(longest);
         let drawn: Vec<Duration> = (0..200)
@@ -200,11 +200,14 @@ fn each_pause_is_drawn_up_to_twice_the_one_before_starting_at_ten_milliseconds()
             .collect();
 
         assert!(
-            drawn.iter().all(|pause| *pause <= longest),
-            "after try {tried} no pause is longer than {longest:?}"
+            drawn
+                .iter()
+                .all(|pause| *pause >= longest / 2 && *pause <= longest),
+            "after try {tried} each pause lies between {:?} and {longest:?}",
+            longest / 2
         );
         assert!(
-            drawn.iter().any(|pause| *pause > longest / 2),
+            drawn.iter().any(|pause| *pause > longest * 3 / 4),
             "after try {tried} pauses reach up towards {longest:?}"
         );
         assert!(

@@ -928,7 +928,7 @@ tx.finish().await?;
 - **Whoever owns the transaction retries it.**
   *A kept listener is the exception: its delivery retries it (2026-11-02).*
   A write that loses a race (`Outdated`) is tried again as the whole unit, in a fresh transaction.
-  It is tried up to five times, with a growing, jittered pause between tries.
+  It is tried up to eight times, with a growing, jittered pause between tries, never shorter than half its limit.
   This goes through one helper in `transacting`: `retrying!(transactions, |transaction| { … })`.
   The helper runs its block in a fresh transaction for each try.
 

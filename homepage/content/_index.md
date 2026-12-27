@@ -1,9 +1,9 @@
 +++
-title = "Weaveling – Geschichten aus losen Fäden schreiben"
-description = "Weaveling ist eine Schreib-App für Romane und Geschichten. Sammle Ideen auf einer Pinnwand, ordne sie in einer Gliederung, schreibe Szenen gemeinsam und teile Lesekopien für Rückmeldungen."
+title = "Weaveling | Geschichten aus losen Fäden schreiben"
+description = "Weaveling ist eine Schreib-App für Romane und Geschichten. Sammle Ideen auf einer Pinnwand, ordne sie in einer Gliederung, schreibe Szenen gemeinsam und teile Lesekopien für Feedback."
 
 [extra]
-how = "So funktioniert’s"
+how = "So funktionierts"
 h1 = "Geschichten werden gewebt."
 weave_threads = ["eine Figur", "ein Ort", "eine Szene", "was wäre, wenn"]
 weave_lines = ["Mira stand am Hafen,", "den Brief noch in der Hand.", "Das Schiff legte ab.", "Was, wenn sie bliebe?"]

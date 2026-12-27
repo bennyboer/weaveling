@@ -115,9 +115,14 @@ pub async fn pause(tried: u8) {
     runtime::sleep(crate::retrying::pause_after(tried)).await;
 }
 
+/// How long to wait before the next try: at random between half and all of a longest pause,
+/// which starts at `FIRST_PAUSE` and doubles with each try.
+/// Waiting at least half keeps a try from starting again at once.
+/// Under load a transaction can take longer than the first pauses,
+/// so two that collided would otherwise often collide again, and both lose once more.
 pub(crate) fn pause_after(tried: u8) -> Duration {
     let longest = FIRST_PAUSE * (1 << (tried - 1));
     let drawn = RandomState::new().build_hasher().finish();
 
-    longest.mul_f64((drawn % 1_000) as f64 / 1_000.0)
+    longest / 2 + (longest / 2).mul_f64((drawn % 1_000) as f64 / 1_000.0)
 }
