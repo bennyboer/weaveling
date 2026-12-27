@@ -60,7 +60,7 @@ scrape_configs:
   - job_name: instances
     metrics_path: /probe
     params:
-      module: [http_2xx]
+      module: [instance_health]
     static_configs:
       - targets:
           - http://instance-a:3000/api/service/health

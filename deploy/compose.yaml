@@ -154,6 +154,9 @@ services:
     image: prom/blackbox-exporter:v0.30.0
     logging: *logging
     restart: unless-stopped
+    configs:
+      - source: probed
+        target: /etc/blackbox_exporter/config.yml
     ports:
       - "${WATCHED_AT:?}:9115:9115"
     networks:
@@ -170,6 +173,18 @@ volumes:
   configured:
   written:
   streamed:
+
+configs:
+  probed:
+    content: |
+      modules:
+        instance_health:
+          prober: http
+          timeout: 5s
+          http:
+            valid_status_codes: [200]
+            headers:
+              Host: app.weaveling.de
 
 secrets:
   resend_key:
