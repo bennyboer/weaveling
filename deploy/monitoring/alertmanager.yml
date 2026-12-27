@@ -1,0 +1,19 @@
+global:
+  smtp_smarthost: smtp.resend.com:587
+  smtp_from: Weaveling monitoring <alerts@weaveling.de>
+  smtp_auth_username: resend
+  smtp_auth_password_file: /run/secrets/resend_key
+  smtp_require_tls: true
+
+route:
+  receiver: mail
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: mail
+    email_configs:
+      - to: "@ALERTS_TO@"
+        send_resolved: true

@@ -150,6 +150,15 @@ services:
       nats:
         condition: service_healthy
 
+  health-prober:
+    image: prom/blackbox-exporter:v0.30.0
+    logging: *logging
+    restart: unless-stopped
+    ports:
+      - "${WATCHED_AT:?}:9115:9115"
+    networks:
+      - edge
+
 networks:
   edge:
   inside:

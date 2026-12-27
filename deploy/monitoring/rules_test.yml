@@ -1,0 +1,61 @@
+rule_files:
+  - rules.yml
+
+evaluation_interval: 15s
+
+tests:
+  - name: a stopped container is named after two minutes
+    interval: 15s
+    input_series:
+      - series: 'container_last_seen{container_label_com_docker_compose_service="caddy"}'
+        values: "1+0x20"
+      - series: 'container_last_seen{container_label_com_docker_compose_service="instance-a"}'
+        values: "1+0x20"
+      - series: 'container_last_seen{container_label_com_docker_compose_service="postgres"}'
+        values: "1+0x20"
+      - series: 'container_last_seen{container_label_com_docker_compose_service="nats"}'
+        values: "1+0x20"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: ContainerNotRunning
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ContainerNotRunning
+        exp_alerts:
+          - exp_labels:
+              container_label_com_docker_compose_service: instance-b
+            exp_annotations:
+              summary: "instance-b has not been running for 2 minutes"
+
+  - name: postgres near its connection limit
+    interval: 15s
+    input_series:
+      - series: 'pg_stat_database_numbackends{datname="weaveling"}'
+        values: "250+0x40"
+      - series: 'pg_stat_database_numbackends{datname="postgres"}'
+        values: "5+0x40"
+      - series: 'pg_settings_max_connections'
+        values: "300+0x40"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: PostgresConnectionsHigh
+        exp_alerts:
+          - exp_annotations:
+              summary: "PostgreSQL uses more than 80% of its connections: 85%"
+
+  - name: a busy CPU alerts only after ten minutes
+    interval: 1m
+    input_series:
+      - series: 'node_cpu_seconds_total{box="app",cpu="0",mode="idle"}'
+        values: "0+6x30"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CpuBusy
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: CpuBusy
+        exp_alerts:
+          - exp_labels:
+              box: app
+            exp_annotations:
+              summary: "CPU on the app box above 80% for 10 minutes: 90%"

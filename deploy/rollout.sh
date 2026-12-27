@@ -44,7 +44,7 @@ compose() {
 case "$way" in
     rolling)
         compose up -d --quiet-pull --wait caddy postgres nats \
-            node-exporter cadvisor postgres-exporter nats-exporter
+            node-exporter cadvisor postgres-exporter nats-exporter health-prober
         compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
         for instance in instance-a instance-b; do
             compose up -d --quiet-pull --no-deps --wait --wait-timeout 180 "$instance"

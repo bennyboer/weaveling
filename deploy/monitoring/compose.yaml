@@ -1,0 +1,57 @@
+name: weaveling-monitoring
+
+x-logging: &logging
+  driver: journald
+  options:
+    tag: "{{.Name}}"
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    logging: *logging
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./rules.yml:/etc/prometheus/rules.yml:ro
+      - measured:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    logging: *logging
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        sed "s|@ALERTS_TO@|$$ALERTS_TO|" /etc/alertmanager/alertmanager.yml
+        > /alertmanager/alertmanager.yml
+        && exec /bin/alertmanager
+        --config.file=/alertmanager/alertmanager.yml
+        --storage.path=/alertmanager
+    environment:
+      ALERTS_TO: ${ALERTS_TO:?the address alerts are mailed to}
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alerted:/alertmanager
+    secrets:
+      - resend_key
+    ports:
+      - "127.0.0.1:9093:9093"
+
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.30.0
+    logging: *logging
+    restart: unless-stopped
+
+volumes:
+  measured:
+  alerted:
+
+secrets:
+  resend_key:
+    file: /etc/weaveling-monitoring/resend.key

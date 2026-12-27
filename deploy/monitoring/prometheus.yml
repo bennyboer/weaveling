@@ -1,0 +1,75 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["alertmanager:9093"]
+
+  - job_name: node
+    static_configs:
+      - targets: ["10.77.0.1:9100"]
+        labels:
+          box: app
+
+  - job_name: containers
+    static_configs:
+      - targets: ["10.77.0.1:9101"]
+        labels:
+          box: app
+
+  - job_name: postgres
+    static_configs:
+      - targets: ["10.77.0.1:9187"]
+        labels:
+          box: app
+
+  - job_name: nats
+    static_configs:
+      - targets: ["10.77.0.1:7777"]
+        labels:
+          box: app
+
+  - job_name: app
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets: ["https://app.weaveling.de/api/service/health"]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  - job_name: instances
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - http://instance-a:3000/api/service/health
+          - http://instance-b:3000/api/service/health
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        regex: http://([^:]+):.*
+        target_label: instance
+      - target_label: __address__
+        replacement: 10.77.0.1:9115

@@ -1,0 +1,61 @@
+groups:
+  - name: app box
+    rules:
+      - alert: CpuBusy
+        expr: 100 * (1 - avg by (box) (rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 80
+        for: 10m
+        annotations:
+          summary: "CPU on the {{ $labels.box }} box above 80% for 10 minutes: {{ $value | printf \"%.0f\" }}%"
+
+      - alert: MemoryFull
+        expr: 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 80
+        for: 10m
+        annotations:
+          summary: "RAM on the {{ $labels.box }} box above 80% for 10 minutes: {{ $value | printf \"%.0f\" }}%"
+
+      - alert: DiskFull
+        expr: 100 * node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 15
+        for: 5m
+        annotations:
+          summary: "Free disk on the {{ $labels.box }} box below 15%: {{ $value | printf \"%.0f\" }}% left"
+
+      - alert: ContainerNotRunning
+        expr: >-
+          absent(container_last_seen{container_label_com_docker_compose_service="caddy"})
+          or absent(container_last_seen{container_label_com_docker_compose_service="instance-a"})
+          or absent(container_last_seen{container_label_com_docker_compose_service="instance-b"})
+          or absent(container_last_seen{container_label_com_docker_compose_service="postgres"})
+          or absent(container_last_seen{container_label_com_docker_compose_service="nats"})
+        for: 2m
+        annotations:
+          summary: "{{ $labels.container_label_com_docker_compose_service }} has not been running for 2 minutes"
+
+      - alert: InstanceUnhealthy
+        expr: probe_success{job="instances"} == 0
+        for: 2m
+        annotations:
+          summary: "{{ $labels.instance }} has not answered its health check for 2 minutes"
+
+      - alert: AppUnreachable
+        expr: probe_success{job="app"} == 0
+        for: 2m
+        annotations:
+          summary: "app.weaveling.de has not answered from outside for 2 minutes"
+
+      - alert: CertificateExpiring
+        expr: probe_ssl_earliest_cert_expiry{job="app"} - time() < 14 * 86400
+        for: 1h
+        annotations:
+          summary: "The certificate of app.weaveling.de runs out in less than 14 days"
+
+      - alert: PostgresConnectionsHigh
+        expr: 100 * sum(pg_stat_database_numbackends) / max(pg_settings_max_connections) > 80
+        for: 5m
+        annotations:
+          summary: "PostgreSQL uses more than 80% of its connections: {{ $value | printf \"%.0f\" }}%"
+
+      - alert: TargetDown
+        expr: up == 0
+        for: 2m
+        annotations:
+          summary: "Prometheus cannot reach {{ $labels.job }} at {{ $labels.instance }} for 2 minutes"
