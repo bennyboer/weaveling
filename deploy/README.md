@@ -102,6 +102,12 @@ sudo weaveling-compose ps
 sudo weaveling-compose logs -f instance-a
 ```
 
+## Maintenance
+
+For planned work on the server, *Actions*, *maintenance*, *Run workflow* with *on* makes `app.weaveling.de` show a page saying that Weaveling is being maintained, with *off* the app again. The workflow asks `deploy.sh` over the deploy key to create or remove `/opt/weaveling/switches/maintained`, and Caddy shows the page for as long as that file is there, even with every instance stopped. The API answers 503 meanwhile, and so does a deployment's smoke check, so a deployment fails while the page is shown. The homepage stays.
+
+The page, and the one shown when no instance answers, are `homepage/static/standing/`, one file per language, picked by the browser's language as the homepage is. They are served from the homepage's files, so a change to them goes out with the homepage.
+
 ## The first operator
 
 While there is no operator, every instance draws a new code when it starts and replaces the one before. So only the instance started last shows the code that works. Each restart, a rolling deployment's too, makes the codes logged before it useless. This finds the newest code in the logs of both instances:

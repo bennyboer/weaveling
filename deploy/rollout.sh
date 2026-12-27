@@ -36,6 +36,7 @@ touch "builds/$build"
 docker rm "$taken" > /dev/null
 
 echo "WEAVELING_IMAGE=$image" > image.env
+mkdir -p switches
 
 compose() {
     weaveling-compose "$@"

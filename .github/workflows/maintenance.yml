@@ -1,0 +1,57 @@
+name: maintenance
+
+on:
+  workflow_dispatch:
+    inputs:
+      state:
+        description: "on shows the maintenance page at app.weaveling.de; off takes it away"
+        type: choice
+        options: ["on", "off"]
+
+permissions: {}
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  switch:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions: {}
+
+    environment:
+      name: weaveling.de
+      url: https://app.weaveling.de
+
+    steps:
+      - name: switch over SSH
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          PORT: ${{ secrets.DEPLOY_PORT }}
+          STATE: ${{ inputs.state }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -p "$PORT" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "deploy@$HOST" "maintenance $STATE"
+
+      - name: what app.weaveling.de shows now
+        env:
+          STATE: ${{ inputs.state }}
+        run: |
+          shown=$(curl -sS --max-time 20 -H 'Accept-Language: en' -o page.html -w '%{http_code}' \
+            https://app.weaveling.de/) || shown="no answer"
+          maintained=no
+          grep -q 'A short break for maintenance' page.html && maintained=yes
+          case "$STATE $shown $maintained" in
+            "on 503 yes") echo "ok: the maintenance page is shown" ;;
+            "off 200 no") echo "ok: the app is shown" ;;
+            *) echo "::error::asked for '$STATE', but app.weaveling.de answered $shown (maintenance page: $maintained)"; exit 1 ;;
+          esac

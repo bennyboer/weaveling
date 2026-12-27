@@ -5,9 +5,28 @@ asked=${SSH_ORIGINAL_COMMAND:-$*}
 way=${asked%% *}
 image=${asked#* }
 
+if [ "$way" = maintenance ]; then
+    switches=/opt/weaveling/switches
+    case "$image" in
+        on)
+            mkdir -p "$switches"
+            touch "$switches/maintained"
+            ;;
+        off)
+            rm -f "$switches/maintained"
+            ;;
+        *)
+            echo "refused: expected 'maintenance on|off'" >&2
+            exit 2
+            ;;
+    esac
+    echo "maintenance $image"
+    exit 0
+fi
+
 case $image in *[!a-z0-9@:./_-]*) image= ;; esac
 echo "$image" | grep -Eqx 'ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}' || {
-    echo "refused: expected 'rolling|afresh|homepage ghcr.io/<owner>/<name>@sha256:<digest>'" >&2
+    echo "refused: expected 'rolling|afresh|homepage ghcr.io/<owner>/<name>@sha256:<digest>' or 'maintenance on|off'" >&2
     exit 2
 }
 

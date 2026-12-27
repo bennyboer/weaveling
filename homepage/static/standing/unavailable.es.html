@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Weaveling no responde</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #fdfaf5; color: #1d3b47; font: 300 18px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 560px; padding: 32px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+    svg { margin-bottom: 32px; }
+    .ink { stroke: #1d3b47; }
+    .gold { stroke: #d3a05c; }
+    .label { margin: 0 0 12px; font-size: 14px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: #8a5a1e; }
+    h1 { margin: 0 0 20px; font: 400 44px/1.15 Georgia, serif; }
+    p { margin: 0 0 32px; color: #3a5560; }
+    .again { display: inline-flex; align-items: center; min-height: 48px; padding: 0 28px; border-radius: 999px; text-decoration: none; background: #1d3b47; color: #fdfaf5; }
+    .home { margin-top: 20px; display: inline-flex; align-items: center; min-height: 44px; color: #1d3b47; text-underline-offset: 4px; }
+    @media (max-width: 480px) {
+      h1 { font-size: 32px; }
+      .again { align-self: stretch; justify-content: center; }
+    }
+    @media (prefers-color-scheme: dark) {
+      body { background: #14232a; color: #e8e3d9; }
+      .ink { stroke: #e8e3d9; }
+      .label { color: #d3a05c; }
+      p { color: #a9bac2; }
+      .again { background: #d3a05c; color: #14232a; font-weight: 500; }
+      .home { color: #e8e3d9; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <svg width="120" height="72" viewBox="0 0 120 72" aria-hidden="true">
+      <g fill="none" stroke-linecap="round" stroke-width="4">
+        <path class="ink" d="M8 20 C 30 4, 50 36, 72 20 S 104 4, 112 20"/>
+        <path class="gold" d="M8 36 C 30 20, 50 52, 72 36 S 104 20, 112 36"/>
+        <path class="ink" d="M8 52 C 30 36, 50 68, 72 52 S 104 36, 112 52" stroke-dasharray="10 8"/>
+      </g>
+    </svg>
+    <p class="label">Sin respuesta</p>
+    <h1>Weaveling no responde ahora mismo</h1>
+    <p>Algo no funciona de nuestro lado. Lo sentimos. Inténtalo de nuevo en unos minutos.</p>
+    <a class="again" href="">Intentar de nuevo</a>
+    <a class="home" href="https://weaveling.de/es/">Más sobre Weaveling en weaveling.de</a>
+  </main>
+</body>
+</html>

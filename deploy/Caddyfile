@@ -1,28 +1,66 @@
+(standing) {
+	header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	header Vary Accept-Language
+	root * /srv/homepage
+	rewrite * /standing/{args[0]}.{standing_language}.html
+	file_server {
+		status 503
+	}
+}
+
 app.weaveling.de {
 	encode zstd gzip
 
-	handle_path /b/* {
-		root * /srv/builds
-		@kept file
-		header @kept Cache-Control "public, max-age=31536000, immutable"
-		header X-Content-Type-Options nosniff
-		file_server {
-			precompressed br gzip
-		}
+	map {header.Accept-Language} {standing_language} {
+		~(?i)^\s*de de
+		~(?i)^\s*es es
+		~(?i)^\s*fr fr
+		~(?i)^\s*pt pt-br
+		default en
 	}
 
-	handle {
-		reverse_proxy instance-a:3000 instance-b:3000 {
-			lb_policy round_robin
-			lb_try_duration 10s
-			lb_try_interval 250ms
-			fail_duration 10s
+	@maintained file {
+		root /srv/switches
+		try_files /maintained
+	}
 
-			health_uri /api/service/health
-			health_interval 2s
-			health_timeout 2s
-			health_headers {
-				Host app.weaveling.de
+	route {
+		handle @maintained {
+			header Retry-After 600
+			header Cache-Control no-store
+
+			handle /api/* {
+				respond "Weaveling is being maintained." 503
+			}
+
+			handle {
+				import standing maintained
+			}
+		}
+
+		handle_path /b/* {
+			root * /srv/builds
+			@kept file
+			header @kept Cache-Control "public, max-age=31536000, immutable"
+			header X-Content-Type-Options nosniff
+			file_server {
+				precompressed br gzip
+			}
+		}
+
+		handle {
+			reverse_proxy instance-a:3000 instance-b:3000 {
+				lb_policy round_robin
+				lb_try_duration 10s
+				lb_try_interval 250ms
+				fail_duration 10s
+
+				health_uri /api/service/health
+				health_interval 2s
+				health_timeout 2s
+				health_headers {
+					Host app.weaveling.de
+				}
 			}
 		}
 	}
@@ -36,12 +74,7 @@ app.weaveling.de {
 		}
 
 		handle {
-			header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-			root * /srv/homepage
-			rewrite * /unavailable.html
-			file_server {
-				status 503
-			}
+			import standing unavailable
 		}
 	}
 }

@@ -42,6 +42,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./homepage:/srv/homepage:ro
       - ./builds:/srv/builds:ro
+      - ./switches:/srv/switches:ro
       - certified:/data
       - configured:/config
     networks:
