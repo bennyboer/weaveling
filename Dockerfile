@@ -43,7 +43,8 @@ RUN apt-get update \
 
 COPY --from=build /built/weaveling-instance /usr/local/bin/weaveling-instance
 COPY --from=build /built/site /usr/share/weaveling/site
-COPY deploy/compose.yaml deploy/Caddyfile deploy/weaveling.toml /usr/share/weaveling/deploy/
+COPY deploy/compose.yaml deploy/Caddyfile deploy/weaveling.toml deploy/rollout.sh \
+    /usr/share/weaveling/deploy/
 
 ENV NO_COLOR=1 \
     WEAVELING_LISTEN=0.0.0.0:3000 \

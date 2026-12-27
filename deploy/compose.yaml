@@ -84,10 +84,77 @@ services:
       timeout: 3s
       retries: 15
 
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    logging: *logging
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+      - --web.listen-address=${WATCHED_AT:?the app box's WireGuard address}:9100
+    network_mode: host
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.61.1
+    logging: *logging
+    restart: unless-stopped
+    privileged: true
+    devices:
+      - /dev/kmsg
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=15s
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.service
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    ports:
+      - "${WATCHED_AT:?}:9101:8080"
+    networks:
+      - watched
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    logging: *logging
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_URI: postgres:5432/weaveling?sslmode=disable
+      DATA_SOURCE_USER: weaveling
+      DATA_SOURCE_PASS: ${POSTGRES_PASSWORD:?}
+    ports:
+      - "${WATCHED_AT:?}:9187:9187"
+    networks:
+      - inside
+      - watched
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  nats-exporter:
+    image: natsio/prometheus-nats-exporter:0.20.3
+    logging: *logging
+    restart: unless-stopped
+    command: ["-varz", "-connz", "-jsz=all", "-healthz", "http://nats:8222"]
+    ports:
+      - "${WATCHED_AT:?}:7777:7777"
+    networks:
+      - inside
+      - watched
+    depends_on:
+      nats:
+        condition: service_healthy
+
 networks:
   edge:
   inside:
     internal: true
+  watched:
 
 volumes:
   certified:
