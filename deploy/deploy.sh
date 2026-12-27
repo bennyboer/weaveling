@@ -51,7 +51,7 @@ mkdir -p builds
 if [ ! -d "builds/$build" ]; then
     rm -rf "builds/$build.next"
     mkdir "builds/$build.next"
-    for part in pkg js start.js; do
+    for part in pkg js start.js catalogue; do
         docker cp "$taken:$site/$part" "builds/$build.next/"
     done
     test -s "builds/$build.next/pkg/weaveling.wasm"

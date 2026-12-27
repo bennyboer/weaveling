@@ -120,6 +120,12 @@ jobs:
             answers "https://app.weaveling.de${build}pkg/weaveling.js" text/javascript
             answers "https://app.weaveling.de${build}pkg/weaveling.wasm" application/wasm
             answers "https://app.weaveling.de${build}js/shell.js" text/javascript
+            if curl -fsS --retry 5 --retry-all-errors --retry-delay 3 --max-time 20 \
+              "https://app.weaveling.de${build}catalogue/de.ftl" | grep -q '^updated-note = '; then
+              echo "ok   ${build}catalogue/de.ftl"
+            else
+              echo "::error::${build}catalogue/de.ftl holds no catalogue"; failed=1
+            fi
             kept=$(curl -fsS --max-time 20 -o /dev/null -w '%header{cache-control}' \
               "https://app.weaveling.de${build}pkg/weaveling.wasm") || kept=
             case $kept in

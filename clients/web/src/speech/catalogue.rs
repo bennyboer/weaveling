@@ -4,9 +4,18 @@ use fluent_bundle::{FluentArgs, FluentBundle, FluentResource};
 use gloo_net::http::Request;
 use leptos::logging::warn;
 use unic_langid::LanguageIdentifier;
+use wasm_bindgen::prelude::wasm_bindgen;
 use web_sys::RequestCache;
 
 use crate::speech::language::Language;
+
+#[wasm_bindgen(raw_module = "../js/shell.js")]
+extern "C" {
+    /// Where a language's catalogue is found: in the folder of the build this tab runs,
+    /// so its words always match the build's messages.
+    #[wasm_bindgen(js_name = catalogueAt)]
+    fn catalogue_at(tag: &str) -> String;
+}
 
 thread_local! {
     pub(super) static CATALOGUES: [OnceCell<FluentBundle<FluentResource>>; Language::EVERY.len()] =
@@ -49,7 +58,7 @@ pub fn knows(language: Language, message: &str) -> bool {
     in_the_catalogue_of(language, |catalogue| catalogue.has_message(message))
 }
 
-/// Fetches a language's catalogue once, from the server that serves the client.
+/// Fetches a language's catalogue once, from the folder of the build this tab runs.
 /// English is built in and is never fetched.
 /// Returns false if the catalogue cannot be fetched; English is then used instead.
 pub async fn fetched(language: Language) -> bool {
@@ -58,7 +67,7 @@ pub async fn fetched(language: Language) -> bool {
     {
         return true;
     }
-    let source = match Request::get(&format!("/catalogue/{}.ftl", language.tag()))
+    let source = match Request::get(&crate::speech::catalogue::catalogue_at(language.tag()))
         .cache(RequestCache::NoCache)
         .send()
         .await

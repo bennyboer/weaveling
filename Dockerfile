@@ -26,7 +26,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/weaveling/target \
     cargo leptos build --release --split --precompress --project weaveling \
  && test -s target/site/js/shell.js \
- && (cd target/site && find pkg js start.js -type f | LC_ALL=C sort | xargs sha256sum \
+ && (cd target/site && find pkg js start.js catalogue -type f | LC_ALL=C sort | xargs sha256sum \
      | sha256sum | cut -c1-16 > build) \
  && grep -Eqx '[0-9a-f]{16}' target/site/build \
  && date +%s > target/site/built-at \
