@@ -1,5 +1,5 @@
 global:
-  smtp_smarthost: smtp.resend.com:587
+  smtp_smarthost: smtp.resend.com:2587
   smtp_from: Weaveling monitoring <alerts@weaveling.de>
   smtp_auth_username: resend
   smtp_auth_password_file: /run/secrets/resend_key
