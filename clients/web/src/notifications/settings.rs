@@ -6,7 +6,7 @@ use crate::accounts::{CurrentSession, SignInState};
 use crate::notifications::service;
 use crate::shared::components::blocks;
 use crate::shared::components::blocks::{ListCard, PageFrame, Row};
-use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::components::toasts::Toasts;
 use crate::shared::networking::act::{Act, Here};
 use crate::shared::networking::problem::Refused;
 use crate::shell;
@@ -169,7 +169,7 @@ struct NotificationChoices {
 
 impl NotificationChoices {
     fn of_account(email: String) -> Self {
-        let note = expect_context::<QuietNote>();
+        let note = expect_context::<Toasts>();
         let held = RwSignal::new(None::<Settings>);
         let refused = Refused::new();
         let choices = Self {

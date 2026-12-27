@@ -8,7 +8,7 @@ use crate::guests::service;
 use crate::shared::components::forms;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
-use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::components::toasts::Toasts;
 use crate::speech;
 
 /// A consent a guest gives for one purpose, and the words it is asked and told in:
@@ -79,7 +79,7 @@ pub(crate) fn asked_on_joining(
 }
 
 /// The consent in the guest's menu, turned on or off at once and told so; a choice not kept shows the one before.
-pub(crate) fn menu_item(consent: Consent, given: RwSignal<bool>, note: QuietNote) -> impl IntoView {
+pub(crate) fn menu_item(consent: Consent, given: RwSignal<bool>, note: Toasts) -> impl IntoView {
     html::button()
         .r#type("button")
         .attr("aria-pressed", move || given.get().to_string())

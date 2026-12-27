@@ -24,14 +24,14 @@ pub mod open_menu;
 pub mod option_cards;
 /// A field for picking people by name or email.
 pub mod people_field;
-/// A note told quietly at the foot of the page, which goes away on its own.
-pub mod quiet_note;
 /// The mark drawn where one scene ends and the next begins.
 pub mod scene_break;
 /// A region whose message screen readers tell as it appears.
 pub mod status;
 /// How a text reads, set by whoever reads or writes it and kept per device.
 pub mod text_set_up;
+/// The notes at the foot of the page that tell what happened, and what can be done about it.
+pub mod toasts;
 /// The work laid out beside a tray of what is kept apart from it, opened and shut at the side.
 pub mod tray;
 /// Something done in steps, one after the other, so each is short enough for a phone.

@@ -24,7 +24,7 @@ use crate::shared::browser::moment;
 use crate::shared::browser::route;
 use crate::shared::components::dialog;
 use crate::shared::components::drawer::Drawer;
-use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::components::toasts::Toasts;
 use crate::shared::networking::act::{Act, Here};
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::problem::Refused;
@@ -138,7 +138,7 @@ impl CopyForFeedback {
         let kind = new_copy.kind;
         let failed = Refused::new();
         let navigate = hooks::use_navigate();
-        let note = expect_context::<QuietNote>();
+        let note = expect_context::<Toasts>();
         let making = Act::new(move |comment: Vec<CommentBlock>, here_still: Here| {
             let navigate = navigate.clone();
             let asked = new_copy.asked(comment);

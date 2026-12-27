@@ -54,10 +54,6 @@ pub enum Icon {
     Remark,
     Watch,
     Chevron,
-    #[cfg_attr(
-        not(feature = "in-page"),
-        expect(dead_code, reason = "only the demo's note shows it")
-    )]
     Info,
 }
 

@@ -18,7 +18,7 @@ use crate::scenes::model::SceneId;
 use crate::scenes::service as scenes;
 use crate::shared::browser::route;
 use crate::shared::components::dialog;
-use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::components::toasts::Toasts;
 use crate::shared::components::wizard;
 use crate::shared::networking::act::{Act, Here};
 use crate::shared::networking::http::ApiError;
@@ -118,7 +118,7 @@ impl ShareDialog {
             failed,
             close,
         } = from;
-        let note = expect_context::<QuietNote>();
+        let note = expect_context::<Toasts>();
         let navigate = hooks::use_navigate();
 
         Act::new(move |(), here_still: Here| {

@@ -6,7 +6,7 @@ use crate::projects::model::ProjectId;
 use crate::scenes::followed as scenes_followed;
 use crate::scenes::prose::SyncConnection;
 use crate::shared::components::drawer;
-use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::components::toasts::Toasts;
 use crate::shared::networking::live::Subscription;
 use crate::shared::networking::problem::Refused;
 use crate::statistics::model::SceneWordCount;
@@ -78,7 +78,7 @@ pub struct WritingDesk {
     pub image_choice: ImageChoice,
     pub sharing: Sharing,
     pub connection: StoredValue<SyncConnection, LocalStorage>,
-    pub quiet_note: QuietNote,
+    pub toasts: Toasts,
 }
 
 impl WritingDesk {
@@ -136,7 +136,7 @@ impl WritingDesk {
             image_choice: ImageChoice::nothing(),
             sharing: Sharing::nothing(),
             connection: StoredValue::new_local(SyncConnection::new()),
-            quiet_note: expect_context::<QuietNote>(),
+            toasts: expect_context::<Toasts>(),
         };
         drawer::keep_apart(desk.book_rail.drawer(), desk.inspector.drawer());
         desk.tell_the_connection_who_is_here();

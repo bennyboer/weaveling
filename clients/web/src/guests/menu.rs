@@ -9,7 +9,7 @@ use crate::shared::components::dialog;
 use crate::shared::components::disclosure::Disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
-use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::components::toasts::Toasts;
 use crate::shared::networking::act::{Act, Here};
 use crate::shared::networking::problem::Refused;
 use crate::speech;
@@ -33,7 +33,7 @@ struct GuestMenu {
     disclosure: Disclosure,
     renaming: RwSignal<bool>,
     forgetting: RwSignal<bool>,
-    note: QuietNote,
+    note: Toasts,
 }
 
 impl GuestMenu {
@@ -49,7 +49,7 @@ impl GuestMenu {
             disclosure: Disclosure::new(),
             renaming: RwSignal::new(false),
             forgetting: RwSignal::new(false),
-            note: expect_context::<QuietNote>(),
+            note: expect_context::<Toasts>(),
         }
     }
 
@@ -138,7 +138,7 @@ fn item(icon: Icon, named: &'static str, chosen: impl Fn() + 'static) -> impl In
 }
 
 /// Has the guest's own link sent again to the address they joined with, telling them it is on its way.
-fn send_own_link(note: QuietNote) {
+fn send_own_link(note: Toasts) {
     task::spawn_local(async move {
         note.tell(match service::send_own_link().await {
             Ok(()) => speech::say("guest-link-sent"),
@@ -148,7 +148,7 @@ fn send_own_link(note: QuietNote) {
 }
 
 /// Ends the guest's session on this device alone, and leaves the guest's view for the page saying how to come back.
-pub(crate) fn leave(note: QuietNote) {
+pub(crate) fn leave(note: Toasts) {
     task::spawn_local(async move {
         match service::leave().await {
             Ok(()) => _ = window().location().assign(route::GUEST_READING),

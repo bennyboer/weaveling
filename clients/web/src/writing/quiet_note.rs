@@ -14,7 +14,7 @@ pub fn told_quietly(desk: WritingDesk) {
         while let Some(section) = around {
             if rearranged.contains(&section) {
                 let title = untrack(|| desk.structure.title_of(&section)).unwrap_or_default();
-                desk.quiet_note.tell(speech::say_with(
+                desk.toasts.tell(speech::say_with(
                     "quiet-rearranged",
                     &[("section", title.trim().into())],
                 ));
@@ -37,7 +37,7 @@ pub fn told_quietly(desk: WritingDesk) {
                 title: mine.title,
                 scene,
             }),
-            None => desk.quiet_note.tell(speech::say_with(
+            None => desk.toasts.tell(speech::say_with(
                 "quiet-removed",
                 &[("section", mine.title.trim().into())],
             )),
@@ -47,7 +47,7 @@ pub fn told_quietly(desk: WritingDesk) {
     Effect::new(move |told_before: Option<u64>| {
         let times = desk.structure.overtaken();
         if told_before.is_some_and(|before| before < times) {
-            desk.quiet_note.tell(speech::say("quiet-overtaken"));
+            desk.toasts.tell(speech::say("quiet-overtaken"));
         }
         times
     });

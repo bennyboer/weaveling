@@ -4,7 +4,7 @@ use leptos_router::hooks;
 
 use crate::accounts::{CurrentSession, SignInState, service};
 use crate::shared::browser::route;
-use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::components::toasts::Toasts;
 use crate::shared::networking::act::{Act, Here};
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::problem::Refused;
@@ -38,7 +38,7 @@ struct Answer {
 impl Answer {
     fn to_the_link() -> Self {
         let session = expect_context::<CurrentSession>();
-        let note = expect_context::<QuietNote>();
+        let note = expect_context::<Toasts>();
         let speech = expect_context::<Speech>();
         let navigate = hooks::use_navigate();
         let token = StoredValue::new(

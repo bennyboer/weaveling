@@ -881,16 +881,14 @@ test.describe("a browser asking for German, about what went wrong", () => {
     // when: the app opens in a browser asking for german
     await page.goto("/");
 
-    // then: the alarm speaks german
-    const status = page.getByRole("contentinfo", { name: "Status" });
-    await expect(status.getByRole("status").filter({ hasText: /\S/ })).toContainText(
-      "Einige Änderungen konnten nicht übernommen werden.",
-    );
-    await expect(status.getByRole("button", { name: "Schließen", exact: true })).toHaveCount(
-      1,
-    );
+    // then: the alarm's toast speaks german
+    const toast = page
+      .getByRole("status")
+      .filter({ hasText: "Einige Änderungen konnten nicht übernommen werden." });
+    await expect(toast).toBeVisible();
+    await expect(toast.getByRole("button", { name: "Schließen", exact: true })).toHaveCount(1);
     // when: it is opened
-    await status.getByRole("button", { name: "Anzeigen" }).click();
+    await toast.getByRole("button", { name: "Anzeigen" }).click();
     // then: the changes it holds speak german
     const refused = page.getByRole("dialog", {
       name: "Änderungen, die nicht übernommen werden konnten",
@@ -922,7 +920,7 @@ test.describe("a browser asking for German, about what went wrong", () => {
       refused.getByRole("button", { name: "Schließen", exact: true }).last(),
     ).toBeVisible();
     await expect(
-      status.getByRole("button", {
+      page.getByRole("contentinfo", { name: "Status" }).getByRole("button", {
         name: "Änderungen, die nicht übernommen werden konnten",
       }),
     ).toHaveCount(1);

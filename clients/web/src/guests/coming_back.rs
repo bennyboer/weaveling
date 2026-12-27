@@ -8,7 +8,7 @@ use crate::guests::menu;
 use crate::guests::reading;
 use crate::guests::service;
 use crate::readings::reading_copies::ReadingCopyId;
-use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::components::toasts::Toasts;
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::problem;
 use crate::shell;
@@ -125,7 +125,7 @@ struct Welcome {
     name: StoredValue<String>,
     /// How many drafts of theirs wait in what they read.
     waiting: RwSignal<usize>,
-    note: QuietNote,
+    note: Toasts,
 }
 
 impl Welcome {
@@ -142,7 +142,7 @@ impl Welcome {
         Self {
             name: StoredValue::new(came_back.name.clone()),
             waiting,
-            note: expect_context::<QuietNote>(),
+            note: expect_context::<Toasts>(),
         }
     }
 

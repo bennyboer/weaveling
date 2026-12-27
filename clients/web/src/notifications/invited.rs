@@ -12,7 +12,7 @@ use crate::notifications::notice::Notice;
 use crate::projects::model::ProjectId;
 use crate::shared::browser::moment;
 use crate::shared::components::avatar;
-use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::components::toasts::Toasts;
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::live::Subscription;
 use crate::shared::networking::problem::Refused;
@@ -136,7 +136,7 @@ fn answered_one_by_one(
     turns: StoredValue<u64>,
     refused: Refused,
 ) -> WorkingCopies<InvitationId, HeldInvitation, Answer> {
-    let (note, speech) = (expect_context::<QuietNote>(), expect_context::<Speech>());
+    let (note, speech) = (expect_context::<Toasts>(), expect_context::<Speech>());
 
     WorkingCopies::new(
         move |id: InvitationId, on: HeldInvitation, given: Answer| async move {

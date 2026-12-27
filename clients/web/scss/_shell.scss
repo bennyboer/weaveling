@@ -443,45 +443,6 @@
   }
 }
 
-.refused-note {
-  position: fixed;
-  right: 0.5rem;
-  bottom: 2.1rem;
-  z-index: 15;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.55rem 0.6rem 0.55rem 0.9rem;
-  border: 1px solid var(--alarm);
-  border-radius: 0.5rem;
-  background: var(--raised);
-  color: var(--ink);
-  font-size: 0.85rem;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
-
-  button {
-    border: none;
-    background: transparent;
-    color: var(--muted);
-    cursor: pointer;
-  }
-
-  .show {
-    color: var(--alarm);
-    font-weight: 500;
-  }
-
-  .dismiss {
-    display: grid;
-    place-items: center;
-    padding: 0.15rem;
-  }
-
-  button:hover {
-    color: var(--ink);
-  }
-}
-
 .column {
   width: 100%;
   max-width: 42rem;
@@ -520,43 +481,114 @@
   }
 }
 
-.quiet-note {
+/* The toasts at the foot of the page: one frame for every kind, the kind told by the icon alone. */
+.toasts {
   position: fixed;
   bottom: 5.2rem;
   left: 50%;
-  z-index: 6;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: min(32rem, calc(100vw - 2rem));
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+.toast {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  max-width: min(32rem, calc(100vw - 2rem));
-  padding: 0.5rem 0.5rem 0.5rem 0.9rem;
+  gap: 0.75rem;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0.55rem 0.5rem 0.55rem 0.9rem;
   border: 1px solid var(--line);
-  border-radius: 0.6rem;
+  border-radius: 0.75rem;
   background: var(--raised);
-  color: var(--muted);
-  font: 400 0.85rem/1.3 var(--reading);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 0.14);
-  translate: -50% 0;
+  color: var(--ink);
+  font: 400 0.875rem/1.35 var(--reading);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+  pointer-events: auto;
 
-  button {
+  > svg {
+    flex: none;
+    width: 1.15rem;
+    height: 1.15rem;
+  }
+
+  &.info > svg {
+    color: var(--ink);
+  }
+
+  &.urgent > svg {
+    color: var(--alarm);
+  }
+
+  .saying {
+    flex: 1;
+  }
+
+  .answers {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .answer {
+    flex: none;
+    padding: 0.35rem 0.8rem;
+    font-size: 0.85rem;
+  }
+
+  .dismiss {
     flex: none;
     display: grid;
     place-items: center;
-    padding: 0.2rem;
+    padding: 0.35rem;
     border: none;
-    border-radius: 0.3rem;
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
+    border-radius: 0.375rem;
+    color: var(--muted);
 
     svg {
-      width: 0.85rem;
-      height: 0.85rem;
+      width: 0.9rem;
+      height: 0.9rem;
     }
 
     &:hover,
     &:focus-visible {
       color: var(--ink);
+    }
+  }
+}
+
+@media (width <= 46rem) {
+  .toasts {
+    left: 0.75rem;
+    right: 0.75rem;
+    width: auto;
+    translate: none;
+    align-items: stretch;
+  }
+
+  .toast {
+    flex-wrap: wrap;
+    padding: 0.6rem 0.5rem 0.6rem 1rem;
+    font-size: 0.95rem;
+
+    &:has(.answer) .answers {
+      flex: 1 0 100%;
+      justify-content: flex-end;
+    }
+
+    .answer,
+    .dismiss {
+      min-height: 2.75rem;
+    }
+
+    .dismiss {
+      min-width: 2.75rem;
     }
   }
 }

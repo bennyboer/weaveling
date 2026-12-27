@@ -9,7 +9,7 @@ use crate::accounts::{CurrentSession, SignInState};
 use crate::members::model::Role;
 use crate::members::service;
 use crate::shared::browser::route;
-use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::components::toasts::Toasts;
 use crate::shared::networking::asking::Asking;
 use crate::shared::networking::live::Subscription;
 use crate::speech::Speech;
@@ -31,7 +31,7 @@ impl Roles {
             following: StoredValue::new_local(None),
             asking: Asking::new(),
         };
-        let note = expect_context::<QuietNote>();
+        let note = expect_context::<Toasts>();
         let speech = expect_context::<Speech>();
 
         Effect::new(move |_| {
@@ -66,7 +66,7 @@ impl Roles {
         });
     }
 
-    fn heard(self, frame: &FrameDTO, note: QuietNote, speech: Speech) {
+    fn heard(self, frame: &FrameDTO, note: Toasts, speech: Speech) {
         if let Ok(MembersEventDTO::RoleChanged { to, .. }) =
             serde_json::from_value::<MembersEventDTO>(frame.event.clone())
             && let Some(role) = Role::of(&to)

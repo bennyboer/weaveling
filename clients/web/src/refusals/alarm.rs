@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use leptos::prelude::*;
 use leptos::task;
 use leptos::{IntoView, ev, html};
@@ -8,11 +10,13 @@ use crate::refusals::model::RefusalsSummary;
 use crate::refusals::service;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
+use crate::shared::components::toasts::{Answer, Kind, Raised, Toasts};
 use crate::shared::networking::live::Subscription;
 use crate::speech;
+use crate::speech::Speech;
 
 /// The alarm in the masthead of an operator: the refusals given up on, followed live,
-/// pulsing and noting when a fresh one comes, and the dialog that lists them.
+/// pulsing and raising an urgent toast when a fresh one comes, and the dialog that lists them.
 /// Each time the refusals change, `told` counts up, so the dialog asks for them again.
 #[derive(Clone, Copy)]
 pub struct Alarm {
@@ -20,7 +24,9 @@ pub struct Alarm {
     heard_up_to: StoredValue<Option<String>>,
     told: RwSignal<u64>,
     pulsing: RwSignal<bool>,
-    noting: RwSignal<bool>,
+    toasts: Toasts,
+    speech: Speech,
+    noted: StoredValue<Option<Raised>>,
     looking: RwSignal<bool>,
     following: StoredValue<Option<Subscription>, LocalStorage>,
 }
@@ -32,7 +38,9 @@ impl Alarm {
             heard_up_to: StoredValue::new(None),
             told: RwSignal::new(0),
             pulsing: RwSignal::new(false),
-            noting: RwSignal::new(false),
+            toasts: expect_context::<Toasts>(),
+            speech: expect_context::<Speech>(),
+            noted: StoredValue::new(None),
             looking: RwSignal::new(false),
             following: StoredValue::new_local(None),
         };
@@ -48,6 +56,7 @@ impl Alarm {
                 Subscription::start("refusals", &[], move |_| alarm.ask(), move || alarm.ask())
             }));
         });
+        on_cleanup(move || alarm.take_back_the_note());
 
         alarm
     }
@@ -65,7 +74,9 @@ impl Alarm {
         let heard_up_to = self.heard_up_to.get_value();
         if crate::refusals::alarm::is_fresh(&summary, heard_up_to.as_deref()) {
             self.pulsing.set(true);
-            self.noting.set(!self.looking.get_untracked());
+            if !self.looking.get_untracked() {
+                self.note();
+            }
         }
         self.heard_up_to
             .set_value(heard_up_to.max(summary.newest_not_acknowledged.clone()));
@@ -94,12 +105,25 @@ impl Alarm {
         self.pulsing.set(false);
     }
 
-    fn is_noting(self) -> bool {
-        self.noting.get()
+    /// Raises an urgent toast that points at the alarm, in place of one raised before.
+    fn note(self) {
+        self.take_back_the_note();
+        let speech = self.speech;
+        let raised = self.toasts.raise(
+            Kind::Urgent,
+            Arc::new(move || speech.say("alarm-note")),
+            Some(Answer {
+                label: Arc::new(move || speech.say("alarm-show")),
+                chosen: Arc::new(move || self.start_looking()),
+            }),
+        );
+        self.noted.set_value(Some(raised));
     }
 
-    fn dismiss_note(self) {
-        self.noting.set(false);
+    fn take_back_the_note(self) {
+        if let Some(Some(raised)) = self.noted.try_update_value(Option::take) {
+            self.toasts.take_back(raised);
+        }
     }
 
     fn is_looking(self) -> bool {
@@ -107,7 +131,7 @@ impl Alarm {
     }
 
     fn start_looking(self) {
-        self.noting.set(false);
+        self.take_back_the_note();
         self.looking.set(true);
     }
 
@@ -148,28 +172,8 @@ impl Alarm {
                         .child(icons::mark(Icon::Flash))
                 })
             },
-            crate::shared::components::status::status(move || {
-                self.is_noting().then(|| self.note())
-            }),
             move || self.is_looking().then(|| dialog::refusals_dialog(self)),
         )
-    }
-
-    fn note(self) -> impl IntoView {
-        html::div().class("refused-note").child((
-            html::span().child(speech::said("alarm-note")),
-            html::button()
-                .r#type("button")
-                .class("show")
-                .on(ev::click, move |_| self.start_looking())
-                .child(speech::said("alarm-show")),
-            html::button()
-                .r#type("button")
-                .class("dismiss")
-                .attr("aria-label", speech::said("problem-dismiss"))
-                .on(ev::click, move |_| self.dismiss_note())
-                .child(icons::mark(Icon::Remove)),
-        ))
     }
 }
 

@@ -6,7 +6,7 @@ use crate::blocking::service;
 use crate::blocking::service::{Blocked, BlockedProject};
 use crate::shared::components::blocks;
 use crate::shared::components::blocks::{ListCard, PageFrame, Row};
-use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::components::toasts::Toasts;
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::problem::Refused;
 use crate::shell;
@@ -51,7 +51,7 @@ pub(crate) struct BlockedList {
     whose: Whose,
     held: RwSignal<Option<Blocked>>,
     refused: Refused,
-    note: QuietNote,
+    note: Toasts,
 }
 
 impl BlockedList {
@@ -60,7 +60,7 @@ impl BlockedList {
             whose,
             held: RwSignal::new(None),
             refused: Refused::new(),
-            note: expect_context::<QuietNote>(),
+            note: expect_context::<Toasts>(),
         };
         list.ask();
 

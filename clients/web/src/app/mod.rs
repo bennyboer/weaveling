@@ -46,8 +46,8 @@ use crate::projects::open_project::OpenProject;
 use crate::projects::overlays::Overlays;
 use crate::projects::workspace::Workspace;
 use crate::shared::browser::route;
-use crate::shared::components::quiet_note;
-use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::components::toasts;
+use crate::shared::components::toasts::Toasts;
 use crate::shell;
 use crate::speech::Speech;
 
@@ -59,7 +59,7 @@ pub fn App() -> impl IntoView {
     provide_context(OpenProject::none());
     let speech = Speech::heard();
     provide_context(speech);
-    provide_context(QuietNote::none());
+    provide_context(Toasts::none());
     provide_context(session);
     provide_context(Roles::followed());
     provide_context(FollowedFeedback::none());
@@ -75,7 +75,7 @@ pub fn App() -> impl IntoView {
         <Router>
             {crate::app::screens(overlays, session, screen)}
             {shell::status_bar()}
-            {quiet_note::quiet_note()}
+            {toasts::toasts()}
             {crate::accounts::recovery_note()}
         </Router>
     }
