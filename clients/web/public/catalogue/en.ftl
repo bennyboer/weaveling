@@ -824,6 +824,7 @@ alarm-show = Show
 toast-later = Later
 updated-note = Weaveling was updated.
 updated-reload = Reload
+updated-view-hint = This tab still runs the version before. Reload the page to open this view.
 refusals-refused-by = Refused by
 refusals-every-listener = All listeners · { $count }
 refusals-shown = Which to show

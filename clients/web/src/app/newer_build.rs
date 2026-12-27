@@ -2,9 +2,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use leptos::prelude::*;
+use leptos::{ev, html};
 
 use crate::shared::components::toasts::{Answer, Kind, Toasts};
 use crate::shared::networking::unsent::Unsent;
+use crate::shell;
+use crate::speech;
 use crate::speech::Speech;
 
 /// How often a reload asked for looks again whether everything reached the server.
@@ -45,6 +48,35 @@ pub fn offering_a_newer_build() {
             }),
         );
     });
+}
+
+/// What shows in place of a view whose code could not be fetched.
+/// That happens when the tab runs a build the server no longer holds the files of,
+/// as it keeps only the builds deployed last.
+/// Reloading loads the build served now, once nothing written is still on its way.
+/// The app shows it for any error a view renders, as only the views fetched lazily render one.
+pub fn outdated_tab_page() -> impl IntoView {
+    let unsent = expect_context::<Unsent>();
+
+    (
+        shell::masthead(None),
+        html::main().child(
+            html::div().class("column not-found").child((
+                shell::mark(),
+                html::h2().child(speech::said("updated-note")),
+                html::p()
+                    .class("not-found-hint")
+                    .child(speech::said("updated-view-hint")),
+                html::button()
+                    .r#type("button")
+                    .class("primary")
+                    .on(ev::click, move |_| {
+                        crate::app::newer_build::reloaded_once_settled(unsent);
+                    })
+                    .child(speech::said("updated-reload")),
+            )),
+        ),
+    )
 }
 
 /// The build the page names in its `weaveling-build` meta element.

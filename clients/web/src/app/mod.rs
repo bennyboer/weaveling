@@ -77,7 +77,9 @@ pub fn App() -> impl IntoView {
 
     view! {
         <Router>
-            {crate::app::screens(overlays, session, screen)}
+            <ErrorBoundary fallback=|_| crate::app::newer_build::outdated_tab_page()>
+                {crate::app::screens(overlays, session, screen)}
+            </ErrorBoundary>
             {shell::status_bar()}
             {toasts::toasts()}
             {crate::accounts::recovery_note()}

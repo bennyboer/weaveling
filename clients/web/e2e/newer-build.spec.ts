@@ -153,3 +153,22 @@ test("Reload waits until what is written reached the server", async ({ page }) =
   // then: the page loads anew
   await expect.poll(() => reloaded(page)).toBe(true);
 });
+
+test("a view whose code the server no longer holds offers a reload in its place", async ({ page }) => {
+  // given: the code of the trash view gone from the server, as after many deployments
+  await page.route("**/split___trash_route_view_*.wasm", (route) => route.fulfill({ status: 404 }));
+
+  // when: the trash is opened
+  await page.goto("/trash");
+
+  // then: in its place, the page says Weaveling was updated and offers a reload
+  await expect(page.getByRole("heading", { name: "Weaveling was updated." })).toBeVisible();
+  await expect(page.getByText("Reload the page to open this view.")).toBeVisible();
+
+  // when: the reload is taken, the code there again
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.getByRole("button", { name: "Reload" }).click();
+
+  // then: the trash opens
+  await expect(page.getByRole("heading", { name: "Trash" })).toBeVisible();
+});

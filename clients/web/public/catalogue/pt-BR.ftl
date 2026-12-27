@@ -824,6 +824,7 @@ alarm-show = Mostrar
 toast-later = Depois
 updated-note = O Weaveling foi atualizado.
 updated-reload = Recarregar
+updated-view-hint = Esta aba ainda usa a versão anterior. Recarregue a página para abrir esta tela.
 refusals-refused-by = Recusadas por
 refusals-every-listener = Todos os receptores · { $count }
 refusals-shown = O que mostrar

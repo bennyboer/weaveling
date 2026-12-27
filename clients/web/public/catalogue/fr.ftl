@@ -821,6 +821,7 @@ alarm-show = Afficher
 toast-later = Plus tard
 updated-note = Weaveling a été mis à jour.
 updated-reload = Recharger
+updated-view-hint = Cet onglet utilise encore la version précédente. Rechargez la page pour ouvrir cette vue.
 refusals-refused-by = Refusées par
 refusals-every-listener = Tous les destinataires · { $count }
 refusals-shown = Quoi afficher
