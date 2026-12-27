@@ -21,8 +21,8 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tower::ServiceExt;
 use weaveling_instance::{
-    Accounts, Adapters, CLIENT_BUILD, CLIENT_PAGE, MailCaps, Mailing, Relays, Secrets,
-    ServedClient, SignUp, Storage,
+    Accounts, Adapters, CLIENT_BUILD, CLIENT_BUILT_AT, CLIENT_PAGE, MailCaps, Mailing, Relays,
+    Secrets, ServedClient, SignUp, Storage,
 };
 
 async fn an_app() -> Router {
@@ -198,6 +198,7 @@ async fn a_named_build_is_handed_out_under_its_name_and_its_page_loads_it_from_t
     )
     .expect("the page should be written");
     fs::write(dir.join(CLIENT_BUILD), "0a1b2c3d\n").expect("the build should be named");
+    fs::write(dir.join(CLIENT_BUILT_AT), "1767000000\n").expect("the build should be dated");
     let client = ServedClient {
         dir,
         page: CLIENT_PAGE,
@@ -216,6 +217,11 @@ async fn a_named_build_is_handed_out_under_its_name_and_its_page_loads_it_from_t
     assert!(page.contains("src=\"/b/0a1b2c3d/start.js\""), "{page}");
     // and: what is no file of the build stays where it is
     assert!(page.contains("src=\"/theme.js\""), "{page}");
+    // and: it names its build, and when it was made, once and inside its head
+    let named =
+        "<meta name=\"weaveling-build\" content=\"0a1b2c3d\" data-built-at=\"1767000000\" />";
+    assert_eq!(page.matches(named).count(), 1, "{page}");
+    assert!(page.find(named) < page.find("</head>"), "{page}");
     // and: the build's files are handed out there, and still at their own addresses
     for address in ["/b/0a1b2c3d/pkg/weaveling.js", "/pkg/weaveling.js"] {
         assert_eq!(
@@ -237,6 +243,69 @@ async fn a_named_build_is_handed_out_under_its_name_and_its_page_loads_it_from_t
             "{address}"
         );
     }
+}
+
+#[tokio::test]
+async fn a_build_that_does_not_say_when_it_was_made_is_not_named() {
+    // given: a built client that names its build, but not when it was made
+    let dir = a_built_client();
+    fs::write(
+        dir.join(CLIENT_PAGE),
+        "<html><head><title>Weaveling</title><script type=\"module\" src=\"/start.js\"></script></head></html>",
+    )
+    .expect("the page should be written");
+    fs::write(dir.join(CLIENT_BUILD), "0a1b2c3d\n").expect("the build should be named");
+    fs::write(dir.join(CLIENT_BUILT_AT), "yesterday").expect("the build should be dated");
+    let client = ServedClient {
+        dir,
+        page: CLIENT_PAGE,
+        changes_told_at: None,
+    };
+
+    // when: the page is asked for
+    let (_, page) = handed_out(client.clone(), "/").await;
+
+    // then: it is handed out unchanged, naming no build
+    assert!(page.contains("src=\"/start.js\""), "{page}");
+    assert!(!page.contains("weaveling-build"), "{page}");
+    // and: nothing is handed out under /b/
+    assert_eq!(
+        handed_out(client, "/b/0a1b2c3d/pkg/weaveling.js").await.0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_live_socket_is_greeted_with_the_build_handed_out() {
+    // given: a server handing out a client with a named build
+    let dir = a_built_client();
+    fs::write(dir.join(CLIENT_BUILD), "0a1b2c3d\n").expect("the build should be named");
+    fs::write(dir.join(CLIENT_BUILT_AT), "1767000000\n").expect("the build should be dated");
+    let client = ServedClient {
+        dir,
+        page: CLIENT_PAGE,
+        changes_told_at: None,
+    };
+    let build = weaveling_instance::served_build(&client).expect("the build should be served");
+    let adapters = Adapters::in_memory(Accounts::Off, Arc::new(SystemClock))
+        .await
+        .greeting_with(build);
+    let server = TestServer::builder()
+        .http_transport()
+        .build(weaveling_instance::app(adapters));
+
+    // when: the live socket opens
+    let mut live = server
+        .get_websocket("/api/live")
+        .await
+        .into_websocket()
+        .await;
+
+    // then: it is greeted with that build first
+    assert_eq!(
+        live.receive_json::<Value>().await,
+        json!({ "told": "greeting", "build": "0a1b2c3d", "built_at": 1_767_000_000 })
+    );
 }
 
 #[tokio::test]

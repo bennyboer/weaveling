@@ -126,17 +126,37 @@ impl Topics {
     }
 }
 
+/// The build of the client a server hands out, and when it was made, in seconds since the epoch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServedBuild {
+    pub name: String,
+    pub built_at: u64,
+}
+
 /// Serves `/live`, the one socket a client uses to subscribe to every topic.
 /// It closes when its request's `Ends` say so.
 pub fn live_socket(topics: Topics) -> Routes {
+    crate::subscribing::greeting_live_socket(topics, None)
+}
+
+/// Serves `/live` as `live_socket` does.
+/// Where the server hands out a client with a named build, each socket is greeted with it first.
+/// So a tab running an earlier build learns about the newer one whenever its socket opens again.
+pub fn greeting_live_socket(topics: Topics, build: Option<ServedBuild>) -> Routes {
+    let greeting = build.map(|build| {
+        crate::subscribing::told(&ToldDTO::Greeting {
+            build: build.name,
+            built_at: build.built_at,
+        })
+    });
     Routes::new().route(
         "/live",
         routing::get(
             move |upgrade: Upgrade, Extension(agent): Extension<Agent>, ends: Ends| async move {
-                let topics = topics.clone();
+                let (topics, greeting) = (topics.clone(), greeting.clone());
                 let answer: Response = upgrade
                     .taking_at_most(LARGEST_ASKED)
-                    .on_upgrade(move |socket| serve(socket, agent, topics, ends));
+                    .on_upgrade(move |socket| serve(socket, agent, topics, greeting, ends));
                 answer
             },
         ),
@@ -157,7 +177,18 @@ fn ended_as(id: &str, why: &str) -> String {
 
 type Following = HashMap<String, Task<()>>;
 
-async fn serve(mut socket: Socket, agent: Agent, topics: Topics, ends: Ends) {
+async fn serve(
+    mut socket: Socket,
+    agent: Agent,
+    topics: Topics,
+    greeting: Option<String>,
+    ends: Ends,
+) {
+    if let Some(greeting) = greeting
+        && socket.send(Frame::Text(greeting)).await.is_err()
+    {
+        return;
+    }
     let (sending, mut to_send) = mpsc::channel::<String>(WAITING_TO_BE_SENT);
     let mut following = Following::new();
     let ended = ends.reached();

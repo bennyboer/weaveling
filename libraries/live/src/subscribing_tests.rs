@@ -15,8 +15,8 @@ use tokio::sync::Notify;
 
 use crate::testing::Subscriber;
 use crate::{
-    About, Broadcaster, Gate, GatedTopic, LARGEST_ASKED, Refused, Sieve, Subscribed, Topic, Topics,
-    live_socket,
+    About, Broadcaster, Gate, GatedTopic, LARGEST_ASKED, Refused, ServedBuild, Sieve, Subscribed,
+    Topic, Topics, greeting_live_socket, live_socket,
 };
 
 fn of(about: &About) -> String {
@@ -668,4 +668,49 @@ async fn a_message_larger_than_anything_asked_ends_the_socket() {
         0,
         "nobody is left hearing for it"
     );
+}
+
+#[tokio::test]
+async fn a_socket_is_greeted_first_with_the_build_the_server_hands_out() {
+    // given: a socket served beside a client with a named build
+    let broadcaster = Broadcaster::new();
+    let build = ServedBuild {
+        name: "0a1b2c3d".to_owned(),
+        built_at: 1_767_000_000,
+    };
+    let server = TestServer::builder().http_transport().build(
+        greeting_live_socket(
+            Topics::of(vec![Arc::new(Open(broadcaster.clone()))]),
+            Some(build),
+        )
+        .served_as(Agent::Local),
+    );
+
+    // when: a client opens it and subscribes
+    let mut socket = Subscriber::on(&server).await;
+    subscribe(&mut socket, "a", "open", "board").await;
+    broadcaster.tell("board".to_owned(), frame("board", 1));
+
+    // then: it is greeted with that build before anything else
+    assert_eq!(
+        socket.told().await,
+        ToldDTO::Greeting {
+            build: "0a1b2c3d".to_owned(),
+            built_at: 1_767_000_000,
+        }
+    );
+    // and: its subscription is followed after that
+    assert_eq!(socket.told().await, framed("a", "board", 1));
+}
+
+#[tokio::test]
+async fn without_a_build_handed_out_a_socket_is_not_greeted() {
+    // given: a socket served beside no named build
+    let live = served();
+
+    // when: a client opens it
+    let mut socket = opened(&live).await;
+
+    // then: nothing is told
+    socket.nothing().await;
 }

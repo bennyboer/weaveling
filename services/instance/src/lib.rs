@@ -15,7 +15,9 @@ pub use assembly::{
     WEAVELING_SIGN_UP, app,
 };
 pub use backend::{Backend, Unchosen, WEAVELING_DATA, WEAVELING_DATABASE_URL};
-pub use client::{CLIENT_BUILD, CLIENT_PAGE, ServedClient, serving_the_client};
+pub use client::{
+    CLIENT_BUILD, CLIENT_BUILT_AT, CLIENT_PAGE, ServedClient, served_build, serving_the_client,
+};
 pub use consuming::{Consumers, Consuming, NatsConsuming};
 pub use its_own::answering_only_its_own;
 pub use mail::{Mailing, Unmailable, WEAVELING_MAIL_DROP, WEAVELING_MAIL_LOG};

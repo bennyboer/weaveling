@@ -102,6 +102,12 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
     }
     adapters =
         adapters.sharing_the_pool_with_listeners(or_stop(settings.listeners_share_of_pool()));
+    if let Some(build) = settings
+        .client()
+        .and_then(|client| weaveling_instance::served_build(&client))
+    {
+        adapters = adapters.greeting_with(build);
+    }
     if let Some(flakiness) = or_stop(settings.flakiness()) {
         tracing::warn!("flakiness is set: listeners refuse messages on purpose");
         adapters = adapters.refusing_on_purpose(flakiness);

@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use assembly::ServedBuild;
 use axum::Router;
 use axum::extract::Request;
 use axum::extract::State;
@@ -15,6 +16,8 @@ use tower_http::services::ServeDir;
 pub const CLIENT_PAGE: &str = "page.html";
 /// The file in a built client that names its build. A release build writes it, a build while developing does not.
 pub const CLIENT_BUILD: &str = "build";
+/// The file in a built client that says when its build was made, in seconds since the epoch, written beside `build`.
+pub const CLIENT_BUILT_AT: &str = "built-at";
 /// Where the files of each build are found, under the name of the build.
 const BUILDS_AT: &str = "/b/";
 const LIVE_RELOAD_AT: &str = "/live-reload.js";
@@ -29,11 +32,11 @@ pub struct ServedClient {
     pub changes_told_at: Option<u16>,
 }
 
-/// A built client as it is handed out: its folder and page, and the name of its build where it has one.
+/// A built client as it is handed out: its folder and page, and its build where it names one.
 #[derive(Debug, Clone)]
 struct Handed {
     client: ServedClient,
-    build: Option<String>,
+    build: Option<ServedBuild>,
 }
 
 /// Serves the client's files, and the client's page for every other address.
@@ -44,9 +47,10 @@ struct Handed {
 /// A client with a named build is also handed out under `/b/<build>/`, and its page loads it from there.
 /// So a tab keeps loading the files of the build it started with, even once another build is served.
 /// Any other address under `/b/` is not found, as it names a build this server does not hold.
+/// The page also names its build, so the client can tell when the server hands out a newer one.
 pub fn serving_the_client(routes: Router, client: ServedClient) -> Router {
     let handed = Handed {
-        build: crate::client::build_of(&client),
+        build: crate::client::served_build(&client),
         client,
     };
     let page = routing::get(page).with_state(handed.clone());
@@ -63,7 +67,7 @@ pub fn serving_the_client(routes: Router, client: ServedClient) -> Router {
         .route("/", page.clone())
         .fallback_service(files().fallback(page));
     let served = match &handed.build {
-        Some(build) => served.nest_service(&format!("{BUILDS_AT}{build}"), files()),
+        Some(build) => served.nest_service(&format!("{BUILDS_AT}{}", build.name), files()),
         None => served,
     };
     let served = served
@@ -76,15 +80,22 @@ pub fn serving_the_client(routes: Router, client: ServedClient) -> Router {
     routes.merge(served)
 }
 
-/// The name of the client's build, where its folder holds one that is safe to write into an address.
-fn build_of(client: &ServedClient) -> Option<String> {
-    let written = std::fs::read_to_string(client.dir.join(CLIENT_BUILD)).ok()?;
-    let build = written.trim();
-    let plain = !build.is_empty()
-        && build.len() <= 64
-        && build.bytes().all(|byte| byte.is_ascii_hexdigit());
+/// The client's build, where its folder names one that is safe to write into an address, and says when it was made.
+pub fn served_build(client: &ServedClient) -> Option<ServedBuild> {
+    let named = std::fs::read_to_string(client.dir.join(CLIENT_BUILD)).ok()?;
+    let name = named.trim();
+    let plain =
+        !name.is_empty() && name.len() <= 64 && name.bytes().all(|byte| byte.is_ascii_hexdigit());
+    let built_at = std::fs::read_to_string(client.dir.join(CLIENT_BUILT_AT))
+        .ok()?
+        .trim()
+        .parse()
+        .ok()?;
 
-    plain.then(|| build.to_owned())
+    plain.then(|| ServedBuild {
+        name: name.to_owned(),
+        built_at,
+    })
 }
 
 /// The longest name a file may have, and the longest path, on the systems the server runs on.
@@ -105,7 +116,7 @@ async fn page_where_no_file_could_be(
     let held = handed
         .build
         .as_ref()
-        .is_some_and(|build| path.starts_with(&format!("{BUILDS_AT}{build}/")));
+        .is_some_and(|build| path.starts_with(&format!("{BUILDS_AT}{}/", build.name)));
 
     match (path.starts_with(BUILDS_AT), too_long) {
         (true, true) => StatusCode::NOT_FOUND.into_response(),
@@ -145,13 +156,18 @@ async fn page(State(Handed { client, build }): State<Handed>) -> Response {
     .into_response()
 }
 
-/// The page, loading the client's files from the folder of its build.
-fn loading_from(written: &str, build: &str) -> String {
-    let folder = format!("\"{BUILDS_AT}{build}/");
+/// The page, loading the client's files from the folder of its build, and naming the build in a meta element.
+fn loading_from(written: &str, build: &ServedBuild) -> String {
+    let folder = format!("\"{BUILDS_AT}{}/", build.name);
+    let named = format!(
+        "<meta name=\"weaveling-build\" content=\"{}\" data-built-at=\"{}\" />\n  </head>",
+        build.name, build.built_at
+    );
 
     written
         .replace("\"/pkg/", &format!("{folder}pkg/"))
         .replace("\"/start.js\"", &format!("{folder}start.js\""))
+        .replacen("</head>", &named, 1)
 }
 
 async fn live_reload() -> Response {

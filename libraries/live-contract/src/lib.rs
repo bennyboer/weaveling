@@ -43,6 +43,13 @@ pub enum AskedDTO {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "told", rename_all = "kebab-case")]
 pub enum ToldDTO {
+    /// The first message on every socket: the build of the client the server hands out,
+    /// and when it was made, in seconds since the epoch.
+    /// A tab running an earlier build offers to reload.
+    Greeting {
+        build: String,
+        built_at: u64,
+    },
     /// The subscription receives its channel from now on.
     /// So anything read after this misses no later change.
     Following {

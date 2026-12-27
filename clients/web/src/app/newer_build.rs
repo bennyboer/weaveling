@@ -49,7 +49,6 @@ pub fn offering_a_newer_build() {
 
 /// The build the page names in its `weaveling-build` meta element.
 fn own_build() -> Option<Build> {
-    // TODO served-greeting: the instance writes this element into the page in the next slice
     let named = document()
         .query_selector("meta[name=weaveling-build]")
         .ok()??;

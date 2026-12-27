@@ -51,6 +51,7 @@ pub use asset_settings::AssetSettings;
 pub use carried::{Carried, Carrier};
 pub use chores::{Chore, ChoreLeases, Chores, LeasedChores};
 pub use flaky::{Flakiness, Unflaky, WEAVELING_FLAKY};
+pub use live::ServedBuild;
 pub use mail_caps::MailCaps;
 pub use relays::Relays;
 pub use setting::Setting;
@@ -75,6 +76,7 @@ pub struct Adapters {
     pool_each_feature: Option<u32>,
     listeners_share_of_pool: u8,
     sign_up: SignUp,
+    served_build: Option<ServedBuild>,
 }
 
 impl Adapters {
@@ -226,6 +228,7 @@ impl Adapters {
             pool_each_feature: storage.pool_each_feature(),
             listeners_share_of_pool: messaging::LISTENERS_SHARE_OF_POOL,
             sign_up: SignUp::Open,
+            served_build: None,
         })
     }
 
@@ -304,6 +307,14 @@ impl Adapters {
     pub fn sharing_the_pool_with_listeners(self, percent: u8) -> Self {
         Self {
             listeners_share_of_pool: percent,
+            ..self
+        }
+    }
+
+    /// Greets every live socket with the build of the client handed out beside the api.
+    pub fn greeting_with(self, build: ServedBuild) -> Self {
+        Self {
+            served_build: Some(build),
             ..self
         }
     }
@@ -483,7 +494,10 @@ pub fn app(adapters: Adapters) -> Router {
         });
     }
 
-    let routes = routes.merge(live::live_socket(Topics::of(topics)));
+    let routes = routes.merge(live::greeting_live_socket(
+        Topics::of(topics),
+        adapters.served_build,
+    ));
 
     let recognising = Recognising {
         accounts: adapters
