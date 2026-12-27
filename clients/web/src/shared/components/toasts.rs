@@ -20,6 +20,8 @@ pub enum Kind {
     Info,
     /// Something that needs looking at. It stays until it is looked at or dismissed.
     Urgent,
+    /// A newer version of Weaveling that a reload brings. It stays until it is put off for later.
+    Update,
 }
 
 /// What a toast or its button says, in the language read now.
@@ -153,6 +155,7 @@ fn toast(toasts: Toasts, toast: Toast) -> impl IntoView {
     let (class, icon) = match kind {
         Kind::Info => ("toast info", Icon::Info),
         Kind::Urgent => ("toast urgent", Icon::Flash),
+        Kind::Update => ("toast update", Icon::Reload),
     };
     let fades = kind == Kind::Info;
     let hold = move || {
@@ -175,26 +178,43 @@ fn toast(toasts: Toasts, toast: Toast) -> impl IntoView {
         .child((
             icons::mark(icon),
             html::span().class("saying").child(move || saying()),
-            html::div().class("answers").child((
-                answer.map(|answer| {
-                    html::button()
-                        .r#type("button")
-                        .class("answer primary")
-                        .on(ev::click, move |_| {
-                            toasts.take_back(raised);
-                            (answer.chosen)();
-                        })
-                        .child(move || (answer.label)())
-                }),
-                html::button()
-                    .r#type("button")
-                    .class("dismiss")
-                    .attr("aria-label", speech::said("problem-dismiss"))
-                    .attr("title", speech::said("problem-dismiss"))
-                    .on(ev::click, move |_| toasts.take_back(raised))
-                    .child(icons::mark(Icon::Remove)),
-            )),
+            crate::shared::components::toasts::answers(toasts, raised, kind, answer),
         ))
+}
+
+/// The buttons of a toast: the one that does what it tells of, if any, and the one that puts it away.
+/// An update is put off for later, by a button that says so; any other toast is dismissed.
+fn answers(toasts: Toasts, raised: Raised, kind: Kind, answer: Option<Answer>) -> impl IntoView {
+    let later = kind == Kind::Update;
+
+    html::div().class("answers").child((
+        later.then(|| {
+            html::button()
+                .r#type("button")
+                .class("later")
+                .on(ev::click, move |_| toasts.take_back(raised))
+                .child(speech::said("toast-later"))
+        }),
+        answer.map(|answer| {
+            html::button()
+                .r#type("button")
+                .class("answer primary")
+                .on(ev::click, move |_| {
+                    toasts.take_back(raised);
+                    (answer.chosen)();
+                })
+                .child(move || (answer.label)())
+        }),
+        (!later).then(|| {
+            html::button()
+                .r#type("button")
+                .class("dismiss")
+                .attr("aria-label", speech::said("problem-dismiss"))
+                .attr("title", speech::said("problem-dismiss"))
+                .on(ev::click, move |_| toasts.take_back(raised))
+                .child(icons::mark(Icon::Remove))
+        }),
+    ))
 }
 
 #[cfg(test)]

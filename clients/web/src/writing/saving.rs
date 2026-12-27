@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use leptos::prelude::*;
 
 use crate::scenes::model::SceneId;
+use crate::shared::networking::unsent::Unsent;
 
 #[derive(Clone, Copy)]
 pub struct Saving {
@@ -12,12 +13,18 @@ pub struct Saving {
 }
 
 impl Saving {
+    /// Nothing saving yet. While anything does, a reload waits for it.
     pub fn nothing() -> Self {
-        Self {
+        let saving = Self {
             scenes: RwSignal::new(HashSet::new()),
             writes: RwSignal::new(0),
             unanswered: StoredValue::new(Vec::new()),
+        };
+        if let Some(unsent) = use_context::<Unsent>() {
+            unsent.while_unsent(Signal::derive(move || saving.is_saving()));
         }
+
+        saving
     }
 
     pub fn scene_is_saving(self, scene: SceneId, saving: bool) {

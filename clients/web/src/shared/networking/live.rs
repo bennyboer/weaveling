@@ -23,11 +23,24 @@ extern "C" {
 
     #[wasm_bindgen(js_name = whenSessionEnded)]
     fn when_session_ended_told(told: &Closure<dyn Fn()>);
+
+    #[wasm_bindgen(js_name = whenGreeted)]
+    fn when_greeted_told(told: &Closure<dyn Fn(String, f64)>);
 }
 
 pub fn when_session_ended(told: impl Fn() + 'static) {
     let told = Closure::<dyn Fn()>::new(told);
     when_session_ended_told(&told);
+    told.forget();
+}
+
+/// Tells, each time the live socket opens, which build of the client the server it reached hands out,
+/// and when that build was made, in seconds since the epoch.
+pub fn when_greeted(told: impl Fn(String, u64) + 'static) {
+    let told = Closure::<dyn Fn(String, f64)>::new(move |build: String, built_at: f64| {
+        told(build, built_at as u64);
+    });
+    when_greeted_told(&told);
     told.forget();
 }
 

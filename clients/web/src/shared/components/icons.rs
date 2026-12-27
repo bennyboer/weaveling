@@ -55,6 +55,7 @@ pub enum Icon {
     Watch,
     Chevron,
     Info,
+    Reload,
 }
 
 impl Icon {
@@ -76,6 +77,7 @@ impl Icon {
             Icon::Scene => "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6",
             Icon::Hollow => "M12 8v4M12 16h.01",
             Icon::Info => "M12 11v5M12 8h.01",
+            Icon::Reload => "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5",
             Icon::Plus => "M12 5v14M5 12h14",
             Icon::Quill => "M17.25 2.25 21.75 6.75 8.25 20.25 2.25 21.75 3.75 15.75z",
             Icon::Idea => "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z",

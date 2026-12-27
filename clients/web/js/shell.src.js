@@ -1,4 +1,4 @@
-export { LiveSubscription } from "./live.js";
+export { LiveSubscription, whenGreeted } from "./live.js";
 export { fetchingPicturesWith } from "./pictures.js";
 export { openingSocketsWith, whenSessionEnded } from "./reconnecting.js";
 export {

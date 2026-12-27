@@ -4,6 +4,12 @@ const LIVE = "/api/live";
 const ASKED_AGAIN_FIRST = 100;
 const ASKED_AGAIN_AT_MOST = 2500;
 
+let greeted = () => {};
+
+export function whenGreeted(told) {
+  greeted = told;
+}
+
 class LiveConnection {
   constructor() {
     this.subscriptions = new Map();
@@ -54,6 +60,10 @@ class LiveConnection {
     try {
       told = JSON.parse(data);
     } catch {
+      return;
+    }
+    if (told.told === "greeting") {
+      greeted(String(told.build), Number(told.built_at));
       return;
     }
     const subscription = this.subscriptions.get(told.id);

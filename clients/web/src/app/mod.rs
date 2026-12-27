@@ -10,6 +10,7 @@ mod ideas;
 mod lazy;
 mod members;
 mod missing;
+mod newer_build;
 mod outline;
 mod project_page;
 mod read;
@@ -48,6 +49,7 @@ use crate::projects::workspace::Workspace;
 use crate::shared::browser::route;
 use crate::shared::components::toasts;
 use crate::shared::components::toasts::Toasts;
+use crate::shared::networking::unsent::Unsent;
 use crate::shell;
 use crate::speech::Speech;
 
@@ -60,10 +62,12 @@ pub fn App() -> impl IntoView {
     let speech = Speech::heard();
     provide_context(speech);
     provide_context(Toasts::none());
+    provide_context(Unsent::nothing());
     provide_context(session);
     provide_context(Roles::followed());
     provide_context(FollowedFeedback::none());
     crate::accounts::follow_the_accounts_language(session, speech);
+    crate::app::newer_build::offering_a_newer_build();
 
     window_event_listener(ev::keydown, move |event| {
         if event.key() == "Escape" {

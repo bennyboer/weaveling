@@ -18,5 +18,7 @@ pub mod paged;
 pub mod problem;
 /// What the client asks the server and what it answers, put together before it is sent.
 pub mod request;
+/// What is still on its way to the server, which a reload waits for.
+pub mod unsent;
 /// What an author works on, shown at once and sent to the server one change at a time.
 pub mod working_copy;

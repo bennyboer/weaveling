@@ -525,6 +525,10 @@
     color: var(--alarm);
   }
 
+  &.update > svg {
+    color: var(--accent);
+  }
+
   .saying {
     flex: 1;
   }
@@ -536,7 +540,8 @@
     gap: 0.5rem;
   }
 
-  .answer {
+  .answer,
+  .later {
     flex: none;
     padding: 0.35rem 0.8rem;
     font-size: 0.85rem;
@@ -583,6 +588,7 @@
     }
 
     .answer,
+    .later,
     .dismiss {
       min-height: 2.75rem;
     }
