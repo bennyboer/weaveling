@@ -64,13 +64,21 @@ A second, small box (Debian 13 at netcup, hardened like steps 1 to 3 above) watc
 6. **Docker after WireGuard:** the exporters can only publish on `10.77.0.1` once it exists, so on the app box `/etc/systemd/system/docker.service.d/after-wireguard.conf` holds `[Unit]`, `Wants=wg-quick@wg0.service` and `After=wg-quick@wg0.service`, then `systemctl daemon-reload`.
 7. **The exporters:** `WATCHED_AT=10.77.0.1` in `/etc/weaveling/weaveling.env`; the next deployment starts them. From the monitoring box, `curl -s 10.77.0.1:9100/metrics | head` and the same for 9101, 9187 and 7777 answer; from anywhere else, nothing does.
 
-The monitoring box runs `monitoring/`: Prometheus, which keeps 30 days, Alertmanager, which mails through Resend, and a `blackbox-exporter` asking `https://app.weaveling.de/api/service/health` from outside. The limits are in `monitoring/rules.yml`; `docker run --rm -v ${PWD}/deploy/monitoring:/m -w /m --entrypoint promtool prom/prometheus:v3.17.0 test rules rules_test.yml` tests them. Nothing reports when the monitoring box itself is down: whether `monitoring.weaveling.de` answers is looked at by hand.
+The monitoring box runs `monitoring/`: Prometheus, which keeps 30 days, Alertmanager, which mails through Resend, a `blackbox-exporter` asking `https://app.weaveling.de/api/service/health` from outside, and Grafana at `monitoring.weaveling.de` behind Caddy. Caddy asks for a name and password first, then Grafana for its own sign-in. Grafana opens on the dashboard *Weaveling*, whose top row tells whether every target is up, whether Alertmanager is reachable and whether alert mails failed, so a look at it also tells that alerting works. The dashboard is `monitoring/grafana/dashboards/weaveling.json` and cannot be changed in Grafana; to change it, change the file. The limits are in `monitoring/rules.yml`; `docker run --rm -v ${PWD}/deploy/monitoring:/m -w /m --entrypoint promtool prom/prometheus:v3.17.0 test rules rules_test.yml` tests them. Nothing reports when the monitoring box itself is down: whether `monitoring.weaveling.de` answers is looked at by hand.
 
-8. **Docker** on the monitoring box as on the app box, with the same journald retention.
+8. **Docker** on the monitoring box as on the app box, with the same journald retention. A DNS A record for `monitoring.weaveling.de` pointing to it, and an AAAA record only if the box answers on that IPv6 address, as Let's Encrypt tries it first. `ufw allow 80/tcp` and `ufw allow 443`.
 9. **A Resend key** with sending access to `weaveling.de` only.
-10. **The secrets,** in `/etc/weaveling-monitoring` (`install -m 700 -d /etc/weaveling-monitoring`): `resend.key`, mode 400 and owned by `nobody`, who runs Alertmanager: `chown nobody:nogroup /etc/weaveling-monitoring/resend.key`. And `monitoring.env`, mode 600, holding `ALERTS_TO=<the address alerts go to>`.
-11. **The files:** `scp deploy/monitoring/*.yml deploy/monitoring/compose.yaml weaveling-monitoring:~/`, then on the box `install -d /opt/weaveling-monitoring` and `install -m 644 ~/*.yml ~/compose.yaml /opt/weaveling-monitoring/`. Start it in `/opt/weaveling-monitoring` with `docker compose --env-file /etc/weaveling-monitoring/monitoring.env up -d`; again the same way whenever the files change.
-12. **Check it:** `ssh -L 9090:localhost:9090 -L 9093:localhost:9093 weaveling-monitoring` and open http://localhost:9090/targets, where every target is up, and http://localhost:9093. A test mail: `docker compose exec alertmanager amtool alert add Test --annotation=summary="A test, to be ignored" --alertmanager.url=http://localhost:9093` arrives within a minute.
+10. **The secrets,** in `/etc/weaveling-monitoring` (`install -m 700 -d /etc/weaveling-monitoring`): `resend.key`, mode 400 and owned by `nobody`, who runs Alertmanager: `chown nobody:nogroup /etc/weaveling-monitoring/resend.key`. `grafana_admin.password`, a long random password for Grafana's `admin`, mode 400 and owned by uid 472, who runs Grafana: `chown 472:0`. `watchers.caddy`, mode 644, with the name and password Caddy asks for, the password hashed by `docker run --rm -it caddy:2.11.9-alpine caddy hash-password` (it asks for it):
+
+    ```
+    basic_auth {
+    	<name> <hash>
+    }
+    ```
+
+    And `monitoring.env`, mode 600, holding `ALERTS_TO=<the address alerts go to>`.
+11. **The files:** `scp -r deploy/monitoring weaveling-monitoring:~/`, then on the box `sudo install -d /opt/weaveling-monitoring`, `sudo cp -r ~/monitoring/. /opt/weaveling-monitoring/` and `rm -r ~/monitoring`. Start it in `/opt/weaveling-monitoring` with `docker compose --env-file /etc/weaveling-monitoring/monitoring.env up -d`; again the same way whenever the files change.
+12. **Check it:** open https://monitoring.weaveling.de, sign in at Caddy, then as `admin` at Grafana; the top row is green. Prometheus and Alertmanager themselves are reached only through `ssh -L 9090:localhost:9090 -L 9093:localhost:9093 weaveling-monitoring`, at http://localhost:9090/targets and http://localhost:9093. A test mail: `docker compose exec alertmanager amtool alert add Test --annotation=summary="A test, to be ignored" --alertmanager.url=http://localhost:9093` arrives within a minute.
 
 ## GitHub, once
 

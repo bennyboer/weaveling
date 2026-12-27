@@ -1,0 +1,8 @@
+monitoring.weaveling.de {
+	encode zstd gzip
+	import /etc/caddy/watchers.caddy
+
+	reverse_proxy grafana:3000 {
+		header_up -Authorization
+	}
+}
