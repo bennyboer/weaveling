@@ -68,7 +68,7 @@ The monitoring box runs `monitoring/`: Prometheus, which keeps 30 days, Alertman
 
 8. **Docker** on the monitoring box as on the app box, with the same journald retention. A DNS A record for `monitoring.weaveling.de` pointing to it, and an AAAA record only if the box answers on that IPv6 address, as Let's Encrypt tries it first. `ufw allow 80/tcp` and `ufw allow 443`.
 9. **A Resend key** with sending access to `weaveling.de` only.
-10. **The secrets,** in `/etc/weaveling-monitoring` (`install -m 700 -d /etc/weaveling-monitoring`): `resend.key`, mode 400 and owned by `nobody`, who runs Alertmanager: `chown nobody:nogroup /etc/weaveling-monitoring/resend.key`. `grafana_admin.password`, a long random password for Grafana's `admin`, mode 400 and owned by uid 472, who runs Grafana: `chown 472:0`. `watchers.caddy`, mode 644, with the name and password Caddy asks for, the password hashed by `docker run --rm -it caddy:2.11.9-alpine caddy hash-password` (it asks for it):
+10. **The secrets,** in `/etc/weaveling-monitoring` (`install -o deploy -g deploy -m 700 -d /etc/weaveling-monitoring`, so the deployment can read `monitoring.env`): `resend.key`, mode 400 and owned by `nobody`, who runs Alertmanager: `chown nobody:nogroup /etc/weaveling-monitoring/resend.key`. `grafana_admin.password`, a long random password for Grafana's `admin`, mode 400 and owned by uid 472, who runs Grafana: `chown 472:0`. `watchers.caddy`, mode 644, with the name and password Caddy asks for, the password hashed by `docker run --rm -it caddy:2.11.9-alpine caddy hash-password` (it asks for it):
 
     ```
     basic_auth {
@@ -76,7 +76,7 @@ The monitoring box runs `monitoring/`: Prometheus, which keeps 30 days, Alertman
     }
     ```
 
-    And `monitoring.env`, mode 600, holding `ALERTS_TO=<the address alerts go to>`.
+    And `monitoring.env`, mode 600 and owned by deploy, holding `ALERTS_TO=<the address alerts go to>`.
 11. **Deployed by GitHub:** the workflow `.github/workflows/monitoring.yml` runs on every push to `main` that changes `deploy/monitoring/`. It checks Prometheus's configuration and rules, Alertmanager's configuration, the Caddyfile and the Compose file, and only then sends the commit over SSH to the box. There `deploy.sh` fetches `deploy/monitoring/` of that commit from GitHub and hands over to the `rollout.sh` in it, which swaps the files in `/opt/weaveling-monitoring` and recreates the containers. The secrets in `/etc/weaveling-monitoring` never pass through GitHub. Once, on the box:
     - `adduser --disabled-password --gecos "" deploy`, `usermod -aG docker deploy`, `chown -R deploy:deploy /opt/weaveling-monitoring`;
     - `install -o root -g root -m 755 deploy.sh /usr/local/bin/weaveling-monitoring-deploy` and `install -o root -g root -m 755 compose.sh /usr/local/bin/weaveling-monitoring-compose`, which is `docker compose` in `/opt/weaveling-monitoring` with the box's settings, so `sudo weaveling-monitoring-compose ps` or `logs`;
