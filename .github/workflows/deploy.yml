@@ -110,4 +110,21 @@ jobs:
           for module in shell prose comment; do
             answers "https://app.weaveling.de/js/$module.js" text/javascript
           done
+          build=$(curl -fsS --max-time 20 https://app.weaveling.de/ \
+            | grep -Eo '/b/[0-9a-f]+/' | head -n 1) || build=
+          if [ -z "$build" ]; then
+            echo "::error::the page loads no build from /b/"
+            failed=1
+          else
+            answers "https://app.weaveling.de${build}start.js" text/javascript
+            answers "https://app.weaveling.de${build}pkg/weaveling.js" text/javascript
+            answers "https://app.weaveling.de${build}pkg/weaveling.wasm" application/wasm
+            answers "https://app.weaveling.de${build}js/shell.js" text/javascript
+            kept=$(curl -fsS --max-time 20 -o /dev/null -w '%header{cache-control}' \
+              "https://app.weaveling.de${build}pkg/weaveling.wasm") || kept=
+            case $kept in
+              *immutable*) echo "ok   ${build} is kept for good" ;;
+              *) echo "::error::${build} came with Cache-Control '$kept'"; failed=1 ;;
+            esac
+          fi
           exit "$failed"

@@ -38,6 +38,26 @@ for carried in compose.yaml Caddyfile weaveling.toml; do
     cat "$carried.next" > "$carried"
     rm "$carried.next"
 done
+
+site=/usr/share/weaveling/site
+docker cp "$taken:$site/build" build.next
+build=$(cat build.next)
+rm build.next
+echo "$build" | grep -Eqx '[0-9a-f]{16,64}' || {
+    echo "refused: the image names no build of its client" >&2
+    exit 2
+}
+mkdir -p builds
+if [ ! -d "builds/$build" ]; then
+    rm -rf "builds/$build.next"
+    mkdir "builds/$build.next"
+    for part in pkg js start.js; do
+        docker cp "$taken:$site/$part" "builds/$build.next/"
+    done
+    test -s "builds/$build.next/pkg/weaveling.wasm"
+    mv "builds/$build.next" "builds/$build"
+fi
+touch "builds/$build"
 docker rm "$taken" > /dev/null
 
 echo "WEAVELING_IMAGE=$image" > image.env
@@ -66,5 +86,9 @@ case "$way" in
         ;;
 esac
 
+ls -1t builds | tail -n +21 | while read -r old; do
+    rm -rf "builds/$old"
+done
+
 docker image prune --force --filter "until=336h" > /dev/null
-echo "deployed $image $way"
+echo "deployed $image $way ($build)"

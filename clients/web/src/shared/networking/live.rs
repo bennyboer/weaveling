@@ -5,7 +5,7 @@ use wasm_bindgen::JsValue;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::wasm_bindgen;
 
-#[wasm_bindgen(raw_module = "/js/shell.js")]
+#[wasm_bindgen(raw_module = "../js/shell.js")]
 extern "C" {
     type LiveSubscription;
 

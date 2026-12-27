@@ -1,3 +1,3 @@
-import start from "/pkg/weaveling.js";
+import start from "./pkg/weaveling.js";
 
-start({ module_or_path: "/pkg/weaveling.wasm" });
+start({ module_or_path: new URL("./pkg/weaveling.wasm", import.meta.url) });

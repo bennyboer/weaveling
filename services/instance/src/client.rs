@@ -13,6 +13,10 @@ use tower_http::services::ServeDir;
 
 /// The client's page, which every address the server has no file for is answered with.
 pub const CLIENT_PAGE: &str = "page.html";
+/// The file in a built client that names its build. A release build writes it, a build while developing does not.
+pub const CLIENT_BUILD: &str = "build";
+/// Where the files of each build are found, under the name of the build.
+const BUILDS_AT: &str = "/b/";
 const LIVE_RELOAD_AT: &str = "/live-reload.js";
 const LIVE_RELOAD: &str = include_str!("client/live_reload.js");
 
@@ -25,31 +29,62 @@ pub struct ServedClient {
     pub changes_told_at: Option<u16>,
 }
 
+/// A built client as it is handed out: its folder and page, and the name of its build where it has one.
+#[derive(Debug, Clone)]
+struct Handed {
+    client: ServedClient,
+    build: Option<String>,
+}
+
 /// Serves the client's files, and the client's page for every other address.
 /// This way the client's own routes open when someone follows a link to them.
 /// A file is handed out as its brotli or gzip copy where the build made one and the browser takes it.
-/// The files keep their names from one build to the next, so a browser asks again each time it uses one,
-/// and is told it did not change where it did not.
+/// A browser asks again each time it uses a file, and is told it did not change where it did not.
+///
+/// A client with a named build is also handed out under `/b/<build>/`, and its page loads it from there.
+/// So a tab keeps loading the files of the build it started with, even once another build is served.
+/// Any other address under `/b/` is not found, as it names a build this server does not hold.
 pub fn serving_the_client(routes: Router, client: ServedClient) -> Router {
-    let page = routing::get(page).with_state(client.clone());
-    let routes = match client.changes_told_at {
+    let handed = Handed {
+        build: crate::client::build_of(&client),
+        client,
+    };
+    let page = routing::get(page).with_state(handed.clone());
+    let routes = match handed.client.changes_told_at {
         Some(_) => routes.route(LIVE_RELOAD_AT, routing::get(live_reload)),
         None => routes,
     };
-    let files = ServeDir::new(&client.dir)
-        .precompressed_br()
-        .precompressed_gzip()
-        .fallback(page.clone());
+    let files = || {
+        ServeDir::new(&handed.client.dir)
+            .precompressed_br()
+            .precompressed_gzip()
+    };
     let served = Router::new()
-        .route("/", page)
-        .fallback_service(files)
+        .route("/", page.clone())
+        .fallback_service(files().fallback(page));
+    let served = match &handed.build {
+        Some(build) => served.nest_service(&format!("{BUILDS_AT}{build}"), files()),
+        None => served,
+    };
+    let served = served
         .layer(middleware::from_fn_with_state(
-            client,
+            handed,
             crate::client::page_where_no_file_could_be,
         ))
         .layer(middleware::map_response(crate::client::asked_again));
 
     routes.merge(served)
+}
+
+/// The name of the client's build, where its folder holds one that is safe to write into an address.
+fn build_of(client: &ServedClient) -> Option<String> {
+    let written = std::fs::read_to_string(client.dir.join(CLIENT_BUILD)).ok()?;
+    let build = written.trim();
+    let plain = !build.is_empty()
+        && build.len() <= 64
+        && build.bytes().all(|byte| byte.is_ascii_hexdigit());
+
+    plain.then(|| build.to_owned())
 }
 
 /// The longest name a file may have, and the longest path, on the systems the server runs on.
@@ -58,18 +93,25 @@ const LONGEST_PATH: usize = 4096;
 
 /// Answers with the page, as for any address without a file, where the address is longer than any file's could be.
 /// Asked for such a file, the system refuses with an error of its own instead of saying there is none.
+/// Under `/b/`, such an address is not found instead, and so is one naming a build this server does not hold.
 async fn page_where_no_file_could_be(
-    State(client): State<ServedClient>,
+    State(handed): State<Handed>,
     request: Request,
     next: Next,
 ) -> Response {
     let path = request.uri().path();
     let too_long =
         path.len() > LONGEST_PATH || path.split('/').any(|part| part.len() > LONGEST_NAME);
+    let held = handed
+        .build
+        .as_ref()
+        .is_some_and(|build| path.starts_with(&format!("{BUILDS_AT}{build}/")));
 
-    match too_long {
-        true => crate::client::page(State(client)).await,
-        false => next.run(request).await,
+    match (path.starts_with(BUILDS_AT), too_long) {
+        (true, true) => StatusCode::NOT_FOUND.into_response(),
+        (true, false) if !held => StatusCode::NOT_FOUND.into_response(),
+        (false, true) => crate::client::page(State(handed)).await,
+        _ => next.run(request).await,
     }
 }
 
@@ -82,7 +124,7 @@ async fn asked_again(mut handed: Response) -> Response {
     handed
 }
 
-async fn page(State(client): State<ServedClient>) -> Response {
+async fn page(State(Handed { client, build }): State<Handed>) -> Response {
     let Ok(written) = tokio::fs::read_to_string(client.dir.join(client.page)).await else {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
@@ -91,11 +133,25 @@ async fn page(State(client): State<ServedClient>) -> Response {
             .into_response();
     };
 
+    let written = match build {
+        Some(build) => crate::client::loading_from(&written, &build),
+        None => written,
+    };
+
     Html(match client.changes_told_at {
         Some(port) => listening_for_changes(&written, port),
         None => written,
     })
     .into_response()
+}
+
+/// The page, loading the client's files from the folder of its build.
+fn loading_from(written: &str, build: &str) -> String {
+    let folder = format!("\"{BUILDS_AT}{build}/");
+
+    written
+        .replace("\"/pkg/", &format!("{folder}pkg/"))
+        .replace("\"/start.js\"", &format!("{folder}start.js\""))
 }
 
 async fn live_reload() -> Response {

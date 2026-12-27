@@ -15,7 +15,7 @@ const SWITCHING_PROTOCOLS: u16 = 101;
 const CLOSED_NORMALLY: u16 = 1000;
 const CLOSED_ABNORMALLY: u16 = 1006;
 
-#[wasm_bindgen(raw_module = "/js/shell.js")]
+#[wasm_bindgen(raw_module = "../js/shell.js")]
 extern "C" {
     #[wasm_bindgen(js_name = openingSocketsWith)]
     fn opening_sockets_with(open: &Closure<dyn Fn(String) -> PageSocket>);

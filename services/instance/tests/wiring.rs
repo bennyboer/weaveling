@@ -21,8 +21,8 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tower::ServiceExt;
 use weaveling_instance::{
-    Accounts, Adapters, CLIENT_PAGE, MailCaps, Mailing, Relays, Secrets, ServedClient, SignUp,
-    Storage,
+    Accounts, Adapters, CLIENT_BUILD, CLIENT_PAGE, MailCaps, Mailing, Relays, Secrets,
+    ServedClient, SignUp, Storage,
 };
 
 async fn an_app() -> Router {
@@ -183,6 +183,88 @@ async fn an_address_no_file_could_have_is_answered_with_the_page_too() {
             address.len()
         );
     }
+}
+
+#[tokio::test]
+async fn a_named_build_is_handed_out_under_its_name_and_its_page_loads_it_from_there() {
+    // given: a built client that names its build
+    let dir = a_built_client();
+    fs::write(
+        dir.join(CLIENT_PAGE),
+        "<html><head><title>Weaveling</title>\
+         <link rel=\"stylesheet\" href=\"/pkg/weaveling.css\" />\
+         <script src=\"/theme.js\"></script>\
+         <script type=\"module\" src=\"/start.js\"></script></head></html>",
+    )
+    .expect("the page should be written");
+    fs::write(dir.join(CLIENT_BUILD), "0a1b2c3d\n").expect("the build should be named");
+    let client = ServedClient {
+        dir,
+        page: CLIENT_PAGE,
+        changes_told_at: None,
+    };
+
+    // when: the page is asked for
+    let (status, page) = handed_out(client.clone(), "/projects/a-book/write").await;
+
+    // then: it loads the client's files from the folder of its build
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        page.contains("href=\"/b/0a1b2c3d/pkg/weaveling.css\""),
+        "{page}"
+    );
+    assert!(page.contains("src=\"/b/0a1b2c3d/start.js\""), "{page}");
+    // and: what is no file of the build stays where it is
+    assert!(page.contains("src=\"/theme.js\""), "{page}");
+    // and: the build's files are handed out there, and still at their own addresses
+    for address in ["/b/0a1b2c3d/pkg/weaveling.js", "/pkg/weaveling.js"] {
+        assert_eq!(
+            handed_out(client.clone(), address).await,
+            (StatusCode::OK, "export default 1;".to_owned()),
+            "{address}"
+        );
+    }
+    // and: a file the build lacks, another build, or a name too long is not found, not the page
+    for address in [
+        "/b/0a1b2c3d/pkg/missing.js".to_owned(),
+        "/b/ffff/pkg/weaveling.js".to_owned(),
+        "/b/".to_owned(),
+        format!("/b/0a1b2c3d/{}.js", "d".repeat(300)),
+    ] {
+        assert_eq!(
+            handed_out(client.clone(), &address).await.0,
+            StatusCode::NOT_FOUND,
+            "{address}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn without_a_named_build_the_page_loads_the_files_at_their_own_addresses() {
+    // given: a built client whose build name is not safe to write into an address
+    let dir = a_built_client();
+    fs::write(
+        dir.join(CLIENT_PAGE),
+        "<html><head><title>Weaveling</title><script type=\"module\" src=\"/start.js\"></script></head></html>",
+    )
+    .expect("the page should be written");
+    fs::write(dir.join(CLIENT_BUILD), "\"><script>").expect("the build should be named");
+    let client = ServedClient {
+        dir,
+        page: CLIENT_PAGE,
+        changes_told_at: None,
+    };
+
+    // when: the page is asked for
+    let (_, page) = handed_out(client.clone(), "/").await;
+
+    // then: it is handed out unchanged
+    assert!(page.contains("src=\"/start.js\""), "{page}");
+    // and: nothing is handed out under /b/
+    assert_eq!(
+        handed_out(client, "/b/pkg/weaveling.js").await.0,
+        StatusCode::NOT_FOUND
+    );
 }
 
 /// What the server hands out for an address, asked by a browser that takes these encodings, if any.

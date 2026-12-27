@@ -3,7 +3,7 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::wasm_bindgen;
 use web_sys::HtmlElement;
 
-#[wasm_bindgen(raw_module = "/js/comment.js")]
+#[wasm_bindgen(raw_module = "../js/comment.js")]
 extern "C" {
     #[wasm_bindgen(js_name = commentEditorLoaded, catch)]
     pub(super) async fn comment_editor_fetched() -> Result<JsValue, JsValue>;

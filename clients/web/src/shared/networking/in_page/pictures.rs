@@ -6,7 +6,7 @@ use web_sys::{Blob, BlobPropertyBag};
 
 use crate::shared::networking::in_page::Asked;
 
-#[wasm_bindgen(raw_module = "/js/shell.js")]
+#[wasm_bindgen(raw_module = "../js/shell.js")]
 extern "C" {
     #[wasm_bindgen(js_name = fetchingPicturesWith)]
     fn fetching_pictures_with(fetch: &Closure<dyn Fn(String) -> Promise>);

@@ -4,7 +4,7 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::wasm_bindgen;
 use web_sys::HtmlElement;
 
-#[wasm_bindgen(raw_module = "/js/prose.js")]
+#[wasm_bindgen(raw_module = "../js/prose.js")]
 extern "C" {
     #[wasm_bindgen(js_name = editorLoaded, catch)]
     async fn editor_fetched() -> Result<JsValue, JsValue>;
