@@ -125,6 +125,12 @@ pub enum BoardError {
     NotPinned,
     #[error("a card must have width and height")]
     Shapeless,
+    #[error(
+        "a card lies at most {} from the middle and is at most {} wide and high",
+        Spot::FARTHEST,
+        Size::LARGEST
+    )]
+    OutOfReach,
     #[error("a discarded board accepts no changes")]
     Discarded,
 }
@@ -334,6 +340,10 @@ impl Aggregate for Board {
                     return Err(BoardError::Shapeless);
                 }
 
+                if !at.is_within_reach() || !size.is_within_reach() {
+                    return Err(BoardError::OutOfReach);
+                }
+
                 Ok(vec![BoardEvent::IdeaPinned { idea, at, size }])
             }
             BoardCommand::Reshape { idea, to, size } => {
@@ -343,6 +353,12 @@ impl Aggregate for Board {
 
                 if size.is_some_and(|size| !size.has_extent()) {
                     return Err(BoardError::Shapeless);
+                }
+
+                if to.is_some_and(|to| !to.is_within_reach())
+                    || size.is_some_and(|size| !size.is_within_reach())
+                {
+                    return Err(BoardError::OutOfReach);
                 }
 
                 let mut happened = Vec::new();

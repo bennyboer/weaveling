@@ -111,6 +111,20 @@ async fn the_health_check_answers_ok() {
 }
 
 #[tokio::test]
+async fn a_request_carrying_more_than_a_mebibyte_is_refused_as_too_large() {
+    // given: a project's name longer than a mebibyte
+    let name = "a".repeat(assembly::LARGEST_BODY);
+
+    // when: a project is started by that name
+    let (status, body) = post_json("/api/projects", &format!(r#"{{"name":"{name}"}}"#)).await;
+
+    // then: it is refused before anything reads it, as a problem like any other refusal
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    let problem: Value = serde_json::from_str(&body).expect("a problem is JSON");
+    assert_eq!(problem["type"], assembly::REQUEST_TOO_LARGE);
+}
+
+#[tokio::test]
 async fn the_projects_feature_is_mounted_under_api() {
     // when: the projects are listed under api
     let (status, body) = get("/api/projects").await;

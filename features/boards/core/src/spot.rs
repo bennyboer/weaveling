@@ -8,9 +8,16 @@ pub struct Spot {
 
 impl Spot {
     pub const ORIGIN: Self = Self::at(0, 0);
+    pub const FARTHEST: i64 = 1_000_000;
 
     pub const fn at(x: i64, y: i64) -> Self {
         Self { x, y }
+    }
+
+    /// Whether it lies at most so far from the origin, either way.
+    pub fn is_within_reach(&self) -> bool {
+        self.x.unsigned_abs() <= Self::FARTHEST.unsigned_abs()
+            && self.y.unsigned_abs() <= Self::FARTHEST.unsigned_abs()
     }
 }
 
@@ -32,6 +39,16 @@ mod tests {
         // then: it keeps where it was put
         assert_eq!(behind.x, -4_000);
         assert_eq!(behind.y, -12);
+    }
+
+    #[test]
+    fn a_spot_lies_at_most_a_million_from_the_origin_either_way() {
+        // expect: the farthest spots are within reach
+        assert!(Spot::at(1_000_000, -1_000_000).is_within_reach());
+        // and: one step farther is not, nor the very ends of the line
+        assert!(!Spot::at(1_000_001, 0).is_within_reach());
+        assert!(!Spot::at(0, -1_000_001).is_within_reach());
+        assert!(!Spot::at(i64::MIN, 0).is_within_reach());
     }
 
     #[test]

@@ -76,12 +76,20 @@ pub enum InvalidComment {
     },
     /// A link leads somewhere other than a page on the web or an address to mail.
     LinkUnsafe,
+    LinkTooLong {
+        max: usize,
+    },
+    TooManyMentions {
+        max: usize,
+    },
 }
 
 const LINKS_LEAD_TO: [&str; 3] = ["http://", "https://", "mailto:"];
 
 impl Comment {
     pub const MAX_CHARS: usize = 10_000;
+    pub const MAX_LINK_CHARS: usize = 2_000;
+    pub const MAX_MENTIONS: usize = 50;
 
     pub fn new(blocks: Vec<CommentBlock>) -> Result<Self, InvalidComment> {
         let runs: Vec<(&CommentRun, bool)> = blocks
@@ -96,6 +104,15 @@ impl Comment {
             CommentRun::Break | CommentRun::Mention { .. } => None,
         });
 
+        let mentions = runs
+            .iter()
+            .filter(|(run, _)| matches!(run, CommentRun::Mention { .. }))
+            .count();
+        if mentions > Self::MAX_MENTIONS {
+            return Err(InvalidComment::TooManyMentions {
+                max: Self::MAX_MENTIONS,
+            });
+        }
         let mut said = 0;
         let mut anything = runs
             .iter()
@@ -103,6 +120,14 @@ impl Comment {
         for (text, link, own) in texts {
             if text.chars().any(char::is_control) {
                 return Err(InvalidComment::ControlCharacter);
+            }
+            if link
+                .as_deref()
+                .is_some_and(|link| link.chars().count() > Self::MAX_LINK_CHARS)
+            {
+                return Err(InvalidComment::LinkTooLong {
+                    max: Self::MAX_LINK_CHARS,
+                });
             }
             if link
                 .as_deref()
@@ -190,6 +215,12 @@ impl Display for InvalidComment {
                     f,
                     "a link must lead to a page on the web or an address to mail"
                 )
+            }
+            Self::LinkTooLong { max } => {
+                write!(f, "a link must be at most {max} characters")
+            }
+            Self::TooManyMentions { max } => {
+                write!(f, "a comment mentions at most {max} people")
             }
         }
     }
@@ -284,6 +315,42 @@ mod tests {
             Err(InvalidComment::TooLong {
                 max: Comment::MAX_CHARS,
                 actual: 10_001
+            })
+        );
+    }
+
+    #[test]
+    fn a_link_is_at_most_two_thousand_characters_long() {
+        // given: a link just as long as may be, and one a character longer
+        let longest = format!("https://example.org/{}", "a".repeat(2_000 - 20));
+        let too_long = format!("{longest}a");
+        // expect: the first is linked
+        assert!(saying(vec![linked("here", &longest)]).is_ok());
+        // and: the second is refused
+        assert_eq!(
+            saying(vec![linked("here", &too_long)]),
+            Err(InvalidComment::LinkTooLong {
+                max: Comment::MAX_LINK_CHARS
+            })
+        );
+    }
+
+    #[test]
+    fn a_comment_mentions_at_most_fifty_people() {
+        // given: someone mentioned
+        let bea = || CommentRun::Mention {
+            who: Mentioned::Account(AccountId::from("account_bea")),
+        };
+        // expect: fifty mentions are kept
+        assert!(saying(vec![bea(); 50]).is_ok());
+        // and: one more is refused, a quote's counted too
+        assert_eq!(
+            Comment::new(vec![
+                CommentBlock::Paragraph(vec![bea(); 50]),
+                CommentBlock::Quote(vec![bea()]),
+            ]),
+            Err(InvalidComment::TooManyMentions {
+                max: Comment::MAX_MENTIONS
             })
         );
     }

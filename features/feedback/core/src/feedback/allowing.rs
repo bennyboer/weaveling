@@ -361,6 +361,12 @@ impl FeedbackCore {
         if !about.holds_something() {
             return Err(FeedbackError::PassageEmpty);
         }
+        if !about.lies_shallow_enough() {
+            return Err(FeedbackError::PassageTooDeep);
+        }
+        if !about.quotes_little_enough() {
+            return Err(FeedbackError::PassageTooLong);
+        }
 
         Ok(())
     }

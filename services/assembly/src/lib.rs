@@ -19,8 +19,9 @@ use admitting::{Recognised, Routes};
 use appearances_wiring::AppearanceFeature;
 use assets_wiring::Keeping;
 use authorizing::{AllowingEverything, Authorizer};
-use axum::extract::{Request, State};
+use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::StatusCode;
+use axum::http::header::CONTENT_TYPE;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
@@ -546,16 +547,44 @@ pub fn app(adapters: Adapters) -> Router {
         Some(accounts) => routes.merge(accounts.routes),
         None => routes,
     };
-    let api = routes.served().layer(middleware::from_fn_with_state(
-        recognising,
-        recognising_callers,
-    ));
+    let api = routes
+        .served()
+        .layer(DefaultBodyLimit::max(LARGEST_BODY))
+        .layer(middleware::map_response(too_large_as_a_problem))
+        .layer(middleware::from_fn_with_state(
+            recognising,
+            recognising_callers,
+        ));
 
     Router::new().nest(
         "/api",
         api.fallback(no_such_route)
             .layer(crate::compressing::answers()),
     )
+}
+
+/// The most a request to the API may carry, in bytes: a route that takes more, as an upload does, says so itself.
+pub const LARGEST_BODY: usize = 1024 * 1024;
+
+/// What a request carrying more than its route takes is refused as.
+pub const REQUEST_TOO_LARGE: &str = "request-too-large";
+
+/// Answers a request refused as too large with a problem, as every other refusal is answered,
+/// where what refused it answered in plain text.
+async fn too_large_as_a_problem(response: Response) -> Response {
+    let answered_as_a_problem = response
+        .headers()
+        .get(CONTENT_TYPE)
+        .is_some_and(|kind| kind == serving::PROBLEM);
+    if response.status() != StatusCode::PAYLOAD_TOO_LARGE || answered_as_a_problem {
+        return response;
+    }
+
+    serving::Problem::too_large(
+        REQUEST_TOO_LARGE,
+        format!("a request carries at most {LARGEST_BODY} bytes"),
+    )
+    .into_response()
 }
 
 /// What recognises who calls: the accounts, if the instance runs with them, and the guests.

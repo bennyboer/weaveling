@@ -6553,6 +6553,7 @@ dependencies = [
  "weaveling-refusals-wiring",
  "weaveling-runtime",
  "weaveling-scenes-wiring",
+ "weaveling-serving",
  "weaveling-statistics-wiring",
  "weaveling-throttling",
  "weaveling-wiring",

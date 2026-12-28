@@ -600,6 +600,68 @@ fn reshaping_an_idea_into_the_shape_it_already_has_is_not_a_change() {
 }
 
 #[test]
+fn a_card_stays_within_reach_of_the_middle_and_at_most_so_large() {
+    // given: a started board, and one holding an idea
+    let board = a_started_board();
+    let idea = an_idea("idea_1");
+    let holding = a_board_holding(&idea, Spot::at(10, 10));
+
+    // when: an idea is pinned too far off or too large, or moved or resized so
+    let refused = [
+        board.decide(
+            BoardCommand::Pin {
+                idea: an_idea("idea_2"),
+                at: Spot::at(1_000_001, 0),
+                size: Size::CARD,
+            },
+            &eventsourcing::an_author(),
+        ),
+        board.decide(
+            BoardCommand::Pin {
+                idea: an_idea("idea_2"),
+                at: Spot::ORIGIN,
+                size: Size::of(168, 100_001),
+            },
+            &eventsourcing::an_author(),
+        ),
+        holding.decide(
+            BoardCommand::Reshape {
+                idea: idea.clone(),
+                to: Some(Spot::at(0, -1_000_001)),
+                size: None,
+            },
+            &eventsourcing::an_author(),
+        ),
+        holding.decide(
+            BoardCommand::Reshape {
+                idea: idea.clone(),
+                to: None,
+                size: Some(Size::of(100_001, 84)),
+            },
+            &eventsourcing::an_author(),
+        ),
+    ];
+
+    // then: each is refused as out of reach
+    for refusal in refused {
+        assert_eq!(refusal, Err(BoardError::OutOfReach));
+    }
+    // and: the farthest spot and the largest size are kept
+    assert!(
+        board
+            .decide(
+                BoardCommand::Pin {
+                    idea: an_idea("idea_2"),
+                    at: Spot::at(-1_000_000, 1_000_000),
+                    size: Size::of(100_000, 100_000),
+                },
+                &eventsourcing::an_author(),
+            )
+            .is_ok()
+    );
+}
+
+#[test]
 fn a_card_cannot_be_resized_into_nothing() {
     // given: a board holding an idea
     let idea = an_idea("idea_1");

@@ -84,14 +84,16 @@ pub mod refused {
     pub const ALREADY_PINNED: &str = "idea-already-pinned";
     pub const NOT_PINNED: &str = "idea-not-pinned";
     pub const SHAPELESS: &str = "card-shapeless";
+    pub const OUT_OF_REACH: &str = "card-out-of-reach";
     pub const DISCARDED: &str = "board-discarded";
     pub const NOT_AN_AUTHOR: &str = "not-an-author";
 
-    pub const EVERY: [&str; 6] = [
+    pub const EVERY: [&str; 7] = [
         ID_INVALID,
         ALREADY_PINNED,
         NOT_PINNED,
         SHAPELESS,
+        OUT_OF_REACH,
         DISCARDED,
         NOT_AN_AUTHOR,
     ];

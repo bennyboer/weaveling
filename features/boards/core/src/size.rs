@@ -8,6 +8,7 @@ pub struct Size {
 
 impl Size {
     pub const CARD: Self = Self::of(168, 84);
+    pub const LARGEST: i64 = 100_000;
 
     pub const fn of(width: i64, height: i64) -> Self {
         Self { width, height }
@@ -15,6 +16,11 @@ impl Size {
 
     pub fn has_extent(&self) -> bool {
         self.width > 0 && self.height > 0
+    }
+
+    /// Whether it is at most so wide and so high.
+    pub fn is_within_reach(&self) -> bool {
+        self.width <= Self::LARGEST && self.height <= Self::LARGEST
     }
 }
 

@@ -462,6 +462,27 @@ async fn a_card_cannot_be_resized_into_nothing() {
 }
 
 #[tokio::test]
+async fn a_card_cannot_be_moved_out_of_reach() {
+    // given: a board holding an idea
+    let server = a_server();
+    let opened = an_open_board(&server).await;
+    a_pinned_idea(&server, &opened, "idea_1", a_spot(10, 10)).await;
+
+    // then: moving it farther than a million off is refused as out of reach
+    refused_as(
+        server
+            .patch(&format!("/boards/{}/ideas/idea_1", opened.id))
+            .json(&ReshapeIdeaRequest {
+                spot: Some(a_spot(1_000_001, 10)),
+                size: None,
+            })
+            .await,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        refused::OUT_OF_REACH,
+    );
+}
+
+#[tokio::test]
 async fn a_moved_idea_comes_back_at_the_front_of_the_stack() {
     // given: a board holding two ideas, one over the other
     let server = a_server();

@@ -668,8 +668,17 @@ pub(crate) fn problem_of(refusal: FeedbackError) -> Problem {
                     .with("actual", actual)
             }
             InvalidComment::LinkUnsafe => Problem::rejected(refused::COMMENT_LINK_UNSAFE, reason),
+            InvalidComment::LinkTooLong { max } => {
+                Problem::rejected(refused::COMMENT_LINK_TOO_LONG, reason).with("max", max)
+            }
+            InvalidComment::TooManyMentions { max } => {
+                Problem::rejected(refused::COMMENT_TOO_MANY_MENTIONS, reason).with("max", max)
+            }
         },
         FeedbackError::PassageEmpty => Problem::unprocessable(refused::PASSAGE_EMPTY, refusal),
+        FeedbackError::PassageTooLong => Problem::unprocessable(refused::PASSAGE_TOO_LONG, refusal)
+            .with("max", feedback_core::ReadingCopyPlace::MAX_QUOTE_CHARS),
+        FeedbackError::PassageTooDeep => Problem::unprocessable(refused::PASSAGE_TOO_DEEP, refusal),
         FeedbackError::FeedbackNotThere => Problem::not_found(serving::NOT_FOUND, refusal),
         FeedbackError::NotYours => Problem::forbidden(refused::NOT_YOURS, refusal),
         FeedbackError::LimitReached(reached) => {

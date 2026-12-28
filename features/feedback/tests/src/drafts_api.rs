@@ -144,7 +144,7 @@ async fn a_draft_is_rewritten_and_deleted_by_whoever_wrote_it() {
 }
 
 #[tokio::test]
-async fn a_blank_draft_an_unsafe_link_or_a_passage_holding_nothing_is_refused() {
+async fn a_blank_draft_an_unsafe_link_or_a_passage_holding_nothing_or_too_much_is_refused() {
     // given: the feedback
     let feedback = wiring::a_workbench().await;
     let ada = support::as_(&feedback, "account_ada");
@@ -195,6 +195,40 @@ async fn a_blank_draft_an_unsafe_link_or_a_passage_holding_nothing_is_refused() 
         .await;
     empty.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(support::refusal(&empty), refused::PASSAGE_EMPTY);
+    // and: a passage quoting more than may be kept is refused
+    let long = ada
+        .post("/feedback")
+        .json(&DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Comment,
+            about: support::in_the_copy(ReadingCopyPlaceDTO::Passage {
+                scene: "scene_harbour".to_owned(),
+                block_path: vec![0],
+                from: 0,
+                to: 10_001,
+                quote: "a".repeat(10_001),
+            }),
+            comment: support::saying("Hm."),
+        })
+        .await;
+    long.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(support::refusal(&long), refused::PASSAGE_TOO_LONG);
+    // and: a passage lying deeper than any may is refused as such
+    let deep = ada
+        .post("/feedback")
+        .json(&DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Comment,
+            about: support::in_the_copy(ReadingCopyPlaceDTO::Passage {
+                scene: "scene_harbour".to_owned(),
+                block_path: vec![0; 65],
+                from: 0,
+                to: 1,
+                quote: "a".to_owned(),
+            }),
+            comment: support::saying("Hm."),
+        })
+        .await;
+    deep.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(support::refusal(&deep), refused::PASSAGE_TOO_DEEP);
     // and: nothing was drafted
     assert_eq!(support::on_the_copy(&ada).await, vec![]);
 }

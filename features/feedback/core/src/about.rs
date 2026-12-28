@@ -105,9 +105,41 @@ impl About {
             Self::Feedback { .. } => true,
         }
     }
+
+    /// Whether it quotes no more than may be kept.
+    pub fn quotes_little_enough(&self) -> bool {
+        match self {
+            Self::ReadingCopy { place, .. } => place.quotes_little_enough(),
+            Self::Feedback { .. } => true,
+        }
+    }
+
+    /// Whether it lies no deeper in the text than a passage may.
+    pub fn lies_shallow_enough(&self) -> bool {
+        match self {
+            Self::ReadingCopy { place, .. } => place.lies_shallow_enough(),
+            Self::Feedback { .. } => true,
+        }
+    }
 }
 
 impl ReadingCopyPlace {
+    pub const MAX_QUOTE_CHARS: usize = 10_000;
+
+    fn quotes_little_enough(&self) -> bool {
+        match self {
+            Self::Passage { quote, .. } => quote.chars().count() <= Self::MAX_QUOTE_CHARS,
+            Self::Scene(_) | Self::Section(_) | Self::Whole => true,
+        }
+    }
+
+    fn lies_shallow_enough(&self) -> bool {
+        match self {
+            Self::Passage { block_path, .. } => block_path.indices().len() <= BlockPath::MAX_DEPTH,
+            Self::Scene(_) | Self::Section(_) | Self::Whole => true,
+        }
+    }
+
     fn holds_something(&self) -> bool {
         match self {
             Self::Passage {
@@ -141,6 +173,18 @@ mod tests {
             reading_copy: ReadingCopyLink::from("copy_loom"),
             place,
         }
+    }
+
+    #[test]
+    fn a_passage_lies_at_most_sixty_four_deep_and_quotes_at_most_ten_thousand_characters() {
+        // expect: a passage as deep and as long as may be fits
+        let longest = "a".repeat(10_000);
+        let fitting = in_a_copy(passage(vec![0; 64], 0, 1, &longest));
+        assert!(fitting.lies_shallow_enough() && fitting.quotes_little_enough());
+        // and: one deeper does not lie shallow enough
+        assert!(!in_a_copy(passage(vec![0; 65], 0, 1, "a")).lies_shallow_enough());
+        // and: one quoting more does not quote little enough
+        assert!(!in_a_copy(passage(vec![0], 0, 1, &format!("{longest}a"))).quotes_little_enough());
     }
 
     #[test]

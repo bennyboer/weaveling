@@ -552,6 +552,10 @@ pub mod refused {
     pub const COMMENT_TOO_LONG: &str = "feedback-comment-too-long";
     pub const COMMENT_LINK_UNSAFE: &str = "feedback-comment-link-unsafe";
     pub const PASSAGE_EMPTY: &str = "feedback-passage-empty";
+    pub const PASSAGE_TOO_LONG: &str = "feedback-passage-too-long";
+    pub const PASSAGE_TOO_DEEP: &str = "feedback-passage-too-deep";
+    pub const COMMENT_LINK_TOO_LONG: &str = "feedback-comment-link-too-long";
+    pub const COMMENT_TOO_MANY_MENTIONS: &str = "feedback-comment-too-many-mentions";
     pub const NOT_YOURS: &str = "feedback-not-yours";
     pub const TOO_MANY_COUNTED: &str = "feedback-too-many-counted";
     pub const PLACE_UNNAMED: &str = "feedback-place-unnamed";
@@ -576,12 +580,16 @@ pub mod refused {
 
     pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
 
-    pub const EVERY: [&str; 21] = [
+    pub const EVERY: [&str; 25] = [
         COMMENT_BLANK,
         COMMENT_CONTROL_CHARACTER,
         COMMENT_TOO_LONG,
         COMMENT_LINK_UNSAFE,
         PASSAGE_EMPTY,
+        PASSAGE_TOO_LONG,
+        PASSAGE_TOO_DEEP,
+        COMMENT_LINK_TOO_LONG,
+        COMMENT_TOO_MANY_MENTIONS,
         NOT_YOURS,
         TOO_MANY_COUNTED,
         PLACE_UNNAMED,

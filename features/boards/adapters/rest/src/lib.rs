@@ -253,6 +253,7 @@ fn problem_of(refusal: BoardsError) -> Problem {
             BoardError::AlreadyPinned => Problem::refused(refused::ALREADY_PINNED, refusal),
             BoardError::NotPinned => Problem::not_found(refused::NOT_PINNED, refusal),
             BoardError::Shapeless => Problem::unprocessable(refused::SHAPELESS, refusal),
+            BoardError::OutOfReach => Problem::unprocessable(refused::OUT_OF_REACH, refusal),
             BoardError::Discarded => Problem::refused(refused::DISCARDED, refusal),
             beyond_reach => Problem::unexpected(beyond_reach),
         }),

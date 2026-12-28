@@ -7,6 +7,8 @@
 pub struct BlockPath(Vec<u32>);
 
 impl BlockPath {
+    pub const MAX_DEPTH: usize = 64;
+
     pub fn new(indices: Vec<u32>) -> Self {
         Self(indices)
     }

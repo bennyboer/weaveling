@@ -23,6 +23,13 @@ pub enum FeedbackError {
     InvalidComment(#[from] InvalidComment),
     #[error("a passage holds at least one character of one block, and quotes it")]
     PassageEmpty,
+    #[error(
+        "a passage quotes at most {} characters",
+        crate::ReadingCopyPlace::MAX_QUOTE_CHARS
+    )]
+    PassageTooLong,
+    #[error("a passage lies at most {} blocks deep", crate::BlockPath::MAX_DEPTH)]
+    PassageTooDeep,
     #[error("there is no such feedback")]
     FeedbackNotThere,
     #[error("only whoever wrote a piece of feedback may change it")]
