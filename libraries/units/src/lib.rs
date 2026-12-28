@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use thiserror::Error;
 
 const KILOBYTE: u128 = 1024;
@@ -85,9 +87,81 @@ fn each(unit: &str) -> Result<u128, UnreadableSize> {
     Ok(KILOBYTE.pow(power))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum UnreadableDuration {
+    #[error("no whole number; write one with a unit, like 1h")]
+    NoNumber,
+    #[error("no unit; add one, like 1h, as a number alone is not taken for seconds")]
+    NoUnit,
+    #[error("unknown unit {0}; take s, min, h or d")]
+    UnknownUnit(String),
+    #[error("more than can be counted")]
+    TooLarge,
+}
+
+/// Reads a written duration.
+///
+/// A duration is a whole number followed by its unit: s for seconds, min for minutes, h for hours or d for days.
+/// The unit may be in any case, with or without a space before it.
+pub fn duration(written: &str) -> Result<Duration, UnreadableDuration> {
+    let written = written.trim();
+    let (whole, unit) = crate::digits(written);
+    if whole.is_empty() {
+        return Err(UnreadableDuration::NoNumber);
+    }
+    let unit = unit.trim();
+    if unit.is_empty() {
+        return Err(UnreadableDuration::NoUnit);
+    }
+    let seconds_each: u64 = match unit.to_ascii_lowercase().as_str() {
+        "s" => 1,
+        "min" => 60,
+        "h" => 60 * 60,
+        "d" => 24 * 60 * 60,
+        _ => return Err(UnreadableDuration::UnknownUnit(unit.to_owned())),
+    };
+
+    whole
+        .parse::<u64>()
+        .ok()
+        .and_then(|whole| whole.checked_mul(seconds_each))
+        .map(Duration::from_secs)
+        .ok_or(UnreadableDuration::TooLarge)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_duration_is_a_whole_number_of_seconds_minutes_hours_or_days() {
+        // expect: each unit counted in seconds, in any case and with a space or none
+        assert_eq!(duration("30s"), Ok(Duration::from_secs(30)));
+        assert_eq!(duration("15min"), Ok(Duration::from_secs(15 * 60)));
+        assert_eq!(duration("1h"), Ok(Duration::from_secs(60 * 60)));
+        assert_eq!(duration(" 2 H "), Ok(Duration::from_secs(2 * 60 * 60)));
+        assert_eq!(duration("1d"), Ok(Duration::from_secs(24 * 60 * 60)));
+    }
+
+    #[test]
+    fn a_duration_that_cannot_be_read_says_why() {
+        // expect: each refused, telling why
+        assert_eq!(duration(""), Err(UnreadableDuration::NoNumber));
+        assert_eq!(duration("h"), Err(UnreadableDuration::NoNumber));
+        assert_eq!(
+            duration("1.5h"),
+            Err(UnreadableDuration::UnknownUnit(".5h".to_owned()))
+        );
+        assert_eq!(duration("60"), Err(UnreadableDuration::NoUnit));
+        assert_eq!(
+            duration("2m"),
+            Err(UnreadableDuration::UnknownUnit("m".to_owned()))
+        );
+        assert_eq!(
+            duration("99999999999999999999d"),
+            Err(UnreadableDuration::TooLarge)
+        );
+    }
 
     #[test]
     fn each_unit_is_a_power_of_1024_bytes() {

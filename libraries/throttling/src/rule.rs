@@ -41,13 +41,24 @@ impl Rule {
 /// The key for a count kept by the hour: `about` with the current hour added, so each hour is counted afresh.
 /// Also returns how long until the next hour begins.
 pub fn hour_of(about: &str, at: OffsetDateTime) -> (String, Duration) {
-    let began = at
-        .replace_minute(0)
-        .and_then(|at| at.replace_second(0))
-        .and_then(|at| at.replace_nanosecond(0))
-        .expect("the start of an hour is a moment");
+    crate::stretch_of(about, at, Duration::hours(1))
+}
 
-    (format!("{about}@{began}"), began + Duration::hours(1) - at)
+/// The key for a count kept in stretches of the given length, counted from the Unix epoch:
+/// `about` with the start of the current stretch added, so each stretch is counted afresh.
+/// Also returns how long until the next stretch begins.
+/// A stretch is a second at least.
+pub fn stretch_of(about: &str, at: OffsetDateTime, stretch: Duration) -> (String, Duration) {
+    let seconds = stretch.whole_seconds().max(1);
+    let began =
+        OffsetDateTime::from_unix_timestamp(at.unix_timestamp().div_euclid(seconds) * seconds)
+            .expect("the start of a stretch is a moment")
+            .to_offset(at.offset());
+
+    (
+        format!("{about}@{began}"),
+        began + Duration::seconds(seconds) - at,
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

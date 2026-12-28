@@ -21,7 +21,7 @@ use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use notifications_messaging::MailNoticeListener;
 use serde_json::json;
 use speech::Language;
-use throttling::{HourlyCap, InMemoryThrottles};
+use throttling::{Cap, InMemoryThrottles};
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};
@@ -56,12 +56,12 @@ fn unmailing_under(key: AddressKey) -> NotificationsCore {
     )
 }
 
-fn a_cap() -> HourlyCap {
-    HourlyCap::new("mail", 10, Arc::new(InMemoryThrottles::default()))
+fn a_cap() -> Cap {
+    Cap::hourly("mail", 10, Arc::new(InMemoryThrottles::default()))
 }
 
-async fn a_cap_used_up() -> HourlyCap {
-    let cap = a_cap().allowing(1);
+async fn a_cap_used_up() -> Cap {
+    let cap = a_cap().allowing(1, time::Duration::hours(1));
     cap.admit(OffsetDateTime::UNIX_EPOCH)
         .await
         .expect("the cap should be asked");
@@ -69,7 +69,7 @@ async fn a_cap_used_up() -> HourlyCap {
     cap
 }
 
-fn mailing_through(mailer: Arc<dyn Mailer>, mail_cap: HourlyCap) -> NotificationsCore {
+fn mailing_through(mailer: Arc<dyn Mailer>, mail_cap: Cap) -> NotificationsCore {
     unmailing().mailing_notices(NoticeMailing::through(
         mailer,
         "https://weaveling.example/",

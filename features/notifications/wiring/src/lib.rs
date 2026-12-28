@@ -24,7 +24,7 @@ use notifications_messaging::{
 };
 use notifications_rest::{NotificationsTopic, TellingNotices, TellingProjects};
 use outbox::Outbox;
-use throttling::HourlyCap;
+use throttling::Cap;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -86,7 +86,7 @@ pub async fn assembled_notifications(
     context: &Context,
     mailer: Arc<dyn Mailer>,
     links_to: Option<String>,
-    mail_cap: HourlyCap,
+    mail_cap: Cap,
 ) -> Result<Assembled, Unprepared> {
     let ports_kept = wiring::ports::<NotificationsFeature>(storage, context).await?;
     let ports = Ports {

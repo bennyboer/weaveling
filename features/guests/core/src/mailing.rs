@@ -4,7 +4,7 @@ use blocks_support::{BlockedBy, BlockedFrom, BlockedSubject};
 use email::{AddressDigest, EmailAddress};
 use mailing::{Block, Foot, Letter, Link, Mail, Mailer};
 use speech::{Catalogue, Language};
-use throttling::{Admission, HourlyCap, Rule};
+use throttling::{Admission, Cap, Rule};
 
 use crate::guests::GuestsCore;
 use crate::secrets::AccessToken;
@@ -37,7 +37,7 @@ static MAIL_WORDS: LazyLock<Catalogue> = LazyLock::new(|| {
 pub struct GuestMailing {
     pub(crate) mailer: Arc<dyn Mailer>,
     pub(crate) links_to: String,
-    pub(crate) mail_cap: Option<HourlyCap>,
+    pub(crate) mail_cap: Option<Cap>,
 }
 
 impl GuestMailing {
@@ -52,7 +52,7 @@ impl GuestMailing {
     }
 
     /// Counts each mail to a guest in an hourly cap on guests' own links.
-    pub fn counted_in(self, mail_cap: HourlyCap) -> Self {
+    pub fn counted_in(self, mail_cap: Cap) -> Self {
         Self {
             mail_cap: Some(mail_cap),
             ..self

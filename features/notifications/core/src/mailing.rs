@@ -3,7 +3,7 @@ use std::sync::Arc;
 use email::EmailAddress;
 use mailing::Mailer;
 use speech::Language;
-use throttling::{Admission, HourlyCap};
+use throttling::{Admission, Cap};
 use time::OffsetDateTime;
 
 use crate::notice::Notice;
@@ -15,13 +15,13 @@ use crate::notifications::{Names, NotificationsCore};
 pub struct NoticeMailing {
     pub(crate) mailer: Arc<dyn Mailer>,
     pub(crate) links_to: String,
-    pub(crate) mail_cap: HourlyCap,
+    pub(crate) mail_cap: Cap,
 }
 
 impl NoticeMailing {
     /// Notices mailed through the mailer, their links leading to the address the instance is served at,
     /// as configured, each mail counted in the cap.
-    pub fn through(mailer: Arc<dyn Mailer>, public_url: &str, mail_cap: HourlyCap) -> Self {
+    pub fn through(mailer: Arc<dyn Mailer>, public_url: &str, mail_cap: Cap) -> Self {
         Self {
             mailer,
             links_to: public_url.trim().trim_end_matches('/').to_owned(),

@@ -54,7 +54,7 @@ pub use carried::{Carried, Carrier};
 pub use chores::{Chore, ChoreLeases, Chores, LeasedChores};
 pub use flaky::{Flakiness, Unflaky, WEAVELING_FLAKY};
 pub use live::ServedBuild;
-pub use mail_caps::{CODES, GUEST_LINKS, MAIL_EACH_HOUR, MAIL_SHARES, MailCaps, NOTICES};
+pub use mail_caps::{CODES, GUEST_LINKS, MAIL_MOST, MAIL_PER, MAIL_SHARES, MailCaps, NOTICES};
 pub use relays::Relays;
 pub use setting::Setting;
 pub use sign_up::{SignUp, UnreadableSignUp, WEAVELING_SIGN_UP};
@@ -178,7 +178,7 @@ impl Adapters {
                 let accounts =
                     accounts_wiring::assembled_accounts(&storage, &context, mailer.clone())
                         .await?
-                        .capping_mail(caps.budget.each_hour_of(mail_caps::CODES));
+                        .capping_mail(caps.budget.tries_of(mail_caps::CODES), caps.budget.per());
                 features.push(
                     invitations_wiring::assembled_invitations(
                         &storage,
@@ -196,7 +196,8 @@ impl Adapters {
                         links_to.clone(),
                         accounts.core.mail_cap().apart(
                             MAILING_NOTICES,
-                            caps.budget.each_hour_of(mail_caps::NOTICES),
+                            caps.budget.tries_of(mail_caps::NOTICES),
+                            caps.budget.per(),
                         ),
                     )
                     .await?,
@@ -206,7 +207,8 @@ impl Adapters {
                     &context,
                     mailer.clone(),
                     links_to.clone(),
-                    caps.budget.each_hour_of(mail_caps::GUEST_LINKS),
+                    caps.budget.tries_of(mail_caps::GUEST_LINKS),
+                    caps.budget.per(),
                 )
                 .await?;
                 features.push(guests.assembled);
@@ -216,10 +218,11 @@ impl Adapters {
                         &context,
                         mailer,
                         links_to,
-                        accounts
-                            .core
-                            .mail_cap()
-                            .apart(MAILING_THE_REST, caps.budget.left_to_the_rest()),
+                        accounts.core.mail_cap().apart(
+                            MAILING_THE_REST,
+                            caps.budget.left_to_the_rest(),
+                            caps.budget.per(),
+                        ),
                     )
                     .await?,
                 );

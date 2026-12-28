@@ -1,5 +1,5 @@
 use invitations_core::INVITATIONS_EACH_HOUR;
-use throttling::{HourlyBudget, Share};
+use throttling::{Budget, Share};
 
 /// The share of the mail budget for codes to confirm an address or reset a password,
 /// and word that an address has an account already.
@@ -15,8 +15,11 @@ pub const GUEST_LINKS: &str = "guest-links";
 /// A mail of none of them, such as a link to the blocks of an address, is counted in what is left.
 pub const MAIL_SHARES: [&str; 3] = [CODES, NOTICES, GUEST_LINKS];
 
-/// How many mails the instance sends each hour at most, unless told otherwise.
-pub const MAIL_EACH_HOUR: u32 = 200;
+/// How many mails the instance sends at most in each `MAIL_PER`, unless told otherwise.
+pub const MAIL_MOST: u32 = 200;
+
+/// How long the mail budget is counted over before it is counted afresh, unless told otherwise.
+pub const MAIL_PER: time::Duration = time::Duration::hours(1);
 
 /// How much of the budget each share gets, in percent, unless told otherwise.
 pub const MAIL_SHARES_UNLESS_TOLD: [(&str, u8); 3] =
@@ -25,9 +28,9 @@ pub const MAIL_SHARES_UNLESS_TOLD: [(&str, u8); 3] =
 /// How much mail the instance sends at most, so nobody can mail strangers in bulk through it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MailCaps {
-    /// Every mail the instance sends each hour, shared out so one kind used up holds back no other.
+    /// Every mail the instance sends in each stretch of time, shared out so one kind used up holds back no other.
     /// Spam that causes notices cannot keep anyone from the codes they sign in with.
-    pub budget: HourlyBudget,
+    pub budget: Budget,
     /// Invitations, by the account inviting.
     pub invitations_each_hour: u32,
 }
@@ -35,8 +38,9 @@ pub struct MailCaps {
 impl Default for MailCaps {
     fn default() -> Self {
         Self {
-            budget: HourlyBudget::new(
-                MAIL_EACH_HOUR,
+            budget: Budget::new(
+                MAIL_MOST,
+                MAIL_PER,
                 MAIL_SHARES_UNLESS_TOLD
                     .iter()
                     .map(|(name, percent)| Share {
@@ -62,9 +66,9 @@ mod tests {
 
         // when: each share is asked for
         let parts = [
-            caps.budget.each_hour_of(CODES),
-            caps.budget.each_hour_of(NOTICES),
-            caps.budget.each_hour_of(GUEST_LINKS),
+            caps.budget.tries_of(CODES),
+            caps.budget.tries_of(NOTICES),
+            caps.budget.tries_of(GUEST_LINKS),
             caps.budget.left_to_the_rest(),
         ];
 

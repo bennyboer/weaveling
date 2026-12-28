@@ -26,7 +26,7 @@ use mailing::Mailer;
 use outbox::{InMemoryOutbox, Outbox};
 use projects_support::InMemoryKnownProjects;
 use readings_support::InMemoryKnownReadingCopies;
-use throttling::{ForgetOldTries, HourlyCap, InMemoryThrottles, Throttles};
+use throttling::{Cap, ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -256,12 +256,14 @@ const MAILING_GUEST_LINKS: &str = "mailing-guest-links";
 pub fn mailing(
     mailer: Arc<dyn Mailer>,
     public_url: &str,
-    each_hour: u32,
+    tries: u32,
+    per: time::Duration,
     throttles: Arc<dyn Throttles>,
 ) -> GuestMailing {
-    GuestMailing::through(mailer, public_url).counted_in(HourlyCap::new(
+    GuestMailing::through(mailer, public_url).counted_in(Cap::new(
         MAILING_GUEST_LINKS,
-        each_hour,
+        tries,
+        per,
         throttles,
     ))
 }
@@ -273,7 +275,8 @@ pub async fn assembled_guests(
     context: &Context,
     mailer: Arc<dyn Mailer>,
     links_to: Option<String>,
-    guest_links_each_hour: u32,
+    guest_links: u32,
+    guest_links_per: time::Duration,
 ) -> Result<AssembledGuests, Unprepared> {
     let ports_kept = wiring::ports::<GuestsFeature>(storage, context).await?;
     let kept = ports_kept;
@@ -282,7 +285,8 @@ pub async fn assembled_guests(
             crate::mailing(
                 mailer,
                 &public_url,
-                guest_links_each_hour,
+                guest_links,
+                guest_links_per,
                 kept.throttles.clone(),
             )
         }),

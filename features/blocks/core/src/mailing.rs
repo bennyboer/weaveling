@@ -3,7 +3,7 @@ use std::sync::{Arc, LazyLock};
 use email::{AddressDigest, EmailAddress};
 use mailing::{Block, Foot, Letter, Link, Mail, Mailer};
 use speech::{Catalogue, Language};
-use throttling::{Admission, HourlyCap, Rule};
+use throttling::{Admission, Cap, Rule};
 
 use crate::address_link::AddressLinkToken;
 use crate::blocks::BlocksCore;
@@ -33,7 +33,7 @@ static MAIL_WORDS: LazyLock<Catalogue> = LazyLock::new(|| {
 pub struct AddressLinkMailing {
     mailer: Arc<dyn Mailer>,
     links_to: String,
-    mail_cap: Option<HourlyCap>,
+    mail_cap: Option<Cap>,
 }
 
 impl AddressLinkMailing {
@@ -48,7 +48,7 @@ impl AddressLinkMailing {
     }
 
     /// Counts each mail with a link in the instance's hourly cap on mail to anyone.
-    pub fn counted_in(self, mail_cap: HourlyCap) -> Self {
+    pub fn counted_in(self, mail_cap: Cap) -> Self {
         Self {
             mail_cap: Some(mail_cap),
             ..self

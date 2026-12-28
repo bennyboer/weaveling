@@ -17,7 +17,7 @@ use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use notifications_wiring::Ports;
 use outbox::{InMemoryOutbox, Outbox};
 use serde_json::Value;
-use throttling::{HourlyCap, InMemoryThrottles};
+use throttling::{Cap, InMemoryThrottles};
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
@@ -91,7 +91,7 @@ async fn a_workbench_through(mailer: Option<Arc<dyn Mailer>>, mailbox: Arc<FakeM
             NoticeMailing::through(
                 mailer,
                 ORIGIN,
-                HourlyCap::new("mail", 100, Arc::new(InMemoryThrottles::default())),
+                Cap::hourly("mail", 100, Arc::new(InMemoryThrottles::default())),
             )
         }),
     };

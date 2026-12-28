@@ -19,7 +19,7 @@ use mailing::Mailer;
 use outbox::Outbox;
 use projects_support::InMemoryKnownProjects;
 use registry::{InMemoryRegistry, Registry};
-use throttling::{ForgetOldTries, HourlyCap, InMemoryThrottles, Throttles};
+use throttling::{Cap, ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -74,7 +74,7 @@ pub async fn assembled_blocks(
     context: &Context,
     mailer: Arc<dyn Mailer>,
     links_to: Option<String>,
-    mail_cap: HourlyCap,
+    mail_cap: Cap,
 ) -> Result<Assembled, Unprepared> {
     let ports_kept = wiring::ports::<BlockFeature>(storage, context).await?;
     let ports = Ports {

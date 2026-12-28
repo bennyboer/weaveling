@@ -18,7 +18,7 @@ use clock::Clock;
 use eventsourcing::{Agent, AggregateId, EventSourcingService, EventStore, Standing, Version};
 use mailing::Mailer;
 use projects_support::{KnownProjects, ProjectTrash};
-use throttling::{Admission, HourlyCap, Throttles};
+use throttling::{Admission, Cap, Throttles};
 use time::Duration;
 use tokio::sync::watch;
 use tombstones::Tombstones;
@@ -105,7 +105,7 @@ pub struct AccountsCore {
     mailer: Arc<dyn Mailer>,
     clock: Arc<dyn Clock>,
     signing_up: SigningUp,
-    mailing_anyone: HourlyCap,
+    mailing_anyone: Cap,
     sessions_checked: Arc<watch::Sender<u64>>,
 }
 
@@ -142,7 +142,7 @@ impl AccountsCore {
             passwords,
             verifications,
             sessions,
-            mailing_anyone: HourlyCap::new(MAILING_ANYONE, MAIL_EACH_HOUR, throttles.clone()),
+            mailing_anyone: Cap::hourly(MAILING_ANYONE, MAIL_EACH_HOUR, throttles.clone()),
             throttles,
             operators,
             invitation_tickets,
@@ -169,16 +169,16 @@ impl AccountsCore {
     /// Limits the mails that anyone may make the instance send to `mail_each_hour` per hour, across the whole instance.
     /// This covers codes, notices that an address already has an account, and whatever counts its mail in `mail_cap`.
     /// It stops anyone from using the instance to mail strangers in bulk.
-    pub fn capping_mail(self, mail_each_hour: u32) -> Self {
+    pub fn capping_mail(self, tries: u32, per: Duration) -> Self {
         Self {
-            mailing_anyone: self.mailing_anyone.allowing(mail_each_hour),
+            mailing_anyone: self.mailing_anyone.allowing(tries, per),
             ..self
         }
     }
 
     /// The cap on mail that anyone may make the instance send, counted across the whole instance.
     /// Whatever it is handed to counts its mail in it too.
-    pub fn mail_cap(&self) -> HourlyCap {
+    pub fn mail_cap(&self) -> Cap {
         self.mailing_anyone.clone()
     }
 

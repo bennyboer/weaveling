@@ -7,6 +7,7 @@ edition.workspace = true
 async-trait = { workspace = true }
 axum = { workspace = true }
 thiserror = { workspace = true }
+time = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync", "macros"] }
 tower-http = { workspace = true, features = ["compression-br", "compression-gzip"] }
 tracing = { workspace = true }

@@ -310,7 +310,13 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
         pending: Arc::new(guests_catalog::InMemoryPendingGuestInvitations::new()),
         tombstones: Arc::new(tombstones),
         mailing: mails_each_hour.map(|each_hour| {
-            guests_wiring::mailing(mailbox.clone(), SERVED_AT, each_hour, throttles.clone())
+            guests_wiring::mailing(
+                mailbox.clone(),
+                SERVED_AT,
+                each_hour,
+                time::Duration::hours(1),
+                throttles.clone(),
+            )
         }),
         transactions: Arc::new(InMemoryTransactions::new()),
         heard: Heard {

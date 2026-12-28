@@ -6,7 +6,7 @@ use assets_wiring::Limits;
 use units::UnreadableSize;
 
 use super::*;
-use throttling::{HourlyBudget, Share};
+use throttling::{Budget, Share};
 
 use crate::{AssetSettings, MailCaps};
 
@@ -1287,13 +1287,15 @@ fn mail_is_capped_at_two_hundred_an_hour_shared_out_and_twenty_invitations_by_ea
     // then: two hundred an hour, shared out as unless told, and twenty invitations by each account
     assert_eq!(settings.mail_caps(), Ok(MailCaps::default()));
     let caps = MailCaps::default();
-    assert_eq!(caps.budget.each_hour(), 200);
+    assert_eq!(caps.budget.tries(), 200);
+    assert_eq!(caps.budget.per(), time::Duration::hours(1));
     assert_eq!(caps.invitations_each_hour, 20);
 }
 
-fn shared_out(each_hour: u32, shares: &[(&str, u8)]) -> HourlyBudget {
-    HourlyBudget::new(
-        each_hour,
+fn shared_out(mails: u32, per: time::Duration, shares: &[(&str, u8)]) -> Budget {
+    Budget::new(
+        mails,
+        per,
         shares
             .iter()
             .map(|(name, percent)| Share {
@@ -1312,7 +1314,7 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
     a_file(
         &folder,
         BESIDE,
-        "[mail]\neach_hour = 30\nshares = [\"codes=50\", \"notices=20\"]\ninvitations_each_hour = 5\n",
+        "[mail]\nmost = 30\nper = \"1d\"\nshares = [\"codes=50\", \"notices=20\"]\ninvitations_each_hour = 5\n",
     );
 
     // when: the settings are read
@@ -1322,7 +1324,11 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
     assert_eq!(
         filed.mail_caps(),
         Ok(MailCaps {
-            budget: shared_out(30, &[("codes", 50), ("notices", 20)]),
+            budget: shared_out(
+                30,
+                time::Duration::days(1),
+                &[("codes", 50), ("notices", 20)]
+            ),
             invitations_each_hour: 5,
         })
     );
@@ -1330,7 +1336,8 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
     let varied = Settings::read(
         no_arguments(),
         variables(&[
-            (WEAVELING_MAIL_EACH_HOUR, "7"),
+            (WEAVELING_MAIL_MOST, "7"),
+            (WEAVELING_MAIL_PER, "15min"),
             (WEAVELING_MAIL_SHARES, "guest-links=10"),
             (WEAVELING_MAIL_INVITATIONS_EACH_HOUR, "2"),
         ]),
@@ -1341,7 +1348,7 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
     assert_eq!(
         varied.mail_caps(),
         Ok(MailCaps {
-            budget: shared_out(7, &[("guest-links", 10)]),
+            budget: shared_out(7, time::Duration::minutes(15), &[("guest-links", 10)]),
             invitations_each_hour: 2,
         })
     );
@@ -1351,7 +1358,7 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
 fn a_budget_set_alone_keeps_the_shares_unless_told() {
     // given: a settings file setting only how many mails each hour
     let folder = a_folder();
-    a_file(&folder, BESIDE, "[mail]\neach_hour = 1000\n");
+    a_file(&folder, BESIDE, "[mail]\nmost = 1000\n");
 
     // when: the caps are read
     let caps = Settings::read(no_arguments(), variables(&[]), &folder)
@@ -1360,7 +1367,7 @@ fn a_budget_set_alone_keeps_the_shares_unless_told() {
         .expect("the caps are read");
 
     // then: the shares are as unless told, of the new budget
-    assert_eq!(caps.budget.each_hour_of("codes"), 300);
+    assert_eq!(caps.budget.tries_of("codes"), 300);
     assert_eq!(caps.budget.left_to_the_rest(), 100);
 }
 
@@ -1369,7 +1376,7 @@ fn a_cap_on_mail_that_is_no_whole_number_above_nought_says_where_it_was_written(
     // given: a settings file capping mail at nought, and one at a share
     for written in ["0", "2.5"] {
         let folder = a_folder();
-        a_file(&folder, BESIDE, &format!("[mail]\neach_hour = {written}\n"));
+        a_file(&folder, BESIDE, &format!("[mail]\nmost = {written}\n"));
 
         // when: the caps are asked for
         let refused = Settings::read(no_arguments(), variables(&[]), &folder)
@@ -1379,8 +1386,32 @@ fn a_cap_on_mail_that_is_no_whole_number_above_nought_says_where_it_was_written(
         // then: it is refused, naming the key and the value
         let refusal = refused.expect_err("no cap of that").to_string();
         assert!(
-            refusal.contains("mail.each_hour in") && refusal.contains(written),
+            refusal.contains("mail.most in") && refusal.contains(written),
             "{refusal}"
+        );
+    }
+}
+
+#[test]
+fn a_stretch_for_mail_that_is_no_duration_from_a_second_to_a_day_says_where_it_was_written() {
+    // given: a stretch unreadable, of nothing, and of more than a day
+    for written in ["soon", "1", "0s", "2d"] {
+        let folder = a_folder();
+
+        // when: the caps are asked for
+        let refused = Settings::read(
+            no_arguments(),
+            variables(&[(WEAVELING_MAIL_PER, written)]),
+            &folder,
+        )
+        .expect("the variable itself is read")
+        .mail_caps();
+
+        // then: it is refused, naming the variable and the value
+        let refusal = refused.expect_err("no stretch of that").to_string();
+        assert!(
+            refusal.contains(WEAVELING_MAIL_PER) && refusal.contains(written),
+            "{written}: {refusal}"
         );
     }
 }

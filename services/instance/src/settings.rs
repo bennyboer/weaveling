@@ -46,8 +46,9 @@ pub use hosts::{UnreadableHosts, WEAVELING_HOSTS};
 pub use listen::{Unlistenable, WEAVELING_LISTEN};
 pub use log_format::{LogFormat, UnreadableLogFormat, WEAVELING_LOG_FORMAT};
 pub use mail_caps::{
-    UnreadableMailCap, UnreadableMailCaps, UnreadableMailShares, WEAVELING_MAIL_EACH_HOUR,
-    WEAVELING_MAIL_INVITATIONS_EACH_HOUR, WEAVELING_MAIL_SHARES,
+    UnreadableMailCap, UnreadableMailCaps, UnreadableMailPer, UnreadableMailShares,
+    WEAVELING_MAIL_INVITATIONS_EACH_HOUR, WEAVELING_MAIL_MOST, WEAVELING_MAIL_PER,
+    WEAVELING_MAIL_SHARES,
 };
 pub use metrics_listen::{UnlistenableMetrics, WEAVELING_METRICS_LISTEN};
 pub use passkey_sealing_key::{
@@ -138,7 +139,8 @@ pub struct Settings {
     sign_up: Option<Setting>,
     mail_drop: Option<Setting>,
     mail_log: Option<Setting>,
-    mail_each_hour: Option<Setting>,
+    mail_most: Option<Setting>,
+    mail_per: Option<Setting>,
     mail_shares: Option<Setting>,
     mail_invitations_each_hour: Option<Setting>,
     mail_from: Option<Setting>,
@@ -269,7 +271,8 @@ impl Settings {
             (WEAVELING_SIGN_UP, &mut self.sign_up),
             (WEAVELING_MAIL_DROP, &mut self.mail_drop),
             (WEAVELING_MAIL_LOG, &mut self.mail_log),
-            (WEAVELING_MAIL_EACH_HOUR, &mut self.mail_each_hour),
+            (WEAVELING_MAIL_MOST, &mut self.mail_most),
+            (WEAVELING_MAIL_PER, &mut self.mail_per),
             (WEAVELING_MAIL_SHARES, &mut self.mail_shares),
             (
                 WEAVELING_MAIL_INVITATIONS_EACH_HOUR,

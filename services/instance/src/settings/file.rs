@@ -57,7 +57,8 @@ struct FiledAccounts {
 struct FiledMail {
     drop: Option<toml::Value>,
     log: Option<toml::Value>,
-    each_hour: Option<toml::Value>,
+    most: Option<toml::Value>,
+    per: Option<toml::Value>,
     shares: Option<toml::Value>,
     invitations_each_hour: Option<toml::Value>,
     from: Option<toml::Value>,
@@ -167,7 +168,8 @@ impl Settings {
             sign_up: setting(key("accounts.sign_up"), filed.accounts.sign_up),
             mail_drop: setting(key("mail.drop"), filed.mail.drop),
             mail_log: setting(key("mail.log"), filed.mail.log),
-            mail_each_hour: setting(key("mail.each_hour"), filed.mail.each_hour),
+            mail_most: setting(key("mail.most"), filed.mail.most),
+            mail_per: setting(key("mail.per"), filed.mail.per),
             mail_shares: setting(key("mail.shares"), filed.mail.shares),
             mail_invitations_each_hour: setting(
                 key("mail.invitations_each_hour"),

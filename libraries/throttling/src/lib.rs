@@ -11,11 +11,11 @@ use async_trait::async_trait;
 use thiserror::Error;
 use time::OffsetDateTime;
 
-pub use budget::{HourlyBudget, Share, Unshareable};
-pub use cap::HourlyCap;
+pub use budget::{Budget, Share, Unshareable};
+pub use cap::Cap;
 pub use forgetting::ForgetOldTries;
 pub use memory::InMemoryThrottles;
-pub use rule::{Admission, Rule, Tries, hour_of};
+pub use rule::{Admission, Rule, Tries, hour_of, stretch_of};
 
 #[derive(Debug, Error)]
 pub enum ThrottlesError {
@@ -25,7 +25,8 @@ pub enum ThrottlesError {
 
 /// Personal data: whom each count of tries is about.
 /// A feature picks that key, such as an email address or an account id.
-/// An `HourlyCap` counts the whole instance, so its counts are about nobody.
+/// A `Cap` counts the whole instance, about nobody, unless it is asked about someone, such as the
+/// mails to one address or the projects one account starts. Then the count is about them.
 /// Kept so that someone who tries too often has to wait.
 /// Cleaned up: `clear` forgets a count once the try succeeds.
 /// `ForgetOldTries` forgets counts whose last try is older than `Tries::FORGOTTEN_AFTER`.

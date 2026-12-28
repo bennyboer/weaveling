@@ -166,9 +166,9 @@ impl AssembledAccounts {
         )
     }
 
-    pub fn capping_mail(self, mail_each_hour: u32) -> Self {
+    pub fn capping_mail(self, tries: u32, per: time::Duration) -> Self {
         Self::serving(
-            self.core.capping_mail(mail_each_hour),
+            self.core.capping_mail(tries, per),
             self.outbox,
             self.listeners,
             self.chores,

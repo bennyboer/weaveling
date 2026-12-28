@@ -18,7 +18,7 @@ use eventsourcing::Agent;
 use live_contract::SESSION_ENDED;
 use outbox::Cadence;
 use serde_json::{Value, json};
-use throttling::{HourlyBudget, Share};
+use throttling::{Budget, Share};
 use time::OffsetDateTime;
 use tower::ServiceExt;
 use weaveling_instance::{
@@ -1194,8 +1194,9 @@ async fn an_invitation_past_the_share_of_mail_for_notices_is_issued_unmailed_and
         "sharing-the-budget",
         SignUp::Open,
         MailCaps {
-            budget: HourlyBudget::new(
+            budget: Budget::new(
                 10,
+                time::Duration::hours(1),
                 vec![
                     Share {
                         name: CODES.to_owned(),
