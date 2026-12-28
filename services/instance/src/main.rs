@@ -1,4 +1,5 @@
 use std::fmt::Display;
+use std::net::SocketAddr;
 use std::process;
 use std::sync::Arc;
 use std::time::Duration;
@@ -6,6 +7,7 @@ use std::time::Duration;
 use axum::Extension;
 use clock::SystemClock;
 use ending::Shutdown;
+use metrics_exporter_prometheus::PrometheusHandle;
 use tokio::net::TcpListener;
 #[cfg(unix)]
 use tokio::signal::unix::SignalKind;
@@ -171,6 +173,25 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
     )
 }
 
+async fn serve_the_metrics(listen: SocketAddr, counted: PrometheusHandle) {
+    let listener = or_stop(
+        TcpListener::bind(listen)
+            .await
+            .map_err(|why| format!("cannot serve the metrics at {listen}: {why}")),
+    );
+    tracing::info!(
+        "serving the metrics on http://{}/metrics",
+        listener.local_addr().expect("should have a local address")
+    );
+    tokio::spawn(async move {
+        if let Err(why) =
+            axum::serve(listener, weaveling_instance::serving_the_metrics(counted)).await
+        {
+            tracing::error!(%why, "the metrics could not be served");
+        }
+    });
+}
+
 fn or_stop<T>(settled: Result<T, impl Display>) -> T {
     settled.unwrap_or_else(|why| {
         eprintln!("{why}");
@@ -189,6 +210,8 @@ async fn main() {
 
     let settings = or_stop(Settings::of_this_process());
     let listen = or_stop(settings.listen());
+    let metrics =
+        or_stop(settings.metrics_listen()).map(|listen| (listen, weaveling_instance::counting()));
     let (routes, relays, settling, chores) = serving(&settings).await;
     let shutdown = Shutdown::new();
     let routes = routes.layer(Extension(shutdown.clone()));
@@ -202,6 +225,9 @@ async fn main() {
         "listening on http://{}",
         listener.local_addr().expect("should have a local address")
     );
+    if let Some((listen, counted)) = metrics {
+        serve_the_metrics(listen, counted).await;
+    }
 
     axum::serve(listener, routes)
         .with_graceful_shutdown({

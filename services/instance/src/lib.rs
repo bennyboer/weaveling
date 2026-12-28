@@ -3,6 +3,7 @@ mod client;
 mod consuming;
 mod its_own;
 mod mail;
+mod measuring;
 mod messages;
 mod plain_http;
 mod settings;
@@ -21,11 +22,12 @@ pub use client::{
 pub use consuming::{Consumers, Consuming, NatsConsuming};
 pub use its_own::answering_only_its_own;
 pub use mail::{Mailing, Unmailable, WEAVELING_MAIL_DROP, WEAVELING_MAIL_LOG};
+pub use measuring::{counting, serving_the_metrics};
 pub use messages::Messages;
 pub use plain_http::signing_in_over_plain_http;
 pub use settings::{
     POOL_PER_FEATURE, Sending, Settings, Through, Transport, UnfitSize, Unlistenable,
-    UnreadableAssets, UnreadableConsumers, UnreadableHosts, UnreadableMailCap,
+    UnlistenableMetrics, UnreadableAssets, UnreadableConsumers, UnreadableHosts, UnreadableMailCap,
     UnreadablePasskeySealingKey, UnreadablePool, UnreadablePublicUrl, UnreadableSending,
     UnreadableShare, UnreadableTotpKey, UnreadableTransport, UnsetSecrets, Unsettled,
     WEAVELING_ADDRESS_KEY, WEAVELING_ADDRESS_KEY_FILE, WEAVELING_ASSETS_FOLDER,
@@ -36,9 +38,9 @@ pub use settings::{
     WEAVELING_MAIL_INVITATIONS_EACH_HOUR, WEAVELING_MAIL_RESEND_KEY,
     WEAVELING_MAIL_RESEND_KEY_FILE, WEAVELING_MAIL_SMTP_HOST, WEAVELING_MAIL_SMTP_PASSWORD,
     WEAVELING_MAIL_SMTP_PASSWORD_FILE, WEAVELING_MAIL_SMTP_PORT, WEAVELING_MAIL_SMTP_SECURITY,
-    WEAVELING_MAIL_SMTP_USER, WEAVELING_MESSAGES_HANDLED_AT_ONCE, WEAVELING_NATS_MAX_BYTES,
-    WEAVELING_NATS_ROOT, WEAVELING_NATS_URL, WEAVELING_PASSKEY_SEALING_KEY,
-    WEAVELING_PASSKEY_SEALING_KEY_FILE, WEAVELING_POOL_PER_FEATURE, WEAVELING_PUBLIC_URL,
-    WEAVELING_TOTP_KEY, WEAVELING_TOTP_KEY_FILE, WEAVELING_TRANSPORT,
+    WEAVELING_MAIL_SMTP_USER, WEAVELING_MESSAGES_HANDLED_AT_ONCE, WEAVELING_METRICS_LISTEN,
+    WEAVELING_NATS_MAX_BYTES, WEAVELING_NATS_ROOT, WEAVELING_NATS_URL,
+    WEAVELING_PASSKEY_SEALING_KEY, WEAVELING_PASSKEY_SEALING_KEY_FILE, WEAVELING_POOL_PER_FEATURE,
+    WEAVELING_PUBLIC_URL, WEAVELING_TOTP_KEY, WEAVELING_TOTP_KEY_FILE, WEAVELING_TRANSPORT,
 };
 pub use shielding::shielded;

@@ -289,6 +289,68 @@ listen = \"3000\"
 }
 
 #[test]
+fn metrics_are_served_only_where_a_place_is_set() {
+    // given: no settings
+    let folder = a_folder();
+
+    // when: the settings are read
+    let settings = Settings::read(no_arguments(), variables(&[]), &folder)
+        .expect("nothing to read is no failure");
+
+    // then: no metrics are served
+    assert_eq!(settings.metrics_listen(), Ok(None));
+    // when: a file and a variable each name a place
+    a_file(
+        &folder,
+        BESIDE,
+        "[metrics]
+listen = \"0.0.0.0:9300\"
+",
+    );
+    let filed = Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
+    let both = Settings::read(
+        no_arguments(),
+        variables(&[(WEAVELING_METRICS_LISTEN, "127.0.0.1:9400")]),
+        &folder,
+    )
+    .expect("all are read");
+    // then: the file's holds alone, and the variable's over it
+    assert_eq!(
+        filed.metrics_listen(),
+        Ok(Some("0.0.0.0:9300".parse().expect("an address")))
+    );
+    assert_eq!(
+        both.metrics_listen(),
+        Ok(Some("127.0.0.1:9400".parse().expect("an address")))
+    );
+}
+
+#[test]
+fn a_place_for_the_metrics_that_is_no_address_and_port_says_where_it_was_written() {
+    // given: a settings file naming a port without an address
+    let folder = a_folder();
+    a_file(
+        &folder,
+        BESIDE,
+        "[metrics]
+listen = \"9300\"
+",
+    );
+
+    // when: where to serve the metrics is asked
+    let refused = Settings::read(no_arguments(), variables(&[]), &folder)
+        .expect("the file itself is read")
+        .metrics_listen();
+
+    // then: it is refused, naming the key and what would do
+    let refusal = refused.expect_err("a port alone is no place").to_string();
+    assert!(
+        refusal.contains("metrics.listen in") && refusal.contains("0.0.0.0:9300"),
+        "{refusal}"
+    );
+}
+
+#[test]
 fn each_listener_has_one_consumer_unless_told_otherwise() {
     // given: no settings
     let folder = a_folder();

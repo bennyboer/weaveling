@@ -256,6 +256,13 @@
 # WEAVELING_LISTENERS_SHARE_OF_POOL
 # listeners_share_of_pool = 50
 
+[metrics]
+# Where Prometheus asks this instance for its metrics, at /metrics. A listener
+# of its own, apart from the one the app is served on, so it is never public by
+# accident. Left out, no metrics are served, and none are counted either.
+# WEAVELING_METRICS_LISTEN
+# listen = "0.0.0.0:9300"
+
 [testing]
 # The share of messages every listener refuses on purpose, from 0 to 1, so the
 # alarm and its dialog can be tried by hand. Never for an author.

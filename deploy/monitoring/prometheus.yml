@@ -24,6 +24,9 @@ scrape_configs:
       - targets: ["10.77.0.1:9100"]
         labels:
           box: app
+      - targets: ["node-exporter:9100"]
+        labels:
+          box: monitoring
 
   - job_name: containers
     static_configs:

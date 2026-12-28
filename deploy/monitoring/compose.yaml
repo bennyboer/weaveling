@@ -14,6 +14,7 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=15GB
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./rules.yml:/etc/prometheus/rules.yml:ro
@@ -48,6 +49,16 @@ services:
     image: prom/blackbox-exporter:v0.30.0
     logging: *logging
     restart: unless-stopped
+
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    logging: *logging
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
 
   grafana:
     image: grafana/grafana:13.4.1

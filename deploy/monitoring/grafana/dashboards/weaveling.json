@@ -623,7 +623,7 @@
     },
     {
       "type": "row",
-      "title": "App box",
+      "title": "Machines and containers",
       "id": 12,
       "collapsed": false,
       "gridPos": {
@@ -645,7 +645,7 @@
             "uid": "prometheus"
           },
           "expr": "100 * (1 - avg by (box) (rate(node_cpu_seconds_total{mode=\"idle\"}[$__rate_interval])))",
-          "legendFormat": "used"
+          "legendFormat": "{{box}} box"
         }
       ],
       "options": {
@@ -710,7 +710,7 @@
             "uid": "prometheus"
           },
           "expr": "100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)",
-          "legendFormat": "used"
+          "legendFormat": "{{box}} box"
         }
       ],
       "options": {
@@ -775,7 +775,7 @@
             "uid": "prometheus"
           },
           "expr": "100 * (1 - node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"})",
-          "legendFormat": "/"
+          "legendFormat": "{{box}} box"
         }
       ],
       "options": {
@@ -831,7 +831,7 @@
     },
     {
       "type": "timeseries",
-      "title": "CPU by container",
+      "title": "CPU by container on the app box",
       "targets": [
         {
           "refId": "A",
@@ -878,7 +878,7 @@
     },
     {
       "type": "timeseries",
-      "title": "RAM by container",
+      "title": "RAM by container on the app box",
       "targets": [
         {
           "refId": "A",

@@ -71,6 +71,35 @@ async fn reply(request: Request<Body>) -> (StatusCode, String) {
 }
 
 #[tokio::test]
+async fn the_metrics_route_renders_what_was_counted_in_prometheus_text() {
+    // given: a recorder of its own, on which something was counted twice
+    let recorder = metrics_exporter_prometheus::PrometheusBuilder::new().build_recorder();
+    let counted = recorder.handle();
+    metrics::with_local_recorder(&recorder, || {
+        metrics::counter!("weaveling_wiring_checked_total", "part" => "metrics").increment(2);
+    });
+    let server = TestServer::new(weaveling_instance::serving_the_metrics(counted));
+
+    // when: Prometheus asks for the metrics
+    let answered = server.get("/metrics").await;
+
+    // then: they come as Prometheus text, with the count and its label
+    answered.assert_status_ok();
+    assert!(
+        answered
+            .header("content-type")
+            .to_str()
+            .expect("a plain header")
+            .starts_with("text/plain; version=0.0.4")
+    );
+    let text = answered.text();
+    assert!(
+        text.contains("weaveling_wiring_checked_total{part=\"metrics\"} 2"),
+        "{text}"
+    );
+}
+
+#[tokio::test]
 async fn the_health_check_answers_ok() {
     // when: the health check is asked
     let (status, body) = get("/api/service/health").await;
