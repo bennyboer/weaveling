@@ -8,6 +8,7 @@ mod relays;
 mod setting;
 mod sign_up;
 
+use admitting::{RouteOptions, TimeLimit};
 use std::sync::Arc;
 
 use accounts_contract::{AccountsModeDTO, ServiceModeDTO};
@@ -461,8 +462,22 @@ pub fn app(adapters: Adapters) -> Router {
         }),
     };
     let service = Routes::new()
-        .route("/health", routing::get(health), &[Anyone])
-        .route("/mode", routing::get(move || mode(told.clone())), &[Anyone]);
+        .route(
+            "/health",
+            routing::get(health),
+            RouteOptions {
+                admitted: &[Anyone],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/mode",
+            routing::get(move || mode(told.clone())),
+            RouteOptions {
+                admitted: &[Anyone],
+                limit: TimeLimit::default(),
+            },
+        );
     let mut routes = Routes::new().nest("/service", service);
 
     let limiting_concurrency = |listeners: Vec<Arc<dyn Listener>>| match adapters.pool_each_feature

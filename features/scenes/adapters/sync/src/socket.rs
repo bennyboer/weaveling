@@ -1,5 +1,5 @@
 use admitting::Caller::SignedIn;
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use axum::Extension;
 use axum::extract::State;
 use axum::response::Response;
@@ -24,7 +24,14 @@ const HEARD_AT_ONCE: usize = 64;
 
 pub fn router(live: LiveScenes) -> Routes {
     Routes::new()
-        .route("/scenes/sync", routing::get(attach), &[SignedIn])
+        .route(
+            "/scenes/sync",
+            routing::get(attach),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::Streaming,
+            },
+        )
         .with_state(live)
 }
 

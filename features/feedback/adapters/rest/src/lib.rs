@@ -8,7 +8,7 @@ use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 
 use admitting::Caller::{Guest, SignedIn};
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
 
 use axum::extract::{Path, Query, State};
@@ -77,59 +77,117 @@ pub fn topic(
 
 pub fn router(feedback: FeedbackCore) -> Routes {
     Routes::new()
-        .route("/feedback", routing::post(draft), &[SignedIn, Guest])
+        .route(
+            "/feedback",
+            routing::post(draft),
+            RouteOptions {
+                admitted: &[SignedIn, Guest],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/feedback/drafts",
             routing::get(drafts_on),
-            &[SignedIn, Guest],
+            RouteOptions {
+                admitted: &[SignedIn, Guest],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/feedback/submitted",
             routing::post(submit_on),
-            &[SignedIn, Guest],
+            RouteOptions {
+                admitted: &[SignedIn, Guest],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/feedback/counts",
             routing::get(counted_on),
-            &[SignedIn, Guest],
+            RouteOptions {
+                admitted: &[SignedIn, Guest],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/feedback/on",
             routing::get(submitted_on),
-            &[SignedIn, Guest],
+            RouteOptions {
+                admitted: &[SignedIn, Guest],
+                limit: TimeLimit::default(),
+            },
         )
-        .route("/feedback/pending", routing::get(pending), &[SignedIn])
-        .route("/feedback/givers", routing::get(givers_in), &[SignedIn])
+        .route(
+            "/feedback/pending",
+            routing::get(pending),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/feedback/givers",
+            routing::get(givers_in),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/feedback/mentionable",
             routing::get(mentionable_in),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
-        .route("/feedback/pieces", routing::get(pieces), &[SignedIn, Guest])
+        .route(
+            "/feedback/pieces",
+            routing::get(pieces),
+            RouteOptions {
+                admitted: &[SignedIn, Guest],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/feedback/watching",
             routing::get(watching).put(watch).delete(stop_watching),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/feedback/watched",
             routing::get(watched_among),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/feedback/{feedback}",
             routing::delete(delete),
-            &[SignedIn, Guest],
+            RouteOptions {
+                admitted: &[SignedIn, Guest],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/feedback/{feedback}/comment",
             routing::put(rewrite),
-            &[SignedIn, Guest],
+            RouteOptions {
+                admitted: &[SignedIn, Guest],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/feedback/{feedback}/done",
             routing::put(marked_done).delete(marked_not_done),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(feedback)
 }

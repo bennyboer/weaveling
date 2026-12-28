@@ -4,7 +4,7 @@ use std::error::Error;
 use std::sync::Arc;
 
 use admitting::Caller::SignedIn;
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
 use authorizing::AccessWatch;
 use axum::extract::{Path, Query, State};
@@ -26,12 +26,29 @@ pub struct MembershipChanges;
 
 pub fn router(members: MembersCore) -> Routes {
     Routes::new()
-        .route("/members", routing::get(list), &[SignedIn])
-        .route("/members/mine", routing::get(mine), &[SignedIn])
+        .route(
+            "/members",
+            routing::get(list),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/members/mine",
+            routing::get(mine),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/members/{project}/accounts/{account}",
             routing::patch(change_role).delete(remove),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(members)
 }

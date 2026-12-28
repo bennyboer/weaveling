@@ -8,7 +8,7 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use admitting::Caller::SignedIn;
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -35,18 +35,45 @@ const AT_MOST: i64 = 1000;
 /// The refusals show what went wrong inside, and acknowledging or retrying them is the operator's job.
 pub fn router(refusals: RefusalsCore, clock: Arc<dyn Clock>) -> Routes {
     Routes::new()
-        .route("/refusals", routing::get(found), &[SignedIn])
-        .route("/refusals/summary", routing::get(summary), &[SignedIn])
-        .route("/refusals/retry", routing::post(try_again_all), &[SignedIn])
+        .route(
+            "/refusals",
+            routing::get(found),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/refusals/summary",
+            routing::get(summary),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/refusals/retry",
+            routing::post(try_again_all),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/refusals/{id}/acknowledge",
             routing::post(acknowledge),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/refusals/{id}/retry",
             routing::post(try_again),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(Refusals { refusals, clock })
 }

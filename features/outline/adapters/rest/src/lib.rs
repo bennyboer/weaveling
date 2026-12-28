@@ -4,7 +4,7 @@ use std::error::Error;
 use std::sync::Arc;
 
 use admitting::Caller::SignedIn;
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
 use axum::Extension;
 use axum::Json;
@@ -27,42 +27,77 @@ use serving::Problem;
 
 pub fn router(outlines: OutlinesCore) -> Routes {
     Routes::new()
-        .route("/outlines", routing::post(open), &[SignedIn])
-        .route("/outlines/{outline}", routing::get(find), &[SignedIn])
+        .route(
+            "/outlines",
+            routing::post(open),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/outlines/{outline}",
+            routing::get(find),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/outlines/{outline}/sections",
             routing::post(add),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/outlines/{outline}/sections/{section}",
             routing::delete(remove).patch(retitle),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/outlines/{outline}/sections/{section}/place",
             routing::put(place),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/outlines/{outline}/sections/{section}/promote",
             routing::post(promote),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/outlines/{outline}/sections/{section}/demote",
             routing::post(demote),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/outlines/{outline}/attachments",
             routing::post(attach),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/outlines/{outline}/attachments/{kind}/{attached}",
             routing::delete(detach),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(outlines)
 }

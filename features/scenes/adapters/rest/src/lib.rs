@@ -5,7 +5,7 @@ use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 
 use admitting::Caller::SignedIn;
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
 
 use axum::Extension;
@@ -218,17 +218,37 @@ impl SceneCatalog for TellingScenes {
 
 pub fn router(scenes: ScenesCore) -> Routes {
     Routes::new()
-        .route("/scenes", routing::get(list).post(create), &[SignedIn])
+        .route(
+            "/scenes",
+            routing::get(list).post(create),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/scenes/{id}",
             routing::get(find).patch(retitle).delete(remove),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
-        .route("/scenes/{id}/ideas", routing::post(link), &[SignedIn])
+        .route(
+            "/scenes/{id}/ideas",
+            routing::post(link),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/scenes/{id}/ideas/{idea}",
             routing::delete(unlink),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(scenes)
 }
@@ -238,7 +258,10 @@ pub fn quotation_restylings(scenes: ScenesCore) -> Routes {
         .route(
             "/scenes/quotation-restylings/{project}",
             routing::get(progress),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(scenes)
 }

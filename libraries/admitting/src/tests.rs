@@ -10,7 +10,7 @@ use eventsourcing::{AccountId, Agent, GuestId};
 use serde_json::Value;
 
 use crate::Caller::{Anyone, Guest, SignedIn};
-use crate::{NO_GUEST_SESSION, NOT_SIGNED_IN, Recognised, Routes};
+use crate::{NO_GUEST_SESSION, NOT_SIGNED_IN, Recognised, RouteOptions, Routes, TimeLimit};
 
 const AS: &str = "x-calling-as";
 
@@ -72,7 +72,14 @@ fn refusal(response: &TestResponse) -> String {
 #[tokio::test]
 async fn a_route_for_callers_signed_in_admits_them_alone() {
     // given: a route for callers signed in
-    let server = served(Routes::new().route("/copies", get(acting), &[SignedIn]));
+    let server = served(Routes::new().route(
+        "/copies",
+        get(acting),
+        RouteOptions {
+            admitted: &[SignedIn],
+            limit: TimeLimit::default(),
+        },
+    ));
 
     // when: ada, signed in, priya, a guest, and nobody call it
     let ada = get_as(&server, "/copies", Some("ada")).await;
@@ -94,9 +101,30 @@ async fn a_route_admits_whom_it_lists() {
     // given: a route for callers signed in and guests, one for guests alone, one for anyone
     let server = served(
         Routes::new()
-            .route("/read", get(acting), &[SignedIn, Guest])
-            .route("/guest", get(acting), &[Guest])
-            .route("/open", get(acting), &[Anyone]),
+            .route(
+                "/read",
+                get(acting),
+                RouteOptions {
+                    admitted: &[SignedIn, Guest],
+                    limit: TimeLimit::default(),
+                },
+            )
+            .route(
+                "/guest",
+                get(acting),
+                RouteOptions {
+                    admitted: &[Guest],
+                    limit: TimeLimit::default(),
+                },
+            )
+            .route(
+                "/open",
+                get(acting),
+                RouteOptions {
+                    admitted: &[Anyone],
+                    limit: TimeLimit::default(),
+                },
+            ),
     );
 
     // when: each is called by ada, priya and nobody
@@ -128,8 +156,22 @@ async fn one_path_admits_each_of_its_methods_as_it_says() {
     // given: a copy read by guests too, and deleted by callers signed in alone
     let server = served(
         Routes::new()
-            .route("/copies/{copy}", delete(acting), &[SignedIn])
-            .route("/copies/{copy}", get(acting), &[SignedIn, Guest]),
+            .route(
+                "/copies/{copy}",
+                delete(acting),
+                RouteOptions {
+                    admitted: &[SignedIn],
+                    limit: TimeLimit::default(),
+                },
+            )
+            .route(
+                "/copies/{copy}",
+                get(acting),
+                RouteOptions {
+                    admitted: &[SignedIn, Guest],
+                    limit: TimeLimit::default(),
+                },
+            ),
     );
 
     // when: priya, a guest, reads it and deletes it
@@ -153,7 +195,14 @@ async fn one_path_admits_each_of_its_methods_as_it_says() {
 #[tokio::test]
 async fn routes_served_as_an_agent_recognise_a_guest_as_a_guest_and_anyone_else_as_signed_in() {
     // given: a route for callers signed in, served as priya, a guest, and as ada
-    let routes = Routes::new().route("/copies", get(acting), &[SignedIn]);
+    let routes = Routes::new().route(
+        "/copies",
+        get(acting),
+        RouteOptions {
+            admitted: &[SignedIn],
+            limit: TimeLimit::default(),
+        },
+    );
     let as_priya = TestServer::new(
         routes
             .clone()

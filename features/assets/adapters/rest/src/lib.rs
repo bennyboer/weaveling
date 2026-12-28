@@ -1,7 +1,7 @@
 mod transformer;
 
 use admitting::Caller::{Guest, SignedIn};
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use assets_contract::{
     AccountLimitRequest, AccountStorageDTO, AccountsStorageDTO, AssetDTO, InstanceStorageDTO,
     ProjectAssetDTO, ProjectAssetsDTO, ProjectOwnerDTO, ProjectStorageDTO, ProjectsStorageDTO,
@@ -36,46 +36,99 @@ pub fn router(assets: AssetsCore) -> Routes {
     Routes::new()
         .route(
             "/assets",
-            routing::post(upload).layer(taken).get(uploads),
-            &[SignedIn],
+            routing::post(upload).layer(taken),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::Streaming,
+            },
         )
-        .route("/assets/usage", routing::get(usage), &[SignedIn])
-        .route("/assets/limits", routing::get(upload_limits), &[SignedIn])
+        .route(
+            "/assets",
+            routing::get(uploads),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/assets/usage",
+            routing::get(usage),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/assets/limits",
+            routing::get(upload_limits),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/assets/storage",
             routing::get(instance_storage),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/assets/storage/accounts",
             routing::get(accounts_storage),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/assets/storage/projects",
             routing::get(projects_storage),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/assets/{id}",
             routing::get(asset).delete(delete),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/assets/{id}/content",
             routing::get(content),
-            &[SignedIn, Guest],
+            RouteOptions {
+                admitted: &[SignedIn, Guest],
+                limit: TimeLimit::Streaming,
+            },
         )
-        .route("/assets/{id}/copies", routing::post(copy), &[SignedIn])
+        .route(
+            "/assets/{id}/copies",
+            routing::post(copy),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/assets/projects/{project}",
             routing::get(assets_in),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/assets/accounts/{account}/limit",
             routing::put(give_account_limit).delete(take_back_account_limit),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(assets)
 }

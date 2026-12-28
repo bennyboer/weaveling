@@ -20,7 +20,7 @@ use accounts_core::{
 use acting::Acting;
 use admitting::Caller;
 use admitting::Recognised;
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use axum::Router;
 use axum::extract::{Path, Query, Request, State};
 use axum::http::header::{COOKIE, SET_COOKIE};
@@ -38,202 +38,333 @@ use speech::Language;
 
 pub fn router(accounts: AccountsCore) -> Routes {
     Routes::new()
-        .route("/accounts", routing::post(sign_up), &[Caller::Anyone])
+        .route(
+            "/accounts",
+            routing::post(sign_up),
+            RouteOptions {
+                admitted: &[Caller::Anyone],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/accounts/by-invitation",
             routing::post(sign_up_by_invitation),
-            &[Caller::Anyone],
+            RouteOptions {
+                admitted: &[Caller::Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/verification",
             routing::post(verify),
-            &[Caller::Anyone],
+            RouteOptions {
+                admitted: &[Caller::Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/verification/code",
             routing::post(send_code_again),
-            &[Caller::Anyone],
+            RouteOptions {
+                admitted: &[Caller::Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/password-reset",
             routing::post(ask_to_reset_password),
-            &[Caller::Anyone],
+            RouteOptions {
+                admitted: &[Caller::Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/password",
             routing::post(reset_password),
-            &[Caller::Anyone],
+            RouteOptions {
+                admitted: &[Caller::Anyone],
+                limit: TimeLimit::default(),
+            },
         )
-        .route("/sessions", routing::post(begin_session), &[Caller::Anyone])
+        .route(
+            "/sessions",
+            routing::post(begin_session),
+            RouteOptions {
+                admitted: &[Caller::Anyone],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/sessions/current",
             routing::get(current).delete(end_session),
-            &[Caller::Anyone],
+            RouteOptions {
+                admitted: &[Caller::Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/sessions/current/totp",
             routing::post(answer_with_totp),
-            &[Caller::Anyone],
+            RouteOptions {
+                admitted: &[Caller::Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/sessions/current/key",
             routing::post(answer_with_key),
-            &[Caller::Anyone],
+            RouteOptions {
+                admitted: &[Caller::Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/sessions/passkey/challenge",
             routing::post(begin_signing_in_with_passkey),
-            &[Caller::Anyone],
+            RouteOptions {
+                admitted: &[Caller::Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/sessions/passkey",
             routing::post(sign_in_with_passkey),
-            &[Caller::Anyone],
+            RouteOptions {
+                admitted: &[Caller::Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/deletion",
             routing::delete(keep_account),
-            &[Caller::Anyone],
+            RouteOptions {
+                admitted: &[Caller::Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/sessions/current/key/challenge",
             routing::post(begin_answering_with_key),
-            &[Caller::Anyone],
+            RouteOptions {
+                admitted: &[Caller::Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/sessions/current/recovery-code",
             routing::post(answer_with_recovery_code),
-            &[Caller::Anyone],
+            RouteOptions {
+                admitted: &[Caller::Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/{account}/profile",
             routing::get(profile),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/operators",
             routing::post(become_operator),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/invitations/accept",
             routing::post(take_up_invitation),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/invitations/{invitation}/accept",
             routing::post(take_up_invitation_by_id),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/invitations/decline",
             routing::post(decline_invitation),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/invitations/{invitation}/decline",
             routing::post(decline_invitation_by_id),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/deletion",
             routing::post(ask_deletion),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/totp",
             routing::delete(turn_off_totp),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/totp/setup",
             routing::post(begin_setting_up_totp),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/totp/setup/finish",
             routing::post(finish_setting_up_totp),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/recovery-codes",
             routing::post(draw_recovery_codes),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/keys",
             routing::get(list_keys).post(finish_adding_key),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/second-step/preferred",
             routing::put(choose_preferred_way),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/picture",
             routing::put(change_picture).delete(remove_picture),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/language",
             routing::put(keep_language),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/keys/challenge",
             routing::post(begin_adding_key),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/keys/{key}",
             routing::patch(rename_key).delete(remove_key),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/keys/{key}/promote",
             routing::post(promote_key),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/current/keys/{key}/demote",
             routing::post(demote_key),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts",
             routing::get(list_accounts),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/{account}/totp",
             routing::delete(remove_totp),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/{account}/ways-in",
             routing::get(ways_in),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/{account}/keys/{key}",
             routing::delete(remove_key_of),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/{account}/lock",
             routing::put(lock).delete(unlock),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/{account}/operator",
             routing::put(appoint_operator).delete(dismiss_operator),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/accounts/{account}/deletion",
             routing::put(mark_for_deletion).delete(keep_account_of),
-            &[Caller::SignedIn],
+            RouteOptions {
+                admitted: &[Caller::SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(accounts)
 }

@@ -5,7 +5,7 @@ use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 
 use admitting::Caller::SignedIn;
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
 use axum::Extension;
 use axum::Json;
@@ -64,11 +64,21 @@ pub fn topic(ideas: IdeasCore, broadcaster: Broadcaster<IdeaChanges>) -> Arc<dyn
 
 pub fn router(ideas: IdeasCore) -> Routes {
     Routes::new()
-        .route("/ideas", routing::get(list).post(capture), &[SignedIn])
+        .route(
+            "/ideas",
+            routing::get(list).post(capture),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/ideas/{id}",
             routing::get(find).patch(retitle).delete(discard),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(ideas)
 }

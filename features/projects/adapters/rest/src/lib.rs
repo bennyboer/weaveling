@@ -1,7 +1,7 @@
 mod transformer;
 
 use admitting::Caller::SignedIn;
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use axum::Extension;
 use axum::Json;
 use axum::extract::{Path, State};
@@ -27,22 +27,45 @@ pub use following::{ProjectChanges, ProjectsTopic};
 
 pub fn router(projects: ProjectsCore) -> Routes {
     Routes::new()
-        .route("/projects", routing::get(list).post(create), &[SignedIn])
-        .route("/projects/trash", routing::get(trash_list), &[SignedIn])
+        .route(
+            "/projects",
+            routing::get(list).post(create),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/projects/trash",
+            routing::get(trash_list),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/projects/{id}/restore",
             routing::post(restore),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/projects/{id}",
             routing::get(find).patch(rename).delete(remove),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/projects/{id}/details",
             routing::put(change_details),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(projects)
 }

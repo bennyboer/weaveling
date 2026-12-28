@@ -4,7 +4,7 @@ mod transformer;
 
 use acting::Acting;
 use admitting::Caller::{Anyone, SignedIn};
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::{Extension, Json, routing};
@@ -28,22 +28,45 @@ pub struct InvitationChanges(#[serde(with = "live::as_text")] pub EmailAddress);
 
 pub fn router(invitations: InvitationsCore) -> Routes {
     Routes::new()
-        .route("/invitations", routing::post(invite).get(list), &[SignedIn])
-        .route("/invitations/mine", routing::get(mine), &[SignedIn])
+        .route(
+            "/invitations",
+            routing::post(invite).get(list),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/invitations/mine",
+            routing::get(mine),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/invitations/worked-with",
             routing::get(worked_with),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/invitations/{invitation}",
             routing::delete(withdraw),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/invitations/decline",
             routing::post(decline_by_token),
-            &[Anyone],
+            RouteOptions {
+                admitted: &[Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(invitations)
 }

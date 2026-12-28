@@ -1,5 +1,5 @@
 use admitting::Caller::{Anyone, SignedIn};
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use axum::Extension;
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -22,24 +22,61 @@ use speech::Language;
 /// And for anyone, those of an address: a link to them mailed to it, and through that link listed and lifted.
 pub fn router(blocks: BlocksCore) -> Routes {
     Routes::new()
-        .route("/blocks", routing::get(listed).post(block), &[SignedIn])
-        .route("/blocks/{block}", routing::delete(lift), &[SignedIn])
+        .route(
+            "/blocks",
+            routing::get(listed).post(block),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/blocks/{block}",
+            routing::delete(lift),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/blocks/address/link",
             routing::post(mail_address_link),
-            &[Anyone],
+            RouteOptions {
+                admitted: &[Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/blocks/address",
             routing::get(listed_for_address),
-            &[Anyone],
+            RouteOptions {
+                admitted: &[Anyone],
+                limit: TimeLimit::default(),
+            },
         )
-        .route("/blocks/unsubscribe", routing::post(unsubscribe), &[Anyone])
-        .route("/blocks/resubscribe", routing::post(resubscribe), &[Anyone])
+        .route(
+            "/blocks/unsubscribe",
+            routing::post(unsubscribe),
+            RouteOptions {
+                admitted: &[Anyone],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/blocks/resubscribe",
+            routing::post(resubscribe),
+            RouteOptions {
+                admitted: &[Anyone],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/blocks/address/{block}",
             routing::delete(lift_for_address),
-            &[Anyone],
+            RouteOptions {
+                admitted: &[Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(blocks)
 }

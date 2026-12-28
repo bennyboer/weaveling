@@ -4,7 +4,7 @@ use std::future;
 use std::sync::Arc;
 
 use admitting::Caller::SignedIn;
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
 use axum::response::Response;
 use axum::{Extension, routing};
@@ -162,7 +162,10 @@ pub fn greeting_live_socket(topics: Topics, build: Option<ServedBuild>) -> Route
                 answer
             },
         ),
-        &[SignedIn],
+        RouteOptions {
+            admitted: &[SignedIn],
+            limit: TimeLimit::Streaming,
+        },
     )
 }
 

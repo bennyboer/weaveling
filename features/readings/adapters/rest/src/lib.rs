@@ -8,7 +8,7 @@ use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 
 use admitting::Caller::{Guest, SignedIn};
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
 use axum::extract::Path;
 use axum::extract::{Query, State};
@@ -74,36 +74,61 @@ pub fn topic(readings: ReadingsCore, broadcaster: Broadcaster<BookChanges>) -> A
 /// The readings' routes, for callers signed in; a reading copy is read by a guest too, the one they joined.
 pub fn router(readings: ReadingsCore) -> Routes {
     Routes::new()
-        .route("/readings/live", routing::get(live_book), &[SignedIn])
+        .route(
+            "/readings/live",
+            routing::get(live_book),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/readings/live/outline",
             routing::get(live_outline),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/readings/copies",
             routing::get(copies).post(make_copy),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/readings/copies/{copy}",
             routing::delete(delete_copy),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/readings/copies/{copy}",
             routing::get(reading_copy),
-            &[SignedIn, Guest],
+            RouteOptions {
+                admitted: &[SignedIn, Guest],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/readings/copies/{copy}/name",
             routing::put(rename_copy),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/readings/copies/{copy}/times",
             routing::put(extend_copy),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(readings)
 }

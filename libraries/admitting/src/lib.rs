@@ -6,6 +6,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::MethodRouter;
 use eventsourcing::Agent;
 use serving::Problem;
+use std::time::Duration;
 
 #[cfg(test)]
 mod tests;
@@ -25,6 +26,31 @@ pub enum Caller {
     Guest,
     /// Anyone, signed in or not.
     Anyone,
+}
+
+/// How long a route may take to answer, unless it says otherwise.
+pub const USUAL_TIME_LIMIT: Duration = Duration::from_secs(30);
+
+/// How long a route may take to answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimeLimit {
+    /// The route answers within this time, or not at all.
+    Within(Duration),
+    /// The route streams for as long as it needs, such as an upload, a download or a socket.
+    Streaming,
+}
+
+impl Default for TimeLimit {
+    fn default() -> Self {
+        TimeLimit::Within(USUAL_TIME_LIMIT)
+    }
+}
+
+/// What a route says about itself: whom it admits and how long it may take.
+#[derive(Debug, Clone, Copy)]
+pub struct RouteOptions {
+    pub admitted: &'static [Caller],
+    pub limit: TimeLimit,
 }
 
 /// Who called, as the service recognised them before routing.
@@ -62,14 +88,10 @@ impl<S: Clone + Send + Sync + 'static> Routes<S> {
         }
     }
 
-    /// A route for the callers listed, everyone else refused.
-    /// One path may take several, each for its own methods and callers.
-    pub fn route(
-        self,
-        path: &str,
-        method_router: MethodRouter<S>,
-        admitted: &'static [Caller],
-    ) -> Self {
+    /// A route for the callers its options list, everyone else refused.
+    /// One path may take several, each for its own methods, callers and time limit.
+    pub fn route(self, path: &str, method_router: MethodRouter<S>, options: RouteOptions) -> Self {
+        let admitted = options.admitted;
         Self {
             router: self.router.route(
                 path,

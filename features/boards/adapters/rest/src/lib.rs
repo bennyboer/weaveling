@@ -4,7 +4,7 @@ use std::error::Error;
 use std::sync::Arc;
 
 use admitting::Caller::SignedIn;
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
 use axum::Extension;
 use axum::Json;
@@ -100,13 +100,37 @@ impl Gate for BoardsGate {
 
 pub fn router(boards: BoardsCore) -> Routes {
     Routes::new()
-        .route("/boards", routing::post(open), &[SignedIn])
-        .route("/boards/{board}", routing::get(find), &[SignedIn])
-        .route("/boards/{board}/ideas", routing::post(pin), &[SignedIn])
+        .route(
+            "/boards",
+            routing::post(open),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/boards/{board}",
+            routing::get(find),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/boards/{board}/ideas",
+            routing::post(pin),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/boards/{board}/ideas/{idea}",
             routing::delete(unpin).patch(reshape),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(boards)
 }

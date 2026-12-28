@@ -3,7 +3,7 @@ mod transformer;
 use std::sync::Arc;
 
 use admitting::Caller::SignedIn;
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use appearances_contract::{IdeaPlacesDTO, PlaceDTO};
 use appearances_core::{
     AppearanceCatalog, AppearancesCore, AppearancesError, AssetLink, CatalogError, Place,
@@ -26,7 +26,14 @@ mod guarding;
 
 pub fn router(appearances: AppearancesCore) -> Routes {
     Routes::new()
-        .route("/appearances", routing::get(places_of), &[SignedIn])
+        .route(
+            "/appearances",
+            routing::get(places_of),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .with_state(appearances)
 }
 

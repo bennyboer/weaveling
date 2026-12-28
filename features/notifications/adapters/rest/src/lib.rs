@@ -3,7 +3,7 @@ mod topic;
 mod transformer;
 
 use admitting::Caller::SignedIn;
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing;
@@ -26,26 +26,45 @@ pub struct NoticeChanges(#[serde(with = "live::as_text")] pub AccountId);
 
 pub fn router(notifications: NotificationsCore) -> Routes {
     Routes::new()
-        .route("/notifications", routing::get(open), &[SignedIn])
+        .route(
+            "/notifications",
+            routing::get(open),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/notifications/{notice}",
             routing::get(open_one),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/notifications/{notice}/dismissed",
             routing::post(dismiss),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/notifications/settings",
             routing::get(settings),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/notifications/settings/{kind}",
             routing::put(choose_channels),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(notifications)
 }

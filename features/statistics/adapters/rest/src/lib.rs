@@ -5,7 +5,7 @@ use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 
 use admitting::Caller::SignedIn;
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
 use axum::extract::{Query, State};
 use axum::routing;
@@ -27,7 +27,10 @@ pub fn router(statistics: StatisticsCore) -> Routes {
         .route(
             "/statistics/word-counts",
             routing::get(word_counts),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(statistics)
 }

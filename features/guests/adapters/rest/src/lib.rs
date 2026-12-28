@@ -8,7 +8,7 @@ pub use guest_sessions::{RecognisingGuests, recognising};
 use std::collections::BTreeMap;
 
 use admitting::Caller::{Anyone, Guest, SignedIn};
-use admitting::Routes;
+use admitting::{RouteOptions, Routes, TimeLimit};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing;
@@ -34,97 +34,186 @@ pub fn router(guests: GuestsCore) -> Routes {
         .route(
             "/guests/invitations",
             routing::get(invitations_on).post(issue),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
-        .route("/guests/status", routing::get(status), &[SignedIn])
+        .route(
+            "/guests/status",
+            routing::get(status),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/guests/invitations/{invitation}/mail",
             routing::post(mail_again),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/guests/invitations/{invitation}/withdrawn",
             routing::post(withdraw),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
-        .route("/guests", routing::get(who_joined::guests_on), &[SignedIn])
-        .route("/guests/known", routing::get(known_guests), &[SignedIn])
+        .route(
+            "/guests",
+            routing::get(who_joined::guests_on),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/guests/known",
+            routing::get(known_guests),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/guests/known/{known}",
             routing::delete(forget_known_guest),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/guests/known/{known}/entirely",
             routing::delete(forget_known_guest_entirely),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/guests/{guest}/shut-out",
             routing::put(who_joined::shut_out).delete(who_joined::let_back_in),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/guests/{guest}/link",
             routing::post(who_joined::send_link_again),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/guests/join/as-account",
             routing::post(joining::join_as_account),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/guests/joined",
             routing::get(joining::joined_by_account),
-            &[SignedIn],
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/guests/invited-to",
             routing::post(joining::invited_to),
-            &[Anyone],
+            RouteOptions {
+                admitted: &[Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/guests/join",
             routing::post(joining::join_as_guest),
-            &[Anyone],
+            RouteOptions {
+                admitted: &[Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/guests/sessions",
             routing::post(joining::come_back),
-            &[Anyone],
+            RouteOptions {
+                admitted: &[Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/guests/sessions/once",
             routing::post(joining::sign_in_once),
-            &[Anyone],
+            RouteOptions {
+                admitted: &[Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/guests/links/resend",
             routing::post(joining::send_own_link_again),
-            &[Anyone],
+            RouteOptions {
+                admitted: &[Anyone],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/guests/sessions/current",
             routing::get(guest_sessions::signed_in_guest).delete(guest_sessions::end_session),
-            &[Guest],
+            RouteOptions {
+                admitted: &[Guest],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/guests/current/name",
             routing::put(as_guest::rename),
-            &[Guest],
+            RouteOptions {
+                admitted: &[Guest],
+                limit: TimeLimit::default(),
+            },
         )
         .route(
             "/guests/current/link",
             routing::post(as_guest::send_own_link),
-            &[Guest],
+            RouteOptions {
+                admitted: &[Guest],
+                limit: TimeLimit::default(),
+            },
         )
-        .route("/guests/current", routing::delete(forget_me), &[Guest])
-        .route("/guests/forget", routing::post(forget_by_link), &[Anyone])
+        .route(
+            "/guests/current",
+            routing::delete(forget_me),
+            RouteOptions {
+                admitted: &[Guest],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/guests/forget",
+            routing::post(forget_by_link),
+            RouteOptions {
+                admitted: &[Anyone],
+                limit: TimeLimit::default(),
+            },
+        )
         .route(
             "/guests/current/consents/{purpose}",
             routing::put(as_guest::give_consent),
-            &[Guest],
+            RouteOptions {
+                admitted: &[Guest],
+                limit: TimeLimit::default(),
+            },
         )
         .with_state(guests)
 }

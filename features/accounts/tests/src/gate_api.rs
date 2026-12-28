@@ -2,6 +2,7 @@ use accounts_contract::{SESSION_COOKIE, SignInRequest, refused};
 use accounts_core::{AccountId, Session, SessionToken, Stage};
 use acting::Acting;
 use admitting::{Caller, Routes};
+use admitting::{RouteOptions, TimeLimit};
 use axum::Extension;
 use axum::http::StatusCode;
 use axum::http::header::{COOKIE, SET_COOKIE};
@@ -38,8 +39,22 @@ async fn behind_the_gate() -> (Wired, TestServer, TestServer) {
     let work = accounts_rest::recognising(
         wired.accounts.clone(),
         Routes::new()
-            .route("/work", routing::get(who_acts), &[Caller::SignedIn])
-            .route("/acting", routing::get(how_it_acts), &[Caller::SignedIn]),
+            .route(
+                "/work",
+                routing::get(who_acts),
+                RouteOptions {
+                    admitted: &[Caller::SignedIn],
+                    limit: TimeLimit::default(),
+                },
+            )
+            .route(
+                "/acting",
+                routing::get(how_it_acts),
+                RouteOptions {
+                    admitted: &[Caller::SignedIn],
+                    limit: TimeLimit::default(),
+                },
+            ),
     );
 
     let accounts = TestServer::new(wired.routes.clone());
