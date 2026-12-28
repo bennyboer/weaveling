@@ -24,7 +24,7 @@ pub const KEPT_IN_THE_TRASH_FOR: Duration = Duration::days(30);
 pub const STARTING_PROJECTS_ALLOWED: Allowance = Allowance::hourly(5);
 
 /// The projects one account may hold: those it is a member of, and those in the trash it owns.
-/// The operator may set it otherwise, as `[each_account] projects`.
+/// The operator may set it otherwise, as `[limits] projects_each_account`.
 pub const PROJECTS_PER_ACCOUNT: Limit = Limit::of("projects of one account", 200);
 
 /// What the projects started are counted under, for each account and stretch of time.

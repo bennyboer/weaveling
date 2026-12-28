@@ -8,7 +8,7 @@ use units::UnreadableSize;
 use super::*;
 use throttling::{Allowance, Budget, Share};
 
-use crate::{AssetSettings, EachAccount, MailCaps};
+use crate::{AssetSettings, InstanceLimits, MailCaps};
 
 static FOLDERS: AtomicUsize = AtomicUsize::new(0);
 
@@ -2184,19 +2184,18 @@ fn a_stream_size_with_the_database_transport_is_refused() {
 }
 
 #[test]
-fn how_often_an_account_may_do_what_fills_the_instance_is_read_from_the_file_and_a_variable_wins_over_it()
- {
-    // given: a settings file with an allowance for each, over stretches of their own
+fn the_limits_are_read_from_the_file_and_a_variable_wins_over_them() {
+    // given: a settings file with the largest request, and an allowance for each, over stretches of their own
     let folder = a_folder();
     a_file(
         &folder,
         BESIDE,
-        "[each_account]\nprojects = 500\n\
-         [each_account.starting_projects]\nmost = 2\nper = \"1d\"\n\
-         [each_account.making_reading_copies]\nmost = 3\n\
-         [each_account.uploading]\nper = \"10min\"\n\
-         [each_account.giving_feedback]\nmost = 6\nper = \"30s\"\n\
-         [each_account.inviting]\nmost = 7\nper = \"2h\"\n",
+        "[limits]\nlargest_request = \"64KB\"\nprojects_each_account = 500\n\
+         starting_projects = { most = 2, per = \"1d\" }\n\
+         [limits.making_reading_copies]\nmost = 3\n\
+         [limits.uploading]\nper = \"10min\"\n\
+         [limits.giving_feedback]\nmost = 6\nper = \"30s\"\n\
+         [limits.inviting]\nmost = 7\nper = \"2h\"\n",
     );
 
     // when: the settings are read
@@ -2204,9 +2203,10 @@ fn how_often_an_account_may_do_what_fills_the_instance_is_read_from_the_file_and
 
     // then: the file's are taken, and what it leaves out is as unless told
     assert_eq!(
-        filed.each_account(),
-        Ok(EachAccount {
-            projects: 500,
+        filed.limits(),
+        Ok(InstanceLimits {
+            largest_request: 64 * 1024,
+            projects_each_account: 500,
             starting_projects: Allowance {
                 most: 2,
                 per: time::Duration::days(1),
@@ -2226,61 +2226,65 @@ fn how_often_an_account_may_do_what_fills_the_instance_is_read_from_the_file_and
             },
         })
     );
-    // when: variables set the projects started otherwise
+    // when: variables set the projects started and the largest request otherwise
     let varied = Settings::read(
         no_arguments(),
         variables(&[
-            (WEAVELING_EACH_ACCOUNT_STARTING_PROJECTS_MOST, "9"),
-            (WEAVELING_EACH_ACCOUNT_STARTING_PROJECTS_PER, "15min"),
-            (WEAVELING_EACH_ACCOUNT_PROJECTS, "7"),
+            (WEAVELING_LIMITS_STARTING_PROJECTS_MOST, "9"),
+            (WEAVELING_LIMITS_STARTING_PROJECTS_PER, "15min"),
+            (WEAVELING_LIMITS_PROJECTS_EACH_ACCOUNT, "7"),
+            (WEAVELING_LIMITS_LARGEST_REQUEST, "2MB"),
         ]),
         &folder,
     )
     .expect("all are read");
     // then: the variables' are taken, and the file's others kept
-    let each_account = varied.each_account().expect("all are readable");
+    let limits = varied.limits().expect("all are readable");
     assert_eq!(
-        each_account.starting_projects,
+        limits.starting_projects,
         Allowance {
             most: 9,
             per: time::Duration::minutes(15),
         }
     );
-    assert_eq!(each_account.projects, 7);
-    assert_eq!(each_account.giving_feedback.most, 6);
+    assert_eq!(limits.projects_each_account, 7);
+    assert_eq!(limits.largest_request, 2 * 1024 * 1024);
+    assert_eq!(limits.giving_feedback.most, 6);
 }
 
 #[test]
-fn an_allowance_left_out_is_as_unless_told() {
+fn a_limit_left_out_is_as_unless_told() {
     // given: no settings file
     let folder = a_folder();
 
-    // expect: the allowances unless told
+    // expect: the limits unless told
     assert_eq!(
         Settings::read(no_arguments(), variables(&[]), &folder)
             .expect("nothing to read is no failure")
-            .each_account(),
-        Ok(EachAccount::default())
+            .limits(),
+        Ok(InstanceLimits::default())
     );
 }
 
 #[test]
-fn an_allowance_of_nought_or_over_a_stretch_longer_than_a_day_is_refused_naming_where_it_was_written()
+fn a_limit_of_nought_unreadable_or_over_a_stretch_longer_than_a_day_is_refused_naming_where_it_was_written()
  {
     // given: no settings file
     let folder = a_folder();
 
     for (variable, written) in [
-        (WEAVELING_EACH_ACCOUNT_UPLOADING_MOST, "0"),
-        (WEAVELING_EACH_ACCOUNT_PROJECTS, "0"),
-        (WEAVELING_EACH_ACCOUNT_INVITING_PER, "2d"),
-        (WEAVELING_EACH_ACCOUNT_GIVING_FEEDBACK_PER, "0s"),
-        (WEAVELING_EACH_ACCOUNT_MAKING_READING_COPIES_PER, "soon"),
+        (WEAVELING_LIMITS_UPLOADING_MOST, "0"),
+        (WEAVELING_LIMITS_LARGEST_REQUEST, "0KB"),
+        (WEAVELING_LIMITS_LARGEST_REQUEST, "1024"),
+        (WEAVELING_LIMITS_PROJECTS_EACH_ACCOUNT, "0"),
+        (WEAVELING_LIMITS_INVITING_PER, "2d"),
+        (WEAVELING_LIMITS_GIVING_FEEDBACK_PER, "0s"),
+        (WEAVELING_LIMITS_MAKING_READING_COPIES_PER, "soon"),
     ] {
         // when: a variable sets it so
         let refused = Settings::read(no_arguments(), variables(&[(variable, written)]), &folder)
             .expect("the variable is read")
-            .each_account()
+            .limits()
             .expect_err("it is refused");
 
         // then: the refusal names the variable

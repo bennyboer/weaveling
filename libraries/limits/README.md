@@ -6,7 +6,7 @@ How many of one thing may be kept in one place. This library holds only how a li
 
 | Limit | Most | Checked by |
 |---|---|---|
-| `projects_core::PROJECTS_PER_ACCOUNT` | 200 | projects, starting one: those the account is a member of, and those in the trash it owns; the operator sets it otherwise with `each_account.projects` |
+| `projects_core::PROJECTS_PER_ACCOUNT` | 200 | projects, starting one: those the account is a member of, and those in the trash it owns; the operator sets it otherwise with `limits.projects_each_account` |
 | `scenes_core::SCENES_PER_PROJECT` | 10,000 | scenes, creating one, counted in the transaction it is created in |
 | `ideas_core::IDEAS_PER_PROJECT` | 10,000 | ideas, capturing one |
 | `outline_core::SECTIONS_PER_OUTLINE` | 5,000 | the outline aggregate, adding a section |

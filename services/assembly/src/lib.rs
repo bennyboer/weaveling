@@ -2,8 +2,8 @@ mod accounts;
 mod asset_settings;
 mod carried;
 mod compressing;
-mod each_account;
 mod flaky;
+mod limits;
 mod mail_caps;
 mod relays;
 mod setting;
@@ -54,8 +54,8 @@ pub use accounts::{Accounts, UnreadableAccounts, WEAVELING_ACCOUNTS};
 pub use asset_settings::AssetSettings;
 pub use carried::{Carried, Carrier};
 pub use chores::{Chore, ChoreLeases, Chores, LeasedChores};
-pub use each_account::EachAccount;
 pub use flaky::{Flakiness, Unflaky, WEAVELING_FLAKY};
+pub use limits::{InstanceLimits, LARGEST_REQUEST};
 pub use live::ServedBuild;
 pub use mail_caps::{CODES, GUEST_LINKS, MAIL_MOST, MAIL_PER, MAIL_SHARES, MailCaps, NOTICES};
 pub use relays::Relays;
@@ -88,6 +88,7 @@ pub struct Adapters {
     listeners_share_of_pool: u8,
     sign_up: SignUp,
     served_build: Option<ServedBuild>,
+    largest_request: usize,
 }
 
 impl Adapters {
@@ -107,7 +108,7 @@ impl Adapters {
             mailer,
             links_to,
             caps,
-            EachAccount::default(),
+            InstanceLimits::default(),
             AssetSettings::default().keeping(accounts),
             secrets,
             clock,
@@ -115,8 +116,8 @@ impl Adapters {
         .await
     }
 
-    /// Assembled like `assembled`, but with the mail caps, what each account may hold and how often
-    /// it may do what fills the instance, and the asset limits the operator chose, and the messages carried where the operator chose.
+    /// Assembled like `assembled`, but with the mail caps, the limits and the asset limits
+    /// the operator chose, and the messages carried where the operator chose.
     #[allow(clippy::too_many_arguments)]
     pub async fn keeping_assets(
         storage: Storage,
@@ -125,7 +126,7 @@ impl Adapters {
         mailer: Arc<dyn Mailer>,
         links_to: Option<String>,
         caps: MailCaps,
-        each_account: EachAccount,
+        limits: InstanceLimits,
         assets: Keeping,
         secrets: Secrets,
         clock: Arc<dyn Clock>,
@@ -165,8 +166,8 @@ impl Adapters {
         let mut features = vec![
             wiring::assemble_adjusted::<ProjectFeature>(&storage, &context, |ports| {
                 projects_wiring::Ports {
-                    starting_projects: each_account.starting_projects,
-                    projects_each_account: each_account.projects,
+                    starting_projects: limits.starting_projects,
+                    projects_each_account: limits.projects_each_account,
                     ..ports
                 }
             })
@@ -179,14 +180,14 @@ impl Adapters {
             wiring::assemble::<StatisticsFeature>(&storage, &context).await?,
             wiring::assemble_adjusted::<ReadingsFeature>(&storage, &context, |ports| {
                 readings_wiring::Ports {
-                    making_reading_copies: each_account.making_reading_copies,
+                    making_reading_copies: limits.making_reading_copies,
                     ..ports
                 }
             })
             .await?,
             wiring::assemble_adjusted::<FeedbackFeature>(&storage, &context, |ports| {
                 feedback_wiring::Ports {
-                    giving_feedback: each_account.giving_feedback,
+                    giving_feedback: limits.giving_feedback,
                     ..ports
                 }
             })
@@ -196,7 +197,7 @@ impl Adapters {
                 &storage,
                 &context,
                 Keeping {
-                    uploading: each_account.uploading,
+                    uploading: limits.uploading,
                     ..assets
                 },
             )
@@ -216,7 +217,7 @@ impl Adapters {
                         &storage,
                         &context,
                         links_to.clone(),
-                        each_account.inviting,
+                        limits.inviting,
                     )
                     .await?,
                 );
@@ -241,7 +242,7 @@ impl Adapters {
                     links_to.clone(),
                     caps.budget.tries_of(mail_caps::GUEST_LINKS),
                     caps.budget.per(),
-                    each_account.inviting,
+                    limits.inviting,
                 )
                 .await?;
                 features.push(guests.assembled);
@@ -279,6 +280,7 @@ impl Adapters {
             listeners_share_of_pool: messaging::LISTENERS_SHARE_OF_POOL,
             sign_up: SignUp::Open,
             served_build: None,
+            largest_request: limits.largest_request,
         })
     }
 
@@ -502,6 +504,7 @@ async fn messaging_database(
 }
 
 pub fn app(adapters: Adapters) -> Router {
+    let largest_request = adapters.largest_request;
     let told = ServiceModeDTO {
         accounts: adapters.accounts.as_ref().map(|accounts| AccountsModeDTO {
             sign_up: adapters.sign_up.told().to_owned(),
@@ -580,8 +583,12 @@ pub fn app(adapters: Adapters) -> Router {
     };
     let api = routes
         .served()
-        .layer(DefaultBodyLimit::max(LARGEST_BODY))
-        .layer(middleware::map_response(too_large_as_a_problem))
+        .layer(DefaultBodyLimit::max(largest_request))
+        .layer(middleware::map_response(
+            move |response: Response| async move {
+                crate::too_large_as_a_problem(response, largest_request)
+            },
+        ))
         .layer(middleware::from_fn_with_state(
             recognising,
             recognising_callers,
@@ -594,15 +601,12 @@ pub fn app(adapters: Adapters) -> Router {
     )
 }
 
-/// The most a request to the API may carry, in bytes: a route that takes more, as an upload does, says so itself.
-pub const LARGEST_BODY: usize = 1024 * 1024;
-
 /// What a request carrying more than its route takes is refused as.
 pub const REQUEST_TOO_LARGE: &str = "request-too-large";
 
 /// Answers a request refused as too large with a problem, as every other refusal is answered,
 /// where what refused it answered in plain text.
-async fn too_large_as_a_problem(response: Response) -> Response {
+fn too_large_as_a_problem(response: Response, largest_request: usize) -> Response {
     let answered_as_a_problem = response
         .headers()
         .get(CONTENT_TYPE)
@@ -613,7 +617,7 @@ async fn too_large_as_a_problem(response: Response) -> Response {
 
     serving::Problem::too_large(
         REQUEST_TOO_LARGE,
-        format!("a request carries at most {LARGEST_BODY} bytes"),
+        format!("a request carries at most {largest_request} bytes"),
     )
     .into_response()
 }

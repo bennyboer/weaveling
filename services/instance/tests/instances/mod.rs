@@ -20,7 +20,7 @@ use sqlx::PgPool;
 use test_harness::NatsFixture;
 use tokio::runtime::Runtime;
 use weaveling_instance::{
-    Accounts, Adapters, AssetSettings, Chore, ChoreLeases, Chores, EachAccount, LeasedChores,
+    Accounts, Adapters, AssetSettings, Chore, ChoreLeases, Chores, InstanceLimits, LeasedChores,
     MailCaps, Relays, Secrets, Settling, Storage, Transport, Unprepared,
 };
 use wiring::Databases;
@@ -173,7 +173,7 @@ impl Fleet {
                     Arc::new(LoggingMailer),
                     None,
                     MailCaps::default(),
-                    EachAccount::default(),
+                    InstanceLimits::default(),
                     AssetSettings::default().keeping(Accounts::Off),
                     secrets,
                     Arc::new(SystemClock),

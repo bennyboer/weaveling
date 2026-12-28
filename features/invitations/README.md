@@ -224,7 +224,7 @@ This is read from the `Acting` that the accounts' gate passes on with the reques
 **An address can be invited three times before it has to wait.**
 A throttle of the invitations' own, from [`throttling`](../../libraries/throttling), enforces this.
 So if an operator's account is taken over, it cannot flood a stranger's inbox.
-**One account may issue only so many invitations in each stretch of time**, `INVITING_ALLOWED`: 20 an hour, unless `[each_account.inviting]` allows another number over another stretch.
+**One account may issue only so many invitations in each stretch of time**, `INVITING_ALLOWED`: 20 an hour, unless `inviting` in `[limits]` allows another number over another stretch.
 Past either, inviting waits as `too-many-tries`.
 **The invitations feature mails nothing** (*since 5f5 of M18*): notifications hears `invitation.issued` and mails the link, counting it in the share of the instance's mail budget for notices, `notices` in `[mail] shares`.
 An invitation whose mail is past that cap, or cannot go out, is still issued; whoever issued it is told by the bell that it could not be delivered.

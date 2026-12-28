@@ -168,20 +168,26 @@
 # WEAVELING_MAIL_SHARES as "codes=30, notices=30, guest-links=30"
 # shares = ["codes=30", "notices=30", "guest-links=30"]
 
-[each_account]
+[limits]
+# The most one request to the API may carry, written with its unit like the
+# sizes of assets. A larger one is refused as request-too-large. An upload
+# has its own limit, assets.most_each_upload. Left out, 1MB.
+# WEAVELING_LIMITS_LARGEST_REQUEST
+# largest_request = "1MB"
+#
 # How many projects one account may hold: those it is a member of, and those
 # in the trash it owns. Past it, starting another is refused. A whole number
 # above nought; left out, 200.
-# WEAVELING_EACH_ACCOUNT_PROJECTS
-# projects = 200
+# WEAVELING_LIMITS_PROJECTS_EACH_ACCOUNT
+# projects_each_account = 200
 #
 # How often one account may do what fills the instance. Each is allowed most
 # times in each stretch of per. Past it, the account waits for the next
 # stretch. most is a whole number above nought. per is a whole number of s,
 # min, h or d, from a second to a day. Left out, each is as below, and per is
-# an hour. Each may also be its own table, such as [each_account.uploading]
-# with most and per in it. The variables are named like
-# WEAVELING_EACH_ACCOUNT_UPLOADING_MOST and WEAVELING_EACH_ACCOUNT_UPLOADING_PER.
+# an hour. Each may also be its own table, such as [limits.uploading] with
+# most and per in it. The variables are named like
+# WEAVELING_LIMITS_UPLOADING_MOST and WEAVELING_LIMITS_UPLOADING_PER.
 #
 # Projects started.
 # starting_projects = { most = 5, per = "1h" }

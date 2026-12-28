@@ -1,11 +1,18 @@
 use throttling::Allowance;
 
-/// How much one account may hold, and how often it may do what fills the instance.
+/// The most a request to the API may carry, in bytes, unless the operator says otherwise.
+/// A route that takes more, as an upload does, says so itself.
+pub const LARGEST_REQUEST: usize = 1024 * 1024;
+
+/// What the operator limits: how large a request may be, how much one account may hold,
+/// and how often it may do what fills the instance.
 /// Past an allowance, the account waits for its next stretch of time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EachAccount {
-    /// The projects it may hold.
-    pub projects: usize,
+pub struct InstanceLimits {
+    /// The most a request to the API may carry, in bytes.
+    pub largest_request: usize,
+    /// The projects one account may hold.
+    pub projects_each_account: usize,
     pub starting_projects: Allowance,
     pub making_reading_copies: Allowance,
     /// Assets uploaded or copied.
@@ -16,10 +23,11 @@ pub struct EachAccount {
     pub inviting: Allowance,
 }
 
-impl Default for EachAccount {
+impl Default for InstanceLimits {
     fn default() -> Self {
         Self {
-            projects: projects_core::PROJECTS_PER_ACCOUNT.most(),
+            largest_request: LARGEST_REQUEST,
+            projects_each_account: projects_core::PROJECTS_PER_ACCOUNT.most(),
             starting_projects: projects_core::STARTING_PROJECTS_ALLOWED,
             making_reading_copies: readings_core::MAKING_READING_COPIES_ALLOWED,
             uploading: assets_core::UPLOADING_ALLOWED,
@@ -34,13 +42,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn unless_told_an_account_holds_two_hundred_projects_and_is_allowed_as_much_each_hour_as_the_features_say()
+    fn unless_told_a_request_carries_a_mebibyte_an_account_holds_two_hundred_projects_and_is_allowed_as_much_each_hour_as_the_features_say()
      {
-        // expect: the allowances unless told otherwise
+        // expect: the limits unless told otherwise
         assert_eq!(
-            EachAccount::default(),
-            EachAccount {
-                projects: 200,
+            InstanceLimits::default(),
+            InstanceLimits {
+                largest_request: 1024 * 1024,
+                projects_each_account: 200,
                 starting_projects: Allowance::hourly(5),
                 making_reading_copies: Allowance::hourly(30),
                 uploading: Allowance::hourly(100),

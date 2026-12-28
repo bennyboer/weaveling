@@ -23,7 +23,7 @@ use time::OffsetDateTime;
 use tower::ServiceExt;
 use weaveling_instance::{
     Accounts, Adapters, AssetSettings, CLIENT_BUILD, CLIENT_BUILT_AT, CLIENT_PAGE, CODES, Carried,
-    EachAccount, MailCaps, Mailing, NOTICES, Relays, Secrets, ServedClient, SignUp, Storage,
+    InstanceLimits, MailCaps, Mailing, NOTICES, Relays, Secrets, ServedClient, SignUp, Storage,
 };
 
 async fn an_app() -> Router {
@@ -113,7 +113,7 @@ async fn the_health_check_answers_ok() {
 #[tokio::test]
 async fn a_request_carrying_more_than_a_mebibyte_is_refused_as_too_large() {
     // given: a project's name longer than a mebibyte
-    let name = "a".repeat(assembly::LARGEST_BODY);
+    let name = "a".repeat(assembly::LARGEST_REQUEST);
 
     // when: a project is started by that name
     let (status, body) = post_json("/api/projects", &format!(r#"{{"name":"{name}"}}"#)).await;
@@ -122,6 +122,62 @@ async fn a_request_carrying_more_than_a_mebibyte_is_refused_as_too_large() {
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
     let problem: Value = serde_json::from_str(&body).expect("a problem is JSON");
     assert_eq!(problem["type"], assembly::REQUEST_TOO_LARGE);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_carrying_more_than_the_operator_allows_is_refused_as_too_large() {
+    // given: an instance letting a request carry a kibibyte at most
+    let drop = std::env::temp_dir().join(format!(
+        "weaveling-largest-request-mail-drop-{}",
+        std::process::id()
+    ));
+    let adapters = Adapters::keeping_assets(
+        Storage::InMemory(None),
+        Carried::InTheDatabase,
+        Accounts::Off,
+        Mailing::Dropped { into: drop }
+            .mailer()
+            .expect("a drop needs nothing more"),
+        None,
+        MailCaps::default(),
+        InstanceLimits {
+            largest_request: 1024,
+            ..InstanceLimits::default()
+        },
+        AssetSettings::default().keeping(Accounts::Off),
+        Secrets::drawn(),
+        Arc::new(SystemClock),
+    )
+    .await
+    .expect("nothing kept in memory needs preparing");
+    let name = "a".repeat(2048);
+
+    // when: a project is started by a name of two kibibytes
+    let response = weaveling_instance::app(adapters)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/projects")
+                .header("content-type", "application/json")
+                .body(Body::from(format!(r#"{{"name":"{name}"}}"#)))
+                .expect("should build the request"),
+        )
+        .await
+        .expect("the app should respond");
+
+    // then: it is refused as too large, saying how much a request may carry here
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let body = body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("the body should be readable");
+    let problem: Value = serde_json::from_slice(&body).expect("a problem is JSON");
+    assert_eq!(problem["type"], assembly::REQUEST_TOO_LARGE);
+    assert!(
+        problem["detail"]
+            .as_str()
+            .is_some_and(|detail| detail.contains("1024 bytes")),
+        "{problem}"
+    );
 }
 
 #[tokio::test]
@@ -2204,12 +2260,12 @@ async fn an_account_starts_only_as_many_projects_in_each_stretch_as_the_operator
             .expect("a drop needs nothing more"),
         Some("https://weaveling.example.com".to_owned()),
         MailCaps::default(),
-        EachAccount {
+        InstanceLimits {
             starting_projects: Allowance {
                 most: 1,
                 per: time::Duration::minutes(10),
             },
-            ..EachAccount::default()
+            ..InstanceLimits::default()
         },
         AssetSettings::default().keeping(Accounts::On),
         Secrets::drawn(),

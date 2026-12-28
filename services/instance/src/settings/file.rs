@@ -15,7 +15,7 @@ struct Filed {
     storage: FiledStorage,
     accounts: FiledAccounts,
     mail: FiledMail,
-    each_account: FiledEachAccount,
+    limits: FiledLimits,
     assets: FiledAssets,
     secrets: FiledSecrets,
     messaging: FiledMessaging,
@@ -74,8 +74,9 @@ struct FiledMail {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-struct FiledEachAccount {
-    projects: Option<toml::Value>,
+struct FiledLimits {
+    largest_request: Option<toml::Value>,
+    projects_each_account: Option<toml::Value>,
     starting_projects: FiledAllowance,
     making_reading_copies: FiledAllowance,
     uploading: FiledAllowance,
@@ -189,50 +190,45 @@ impl Settings {
             mail_most: setting(key("mail.most"), filed.mail.most),
             mail_per: setting(key("mail.per"), filed.mail.per),
             mail_shares: setting(key("mail.shares"), filed.mail.shares),
-            each_account_projects: setting(
-                key("each_account.projects"),
-                filed.each_account.projects,
+            limits_largest_request: setting(
+                key("limits.largest_request"),
+                filed.limits.largest_request,
             ),
-            each_account_starting_projects_most: setting(
-                key("each_account.starting_projects.most"),
-                filed.each_account.starting_projects.most,
+            limits_projects_each_account: setting(
+                key("limits.projects_each_account"),
+                filed.limits.projects_each_account,
             ),
-            each_account_starting_projects_per: setting(
-                key("each_account.starting_projects.per"),
-                filed.each_account.starting_projects.per,
+            limits_starting_projects_most: setting(
+                key("limits.starting_projects.most"),
+                filed.limits.starting_projects.most,
             ),
-            each_account_making_reading_copies_most: setting(
-                key("each_account.making_reading_copies.most"),
-                filed.each_account.making_reading_copies.most,
+            limits_starting_projects_per: setting(
+                key("limits.starting_projects.per"),
+                filed.limits.starting_projects.per,
             ),
-            each_account_making_reading_copies_per: setting(
-                key("each_account.making_reading_copies.per"),
-                filed.each_account.making_reading_copies.per,
+            limits_making_reading_copies_most: setting(
+                key("limits.making_reading_copies.most"),
+                filed.limits.making_reading_copies.most,
             ),
-            each_account_uploading_most: setting(
-                key("each_account.uploading.most"),
-                filed.each_account.uploading.most,
+            limits_making_reading_copies_per: setting(
+                key("limits.making_reading_copies.per"),
+                filed.limits.making_reading_copies.per,
             ),
-            each_account_uploading_per: setting(
-                key("each_account.uploading.per"),
-                filed.each_account.uploading.per,
+            limits_uploading_most: setting(
+                key("limits.uploading.most"),
+                filed.limits.uploading.most,
             ),
-            each_account_giving_feedback_most: setting(
-                key("each_account.giving_feedback.most"),
-                filed.each_account.giving_feedback.most,
+            limits_uploading_per: setting(key("limits.uploading.per"), filed.limits.uploading.per),
+            limits_giving_feedback_most: setting(
+                key("limits.giving_feedback.most"),
+                filed.limits.giving_feedback.most,
             ),
-            each_account_giving_feedback_per: setting(
-                key("each_account.giving_feedback.per"),
-                filed.each_account.giving_feedback.per,
+            limits_giving_feedback_per: setting(
+                key("limits.giving_feedback.per"),
+                filed.limits.giving_feedback.per,
             ),
-            each_account_inviting_most: setting(
-                key("each_account.inviting.most"),
-                filed.each_account.inviting.most,
-            ),
-            each_account_inviting_per: setting(
-                key("each_account.inviting.per"),
-                filed.each_account.inviting.per,
-            ),
+            limits_inviting_most: setting(key("limits.inviting.most"), filed.limits.inviting.most),
+            limits_inviting_per: setting(key("limits.inviting.per"), filed.limits.inviting.per),
             mail_from: setting(key("mail.from"), filed.mail.from),
             mail_smtp_host: setting(key("mail.smtp_host"), filed.mail.smtp_host),
             mail_smtp_port: setting(key("mail.smtp_port"), filed.mail.smtp_port),

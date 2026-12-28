@@ -9,7 +9,8 @@ use outbox::Cadence;
 use serde_json::{Value, json};
 use test_harness::NatsFixture;
 use weaveling_instance::{
-    Accounts, Adapters, AssetSettings, EachAccount, MailCaps, Relays, Secrets, Storage, Transport,
+    Accounts, Adapters, AssetSettings, InstanceLimits, MailCaps, Relays, Secrets, Storage,
+    Transport,
 };
 
 #[tokio::test(flavor = "multi_thread")]
@@ -31,7 +32,7 @@ async fn over_nats_a_captured_idea_travels_all_the_way_to_its_catalog() {
         Arc::new(LoggingMailer),
         None,
         MailCaps::default(),
-        EachAccount::default(),
+        InstanceLimits::default(),
         AssetSettings::default().keeping(Accounts::Off),
         Secrets::drawn(),
         Arc::new(SystemClock),

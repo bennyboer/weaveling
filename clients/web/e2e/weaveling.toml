@@ -21,23 +21,23 @@ address_key = "ad0000000000000000000000000000000000000000000000000000000000ad00"
 # instance's hour would allow.
 most = 1000000
 
-[each_account]
+[limits]
 # Every browser test with accounts starts its projects, makes its copies,
 # uploads, gives feedback and invites as one account, far more than an hour
 # would allow.
-projects = 100000
+projects_each_account = 100000
 
-[each_account.starting_projects]
+[limits.starting_projects]
 most = 100000
 
-[each_account.making_reading_copies]
+[limits.making_reading_copies]
 most = 100000
 
-[each_account.uploading]
+[limits.uploading]
 most = 100000
 
-[each_account.giving_feedback]
+[limits.giving_feedback]
 most = 100000
 
-[each_account.inviting]
+[limits.inviting]
 most = 100000
