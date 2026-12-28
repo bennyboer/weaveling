@@ -1,12 +1,13 @@
 use assets_contract::{
     AssetDTO, OwnerDTO, ProjectAssetsDTO, UploadLimitsDTO, UploadsDTO, UsageDTO, refused,
 };
-use assets_core::{ImageRefused, Limits};
+use assets_core::{ImageRefused, Limits, UPLOADS_EACH_HOUR};
 use axum::http::StatusCode;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG};
 use axum_test::{TestResponse, TestServer};
 use eventsourcing::Agent;
 use serde_json::Value;
+use time::Duration;
 
 use crate::wiring::{self, THE_LOOM, THE_WEFT, Wired};
 
@@ -455,4 +456,41 @@ async fn assets_are_listed_by_their_type_and_an_unknown_type_is_refused() {
     // then: both are refused, the type named unknown
     refused_as(of_the_loom, StatusCode::BAD_REQUEST, refused::TYPE_UNKNOWN);
     refused_as(her_own, StatusCode::BAD_REQUEST, refused::TYPE_UNKNOWN);
+}
+
+#[tokio::test]
+async fn an_account_adding_past_its_images_of_the_hour_is_told_to_wait_whether_uploading_or_copying()
+ {
+    // given: Ada, an owner of the loom and the weft, at a quarter past the hour
+    let wired = wiring::a_workbench().await;
+    wired.ada_owns_the_weft().await;
+    let ada = serving(&wired, wiring::ada());
+    // and: having added the images one may add each hour, the last of them a copy
+    let mut image = None;
+    for _ in 1..UPLOADS_EACH_HOUR {
+        let response = uploaded(&ada, THE_LOOM).await;
+        response.assert_status(StatusCode::CREATED);
+        image = Some(response.json::<AssetDTO>().id);
+    }
+    let image = image.expect("an image was uploaded");
+    let copies = format!("/assets/{image}/copies?project={THE_WEFT}");
+    ada.post(&copies).await.assert_status(StatusCode::CREATED);
+
+    // when: she uploads one more, and copies one more
+    let uploading = uploaded(&ada, THE_LOOM).await;
+    let copying = ada.post(&copies).await;
+
+    // then: each is held back until the next hour
+    for held_back in [uploading, copying] {
+        assert_eq!(held_back.header("retry-after"), "2800");
+        let told = refused_as(held_back, StatusCode::TOO_MANY_REQUESTS, refused::TOO_OFTEN);
+        assert_eq!(told["minutes"], 47);
+    }
+    // and: in the next hour she uploads again
+    wired
+        .clock
+        .set(clock::at(1_700_000_000) + Duration::minutes(47));
+    uploaded(&ada, THE_LOOM)
+        .await
+        .assert_status(StatusCode::CREATED);
 }

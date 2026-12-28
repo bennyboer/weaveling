@@ -24,6 +24,7 @@ use readings_messaging::{
     RememberRolesListener, RememberStandingListener, SweepCopiesOfDeletedProjectListener,
 };
 use readings_rest::BookChanges;
+use throttling::{ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -77,6 +78,7 @@ pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
+    pub throttles: Arc<dyn Throttles>,
 }
 
 /// The core, telling whoever follows a book through the teller.
@@ -93,6 +95,7 @@ pub fn core(ports: &Ports, context: &Context, teller: Teller<BookChanges>) -> Re
             )),
             tombstones: ports.tombstones.clone(),
             transactions: ports.transactions.clone(),
+            throttles: ports.throttles.clone(),
         },
         Remembered {
             books: ports.books.clone(),
@@ -159,6 +162,11 @@ pub async fn wire_telling(
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-readings-hearings", context.clock.clone())),
+            Arc::new(ForgetOldTries::new(
+                "forget-old-readings-tries",
+                ports.throttles.clone(),
+                context.clock.clone(),
+            )),
         ]);
 
     Ok(wired)
@@ -236,6 +244,7 @@ impl Feature for ReadingsFeature {
             transactions,
             heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
+            throttles: Arc::new(InMemoryThrottles::default()),
         })
     }
 
@@ -274,6 +283,7 @@ impl Feature for ReadingsFeature {
             transactions,
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
+            throttles: Arc::new(throttling::PostgresThrottles::new(pool)),
         })
     }
 
@@ -284,6 +294,7 @@ impl Feature for ReadingsFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             readings_catalog::postgres::migrations(),
+            throttling::postgres::migrations(),
             accounts_support::postgres::migrations(),
             guests_support::postgres::migrations(),
             tombstones::postgres::migrations(),
@@ -328,6 +339,7 @@ impl Feature for ReadingsFeature {
             transactions,
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
+            throttles: Arc::new(throttling::SqliteThrottles::new(pool)),
         })
     }
 
@@ -338,6 +350,7 @@ impl Feature for ReadingsFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             readings_catalog::sqlite::migrations(),
+            throttling::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
             guests_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),

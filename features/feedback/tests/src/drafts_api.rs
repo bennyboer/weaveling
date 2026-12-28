@@ -1,8 +1,10 @@
 use axum::http::StatusCode;
 use feedback_contract::{
     CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, ReadingCopyPlaceDTO,
-    RewriteFeedbackRequest, refused,
+    RewriteFeedbackRequest, SubmitDraftsRequest, refused,
 };
+use feedback_core::FEEDBACK_EACH_HOUR;
+use serde_json::Value;
 
 use crate::support;
 use crate::wiring;
@@ -216,4 +218,50 @@ async fn drafts_are_asked_for_by_where_they_lie_and_are_neither_pending_nor_done
         .await;
     by_status.assert_status(StatusCode::BAD_REQUEST);
     assert_eq!(support::refusal(&by_status), refused::STATUS_UNKNOWN);
+}
+
+#[tokio::test]
+async fn whoever_gave_their_feedback_of_the_hour_is_told_to_wait_and_others_are_not() {
+    // given: ada, having drafted as often as one may give feedback each hour
+    let feedback = wiring::a_workbench().await;
+    let ada = support::unsettled_as(&feedback, "account_ada");
+    let mut drafts = Vec::new();
+    for _ in 0..FEEDBACK_EACH_HOUR {
+        drafts.push(
+            support::drafted(&ada, support::a_passage(), support::saying("Again."))
+                .await
+                .id,
+        );
+    }
+
+    // when: she drafts once more, and submits her drafts
+    let drafting = ada
+        .post("/feedback")
+        .json(&DraftFeedbackRequest {
+            about: support::a_passage(),
+            kind: feedback_contract::FeedbackKindDTO::Comment,
+            comment: support::saying("Once more."),
+        })
+        .await;
+    let submitting = ada
+        .post("/feedback/submitted")
+        .json(&SubmitDraftsRequest {
+            drafts: drafts[..10].to_vec(),
+        })
+        .await;
+
+    // then: each is held back until the next hour
+    for held_back in [drafting, submitting] {
+        held_back.assert_status(StatusCode::TOO_MANY_REQUESTS);
+        let problem = held_back.json::<Value>();
+        assert_eq!(problem["type"], refused::TOO_OFTEN);
+        assert_eq!(problem["minutes"], 47);
+    }
+    // and: hedy still drafts
+    support::drafted(
+        &support::as_(&feedback, "account_hedy"),
+        support::a_passage(),
+        support::saying("Mine."),
+    )
+    .await;
 }

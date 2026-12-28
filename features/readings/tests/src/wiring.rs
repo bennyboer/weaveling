@@ -14,6 +14,7 @@ use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Liste
 use outbox::{InMemoryOutbox, Outbox};
 use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
 use readings_core::{AccountParts, KnownBooks, KnownSceneTexts, ReadingsCore};
+use throttling::InMemoryThrottles;
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use wiring::{Context, Heard, Messaging, Secrets};
@@ -75,6 +76,7 @@ impl Bench {
                 inbox: Arc::new(InMemoryInbox::new(self.clock.clone())),
             },
             outbox: outbox.clone(),
+            throttles: Arc::new(InMemoryThrottles::default()),
         };
         let context = Context {
             with_accounts: self.with_accounts,

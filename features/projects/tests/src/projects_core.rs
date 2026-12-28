@@ -9,6 +9,7 @@ use projects_core::{
     InvalidProjectName, ProjectError, ProjectEvent, ProjectId, ProjectStores, ProjectSummary,
     ProjectsCore, ProjectsError, RawDetails,
 };
+use throttling::InMemoryThrottles;
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use trash::InMemoryTrash;
@@ -410,6 +411,7 @@ async fn renaming_a_project_while(
                 catalog: Arc::new(InMemoryProjectCatalog::new(tombstones.clone())),
                 trash: Arc::new(InMemoryTrash::new()),
                 tombstones: Arc::new(tombstones),
+                throttles: Arc::new(InMemoryThrottles::default()),
             },
             AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
             Arc::new(AllowingEverything),

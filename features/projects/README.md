@@ -62,3 +62,5 @@ Cataloguing stores or removes summaries in the transaction of its listener, `cat
 Deleting old tombstones runs in a transaction of its own. `forget-old-project-hearings` deletes old records of received messages. The catalog's suite proves that a remember, a forget, and a deletion of tombstones leave nothing behind if their transaction is dropped.
 
 **Crates:** `core` (`ProjectsCore`, aggregate, catalog port, service) · `contract` (DTOs and routing keys, shared with the client) · `adapters/store` (stored-event codec) · `adapters/catalog` (in memory, PostgreSQL and SQLite listings) · `adapters/messaging` (event publisher and catalog projector) · `adapters/rest` · `wiring` · `tests`.
+
+**Starting projects is held back** (*since the limits, 2026-12-28*). One account starts `PROJECTS_EACH_HOUR` projects an hour (5). Past that, `POST /api/projects` answers `429 too-often` with `Retry-After` and `minutes` until the next hour. The tries are counted in the feature's own [throttles](../../libraries/throttling/README.md), by account and hour. `forget-old-project-tries` forgets them after a day. Without accounts nothing is counted.

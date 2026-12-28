@@ -110,8 +110,9 @@ pub mod refused {
     pub const TRASHED: &str = "project-trashed";
     pub const NOT_TRASHED: &str = "project-not-trashed";
     pub const NOT_AN_OWNER: &str = "not-an-owner";
+    pub const TOO_OFTEN: &str = "too-often";
 
-    pub const EVERY: [&str; 12] = [
+    pub const EVERY: [&str; 13] = [
         ID_INVALID,
         NAME_BLANK,
         NAME_CONTROL_CHARACTER,
@@ -124,5 +125,6 @@ pub mod refused {
         TRASHED,
         NOT_TRASHED,
         NOT_AN_OWNER,
+        TOO_OFTEN,
     ];
 }

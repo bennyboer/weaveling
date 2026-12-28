@@ -305,6 +305,7 @@ fn problem_of(refusal: ReadingsError) -> Problem {
             Problem::not_found(serving::NOT_FOUND, refusal)
         }
         ReadingsError::NotYours => Problem::forbidden(refused::NOT_YOURS, refusal),
+        ReadingsError::TooOften { wait } => Problem::waiting(refused::TOO_OFTEN, refusal, wait),
         ReadingsError::OutsideTheWork => Problem::unprocessable(refused::OUTSIDE_THE_WORK, refusal),
         ReadingsError::InvalidName(reason) => match reason {
             InvalidReadingCopyName::Blank => Problem::rejected(refused::NAME_BLANK, reason),

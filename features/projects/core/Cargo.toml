@@ -19,6 +19,7 @@ words = { version = "0.1.0", path = "../../../libraries/words", package = "weave
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 trash = { version = "0.1.0", path = "../../../libraries/trash", package = "weaveling-trash" }
+throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }
 
 [dev-dependencies]
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing", features = ["testing"] }

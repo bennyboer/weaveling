@@ -214,7 +214,9 @@ pub mod refused {
     pub const IN_USE: &str = "asset-in-use";
     pub const TYPE_UNKNOWN: &str = "asset-type-unknown";
 
-    pub const EVERY: [&str; 13] = [
+    pub const TOO_OFTEN: &str = "too-often";
+
+    pub const EVERY: [&str; 14] = [
         ID_INVALID,
         NOT_AN_IMAGE,
         IMAGE_UNREADABLE,
@@ -228,6 +230,7 @@ pub mod refused {
         CURSOR_INVALID,
         IN_USE,
         TYPE_UNKNOWN,
+        TOO_OFTEN,
     ];
 }
 

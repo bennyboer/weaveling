@@ -1,5 +1,6 @@
 use authorizing::Act;
 use eventsourcing::{AccountId, Agent, AggregateId, Standing};
+use throttling::Admission;
 use transacting::Transaction;
 
 use crate::asset::{Asset, AssetCommand, Owner, ProjectLink};
@@ -11,6 +12,13 @@ use crate::id::AssetId;
 use crate::images::Prepared;
 use crate::limits::Counted;
 use crate::preparing;
+
+/// How many images one account may upload or copy each hour,
+/// so that an account taken over cannot keep the instance busy preparing images.
+pub const UPLOADS_EACH_HOUR: u32 = 100;
+
+/// What the uploads and copies are counted under, for each account and hour.
+pub(crate) const UPLOADING: &str = "uploading-assets";
 
 /// Whose bounds an upload counts against, besides the installation:
 /// the uploading account's, if an account uploads, and the project's it goes into, if it goes into one.
@@ -112,6 +120,7 @@ impl AssetsCore {
         agent: &Agent,
     ) -> Result<(AssetId, Standing<Asset>), AssetsError> {
         self.assert_within_upload_limit(uploaded.len() as u64)?;
+        self.assert_may_upload_another(agent).await?;
 
         let images = self.images.clone();
         let prepared = preparing::aside(move || images.prepared(&uploaded)).await?;
@@ -137,6 +146,22 @@ impl AssetsCore {
         }
 
         Ok((id, self.events.latest(None, &AggregateId::from(&id)).await?))
+    }
+
+    /// Counts one upload or copy by an account, and holds it back once it added its images of the hour.
+    /// Nobody else uploads often enough to be counted.
+    async fn assert_may_upload_another(&self, agent: &Agent) -> Result<(), AssetsError> {
+        let Agent::Account(account) = agent else {
+            return Ok(());
+        };
+        match self
+            .uploading
+            .admit_about(account.as_str(), self.clock.now())
+            .await?
+        {
+            Admission::Admitted => Ok(()),
+            Admission::Wait(wait) => Err(AssetsError::TooOften { wait }),
+        }
     }
 
     /// Refuses an upload of more bytes than the limit on a single upload.

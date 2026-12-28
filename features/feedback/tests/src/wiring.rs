@@ -24,6 +24,7 @@ use inbox::InMemoryInbox;
 use live::{Broadcaster, Topics};
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
+use throttling::InMemoryThrottles;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
@@ -126,6 +127,7 @@ async fn wired(clock: Arc<dyn Clock>) -> Fed {
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),
+        throttles: Arc::new(InMemoryThrottles::default()),
     };
     let context = Context {
         with_accounts: true,

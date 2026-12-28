@@ -630,6 +630,7 @@ fn problem_of(refusal: AssetsError) -> Problem {
             Problem::forbidden(refused::NOT_AN_OPERATOR, AssetsError::NotAnOperator)
         }
         AssetsError::InUse => Problem::refused(refused::IN_USE, AssetsError::InUse),
+        AssetsError::TooOften { wait } => Problem::waiting(refused::TOO_OFTEN, refusal, wait),
         AssetsError::LimitUncountable => {
             Problem::unprocessable(refused::LIMIT_UNCOUNTABLE, AssetsError::LimitUncountable)
         }

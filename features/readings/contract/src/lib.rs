@@ -204,7 +204,9 @@ pub mod refused {
     pub const OPEN_BEYOND_DELETION: &str = "reading-copy-open-beyond-deletion";
     pub const TIMES_EARLIER: &str = "reading-copy-times-earlier";
 
-    pub const EVERY: [&str; 8] = [
+    pub const TOO_OFTEN: &str = "too-often";
+
+    pub const EVERY: [&str; 9] = [
         MOMENT_UNREADABLE,
         NOT_YOURS,
         NAME_BLANK,
@@ -213,5 +215,6 @@ pub mod refused {
         OUTSIDE_THE_WORK,
         OPEN_BEYOND_DELETION,
         TIMES_EARLIER,
+        TOO_OFTEN,
     ];
 }

@@ -4,6 +4,8 @@ use authorizing::AuthorizerError;
 use eventsourcing::ServiceError;
 use guests_support::GuestAccessError;
 use thiserror::Error;
+use throttling::ThrottlesError;
+use time::Duration;
 use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 
@@ -39,6 +41,10 @@ pub enum ReadingsError {
     NotYours,
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
+    #[error("too many reading copies were made of late, the next one may be in {wait}")]
+    TooOften { wait: Duration },
+    #[error(transparent)]
+    Throttles(#[from] ThrottlesError),
 }
 
 impl LostRace for ReadingsError {

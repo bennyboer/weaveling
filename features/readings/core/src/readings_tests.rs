@@ -8,6 +8,7 @@ use authorizing::AllowingEverything;
 use clock::FixedClock;
 use eventsourcing::{Agent, InMemoryEventStore};
 use guests_support::InMemoryGuestAccess;
+use throttling::InMemoryThrottles;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};
@@ -204,6 +205,7 @@ fn readings(sections: Vec<OutlinedSection>, texts: &[(&str, &str)]) -> ReadingsC
             followers: Arc::new(NobodyFollows),
             tombstones: Arc::new(tombstones.clone()),
             transactions: Arc::new(InMemoryTransactions::new()),
+            throttles: Arc::new(InMemoryThrottles::default()),
         },
         Remembered {
             books: Arc::new(Outlines(HashMap::from([(

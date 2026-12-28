@@ -572,7 +572,9 @@ pub mod refused {
     /// Someone mentioned who may not read the project.
     pub const MENTION_UNKNOWN: &str = "feedback-mention-unknown";
 
-    pub const EVERY: [&str; 19] = [
+    pub const TOO_OFTEN: &str = "too-often";
+
+    pub const EVERY: [&str; 20] = [
         COMMENT_BLANK,
         COMMENT_CONTROL_CHARACTER,
         COMMENT_TOO_LONG,
@@ -592,5 +594,6 @@ pub mod refused {
         REMARKED_BY_AUTHORS,
         REPLY_NOT_MARKED,
         MENTION_UNKNOWN,
+        TOO_OFTEN,
     ];
 }

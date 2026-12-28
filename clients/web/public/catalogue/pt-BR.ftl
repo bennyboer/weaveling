@@ -1250,6 +1250,11 @@ refused-too-many-tries =
         [one] Tentativas demais. Espere um minuto antes de tentar de novo.
        *[other] Tentativas demais. Espere { $minutes } minutos antes de tentar de novo.
     }
+refused-too-often =
+    { $minutes ->
+        [one] Você acabou de fazer isso muitas vezes. Espere um minuto.
+       *[other] Você acabou de fazer isso muitas vezes. Espere { $minutes } minutos.
+    }
 refused-operator-code-wrong = Este não é o código que o servidor escreveu no log.
 account-menu-operator = Gerenciar instância
 path-account = Sua conta

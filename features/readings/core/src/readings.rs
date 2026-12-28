@@ -7,6 +7,7 @@ use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
 use guests_support::KnownGuestAccess;
+use throttling::{Cap, Throttles};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
 use transacting::Transactions;
@@ -25,7 +26,7 @@ mod access;
 mod guests;
 mod names;
 mod outlines;
-mod reading_copies;
+pub(crate) mod reading_copies;
 mod sweeping;
 mod texts;
 
@@ -40,6 +41,8 @@ pub struct ReadingStores {
     pub followers: Arc<dyn BookFollowers>,
     pub tombstones: Arc<dyn Tombstones>,
     pub transactions: Arc<dyn Transactions>,
+    /// Counts the reading copies each account makes, so it waits once it made too many.
+    pub throttles: Arc<dyn Throttles>,
 }
 
 /// What readings keeps from other features' messages: the outlines, the scenes' texts, the names of accounts,
@@ -84,6 +87,7 @@ pub struct ReadingsCore {
     access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
+    making: Cap,
 }
 
 impl ReadingsCore {
@@ -100,6 +104,7 @@ impl ReadingsCore {
             followers,
             tombstones,
             transactions,
+            throttles,
         } = stores;
         let Remembered {
             books,
@@ -123,6 +128,11 @@ impl ReadingsCore {
             access,
             authorizer,
             clock,
+            making: Cap::hourly(
+                crate::readings::reading_copies::MAKING_READING_COPIES,
+                crate::readings::reading_copies::READING_COPIES_EACH_HOUR,
+                throttles,
+            ),
         }
     }
 

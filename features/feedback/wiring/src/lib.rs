@@ -30,6 +30,7 @@ use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
 use live::{Broadcaster, Teller};
 use outbox::{InMemoryOutbox, Outbox};
 use readings_support::InMemoryKnownReadingCopies;
+use throttling::{ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -126,6 +127,7 @@ pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
+    pub throttles: Arc<dyn Throttles>,
 }
 
 /// The feedback core over its ports, telling whoever follows its projects live through the teller.
@@ -145,6 +147,7 @@ pub fn core(
             followers: Arc::new(TellingFollowers::new(teller)),
             tombstones: ports.tombstones.clone(),
             transactions: ports.transactions.clone(),
+            throttles: ports.throttles.clone(),
         },
         Remembered {
             reading_copies: ports.reading_copies.clone(),
@@ -229,6 +232,11 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-feedback-hearings", context.clock.clone())),
+            Arc::new(ForgetOldTries::new(
+                "forget-old-feedback-tries",
+                ports.throttles.clone(),
+                context.clock.clone(),
+            )),
         ]);
 
     Ok(wired)
@@ -301,6 +309,7 @@ async fn kept_in_memory(
         transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
         heard: Heard::in_memory(FeedbackFeature::NAME, context, snapshots).await?,
         outbox,
+        throttles: Arc::new(InMemoryThrottles::default()),
     })
 }
 
@@ -363,6 +372,7 @@ impl Feature for FeedbackFeature {
             transactions,
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
+            throttles: Arc::new(throttling::PostgresThrottles::new(pool)),
         })
     }
 
@@ -373,6 +383,7 @@ impl Feature for FeedbackFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             feedback_catalog::postgres::migrations(),
+            throttling::postgres::migrations(),
             accounts_support::postgres::migrations(),
             guests_support::postgres::migrations(),
             readings_support::postgres::migrations(),
@@ -428,6 +439,7 @@ impl Feature for FeedbackFeature {
             transactions,
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
+            throttles: Arc::new(throttling::SqliteThrottles::new(pool)),
         })
     }
 
@@ -438,6 +450,7 @@ impl Feature for FeedbackFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             feedback_catalog::sqlite::migrations(),
+            throttling::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
             guests_support::sqlite::migrations(),
             readings_support::sqlite::migrations(),

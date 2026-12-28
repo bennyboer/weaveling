@@ -5,7 +5,7 @@ mod in_use;
 mod operating;
 mod own_uploads;
 mod reading;
-mod uploading;
+pub(crate) mod uploading;
 
 pub use in_use::ReadingCopyMade;
 
@@ -20,6 +20,7 @@ use eventsourcing::{
 use guests_support::KnownGuestAccess;
 use projects_support::{KnownProjects, ProjectNames};
 use readings_support::{KeepsReadingCopies, KnownReadingCopies, ReadingCopyOpenings};
+use throttling::{Cap, Throttles};
 use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
@@ -36,6 +37,7 @@ use crate::uses::{AssetUses, Holder, ReadingCopyLink};
 pub use deleting::SWEPT_AT_ONCE;
 pub use own_uploads::OwnUsage;
 pub use reading::Content;
+pub use uploading::UPLOADS_EACH_HOUR;
 
 /// What assets keeps of its own: its events, its list, the files' contents and the images made of them,
 /// the tombstones it lays, and the transactions they are written in.
@@ -46,6 +48,8 @@ pub struct AssetStores {
     pub catalog: Arc<dyn AssetCatalog>,
     pub contents: Arc<dyn Contents>,
     pub images: Arc<dyn Images>,
+    /// Counts the images each account uploads or copies, so it waits once it added too many.
+    pub throttles: Arc<dyn Throttles>,
 }
 
 /// What assets keeps from other features' messages: access, what uses each asset, the guests let in,
@@ -118,6 +122,7 @@ pub struct AssetsCore {
     reading_copies: ReadingCopyParts,
     clock: Arc<dyn Clock>,
     limits: Limits,
+    uploading: Cap,
 }
 
 impl AssetsCore {
@@ -134,6 +139,7 @@ impl AssetsCore {
             catalog,
             contents,
             images,
+            throttles,
         } = stores;
         let Remembered {
             access,
@@ -163,6 +169,11 @@ impl AssetsCore {
             reading_copies,
             clock,
             limits: Limits::default(),
+            uploading: Cap::hourly(
+                crate::assets::uploading::UPLOADING,
+                UPLOADS_EACH_HOUR,
+                throttles,
+            ),
         }
     }
 

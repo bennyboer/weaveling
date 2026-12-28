@@ -1247,6 +1247,11 @@ refused-too-many-tries =
         [one] Too many tries. Please wait a minute before trying again.
        *[other] Too many tries. Please wait { $minutes } minutes before trying again.
     }
+refused-too-often =
+    { $minutes ->
+        [one] You did this very often just now. Please wait a minute.
+       *[other] You did this very often just now. Please wait { $minutes } minutes.
+    }
 refused-operator-code-wrong = This is not the code the server logged.
 account-menu-operator = Manage instance
 path-account = Your account

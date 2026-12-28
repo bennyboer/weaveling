@@ -3,6 +3,8 @@ use authorizing::AuthorizerError;
 use eventsourcing::ServiceError;
 use ids::InvalidId;
 use thiserror::Error;
+use throttling::ThrottlesError;
+use time::Duration;
 use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 use trash::TrashError;
@@ -40,6 +42,10 @@ pub enum ProjectsError {
     Transaction(#[from] Failure),
     #[error(transparent)]
     Trash(#[from] TrashError),
+    #[error("too many projects were started of late, the next one may be in {wait}")]
+    TooOften { wait: Duration },
+    #[error(transparent)]
+    Throttles(#[from] ThrottlesError),
 }
 
 impl LostRace for ProjectsError {

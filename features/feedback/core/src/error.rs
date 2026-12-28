@@ -7,6 +7,8 @@ use eventsourcing::ServiceError;
 use guests_support::GuestAccessError;
 use readings_support::ReadingCopiesError;
 use thiserror::Error;
+use throttling::ThrottlesError;
+use time::Duration;
 use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 
@@ -69,6 +71,10 @@ pub enum FeedbackError {
     Events(ServiceError<FeedbackRefused>),
     #[error(transparent)]
     Watches(#[from] ServiceError<Infallible>),
+    #[error("too much feedback was given of late, more may be given in {wait}")]
+    TooOften { wait: Duration },
+    #[error(transparent)]
+    Throttles(#[from] ThrottlesError),
 }
 
 /// The aggregate's refusals as the feedback feature tells them: a piece deleted, not there yet or not yet given is not there.

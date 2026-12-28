@@ -12,7 +12,7 @@ The wait never grows beyond an hour. An endless wait would lock out the owner of
 
 The wait is counted from the last try, and it shrinks as time passes. Tries that are a day old are forgotten. `Tries::wait_before_next(rule, now)` returns how long to wait, or nothing.
 
-**Old tries are also deleted for good.** `Throttles::forget_tried_before(before, at_most)` deletes the counts whose last try was before `before`, oldest first. The chore `ForgetOldTries` does this every hour, for counts that are a day old (`Tries::FORGOTTEN_AFTER`). A feature names this chore and wires it over its throttles. Such counts no longer count for anything, and they name an address or an account. The accounts feature wires `forget-old-account-tries`. The invitations feature wires `forget-old-invitation-tries`.
+**Old tries are also deleted for good.** `Throttles::forget_tried_before(before, at_most)` deletes the counts whose last try was before `before`, oldest first. The chore `ForgetOldTries` does this every hour, for counts that are a day old (`Tries::FORGOTTEN_AFTER`). A feature names this chore and wires it over its throttles. Such counts no longer count for anything, and they name an address or an account. The accounts feature wires `forget-old-account-tries`. The invitations feature wires `forget-old-invitation-tries`. Projects, readings, assets and feedback wire `forget-old-project-tries`, `forget-old-readings-tries`, `forget-old-asset-tries` and `forget-old-feedback-tries`, over the caps on what one account or guest does each hour (`Cap::admit_about`).
 
 The invitations feature allows three free tries per address. After that, the next try must wait:
 

@@ -5,8 +5,10 @@ use axum::http::StatusCode;
 use axum_test::TestServer;
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent};
+use projects_contract::refused;
+use projects_core::PROJECTS_EACH_HOUR;
 use serde_json::{Value, json};
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 
 use crate::wiring;
 use crate::wiring::Wired;
@@ -200,4 +202,46 @@ async fn whom_to_let_in_not_being_known_is_a_failure_not_a_no() {
         .get(&format!("/projects/{project}"))
         .await
         .assert_status(StatusCode::INTERNAL_SERVER_ERROR);
+}
+
+#[tokio::test]
+async fn an_account_starting_past_its_projects_of_the_hour_is_told_to_wait_and_others_are_not() {
+    // given: ada, at ten past the hour, having started the projects one may start each hour
+    let clock = Arc::new(FixedClock::new(
+        OffsetDateTime::UNIX_EPOCH + Duration::minutes(10),
+    ));
+    let wired = wiring::a_workbench_with_accounts(clock.clone());
+    let ada = as_account(&wired, "account_ada");
+    let grace = as_account(&wired, "account_grace");
+    for _ in 0..PROJECTS_EACH_HOUR {
+        ada.post("/projects")
+            .json(&json!({ "name": "The Loom" }))
+            .await
+            .assert_status(StatusCode::CREATED);
+    }
+
+    // when: ada starts one more
+    let held_back = ada
+        .post("/projects")
+        .json(&json!({ "name": "One too many" }))
+        .await;
+
+    // then: ada is told to wait until the next hour
+    held_back.assert_status(StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(held_back.header("retry-after"), "3000");
+    let problem = held_back.json::<Value>();
+    assert_eq!(problem["type"], refused::TOO_OFTEN);
+    assert_eq!(problem["minutes"], 50);
+    // and: grace still starts one
+    grace
+        .post("/projects")
+        .json(&json!({ "name": "Theirs" }))
+        .await
+        .assert_status(StatusCode::CREATED);
+    // and: ada starts one again in the next hour
+    clock.set(OffsetDateTime::UNIX_EPOCH + Duration::hours(1));
+    ada.post("/projects")
+        .json(&json!({ "name": "The Loom" }))
+        .await
+        .assert_status(StatusCode::CREATED);
 }

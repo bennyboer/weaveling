@@ -13,6 +13,7 @@ use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Liste
 use outbox::{InMemoryOutbox, Outbox};
 use projects_catalog::InMemoryProjectCatalog;
 use projects_core::ProjectsCore;
+use throttling::InMemoryThrottles;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};
@@ -238,6 +239,7 @@ fn a_workbench_with(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),
+        throttles: Arc::new(InMemoryThrottles::default()),
     };
     let context = Context {
         clock,

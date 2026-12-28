@@ -26,6 +26,7 @@ use chores::{Chore, ChoreLeases, InMemoryChoreLeases};
 use clock::Clock;
 use eventsourcing::EventStore;
 use outbox::Outbox;
+use throttling::{ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use transacting::Transactions;
 use wiring::{
@@ -81,6 +82,7 @@ pub struct Ports {
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
     pub limits: Limits,
+    pub throttles: Arc<dyn Throttles>,
 }
 
 /// What the operator chose for assets.
@@ -101,6 +103,7 @@ pub fn core(ports: &Ports, context: &Context) -> AssetsCore {
             catalog: ports.catalog.clone(),
             contents: ports.contents.clone(),
             images: Arc::new(WebpImages),
+            throttles: ports.throttles.clone(),
         },
         Remembered {
             access: ports.heard.access.clone(),
@@ -157,6 +160,11 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-asset-hearings", context.clock.clone())),
+            Arc::new(ForgetOldTries::new(
+                "forget-old-asset-tries",
+                ports.throttles.clone(),
+                context.clock.clone(),
+            )),
         ])
 }
 
@@ -253,6 +261,7 @@ impl Feature for AssetFeature {
             heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
             limits: Limits::default(),
+            throttles: Arc::new(InMemoryThrottles::default()),
         })
     }
 
@@ -288,6 +297,7 @@ impl Feature for AssetFeature {
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
             limits: Limits::default(),
+            throttles: Arc::new(throttling::PostgresThrottles::new(pool)),
         })
     }
 
@@ -298,6 +308,7 @@ impl Feature for AssetFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             assets_catalog::postgres::migrations(),
+            throttling::postgres::migrations(),
             assets_contents::postgres::migrations(),
             guests_support::postgres::migrations(),
             projects_support::postgres::migrations(),
@@ -342,6 +353,7 @@ impl Feature for AssetFeature {
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
             limits: Limits::default(),
+            throttles: Arc::new(throttling::SqliteThrottles::new(pool)),
         })
     }
 
@@ -352,6 +364,7 @@ impl Feature for AssetFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             assets_catalog::sqlite::migrations(),
+            throttling::sqlite::migrations(),
             guests_support::sqlite::migrations(),
             projects_support::sqlite::migrations(),
             readings_support::sqlite::migrations(),

@@ -1,5 +1,6 @@
 use authorizing::Act;
 use eventsourcing::{AccountId, Agent, AggregateId};
+use throttling::Admission;
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -14,6 +15,13 @@ use crate::reading_copy::{ReadingCopy, ReadingCopyCommand, Times};
 use crate::reading_copy_name::ReadingCopyName;
 use crate::readings::ReadingsCore;
 use crate::readings::guests;
+
+/// How many reading copies one account may make each hour,
+/// so that an account taken over cannot fill the instance with copies of a work.
+pub const READING_COPIES_EACH_HOUR: u32 = 30;
+
+/// What the reading copies made are counted under, for each account and hour.
+pub(crate) const MAKING_READING_COPIES: &str = "making-reading-copies";
 
 impl ReadingsCore {
     /// Every reading copy of a project, newest first, for whoever may read the project.
@@ -32,6 +40,22 @@ impl ReadingsCore {
         Ok(listed)
     }
 
+    /// Counts one reading copy made by an account, and holds it back once it made its copies of the hour.
+    /// Nobody else makes copies often enough to be counted.
+    async fn assert_may_make_another(&self, agent: &Agent) -> Result<(), ReadingsError> {
+        let Agent::Account(account) = agent else {
+            return Ok(());
+        };
+        match self
+            .making
+            .admit_about(account.as_str(), self.clock.now())
+            .await?
+        {
+            Admission::Admitted => Ok(()),
+            Admission::Wait(wait) => Err(ReadingsError::TooOften { wait }),
+        }
+    }
+
     /// Makes a reading copy of the work as it is now, for any member of the project.
     /// Readers make copies too, as commenting on the live work makes one; only sharing a copy by a link is for authors.
     pub async fn make_copy(
@@ -44,6 +68,7 @@ impl ReadingsCore {
         agent: &Agent,
     ) -> Result<ListedReadingCopy, ReadingsError> {
         self.assert_may_read_project(project, agent).await?;
+        self.assert_may_make_another(agent).await?;
         let project = ProjectLink::from(project);
         let name = ReadingCopyName::new(name)?;
         let (contents, extent) = cutting::cut(self.work_as_it_is(project.clone()).await?, shared)

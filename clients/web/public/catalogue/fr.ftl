@@ -1247,6 +1247,11 @@ refused-too-many-tries =
         [one] Trop de tentatives. Veuillez patienter une minute avant de réessayer.
        *[other] Trop de tentatives. Veuillez patienter { $minutes } minutes avant de réessayer.
     }
+refused-too-often =
+    { $minutes ->
+        [one] Vous venez de le faire très souvent. Veuillez patienter une minute.
+       *[other] Vous venez de le faire très souvent. Veuillez patienter { $minutes } minutes.
+    }
 refused-operator-code-wrong = Ce n'est pas le code que le serveur a écrit dans le journal.
 account-menu-operator = Gérer l'instance
 path-account = Votre compte

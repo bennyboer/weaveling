@@ -17,6 +17,7 @@ use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use messaging::{FakePublisher, Message};
 use outbox::{InMemoryOutbox, Outbox};
 use readings_support::InMemoryKnownReadingCopies;
+use throttling::InMemoryThrottles;
 use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transactions};
 
@@ -203,6 +204,7 @@ async fn a_workbench_of(
                 catalog: catalog.clone(),
                 contents: contents.clone(),
                 images: images.clone(),
+                throttles: Arc::new(InMemoryThrottles::default()),
             },
             Remembered {
                 access,

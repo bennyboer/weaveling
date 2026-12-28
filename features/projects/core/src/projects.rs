@@ -4,6 +4,7 @@ use access::{AccessAuthorizer, KeepsAccess};
 use authorizing::{AccessWatch, Act, Authorizer, Readable, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, EventStore, ServiceError, Standing, Version};
+use throttling::{Admission, Cap, Throttles};
 use time::{Duration, OffsetDateTime};
 use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
@@ -17,6 +18,13 @@ use crate::service::{self, ProjectService, RawDetails};
 
 pub const KEPT_IN_THE_TRASH_FOR: Duration = Duration::days(30);
 
+/// How many projects one account may start each hour,
+/// so that an account taken over cannot fill the instance with projects.
+pub const PROJECTS_EACH_HOUR: u32 = 5;
+
+/// What the projects started are counted under, for each account and hour.
+const STARTING_PROJECTS: &str = "starting-projects";
+
 /// What projects keeps of its own: its events, its list, the trash deleted projects wait in,
 /// the tombstones of deleted projects, and the transactions they are written in.
 pub struct ProjectStores {
@@ -25,6 +33,8 @@ pub struct ProjectStores {
     pub catalog: Arc<dyn ProjectCatalog>,
     pub trash: Arc<dyn Trash>,
     pub tombstones: Arc<dyn Tombstones>,
+    /// Counts the projects each account starts, so it waits once it started too many.
+    pub throttles: Arc<dyn Throttles>,
 }
 
 #[derive(Clone)]
@@ -37,6 +47,7 @@ pub struct ProjectsCore {
     tombstones: Arc<dyn Tombstones>,
     access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
+    starting: Cap,
 }
 
 impl ProjectsCore {
@@ -52,6 +63,7 @@ impl ProjectsCore {
             catalog,
             trash,
             tombstones,
+            throttles,
         } = stores;
 
         Self {
@@ -63,6 +75,7 @@ impl ProjectsCore {
             tombstones,
             access,
             authorizer,
+            starting: Cap::hourly(STARTING_PROJECTS, PROJECTS_EACH_HOUR, throttles),
         }
     }
 
@@ -86,11 +99,28 @@ impl ProjectsCore {
         details: &RawDetails<'_>,
         agent: &Agent,
     ) -> Result<(ProjectId, Standing<Project>), ProjectsError> {
+        self.assert_may_start_another(agent).await?;
         let id = transacting::retrying!(&*self.transactions, |transaction| {
             self.service.start(transaction, name, details, agent).await
         })?;
 
         Ok((id, self.service.latest(&id).await?))
+    }
+
+    /// Counts one project started by an account, and holds it back once it started its projects of the hour.
+    /// Nobody else starts projects often enough to be counted.
+    async fn assert_may_start_another(&self, agent: &Agent) -> Result<(), ProjectsError> {
+        let Agent::Account(account) = agent else {
+            return Ok(());
+        };
+        match self
+            .starting
+            .admit_about(account.as_str(), self.clock.now())
+            .await?
+        {
+            Admission::Admitted => Ok(()),
+            Admission::Wait(wait) => Err(ProjectsError::TooOften { wait }),
+        }
     }
 
     pub async fn read(&self, id: &str, agent: &Agent) -> Result<Standing<Project>, ProjectsError> {

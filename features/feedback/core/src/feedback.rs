@@ -3,7 +3,7 @@ mod allowing;
 mod asked;
 mod cataloguing;
 mod counted;
-mod giving;
+pub(crate) mod giving;
 mod guests;
 mod heard;
 mod letting_in;
@@ -28,6 +28,7 @@ use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
 use guests_support::KnownGuestAccess;
 use readings_support::{KnownReadingCopies, ReadingCopyOpenings};
+use throttling::{Cap, Throttles};
 use tombstones::Tombstones;
 use transacting::Transactions;
 
@@ -47,6 +48,7 @@ pub(crate) use allowing::ReadAs;
 pub use asked::{Asked, Places};
 pub use cataloguing::Catalogued;
 pub use counted::Counted;
+pub use giving::FEEDBACK_EACH_HOUR;
 pub use limit::COUNTED_AT_ONCE;
 pub use listed_feedback::{ListedFeedback, MentionedAs};
 pub use listing::{Giver, Mentionable};
@@ -81,6 +83,8 @@ pub struct FeedbackStores {
     pub followers: Arc<dyn FeedbackFollowers>,
     pub tombstones: Arc<dyn Tombstones>,
     pub transactions: Arc<dyn Transactions>,
+    /// Counts the feedback each account or guest gives, so they wait once they gave too much.
+    pub throttles: Arc<dyn Throttles>,
 }
 
 /// What feedback keeps from other features' messages: the reading copies, the names of accounts and guests,
@@ -149,6 +153,7 @@ pub struct FeedbackCore {
     pub(crate) access: AccessAuthorizer,
     pub(crate) authorizer: Arc<dyn Authorizer>,
     pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) giving: Cap,
 }
 
 impl FeedbackCore {
@@ -168,6 +173,7 @@ impl FeedbackCore {
             followers,
             tombstones,
             transactions,
+            throttles,
         } = stores;
         let Remembered {
             reading_copies,
@@ -197,6 +203,7 @@ impl FeedbackCore {
             access,
             authorizer,
             clock,
+            giving: Cap::hourly(giving::GIVING, FEEDBACK_EACH_HOUR, throttles),
         }
     }
 

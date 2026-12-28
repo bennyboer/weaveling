@@ -1,5 +1,6 @@
 use authorizing::Act;
 use eventsourcing::Agent;
+use throttling::Admission;
 
 use crate::about::{About, Subject};
 use crate::catalog::CataloguedFeedback;
@@ -11,7 +12,29 @@ use crate::id::FeedbackId;
 use crate::link::ReadingCopyLink;
 use crate::piece::{Deleter, FeedbackCommand, FeedbackKind};
 
+/// How many times one account or guest may draft, reply or submit each hour,
+/// so that someone let in cannot flood a project with feedback.
+pub const FEEDBACK_EACH_HOUR: u32 = 300;
+
+/// What the feedback given is counted under, for each account or guest and hour.
+pub(crate) const GIVING: &str = "giving-feedback";
+
 impl FeedbackCore {
+    /// Counts one draft, reply or submission by an account or a guest,
+    /// and holds it back once they gave their feedback of the hour.
+    /// Without accounts nobody is counted.
+    async fn assert_may_give_more(&self, agent: &Agent) -> Result<(), FeedbackError> {
+        let giver = match agent {
+            Agent::Account(account) => account.as_str(),
+            Agent::Guest(guest) => guest.as_str(),
+            Agent::Local | Agent::System => return Ok(()),
+        };
+        match self.giving.admit_about(giver, self.clock.now()).await? {
+            Admission::Admitted => Ok(()),
+            Admission::Wait(wait) => Err(FeedbackError::TooOften { wait }),
+        }
+    }
+
     /// The agent's own drafts among the pieces named, oldest first; any other piece named is passed over.
     pub(crate) async fn own_drafts(
         &self,
@@ -102,6 +125,7 @@ impl FeedbackCore {
         agent: &Agent,
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
         limit::assert_within(named.len())?;
+        self.assert_may_give_more(agent).await?;
         let drafts = self.own_drafts(named, agent).await?;
         let mut reading_copies: Vec<ReadingCopyLink> = drafts
             .iter()
@@ -162,6 +186,7 @@ impl FeedbackCore {
     ) -> Result<ListedFeedback, FeedbackError> {
         let comment = Comment::new(comment)?;
         self.assert_about_something(&about)?;
+        self.assert_may_give_more(agent).await?;
         let reading_copy = feedback::drafted_on(&about)?;
         if self.is_not_heard_of_yet(&reading_copy).await? {
             return self.draft_pending(about, kind, comment, agent).await;
@@ -201,6 +226,7 @@ impl FeedbackCore {
         agent: &Agent,
     ) -> Result<ListedFeedback, FeedbackError> {
         let comment = Comment::new(comment)?;
+        self.assert_may_give_more(agent).await?;
         let root = self.thread_root(to, agent).await?;
         self.assert_still_open_for_feedback(&root.about).await?;
         let on = Subject::Feedback(root.id);

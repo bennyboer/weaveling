@@ -248,6 +248,9 @@ fn problem_of(refusal: ProjectsError) -> Problem {
             ProjectError::NotTrashed => Problem::refused(refused::NOT_TRASHED, refusal),
             beyond_reach => Problem::unexpected(beyond_reach),
         }),
+        ProjectsError::TooOften { wait } => {
+            Problem::waiting(refused::TOO_OFTEN, ProjectsError::TooOften { wait }, wait)
+        }
         ProjectsError::NotAnOwner => {
             Problem::forbidden(refused::NOT_AN_OWNER, ProjectsError::NotAnOwner)
         }

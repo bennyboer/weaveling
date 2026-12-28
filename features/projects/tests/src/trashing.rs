@@ -13,6 +13,7 @@ use projects_core::{
     ProjectsError, RawDetails,
 };
 use serde_json::Value;
+use throttling::InMemoryThrottles;
 use time::{Duration, OffsetDateTime};
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
@@ -189,6 +190,7 @@ async fn a_trashing_that_does_not_commit_leaves_neither_the_event_nor_the_entry(
                 catalog: Arc::new(InMemoryProjectCatalog::new(tombstones.clone())),
                 trash: trash.clone(),
                 tombstones: Arc::new(tombstones),
+                throttles: Arc::new(InMemoryThrottles::default()),
             },
             AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
             Arc::new(AllowingEverything),

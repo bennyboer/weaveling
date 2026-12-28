@@ -6,6 +6,8 @@ use ids::InvalidId;
 use projects_support::ProjectsError;
 use readings_support::ReadingCopiesError;
 use thiserror::Error;
+use throttling::ThrottlesError;
+use time::Duration;
 use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};
 
@@ -57,6 +59,10 @@ pub enum AssetsError {
     ContentsMissing,
     #[error("the asset is still in use, so it cannot be deleted")]
     InUse,
+    #[error("too many images were added of late, the next one may be in {wait}")]
+    TooOften { wait: Duration },
+    #[error(transparent)]
+    Throttles(#[from] ThrottlesError),
 }
 
 impl LostRace for AssetsError {
