@@ -19,7 +19,7 @@ E-Mail: barny.eder@gmail.com
 
 weaveling.de setzt keine Cookies und lädt nichts von anderen Anbietern. Schriften und Bilder kommen von unserem eigenen Server. Es gibt keine Analyse und kein Tracking.
 
-Damit die Seite ausgeliefert werden kann, verarbeitet der Server Ihre IP-Adresse. Die Protokolle des Servers können sie enthalten. Wir nutzen sie nur, um Fehler zu finden und Angriffe abzuwehren, und löschen sie nach 30 Tagen. Rechtsgrundlage ist unser berechtigtes Interesse an einem sicheren und funktionierenden Angebot (Art. 6 Abs. 1 lit. f DSGVO).
+Damit die Seite ausgeliefert werden kann, verarbeitet der Server Ihre IP-Adresse. Die Protokolle des Servers können sie enthalten, dazu die aufgerufene Adresse und die Kennung Ihres Browsers. Wir nutzen sie nur, um Fehler zu finden und Angriffe abzuwehren, und löschen sie nach 30 Tagen. Rechtsgrundlage ist unser berechtigtes Interesse an einem sicheren und funktionierenden Angebot (Art. 6 Abs. 1 lit. f DSGVO).
 
 ## Die App unter app.weaveling.de
 
@@ -40,6 +40,8 @@ Ausgeliefert wird die Demo über GitHub Pages von GitHub, Inc., 88 Colin P. Kell
 ## Hosting
 
 Der Server steht bei der Contabo GmbH, Welfenstraße 22, 81541 München, in einem Rechenzentrum in der EU. Mit Contabo besteht ein Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO).
+
+Die Protokolle des Servers sammeln wir auf einem zweiten Server bei der netcup GmbH, Emmy-Noether-Straße 10, 76131 Karlsruhe, in einem Rechenzentrum in der EU. Mit netcup besteht ebenfalls ein Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO).
 
 ## E-Mails
 

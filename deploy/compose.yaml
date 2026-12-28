@@ -169,6 +169,25 @@ services:
     networks:
       - edge
 
+  log-shipper:
+    image: grafana/alloy:v1.23.0
+    logging: *logging
+    restart: unless-stopped
+    user: "0"
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+      - /etc/alloy/shipping.alloy
+    volumes:
+      - ./shipping.alloy:/etc/alloy/shipping.alloy:ro
+      - /var/log/journal:/var/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
+      - shipped:/var/lib/alloy/data
+    ports:
+      - "${WATCHED_AT:?}:12345:12345"
+
 networks:
   edge:
   inside:
@@ -180,6 +199,7 @@ volumes:
   configured:
   written:
   streamed:
+  shipped:
 
 configs:
   probed:

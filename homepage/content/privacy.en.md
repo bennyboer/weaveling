@@ -19,7 +19,7 @@ Email: barny.eder@gmail.com
 
 weaveling.de sets no cookies and loads nothing from other providers. Fonts and images come from our own server. There is no analytics and no tracking.
 
-To deliver the site, the server processes your IP address. The server's logs may contain it. We use them only to find faults and to fend off attacks, and we delete them after 30 days. The legal basis is our legitimate interest in a secure and working service (Art. 6 (1) (f) GDPR).
+To deliver the site, the server processes your IP address. The server's logs may contain it, along with the address you asked for and your browser's identifier. We use them only to find faults and to fend off attacks, and we delete them after 30 days. The legal basis is our legitimate interest in a secure and working service (Art. 6 (1) (f) GDPR).
 
 ## The app at app.weaveling.de
 
@@ -40,6 +40,8 @@ The demo is delivered through GitHub Pages by GitHub, Inc., 88 Colin P. Kelly Jr
 ## Hosting
 
 The server is run by Contabo GmbH, Welfenstraße 22, 81541 Munich, in a data centre in the EU. We have a data processing agreement with Contabo (Art. 28 GDPR).
+
+We collect the server's logs on a second server run by netcup GmbH, Emmy-Noether-Straße 10, 76131 Karlsruhe, in a data centre in the EU. We have a data processing agreement with netcup too (Art. 28 GDPR).
 
 ## Emails
 

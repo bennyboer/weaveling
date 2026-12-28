@@ -1,0 +1,29 @@
+loki.relabel "containers" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__journal_container_name"]
+    regex         = "weaveling-(.+)-[0-9]+"
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["service"]
+    regex         = ".+"
+    action        = "keep"
+  }
+}
+
+loki.source.journal "containers" {
+  path          = "/var/log/journal"
+  max_age       = "12h"
+  relabel_rules = loki.relabel.containers.rules
+  labels        = { box = "app" }
+  forward_to    = [loki.write.monitoring.receiver]
+}
+
+loki.write "monitoring" {
+  endpoint {
+    url = "http://10.77.0.2:3100/loki/api/v1/push"
+  }
+}

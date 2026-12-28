@@ -97,6 +97,7 @@ The monitoring box runs `monitoring/`: Prometheus, which keeps 30 days, Alertman
     - Docker after WireGuard, as on the app box: `/etc/systemd/system/docker.service.d/after-wireguard.conf` with `[Unit]`, `Wants=wg-quick@wg0.service` and `After=wg-quick@wg0.service`, then `systemctl daemon-reload`.
 
     Check it after the deployment: on the app box, `curl -s 10.77.0.2:3100/ready` answers `ready`. From anywhere outside the tunnel, the monitoring box's port 3100 does not answer.
+14. **The logs sent to Loki:** `log-shipper` on the app box, Grafana Alloy with `shipping.alloy` from the image, reads the containers' entries from the journal and sends them through the tunnel, each labelled with `box` and its Compose `service`. Caddy writes an access log for both sites as JSON, without the value of a `token` in the query; `Cookie` and `Authorization` it never writes. It reads `/var/log/journal`, so the journal must be kept on disk: `ls /var/log/journal` names a folder. If not, `mkdir -p /var/log/journal` and `systemctl restart systemd-journald`. Its own metrics are published on `WATCHED_AT` at 12345, so Prometheus notices when it stops. In Grafana, *Explore* with *Loki* and `{box="app"}` shows what arrived.
 
 ## GitHub, once
 

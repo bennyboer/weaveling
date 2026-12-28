@@ -50,6 +50,12 @@ scrape_configs:
         labels:
           box: app
 
+  - job_name: log-shipper
+    static_configs:
+      - targets: ["10.77.0.1:12345"]
+        labels:
+          box: app
+
   - job_name: weaveling
     static_configs:
       - targets: ["10.77.0.1:9301"]

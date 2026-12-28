@@ -1,3 +1,14 @@
+(accessed) {
+	log {
+		output stdout
+		format filter {
+			request>uri query {
+				delete token
+			}
+		}
+	}
+}
+
 (standing) {
 	header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	header Vary Accept-Language
@@ -9,6 +20,7 @@
 }
 
 app.weaveling.de {
+	import accessed
 	encode zstd gzip
 
 	map {header.Accept-Language} {standing_language} {
@@ -80,6 +92,7 @@ app.weaveling.de {
 }
 
 weaveling.de {
+	import accessed
 	encode zstd gzip
 
 	@root path /

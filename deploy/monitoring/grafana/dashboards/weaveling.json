@@ -1589,6 +1589,40 @@
         "type": "loki",
         "uid": "loki"
       }
+    },
+    {
+      "type": "logs",
+      "title": "Requests answered with an error",
+      "description": "Caddy's access log for app.weaveling.de and weaveling.de, only answers of 500 and above, newest first.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{box=\"app\", service=\"caddy\"} | json | logger=~\"http.log.access.*\" | status >= 500"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "prettifyLogMessage": false,
+        "dedupStrategy": "none"
+      },
+      "id": 32,
+      "gridPos": {
+        "x": 0,
+        "y": 72,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      }
     }
   ]
 }

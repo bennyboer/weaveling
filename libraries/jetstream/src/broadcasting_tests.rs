@@ -47,9 +47,16 @@ async fn what_one_instance_broadcasts_reaches_every_instance_in_order() {
     }
 
     // then: both instances hear them in order
-    for heard in [&mut first_heard, &mut second_heard] {
+    for (instance, heard) in [
+        ("the instance that broadcast", &mut first_heard),
+        ("the other instance", &mut second_heard),
+    ] {
         for told in 0..50u8 {
-            assert_eq!(next(heard).await, Some(vec![told]));
+            assert_eq!(
+                next(heard).await,
+                Some(vec![told]),
+                "{instance} should have heard broadcast {told}"
+            );
         }
     }
     // and: the other topic hears nothing

@@ -19,7 +19,7 @@ Correo electrónico: barny.eder@gmail.com
 
 weaveling.de no usa cookies y no carga nada de otros proveedores. Las fuentes y las imágenes vienen de nuestro propio servidor. No hay analítica ni seguimiento.
 
-Para entregar el sitio, el servidor trata su dirección IP. Los registros del servidor pueden contenerla. Solo los usamos para buscar fallos y defendernos de ataques, y los borramos a los 30 días. La base jurídica es nuestro interés legítimo en un servicio seguro y que funcione (art. 6, apdo. 1, letra f del RGPD).
+Para entregar el sitio, el servidor trata su dirección IP. Los registros del servidor pueden contenerla, junto con la dirección que ha visitado y la identificación de su navegador. Solo los usamos para buscar fallos y defendernos de ataques, y los borramos a los 30 días. La base jurídica es nuestro interés legítimo en un servicio seguro y que funcione (art. 6, apdo. 1, letra f del RGPD).
 
 ## La aplicación en app.weaveling.de
 
@@ -40,6 +40,8 @@ La demo se sirve a través de GitHub Pages de GitHub, Inc., 88 Colin P. Kelly Jr
 ## Alojamiento
 
 El servidor está en Contabo GmbH, Welfenstraße 22, 81541 Múnich, en un centro de datos en la UE. Tenemos con Contabo un contrato de encargo de tratamiento (art. 28 del RGPD).
+
+Los registros del servidor los reunimos en un segundo servidor en netcup GmbH, Emmy-Noether-Straße 10, 76131 Karlsruhe, en un centro de datos en la UE. También con netcup tenemos un contrato de encargo de tratamiento (art. 28 del RGPD).
 
 ## Correos electrónicos
 

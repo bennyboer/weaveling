@@ -1,8 +1,8 @@
 use std::sync::Arc;
-use std::time::Instant;
 
 use async_trait::async_trait;
 use metrics::{Counter, Histogram};
+use runtime::Instant;
 
 use crate::concurrency_limit::ConcurrencyLimit;
 use crate::listening::{Delivery, Listener, ListenerName, NotHandled};
