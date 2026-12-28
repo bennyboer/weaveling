@@ -17,3 +17,6 @@ address_key_file = "/run/secrets/address_key"
 [messaging]
 transport = "nats"
 nats_url = "nats://nats:4222"
+
+[metrics]
+listen = "0.0.0.0:9300"

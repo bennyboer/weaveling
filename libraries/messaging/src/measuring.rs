@@ -16,6 +16,8 @@ pub const MESSAGE_HANDLING_SECONDS: &str = "weaveling_message_handling_seconds";
 
 /// Counts what a listener handled and refused, and how long each handling took.
 /// Messages that waited together and are handled together count as one handling.
+/// What is given up on is counted where it is given up, but starts at 0 here,
+/// so the first message given up already shows as an increase.
 pub struct CountedListener {
     listener: Arc<dyn Listener>,
     handled: Counter,
@@ -26,6 +28,7 @@ pub struct CountedListener {
 impl CountedListener {
     pub fn wrapping(listener: Arc<dyn Listener>) -> Arc<dyn Listener> {
         let named = listener.named().to_string();
+        metrics::counter!(MESSAGES_GIVEN_UP, "listener" => named.clone()).increment(0);
         Arc::new(Self {
             handled: metrics::counter!(MESSAGES_HANDLED, "listener" => named.clone()),
             refused: metrics::counter!(MESSAGES_REFUSED, "listener" => named.clone()),
@@ -162,6 +165,7 @@ mod tests {
         for line in [
             "weaveling_messages_handled_total{listener=\"index-ideas\"} 2",
             "weaveling_messages_refused_total{listener=\"index-ideas\"} 1",
+            "weaveling_messages_given_up_total{listener=\"index-ideas\"} 0",
             "weaveling_message_handling_seconds_count{listener=\"index-ideas\"} 3",
         ] {
             assert!(rendered.contains(line), "{line} is missing from {rendered}");

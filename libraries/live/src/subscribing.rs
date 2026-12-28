@@ -144,6 +144,7 @@ pub fn live_socket(topics: Topics) -> Routes {
 /// Where the server hands out a client with a named build, each socket is greeted with it first.
 /// So a tab running an earlier build learns about the newer one whenever its socket opens again.
 pub fn greeting_live_socket(topics: Topics, build: Option<ServedBuild>) -> Routes {
+    OpenSocket::none_yet();
     let greeting = build.map(|build| {
         crate::subscribing::told(&ToldDTO::Greeting {
             build: build.name,

@@ -48,8 +48,14 @@ services:
     networks:
       - edge
 
-  instance-a: *instance
-  instance-b: *instance
+  instance-a:
+    <<: *instance
+    ports:
+      - "${WATCHED_AT:?}:9301:9300"
+  instance-b:
+    <<: *instance
+    ports:
+      - "${WATCHED_AT:?}:9302:9300"
 
   postgres:
     image: postgres:19-alpine

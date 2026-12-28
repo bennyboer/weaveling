@@ -59,3 +59,38 @@ groups:
         for: 2m
         annotations:
           summary: "Prometheus cannot reach {{ $labels.job }} at {{ $labels.instance }} for 2 minutes"
+
+  - name: weaveling
+    rules:
+      - alert: MessageGivenUp
+        expr: sum by (listener) (increase(weaveling_messages_given_up_total[5m])) > 0
+        annotations:
+          summary: "{{ $labels.listener }} refused a message until the attempts ran out and gave up on it"
+
+      - alert: ChoreFailing
+        expr: >-
+          max by (chore) (weaveling_chore_last_run_timestamp_seconds{outcome="failed"})
+          > max by (chore) (weaveling_chore_last_run_timestamp_seconds{outcome="done"})
+        for: 30m
+        annotations:
+          summary: "The chore {{ $labels.chore }} has failed for 30 minutes"
+
+      - alert: ServerErrors
+        expr: >-
+          100 * sum(rate(weaveling_http_requests_total{status=~"5.."}[5m]))
+          / sum(rate(weaveling_http_requests_total[5m])) > 1
+        for: 10m
+        annotations:
+          summary: "More than 1% of requests failed with a server error for 10 minutes: {{ $value | printf \"%.1f\" }}%"
+
+      - alert: SlowAnswers
+        expr: histogram_quantile(0.95, sum by (le) (rate(weaveling_http_answer_seconds_bucket[5m]))) > 2
+        for: 10m
+        annotations:
+          summary: "The slowest 5% of answers took more than 2 seconds for 10 minutes: {{ $value | printf \"%.1f\" }} s"
+
+      - alert: DeliveriesWaiting
+        expr: sum by (consumer_name) (jetstream_consumer_num_pending) > 1000
+        for: 10m
+        annotations:
+          summary: "More than 1000 messages have waited for {{ $labels.consumer_name }} for 10 minutes: {{ $value | printf \"%.0f\" }}"

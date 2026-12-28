@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use clock::Clock;
-use metrics::Counter;
+use metrics::{Counter, Gauge};
 use runtime::Task;
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use time::OffsetDateTime;
@@ -25,6 +25,7 @@ pub use leases::{ChoreLeases, ChoreLeasesError, Lease};
 
 pub const CHORE_RUNS: &str = "weaveling_chore_runs_total";
 pub const CHORE_CLEARED: &str = "weaveling_chore_cleared_total";
+pub const CHORE_LAST_RUN: &str = "weaveling_chore_last_run_timestamp_seconds";
 pub use memory::InMemoryChoreLeases;
 
 #[cfg(feature = "postgres")]
@@ -53,11 +54,15 @@ pub struct Chores {
     running: Vec<Task<()>>,
 }
 
-/// How often a chore was done and failed on this instance, and how much it cleared.
+/// How often a chore was done and failed on this instance, how much it cleared,
+/// and when it was last done and last failed, in seconds since the epoch.
+/// Both moments start at 0, so a chore that has only failed since the instance started shows it.
 struct Tally {
     done: Counter,
     failed: Counter,
     cleared: Counter,
+    last_done: Gauge,
+    last_failed: Gauge,
 }
 
 impl Chores {
@@ -99,7 +104,7 @@ async fn coming_round(
         let now = clock.now();
         let next_round = match leases.take(chore.named(), now, now + chore.every()).await {
             Ok(Lease::Taken) => {
-                carried_out(chore.as_ref(), &tally).await;
+                carried_out(chore.as_ref(), &tally, clock.as_ref()).await;
                 chore.every()
             }
             Ok(Lease::HeldUntil(until)) => Duration::try_from(until - now)
@@ -121,10 +126,13 @@ async fn coming_round(
     }
 }
 
-async fn carried_out(chore: &dyn Chore, tally: &Tally) {
-    match chore.carry_out().await {
+async fn carried_out(chore: &dyn Chore, tally: &Tally, clock: &dyn Clock) {
+    let answer = chore.carry_out().await;
+    let finished = clock.now().unix_timestamp() as f64;
+    match answer {
         Ok(cleared) => {
             tally.done.increment(1);
+            tally.last_done.set(finished);
             tally.cleared.increment(cleared);
             if cleared > 0 {
                 tracing::info!(chore = chore.named(), cleared, "a chore was done");
@@ -132,6 +140,7 @@ async fn carried_out(chore: &dyn Chore, tally: &Tally) {
         }
         Err(why) => {
             tally.failed.increment(1);
+            tally.last_failed.set(finished);
             tracing::warn!(
                 chore = chore.named(),
                 %why,
@@ -148,6 +157,8 @@ impl Tally {
             done: metrics::counter!(CHORE_RUNS, "chore" => named, "outcome" => "done"),
             failed: metrics::counter!(CHORE_RUNS, "chore" => named, "outcome" => "failed"),
             cleared: metrics::counter!(CHORE_CLEARED, "chore" => named),
+            last_done: metrics::gauge!(CHORE_LAST_RUN, "chore" => named, "outcome" => "done"),
+            last_failed: metrics::gauge!(CHORE_LAST_RUN, "chore" => named, "outcome" => "failed"),
         }
     }
 }
@@ -169,7 +180,7 @@ fn held_until(held_until: Option<i64>, now: OffsetDateTime) -> Result<Lease, Cho
 mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use clock::SystemClock;
+    use clock::{FixedClock, SystemClock};
     use time::OffsetDateTime;
 
     use super::*;
@@ -284,12 +295,18 @@ mod tests {
         let (clearing_tally, failing_tally) =
             (Tally::of(clearing.as_ref()), Tally::of(failing.as_ref()));
 
-        // when: the first is done twice and the second once
-        carried_out(clearing.as_ref(), &clearing_tally).await;
-        carried_out(clearing.as_ref(), &clearing_tally).await;
-        carried_out(failing.as_ref(), &failing_tally).await;
+        // and: a clock that stands at a known moment
+        let clock = FixedClock::new(
+            OffsetDateTime::from_unix_timestamp(1_800_000_000).expect("a plain moment"),
+        );
 
-        // then: each run was counted by how it went, and what was cleared was added up
+        // when: the first is done twice and the second once
+        carried_out(clearing.as_ref(), &clearing_tally, &clock).await;
+        carried_out(clearing.as_ref(), &clearing_tally, &clock).await;
+        carried_out(failing.as_ref(), &failing_tally, &clock).await;
+
+        // then: each run was counted by how it went, what was cleared was added up,
+        // and when each was last done and last failed was kept
         let rendered = counted.render();
         for line in [
             "weaveling_chore_runs_total{chore=\"clear-drafts\",outcome=\"done\"} 2",
@@ -298,6 +315,10 @@ mod tests {
             "weaveling_chore_runs_total{chore=\"sweep-links\",outcome=\"failed\"} 1",
             "weaveling_chore_cleared_total{chore=\"clear-drafts\"} 2",
             "weaveling_chore_cleared_total{chore=\"sweep-links\"} 0",
+            "weaveling_chore_last_run_timestamp_seconds{chore=\"clear-drafts\",outcome=\"done\"} 1800000000",
+            "weaveling_chore_last_run_timestamp_seconds{chore=\"clear-drafts\",outcome=\"failed\"} 0",
+            "weaveling_chore_last_run_timestamp_seconds{chore=\"sweep-links\",outcome=\"done\"} 0",
+            "weaveling_chore_last_run_timestamp_seconds{chore=\"sweep-links\",outcome=\"failed\"} 1800000000",
         ] {
             assert!(rendered.contains(line), "{line} is missing from {rendered}");
         }

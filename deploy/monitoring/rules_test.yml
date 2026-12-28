@@ -59,3 +59,109 @@ tests:
               box: app
             exp_annotations:
               summary: "CPU on the app box above 80% for 10 minutes: 90%"
+
+  - name: a message given up is told at once
+    interval: 1m
+    input_series:
+      - series: 'weaveling_messages_given_up_total{instance="instance-a",listener="index-ideas"}'
+        values: "0 0 0 1 1 1 1 1 1 1 1"
+      - series: 'weaveling_messages_given_up_total{instance="instance-b",listener="index-ideas"}'
+        values: "0+0x10"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: MessageGivenUp
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: MessageGivenUp
+        exp_alerts:
+          - exp_labels:
+              listener: index-ideas
+            exp_annotations:
+              summary: "index-ideas refused a message until the attempts ran out and gave up on it"
+      - eval_time: 10m
+        alertname: MessageGivenUp
+        exp_alerts: []
+
+  - name: a chore whose last run failed is told after half an hour
+    interval: 1m
+    input_series:
+      - series: 'weaveling_chore_last_run_timestamp_seconds{instance="instance-a",chore="sweep-links",outcome="done"}'
+        values: "100+0x60"
+      - series: 'weaveling_chore_last_run_timestamp_seconds{instance="instance-a",chore="sweep-links",outcome="failed"}'
+        values: "0+0x9 700+0x50"
+      - series: 'weaveling_chore_last_run_timestamp_seconds{instance="instance-b",chore="sweep-links",outcome="done"}'
+        values: "0+0x60"
+      - series: 'weaveling_chore_last_run_timestamp_seconds{instance="instance-b",chore="sweep-links",outcome="failed"}'
+        values: "0+0x60"
+      - series: 'weaveling_chore_last_run_timestamp_seconds{instance="instance-b",chore="clear-drafts",outcome="done"}'
+        values: "200+0x60"
+      - series: 'weaveling_chore_last_run_timestamp_seconds{instance="instance-a",chore="clear-drafts",outcome="failed"}'
+        values: "100+0x60"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ChoreFailing
+        exp_alerts: []
+      - eval_time: 41m
+        alertname: ChoreFailing
+        exp_alerts:
+          - exp_labels:
+              chore: sweep-links
+            exp_annotations:
+              summary: "The chore sweep-links has failed for 30 minutes"
+
+  - name: server errors above one percent for ten minutes
+    interval: 1m
+    input_series:
+      - series: 'weaveling_http_requests_total{instance="instance-a",method="GET",route="/api/projects",status="200"}'
+        values: "0+98x20"
+      - series: 'weaveling_http_requests_total{instance="instance-a",method="POST",route="/api/projects",status="500"}'
+        values: "0+2x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ServerErrors
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: ServerErrors
+        exp_alerts:
+          - exp_annotations:
+              summary: "More than 1% of requests failed with a server error for 10 minutes: 2.0%"
+
+  - name: slow answers for ten minutes
+    interval: 1m
+    input_series:
+      - series: 'weaveling_http_answer_seconds_bucket{instance="instance-a",route="/api/projects",le="1"}'
+        values: "0+10x20"
+      - series: 'weaveling_http_answer_seconds_bucket{instance="instance-a",route="/api/projects",le="2"}'
+        values: "0+10x20"
+      - series: 'weaveling_http_answer_seconds_bucket{instance="instance-a",route="/api/projects",le="5"}'
+        values: "0+100x20"
+      - series: 'weaveling_http_answer_seconds_bucket{instance="instance-a",route="/api/projects",le="+Inf"}'
+        values: "0+100x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: SlowAnswers
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: SlowAnswers
+        exp_alerts:
+          - exp_annotations:
+              summary: "The slowest 5% of answers took more than 2 seconds for 10 minutes: 4.8 s"
+
+  - name: deliveries waiting for ten minutes
+    interval: 1m
+    input_series:
+      - series: 'jetstream_consumer_num_pending{consumer_name="index-ideas",stream_name="weaveling"}'
+        values: "1500+0x20"
+      - series: 'jetstream_consumer_num_pending{consumer_name="detach-deleted-scene",stream_name="weaveling"}'
+        values: "10+0x20"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DeliveriesWaiting
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: DeliveriesWaiting
+        exp_alerts:
+          - exp_labels:
+              consumer_name: index-ideas
+            exp_annotations:
+              summary: "More than 1000 messages have waited for index-ideas for 10 minutes: 1500"
