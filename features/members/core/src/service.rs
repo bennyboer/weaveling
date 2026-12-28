@@ -5,6 +5,7 @@ use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
     StoreError, Version,
 };
+use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::error::MembersCoreError;
@@ -20,6 +21,54 @@ impl MembersService {
         Self {
             events: Arc::new(EventSourcingService::new(store, clock)),
         }
+    }
+
+    /// The projects whose members were disbanded before the time given, at most `at_most` of them,
+    /// those disbanded first coming first.
+    pub async fn ended_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<Vec<ProjectLink>, MembersCoreError> {
+        Ok(self
+            .events
+            .ended_before(before, at_most)
+            .await?
+            .iter()
+            .map(|ended| ProjectLink::from(ended.as_str()))
+            .collect())
+    }
+
+    /// Forgets the events of a project's members if they were disbanded before the time given,
+    /// and tells whether it did.
+    pub async fn forget_if_ended_before(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+        before: OffsetDateTime,
+    ) -> Result<bool, MembersCoreError> {
+        Ok(self
+            .events
+            .forget_if_ended_before(transaction, &AggregateId::from(project), before)
+            .await?)
+    }
+
+    /// Collapses a project's members into one snapshot, as the system, and forgets the messages
+    /// they already sent. So nothing in their events still names someone let go.
+    pub async fn compact(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<(), MembersCoreError> {
+        let aggregate = AggregateId::from(project);
+        self.events
+            .compact(transaction, &aggregate, &Agent::System)
+            .await?;
+        self.events
+            .forget_published(transaction, &aggregate)
+            .await?;
+
+        Ok(())
     }
 
     pub async fn found(
@@ -257,6 +306,43 @@ mod tests {
             kind: AggregateType,
         ) -> Result<(), StoreError> {
             Err(down(aggregate, kind))
+        }
+
+        async fn mark_ended(
+            &self,
+            _transaction: &mut Transaction,
+            aggregate: &AggregateId,
+            kind: AggregateType,
+            _at: OffsetDateTime,
+        ) -> Result<(), StoreError> {
+            Err(down(aggregate, kind))
+        }
+
+        async fn mark_going_on(
+            &self,
+            _transaction: &mut Transaction,
+            aggregate: &AggregateId,
+            kind: AggregateType,
+        ) -> Result<(), StoreError> {
+            Err(down(aggregate, kind))
+        }
+
+        async fn ended_at(
+            &self,
+            _within: Option<&mut Transaction>,
+            aggregate: &AggregateId,
+            kind: AggregateType,
+        ) -> Result<Option<OffsetDateTime>, StoreError> {
+            Err(down(aggregate, kind))
+        }
+
+        async fn ended_before(
+            &self,
+            kind: AggregateType,
+            _before: OffsetDateTime,
+            _at_most: u64,
+        ) -> Result<Vec<AggregateId>, StoreError> {
+            Err(down(&AggregateId::from(String::new()), kind))
         }
     }
 

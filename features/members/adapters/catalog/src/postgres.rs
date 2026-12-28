@@ -20,6 +20,8 @@ const CLAIM: &str = "
     WHERE project_member_lists.version < EXCLUDED.version
 ";
 
+const FORGET_LIST: &str = "DELETE FROM project_member_lists WHERE project = $1";
+
 const CLEAR: &str = "DELETE FROM memberships WHERE project = $1";
 
 const ADD: &str = "INSERT INTO memberships (project, account, role) VALUES ($1, $2, $3)";
@@ -288,6 +290,20 @@ impl MembershipCatalog for PostgresMembershipCatalog {
                 })
             })
             .collect()
+    }
+
+    async fn forget_member_list(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(FORGET_LIST)
+            .bind(project.as_str())
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
     }
 }
 

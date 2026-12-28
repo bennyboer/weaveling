@@ -344,6 +344,18 @@ impl ProjectsCore {
         self.authorizer.watch_access(project)
     }
 
+    /// Forgets whole the projects deleted before the time given, at most `at_most` of them,
+    /// their events and the mark of when they ended. Tells how many it looked at.
+    pub async fn forget_ended_projects(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, ProjectsError> {
+        self.service
+            .forget_ended_before(&*self.transactions, before, at_most)
+            .await
+    }
+
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,

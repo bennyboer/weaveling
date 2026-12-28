@@ -111,8 +111,7 @@ pub enum AssetEvent {
 /// Cleaned up: someone deletes it, or an account drops it as its picture.
 /// `assets-sweep-deleted-owner` deletes every asset of a deleted project or account.
 /// An upload into a project stays when its uploader's account is deleted.
-/// Its events stay in the event store, so who uploaded it stays too.
-// TODO D2: forget the stream 90 days after the asset is deleted
+/// `forget-ended-assets` forgets its events, and with them who uploaded it, 90 days after it was deleted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asset {
     owner: Owner,
@@ -311,6 +310,10 @@ impl Aggregate for Asset {
                 self.deleted_at = *deleted_at;
             }
         }
+    }
+
+    fn has_ended(&self) -> bool {
+        self.is_deleted()
     }
 
     fn snapshot(&self) -> AssetEvent {

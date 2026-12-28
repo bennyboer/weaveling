@@ -20,6 +20,8 @@ const CLAIM: &str = "
     WHERE project_member_lists.version < excluded.version
 ";
 
+const FORGET_LIST: &str = "DELETE FROM project_member_lists WHERE project = ?1";
+
 const CLEAR: &str = "DELETE FROM memberships WHERE project = ?1";
 
 const ADD: &str = "INSERT INTO memberships (project, account, role) VALUES (?1, ?2, ?3)";
@@ -286,5 +288,19 @@ impl MembershipCatalog for SqliteMembershipCatalog {
         found.sort_by(|one, other| one.account.as_str().cmp(other.account.as_str()));
 
         Ok(found)
+    }
+
+    async fn forget_member_list(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(FORGET_LIST)
+            .bind(project.as_str())
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
     }
 }

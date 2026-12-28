@@ -54,8 +54,7 @@ pub enum IdeaEvent {
 /// Kept to show the idea in its project.
 /// Cleaned up: someone discards it.
 /// `discard-ideas-of-deleted-project` discards it when its project is deleted.
-/// Its events stay in the event store, and with them its title.
-// TODO D2: forget the stream 90 days after the idea is discarded
+/// `forget-ended-ideas` forgets its events, and with them its title, 90 days after it was discarded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Idea {
     project: ProjectLink,
@@ -203,6 +202,10 @@ impl Aggregate for Idea {
                 self.discarded = *discarded;
             }
         }
+    }
+
+    fn has_ended(&self) -> bool {
+        self.discarded
     }
 
     fn snapshot(&self) -> IdeaEvent {

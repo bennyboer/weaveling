@@ -162,6 +162,8 @@ fn a_discarded_idea_accepts_nothing_further() {
     // given: a discarded idea
     let mut idea = a_captured_idea();
     idea.apply(&IdeaEvent::Discarded, &stamped(2));
+    // and: it has ended, for its events to be forgotten in time
+    assert!(idea.has_ended());
 
     // then: it refuses a retitling and a discarding
     assert_eq!(

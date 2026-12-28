@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use clock::Clock;
 use eventsourcing::{Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing};
-use transacting::Transaction;
+use time::OffsetDateTime;
+use transacting::{Transaction, Transactions};
 
 use crate::catalog::CataloguedFeedback;
 use crate::error::FeedbackError;
@@ -20,6 +21,19 @@ impl FeedbackService {
         Self {
             events: Arc::new(EventSourcingService::new(store, clock)),
         }
+    }
+
+    /// Forgets whole the feedback that ended before the time given, at most `at_most` of them,
+    /// and tells how many it looked at.
+    pub(crate) async fn forget_ended_before(
+        &self,
+        transactions: &dyn Transactions,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, ServiceError<FeedbackRefused>> {
+        self.events
+            .forget_ended_before(transactions, before, at_most)
+            .await
     }
 
     /// A piece as its events now leave it, or none if it was never begun.

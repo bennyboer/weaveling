@@ -90,9 +90,8 @@ pub enum BlockEvent {
 /// Cleaned up: forgotten with the account, or with the project, when either is deleted.
 /// An address's block is forgotten once the address signs up, as the block becomes the account's;
 /// until then it lasts as long as the project, as the address asked to stay out of it.
-/// An address's block lifted 90 days ago is forgotten whole, its events and its claim,
-/// by `forget-old-lifted-blocks`. The events of any other block forgotten stay in the event store.
-// TODO D2: forget the stream 90 days after the block is lifted or forgotten
+/// A block lifted or forgotten 90 days ago is forgotten whole, its events and its claim,
+/// by `forget-ended-blocks`, unless it was blocked again since.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
     by: BlockedBy,
@@ -270,6 +269,10 @@ impl Aggregate for Block {
             BlockEvent::Forgotten => BlockState::Forgotten,
             BlockEvent::Snapshotted { state, .. } => *state,
         };
+    }
+
+    fn has_ended(&self) -> bool {
+        self.state != BlockState::Active
     }
 
     fn snapshot(&self) -> BlockEvent {

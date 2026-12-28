@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use authorizing::{AllowingEverything, Authorizer};
 use chores::{ChoreLeases, InMemoryChoreLeases};
-use eventsourcing::EventStore;
+use eventsourcing::{EventStore, ForgetEndedStreams};
 use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKnownBlocks, InMemoryTokenKeys};
 use invitations_core::{
     AccountParts, Guards, INVITING_ALLOWED, InMemoryAccountPeople, InMemoryKnownProjects,
@@ -372,6 +372,14 @@ impl Feature for InvitationFeature {
                 Arc::new(hearing.inboxed(RememberBlocksListener::new(invitations.clone()))),
             ])
             .doing_chores(vec![
+                Arc::new(ForgetEndedStreams::of(
+                    "forget-ended-invitations",
+                    invitations.clone(),
+                    |invitations: InvitationsCore, before, at_most| async move {
+                        invitations.forget_ended_invitations(before, at_most).await
+                    },
+                    context.clock.clone(),
+                )),
                 Arc::new(RetireDueInvitations::new(invitations.clone())),
                 Arc::new(ForgetOldTombstones::of(
                     "forget-old-invitation-tombstones",
@@ -520,7 +528,7 @@ mod tests {
         .await
         .expect("the feature should be wired");
 
-        // then: its chores retire, forget its tombstones and forget old hearings
+        // then: its chores forget the invitations retired long ago, retire, forget its tombstones and forget old hearings
         assert_eq!(
             wired
                 .chores
@@ -528,6 +536,7 @@ mod tests {
                 .map(|chore| chore.named())
                 .collect::<Vec<_>>(),
             [
+                "forget-ended-invitations",
                 "retire-due-invitations",
                 "forget-old-invitation-tombstones",
                 "forget-old-invitation-hearings",

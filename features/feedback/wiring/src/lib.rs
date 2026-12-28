@@ -5,7 +5,7 @@ use std::time::Duration;
 use accounts_support::InMemoryAccountPeople;
 use async_trait::async_trait;
 use chores::{Chore, ChoreLeases, InMemoryChoreLeases};
-use eventsourcing::{EventStore, InMemoryEventStore};
+use eventsourcing::{EventStore, ForgetEndedStreams, InMemoryEventStore};
 use feedback_catalog::{
     InMemoryDraftsDropped, InMemoryFeedbackCatalog, InMemoryKnownGuests,
     InMemoryKnownProjectGuests, InMemoryPendingDraftCatalog, InMemoryWatchCatalog,
@@ -218,6 +218,14 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
             Arc::new(hearing.inboxed(RememberStandingListener::new(feedback.clone()))),
         ])
         .doing_chores(vec![
+            Arc::new(ForgetEndedStreams::of(
+                "forget-ended-feedback",
+                feedback.clone(),
+                |feedback: FeedbackCore, before, at_most| async move {
+                    feedback.forget_ended_feedback(before, at_most).await
+                },
+                context.clock.clone(),
+            )),
             Arc::new(DropDraftsOfClosedCopies {
                 feedback: feedback.clone(),
             }),

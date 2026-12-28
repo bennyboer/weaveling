@@ -79,8 +79,8 @@ pub enum MembersEvent {
 /// Kept so that each member may do what their role allows.
 /// Cleaned up: `let-go-of-deleted-account` lets go of an account once it is deleted.
 /// `disband-members-of-deleted-project` clears every member once the project is deleted.
-/// The past events still name the accounts, and nothing forgets them yet.
-// TODO D2: forget the stream 90 days after the project is disbanded, and the past events of an account let go
+/// Letting an account go collapses the events into one snapshot, so the past events no longer name it.
+/// `forget-ended-members` forgets the events 90 days after the members were disbanded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Members {
     project: ProjectLink,
@@ -388,6 +388,10 @@ impl Aggregate for Members {
                 *self = Self::of(self.project.clone(), members, *disbanded)
             }
         }
+    }
+
+    fn has_ended(&self) -> bool {
+        self.disbanded
     }
 
     fn snapshot(&self) -> MembersEvent {

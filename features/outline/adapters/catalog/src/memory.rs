@@ -256,6 +256,17 @@ impl OutlineCatalog for InMemoryOutlineCatalog {
 
         Ok(found)
     }
+
+    async fn forget_index_version(
+        &self,
+        transaction: &mut Transaction,
+        outline: OutlineId,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.write_attachments().indexed_as_of.remove(&outline);
+
+        Ok(())
+    }
 }
 
 #[cfg(test)]

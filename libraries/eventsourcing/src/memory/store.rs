@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
+use time::OffsetDateTime;
 use transacting::{Transaction, memory};
 
 use crate::aggregate::{AggregateId, AggregateType};
@@ -15,8 +16,14 @@ use outbox::{InMemoryOutbox, Origin};
 
 pub(super) type Streams<E> = HashMap<(AggregateId, AggregateType), Vec<Recorded<E>>>;
 
+type Ended = HashMap<(AggregateId, AggregateType), OffsetDateTime>;
+
+/// An event store kept in memory.
+/// A snapshot of it keeps the streams, but not when an aggregate ended,
+/// so a stream put back from a snapshot is not forgotten for having ended.
 pub struct InMemoryEventStore<E> {
     streams: Arc<RwLock<Streams<E>>>,
+    ended: Arc<RwLock<Ended>>,
     enqueuing: Option<Enqueuing<E>>,
 }
 
@@ -33,6 +40,7 @@ impl<E> InMemoryEventStore<E> {
     pub fn enqueuing_to(outbox: Arc<InMemoryOutbox>, message_for: MessageMapping<E>) -> Self {
         Self {
             streams: Arc::new(RwLock::new(HashMap::new())),
+            ended: Arc::default(),
             enqueuing: Some(Enqueuing {
                 outbox,
                 message_for,
@@ -86,6 +94,31 @@ impl<E> InMemoryEventStore<E> {
         .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))
     }
 
+    fn change_ended(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+        change: impl FnOnce(&mut Ended, (AggregateId, AggregateType)),
+    ) -> Result<(), StoreError> {
+        let key = (aggregate.clone(), kind);
+        let mut ended = self.ended.write().expect("event store lock poisoned");
+        let before = ended.get(&key).copied();
+        let restored = self.ended.clone();
+        let undone = key.clone();
+        memory::undo_on_rollback(transaction, move || {
+            let mut ended = restored.write().expect("event store lock poisoned");
+            match before {
+                Some(at) => ended.insert(undone, at),
+                None => ended.remove(&undone),
+            };
+        })
+        .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?;
+        change(&mut ended, key);
+
+        Ok(())
+    }
+
     fn read(&self) -> RwLockReadGuard<'_, Streams<E>> {
         self.streams.read().expect("event store lock poisoned")
     }
@@ -99,6 +132,7 @@ impl<E> Default for InMemoryEventStore<E> {
     fn default() -> Self {
         Self {
             streams: Arc::new(RwLock::new(HashMap::new())),
+            ended: Arc::default(),
             enqueuing: None,
         }
     }
@@ -245,6 +279,7 @@ where
         kind: AggregateType,
     ) -> Result<(), StoreError> {
         self.forget_published(transaction, aggregate, kind).await?;
+        self.mark_going_on(transaction, aggregate, kind).await?;
         let key = (aggregate.clone(), kind);
         let mut streams = self.write();
         let Some(whole) = streams.get(&key).cloned() else {
@@ -258,6 +293,66 @@ where
         streams.remove(&key);
 
         Ok(())
+    }
+
+    async fn mark_ended(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+        at: OffsetDateTime,
+    ) -> Result<(), StoreError> {
+        self.change_ended(transaction, aggregate, kind, |ended, key| {
+            ended.entry(key).or_insert(at);
+        })
+    }
+
+    async fn mark_going_on(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+    ) -> Result<(), StoreError> {
+        self.change_ended(transaction, aggregate, kind, |ended, key| {
+            ended.remove(&key);
+        })
+    }
+
+    async fn ended_at(
+        &self,
+        _within: Option<&mut Transaction>,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+    ) -> Result<Option<OffsetDateTime>, StoreError> {
+        let ended = self.ended.read().expect("event store lock poisoned");
+
+        Ok(ended.get(&(aggregate.clone(), kind)).copied())
+    }
+
+    async fn ended_before(
+        &self,
+        kind: AggregateType,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError> {
+        let ended = self.ended.read().expect("event store lock poisoned");
+        let mut due: Vec<_> = ended
+            .iter()
+            .filter(|((_, of), at)| *of == kind && **at < before)
+            .map(|((aggregate, _), at)| (*at, aggregate.clone()))
+            .collect();
+        due.sort_by(|left, right| {
+            left.0
+                .cmp(&right.0)
+                .then_with(|| left.1.as_str().cmp(right.1.as_str()))
+        });
+        let at_most = usize::try_from(at_most).unwrap_or(usize::MAX);
+
+        Ok(due
+            .into_iter()
+            .take(at_most)
+            .map(|(_, aggregate)| aggregate)
+            .collect())
     }
 
     async fn forget_published(

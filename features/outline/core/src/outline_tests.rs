@@ -742,6 +742,8 @@ fn an_outline_can_be_discarded() {
     assert_eq!(happened, vec![OutlineEvent::Discarded]);
     // and: it is discarded
     assert!(book.outline.is_discarded());
+    // and: it has ended, for its events to be forgotten in time
+    assert!(book.outline.has_ended());
 }
 
 #[test]

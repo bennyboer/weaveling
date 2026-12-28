@@ -24,7 +24,7 @@ use assets_messaging::{
 use async_trait::async_trait;
 use chores::{Chore, ChoreLeases, InMemoryChoreLeases};
 use clock::Clock;
-use eventsourcing::EventStore;
+use eventsourcing::{EventStore, ForgetEndedStreams};
 use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles};
 use outbox::Outbox;
 use tombstones::ForgetOldTombstones;
@@ -152,6 +152,14 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(LetGuestsSeeListener::new(assets.clone()))),
         ])
         .doing_chores(vec![
+            Arc::new(ForgetEndedStreams::of(
+                "forget-ended-assets",
+                assets.clone(),
+                |assets: AssetsCore, before, at_most| async move {
+                    assets.forget_ended_assets(before, at_most).await
+                },
+                context.clock.clone(),
+            )),
             Arc::new(ForgetStrayContents {
                 assets: assets.clone(),
                 clock: context.clock.clone(),

@@ -430,6 +430,8 @@ fn a_deleted_piece_accepts_nothing() {
     let deleted = decided(&given(), FeedbackCommand::Delete(Deleter::Writer), &ada())
         .expect("deleting should succeed");
     assert!(deleted.is_deleted());
+    // and: it has ended, for its events to be forgotten in time
+    assert!(deleted.has_ended());
 
     // expect: nothing else happens to it
     for command in [

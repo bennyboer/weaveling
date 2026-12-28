@@ -102,6 +102,8 @@ fn a_deleted_asset_is_deleted_once_and_takes_nothing_more() {
 
     // then: it is deleted from that moment
     assert_eq!(asset.deleted_at(), Some(clock::at(2_000)));
+    // and: it has ended, for its events to be forgotten in time
+    assert!(asset.has_ended());
     // and: deleting it again changes nothing
     assert_eq!(asset.decide(AssetCommand::Delete, &ada()), Ok(Vec::new()));
     // and: it is not uploaded anew

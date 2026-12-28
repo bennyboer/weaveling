@@ -124,12 +124,20 @@ fn a_block_lifted_is_active_no_more_and_may_be_made_again() {
     // then: it is lifted
     assert_eq!(lifted, vec![BlockEvent::Lifted]);
     assert_eq!(block.state(), BlockState::Lifted);
+    // and: it has ended, for its events to be forgotten in time
+    assert!(block.has_ended());
     // when: she blocks the loom again
     let blocked = decided(&mut block, ada_keeping_out(the_loom()), &as_ada());
 
     // then: it is active again
     assert_eq!(blocked.len(), 1);
     assert!(block.is_active());
+    // and: it goes on
+    assert!(!block.has_ended());
+    // when: it is forgotten
+    decided(&mut block, BlockCommand::Forget, &Agent::System);
+    // then: it has ended
+    assert!(block.has_ended());
 }
 
 #[test]

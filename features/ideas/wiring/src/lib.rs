@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use chores::{ChoreLeases, InMemoryChoreLeases};
-use eventsourcing::EventStore;
+use eventsourcing::{EventStore, ForgetEndedStreams};
 use ideas_catalog::InMemoryIdeaCatalog;
 use ideas_core::{IdeaCatalog, IdeaEvent, IdeaStores, IdeasCore, Remembered};
 use ideas_messaging::{
@@ -71,6 +71,14 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(sweep),
         ])
         .doing_chores(vec![
+            Arc::new(ForgetEndedStreams::of(
+                "forget-ended-ideas",
+                ideas.clone(),
+                |ideas: IdeasCore, before, at_most| async move {
+                    ideas.forget_ended_ideas(before, at_most).await
+                },
+                context.clock.clone(),
+            )),
             Arc::new(ForgetOldTombstones::of(
                 "forget-old-idea-tombstones",
                 ideas.clone(),

@@ -63,8 +63,8 @@ impl CatalogError {
 /// `forget-old-member-tombstones` then forgets the settled leaving and picture rows.
 /// `members-remember-trashed-projects` forgets a deleted project's trash state and lays a tombstone in the feature's `tombstones`.
 /// `forget-old-member-tombstones` then forgets the tombstone.
-/// `project_member_lists` keeps each project's last version for good.
-// TODO D2: forget a project's member list 90 days after it is disbanded
+/// `project_member_lists` keeps each project's last version,
+/// until `forget-ended-members` forgets it with the project's members, 90 days after they were disbanded.
 #[async_trait]
 pub trait MembershipCatalog: Send + Sync {
     async fn remember(
@@ -137,6 +137,13 @@ pub trait MembershipCatalog: Send + Sync {
 
     /// Returns those of the given accounts that show a picture, by account.
     async fn pictures(&self, accounts: &[AccountId]) -> Result<Vec<Pictured>, CatalogError>;
+
+    /// Forgets the version a project's members were listed at, as their events are forgotten.
+    async fn forget_member_list(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<(), CatalogError>;
 }
 
 impl ProjectMembers {

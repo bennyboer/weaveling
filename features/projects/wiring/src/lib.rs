@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use authorizing::{AllowingEverything, Authorizer};
 use chores::{ChoreLeases, InMemoryChoreLeases};
-use eventsourcing::EventStore;
+use eventsourcing::{EventStore, ForgetEndedStreams};
 use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles};
 use live::{BroadcastChangesListener, Broadcaster};
 use outbox::Outbox;
@@ -92,6 +92,14 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(RememberStandingListener::new(projects.clone()))),
         ])
         .doing_chores(vec![
+            Arc::new(ForgetEndedStreams::of(
+                "forget-ended-projects",
+                projects.clone(),
+                |projects: ProjectsCore, before, at_most| async move {
+                    projects.forget_ended_projects(before, at_most).await
+                },
+                context.clock.clone(),
+            )),
             Arc::new(PurgeTheTrash::new(
                 "purge-the-projects-trash",
                 ports.trash.clone(),

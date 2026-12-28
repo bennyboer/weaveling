@@ -360,6 +360,38 @@ pub async fn an_older_index_heard_after_a_newer_one_changes_nothing(
     );
 }
 
+pub async fn an_outline_whose_index_version_is_forgotten_takes_any_version_again(
+    catalog: &Committing<'_, impl OutlineCatalog>,
+) {
+    // given: an outline indexed as holding a scene
+    let outline = OutlineId::generate(clock::at(1_000));
+    indexed_as_of(catalog, outline, 5, &[Attachment::scene("scene_5")]).await;
+
+    // when: the version it was indexed at is forgotten
+    let mut transaction = catalog.begun().await;
+    catalog
+        .uncommitted()
+        .forget_index_version(&mut transaction, outline)
+        .await
+        .expect("forgetting should succeed");
+    transaction
+        .finish()
+        .await
+        .expect("finishing should succeed");
+    // and: an older version is heard
+    indexed_as_of(catalog, outline, 1, &[Attachment::scene("scene_1")]).await;
+
+    // then: it is found by what the older version held
+    assert_eq!(
+        catalog
+            .outlines_holding(&Attachment::scene("scene_1"))
+            .await
+            .expect("looking should succeed"),
+        vec![outline],
+        "nothing is left of the version it was indexed at"
+    );
+}
+
 pub async fn a_scene_nobody_placed_is_in_no_outline(catalog: &Committing<'_, impl OutlineCatalog>) {
     // when: outlines holding a scene nobody placed are looked for
     let found = catalog
@@ -1093,6 +1125,10 @@ macro_rules! catalog_conformance_case {
 #[macro_export]
 macro_rules! conformance_tests {
     ($workbench:ty) => {
+        $crate::catalog_conformance_case!(
+            $workbench,
+            an_outline_whose_index_version_is_forgotten_takes_any_version_again
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             what_was_written_in_a_transaction_that_is_dropped_is_gone

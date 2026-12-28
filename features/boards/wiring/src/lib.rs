@@ -11,7 +11,7 @@ use boards_messaging::{
     UnpinOnDiscardListener,
 };
 use chores::{ChoreLeases, InMemoryChoreLeases};
-use eventsourcing::EventStore;
+use eventsourcing::{EventStore, ForgetEndedStreams};
 use live::{BroadcastChangesListener, Broadcaster};
 use outbox::Outbox;
 use projects_support::{InMemoryKnownProjects, KnownProjects};
@@ -107,6 +107,14 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(sweep),
         ])
         .doing_chores(vec![
+            Arc::new(ForgetEndedStreams::of(
+                "forget-ended-boards",
+                boards.clone(),
+                |boards: BoardsCore, before, at_most| async move {
+                    boards.forget_ended_boards(before, at_most).await
+                },
+                context.clock.clone(),
+            )),
             Arc::new(ForgetOldTombstones::of(
                 "forget-old-board-tombstones",
                 boards.clone(),
@@ -345,11 +353,13 @@ mod tests {
         }
 
         // when: its chores are taken
-        let [chore, hearings] = wired.chores.as_slice() else {
-            panic!("the feature hands over two chores");
+        let [ended, chore, hearings] = wired.chores.as_slice() else {
+            panic!("the feature hands over three chores");
         };
 
-        // then: one forgets old hearings
+        // then: one forgets the boards discarded long ago
+        assert_eq!(ended.named(), "forget-ended-boards");
+        // and: one forgets old hearings
         assert_eq!(hearings.named(), "forget-old-board-hearings");
         // and: one forgets the tombstones past keeping, its own and those of who may do what
         assert_eq!(chore.named(), "forget-old-board-tombstones");

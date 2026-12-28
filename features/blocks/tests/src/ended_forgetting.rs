@@ -1,8 +1,7 @@
-use blocks_core::{
-    AddressDigest, BlockId, BlockedFrom, BlockedSubject, KIND, LIFTED_KEPT_FOR, ProjectLink,
-};
+use blocks_core::{AddressDigest, BlockId, BlockedFrom, BlockedSubject, KIND, ProjectLink};
+use clock::Clock;
 use email::EmailAddress;
-use eventsourcing::{AggregateId, EventStore, Version};
+use eventsourcing::{AggregateId, ENDED_KEPT_FOR, EventStore, Version};
 use time::Duration;
 
 use crate::wiring;
@@ -54,10 +53,10 @@ async fn days_later(wired: &Wired, after: Duration) {
     wired.clock.set(clock::at(1_000) + after);
 }
 
-async fn forgotten(wired: &Wired) -> usize {
+async fn forgotten(wired: &Wired) -> u64 {
     wired
         .blocks
-        .forget_old_lifted_blocks(100)
+        .forget_ended_blocks(wired.clock.now() - ENDED_KEPT_FOR, 100)
         .await
         .expect("forgetting should succeed")
 }
@@ -66,28 +65,28 @@ async fn forgotten(wired: &Wired) -> usize {
 async fn an_address_block_lifted_long_enough_ago_is_forgotten_whole() {
     // given: lena's address blocking the loom, then lifting it
     let wired = wiring::a_workbench().await;
-    let block = crate::lifted_forgetting::lena_blocked_and_lifted_the_loom(&wired).await;
+    let block = crate::ended_forgetting::lena_blocked_and_lifted_the_loom(&wired).await;
 
     // when: the chore runs a day before the time is up
-    crate::lifted_forgetting::days_later(&wired, LIFTED_KEPT_FOR - Duration::DAY).await;
-    crate::lifted_forgetting::forgotten(&wired).await;
+    crate::ended_forgetting::days_later(&wired, ENDED_KEPT_FOR - Duration::DAY).await;
+    crate::ended_forgetting::forgotten(&wired).await;
 
     // then: the block is still kept
-    assert!(crate::lifted_forgetting::events_of(&wired, &block).await > 0);
+    assert!(crate::ended_forgetting::events_of(&wired, &block).await > 0);
 
     // when: it runs once the time is up
-    crate::lifted_forgetting::days_later(&wired, LIFTED_KEPT_FOR + Duration::DAY).await;
-    let looked_at = crate::lifted_forgetting::forgotten(&wired).await;
+    crate::ended_forgetting::days_later(&wired, ENDED_KEPT_FOR + Duration::DAY).await;
+    let looked_at = crate::ended_forgetting::forgotten(&wired).await;
 
     // then: its events are gone
     assert_eq!(looked_at, 1);
     assert_eq!(
-        crate::lifted_forgetting::events_of(&wired, &block).await,
+        crate::ended_forgetting::events_of(&wired, &block).await,
         0,
         "the digest is in the events, and nobody can lift or name the block any more"
     );
     // and: nothing is due any more
-    assert_eq!(crate::lifted_forgetting::forgotten(&wired).await, 0);
+    assert_eq!(crate::ended_forgetting::forgotten(&wired).await, 0);
     // and: the address may block the loom anew, its claim released
     wired
         .blocks
@@ -114,7 +113,7 @@ async fn an_address_block_lifted_long_enough_ago_is_forgotten_whole() {
 async fn an_address_block_blocked_again_after_its_lift_is_kept() {
     // given: lena's address blocking the loom, lifting it, then blocking it again
     let wired = wiring::a_workbench().await;
-    let block = crate::lifted_forgetting::lena_blocked_and_lifted_the_loom(&wired).await;
+    let block = crate::ended_forgetting::lena_blocked_and_lifted_the_loom(&wired).await;
     wired
         .blocks
         .block_for_address(
@@ -127,16 +126,16 @@ async fn an_address_block_blocked_again_after_its_lift_is_kept() {
         .expect("the loom is blocked again");
 
     // when: the chore runs long after the lift
-    crate::lifted_forgetting::days_later(&wired, LIFTED_KEPT_FOR + Duration::DAY).await;
-    let looked_at = crate::lifted_forgetting::forgotten(&wired).await;
+    crate::ended_forgetting::days_later(&wired, ENDED_KEPT_FOR + Duration::DAY).await;
+    let looked_at = crate::ended_forgetting::forgotten(&wired).await;
 
     // then: nothing was due, and the block holds
     assert_eq!(looked_at, 0);
-    assert!(crate::lifted_forgetting::events_of(&wired, &block).await > 0);
+    assert!(crate::ended_forgetting::events_of(&wired, &block).await > 0);
 }
 
 #[tokio::test]
-async fn an_account_block_lifted_long_ago_is_not_forgotten_by_the_chore() {
+async fn an_account_block_lifted_long_ago_is_forgotten_whole_too() {
     // given: ada blocking the loom, then allowing it again
     let wired = wiring::a_workbench().await;
     let blocks_core::Blocking::Made(made) = wired
@@ -158,9 +157,13 @@ async fn an_account_block_lifted_long_ago_is_not_forgotten_by_the_chore() {
         .expect("her block is lifted");
 
     // when: the chore runs long after
-    crate::lifted_forgetting::days_later(&wired, LIFTED_KEPT_FOR + Duration::DAY).await;
+    crate::ended_forgetting::days_later(&wired, ENDED_KEPT_FOR + Duration::DAY).await;
+    let looked_at = crate::ended_forgetting::forgotten(&wired).await;
 
-    // then: nothing is due, as an account's block goes with the account
-    assert_eq!(crate::lifted_forgetting::forgotten(&wired).await, 0);
-    assert!(crate::lifted_forgetting::events_of(&wired, &made.id).await > 0);
+    // then: its events are gone
+    assert_eq!(looked_at, 1);
+    assert_eq!(
+        crate::ended_forgetting::events_of(&wired, &made.id).await,
+        0
+    );
 }

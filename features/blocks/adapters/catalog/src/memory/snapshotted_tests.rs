@@ -11,9 +11,8 @@ use transacting::{InMemoryTransactions, Transactions};
 use super::{InMemoryBlockCatalog, InMemoryKnownAccounts};
 
 #[tokio::test]
-async fn the_blocks_put_back_are_active_or_lifted_as_they_were() {
-    // given: an account blocking a project from inviting it, an address blocking all mail,
-    // and a block lifted
+async fn the_blocks_put_back_are_active_as_they_were() {
+    // given: an account blocking a project from inviting it, and an address blocking all mail
     let catalog = InMemoryBlockCatalog::new();
     let by_ada = BlockSummary {
         id: BlockId::generate(clock::at(1_000)),
@@ -27,7 +26,6 @@ async fn the_blocks_put_back_are_active_or_lifted_as_they_were() {
         subject: BlockedSubject::Instance,
         from: BlockedFrom::Mailing,
     };
-    let lifted = BlockId::generate(clock::at(3_000));
     let mut transaction = InMemoryTransactions::new()
         .begin()
         .await
@@ -38,10 +36,6 @@ async fn the_blocks_put_back_are_active_or_lifted_as_they_were() {
             .await
             .expect("remembering should succeed");
     }
-    catalog
-        .remember_lifted(&mut transaction, &lifted, clock::at(4_000))
-        .await
-        .expect("remembering should succeed");
     transaction
         .finish()
         .await
@@ -63,14 +57,6 @@ async fn the_blocks_put_back_are_active_or_lifted_as_they_were() {
             vec![summary]
         );
     }
-    // and: the lifted one is lifted since then
-    assert_eq!(
-        begun_anew
-            .lifted_before(clock::at(5_000), 10)
-            .await
-            .expect("listing should succeed"),
-        vec![lifted]
-    );
     assert_eq!(begun_anew.held(), catalog.held());
 }
 
@@ -86,8 +72,7 @@ fn a_block_without_an_id_is_unreadable() {
             "by": { "Account": "account_ada" },
             "subject": "Instance",
             "from": "Mailing"
-        }],
-        "lifted": []
+        }]
     }));
 
     // then: it is refused

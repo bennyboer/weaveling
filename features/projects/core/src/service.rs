@@ -5,7 +5,7 @@ use eventsourcing::{
     Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing, Version,
 };
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transacting::{Transaction, Transactions};
 
 use crate::details::{BookLanguage, ProjectDescription, ProjectDetails, QuotationMarks};
 use crate::error::ProjectsError;
@@ -25,6 +25,20 @@ impl ProjectService {
             events: Arc::new(EventSourcingService::new(store, clock.clone())),
             clock,
         }
+    }
+
+    /// Forgets whole the projects that ended before the time given, at most `at_most` of them,
+    /// and tells how many it looked at.
+    pub async fn forget_ended_before(
+        &self,
+        transactions: &dyn Transactions,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, ProjectsError> {
+        Ok(self
+            .events
+            .forget_ended_before(transactions, before, at_most)
+            .await?)
     }
 
     pub async fn start(

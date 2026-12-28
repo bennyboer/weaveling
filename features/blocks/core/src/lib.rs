@@ -16,8 +16,7 @@ pub use block::{
     BlockedSubject, KIND, ProjectLink,
 };
 pub use blocks::{
-    BlockStores, Blocking, BlocksCore, Guards, LIFTED_KEPT_FOR, ListedBlock, ListedSubject,
-    ProjectParts, Remembered,
+    BlockStores, Blocking, BlocksCore, Guards, ListedBlock, ListedSubject, ProjectParts, Remembered,
 };
 pub use catalog::{BlockCatalog, BlockSummary, CatalogError, KnownAccounts};
 pub use email::{AddressDigest, AddressKey, UnsubscribeToken};

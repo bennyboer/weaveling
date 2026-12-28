@@ -1,4 +1,6 @@
-use crate::aggregate::AggregateId;
+use time::OffsetDateTime;
+
+use crate::aggregate::{AggregateId, AggregateType};
 use crate::codec::Codec;
 use crate::context::AggregateContext;
 use crate::event::{Event, Recorded};
@@ -921,6 +923,164 @@ pub async fn a_dropped_forget_keeps_the_stream(bench: &impl Workbench) {
     );
 }
 
+const ANOTHER_KIND: AggregateType = AggregateType::of("another_sample");
+
+async fn marked_ended(
+    bench: &impl Workbench,
+    aggregate: &AggregateId,
+    kind: AggregateType,
+    at: OffsetDateTime,
+) {
+    let mut transaction = bench
+        .transactions()
+        .begin()
+        .await
+        .expect("beginning should succeed");
+    bench
+        .store()
+        .mark_ended(&mut transaction, aggregate, kind, at)
+        .await
+        .expect("marking should succeed");
+    transaction
+        .finish()
+        .await
+        .expect("committing should succeed");
+}
+
+async fn ended_at(bench: &impl Workbench, aggregate: &AggregateId) -> Option<OffsetDateTime> {
+    bench
+        .store()
+        .ended_at(None, aggregate, SAMPLE)
+        .await
+        .expect("reading should succeed")
+}
+
+pub async fn streams_that_ended_before_a_time_are_found_those_that_ended_first_first(
+    bench: &impl Workbench,
+) {
+    // given: streams that ended at different times
+    let first = AggregateId::from("sample_ended_first");
+    let second = AggregateId::from("sample_ended_second");
+    let lately = AggregateId::from("sample_ended_lately");
+    marked_ended(bench, &second, SAMPLE, clock::at(2_000)).await;
+    marked_ended(bench, &first, SAMPLE, clock::at(1_000)).await;
+    marked_ended(bench, &lately, SAMPLE, clock::at(3_000)).await;
+    // and: one of another kind that ended long ago
+    marked_ended(bench, &first, ANOTHER_KIND, clock::at(500)).await;
+
+    // when: those of the kind that ended before a time are asked for
+    let ended = bench
+        .store()
+        .ended_before(SAMPLE, clock::at(3_000), 10)
+        .await
+        .expect("reading should succeed");
+
+    // then: those that ended before it come, the one that ended first first
+    assert_eq!(ended, vec![first.clone(), second]);
+    // and: at most as many as asked for
+    assert_eq!(
+        bench
+            .store()
+            .ended_before(SAMPLE, clock::at(3_000), 1)
+            .await
+            .expect("reading should succeed"),
+        vec![first]
+    );
+}
+
+pub async fn a_stream_marked_as_ended_again_keeps_when_it_ended_first(bench: &impl Workbench) {
+    // given: a stream that ended
+    let aggregate = AggregateId::from("sample_ended_twice");
+    marked_ended(bench, &aggregate, SAMPLE, clock::at(1_000)).await;
+
+    // when: it is marked as ended again, later
+    marked_ended(bench, &aggregate, SAMPLE, clock::at(2_000)).await;
+
+    // then: it ended when it was marked first
+    assert_eq!(ended_at(bench, &aggregate).await, Some(clock::at(1_000)));
+}
+
+pub async fn a_stream_going_on_again_has_not_ended(bench: &impl Workbench) {
+    // given: a stream that ended
+    let aggregate = AggregateId::from("sample_back_again");
+    marked_ended(bench, &aggregate, SAMPLE, clock::at(1_000)).await;
+
+    // when: it is marked as going on again
+    let mut transaction = bench
+        .transactions()
+        .begin()
+        .await
+        .expect("beginning should succeed");
+    bench
+        .store()
+        .mark_going_on(&mut transaction, &aggregate, SAMPLE)
+        .await
+        .expect("unmarking should succeed");
+    transaction
+        .finish()
+        .await
+        .expect("committing should succeed");
+
+    // then: it has not ended
+    assert_eq!(ended_at(bench, &aggregate).await, None);
+    // and: it is not among those that ended
+    assert!(
+        bench
+            .store()
+            .ended_before(SAMPLE, clock::at(2_000), 10)
+            .await
+            .expect("reading should succeed")
+            .is_empty()
+    );
+}
+
+pub async fn a_forgotten_stream_has_no_end_left_either(bench: &impl Workbench) {
+    // given: a stream that ended
+    let aggregate = AggregateId::from("sample_ended_and_forgotten");
+    a_stream(&bench.committing(), &aggregate, vec![a_creation()]).await;
+    marked_ended(bench, &aggregate, SAMPLE, clock::at(1_000)).await;
+
+    // when: it is forgotten
+    bench
+        .committing()
+        .forget(&aggregate, SAMPLE)
+        .await
+        .expect("forgetting should succeed");
+
+    // then: nothing says it ended
+    assert_eq!(ended_at(bench, &aggregate).await, None);
+}
+
+pub async fn a_dropped_mark_leaves_the_stream_going_on(bench: &impl Workbench) {
+    // given: a transaction that marked a stream as ended
+    let aggregate = AggregateId::from("sample_nearly_ended");
+    let mut transaction = bench
+        .transactions()
+        .begin()
+        .await
+        .expect("beginning should succeed");
+    bench
+        .store()
+        .mark_ended(&mut transaction, &aggregate, SAMPLE, clock::at(1_000))
+        .await
+        .expect("marking should succeed");
+    // and: it is seen within the transaction
+    assert_eq!(
+        bench
+            .store()
+            .ended_at(Some(&mut transaction), &aggregate, SAMPLE)
+            .await
+            .expect("reading should succeed"),
+        Some(clock::at(1_000))
+    );
+
+    // when: the transaction is dropped
+    drop(transaction);
+
+    // then: the stream has not ended
+    assert_eq!(ended_at(bench, &aggregate).await, None);
+}
+
 pub async fn two_writers_at_the_same_version_cannot_both_win(bench: &impl Tables) {
     // given: a stream of one event
     let aggregate = AggregateId::from("sample_contested");
@@ -1272,6 +1432,17 @@ macro_rules! conformance_tests {
             what_a_stream_published_is_forgotten_and_what_waits_and_others_told_are_kept
         );
         $crate::bench_case!($workbench, a_forgotten_stream_takes_what_it_published_along);
+        $crate::bench_case!(
+            $workbench,
+            streams_that_ended_before_a_time_are_found_those_that_ended_first_first
+        );
+        $crate::bench_case!(
+            $workbench,
+            a_stream_marked_as_ended_again_keeps_when_it_ended_first
+        );
+        $crate::bench_case!($workbench, a_stream_going_on_again_has_not_ended);
+        $crate::bench_case!($workbench, a_forgotten_stream_has_no_end_left_either);
+        $crate::bench_case!($workbench, a_dropped_mark_leaves_the_stream_going_on);
     };
 }
 

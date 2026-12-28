@@ -14,6 +14,7 @@ serde_json = { workspace = true }
 sqlx = { workspace = true, optional = true, features = ["uuid"] }
 tokio = { workspace = true, features = ["rt", "time", "sync", "macros"] }
 
+chores = { version = "0.1.0", path = "../chores", package = "weaveling-chores" }
 clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
 messaging = { version = "0.1.0", path = "../messaging", package = "weaveling-messaging" }
 outbox = { version = "0.1.0", path = "../outbox", package = "weaveling-outbox" }

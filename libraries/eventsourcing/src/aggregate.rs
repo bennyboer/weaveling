@@ -43,6 +43,13 @@ pub trait Aggregate: Sized {
         Some(100)
     }
 
+    /// Whether the aggregate has ended for good, such as once it was deleted, discarded or retired.
+    /// The service marks when it ended, so its feature can forget the whole stream `ENDED_KEPT_FOR` later.
+    /// An aggregate that comes back is marked as going on again.
+    fn has_ended(&self) -> bool {
+        false
+    }
+
     fn patches() -> Vec<Patch<Self::Event>> {
         Vec::new()
     }

@@ -268,6 +268,14 @@ mod tests {
                 })
                 .collect())
         }
+
+        async fn forget_member_list(
+            &self,
+            _transaction: &mut Transaction,
+            _project: &ProjectLink,
+        ) -> Result<(), CatalogError> {
+            Ok(())
+        }
     }
 
     #[async_trait]

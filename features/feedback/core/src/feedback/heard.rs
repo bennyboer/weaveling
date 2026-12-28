@@ -209,6 +209,19 @@ impl FeedbackCore {
     /// those of deleted reading copies, of deleted accounts, of forgotten guests and of whom projects forgot as their guests,
     /// which lie among the feature's own, and those kept apart: of accounts that left a project,
     /// of the reading copies guests were let in to, and of writers who are gone.
+    /// Forgets whole the feedback deleted before the time given, at most `at_most` of them,
+    /// their events and the mark of when they ended. Tells how many it looked at.
+    pub async fn forget_ended_feedback(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, FeedbackError> {
+        Ok(self
+            .service
+            .forget_ended_before(&*self.transactions, before, at_most)
+            .await?)
+    }
+
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,

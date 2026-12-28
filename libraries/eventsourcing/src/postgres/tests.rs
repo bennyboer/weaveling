@@ -212,6 +212,8 @@ async fn the_schema_carries_the_indexes_the_queries_rely_on() {
         vec![
             "_sqlx_migrations_events_pkey",
             "_sqlx_migrations_outbox_pkey",
+            "ended_streams_by_time",
+            "ended_streams_pkey",
             "events_pkey",
             "events_snapshots",
             "outbox_pkey",

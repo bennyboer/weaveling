@@ -441,6 +441,8 @@ fn an_invitation_retires_once_however_it_stands() {
         let mut retired = invitation.clone();
         retired.apply(&retiring[0], &stamped(3, clock::at(3_000)));
         assert!(retired.is_retired());
+        // and: it has ended, for its events to be forgotten in time
+        assert!(retired.has_ended());
         // and: it keeps no address
         assert_eq!(retired.to().as_str(), "deleted@invitation.invalid");
         assert_eq!(

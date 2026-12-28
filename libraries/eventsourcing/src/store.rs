@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use thiserror::Error;
+use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::aggregate::{AggregateId, AggregateType};
@@ -49,9 +50,11 @@ impl StoreError {
 /// Kept because an aggregate's events are its history.
 /// Its state is built from them.
 /// Cleaned up: a feature calls `forget` when it deletes an aggregate for good.
-/// That removes the whole stream, snapshots included,
+/// That removes the whole stream, snapshots included, the mark of when it ended,
 /// and the outbox messages of the stream that were already published.
 /// `prune_through` removes the events that a newer snapshot replaced.
+/// An aggregate that ended is marked with the time, so its feature forgets the stream
+/// `ENDED_KEPT_FOR` later. The mark itself holds no personal data.
 /// Each aggregate says when its feature forgets it.
 #[async_trait]
 pub trait EventStore<E>: Send + Sync {
@@ -114,6 +117,42 @@ pub trait EventStore<E>: Send + Sync {
         aggregate: &AggregateId,
         kind: AggregateType,
     ) -> Result<(), StoreError>;
+
+    /// Marks the aggregate as ended at the time given.
+    /// An aggregate marked already keeps the time it was marked first.
+    async fn mark_ended(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+        at: OffsetDateTime,
+    ) -> Result<(), StoreError>;
+
+    /// Takes the mark away from an aggregate that came back after it ended.
+    async fn mark_going_on(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+    ) -> Result<(), StoreError>;
+
+    /// When the aggregate ended, if it is marked as ended.
+    /// A caller that holds a transaction passes it, so the read sees what it wrote.
+    async fn ended_at(
+        &self,
+        within: Option<&mut Transaction>,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+    ) -> Result<Option<OffsetDateTime>, StoreError>;
+
+    /// The aggregates of this kind that ended before the time given, at most `at_most` of them,
+    /// those that ended first coming first.
+    async fn ended_before(
+        &self,
+        kind: AggregateType,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError>;
 
     /// Deletes the outbox messages of this aggregate that were already published.
     /// After this, the content of its events exists only in its own event stream.

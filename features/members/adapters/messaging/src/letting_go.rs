@@ -52,8 +52,8 @@ mod tests {
     use inbox::{InMemoryInbox, Inboxed};
     use members_catalog::InMemoryMembershipCatalog;
     use members_core::{
-        AccountParts, AccountPeople, InMemoryAccountPeople, InMemoryTombstones, KIND, MembersEvent,
-        MembershipCatalog, Person, ProjectLink, Role,
+        AccountParts, AccountPeople, InMemoryAccountPeople, InMemoryTombstones, KIND, Member,
+        MembersEvent, MembershipCatalog, Person, ProjectLink, Role,
     };
     use messaging::{Listener, RoutingKey};
     use serde_json::json;
@@ -206,24 +206,25 @@ mod tests {
                 .expect("messages come at least once");
         }
 
-        // then: grace owns the shared project and ada is gone from it
+        // then: grace owns the shared project and ada is gone from it,
+        // its events collapsed so that none of them names her any more
         assert_eq!(
             told_since_founding(&bench, "project_shared", 1).await,
-            vec![
-                MembersEvent::RoleChanged {
+            vec![MembersEvent::Snapshotted {
+                members: vec![Member {
                     account: AccountId::from("account_grace"),
-                    to: Role::Owner,
-                },
-                MembersEvent::Removed { account: ada() },
-            ]
+                    role: Role::Owner,
+                }],
+                disbanded: false,
+            }]
         );
-        // and: the project she was alone in is abandoned
+        // and: the project she was alone in is left with nobody, its events collapsed too
         assert_eq!(
             told_since_founding(&bench, "project_alone", 0).await,
-            vec![
-                MembersEvent::Removed { account: ada() },
-                MembersEvent::Abandoned,
-            ]
+            vec![MembersEvent::Snapshotted {
+                members: Vec::new(),
+                disbanded: false,
+            }]
         );
         // and: she is known no more, nor leaving
         assert!(
@@ -298,10 +299,16 @@ mod tests {
             .await
             .expect("cataloguing should succeed");
 
-        // then: he is let go of it, and listed nowhere
+        // then: he is let go of it, its events collapsed so that none of them names him, and listed nowhere
         assert_eq!(
             told_since_founding(&bench, "project_shared", 1).await,
-            vec![MembersEvent::Removed { account: bo() }]
+            vec![MembersEvent::Snapshotted {
+                members: vec![Member {
+                    account: ada(),
+                    role: Role::Owner,
+                }],
+                disbanded: false,
+            }]
         );
         assert!(
             bench

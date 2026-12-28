@@ -115,6 +115,19 @@ impl AssetsCore {
     /// A tombstone keeps a late, outdated message from bringing deleted data back.
     /// Once it is old enough, no such message can arrive any more.
     /// Returns how many tombstones were deleted.
+    /// Forgets whole the assets deleted before the time given, at most `at_most` of them,
+    /// their events and the mark of when they ended. Tells how many it looked at.
+    pub async fn forget_ended_assets(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, AssetsError> {
+        Ok(self
+            .events
+            .forget_ended_before(&*self.transactions, before, at_most)
+            .await?)
+    }
+
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,

@@ -104,8 +104,7 @@ pub enum BoardEvent {
 /// Personal data: none. It holds its project and where its ideas sit.
 /// Kept to lay out the ideas of its project.
 /// Cleaned up: `discard-boards-of-deleted-project` discards it when its project is deleted.
-/// Its events stay in the event store.
-// TODO D2: forget the stream 90 days after the board is discarded
+/// `forget-ended-boards` forgets its events 90 days after it was discarded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Board {
     project: ProjectLink,
@@ -409,6 +408,10 @@ impl Aggregate for Board {
                 self.discarded = *discarded;
             }
         }
+    }
+
+    fn has_ended(&self) -> bool {
+        self.discarded
     }
 
     fn snapshot(&self) -> BoardEvent {

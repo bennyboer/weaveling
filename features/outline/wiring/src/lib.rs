@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use belonging::{Belongings, InMemoryBelongings};
 use chores::{ChoreLeases, InMemoryChoreLeases};
-use eventsourcing::EventStore;
+use eventsourcing::{EventStore, ForgetEndedStreams};
 use live::{BroadcastChangesListener, Broadcaster};
 use outbox::Outbox;
 use outline_catalog::InMemoryOutlineCatalog;
@@ -120,6 +120,14 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(tell_state),
         ])
         .doing_chores(vec![
+            Arc::new(ForgetEndedStreams::of(
+                "forget-ended-outlines",
+                outlines.clone(),
+                |outlines: OutlinesCore, before, at_most| async move {
+                    outlines.forget_ended_outlines(before, at_most).await
+                },
+                context.clock.clone(),
+            )),
             Arc::new(ForgetOldTombstones::of(
                 "forget-old-outline-tombstones",
                 outlines.clone(),
@@ -362,11 +370,13 @@ mod tests {
         }
 
         // when: its chores are handed over
-        let [chore, hearings] = wired.chores.as_slice() else {
-            panic!("the feature hands over two chores");
+        let [ended, chore, hearings] = wired.chores.as_slice() else {
+            panic!("the feature hands over three chores");
         };
 
-        // then: one forgets old hearings
+        // then: one forgets the outlines discarded long ago
+        assert_eq!(ended.named(), "forget-ended-outlines");
+        // and: one forgets old hearings
         assert_eq!(hearings.named(), "forget-old-outline-hearings");
         // and: the other forgets only the long gone tombstone, no membership having ended
         assert_eq!(chore.named(), "forget-old-outline-tombstones");

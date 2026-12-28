@@ -3,20 +3,20 @@ use std::sync::Arc;
 use authorizing::AllowingEverything;
 use clock::FixedClock;
 use eventsourcing::{
-    AccountId, Agent, EventStore, FailsAppending, InMemoryEventStore, ServiceError, StoreError,
-    Version,
+    AccountId, Agent, AggregateId, EventStore, FailsAppending, InMemoryEventStore, ServiceError,
+    StoreError, Version,
 };
 use inbox::{InMemoryInbox, Inboxed};
 use members_catalog::InMemoryMembershipCatalog;
 use members_core::{
-    AccountParts, InMemoryAccountPeople, InMemoryTombstones, MembersCore, MembersCoreError,
+    AccountParts, InMemoryAccountPeople, InMemoryTombstones, KIND, MembersCore, MembersCoreError,
     MembersError, MembersEvent, MembersStores, ProjectLink, ProjectTrash, Role,
 };
 use members_messaging::DisbandMembersOfDeletedProjectListener;
 use messaging::Listener;
 use projects_contract::DELETED;
 use serde_json::json;
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 use transacting::InMemoryTransactions;
 
 fn core_over(store: Arc<dyn EventStore<MembersEvent>>) -> MembersCore {
@@ -281,7 +281,7 @@ async fn the_trash_of_a_deleted_project_guards_against_a_late_trashing_until_its
 
     // when: the tombstones laid before a moment after the deletion are forgotten
     let forgotten = members
-        .forget_tombstones_laid_before(OffsetDateTime::UNIX_EPOCH + time::Duration::SECOND, 10)
+        .forget_tombstones_laid_before(OffsetDateTime::UNIX_EPOCH + Duration::SECOND, 10)
         .await
         .expect("forgetting should succeed");
     // then: the deleted project's tombstone is among them
@@ -292,4 +292,107 @@ async fn the_trash_of_a_deleted_project_guards_against_a_late_trashing_until_its
         .await
         .expect("remembering should succeed");
     assert!(in_the_trash().await);
+}
+
+#[tokio::test]
+async fn members_disbanded_long_enough_ago_are_forgotten_whole() {
+    // given: a project's members, disbanded
+    let store = Arc::new(InMemoryEventStore::new());
+    let members = core_over(store.clone());
+    members
+        .found(None, "project_1", "account_ada")
+        .await
+        .expect("founding should succeed");
+    members
+        .disband(None, "project_1")
+        .await
+        .expect("disbanding should succeed");
+
+    // when: what was disbanded before a later time is forgotten
+    let looked_at = members
+        .forget_ended_members(OffsetDateTime::UNIX_EPOCH + Duration::SECOND, 10)
+        .await
+        .expect("forgetting should succeed");
+
+    // then: their events are gone
+    assert_eq!(looked_at, 1);
+    assert!(
+        store
+            .read_from(None, &AggregateId::from("project_1"), KIND, Version::ZERO)
+            .await
+            .expect("reading should succeed")
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn members_still_together_are_not_forgotten() {
+    // given: a project's members, together
+    let store = Arc::new(InMemoryEventStore::new());
+    let members = core_over(store.clone());
+    members
+        .found(None, "project_1", "account_ada")
+        .await
+        .expect("founding should succeed");
+
+    // when: what was disbanded long ago is forgotten
+    let looked_at = members
+        .forget_ended_members(OffsetDateTime::UNIX_EPOCH + Duration::SECOND, 10)
+        .await
+        .expect("forgetting should succeed");
+
+    // then: nothing was looked at, and they still have their owner
+    assert_eq!(looked_at, 0);
+    assert_eq!(
+        members
+            .members("project_1", &Agent::Local)
+            .await
+            .expect("listing should succeed")
+            .state
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn an_account_let_go_is_named_in_no_event_of_the_project_any_more() {
+    // given: a project ada founded and grace joined
+    let store = Arc::new(InMemoryEventStore::new());
+    let members = core_over(store.clone());
+    members
+        .found(None, "project_1", "account_ada")
+        .await
+        .expect("founding should succeed");
+    members
+        .join(None, "project_1", "account_grace", Role::Reader)
+        .await
+        .expect("joining should succeed");
+    // and: listed
+    members
+        .catalogue(None, &ProjectLink::from("project_1"))
+        .await
+        .expect("cataloguing should succeed");
+
+    // when: grace's deleted account is let go
+    members
+        .let_go_of(None, &AccountId::from("account_grace"), Version::of(1))
+        .await
+        .expect("letting go should succeed");
+
+    // then: what is left of the project's events names her nowhere
+    let left = store
+        .read_from(None, &AggregateId::from("project_1"), KIND, Version::ZERO)
+        .await
+        .expect("reading should succeed");
+    assert!(!format!("{left:?}").contains("account_grace"));
+    // and: ada is still the owner
+    assert_eq!(
+        members
+            .members("project_1", &Agent::Local)
+            .await
+            .expect("listing should succeed")
+            .state
+            .len(),
+        1
+    );
 }

@@ -342,3 +342,71 @@ async fn a_outline_opened_before_the_deletion_is_discarded_once_the_sweep_it_ask
         "the sweep reads the registry after the tombstone committed, so it finds the outline"
     );
 }
+
+#[tokio::test]
+async fn an_outline_discarded_long_enough_ago_is_forgotten_whole() {
+    // given: an outline discarded as its project was swept
+    let (wired, sweep) = a_workbench().await;
+    let opened = wired
+        .outlines
+        .open("project_1", &eventsourcing::an_author())
+        .await
+        .expect("opening should succeed")
+        .id;
+    sweep
+        .handle(&asked_to_sweep("project_1"))
+        .await
+        .expect("sweeping should succeed");
+
+    // when: what was discarded before a later time is forgotten
+    let looked_at = wired
+        .outlines
+        .forget_ended_outlines(clock::at(1_001), 10)
+        .await
+        .expect("forgetting should succeed");
+
+    // then: its events are gone
+    assert_eq!(looked_at, 1);
+    assert!(
+        wired
+            .store
+            .read_from(None, &AggregateId::from(&opened), KIND, Version::ZERO)
+            .await
+            .expect("reading should succeed")
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn an_outline_discarded_lately_is_kept() {
+    // given: an outline discarded as its project was swept
+    let (wired, sweep) = a_workbench().await;
+    let opened = wired
+        .outlines
+        .open("project_1", &eventsourcing::an_author())
+        .await
+        .expect("opening should succeed")
+        .id;
+    sweep
+        .handle(&asked_to_sweep("project_1"))
+        .await
+        .expect("sweeping should succeed");
+
+    // when: what was discarded before that time is forgotten
+    let looked_at = wired
+        .outlines
+        .forget_ended_outlines(clock::at(1_000), 10)
+        .await
+        .expect("forgetting should succeed");
+
+    // then: it is kept
+    assert_eq!(looked_at, 0);
+    assert!(
+        !wired
+            .store
+            .read_from(None, &AggregateId::from(&opened), KIND, Version::ZERO)
+            .await
+            .expect("reading should succeed")
+            .is_empty()
+    );
+}

@@ -1,8 +1,5 @@
-mod forgetting;
-
 use std::sync::Arc;
 
-use crate::forgetting::ForgetOldLiftedBlocks;
 use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownAccounts};
 use blocks_core::{
     AddressLinkMailing, BlockCatalog, BlockEvent, BlockStores, BlocksCore, Guards, KnownAccounts,
@@ -13,7 +10,7 @@ use blocks_messaging::{
     ForgetDeletedAccountsListener, RememberAccountAddressesListener, RememberProjectsListener,
 };
 use chores::{ChoreLeases, InMemoryChoreLeases};
-use eventsourcing::EventStore;
+use eventsourcing::{EventStore, ForgetEndedStreams};
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use limits::{ForgetOldTries, InMemoryThrottles, RateLimiter, Throttles, TriesLimit};
 use mailing::Mailer;
@@ -139,7 +136,14 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 },
                 context.clock.clone(),
             )),
-            Arc::new(ForgetOldLiftedBlocks::new(blocks.clone())),
+            Arc::new(ForgetEndedStreams::of(
+                "forget-ended-blocks",
+                blocks.clone(),
+                |blocks: BlocksCore, before, at_most| async move {
+                    blocks.forget_ended_blocks(before, at_most).await
+                },
+                context.clock.clone(),
+            )),
             Arc::new(ForgetOldTries::new(
                 "forget-old-blocks-tries",
                 ports.throttles.clone(),
@@ -464,8 +468,8 @@ mod tests {
         let [chore, lifted, tries, hearings] = wired.chores.as_slice() else {
             panic!("the feature hands over four chores");
         };
-        // and: one forgets the blocks by an address lifted long ago
-        assert_eq!(lifted.named(), "forget-old-lifted-blocks");
+        // and: one forgets the blocks lifted or forgotten long ago
+        assert_eq!(lifted.named(), "forget-ended-blocks");
 
         // then: one forgets old hearings, and one the old tries at asking for an address's link
         assert_eq!(hearings.named(), "forget-old-blocks-hearings");

@@ -227,6 +227,8 @@ fn a_deleted_copy_accepts_no_changes() {
     // given: a deleted copy
     let deleted = decided(&a_copy(), ReadingCopyCommand::Delete).expect("deleting should succeed");
     assert!(deleted.is_deleted());
+    // and: it has ended, for its events to be forgotten in time
+    assert!(deleted.has_ended());
 
     // expect: renaming, extending and deleting it again are refused
     for command in [

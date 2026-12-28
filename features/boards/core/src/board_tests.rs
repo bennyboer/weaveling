@@ -936,6 +936,8 @@ fn a_discarded_board_still_says_what_it_held() {
 
     // then: it says it is discarded
     assert!(board.is_discarded());
+    // and: it has ended, for its events to be forgotten in time
+    assert!(board.has_ended());
     // and: it still holds the idea
     assert_eq!(
         pinned_order(&board),

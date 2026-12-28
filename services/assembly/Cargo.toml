@@ -63,6 +63,9 @@ feedback-wiring = { version = "0.1.0", path = "../../features/feedback/wiring", 
 assets-wiring = { version = "0.1.0", path = "../../features/assets/wiring", package = "weaveling-assets-wiring" }
 runtime = { version = "0.1.0", path = "../../libraries/runtime", package = "weaveling-runtime" }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+axum = { workspace = true, features = ["tokio"] }
+
 [features]
 default = ["postgres", "sqlite"]
 postgres = [

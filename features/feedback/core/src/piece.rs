@@ -237,7 +237,7 @@ pub enum FeedbackEvent {
 /// `feedback-drop-drafts-of-guests-gone` deletes a guest's drafts once their shut-out settled or they were forgotten.
 /// What a deleted account or a forgotten guest submitted stays, unless they asked for their comments to go:
 /// then it is erased, keeping its place without its words or its writer, so the replies on it still read.
-// TODO D2: forget the stream 90 days after a piece is deleted
+/// `forget-ended-feedback` forgets the events of a deleted piece, and with them its writer, 90 days after it was deleted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Feedback {
     project: ProjectLink,
@@ -703,6 +703,10 @@ impl Aggregate for Feedback {
                 self.erased = *erased;
             }
         }
+    }
+
+    fn has_ended(&self) -> bool {
+        self.deleted
     }
 
     fn snapshot(&self) -> FeedbackEvent {

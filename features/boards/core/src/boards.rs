@@ -321,6 +321,18 @@ impl BoardsCore {
         }
     }
 
+    /// Forgets whole the boards discarded before the time given, at most `at_most` of them,
+    /// their events and the mark of when they ended. Tells how many it looked at.
+    pub async fn forget_ended_boards(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, BoardsError> {
+        self.service
+            .forget_ended_before(&*self.transactions, before, at_most)
+            .await
+    }
+
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,

@@ -42,6 +42,8 @@ const LET_GO: &str = "
     WHERE outline = ?1 AND attachment_type = ?2 AND attachment_id = ?3
 ";
 
+const FORGET_INDEX_VERSION: &str = "DELETE FROM outline_index_versions WHERE outline = ?1";
+
 const INDEXED_AS_OF: &str = "
     INSERT INTO outline_index_versions (outline, version)
     VALUES (?1, ?2)
@@ -283,5 +285,19 @@ impl OutlineCatalog for SqliteOutlineCatalog {
                 rows::attachment_from(&attachment_type, &attachment_id)
             })
             .collect()
+    }
+
+    async fn forget_index_version(
+        &self,
+        transaction: &mut Transaction,
+        outline: OutlineId,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(FORGET_INDEX_VERSION)
+            .bind(outline.to_string())
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
     }
 }

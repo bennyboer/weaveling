@@ -37,8 +37,7 @@ impl CatalogError {
 /// `index-attachments` then forgets what it held.
 /// `discard-outlines-of-deleted-project` discards the outline of a deleted project.
 /// `forget-old-outline-tombstones` forgets old tombstones.
-/// The index versions are not cleaned up yet.
-// TODO D2: forget an outline's index version 90 days after it is discarded
+/// `forget-ended-outlines` forgets an outline's index version with its events, 90 days after it was discarded.
 #[async_trait]
 pub trait OutlineCatalog: Send + Sync {
     async fn remember(
@@ -82,6 +81,13 @@ pub trait OutlineCatalog: Send + Sync {
         transaction: &mut Transaction,
         outline: OutlineId,
     ) -> Result<Vec<Attachment>, CatalogError>;
+
+    /// Forgets the version the outline's attachments were read at, as its events are forgotten.
+    async fn forget_index_version(
+        &self,
+        transaction: &mut Transaction,
+        outline: OutlineId,
+    ) -> Result<(), CatalogError>;
 }
 
 impl OutlineSummary {

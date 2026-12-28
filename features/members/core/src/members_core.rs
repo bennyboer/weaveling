@@ -319,6 +319,34 @@ impl MembersCore {
 
     /// Forgets the accounts that stopped leaving, and the tombstones of projects deleted, before the given time.
     /// By then, no message about their leaving or their trash can be retried any more.
+    /// Forgets whole the members of projects disbanded before the time given, at most `at_most` of them:
+    /// their events, the mark of when they ended and the version they were listed at.
+    /// Tells how many it looked at.
+    pub async fn forget_ended_members(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, MembersCoreError> {
+        let due = self.service.ended_before(before, at_most).await?;
+        for project in &due {
+            transacting::retrying!(&*self.transactions, |transaction| {
+                if self
+                    .service
+                    .forget_if_ended_before(transaction, project, before)
+                    .await?
+                {
+                    self.catalog
+                        .forget_member_list(transaction, project)
+                        .await?;
+                }
+
+                Ok::<_, MembersCoreError>(())
+            })?;
+        }
+
+        Ok(u64::try_from(due.len()).unwrap_or(u64::MAX))
+    }
+
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,
@@ -399,6 +427,7 @@ impl MembersCore {
             Err(MembersCoreError::Events(ServiceError::Refused(MembersError::Disbanded))) => {}
             let_go => {
                 let_go?;
+                self.service.compact(transaction, project).await?;
             }
         }
 

@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use clock::Clock;
 use thiserror::Error;
-use transacting::{Failure, LostRace, Transaction};
+use time::OffsetDateTime;
+use transacting::{Failure, LostRace, Transaction, Transactions};
 
 use crate::agent::Agent;
 use crate::aggregate::{Aggregate, AggregateId, AggregateType};
@@ -217,11 +218,16 @@ where
         command: A::Command,
         agent: &Agent,
     ) -> Outcome<A> {
+        let had_ended = standing
+            .as_ref()
+            .is_some_and(|standing| standing.state.has_ended());
         let Some(decided) = self.decided(aggregate, standing, expected, command, agent)? else {
             return Ok(Appended::nothing_at(expected));
         };
         self.store
             .append(transaction, aggregate, A::KIND, expected, &decided.stream)
+            .await?;
+        self.mark_whether_ended(transaction, aggregate, had_ended, &decided)
             .await?;
         let version = self
             .snapshot_if_due(
@@ -281,6 +287,86 @@ where
             state,
             landed,
         }))
+    }
+
+    async fn mark_whether_ended(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        had_ended: bool,
+        decided: &Decided<A>,
+    ) -> Result<(), ServiceError<A::Error>> {
+        match (had_ended, decided.state.has_ended()) {
+            (false, true) => {
+                let at = decided
+                    .stream
+                    .last()
+                    .expect("a non-empty batch was just stamped")
+                    .metadata
+                    .occurred_at;
+                self.store
+                    .mark_ended(transaction, aggregate, A::KIND, at)
+                    .await?;
+            }
+            (true, false) => {
+                self.store
+                    .mark_going_on(transaction, aggregate, A::KIND)
+                    .await?;
+            }
+            _ => {}
+        }
+
+        Ok(())
+    }
+
+    /// The aggregates that ended before the time given, at most `at_most` of them,
+    /// those that ended first coming first.
+    pub async fn ended_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, ServiceError<A::Error>> {
+        Ok(self.store.ended_before(A::KIND, before, at_most).await?)
+    }
+
+    /// Forgets the whole stream of the aggregate if it ended before the time given,
+    /// and tells whether it did. One that came back since, or ended later, is left as it is.
+    pub async fn forget_if_ended_before(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        before: OffsetDateTime,
+    ) -> Result<bool, ServiceError<A::Error>> {
+        let ended_long_ago = self
+            .store
+            .ended_at(Some(&mut *transaction), aggregate, A::KIND)
+            .await?
+            .is_some_and(|ended| ended < before);
+        if ended_long_ago {
+            self.store.forget(transaction, aggregate, A::KIND).await?;
+        }
+
+        Ok(ended_long_ago)
+    }
+
+    /// Forgets whole the streams that ended before the time given, at most `at_most` of them,
+    /// each in a short transaction of its own. Tells how many it looked at.
+    /// A feature that keeps more of an aggregate than its stream forgets it with its own method instead.
+    pub async fn forget_ended_before(
+        &self,
+        transactions: &dyn Transactions,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, ServiceError<A::Error>> {
+        let due = self.ended_before(before, at_most).await?;
+        for aggregate in &due {
+            transacting::retrying!(transactions, |transaction| {
+                self.forget_if_ended_before(transaction, aggregate, before)
+                    .await
+            })?;
+        }
+
+        Ok(u64::try_from(due.len()).unwrap_or(u64::MAX))
     }
 
     /// Forgets every message the aggregate sent that is already published.

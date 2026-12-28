@@ -1272,6 +1272,45 @@ impl EventStore<SampleEvent> for BalksOnce {
             .forget_published(transaction, aggregate, kind)
             .await
     }
+
+    async fn mark_ended(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+        at: OffsetDateTime,
+    ) -> Result<(), StoreError> {
+        self.inner
+            .mark_ended(transaction, aggregate, kind, at)
+            .await
+    }
+
+    async fn mark_going_on(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+    ) -> Result<(), StoreError> {
+        self.inner.mark_going_on(transaction, aggregate, kind).await
+    }
+
+    async fn ended_at(
+        &self,
+        within: Option<&mut Transaction>,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+    ) -> Result<Option<OffsetDateTime>, StoreError> {
+        self.inner.ended_at(within, aggregate, kind).await
+    }
+
+    async fn ended_before(
+        &self,
+        kind: AggregateType,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError> {
+        self.inner.ended_before(kind, before, at_most).await
+    }
 }
 
 struct RefusesSnapshots {
@@ -1398,6 +1437,45 @@ impl EventStore<SampleEvent> for RefusesSnapshots {
         self.inner
             .forget_published(transaction, aggregate, kind)
             .await
+    }
+
+    async fn mark_ended(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+        at: OffsetDateTime,
+    ) -> Result<(), StoreError> {
+        self.inner
+            .mark_ended(transaction, aggregate, kind, at)
+            .await
+    }
+
+    async fn mark_going_on(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+    ) -> Result<(), StoreError> {
+        self.inner.mark_going_on(transaction, aggregate, kind).await
+    }
+
+    async fn ended_at(
+        &self,
+        within: Option<&mut Transaction>,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+    ) -> Result<Option<OffsetDateTime>, StoreError> {
+        self.inner.ended_at(within, aggregate, kind).await
+    }
+
+    async fn ended_before(
+        &self,
+        kind: AggregateType,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError> {
+        self.inner.ended_before(kind, before, at_most).await
     }
 }
 
@@ -1948,6 +2026,45 @@ impl EventStore<SampleEvent> for Yielding {
             .forget_published(transaction, aggregate, kind)
             .await
     }
+
+    async fn mark_ended(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+        at: OffsetDateTime,
+    ) -> Result<(), StoreError> {
+        self.inner
+            .mark_ended(transaction, aggregate, kind, at)
+            .await
+    }
+
+    async fn mark_going_on(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+    ) -> Result<(), StoreError> {
+        self.inner.mark_going_on(transaction, aggregate, kind).await
+    }
+
+    async fn ended_at(
+        &self,
+        within: Option<&mut Transaction>,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+    ) -> Result<Option<OffsetDateTime>, StoreError> {
+        self.inner.ended_at(within, aggregate, kind).await
+    }
+
+    async fn ended_before(
+        &self,
+        kind: AggregateType,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError> {
+        self.inner.ended_before(kind, before, at_most).await
+    }
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -2103,5 +2220,173 @@ fn a_write_aimed_at_a_version_is_tried_once_and_one_aimed_at_none_until_it_stops
         (tries_for(Some(Version::of(3))), tries_for(None)),
         (1, transacting::retrying::TRIES),
         "a conflict with the version named is the answer, a 412, never papered over"
+    );
+}
+
+fn a_service_at(
+    store: Arc<InMemoryEventStore<SampleEvent>>,
+    now: OffsetDateTime,
+) -> EventSourcingService<Sample> {
+    EventSourcingService::new(store, Arc::new(FixedClock::new(now)))
+}
+
+#[tokio::test]
+async fn a_sample_that_ends_is_marked_with_when_it_ended() {
+    // given: a created sample
+    let store = a_store();
+    let service = a_service_at(store.clone(), clock::at(1_000));
+    let id = a_created_sample(&service).await;
+    // and: it has not ended
+    assert_eq!(
+        store
+            .ended_at(None, &id, sample::SAMPLE)
+            .await
+            .expect("reading should succeed"),
+        None
+    );
+
+    // when: it is deleted
+    service
+        .execute_committed(&id, SampleCommand::Delete, &crate::an_author())
+        .await
+        .expect("deleting should succeed");
+
+    // then: it ended when it was deleted
+    assert_eq!(
+        store
+            .ended_at(None, &id, sample::SAMPLE)
+            .await
+            .expect("reading should succeed"),
+        Some(clock::at(1_000))
+    );
+}
+
+#[tokio::test]
+async fn a_sample_that_comes_back_has_not_ended_any_more() {
+    // given: a deleted sample
+    let store = a_store();
+    let service = a_service_at(store.clone(), clock::at(1_000));
+    let id = a_created_sample(&service).await;
+    service
+        .execute_committed(&id, SampleCommand::Delete, &crate::an_author())
+        .await
+        .expect("deleting should succeed");
+
+    // when: it is restored
+    service
+        .execute_committed(&id, SampleCommand::Restore, &crate::an_author())
+        .await
+        .expect("restoring should succeed");
+
+    // then: it has not ended
+    assert_eq!(
+        store
+            .ended_at(None, &id, sample::SAMPLE)
+            .await
+            .expect("reading should succeed"),
+        None
+    );
+}
+
+#[tokio::test]
+async fn the_streams_that_ended_before_a_time_are_forgotten_whole_and_the_rest_kept() {
+    // given: a sample deleted at one time
+    let store = a_store();
+    let early = a_service_at(store.clone(), clock::at(1_000));
+    let ended_early = AggregateId::from("sample_ended_early");
+    early
+        .begin_committed(&ended_early, a_creation(), &crate::an_author())
+        .await
+        .expect("creating should succeed");
+    early
+        .execute_committed(&ended_early, SampleCommand::Delete, &crate::an_author())
+        .await
+        .expect("deleting should succeed");
+    // and: one deleted later
+    let late = a_service_at(store.clone(), clock::at(2_000));
+    let ended_late = AggregateId::from("sample_ended_late");
+    late.begin_committed(&ended_late, a_creation(), &crate::an_author())
+        .await
+        .expect("creating should succeed");
+    late.execute_committed(&ended_late, SampleCommand::Delete, &crate::an_author())
+        .await
+        .expect("deleting should succeed");
+    // and: one going on
+    let going_on = AggregateId::from("sample_going_on");
+    early
+        .begin_committed(&going_on, a_creation(), &crate::an_author())
+        .await
+        .expect("creating should succeed");
+
+    // when: what ended before the later time is forgotten
+    let looked_at = late
+        .forget_ended_before(&InMemoryTransactions::new(), clock::at(2_000), 10)
+        .await
+        .expect("forgetting should succeed");
+
+    // then: only the one that ended early was looked at and forgotten
+    assert_eq!(looked_at, 1);
+    assert!(
+        late.latest_if_any(None, &ended_early)
+            .await
+            .expect("reading should succeed")
+            .is_none()
+    );
+    // and: nothing says it ended
+    assert_eq!(
+        store
+            .ended_at(None, &ended_early, sample::SAMPLE)
+            .await
+            .expect("reading should succeed"),
+        None
+    );
+    // and: the others are kept
+    assert!(
+        late.latest_if_any(None, &ended_late)
+            .await
+            .expect("reading should succeed")
+            .is_some()
+    );
+    assert!(
+        late.latest_if_any(None, &going_on)
+            .await
+            .expect("reading should succeed")
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn a_stream_that_ended_later_than_asked_is_not_forgotten() {
+    // given: a sample deleted
+    let store = a_store();
+    let service = a_service_at(store.clone(), clock::at(2_000));
+    let id = a_created_sample(&service).await;
+    service
+        .execute_committed(&id, SampleCommand::Delete, &crate::an_author())
+        .await
+        .expect("deleting should succeed");
+
+    // when: it is forgotten if it ended before an earlier time
+    let mut transaction = InMemoryTransactions::new()
+        .begin()
+        .await
+        .expect("beginning should succeed");
+    let forgotten = service
+        .forget_if_ended_before(&mut transaction, &id, clock::at(2_000))
+        .await
+        .expect("forgetting should succeed");
+    transaction
+        .finish()
+        .await
+        .expect("finishing should succeed");
+
+    // then: it is kept
+    assert!(!forgotten);
+    assert!(
+        service
+            .latest_if_any(None, &id)
+            .await
+            .expect("reading should succeed")
+            .is_some()
     );
 }

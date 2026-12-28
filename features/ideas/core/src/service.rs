@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use clock::Clock;
 use eventsourcing::{Agent, AggregateId, EventSourcingService, EventStore, Standing, Version};
-use transacting::Transaction;
+use time::OffsetDateTime;
+use transacting::{Transaction, Transactions};
 
 use crate::error::IdeasError;
 use crate::id::IdeaId;
@@ -21,6 +22,20 @@ impl IdeaService {
             events: Arc::new(EventSourcingService::new(store, clock.clone())),
             clock,
         }
+    }
+
+    /// Forgets whole the ideas that ended before the time given, at most `at_most` of them,
+    /// and tells how many it looked at.
+    pub async fn forget_ended_before(
+        &self,
+        transactions: &dyn Transactions,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, IdeasError> {
+        Ok(self
+            .events
+            .forget_ended_before(transactions, before, at_most)
+            .await?)
     }
 
     pub async fn capture(

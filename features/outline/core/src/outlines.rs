@@ -461,6 +461,34 @@ impl OutlinesCore {
         }
     }
 
+    /// Forgets whole the outlines discarded before the time given, at most `at_most` of them:
+    /// their events, the mark of when they ended and the version they were indexed at.
+    /// Tells how many it looked at.
+    pub async fn forget_ended_outlines(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, OutlinesError> {
+        let due = self.service.ended_before(before, at_most).await?;
+        for outline in &due {
+            transacting::retrying!(&*self.transactions, |transaction| {
+                if self
+                    .service
+                    .forget_if_ended_before(transaction, *outline, before)
+                    .await?
+                {
+                    self.catalog
+                        .forget_index_version(transaction, *outline)
+                        .await?;
+                }
+
+                Ok::<_, OutlinesError>(())
+            })?;
+        }
+
+        Ok(u64::try_from(due.len()).unwrap_or(u64::MAX))
+    }
+
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,

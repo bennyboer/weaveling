@@ -5,7 +5,7 @@ use std::time::Duration;
 use accounts_support::InMemoryAccountPeople;
 use async_trait::async_trait;
 use chores::{Chore, ChoreLeases, InMemoryChoreLeases};
-use eventsourcing::EventStore;
+use eventsourcing::{EventStore, ForgetEndedStreams};
 use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
 use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles};
 use live::{Broadcaster, Teller};
@@ -154,6 +154,14 @@ pub async fn wire_telling(
             Arc::new(DeleteCopiesOfDeletedProjectListener::new(readings.clone())),
         ])
         .doing_chores(vec![
+            Arc::new(ForgetEndedStreams::of(
+                "forget-ended-reading-copies",
+                readings.clone(),
+                |readings: ReadingsCore, before, at_most| async move {
+                    readings.forget_ended_reading_copies(before, at_most).await
+                },
+                context.clock.clone(),
+            )),
             Arc::new(DeleteDueCopies {
                 readings: readings.clone(),
             }),
@@ -473,11 +481,13 @@ mod tests {
         }
 
         // when: its chores are looked at
-        let [due, tombstones, hearings, tries] = wired.chores.as_slice() else {
-            panic!("the feature hands over four chores");
+        let [ended, due, tombstones, hearings, tries] = wired.chores.as_slice() else {
+            panic!("the feature hands over five chores");
         };
 
-        // then: one deletes the copies due for deletion, one forgets the old records of who may read, one old hearings and one old tries
+        // then: one forgets the copies deleted long ago
+        assert_eq!(ended.named(), "forget-ended-reading-copies");
+        // and: one deletes the copies due for deletion, one forgets the old records of who may read, one old hearings and one old tries
         assert_eq!(due.named(), "delete-due-reading-copies");
         assert_eq!(tombstones.named(), "forget-old-readings-tombstones");
         assert_eq!(hearings.named(), "forget-old-readings-hearings");

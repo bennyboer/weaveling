@@ -18,6 +18,7 @@ pub const BEFORE_KINDS: Version = Version::of(1);
 pub const TITLE_UPDATED: EventName = EventName::of("TITLE_UPDATED");
 pub const DESCRIPTION_UPDATED: EventName = EventName::of("DESCRIPTION_UPDATED");
 pub const DELETED: EventName = EventName::of("DELETED");
+pub const RESTORED: EventName = EventName::of("RESTORED");
 pub const CORRECTED: EventName = EventName::of("CORRECTED");
 pub const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 pub const SHELVED: EventName = EventName::of("SHELVED");
@@ -29,6 +30,7 @@ pub enum SampleCommand {
     UpdateDescription(String),
     Rewrite { title: String, description: String },
     Delete,
+    Restore,
     Shelve(String),
 }
 
@@ -56,6 +58,7 @@ pub enum SampleEvent {
     DescriptionUpdated(String),
     Corrected(String),
     Deleted,
+    Restored,
     Shelved(String),
     Snapshotted {
         title: String,
@@ -80,8 +83,10 @@ pub enum SampleError {
     NotCreatedYet,
     #[error("a sample cannot be created twice")]
     AlreadyCreated,
-    #[error("a deleted sample accepts no commands")]
+    #[error("a deleted sample accepts no commands but to be restored")]
     Deleted,
+    #[error("only a deleted sample can be restored")]
+    NotDeleted,
 }
 
 impl Event for SampleEvent {
@@ -94,6 +99,7 @@ impl Event for SampleEvent {
             Self::DescriptionUpdated(_) => DESCRIPTION_UPDATED,
             Self::Corrected(_) => CORRECTED,
             Self::Deleted => DELETED,
+            Self::Restored => RESTORED,
             Self::Shelved(_) => SHELVED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
@@ -176,7 +182,10 @@ impl Aggregate for Sample {
         _agent: &Agent,
     ) -> Result<Vec<SampleEvent>, SampleError> {
         if self.deleted {
-            return Err(SampleError::Deleted);
+            return match command {
+                SampleCommand::Restore => Ok(vec![SampleEvent::Restored]),
+                _ => Err(SampleError::Deleted),
+            };
         }
 
         match command {
@@ -190,6 +199,7 @@ impl Aggregate for Sample {
                 SampleEvent::DescriptionUpdated(description),
             ]),
             SampleCommand::Delete => Ok(vec![SampleEvent::Deleted]),
+            SampleCommand::Restore => Err(SampleError::NotDeleted),
             SampleCommand::Shelve(shelf) => {
                 if self.shelf.as_ref() == Some(&shelf) {
                     return Ok(Vec::new());
@@ -209,6 +219,7 @@ impl Aggregate for Sample {
             SampleEvent::DescriptionUpdated(description) => self.description = description.clone(),
             SampleEvent::Corrected(title) => self.title = title.clone(),
             SampleEvent::Deleted => self.deleted = true,
+            SampleEvent::Restored => self.deleted = false,
             SampleEvent::Shelved(shelf) => self.shelf = Some(shelf.clone()),
             SampleEvent::Snapshotted {
                 title,
@@ -244,6 +255,10 @@ impl Aggregate for Sample {
                 already => already,
             }),
         ]
+    }
+
+    fn has_ended(&self) -> bool {
+        self.deleted
     }
 
     fn snapshot(&self) -> SampleEvent {

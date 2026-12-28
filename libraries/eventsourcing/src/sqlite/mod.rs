@@ -1,3 +1,4 @@
+mod ending;
 mod reading;
 mod schema;
 mod writing;
@@ -9,6 +10,7 @@ pub use schema::migrations;
 
 use async_trait::async_trait;
 use sqlx::SqlitePool;
+use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::aggregate::{AggregateId, AggregateType};
@@ -113,7 +115,45 @@ where
         kind: AggregateType,
     ) -> Result<(), StoreError> {
         self.forget_stream(transaction, aggregate, kind).await?;
+        self.unmark(transaction, aggregate, kind).await?;
         self.forget_published(transaction, aggregate, kind).await
+    }
+
+    async fn mark_ended(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+        at: OffsetDateTime,
+    ) -> Result<(), StoreError> {
+        self.mark(transaction, aggregate, kind, at).await
+    }
+
+    async fn mark_going_on(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+    ) -> Result<(), StoreError> {
+        self.unmark(transaction, aggregate, kind).await
+    }
+
+    async fn ended_at(
+        &self,
+        within: Option<&mut Transaction>,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+    ) -> Result<Option<OffsetDateTime>, StoreError> {
+        self.marked_at(within, aggregate, kind).await
+    }
+
+    async fn ended_before(
+        &self,
+        kind: AggregateType,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError> {
+        self.marked_before(kind, before, at_most).await
     }
 
     async fn forget_published(

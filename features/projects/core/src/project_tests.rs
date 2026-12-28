@@ -157,6 +157,8 @@ fn deleting_marks_the_project_without_erasing_what_it_was() {
 
     // then: it is deleted
     assert!(project.is_deleted());
+    // and: it has ended, for its events to be forgotten in time
+    assert!(project.has_ended());
     // and: it still has its name
     assert_eq!(
         project.name().as_str(),

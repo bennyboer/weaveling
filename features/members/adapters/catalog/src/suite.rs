@@ -214,6 +214,42 @@ async fn memberships(
         .expect("listing memberships should succeed")
 }
 
+pub async fn a_forgotten_member_list_takes_any_version_again(
+    catalog: &Committing<'_, impl MembershipCatalog>,
+) {
+    // given: a project's members listed at a version
+    remembered(
+        catalog,
+        &members_of("project_1", 5, &[(ada(), Role::Owner)]),
+    )
+    .await;
+
+    // when: its list is forgotten
+    let mut transaction = catalog.begun().await;
+    catalog
+        .uncommitted()
+        .forget_member_list(&mut transaction, &a_project("project_1"))
+        .await
+        .expect("forgetting should succeed");
+    transaction
+        .finish()
+        .await
+        .expect("finishing should succeed");
+    // and: an older version is heard
+    remembered(
+        catalog,
+        &members_of("project_1", 1, &[(grace(), Role::Owner)]),
+    )
+    .await;
+
+    // then: the older version is listed
+    assert_eq!(
+        role(catalog, "project_1", &grace()).await,
+        Some(Role::Owner),
+        "nothing is left of the version it was listed at"
+    );
+}
+
 pub async fn an_empty_catalog_knows_nobody_in_any_project(
     catalog: &Committing<'_, impl MembershipCatalog>,
 ) {
@@ -817,6 +853,10 @@ macro_rules! catalog_conformance_case {
 #[macro_export]
 macro_rules! conformance_tests {
     ($workbench:ty) => {
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_forgotten_member_list_takes_any_version_again
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             what_was_remembered_in_a_transaction_that_is_dropped_is_gone

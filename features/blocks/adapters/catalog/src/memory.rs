@@ -15,11 +15,10 @@ mod snapshotted;
 #[cfg(test)]
 mod snapshotted_tests;
 
-/// The active blocks, and since when each lifted one is lifted, kept in memory.
+/// The active blocks, kept in memory.
 #[derive(Debug, Default)]
 pub struct InMemoryBlockCatalog {
     active: Arc<RwLock<Vec<BlockSummary>>>,
-    lifted: Arc<RwLock<HashMap<BlockId, OffsetDateTime>>>,
 }
 
 impl InMemoryBlockCatalog {
@@ -34,16 +33,9 @@ impl InMemoryBlockCatalog {
             .expect("block catalog lock poisoned")
             .clone();
         let into = self.active.clone();
-        let lifted_before = self
-            .lifted
-            .read()
-            .expect("block catalog lock poisoned")
-            .clone();
-        let into_lifted = self.lifted.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("block catalog lock poisoned") = before;
-            *into_lifted.write().expect("block catalog lock poisoned") = lifted_before;
         })
         .map_err(CatalogError::backend)
     }
@@ -223,54 +215,6 @@ impl BlockCatalog for InMemoryBlockCatalog {
         by: &BlockedBy,
     ) -> Result<Vec<BlockSummary>, CatalogError> {
         Ok(self.page(|held| &held.by == by, None, usize::MAX))
-    }
-
-    async fn remember_lifted(
-        &self,
-        transaction: &mut Transaction,
-        block: &BlockId,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        self.lifted
-            .write()
-            .expect("block catalog lock poisoned")
-            .insert(*block, at);
-
-        Ok(())
-    }
-
-    async fn forget_lifted(
-        &self,
-        transaction: &mut Transaction,
-        block: &BlockId,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        self.lifted
-            .write()
-            .expect("block catalog lock poisoned")
-            .remove(block);
-
-        Ok(())
-    }
-
-    async fn lifted_before(
-        &self,
-        before: OffsetDateTime,
-        at_most: usize,
-    ) -> Result<Vec<BlockId>, CatalogError> {
-        let mut due: Vec<(OffsetDateTime, BlockId)> = self
-            .lifted
-            .read()
-            .expect("block catalog lock poisoned")
-            .iter()
-            .filter(|(_, at)| **at < before)
-            .map(|(block, at)| (*at, *block))
-            .collect();
-        due.sort();
-        due.truncate(at_most);
-
-        Ok(due.into_iter().map(|(_, block)| block).collect())
     }
 }
 

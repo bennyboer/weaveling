@@ -1,8 +1,12 @@
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
+#[cfg(not(target_arch = "wasm32"))]
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use admitting::Recognised;
-use axum::extract::{ConnectInfo, Request, State};
+#[cfg(not(target_arch = "wasm32"))]
+use axum::extract::ConnectInfo;
+use axum::extract::{Request, State};
 use axum::http::Method;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -62,6 +66,7 @@ pub async fn holding_back(
 /// the address of whoever connected. A proxy such as Caddy sets the forwarded address itself,
 /// so a caller cannot choose it. Served without a proxy, a caller could name any address.
 /// Only the very last forwarded address is taken, as any before it are the caller's own words.
+/// In the browser's demo nobody connects, so only a forwarded address counts there.
 pub fn asked_from(request: &Request) -> Option<IpAddr> {
     let forwarded = request
         .headers()
@@ -72,12 +77,20 @@ pub fn asked_from(request: &Request) -> Option<IpAddr> {
         .and_then(|value| value.rsplit(',').next())
         .and_then(|last| last.trim().parse::<IpAddr>().ok());
 
-    forwarded.or_else(|| {
-        request
-            .extensions()
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|ConnectInfo(connected)| connected.ip())
-    })
+    forwarded.or_else(|| crate::each_ip_address::connected_from(request))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn connected_from(request: &Request) -> Option<IpAddr> {
+    request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ConnectInfo(connected)| connected.ip())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn connected_from(_request: &Request) -> Option<IpAddr> {
+    None
 }
 
 #[cfg(test)]

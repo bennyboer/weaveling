@@ -15,3 +15,13 @@ CREATE TABLE events (
 );
 
 CREATE INDEX events_snapshots ON events (aggregate, kind, version DESC) WHERE is_snapshot;
+
+CREATE TABLE ended_streams (
+    aggregate   TEXT    NOT NULL,
+    kind        TEXT    NOT NULL,
+    ended_at    INTEGER NOT NULL,
+
+    PRIMARY KEY (aggregate, kind)
+);
+
+CREATE INDEX ended_streams_by_time ON ended_streams (kind, ended_at, aggregate);

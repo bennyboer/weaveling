@@ -3,7 +3,7 @@ use std::sync::Arc;
 use authorizing::Authorizer;
 use chores::{ChoreLeases, InMemoryChoreLeases};
 use clock::Clock;
-use eventsourcing::EventStore;
+use eventsourcing::{EventStore, ForgetEndedStreams};
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::{BroadcastChangesListener, Broadcaster};
 use members_catalog::InMemoryMembershipCatalog;
@@ -297,6 +297,14 @@ impl Feature for MembersFeature {
                 )),
             ])
             .doing_chores(vec![
+                Arc::new(ForgetEndedStreams::of(
+                    "forget-ended-members",
+                    members.clone(),
+                    |members: MembersCore, before, at_most| async move {
+                        members.forget_ended_members(before, at_most).await
+                    },
+                    context.clock.clone(),
+                )),
                 Arc::new(hearing.forgetting("forget-old-member-hearings", context.clock.clone())),
                 Arc::new(ForgetOldTombstones::of(
                     "forget-old-member-tombstones",
@@ -409,14 +417,18 @@ mod tests {
                 "broadcast-membership-changes"
             ]
         );
-        // and: it forgets old hearings
+        // and: it forgets the members disbanded long ago, old hearings and old tombstones
         assert_eq!(
             wired
                 .chores
                 .iter()
                 .map(|chore| chore.named())
                 .collect::<Vec<_>>(),
-            ["forget-old-member-hearings", "forget-old-member-tombstones"]
+            [
+                "forget-ended-members",
+                "forget-old-member-hearings",
+                "forget-old-member-tombstones"
+            ]
         );
     }
 }

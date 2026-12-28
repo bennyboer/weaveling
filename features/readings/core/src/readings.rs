@@ -234,6 +234,19 @@ impl ReadingsCore {
     /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:
     /// those of deleted scenes, of deleted projects' books, of accounts that left a project, of deleted accounts' names,
     /// and of deleted copies, which guests were let in to.
+    /// Forgets whole the reading copies deleted before the time given, at most `at_most` of them,
+    /// their events and the mark of when they ended. Tells how many it looked at.
+    pub async fn forget_ended_reading_copies(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, ReadingsError> {
+        Ok(self
+            .events
+            .forget_ended_before(&*self.transactions, before, at_most)
+            .await?)
+    }
+
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,

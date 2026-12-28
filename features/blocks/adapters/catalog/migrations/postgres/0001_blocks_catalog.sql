@@ -11,13 +11,6 @@ CREATE INDEX blocks_by_blocker ON blocks (blocker_kind, blocker, block);
 
 CREATE INDEX blocks_by_subject ON blocks (subject_kind, subject, block);
 
-CREATE TABLE lifted_blocks (
-    block       TEXT COLLATE "C" PRIMARY KEY,
-    lifted_at   BIGINT           NOT NULL
-);
-
-CREATE INDEX lifted_blocks_by_lifted_at ON lifted_blocks (lifted_at, block);
-
 CREATE TABLE known_accounts (
     account     TEXT COLLATE "C" PRIMARY KEY,
     address     TEXT COLLATE "C" NOT NULL

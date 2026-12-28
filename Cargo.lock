@@ -7289,6 +7289,7 @@ dependencies = [
  "time",
  "tokio",
  "tracing",
+ "weaveling-chores",
  "weaveling-clock",
  "weaveling-messaging",
  "weaveling-outbox",

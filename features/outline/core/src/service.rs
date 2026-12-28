@@ -5,6 +5,7 @@ use eventsourcing::{
     Agent, AggregateId, Appended, EventSourcingService, EventStore, ServiceError, Standing, Version,
 };
 use registry::Registry;
+use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::error::OutlinesError;
@@ -65,6 +66,34 @@ impl OutlineService {
             registry,
             clock,
         }
+    }
+
+    /// The outlines discarded before the time given, at most `at_most` of them,
+    /// those discarded first coming first.
+    pub async fn ended_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<Vec<OutlineId>, OutlinesError> {
+        self.events
+            .ended_before(before, at_most)
+            .await?
+            .iter()
+            .map(|ended| Ok(ended.as_str().parse()?))
+            .collect()
+    }
+
+    /// Forgets the outline's events if it was discarded before the time given, and tells whether it did.
+    pub async fn forget_if_ended_before(
+        &self,
+        transaction: &mut Transaction,
+        outline: OutlineId,
+        before: OffsetDateTime,
+    ) -> Result<bool, OutlinesError> {
+        Ok(self
+            .events
+            .forget_if_ended_before(transaction, &AggregateId::from(&outline), before)
+            .await?)
     }
 
     pub async fn claim(

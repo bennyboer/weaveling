@@ -280,6 +280,17 @@ impl MembershipCatalog for InMemoryMembershipCatalog {
             })
             .collect())
     }
+
+    async fn forget_member_list(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.write().remove(project.as_str());
+
+        Ok(())
+    }
 }
 
 #[cfg(test)]

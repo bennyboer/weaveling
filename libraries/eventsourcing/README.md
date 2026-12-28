@@ -55,6 +55,14 @@ A command inside a transaction reads the stream as committed. So it does not see
 
 All of these exist in memory, on PostgreSQL and on SQLite. One conformance suite covers all three. The suite also proves that an append, a prune or a forget whose transaction is dropped leaves the stream and the outbox unchanged.
 
+**A stream that ended is forgotten 90 days later.** *Decided with the user 2026-12-28, for [dead data forgotten after 90 days](../../CONVENTIONS.md#every-store-says-what-it-keeps-and-until-when).* An `Aggregate` says whether it `has_ended`, such as once it was deleted, discarded or retired. When a command ends it, the service marks the stream with the time, in the command's transaction (`mark_ended`, in the table `ended_streams`). A stream marked already keeps its first time. When a command brings it back, as blocking again brings back a lifted block, the mark is taken away (`mark_going_on`). `forget` takes the mark away with the stream.
+
+- `EventSourcingService::forget_ended_before` forgets whole the streams that ended before a time, each in a short transaction of its own. It looks the time up again in that transaction, so a stream that came back since is kept.
+- A feature that keeps more of an aggregate than its stream, such as a version in its catalog, uses `ended_before` and `forget_if_ended_before`, and forgets its own rows in the same transaction.
+- `ForgetEndedStreams` is the chore. A feature hands it over named after what it forgets, such as `forget-ended-ideas`. It runs hourly, forgets what ended longer ago than `ENDED_KEPT_FOR` (90 days), `ENDED_EACH_BATCH` at a time, until a batch comes back short.
+
+The mark keeps no personal data, only the stream's id, its kind and the time. A snapshot of the store in memory keeps the streams, but not the marks.
+
 **Every event carries its aggregate's context.** An `Aggregate` may say what it belongs to, as an `AggregateContext`. That is a small map of names to values, and it is empty unless the aggregate says otherwise. After a command, the service stamps the context of the new state on every event the command wrote, and on a snapshot. The stores keep it next to the event, in a JSON column. What the names mean is the features' business, not this library's. The library knows no project. It only knows that an aggregate may belong to something, given as a name and a value. Messages carry the context on. So a listener can tell what an event belonged to without asking anyone.
 
 **A store that refuses every append**, `RefusesAppending`, is available behind the `testing` feature. It reads through to the store it wraps, and answers every write with a backend failure. A feature's tests use it to prove that when a use case's append fails, nothing else is left behind in its transaction.

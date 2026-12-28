@@ -76,9 +76,8 @@ pub enum ReadingCopyEvent {
 /// Personal data: the copy's name, and which account made it and when.
 /// Its events also say which account made each change.
 /// Kept so that the copy can be shared, renamed, extended and deleted.
-/// Cleaned up: not yet.
-/// Deleting a copy only adds a deleted event, and its events stay.
-// TODO D2: forget the stream 90 days after the copy is deleted
+/// Cleaned up: someone deletes it.
+/// `forget-ended-reading-copies` forgets its events 90 days after it was deleted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadingCopy {
     project: ProjectLink,
@@ -319,6 +318,10 @@ impl Aggregate for ReadingCopy {
                 self.deleted = *deleted;
             }
         }
+    }
+
+    fn has_ended(&self) -> bool {
+        self.deleted
     }
 
     fn snapshot(&self) -> ReadingCopyEvent {

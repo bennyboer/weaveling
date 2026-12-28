@@ -503,6 +503,8 @@ fn the_members_of_a_deleted_project_are_disbanded_all_at_once_and_once() {
     let disbanded = after(members, &[MembersEvent::Disbanded]);
     // then: nobody is left, the owner neither
     assert!(disbanded.members().is_empty());
+    // and: they have ended, for their events to be forgotten in time
+    assert!(disbanded.has_ended());
     assert_eq!(disbanded.role_of(&ada()), None);
     // and: disbanding again changes nothing
     assert_eq!(deciding(&disbanded, MembersCommand::Disband), Ok(vec![]));

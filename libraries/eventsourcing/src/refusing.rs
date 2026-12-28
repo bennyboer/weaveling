@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::aggregate::{AggregateId, AggregateType};
@@ -93,6 +94,43 @@ impl<E: Send + Sync> EventStore<E> for RefusesAppending<E> {
         kind: AggregateType,
     ) -> Result<(), StoreError> {
         self.0.forget_published(transaction, aggregate, kind).await
+    }
+
+    async fn mark_ended(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+        at: OffsetDateTime,
+    ) -> Result<(), StoreError> {
+        self.0.mark_ended(transaction, aggregate, kind, at).await
+    }
+
+    async fn mark_going_on(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+    ) -> Result<(), StoreError> {
+        self.0.mark_going_on(transaction, aggregate, kind).await
+    }
+
+    async fn ended_at(
+        &self,
+        within: Option<&mut Transaction>,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+    ) -> Result<Option<OffsetDateTime>, StoreError> {
+        self.0.ended_at(within, aggregate, kind).await
+    }
+
+    async fn ended_before(
+        &self,
+        kind: AggregateType,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError> {
+        self.0.ended_before(kind, before, at_most).await
     }
 }
 
@@ -223,5 +261,44 @@ impl<E: Send + Sync> EventStore<E> for FailsAppending<E> {
         self.store
             .forget_published(transaction, aggregate, kind)
             .await
+    }
+
+    async fn mark_ended(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+        at: OffsetDateTime,
+    ) -> Result<(), StoreError> {
+        self.store
+            .mark_ended(transaction, aggregate, kind, at)
+            .await
+    }
+
+    async fn mark_going_on(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+    ) -> Result<(), StoreError> {
+        self.store.mark_going_on(transaction, aggregate, kind).await
+    }
+
+    async fn ended_at(
+        &self,
+        within: Option<&mut Transaction>,
+        aggregate: &AggregateId,
+        kind: AggregateType,
+    ) -> Result<Option<OffsetDateTime>, StoreError> {
+        self.store.ended_at(within, aggregate, kind).await
+    }
+
+    async fn ended_before(
+        &self,
+        kind: AggregateType,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError> {
+        self.store.ended_before(kind, before, at_most).await
     }
 }

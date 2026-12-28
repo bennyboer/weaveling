@@ -22,6 +22,7 @@ enum StoredSample {
     DescriptionUpdated(String),
     Corrected(String),
     Deleted,
+    Restored,
     Shelved(String),
     Snapshotted {
         title: String,
@@ -77,6 +78,7 @@ impl From<&SampleEvent> for StoredSample {
             }
             SampleEvent::Corrected(title) => Self::Corrected(title.clone()),
             SampleEvent::Deleted => Self::Deleted,
+            SampleEvent::Restored => Self::Restored,
             SampleEvent::Shelved(shelf) => Self::Shelved(shelf.clone()),
             SampleEvent::Snapshotted {
                 title,
@@ -115,6 +117,7 @@ impl From<StoredSample> for SampleEvent {
             StoredSample::DescriptionUpdated(description) => Self::DescriptionUpdated(description),
             StoredSample::Corrected(title) => Self::Corrected(title),
             StoredSample::Deleted => Self::Deleted,
+            StoredSample::Restored => Self::Restored,
             StoredSample::Shelved(shelf) => Self::Shelved(shelf),
             StoredSample::Snapshotted {
                 title,

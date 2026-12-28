@@ -7,14 +7,12 @@ use eventsourcing::AccountId;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use snapshots::{Snapshotted, Unreadable};
-use time::OffsetDateTime;
 
 use super::{InMemoryBlockCatalog, InMemoryKnownAccounts};
 
 #[derive(Serialize, Deserialize)]
 struct WrittenBlocks {
     active: Vec<WrittenBlock>,
-    lifted: Vec<WrittenLifted>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -44,19 +42,12 @@ enum WrittenFrom {
 }
 
 #[derive(Serialize, Deserialize)]
-struct WrittenLifted {
-    block: String,
-    #[serde(with = "time::serde::rfc3339")]
-    at: OffsetDateTime,
-}
-
-#[derive(Serialize, Deserialize)]
 struct WrittenAccount {
     account: String,
     address: String,
 }
 
-/// Every active block with who blocks what from what, and since when each lifted one is lifted.
+/// Every active block with who blocks what from what.
 impl Snapshotted for InMemoryBlockCatalog {
     fn held(&self) -> Value {
         let mut active: Vec<WrittenBlock> = self
@@ -67,19 +58,8 @@ impl Snapshotted for InMemoryBlockCatalog {
             .map(WrittenBlock::from)
             .collect();
         active.sort_by(|one, other| one.id.cmp(&other.id));
-        let mut lifted: Vec<WrittenLifted> = self
-            .lifted
-            .read()
-            .expect("block catalog lock poisoned")
-            .iter()
-            .map(|(block, at)| WrittenLifted {
-                block: block.to_string(),
-                at: *at,
-            })
-            .collect();
-        lifted.sort_by(|one, other| one.block.cmp(&other.block));
 
-        snapshots::written(&WrittenBlocks { active, lifted })
+        snapshots::written(&WrittenBlocks { active })
     }
 
     fn put_back(&self, held: Value) -> Result<(), Unreadable> {
@@ -89,12 +69,7 @@ impl Snapshotted for InMemoryBlockCatalog {
             .into_iter()
             .map(BlockSummary::try_from)
             .collect::<Result<Vec<_>, _>>()?;
-        let mut lifted = HashMap::new();
-        for each in written.lifted {
-            lifted.insert(crate::memory::snapshotted::block(&each.block)?, each.at);
-        }
         *self.active.write().expect("block catalog lock poisoned") = active;
-        *self.lifted.write().expect("block catalog lock poisoned") = lifted;
 
         Ok(())
     }

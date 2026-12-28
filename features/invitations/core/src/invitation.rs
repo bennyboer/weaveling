@@ -92,8 +92,8 @@ pub enum DeclineReason {
 /// That is a month after it runs out or is declined.
 /// An accepted or withdrawn one retires a day later, but never before it runs out.
 /// Retiring replaces the address and compacts the events into one snapshot.
-/// That snapshot still names the issuing account, for good.
-// TODO D2: forget the stream 90 days after the invitation is retired
+/// That snapshot still names the issuing account,
+/// until `forget-ended-invitations` forgets it 90 days after the invitation was retired.
 /// `withdraw-invitations-of-deleted-project` withdraws the invitations into a deleted project.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invitation {
@@ -366,6 +366,10 @@ impl Aggregate for Invitation {
                 self.retired = *retired;
             }
         }
+    }
+
+    fn has_ended(&self) -> bool {
+        self.retired
     }
 
     fn snapshot(&self) -> InvitationEvent {

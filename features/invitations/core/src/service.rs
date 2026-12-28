@@ -6,7 +6,8 @@ use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, Standing, Version,
 };
 use limits::{Admission, RateLimit, Throttles, TriesLimit};
-use transacting::Transaction;
+use time::OffsetDateTime;
+use transacting::{Transaction, Transactions};
 
 use crate::catalog::InvitationSummary;
 use crate::error::InvitationsError;
@@ -47,6 +48,20 @@ impl InvitationService {
             allowed: INVITING_ALLOWED,
             inviting_an_address: INVITING_AN_ADDRESS,
         }
+    }
+
+    /// Forgets whole the invitations that ended before the time given, at most `at_most` of them,
+    /// and tells how many it looked at.
+    pub async fn forget_ended_before(
+        &self,
+        transactions: &dyn Transactions,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, InvitationsError> {
+        Ok(self
+            .events
+            .forget_ended_before(transactions, before, at_most)
+            .await?)
     }
 
     #[allow(clippy::too_many_arguments)]

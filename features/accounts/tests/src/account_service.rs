@@ -8,7 +8,7 @@ use accounts_core::{
 use async_trait::async_trait;
 use eventsourcing::{AggregateId, AggregateType, EventStore, Recorded, StoreError, Version};
 use speech::Language;
-use time::Duration;
+use time::{Duration, OffsetDateTime};
 use transacting::{InMemoryTransactions, Transaction, Transactions};
 
 use crate::wiring;
@@ -542,6 +542,43 @@ impl EventStore<AccountEvent> for Refusing {
         _kind: AggregateType,
     ) -> Result<(), StoreError> {
         Ok(())
+    }
+
+    async fn mark_ended(
+        &self,
+        _transaction: &mut Transaction,
+        _aggregate: &AggregateId,
+        _kind: AggregateType,
+        _at: OffsetDateTime,
+    ) -> Result<(), StoreError> {
+        Ok(())
+    }
+
+    async fn mark_going_on(
+        &self,
+        _transaction: &mut Transaction,
+        _aggregate: &AggregateId,
+        _kind: AggregateType,
+    ) -> Result<(), StoreError> {
+        Ok(())
+    }
+
+    async fn ended_at(
+        &self,
+        _within: Option<&mut Transaction>,
+        _aggregate: &AggregateId,
+        _kind: AggregateType,
+    ) -> Result<Option<OffsetDateTime>, StoreError> {
+        Ok(None)
+    }
+
+    async fn ended_before(
+        &self,
+        _kind: AggregateType,
+        _before: OffsetDateTime,
+        _at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError> {
+        Ok(Vec::new())
     }
 }
 
