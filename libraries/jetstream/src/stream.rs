@@ -77,6 +77,15 @@ impl JetStream {
         Ok(())
     }
 
+    /// Asks the server about the stream, which answers only while the server is reached and the stream is there.
+    pub async fn answers(&self) -> Result<(), JetStreamError> {
+        self.context
+            .get_stream(&self.root)
+            .await
+            .map(drop)
+            .map_err(JetStreamError::unreachable)
+    }
+
     /// The publisher that hands messages over to the stream.
     pub fn publisher(&self) -> JetStreamPublisher {
         JetStreamPublisher::new(self.context.clone(), self.root.clone())

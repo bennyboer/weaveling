@@ -79,17 +79,14 @@ impl Mailer for ResendMailer {
         let sending = self.resend.emails.send(self.email(mail));
         match tokio::time::timeout(crate::SENDING_TAKES_AT_MOST, sending).await {
             Ok(Ok(_)) => Ok(()),
-            Ok(Err(why)) => Err(Unsent {
+            Ok(Err(why)) => Err(Unsent::told(to, why.to_string())),
+            Err(_) => Err(Unsent::told(
                 to,
-                because: why.to_string(),
-            }),
-            Err(_) => Err(Unsent {
-                to,
-                because: format!(
+                format!(
                     "Resend did not answer within {} seconds",
                     crate::SENDING_TAKES_AT_MOST.as_secs()
                 ),
-            }),
+            )),
         }
     }
 }
@@ -307,6 +304,34 @@ mod tests {
         assert_eq!(unsent.to, "ada@example.com");
         assert!(
             unsent.because.contains("The from domain is not verified."),
+            "{}",
+            unsent.because
+        );
+    }
+
+    #[tokio::test]
+    async fn a_reason_repeating_the_address_leaves_it_out() {
+        // given: resend refusing the mail, naming the address it was for
+        let (mailer, _) = crate::servers::resend::tests::answering(
+            422,
+            r#"{"statusCode":422,"name":"validation_error","message":"Invalid `to` field: ada@example.com is suppressed."}"#,
+        );
+
+        // when: a mail is sent
+        let sending = mailer.send(a_mail()).await;
+
+        // then: it is unsent for the address, and the reason, which is logged, does not name it
+        let unsent = sending.expect_err("resend refused it");
+        assert_eq!(unsent.to, "ada@example.com");
+        assert!(
+            !unsent.because.contains("ada@example.com"),
+            "{}",
+            unsent.because
+        );
+        assert!(
+            unsent
+                .because
+                .contains("Invalid `to` field: <the address> is suppressed."),
             "{}",
             unsent.because
         );

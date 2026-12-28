@@ -25,5 +25,7 @@ loki.source.journal "containers" {
 loki.write "monitoring" {
   endpoint {
     url = "http://10.77.0.2:3100/loki/api/v1/push"
+    max_backoff_period  = "5m"
+    max_backoff_retries = 72
   }
 }

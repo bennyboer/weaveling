@@ -111,6 +111,7 @@ pub async fn assembled_invitations(
     let wired = InvitationFeature::wire(&ports, context).await?;
 
     Ok(Assembled {
+        named: InvitationFeature::NAME,
         outbox: Some(ports.outbox.clone()),
         routes: wired.routes,
         topics: wired.topics,

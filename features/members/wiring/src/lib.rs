@@ -82,6 +82,7 @@ pub async fn assembled_members(
 
     Ok(AssembledMembers {
         assembled: Assembled {
+            named: MembersFeature::NAME,
             outbox: Some(ports.outbox.clone()),
             routes: wired.routes,
             topics: wired.topics,

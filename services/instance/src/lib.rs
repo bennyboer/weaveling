@@ -26,7 +26,8 @@ pub use its_own::answering_only_its_own;
 pub use logging::logging;
 pub use mail::{Mailing, Unmailable, WEAVELING_MAIL_DROP, WEAVELING_MAIL_LOG};
 pub use measuring::{
-    HTTP_ANSWER_SECONDS, HTTP_REQUESTS, counting, serving_the_metrics, timing_the_answers,
+    BUILD_INFO, HTTP_ANSWER_SECONDS, HTTP_REQUESTS, counting, serving_the_metrics,
+    telling_the_build, timing_the_answers,
 };
 pub use messages::Messages;
 pub use plain_http::signing_in_over_plain_http;

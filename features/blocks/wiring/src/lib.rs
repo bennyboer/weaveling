@@ -88,6 +88,7 @@ pub async fn assembled_blocks(
     let wired = BlockFeature::wire(&ports, context).await?;
 
     Ok(Assembled {
+        named: BlockFeature::NAME,
         outbox: Some(ports.outbox.clone()),
         routes: wired.routes,
         topics: wired.topics,

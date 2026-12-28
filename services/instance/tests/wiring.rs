@@ -112,6 +112,16 @@ async fn the_health_check_answers_ok() {
 }
 
 #[tokio::test]
+async fn an_instance_keeping_its_work_in_memory_is_ready_at_once() {
+    // when: the instance is asked whether it is ready
+    let (status, body) = get("/api/service/ready").await;
+
+    // then: it is, as it needs nothing outside itself
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, "ready");
+}
+
+#[tokio::test]
 async fn a_request_carrying_more_than_a_mebibyte_is_refused_as_too_large() {
     // given: a project's name longer than a mebibyte
     let name = "a".repeat(assembly::LARGEST_REQUEST);

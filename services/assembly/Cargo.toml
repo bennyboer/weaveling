@@ -28,6 +28,7 @@ live = { version = "0.1.0", path = "../../libraries/live", package = "weaveling-
 outbox = { version = "0.1.0", path = "../../libraries/outbox", package = "weaveling-outbox" }
 admitting = { version = "0.1.0", path = "../../libraries/admitting", package = "weaveling-admitting" }
 serving = { version = "0.1.0", path = "../../libraries/serving", package = "weaveling-serving" }
+transacting = { version = "0.1.0", path = "../../libraries/transacting", package = "weaveling-transacting" }
 
 ################
 ### FEATURES ###
@@ -70,6 +71,7 @@ axum = { workspace = true, features = ["tokio"] }
 default = ["postgres", "sqlite"]
 postgres = [
     "chores/postgres",
+    "transacting/postgres",
     "outbox/postgres",
     "wiring/postgres",
     "refusals-wiring/postgres",
@@ -118,4 +120,4 @@ sqlite = [
 axum-test = { workspace = true }
 serde_json = { workspace = true }
 time = { workspace = true, features = ["macros"] }
-tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "time", "test-util"] }

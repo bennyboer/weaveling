@@ -388,3 +388,50 @@ async fn what_waits_for_a_listener_is_handed_to_it_together() {
     assert_eq!(left_in_hand(&bench, "ideas").await, 0);
     bench.fixture.cleanup().await;
 }
+
+#[tokio::test]
+async fn a_listener_whose_consumer_was_lost_declares_it_again_and_hears_on() {
+    // given: a listener of ideas, consuming
+    let bench = crate::testing::a_bench().await;
+    let ideas = Arc::new(Hearing::of("ideas", &["idea.#"]));
+    let consumer = consuming(&bench, &[&ideas]);
+    declared(&consumer).await;
+    let running = started(consumer);
+
+    // when: the NATS server loses the stream and the consumer with it
+    bench
+        .jetstream
+        .context()
+        .delete_stream(bench.jetstream.stream_name())
+        .await
+        .expect("the stream can be deleted");
+    // and: once the listener has declared them again, an idea's message is published
+    assert!(
+        declared_again(&bench, "ideas").await,
+        "the listener declares the stream and its consumer again"
+    );
+    crate::testing::published(&bench, crate::testing::a_message("idea.captured")).await;
+
+    // then: the listener hears it, without being started again
+    assert!(crate::testing::until(|| ideas.heard().len() == 1).await);
+    running.stopped().await;
+    bench.fixture.cleanup().await;
+}
+
+/// Whether the listener's consumer is there again on the stream, waiting a while for it.
+async fn declared_again(bench: &Bench, listener: &str) -> bool {
+    for _ in 0..1_000 {
+        if let Ok(stream) = bench
+            .jetstream
+            .context()
+            .get_stream(bench.jetstream.stream_name())
+            .await
+            && stream.consumer_info(listener).await.is_ok()
+        {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    false
+}

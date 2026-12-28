@@ -201,6 +201,7 @@ pub async fn assembled_assets(
     let wired = AssetFeature::wire(&ports, context).await?;
 
     Ok(Assembled {
+        named: AssetFeature::NAME,
         outbox: Some(ports.outbox.clone()),
         routes: wired.routes,
         topics: wired.topics,

@@ -10,7 +10,7 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 use uuid::Uuid;
 
-use crate::outbox::{CLAIM_FOR, Delivered, Origin, Outbox, OutboxError};
+use crate::outbox::{Backlog, CLAIM_FOR, Delivered, Origin, Outbox, OutboxError};
 
 const CHANNEL: &str = "outbox_waiting_";
 
@@ -44,6 +44,9 @@ const DELETE_PUBLISHED: &str = "
         LIMIT $2
     )
 ";
+
+const BACKLOG: &str =
+    "SELECT count(*) AS entries, min(occurred_at) AS oldest FROM outbox WHERE published_at IS NULL";
 
 const DELETE_NEVER_PUBLISHED: &str = "
     DELETE FROM outbox
@@ -177,6 +180,19 @@ impl Outbox for PostgresOutbox {
         .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
 
         Ok(gone.rows_affected())
+    }
+
+    async fn backlog(&self) -> Result<Backlog, OutboxError> {
+        let row = transacting::postgres::retried(|| sqlx::query(BACKLOG).fetch_one(&self.pool))
+            .await
+            .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+        let entries: i64 = column(&row, "entries", 0)?;
+        let oldest: Option<i64> = column(&row, "oldest", 0)?;
+
+        Ok(Backlog {
+            entries: u64::try_from(entries).unwrap_or(0),
+            oldest_happened_at: oldest.and_then(clock::from_microseconds),
+        })
     }
 
     async fn notifications(&self) -> Result<Box<dyn Notifications>, OutboxError> {

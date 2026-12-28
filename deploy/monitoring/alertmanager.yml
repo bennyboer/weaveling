@@ -11,6 +11,15 @@ route:
   group_wait: 30s
   group_interval: 5m
   repeat_interval: 4h
+  routes:
+    - matchers: ['severity="page"']
+      repeat_interval: 1h
+
+inhibit_rules:
+  - source_matchers: ['alertname="WatchLinkDown"']
+    target_matchers: ['alertname="TargetDown"', 'box="app"']
+  - source_matchers: ['alertname="WatchLinkDown"']
+    target_matchers: ['alertname=~"InstanceUnhealthy|ContainerNotRunning"']
 
 receivers:
   - name: mail

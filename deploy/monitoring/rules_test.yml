@@ -15,6 +15,8 @@ tests:
         values: "1+0x20"
       - series: 'container_last_seen{container_label_com_docker_compose_service="nats"}'
         values: "1+0x20"
+      - series: 'up{job="containers",box="app",instance="10.77.0.1:9101"}'
+        values: "1+0x20"
     alert_rule_test:
       - eval_time: 1m
         alertname: ContainerNotRunning
@@ -24,6 +26,7 @@ tests:
         exp_alerts:
           - exp_labels:
               container_label_com_docker_compose_service: instance-b
+              severity: page
             exp_annotations:
               summary: "instance-b has not been running for 2 minutes"
 
@@ -40,7 +43,9 @@ tests:
       - eval_time: 6m
         alertname: PostgresConnectionsHigh
         exp_alerts:
-          - exp_annotations:
+          - exp_labels:
+              severity: mail
+            exp_annotations:
               summary: "PostgreSQL uses more than 80% of its connections: 85%"
 
   - name: a busy CPU alerts only after ten minutes
@@ -57,6 +62,7 @@ tests:
         exp_alerts:
           - exp_labels:
               box: app
+              severity: mail
             exp_annotations:
               summary: "CPU on the app box above 80% for 10 minutes: 90%"
 
@@ -76,6 +82,7 @@ tests:
         exp_alerts:
           - exp_labels:
               listener: index-ideas
+              severity: mail
             exp_annotations:
               summary: "index-ideas refused a message until the attempts ran out and gave up on it"
       - eval_time: 10m
@@ -106,6 +113,7 @@ tests:
         exp_alerts:
           - exp_labels:
               chore: sweep-links
+              severity: mail
             exp_annotations:
               summary: "The chore sweep-links has failed for 30 minutes"
 
@@ -123,7 +131,9 @@ tests:
       - eval_time: 16m
         alertname: ServerErrors
         exp_alerts:
-          - exp_annotations:
+          - exp_labels:
+              severity: page
+            exp_annotations:
               summary: "More than 1% of requests failed with a server error for 10 minutes: 2.0%"
 
   - name: slow answers for ten minutes
@@ -144,7 +154,9 @@ tests:
       - eval_time: 16m
         alertname: SlowAnswers
         exp_alerts:
-          - exp_annotations:
+          - exp_labels:
+              severity: mail
+            exp_annotations:
               summary: "The slowest 5% of answers took more than 2 seconds for 10 minutes: 4.8 s"
 
   - name: deliveries waiting for ten minutes
@@ -163,5 +175,356 @@ tests:
         exp_alerts:
           - exp_labels:
               consumer_name: index-ideas
+              severity: mail
             exp_annotations:
               summary: "More than 1000 messages have waited for index-ideas for 10 minutes: 1500"
+
+  - name: no container is named as stopped while cAdvisor itself cannot be reached
+    interval: 15s
+    input_series:
+      - series: 'up{job="containers",box="app",instance="10.77.0.1:9101"}'
+        values: "0+0x20"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ContainerNotRunning
+        exp_alerts: []
+
+  - name: a container starting again and again is told
+    interval: 1m
+    input_series:
+      - series: 'container_start_time_seconds{container_label_com_docker_compose_service="instance-a",id="/docker/a"}'
+        values: "100 100 400 400 700 700 1000 1000 1000 1000"
+      - series: 'container_start_time_seconds{container_label_com_docker_compose_service="instance-b",id="/docker/b"}'
+        values: "100 100 400 400 400 400 400 400 400 400"
+      - series: 'container_start_time_seconds{container_label_com_docker_compose_service="caddy",id="/docker/c"}'
+        values: "100 200 300 400 500 600 700 800 900 1000"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ContainerRestarting
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: ContainerRestarting
+        exp_alerts:
+          - exp_labels:
+              container_label_com_docker_compose_service: instance-a
+              severity: page
+            exp_annotations:
+              summary: "instance-a started again 3 times in 15 minutes"
+
+  - name: an instance not ready is named after two minutes
+    interval: 15s
+    input_series:
+      - series: 'probe_success{job="instances",instance="instance-a"}'
+        values: "1+0x20"
+      - series: 'probe_success{job="instances",instance="instance-b"}'
+        values: "0+0x20"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: InstanceUnhealthy
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: InstanceUnhealthy
+        exp_alerts:
+          - exp_labels:
+              job: instances
+              instance: instance-b
+              severity: page
+            exp_annotations:
+              summary: "instance-b has not been ready for 2 minutes: it, its database or its stream of messages does not answer"
+
+  - name: the app not answering from outside is told after two minutes
+    interval: 15s
+    input_series:
+      - series: 'probe_success{job="app",instance="https://app.weaveling.de/api/service/health"}'
+        values: "0+0x20"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: AppUnreachable
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: AppUnreachable
+        exp_alerts:
+          - exp_labels:
+              job: app
+              instance: https://app.weaveling.de/api/service/health
+              severity: page
+            exp_annotations:
+              summary: "app.weaveling.de has not answered from outside for 2 minutes"
+
+  - name: a disk nearly full is told after five minutes
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{box="app",mountpoint="/"}'
+        values: "10+0x10"
+      - series: 'node_filesystem_size_bytes{box="app",mountpoint="/"}'
+        values: "100+0x10"
+      - series: 'node_filesystem_avail_bytes{box="monitoring",mountpoint="/"}'
+        values: "50+0x10"
+      - series: 'node_filesystem_size_bytes{box="monitoring",mountpoint="/"}'
+        values: "100+0x10"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: DiskFull
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: DiskFull
+        exp_alerts:
+          - exp_labels:
+              box: app
+              mountpoint: /
+              severity: page
+            exp_annotations:
+              summary: "Free disk on the app box below 15%: 10% left"
+
+  - name: every certificate running out within two weeks is named by its host
+    interval: 1m
+    input_series:
+      - series: 'probe_ssl_earliest_cert_expiry{job="app",instance="https://app.weaveling.de/api/service/health"}'
+        values: "864000+0x80"
+      - series: 'probe_ssl_earliest_cert_expiry{job="certificates",instance="monitoring.weaveling.de"}'
+        values: "864000+0x80"
+      - series: 'probe_ssl_earliest_cert_expiry{job="certificates",instance="weaveling.de"}'
+        values: "8640000+0x80"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CertificateExpiring
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: CertificateExpiring
+        exp_alerts:
+          - exp_labels:
+              job: app
+              instance: https://app.weaveling.de/api/service/health
+              host: app.weaveling.de
+              severity: mail
+            exp_annotations:
+              summary: "The certificate of app.weaveling.de runs out in less than 14 days"
+          - exp_labels:
+              job: certificates
+              instance: monitoring.weaveling.de
+              host: monitoring.weaveling.de
+              severity: mail
+            exp_annotations:
+              summary: "The certificate of monitoring.weaveling.de runs out in less than 14 days"
+
+  - name: postgres not answering is told after a minute
+    interval: 15s
+    input_series:
+      - series: 'pg_up{job="postgres",box="app",instance="10.77.0.1:9187"}'
+        values: "1 1 1 1 0 0 0 0 0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PostgresDown
+        exp_alerts: []
+      - eval_time: 2m30s
+        alertname: PostgresDown
+        exp_alerts:
+          - exp_labels:
+              job: postgres
+              box: app
+              instance: 10.77.0.1:9187
+              severity: page
+            exp_annotations:
+              summary: "PostgreSQL has not answered its exporter for a minute"
+
+  - name: nats telling it is unhealthy is told after two minutes
+    interval: 15s
+    input_series:
+      - series: 'gnatsd_healthz_status{job="nats",server_id="http://nats:8222"}'
+        values: "1+0x20"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: NatsUnhealthy
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: NatsUnhealthy
+        exp_alerts:
+          - exp_labels:
+              job: nats
+              server_id: http://nats:8222
+              severity: page
+            exp_annotations:
+              summary: "NATS has told it is unhealthy for 2 minutes, for example as JetStream is off or its storage full"
+
+  - name: a target out of reach is named after two minutes
+    interval: 15s
+    input_series:
+      - series: 'up{job="loki",instance="loki:3100"}'
+        values: "0+0x20"
+      - series: 'up{job="prometheus",instance="localhost:9090"}'
+        values: "1+0x20"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: TargetDown
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: TargetDown
+        exp_alerts:
+          - exp_labels:
+              job: loki
+              instance: loki:3100
+              severity: mail
+            exp_annotations:
+              summary: "Prometheus cannot reach loki at loki:3100 for 2 minutes"
+
+  - name: the tunnel down while the app answers is told as such
+    interval: 1m
+    input_series:
+      - series: 'up{job="node",box="app",instance="10.77.0.1:9100"}'
+        values: "0+0x10"
+      - series: 'probe_success{job="app",instance="https://app.weaveling.de/api/service/health"}'
+        values: "1+0x10"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: WatchLinkDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: WatchLinkDown
+        exp_alerts:
+          - exp_labels:
+              job: node
+              box: app
+              instance: 10.77.0.1:9100
+              severity: mail
+            exp_annotations:
+              summary: "The app box answers from outside, but not through the tunnel for 5 minutes: WireGuard is down, so its measures and logs do not arrive"
+
+  - name: the tunnel is not blamed while the whole app box is gone
+    interval: 1m
+    input_series:
+      - series: 'up{job="node",box="app",instance="10.77.0.1:9100"}'
+        values: "0+0x10"
+      - series: 'probe_success{job="app",instance="https://app.weaveling.de/api/service/health"}'
+        values: "0+0x10"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: WatchLinkDown
+        exp_alerts: []
+
+  - name: log lines dropped by the shipper are told
+    interval: 1m
+    input_series:
+      - series: 'loki_write_dropped_entries_total{job="log-shipper",reason="ingester_error"}'
+        values: "0 0 0 40 40 40 40 40 40 40 40 40 40 40 40 40 40 40 40 40 40 40"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LogsDropped
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: LogsDropped
+        exp_alerts:
+          - exp_labels:
+              severity: mail
+            exp_annotations:
+              summary: "The app box dropped 40 log lines it could not ship to Loki"
+      - eval_time: 21m
+        alertname: LogsDropped
+        exp_alerts: []
+
+  - name: alert mails failing are told
+    interval: 1m
+    input_series:
+      - series: 'alertmanager_notifications_failed_total{integration="email",reason="other"}'
+        values: "0 0 2 2 2 2 2 2 2 2"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: AlertMailsFailing
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: AlertMailsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: mail
+            exp_annotations:
+              summary: "Alertmanager failed to send 2 alert mails in 15 minutes"
+
+  - name: a consumer with messages waiting that takes none is told after a quarter of an hour
+    interval: 1m
+    input_series:
+      - series: 'jetstream_consumer_num_pending{consumer_name="index-ideas",stream_name="weaveling"}'
+        values: "40+0x40"
+      - series: 'jetstream_consumer_delivered_consumer_seq{consumer_name="index-ideas",stream_name="weaveling"}'
+        values: "0+1x10 10+0x30"
+      - series: 'jetstream_consumer_num_pending{consumer_name="catalogue-idea",stream_name="weaveling"}'
+        values: "40+0x40"
+      - series: 'jetstream_consumer_delivered_consumer_seq{consumer_name="catalogue-idea",stream_name="weaveling"}'
+        values: "0+3x40"
+      - series: 'jetstream_consumer_num_pending{consumer_name="detach-deleted-scene",stream_name="weaveling"}'
+        values: "0+0x40"
+      - series: 'jetstream_consumer_delivered_consumer_seq{consumer_name="detach-deleted-scene",stream_name="weaveling"}'
+        values: "5+0x40"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: DeliveriesStuck
+        exp_alerts: []
+      - eval_time: 41m
+        alertname: DeliveriesStuck
+        exp_alerts:
+          - exp_labels:
+              consumer_name: index-ideas
+              severity: page
+            exp_annotations:
+              summary: "index-ideas has had messages waiting and taken none for 15 minutes"
+
+  - name: an outbox whose oldest message waits more than ten minutes is told
+    interval: 1m
+    input_series:
+      - series: 'weaveling_outbox_oldest_waiting_seconds{instance="instance-a",feature="ideas"}'
+        values: "0+60x20"
+      - series: 'weaveling_outbox_oldest_waiting_seconds{instance="instance-b",feature="ideas"}'
+        values: "0+60x20"
+      - series: 'weaveling_outbox_oldest_waiting_seconds{instance="instance-a",feature="scenes"}'
+        values: "0+0x20"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: OutboxStuck
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: OutboxStuck
+        exp_alerts:
+          - exp_labels:
+              feature: ideas
+              severity: page
+            exp_annotations:
+              summary: "The oldest message waiting in the outbox of ideas happened more than 10 minutes ago"
+
+  - name: an outbox losing messages is told at once
+    interval: 5m
+    input_series:
+      - series: 'weaveling_outbox_lost_total{instance="instance-a",feature="ideas"}'
+        values: "0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1"
+      - series: 'weaveling_outbox_lost_total{instance="instance-a",feature="scenes"}'
+        values: "0+0x19"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: OutboxLost
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: OutboxLost
+        exp_alerts:
+          - exp_labels:
+              feature: ideas
+              severity: page
+            exp_annotations:
+              summary: "The outbox of ideas deleted messages it could never publish: they are lost"
+
+  - name: two builds side by side are told after half an hour
+    interval: 5m
+    input_series:
+      - series: 'weaveling_build_info{instance="instance-a",build="0a1b2c3d"}'
+        values: "1+0x12"
+      - series: 'weaveling_build_info{instance="instance-b",build="0a1b2c3d"}'
+        values: "1 1 _ _ _ _ _ _ _ _ _ _ _"
+      - series: 'weaveling_build_info{instance="instance-b",build="4e5f6a7b"}'
+        values: "_ _ 1 1 1 1 1 1 1 1 1 1 1"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: BuildsMixed
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: BuildsMixed
+        exp_alerts:
+          - exp_labels:
+              severity: mail
+            exp_annotations:
+              summary: "2 builds have run side by side for 30 minutes: a deployment left an instance on an older one"

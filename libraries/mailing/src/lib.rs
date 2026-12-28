@@ -55,6 +55,25 @@ pub struct Unsent {
     pub because: String,
 }
 
+/// What stands in a mail server's reason in place of the address the mail was for.
+pub const ADDRESS_LEFT_OUT: &str = "<the address>";
+
+impl Unsent {
+    /// A mail to the address that was not sent, for the reason the mail server gave.
+    /// Where the reason repeats the address, the address is left out of it,
+    /// as the reason is written to the log.
+    pub fn told(to: String, because: impl Into<String>) -> Self {
+        let because = because.into();
+        let because = if to.is_empty() {
+            because
+        } else {
+            because.replace(&to, ADDRESS_LEFT_OUT)
+        };
+
+        Self { to, because }
+    }
+}
+
 impl fmt::Debug for Unsent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Unsent")

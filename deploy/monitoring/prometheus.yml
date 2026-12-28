@@ -81,14 +81,31 @@ scrape_configs:
       - target_label: __address__
         replacement: blackbox-exporter:9115
 
+  - job_name: certificates
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - https://weaveling.de/
+          - https://monitoring.weaveling.de/
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        regex: https://([^/]+)/.*
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
   - job_name: instances
     metrics_path: /probe
     params:
       module: [instance_health]
     static_configs:
       - targets:
-          - http://instance-a:3000/api/service/health
-          - http://instance-b:3000/api/service/health
+          - http://instance-a:3000/api/service/ready
+          - http://instance-b:3000/api/service/ready
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target

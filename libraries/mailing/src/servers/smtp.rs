@@ -92,10 +92,7 @@ impl SmtpMailer {
 
 impl<T> SmtpMailer<T> {
     fn message(&self, mail: Mail) -> Result<Message, Unsent> {
-        let unsent = |because: String| Unsent {
-            to: mail.to.clone(),
-            because,
-        };
+        let unsent = |because: String| Unsent::told(mail.to.clone(), because);
         let to: Mailbox = mail
             .to
             .parse()
@@ -137,10 +134,10 @@ where
     async fn send(&self, mail: Mail) -> Result<(), Unsent> {
         let to = mail.to.clone();
         let message = self.message(mail)?;
-        self.transport.send(message).await.map_err(|why| Unsent {
-            to,
-            because: why.to_string(),
-        })?;
+        self.transport
+            .send(message)
+            .await
+            .map_err(|why| Unsent::told(to, why.to_string()))?;
 
         Ok(())
     }

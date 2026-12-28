@@ -6561,6 +6561,7 @@ dependencies = [
  "weaveling-scenes-wiring",
  "weaveling-serving",
  "weaveling-statistics-wiring",
+ "weaveling-transacting",
  "weaveling-wiring",
 ]
 
@@ -8569,6 +8570,8 @@ name = "weaveling-outbox"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "metrics",
+ "metrics-exporter-prometheus",
  "serde",
  "serde_json",
  "sqlx",

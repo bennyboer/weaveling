@@ -9,7 +9,7 @@ use transacting::Transaction;
 
 use messaging::Notifications;
 
-use crate::outbox::{CLAIM_FOR, Delivered, Origin, Outbox, OutboxError};
+use crate::outbox::{Backlog, CLAIM_FOR, Delivered, Origin, Outbox, OutboxError};
 
 mod snapshotted;
 #[cfg(test)]
@@ -250,6 +250,21 @@ impl Outbox for InMemoryOutbox {
         });
 
         Ok(gone)
+    }
+
+    async fn backlog(&self) -> Result<Backlog, OutboxError> {
+        let entries = self.entries();
+        let waiting: Vec<OffsetDateTime> = entries
+            .held
+            .iter()
+            .filter(|entry| entry.published_at.is_none())
+            .map(|entry| entry.message.occurred_at)
+            .collect();
+
+        Ok(Backlog {
+            entries: waiting.len() as u64,
+            oldest_happened_at: waiting.into_iter().min(),
+        })
     }
 
     async fn notifications(&self) -> Result<Box<dyn Notifications>, OutboxError> {

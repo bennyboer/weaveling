@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
-use assembly::{Adapters, Carried, Carrier};
+use assembly::{Adapters, Carried, Carrier, Needed};
+use async_trait::async_trait;
 use chores::{Chore, ChoreLeases};
 use clock::Clock;
 use jetstream::{FillingAlarm, JetStream, NatsBroadcasting};
@@ -23,6 +24,14 @@ impl Messages {
         match self {
             Self::InTheDatabase => Carried::InTheDatabase,
             Self::OverNats(jetstream) => Carried::By(Arc::new(OverNats((**jetstream).clone()))),
+        }
+    }
+
+    /// What the instance needs answering for its messages to travel: the stream, when they travel on NATS.
+    pub fn needed(&self) -> Option<Arc<dyn Needed>> {
+        match self {
+            Self::InTheDatabase => None,
+            Self::OverNats(jetstream) => Some(Arc::new(StreamNeeded((**jetstream).clone()))),
         }
     }
 
@@ -58,5 +67,19 @@ impl Carrier for OverNats {
 
     fn chores(&self, leases: Arc<dyn ChoreLeases>, clock: Arc<dyn Clock>) -> Vec<Arc<dyn Chore>> {
         vec![Arc::new(FillingAlarm::new(self.0.clone(), leases, clock))]
+    }
+}
+
+/// The stream the messages travel on, which answers while the NATS server is reached and holds it.
+struct StreamNeeded(JetStream);
+
+#[async_trait]
+impl Needed for StreamNeeded {
+    fn named(&self) -> &'static str {
+        "the stream of messages"
+    }
+
+    async fn answers(&self) -> Result<(), String> {
+        self.0.answers().await.map_err(|why| why.to_string())
     }
 }

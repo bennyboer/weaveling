@@ -4,66 +4,145 @@ groups:
       - alert: CpuBusy
         expr: 100 * (1 - avg by (box) (rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 80
         for: 10m
+        labels:
+          severity: mail
         annotations:
           summary: "CPU on the {{ $labels.box }} box above 80% for 10 minutes: {{ $value | printf \"%.0f\" }}%"
 
       - alert: MemoryFull
         expr: 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 80
         for: 10m
+        labels:
+          severity: mail
         annotations:
           summary: "RAM on the {{ $labels.box }} box above 80% for 10 minutes: {{ $value | printf \"%.0f\" }}%"
 
       - alert: DiskFull
         expr: 100 * node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 15
         for: 5m
+        labels:
+          severity: page
         annotations:
           summary: "Free disk on the {{ $labels.box }} box below 15%: {{ $value | printf \"%.0f\" }}% left"
 
       - alert: ContainerNotRunning
         expr: >-
-          absent(container_last_seen{container_label_com_docker_compose_service="caddy"})
-          or absent(container_last_seen{container_label_com_docker_compose_service="instance-a"})
-          or absent(container_last_seen{container_label_com_docker_compose_service="instance-b"})
-          or absent(container_last_seen{container_label_com_docker_compose_service="postgres"})
-          or absent(container_last_seen{container_label_com_docker_compose_service="nats"})
+          (
+            absent(container_last_seen{container_label_com_docker_compose_service="caddy"})
+            or absent(container_last_seen{container_label_com_docker_compose_service="instance-a"})
+            or absent(container_last_seen{container_label_com_docker_compose_service="instance-b"})
+            or absent(container_last_seen{container_label_com_docker_compose_service="postgres"})
+            or absent(container_last_seen{container_label_com_docker_compose_service="nats"})
+          )
+          and on () (up{job="containers"} == 1)
         for: 2m
+        labels:
+          severity: page
         annotations:
           summary: "{{ $labels.container_label_com_docker_compose_service }} has not been running for 2 minutes"
+
+      - alert: ContainerRestarting
+        expr: >-
+          sum by (container_label_com_docker_compose_service) (
+            changes(container_start_time_seconds{container_label_com_docker_compose_service=~"instance-.+|postgres|nats"}[15m])
+          ) > 2
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.container_label_com_docker_compose_service }} started again {{ $value | printf \"%.0f\" }} times in 15 minutes"
 
       - alert: InstanceUnhealthy
         expr: probe_success{job="instances"} == 0
         for: 2m
+        labels:
+          severity: page
         annotations:
-          summary: "{{ $labels.instance }} has not answered its health check for 2 minutes"
+          summary: "{{ $labels.instance }} has not been ready for 2 minutes: it, its database or its stream of messages does not answer"
 
       - alert: AppUnreachable
         expr: probe_success{job="app"} == 0
         for: 2m
+        labels:
+          severity: page
         annotations:
           summary: "app.weaveling.de has not answered from outside for 2 minutes"
 
       - alert: CertificateExpiring
-        expr: probe_ssl_earliest_cert_expiry{job="app"} - time() < 14 * 86400
+        expr: >-
+          label_replace(
+            probe_ssl_earliest_cert_expiry{job=~"app|certificates"},
+            "host", "$1", "instance", "(?:https://)?([^/]+).*"
+          ) - time() < 14 * 86400
         for: 1h
+        labels:
+          severity: mail
         annotations:
-          summary: "The certificate of app.weaveling.de runs out in less than 14 days"
+          summary: "The certificate of {{ $labels.host }} runs out in less than 14 days"
+
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "PostgreSQL has not answered its exporter for a minute"
 
       - alert: PostgresConnectionsHigh
         expr: 100 * sum(pg_stat_database_numbackends) / max(pg_settings_max_connections) > 80
         for: 5m
+        labels:
+          severity: mail
         annotations:
           summary: "PostgreSQL uses more than 80% of its connections: {{ $value | printf \"%.0f\" }}%"
+
+      - alert: NatsUnhealthy
+        expr: gnatsd_healthz_status != 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "NATS has told it is unhealthy for 2 minutes, for example as JetStream is off or its storage full"
 
       - alert: TargetDown
         expr: up == 0
         for: 2m
+        labels:
+          severity: mail
         annotations:
           summary: "Prometheus cannot reach {{ $labels.job }} at {{ $labels.instance }} for 2 minutes"
+
+      - alert: WatchLinkDown
+        expr: >-
+          up{job="node",box="app"} == 0
+          and on () (probe_success{job="app"} == 1)
+        for: 5m
+        labels:
+          severity: mail
+        annotations:
+          summary: "The app box answers from outside, but not through the tunnel for 5 minutes: WireGuard is down, so its measures and logs do not arrive"
+
+      - alert: LogsDropped
+        expr: sum(increase(loki_write_dropped_entries_total[15m])) > 0
+        labels:
+          severity: mail
+        annotations:
+          summary: "The app box dropped {{ $value | printf \"%.0f\" }} log lines it could not ship to Loki"
+
+  - name: monitoring
+    rules:
+      - alert: AlertMailsFailing
+        expr: sum(increase(alertmanager_notifications_failed_total{integration="email"}[15m])) > 0
+        labels:
+          severity: mail
+        annotations:
+          summary: "Alertmanager failed to send {{ $value | printf \"%.0f\" }} alert mails in 15 minutes"
 
   - name: weaveling
     rules:
       - alert: MessageGivenUp
         expr: sum by (listener) (increase(weaveling_messages_given_up_total[5m])) > 0
+        labels:
+          severity: mail
         annotations:
           summary: "{{ $labels.listener }} refused a message until the attempts ran out and gave up on it"
 
@@ -72,6 +151,8 @@ groups:
           max by (chore) (weaveling_chore_last_run_timestamp_seconds{outcome="failed"})
           > max by (chore) (weaveling_chore_last_run_timestamp_seconds{outcome="done"})
         for: 30m
+        labels:
+          severity: mail
         annotations:
           summary: "The chore {{ $labels.chore }} has failed for 30 minutes"
 
@@ -80,17 +161,56 @@ groups:
           100 * sum(rate(weaveling_http_requests_total{status=~"5.."}[5m]))
           / sum(rate(weaveling_http_requests_total[5m])) > 1
         for: 10m
+        labels:
+          severity: page
         annotations:
           summary: "More than 1% of requests failed with a server error for 10 minutes: {{ $value | printf \"%.1f\" }}%"
 
       - alert: SlowAnswers
         expr: histogram_quantile(0.95, sum by (le) (rate(weaveling_http_answer_seconds_bucket[5m]))) > 2
         for: 10m
+        labels:
+          severity: mail
         annotations:
           summary: "The slowest 5% of answers took more than 2 seconds for 10 minutes: {{ $value | printf \"%.1f\" }} s"
 
       - alert: DeliveriesWaiting
         expr: sum by (consumer_name) (jetstream_consumer_num_pending) > 1000
         for: 10m
+        labels:
+          severity: mail
         annotations:
           summary: "More than 1000 messages have waited for {{ $labels.consumer_name }} for 10 minutes: {{ $value | printf \"%.0f\" }}"
+
+      - alert: DeliveriesStuck
+        expr: >-
+          sum by (consumer_name) (jetstream_consumer_num_pending) > 0
+          and sum by (consumer_name) (delta(jetstream_consumer_delivered_consumer_seq[15m])) == 0
+        for: 15m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.consumer_name }} has had messages waiting and taken none for 15 minutes"
+
+      - alert: OutboxStuck
+        expr: max by (feature) (weaveling_outbox_oldest_waiting_seconds) > 600
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "The oldest message waiting in the outbox of {{ $labels.feature }} happened more than 10 minutes ago"
+
+      - alert: OutboxLost
+        expr: sum by (feature) (increase(weaveling_outbox_lost_total[1h])) > 0
+        labels:
+          severity: page
+        annotations:
+          summary: "The outbox of {{ $labels.feature }} deleted messages it could never publish: they are lost"
+
+      - alert: BuildsMixed
+        expr: count(count by (build) (weaveling_build_info)) > 1
+        for: 30m
+        labels:
+          severity: mail
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} builds have run side by side for 30 minutes: a deployment left an instance on an older one"

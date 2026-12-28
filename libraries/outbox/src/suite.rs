@@ -7,7 +7,7 @@ use clock::FixedClock;
 use messaging::{FakePublisher, Message, MessageId, RoutingKey};
 use time::{Duration, OffsetDateTime};
 
-use crate::outbox::{CLAIM_FOR, Delivered, KEPT_FOR, Origin, Outbox};
+use crate::outbox::{Backlog, CLAIM_FOR, Delivered, KEPT_FOR, Origin, Outbox};
 
 pub enum Then {
     Commit,
@@ -440,6 +440,47 @@ pub async fn deleting_what_never_was_published_takes_no_more_than_asked_for<W: W
     bench.cleanup().await;
 }
 
+pub async fn the_backlog_tells_how_many_wait_and_when_the_oldest_happened<W: Workbench>() {
+    // given: two messages waiting, both happened at the same time
+    let bench = Bench::<W>::setup().await;
+    bench.waiting(2).await;
+
+    // when: the backlog is asked for
+    let backlog = bench
+        .workbench
+        .outbox()
+        .backlog()
+        .await
+        .expect("measuring should succeed");
+
+    // then: it tells both, and when they happened
+    assert_eq!(
+        backlog,
+        Backlog {
+            entries: 2,
+            oldest_happened_at: Some(clock::at(2_000)),
+        }
+    );
+
+    // when: they are published
+    bench.deliver(10).await;
+
+    // then: nothing waits any more
+    assert_eq!(
+        bench
+            .workbench
+            .outbox()
+            .backlog()
+            .await
+            .expect("measuring should succeed"),
+        Backlog {
+            entries: 0,
+            oldest_happened_at: None,
+        }
+    );
+    bench.cleanup().await;
+}
+
 pub async fn deleting_takes_no_more_than_it_was_asked_for<W: Workbench>() {
     // given: three messages published longer ago than entries are kept
     let bench = Bench::<W>::setup().await;
@@ -624,6 +665,7 @@ macro_rules! outbox_conformance_tests {
             deleting_what_never_was_published_leaves_what_was,
             deleting_what_never_was_published_takes_no_more_than_asked_for,
             deleting_takes_no_more_than_it_was_asked_for,
+            the_backlog_tells_how_many_wait_and_when_the_oldest_happened,
             messages_are_published_in_the_order_they_were_written,
             a_refused_message_holds_back_those_written_after_it,
             a_message_enqueued_beside_a_write_is_relayed_whole_once_that_write_commits,

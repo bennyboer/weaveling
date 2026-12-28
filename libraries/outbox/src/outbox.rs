@@ -36,6 +36,13 @@ pub enum OutboxError {
     Transacting(#[from] Failure),
 }
 
+/// What an outbox still holds that was never published: how many messages, and when the oldest of them happened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Backlog {
+    pub entries: u64,
+    pub oldest_happened_at: Option<OffsetDateTime>,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Delivered {
     pub published: usize,
@@ -80,6 +87,9 @@ pub trait Outbox: Send + Sync {
         happened_before: OffsetDateTime,
         at_most: i64,
     ) -> Result<u64, OutboxError>;
+
+    /// How many messages wait to be published, and when the oldest of them happened.
+    async fn backlog(&self) -> Result<Backlog, OutboxError>;
 
     async fn notifications(&self) -> Result<Box<dyn Notifications>, OutboxError>;
 }

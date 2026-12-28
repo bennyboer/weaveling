@@ -97,6 +97,7 @@ pub async fn assembled_notifications(
     let wired = NotificationsFeature::wire(&ports, context).await?;
 
     Ok(Assembled {
+        named: NotificationsFeature::NAME,
         outbox: Some(ports.outbox.clone()),
         routes: wired.routes,
         topics: wired.topics,

@@ -94,6 +94,8 @@ impl Storage {
 }
 
 pub struct Assembled {
+    /// The feature's name, which labels what is measured of it, such as its outbox.
+    pub named: &'static str,
     pub outbox: Option<Arc<dyn Outbox>>,
     /// The feature's routes, each admitting whom it says.
     pub routes: Routes,
@@ -132,6 +134,7 @@ pub async fn assemble_adjusted<F: Feature>(
     let wired = F::wire(&ports, context).await?;
 
     Ok(Assembled {
+        named: F::NAME,
         outbox: F::outbox(&ports),
         routes: wired.routes,
         topics: wired.topics,

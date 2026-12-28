@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use metrics::{Counter, Gauge};
 use runtime::Task;
 use time::{Duration, OffsetDateTime};
 use tokio::sync::watch;
@@ -8,6 +9,13 @@ use messaging::Notifications;
 
 use crate::outbox::{KEPT_FOR, Outbox};
 
+/// How many messages of a feature's outbox wait to be published.
+pub const OUTBOX_WAITING: &str = "weaveling_outbox_waiting";
+/// How long ago the oldest message waiting in a feature's outbox happened, or 0 when none waits.
+pub const OUTBOX_OLDEST_WAITING_SECONDS: &str = "weaveling_outbox_oldest_waiting_seconds";
+/// How many messages a feature's outbox deleted because they could never be published.
+pub const OUTBOX_LOST: &str = "weaveling_outbox_lost_total";
+
 #[derive(Debug, Clone, Copy)]
 pub struct Cadence {
     pub deliver_every: std::time::Duration,
@@ -15,6 +23,8 @@ pub struct Cadence {
     pub sweep_every: std::time::Duration,
     pub sweep_at_most: i64,
     pub kept_for: Duration,
+    /// How often it measures how much waits to be published.
+    pub measure_every: std::time::Duration,
 }
 
 impl Default for Cadence {
@@ -25,6 +35,28 @@ impl Default for Cadence {
             sweep_every: std::time::Duration::from_secs(60 * 60),
             sweep_at_most: 1_000,
             kept_for: KEPT_FOR,
+            measure_every: std::time::Duration::from_secs(30),
+        }
+    }
+}
+
+/// What a relay measures of its outbox, labelled with the feature it belongs to.
+#[derive(Clone)]
+struct Measured {
+    waiting: Gauge,
+    oldest_waiting: Gauge,
+    lost: Counter,
+}
+
+impl Measured {
+    fn of(feature: &'static str) -> Self {
+        let lost = metrics::counter!(OUTBOX_LOST, "feature" => feature);
+        lost.increment(0);
+
+        Self {
+            waiting: metrics::gauge!(OUTBOX_WAITING, "feature" => feature),
+            oldest_waiting: metrics::gauge!(OUTBOX_OLDEST_WAITING_SECONDS, "feature" => feature),
+            lost,
         }
     }
 }
@@ -33,15 +65,24 @@ pub struct RelayTask {
     stopping: watch::Sender<bool>,
     delivering: Task<()>,
     sweeping: Task<()>,
+    measuring: Task<()>,
 }
 
 impl RelayTask {
-    pub fn started(outbox: Arc<dyn Outbox>, cadence: Cadence) -> Self {
+    /// Starts relaying the outbox of a feature, sweeping it, and measuring what waits in it, until stopped.
+    pub fn started(feature: &'static str, outbox: Arc<dyn Outbox>, cadence: Cadence) -> Self {
         let (stopping, stopped) = watch::channel(false);
+        let measured = Measured::of(feature);
 
         Self {
             delivering: runtime::spawn(delivering(outbox.clone(), cadence, stopped.clone())),
-            sweeping: runtime::spawn(sweeping(outbox, cadence, stopped)),
+            sweeping: runtime::spawn(sweeping(
+                outbox.clone(),
+                cadence,
+                measured.clone(),
+                stopped.clone(),
+            )),
+            measuring: runtime::spawn(measuring(outbox, cadence, measured, stopped)),
             stopping,
         }
     }
@@ -50,6 +91,7 @@ impl RelayTask {
         let _ = self.stopping.send(true);
         let _ = self.delivering.await;
         let _ = self.sweeping.await;
+        let _ = self.measuring.await;
     }
 }
 
@@ -114,13 +156,53 @@ async fn notified(
     }
 }
 
-async fn sweeping(outbox: Arc<dyn Outbox>, cadence: Cadence, mut stopped: watch::Receiver<bool>) {
+async fn sweeping(
+    outbox: Arc<dyn Outbox>,
+    cadence: Cadence,
+    measured: Measured,
+    mut stopped: watch::Receiver<bool>,
+) {
     while waiting(cadence.sweep_every, &mut stopped).await {
-        swept(outbox.as_ref(), cadence, &mut stopped).await;
+        swept(outbox.as_ref(), cadence, &measured, &mut stopped).await;
     }
 }
 
-async fn swept(outbox: &dyn Outbox, cadence: Cadence, stopped: &mut watch::Receiver<bool>) -> u64 {
+async fn measuring(
+    outbox: Arc<dyn Outbox>,
+    cadence: Cadence,
+    measured: Measured,
+    mut stopped: watch::Receiver<bool>,
+) {
+    loop {
+        crate::relaying::measure(outbox.as_ref(), &measured, OffsetDateTime::now_utc()).await;
+        if !waiting(cadence.measure_every, &mut stopped).await {
+            break;
+        }
+    }
+}
+
+/// Sets how many messages wait in the outbox, and how long ago the oldest of them happened.
+/// An outbox that cannot be reached leaves the last measure as it was, and the failure is logged.
+async fn measure(outbox: &dyn Outbox, measured: &Measured, now: OffsetDateTime) {
+    match outbox.backlog().await {
+        Ok(backlog) => {
+            measured.waiting.set(backlog.entries as f64);
+            measured.oldest_waiting.set(
+                backlog
+                    .oldest_happened_at
+                    .map_or(0.0, |oldest| (now - oldest).as_seconds_f64().max(0.0)),
+            );
+        }
+        Err(why) => tracing::warn!(error = %why, "the outbox could not be measured"),
+    }
+}
+
+async fn swept(
+    outbox: &dyn Outbox,
+    cadence: Cadence,
+    measured: &Measured,
+    stopped: &mut watch::Receiver<bool>,
+) -> u64 {
     let before = OffsetDateTime::now_utc() - cadence.kept_for;
     let mut gone = 0;
 
@@ -144,7 +226,10 @@ async fn swept(outbox: &dyn Outbox, cadence: Cadence, stopped: &mut watch::Recei
         tracing::info!(gone, "swept published outbox entries");
     }
 
-    gone + swept_never_published(outbox, cadence, before, stopped).await
+    let lost = swept_never_published(outbox, cadence, before, stopped).await;
+    measured.lost.increment(lost);
+
+    gone + lost
 }
 
 async fn swept_never_published(
@@ -218,6 +303,81 @@ mod in_memory_tests {
         false
     }
 
+    fn a_message_that_happened(at: OffsetDateTime) -> Message {
+        Message::opening(
+            RoutingKey::parse("scene.idea.linked").expect("a plain key is fine"),
+            serde_json::json!({ "scene": "scene_1", "idea": "idea_1" }),
+            at,
+        )
+    }
+
+    #[tokio::test]
+    async fn a_relay_measures_how_much_waits_and_how_long_the_oldest_has_waited() {
+        // given: a recorder of its own
+        let recorder = metrics_exporter_prometheus::PrometheusBuilder::new().build_recorder();
+        let counted = recorder.handle();
+        let _counting = metrics::set_default_local_recorder(&recorder);
+        // and: two messages waiting, the older of them happened ten minutes ago
+        let outbox = InMemoryOutbox::new(
+            Arc::new(FakePublisher::default()),
+            Arc::new(FixedClock::new(clock::at(2_000))),
+        );
+        let now = clock::at(2_000);
+        outbox.enqueue(a_message_that_happened(now - Duration::minutes(10)));
+        outbox.enqueue(a_message_that_happened(now - Duration::minutes(1)));
+
+        // when: the scenes' relay measures its outbox
+        crate::relaying::measure(&outbox, &Measured::of("scenes"), now).await;
+
+        // then: it tells how many wait, how long ago the oldest happened, and that none was lost
+        let rendered = counted.render();
+        for line in [
+            "weaveling_outbox_waiting{feature=\"scenes\"} 2",
+            "weaveling_outbox_oldest_waiting_seconds{feature=\"scenes\"} 600",
+            "weaveling_outbox_lost_total{feature=\"scenes\"} 0",
+        ] {
+            assert!(rendered.contains(line), "{line} is missing from {rendered}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_relay_counts_what_its_sweep_deleted_as_never_published() {
+        // given: a recorder of its own
+        let recorder = metrics_exporter_prometheus::PrometheusBuilder::new().build_recorder();
+        let counted = recorder.handle();
+        let _counting = metrics::set_default_local_recorder(&recorder);
+        // and: a message that waited longer than entries are kept
+        let outbox = InMemoryOutbox::new(
+            Arc::new(FakePublisher::default()),
+            Arc::new(FixedClock::new(clock::at(2_000))),
+        );
+        outbox.enqueue(a_message_that_happened(
+            OffsetDateTime::now_utc() - KEPT_FOR - Duration::days(1),
+        ));
+        let (_stopping, mut stopped) = watch::channel(false);
+
+        // when: the scenes' relay sweeps
+        swept(
+            &outbox,
+            Cadence::default(),
+            &Measured::of("scenes"),
+            &mut stopped,
+        )
+        .await;
+
+        // then: it counts the message as lost, and none waits any more
+        let measured = Measured::of("scenes");
+        crate::relaying::measure(&outbox, &measured, OffsetDateTime::now_utc()).await;
+        let rendered = counted.render();
+        for line in [
+            "weaveling_outbox_lost_total{feature=\"scenes\"} 1",
+            "weaveling_outbox_waiting{feature=\"scenes\"} 0",
+            "weaveling_outbox_oldest_waiting_seconds{feature=\"scenes\"} 0",
+        ] {
+            assert!(rendered.contains(line), "{line} is missing from {rendered}");
+        }
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn a_backlog_larger_than_one_batch_is_relayed_without_waiting_for_the_poll() {
         // given: more messages waiting than one batch takes
@@ -232,6 +392,7 @@ mod in_memory_tests {
 
         // when: a relay starts that takes two at a time and polls once an hour
         let relay = RelayTask::started(
+            "scenes",
             outbox,
             Cadence {
                 deliver_every: std::time::Duration::from_secs(60 * 60),
@@ -271,6 +432,7 @@ mod tests {
             deliver_at_most: 16,
             sweep_at_most: 16,
             kept_for: Duration::days(90),
+            measure_every: std::time::Duration::from_millis(10),
         }
     }
 
@@ -322,6 +484,7 @@ mod tests {
         // and: a relay started on it
         let heard = Arc::new(FakePublisher::default());
         let relay = RelayTask::started(
+            "scenes",
             Arc::new(PostgresOutbox::new(
                 pool.clone(),
                 heard.clone(),
@@ -356,6 +519,7 @@ mod tests {
         // and: a relay started on it
         let heard = Arc::new(FakePublisher::default());
         let relay = RelayTask::started(
+            "scenes",
             Arc::new(PostgresOutbox::new(
                 pool.clone(),
                 heard.clone(),
@@ -430,6 +594,7 @@ mod tests {
                 sweep_at_most: 7,
                 ..briskly()
             },
+            &Measured::of("scenes"),
             &mut stopped,
         )
         .await;
@@ -482,7 +647,7 @@ mod tests {
         stopping.send(true).expect("the receiver is still here");
 
         // when: a sweep runs
-        let gone = swept(&outbox, briskly(), &mut stopped).await;
+        let gone = swept(&outbox, briskly(), &Measured::of("scenes"), &mut stopped).await;
 
         // then: it deletes nothing
         assert_eq!(
@@ -529,6 +694,7 @@ mod tests {
                 sweep_at_most: 1_000,
                 ..briskly()
             },
+            &Measured::of("scenes"),
             &mut stopped,
         )
         .await;
@@ -569,7 +735,7 @@ mod tests {
             Arc::new(SystemClock),
         );
         let (_stopping, mut stopped) = watch::channel(false);
-        let gone = swept(&outbox, briskly(), &mut stopped).await;
+        let gone = swept(&outbox, briskly(), &Measured::of("scenes"), &mut stopped).await;
 
         // then: it is deleted
         assert_eq!(gone, 1);
@@ -602,6 +768,7 @@ mod tests {
         // and: a relay started on it that polls only every five minutes
         let heard = Arc::new(FakePublisher::default());
         let relay = RelayTask::started(
+            "scenes",
             Arc::new(PostgresOutbox::new(
                 pool.clone(),
                 heard.clone(),

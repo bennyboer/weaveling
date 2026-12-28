@@ -10,7 +10,7 @@ use tokio::sync::watch;
 use transacting::Transaction;
 use uuid::Uuid;
 
-use crate::outbox::{CLAIM_FOR, Delivered, Origin, Outbox, OutboxError};
+use crate::outbox::{Backlog, CLAIM_FOR, Delivered, Origin, Outbox, OutboxError};
 use crate::sqlite::enqueuing;
 
 const CLAIM: &str = "
@@ -41,6 +41,9 @@ const DELETE_PUBLISHED: &str = "
         LIMIT ?2
     )
 ";
+
+const BACKLOG: &str =
+    "SELECT count(*) AS entries, min(occurred_at) AS oldest FROM outbox WHERE published_at IS NULL";
 
 const DELETE_NEVER_PUBLISHED: &str = "
     DELETE FROM outbox
@@ -175,6 +178,24 @@ impl Outbox for SqliteOutbox {
             .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
 
         Ok(gone.rows_affected())
+    }
+
+    async fn backlog(&self) -> Result<Backlog, OutboxError> {
+        let row = sqlx::query(BACKLOG)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+        let entries: i64 = row
+            .try_get("entries")
+            .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+        let oldest: Option<i64> = row
+            .try_get("oldest")
+            .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+
+        Ok(Backlog {
+            entries: u64::try_from(entries).unwrap_or(0),
+            oldest_happened_at: oldest.and_then(clock::from_microseconds),
+        })
     }
 
     async fn notifications(&self) -> Result<Box<dyn Notifications>, OutboxError> {

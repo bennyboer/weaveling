@@ -13,6 +13,11 @@ const PROMETHEUS_TEXT: &str = "text/plain; version=0.0.4; charset=utf-8";
 
 pub const HTTP_REQUESTS: &str = "weaveling_http_requests_total";
 pub const HTTP_ANSWER_SECONDS: &str = "weaveling_http_answer_seconds";
+/// Always 1, labelled with the build of the client the instance hands out, so two builds running at once can be seen.
+pub const BUILD_INFO: &str = "weaveling_build_info";
+
+/// What the build is called where the instance hands out no client, or cannot read which build it is.
+const UNKNOWN_BUILD: &str = "unknown";
 
 /// The bounds, in seconds, that every timing is sorted into.
 /// Two seconds is one of them, so the alert on slow answers can read it straight off.
@@ -32,6 +37,11 @@ fn measured() -> PrometheusBuilder {
     PrometheusBuilder::new()
         .set_buckets_for_metric(Matcher::Suffix("_seconds".to_owned()), &SECONDS_BOUNDS)
         .expect("the bounds are written here and are not empty")
+}
+
+/// Tells which build of the client the instance hands out, as a measure that is always 1.
+pub fn telling_the_build(build: Option<&str>) {
+    metrics::gauge!(BUILD_INFO, "build" => build.unwrap_or(UNKNOWN_BUILD).to_owned()).set(1.0);
 }
 
 /// The one route Prometheus asks: `/metrics`, the counts in Prometheus's text format.
@@ -145,6 +155,28 @@ mod tests {
             "weaveling_http_requests_total{method=\"GET\",route=\"unmatched\",status=\"404\"} 1",
             "weaveling_http_requests_total{method=\"OTHER\",route=\"/api/projects/{project}\",status=\"405\"} 1",
             "weaveling_http_answer_seconds_count{method=\"GET\",route=\"/api/projects/{project}\"} 2",
+        ] {
+            assert!(rendered.contains(line), "{line} is missing from {rendered}");
+        }
+    }
+
+    #[test]
+    fn the_build_handed_out_is_told_as_a_measure_of_one() {
+        // given: a recorder that counts as an instance does
+        let recorder = crate::measuring::measured().build_recorder();
+        let counted = recorder.handle();
+
+        // when: one instance tells its build, and another knows none
+        metrics::with_local_recorder(&recorder, || {
+            crate::measuring::telling_the_build(Some("0a1b2c3d"));
+            crate::measuring::telling_the_build(None);
+        });
+
+        // then: each build is told with a value of one
+        let rendered = counted.render();
+        for line in [
+            "weaveling_build_info{build=\"0a1b2c3d\"} 1",
+            "weaveling_build_info{build=\"unknown\"} 1",
         ] {
             assert!(rendered.contains(line), "{line} is missing from {rendered}");
         }

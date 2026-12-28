@@ -190,6 +190,7 @@ async fn a_started_relay_delivers_by_polling_alone() {
     // given: a started relay polling often
     let bench = Bench::<OnSqlite>::setup().await;
     let relay = RelayTask::started(
+        "scenes",
         bench.workbench.outbox.clone(),
         Cadence {
             deliver_every: std::time::Duration::from_millis(20),

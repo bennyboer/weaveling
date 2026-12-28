@@ -12,8 +12,10 @@ pub mod postgres;
 pub mod sqlite;
 
 pub use memory::InMemoryOutbox;
-pub use outbox::{CLAIM_FOR, Delivered, KEPT_FOR, Origin, Outbox, OutboxError};
-pub use relaying::{Cadence, RelayTask};
+pub use outbox::{Backlog, CLAIM_FOR, Delivered, KEPT_FOR, Origin, Outbox, OutboxError};
+pub use relaying::{
+    Cadence, OUTBOX_LOST, OUTBOX_OLDEST_WAITING_SECONDS, OUTBOX_WAITING, RelayTask,
+};
 
 #[cfg(feature = "postgres")]
 pub use postgres::PostgresOutbox;

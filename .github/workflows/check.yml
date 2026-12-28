@@ -15,10 +15,42 @@ on:
       - "deploy/monitoring/**"
       - ".github/workflows/monitoring.yml"
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  deployment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: deploy
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: the Caddyfile
+        run: |
+          image=$(sed -n 's/^ *image: \(caddy:[^ ]*\).*/\1/p' compose.yaml | head -n 1)
+          docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" "$image" \
+            caddy validate --config /etc/caddy/Caddyfile
+
+      - name: the Compose file
+        env:
+          WEAVELING_IMAGE: ghcr.io/checked/weaveling@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          POSTGRES_PASSWORD: checked
+          WATCHED_AT: 10.77.0.1
+        run: docker compose config --quiet
+
+      - name: the scripts
+        run: sh -n deploy.sh && sh -n rollout.sh && sh -n compose.sh
+
   rust:
     runs-on: ubuntu-latest
 
@@ -28,7 +60,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:19-alpine
+        image: postgres:19.0-alpine
         env:
           POSTGRES_USER: weaveling
           POSTGRES_PASSWORD: weaveling
@@ -42,7 +74,9 @@ jobs:
           --health-retries 15
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: allow postgres as many connections as compose.yaml does
         run: |
@@ -54,12 +88,12 @@ jobs:
 
       - name: start NATS with JetStream, as compose.yaml does
         run: |
-          docker run -d --name nats -p 4222:4222 -p 8222:8222 nats:2.15-alpine -js -m 8222
+          docker run -d --name nats -p 4222:4222 -p 8222:8222 nats:2.15.4-alpine -js -m 8222
           until wget -q -O - "http://127.0.0.1:8222/healthz?js-enabled-only=true"; do sleep 1; done
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -85,7 +119,9 @@ jobs:
         env:
           RUSTFLAGS: -D warnings
 
-      - uses: taiki-e/install-action@nextest
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        with:
+          tool: nextest
 
       - name: test
         run: cargo nextest run --workspace --all-features
@@ -106,19 +142,21 @@ jobs:
           - { name: instances, run: "test:instances", traces: e2e-instances, nats: true }
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: browser
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: clients/web/package-lock.json
 
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: cargo-leptos@0.3.11
 
@@ -135,7 +173,7 @@ jobs:
       - name: start NATS with JetStream, as compose.yaml does
         if: matrix.suite.nats
         run: |
-          docker run -d --name nats -p 4222:4222 -p 8222:8222 nats:2.15-alpine -js -m 8222
+          docker run -d --name nats -p 4222:4222 -p 8222:8222 nats:2.15.4-alpine -js -m 8222
           until wget -q -O - "http://127.0.0.1:8222/healthz?js-enabled-only=true"; do sleep 1; done
 
       - name: test in a browser
@@ -144,7 +182,7 @@ jobs:
 
       - name: keep the traces of what failed
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-traces-${{ matrix.suite.name }}
           path: target/web/${{ matrix.suite.traces }}

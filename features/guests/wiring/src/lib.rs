@@ -304,6 +304,7 @@ pub async fn assembled_guests(
 
     Ok(AssembledGuests {
         assembled: Assembled {
+            named: GuestsFeature::NAME,
             outbox: Some(ports.outbox.clone()),
             routes: wired.routes,
             topics: wired.topics,

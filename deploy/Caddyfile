@@ -4,7 +4,10 @@
 		format filter {
 			request>uri query {
 				delete token
+				delete search
 			}
+			request>headers>Referer delete
+			request>headers>Origin delete
 		}
 	}
 }
@@ -22,6 +25,7 @@
 app.weaveling.de {
 	import accessed
 	encode zstd gzip
+	header ?Strict-Transport-Security "max-age=31536000"
 
 	map {header.Accept-Language} {standing_language} {
 		~(?i)^\s*de de

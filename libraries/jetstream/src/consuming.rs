@@ -43,6 +43,14 @@ pub struct JetStreamConsumer {
     in_hand_at_most: Duration,
 }
 
+/// What came of waiting for the next message of a listener.
+enum Waited {
+    One(Box<async_nats::jetstream::Message>),
+    Nothing,
+    /// The consumer could not be pulled from at all.
+    Unpullable,
+}
+
 impl JetStreamConsumer {
     pub fn new(
         jetstream: JetStream,
@@ -113,30 +121,57 @@ impl JetStreamConsumer {
             .map_err(JetStreamError::undeclared)?;
         self.no_longer_declared_removed(&stream).await?;
         for listener in &self.listeners {
-            let named = listener.named().to_string();
-            let mut subjects = Vec::new();
-            for subscription in listener.listens_to() {
-                subjects.extend(self.jetstream.subjects_heard_by(&subscription)?);
-            }
-            subjects.push(format!(
-                "{}.{REDELIVER}.{named}",
-                self.jetstream.stream_name()
-            ));
-            stream
-                .create_consumer(pull::Config {
-                    durable_name: Some(named),
-                    filter_subjects: crate::subjects::without_overlaps(subjects),
-                    deliver_policy: DeliverPolicy::All,
-                    ack_policy: AckPolicy::Explicit,
-                    ack_wait: self.ack_wait,
-                    max_deliver: -1,
-                    ..pull::Config::default()
-                })
-                .await
-                .map_err(JetStreamError::undeclared)?;
+            self.declared_for(&stream, listener).await?;
         }
 
         Ok(())
+    }
+
+    /// Declares the durable consumer of one listener on the stream, or brings the one there up to date,
+    /// and gives it back.
+    async fn declared_for(
+        &self,
+        stream: &async_nats::jetstream::stream::Stream,
+        listener: &Arc<dyn Listener>,
+    ) -> Result<PullConsumer, JetStreamError> {
+        let named = listener.named().to_string();
+        let mut subjects = Vec::new();
+        for subscription in listener.listens_to() {
+            subjects.extend(self.jetstream.subjects_heard_by(&subscription)?);
+        }
+        subjects.push(format!(
+            "{}.{REDELIVER}.{named}",
+            self.jetstream.stream_name()
+        ));
+
+        stream
+            .create_consumer(pull::Config {
+                durable_name: Some(named),
+                filter_subjects: crate::subjects::without_overlaps(subjects),
+                deliver_policy: DeliverPolicy::All,
+                ack_policy: AckPolicy::Explicit,
+                ack_wait: self.ack_wait,
+                max_deliver: -1,
+                ..pull::Config::default()
+            })
+            .await
+            .map_err(JetStreamError::undeclared)
+    }
+
+    /// Declares the stream and the listener's consumer again, as when the NATS server lost what it held.
+    async fn declared_again(
+        &self,
+        listener: &Arc<dyn Listener>,
+    ) -> Result<PullConsumer, JetStreamError> {
+        self.jetstream.declare().await?;
+        let stream = self
+            .jetstream
+            .context()
+            .get_stream(self.jetstream.stream_name())
+            .await
+            .map_err(JetStreamError::undeclared)?;
+
+        self.declared_for(&stream, listener).await
     }
 
     async fn no_longer_declared_removed(
@@ -210,12 +245,14 @@ impl JetStreamConsumer {
                     }
                 },
             };
-            let first = tokio::select! {
+            let waited = tokio::select! {
                 _ = stopped.changed() => return,
-                first = self.next_waiting(&from) => first,
+                waited = self.next_waiting(&from) => waited,
             };
-            if let Some(first) = first {
-                self.take_in_turn(&listener, &from, first).await;
+            match waited {
+                Waited::One(first) => self.take_in_turn(&listener, &from, *first).await,
+                Waited::Nothing => {}
+                Waited::Unpullable => continue,
             }
             pulled_from = Some(from);
         }
@@ -231,19 +268,31 @@ impl JetStreamConsumer {
                 .await
         };
 
-        match found.await {
-            Ok(consumer) => Some(consumer),
+        let missing = match found.await {
+            Ok(consumer) => return Some(consumer),
+            Err(why) => why,
+        };
+        tracing::warn!(listener = %listener.named(), error = %missing, "the listener's consumer could not be found, so it is declared again");
+
+        match self.declared_again(listener).await {
+            Ok(consumer) => {
+                tracing::info!(listener = %listener.named(), "the listener's consumer was declared again");
+
+                Some(consumer)
+            }
             Err(why) => {
-                tracing::error!(listener = %listener.named(), error = %why, "the listener's consumer could not be found");
+                tracing::error!(listener = %listener.named(), error = %why, "the listener's consumer could not be declared again");
 
                 None
             }
         }
     }
 
-    /// The next message waiting for the listener, once there is one, or none after a while.
+    /// The next message waiting for the listener, once there is one, or nothing after a while.
     /// It holds no room while it waits.
-    async fn next_waiting(&self, from: &PullConsumer) -> Option<async_nats::jetstream::Message> {
+    /// A consumer that cannot be pulled from, as when the NATS server lost it, is told apart,
+    /// so the listener looks for its consumer anew.
+    async fn next_waiting(&self, from: &PullConsumer) -> Waited {
         let mut batch = match from
             .batch()
             .max_messages(1)
@@ -256,11 +305,14 @@ impl JetStreamConsumer {
                 tracing::warn!(error = %why, "a listener's messages could not be pulled");
                 tokio::time::sleep(self.look_every).await;
 
-                return None;
+                return Waited::Unpullable;
             }
         };
 
-        batch.next().await.and_then(Result::ok)
+        match batch.next().await {
+            Some(Ok(first)) => Waited::One(Box::new(first)),
+            Some(Err(_)) | None => Waited::Nothing,
+        }
     }
 
     /// Takes the room of the listener's feature and a place among those handled at once,

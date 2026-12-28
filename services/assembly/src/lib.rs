@@ -6,6 +6,7 @@ mod each_ip_address;
 mod flaky;
 mod instance_limits;
 mod mail_limit;
+mod readiness;
 mod relays;
 mod setting;
 mod sign_up;
@@ -62,7 +63,8 @@ pub use instance_limits::{
 };
 pub use live::ServedBuild;
 pub use mail_limit::{CODES, GUEST_LINKS, MAIL_MOST, MAIL_PER, MAIL_SHARES, MailLimit, NOTICES};
-pub use relays::Relays;
+pub use readiness::{DatabaseNeeded, Needed};
+pub use relays::{NamedOutbox, Relays};
 pub use setting::Setting;
 pub use sign_up::{SignUp, UnreadableSignUp, WEAVELING_SIGN_UP};
 pub use wiring::{Secrets, Settling, Snapshots, Storage, Unprepared};
@@ -94,6 +96,8 @@ pub struct Adapters {
     served_build: Option<ServedBuild>,
     largest_request: usize,
     each_ip_address: RateLimit,
+    /// What the instance cannot work without, asked whenever someone asks whether it is ready.
+    needed: Vec<Arc<dyn Needed>>,
 }
 
 impl Adapters {
@@ -137,6 +141,7 @@ impl Adapters {
         clock: Arc<dyn Clock>,
     ) -> Result<Self, Unprepared> {
         let MessagingDatabase {
+            needed,
             deliveries,
             leases: messaging_leases,
         } = messaging_database(&storage, &carried).await?;
@@ -295,6 +300,7 @@ impl Adapters {
             served_build: None,
             largest_request: limits.largest_request,
             each_ip_address: limits.each_ip_address,
+            needed: needed.into_iter().collect(),
         })
     }
 
@@ -377,6 +383,12 @@ impl Adapters {
         }
     }
 
+    /// Adds something the instance cannot work without to what it asks before it says it is ready.
+    pub fn needing(mut self, needed: Arc<dyn Needed>) -> Self {
+        self.needed.push(needed);
+        self
+    }
+
     /// Greets every live socket with the build of the client handed out beside the api.
     pub fn greeting_with(self, build: ServedBuild) -> Self {
         Self {
@@ -441,11 +453,20 @@ impl Adapters {
             .collect()
     }
 
-    pub fn outboxes(&self) -> Vec<Arc<dyn outbox::Outbox>> {
+    /// Each feature's outbox, named after its feature.
+    pub fn outboxes(&self) -> Vec<NamedOutbox> {
         self.features
             .iter()
-            .filter_map(|feature| feature.outbox.clone())
-            .chain(self.accounts.iter().map(|accounts| accounts.outbox.clone()))
+            .filter_map(|feature| {
+                feature.outbox.clone().map(|outbox| NamedOutbox {
+                    feature: feature.named,
+                    outbox,
+                })
+            })
+            .chain(self.accounts.iter().map(|accounts| NamedOutbox {
+                feature: "accounts",
+                outbox: accounts.outbox.clone(),
+            }))
             .collect()
     }
 }
@@ -455,6 +476,8 @@ struct MessagingDatabase {
     /// The deliveries, kept there only with the messages in the database, otherwise in memory where none are queued.
     deliveries: Arc<dyn Deliveries>,
     leases: Arc<dyn ChoreLeases>,
+    /// The database itself, to ask whether it answers; none where the work is kept in memory.
+    needed: Option<Arc<dyn Needed>>,
 }
 
 #[cfg_attr(
@@ -479,6 +502,7 @@ async fn messaging_database(
             Ok(MessagingDatabase {
                 deliveries,
                 leases: Arc::new(InMemoryChoreLeases::new()),
+                needed: None,
             })
         }
         #[cfg(feature = "postgres")]
@@ -495,7 +519,10 @@ async fn messaging_database(
 
             Ok(MessagingDatabase {
                 deliveries,
-                leases: Arc::new(chores::PostgresChoreLeases::new(pool)),
+                leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
+                needed: Some(Arc::new(DatabaseNeeded::of(Arc::new(
+                    transacting::PostgresTransactions::new(pool),
+                )))),
             })
         }
         #[cfg(feature = "sqlite")]
@@ -512,6 +539,7 @@ async fn messaging_database(
             Ok(MessagingDatabase {
                 deliveries,
                 leases: Arc::new(chores::SqliteChoreLeases::new(pool)),
+                needed: None,
             })
         }
     }
@@ -519,6 +547,7 @@ async fn messaging_database(
 
 pub fn app(adapters: Adapters) -> Router {
     let largest_request = adapters.largest_request;
+    let needed = adapters.needed.clone();
     let told = ServiceModeDTO {
         accounts: adapters.accounts.as_ref().map(|accounts| AccountsModeDTO {
             sign_up: adapters.sign_up.told().to_owned(),
@@ -530,6 +559,17 @@ pub fn app(adapters: Adapters) -> Router {
         .route(
             "/health",
             routing::get(health),
+            RouteOptions {
+                admitted: &[Anyone],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/ready",
+            routing::get(move || {
+                let needed = needed.clone();
+                async move { crate::readiness::answer(&needed).await }
+            }),
             RouteOptions {
                 admitted: &[Anyone],
                 limit: TimeLimit::default(),

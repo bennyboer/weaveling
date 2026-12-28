@@ -4,6 +4,13 @@ use outbox::{Cadence, Outbox, RelayTask};
 use runtime::Task;
 use tokio::sync::watch;
 
+/// A feature's outbox, with the feature's name, which labels what is measured of it.
+#[derive(Clone)]
+pub struct NamedOutbox {
+    pub feature: &'static str,
+    pub outbox: Arc<dyn Outbox>,
+}
+
 pub struct Relays {
     running: Vec<RelayTask>,
     stopping: watch::Sender<bool>,
@@ -13,7 +20,7 @@ pub struct Relays {
 impl Relays {
     /// Starts a relay for each outbox, and the listeners' consumers that `consuming` runs until stopped.
     pub fn started<F>(
-        outboxes: Vec<Arc<dyn Outbox>>,
+        outboxes: Vec<NamedOutbox>,
         consuming: impl FnOnce(watch::Receiver<bool>) -> F,
         cadence: Cadence,
     ) -> Self
@@ -22,7 +29,7 @@ impl Relays {
     {
         let running: Vec<RelayTask> = outboxes
             .into_iter()
-            .map(|outbox| RelayTask::started(outbox, cadence))
+            .map(|named| RelayTask::started(named.feature, named.outbox, cadence))
             .collect();
         let (stopping, stopped) = watch::channel(false);
 

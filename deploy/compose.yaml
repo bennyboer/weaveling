@@ -10,6 +10,13 @@ x-instance: &instance
   restart: unless-stopped
   stop_grace_period: 90s
   logging: *logging
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
   environment:
     WEAVELING_CONFIG: /etc/weaveling/weaveling.toml
     WEAVELING_DATABASE_URL: postgres://weaveling:${POSTGRES_PASSWORD:?}@postgres:5432/weaveling
@@ -34,6 +41,12 @@ services:
     image: caddy:2.11.9-alpine
     logging: *logging
     restart: unless-stopped
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "80:80"
       - "443:443"
@@ -58,10 +71,10 @@ services:
       - "${WATCHED_AT:?}:9302:9300"
 
   postgres:
-    image: postgres:19-alpine
+    image: postgres:19.0-alpine
     logging: *logging
     restart: unless-stopped
-    command: ["postgres", "-c", "max_connections=300"]
+    command: ["postgres", "-c", "max_connections=300", "-c", "log_error_verbosity=terse"]
     environment:
       POSTGRES_USER: weaveling
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
@@ -77,7 +90,7 @@ services:
       retries: 15
 
   nats:
-    image: nats:2.15-alpine
+    image: nats:2.15.4-alpine
     logging: *logging
     restart: unless-stopped
     command: ["-js", "-sd", "/data", "-m", "8222"]

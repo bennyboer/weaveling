@@ -95,6 +95,9 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
     .await
     .unwrap_or_else(|why| panic!("{why}"));
     adapters = adapters.signing_up(sign_up);
+    if let Some(needed) = messages.needed() {
+        adapters = adapters.needing(needed);
+    }
     if let Some(key) = totp_key {
         adapters = adapters.sealing_totp_secrets(key);
     }
@@ -103,10 +106,11 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
     }
     adapters =
         adapters.sharing_the_pool_with_listeners(or_stop(settings.listeners_share_of_pool()));
-    if let Some(build) = settings
+    let build = settings
         .client()
-        .and_then(|client| weaveling_instance::served_build(&client))
-    {
+        .and_then(|client| weaveling_instance::served_build(&client));
+    weaveling_instance::telling_the_build(build.as_ref().map(|build| build.name.as_str()));
+    if let Some(build) = build {
         adapters = adapters.greeting_with(build);
     }
     if let Some(flakiness) = or_stop(settings.flakiness()) {
