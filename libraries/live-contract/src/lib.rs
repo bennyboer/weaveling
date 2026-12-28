@@ -79,4 +79,6 @@ pub mod ended {
     /// The follower fell too far behind to receive every frame.
     /// If it subscribes again, it follows from that point on.
     pub const BEHIND: &str = "behind";
+    /// The socket already follows as many subscriptions as one socket may.
+    pub const TOO_MANY: &str = "too-many";
 }

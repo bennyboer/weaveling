@@ -15,8 +15,8 @@ use tokio::sync::Notify;
 
 use crate::testing::Subscriber;
 use crate::{
-    About, Broadcaster, Gate, GatedTopic, LARGEST_ASKED, Refused, ServedBuild, Sieve, Subscribed,
-    Topic, Topics, greeting_live_socket, live_socket,
+    About, Broadcaster, Gate, GatedTopic, LARGEST_ASKED, MOST_FOLLOWED, MOST_SOCKETS_EACH, Refused,
+    ServedBuild, Sieve, Subscribed, Topic, Topics, greeting_live_socket, live_socket,
 };
 
 fn of(about: &About) -> String {
@@ -647,6 +647,78 @@ async fn a_socket_is_closed_when_the_server_closes_and_is_waited_for_until_it_ha
         0,
         "nobody is left hearing for it"
     );
+}
+
+#[tokio::test]
+async fn a_socket_follows_at_most_so_many_subscriptions_at_once() {
+    // given: a socket following as many subscriptions as it may
+    let live = served();
+    let mut socket = opened(&live).await;
+    for each in 0..MOST_FOLLOWED {
+        socket
+            .subscribe(&format!("s{each}"), "open", &[("of", "board")])
+            .await;
+        socket.following(&format!("s{each}")).await;
+    }
+
+    // when: it subscribes once more
+    subscribe(&mut socket, "one-more", "open", "board").await;
+
+    // then: that subscription is ended as one too many
+    assert_eq!(socket.told().await, ended_as("one-more", ended::TOO_MANY));
+
+    // when: it lets one go and subscribes again
+    socket.unsubscribe("s0").await;
+    subscribe(&mut socket, "one-more", "open", "board").await;
+
+    // then: it is followed
+    socket.following("one-more").await;
+}
+
+#[tokio::test]
+async fn subscriptions_that_ended_on_their_own_are_not_counted_as_followed() {
+    // given: a socket that subscribed as often as it may follow, each ending at once
+    let live = served();
+    let mut socket = opened(&live).await;
+    for each in 0..MOST_FOLLOWED {
+        let id = format!("s{each}");
+        subscribe(&mut socket, &id, "not-there", "board").await;
+        assert_eq!(socket.told().await, ended_as(&id, ended::NOT_THERE));
+    }
+
+    // when: it subscribes once more
+    subscribe(&mut socket, "one-more", "open", "board").await;
+
+    // then: it is followed
+    socket.following("one-more").await;
+}
+
+#[tokio::test]
+async fn an_account_holds_at_most_so_many_live_sockets_at_once() {
+    // given: an account holding as many live sockets as it may
+    let server =
+        TestServer::builder()
+            .http_transport()
+            .build(live_socket(Topics::default()).served_as(Agent::Account(
+                eventsourcing::AccountId::from("account_ada"),
+            )));
+    let mut sockets = Vec::new();
+    for _ in 0..MOST_SOCKETS_EACH {
+        sockets.push(Subscriber::on(&server).await);
+    }
+
+    // when: it opens one more
+    let refused = server.get_websocket("/live").expect_failure().await;
+
+    // then: it is turned away as too many
+    refused.assert_status(axum::http::StatusCode::TOO_MANY_REQUESTS);
+
+    // when: it closes one and opens another
+    sockets.pop().expect("a socket is held").close().await;
+    let opened = server.get_websocket("/live").await;
+
+    // then: that one opens
+    opened.assert_status(axum::http::StatusCode::SWITCHING_PROTOCOLS);
 }
 
 #[tokio::test]

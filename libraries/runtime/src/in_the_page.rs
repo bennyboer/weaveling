@@ -72,6 +72,11 @@ impl<T> Task<T> {
         self.abort.abort();
     }
 
+    /// Whether the task has answered or was aborted.
+    pub fn is_finished(&self) -> bool {
+        self.abort.is_aborted() || self.answer.is_terminated() || !self.answer.is_empty()
+    }
+
     pub fn abort_handle(&self) -> AbortHandle {
         AbortHandle(self.abort.clone())
     }

@@ -47,6 +47,11 @@ impl<T> Task<T> {
         self.0.abort();
     }
 
+    /// Whether the task has answered or was aborted.
+    pub fn is_finished(&self) -> bool {
+        self.0.is_finished()
+    }
+
     pub fn abort_handle(&self) -> AbortHandle {
         AbortHandle(self.0.abort_handle())
     }

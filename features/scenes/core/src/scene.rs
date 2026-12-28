@@ -91,6 +91,23 @@ impl Scene {
         Ok(())
     }
 
+    /// Whether the update only deletes what the scene already holds, so applying it cannot make
+    /// the scene larger.
+    pub fn only_deletes_from(&self, update: &[u8]) -> bool {
+        let Ok(update) = Update::decode_v1(update) else {
+            return false;
+        };
+        if !update.insertions(true).is_empty() {
+            return false;
+        }
+        let held = self.doc.transact().state_vector();
+
+        update
+            .delete_set()
+            .iter()
+            .all(|(client, ranges)| ranges.iter().all(|range| range.end <= held.get(client)))
+    }
+
     pub fn everything(&self) -> Vec<u8> {
         self.doc
             .transact()
@@ -160,7 +177,10 @@ mod tests {
 
     use yrs::types::Attrs;
     use yrs::types::xml::XmlOut;
-    use yrs::{Any, Text, Transact, Xml, XmlElementPrelim, XmlFragment, XmlTextPrelim};
+    use yrs::{
+        Any, Doc, ReadTxn, StateVector, Text, Transact, Xml, XmlElementPrelim, XmlFragment,
+        XmlTextPrelim,
+    };
 
     use super::*;
     use crate::projection::{FRAGMENT, MOST_ASSETS};
@@ -240,6 +260,57 @@ mod tests {
             Arc::from("quote"),
             Any::from(HashMap::from([("side".to_owned(), Any::from(side))])),
         )])
+    }
+
+    fn a_paragraph_in(doc: &Doc, saying: &str) {
+        let fragment = doc.get_or_insert_xml_fragment(FRAGMENT);
+        let mut txn = doc.transact_mut();
+        let paragraph = fragment.insert(&mut txn, 0, XmlElementPrelim::empty("paragraph"));
+        paragraph.insert(&mut txn, 0, XmlTextPrelim::new(saying));
+    }
+
+    #[test]
+    fn deleting_what_a_scene_holds_is_told_apart_from_adding_or_deleting_elsewhere() {
+        // given: a scene holding a paragraph written in another document
+        let scene = Scene::empty(
+            SceneId::generate(OffsetDateTime::UNIX_EPOCH),
+            ProjectLink::from("p"),
+        );
+        let writer = Doc::new();
+        a_paragraph_in(&writer, "The loom stood silent.");
+        scene
+            .apply(
+                &writer
+                    .transact()
+                    .encode_state_as_update_v1(&StateVector::default()),
+            )
+            .expect("the paragraph applies");
+        let before = writer.transact().state_vector();
+
+        // when: the writer deletes the paragraph
+        let fragment = writer.get_or_insert_xml_fragment(FRAGMENT);
+        fragment.remove_range(&mut writer.transact_mut(), 0, 1);
+        let deleting = writer.transact().encode_state_as_update_v1(&before);
+
+        // then: that only deletes from the scene
+        assert!(scene.only_deletes_from(&deleting));
+        // and: deleting what a document the scene never heard of wrote does not
+        let stranger = Doc::new();
+        a_paragraph_in(&stranger, "Elsewhere.");
+        let before = stranger.transact().state_vector();
+        let fragment = stranger.get_or_insert_xml_fragment(FRAGMENT);
+        fragment.remove_range(&mut stranger.transact_mut(), 0, 1);
+        assert!(!scene.only_deletes_from(&stranger.transact().encode_state_as_update_v1(&before)));
+        // and: neither does adding a paragraph
+        let adding = Doc::new();
+        a_paragraph_in(&adding, "More.");
+        assert!(
+            !scene.only_deletes_from(
+                &adding
+                    .transact()
+                    .encode_state_as_update_v1(&StateVector::default())
+            )
+        );
     }
 
     fn written(scene: &Scene, pieces: Vec<(&str, Attrs)>) {

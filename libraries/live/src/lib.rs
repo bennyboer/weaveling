@@ -16,9 +16,9 @@ pub use authorizing::AccessWatch;
 pub use broadcaster::{Broadcaster, Channel, Frames, Hearing};
 pub use broadcasting::{BroadcastChangesListener, frame_of};
 pub use gate::{Admission, Gate, GatedTopic, admitted};
-pub use open_sockets::LIVE_SOCKETS_OPEN;
+pub use open_sockets::{LIVE_SOCKETS_OPEN, MOST_SOCKETS_EACH};
 pub use subscribing::{
-    About, LARGEST_ASKED, Refused, ServedBuild, Sieve, Subscribed, Topic, Topics,
+    About, LARGEST_ASKED, MOST_FOLLOWED, Refused, ServedBuild, Sieve, Subscribed, Topic, Topics,
     greeting_live_socket, live_socket,
 };
 pub use telling::Teller;

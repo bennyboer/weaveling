@@ -10,9 +10,14 @@ use tokio::sync::mpsc::UnboundedSender;
 use tracing::warn;
 
 use crate::envelope::Envelope;
-use crate::live_scenes::{LiveScenes, Presence};
+use crate::live_scenes::{LiveSceneError, LiveScenes, Presence};
 use crate::peer::Peer;
 use crate::protocol::Message;
+
+/// How many scenes one connection joins at once.
+/// The book view joins every scene near the window, which with many short scenes can be more than
+/// a hundred, so this leaves room for a book of very short scenes on a very tall screen.
+pub const MOST_JOINED: usize = 500;
 
 pub struct Connection {
     live: LiveScenes,
@@ -119,6 +124,10 @@ impl Connection {
 
     async fn join(&mut self, scene: String) {
         if self.joined.contains_key(&scene) {
+            return;
+        }
+        if self.joined.len() >= MOST_JOINED {
+            let _ = self.to_client.send(Envelope::Refused(scene).encode());
             return;
         }
 
@@ -252,6 +261,13 @@ impl Connection {
                 if let Some(update) = reaction.to_store {
                     unstored.0.entry(scene.to_owned()).or_default().push(update);
                 }
+            }
+            Err(LiveSceneError::TooLarge) => {
+                warn!(peer = peer.id(), %scene, "refusing a scene that an edit would make too large");
+                self.joined.remove(scene);
+                let _ = self
+                    .to_client
+                    .send(Envelope::Refused(scene.to_owned()).encode());
             }
             Err(problem) => warn!(peer = peer.id(), %problem, "ignoring a frame"),
         }

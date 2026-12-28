@@ -8,7 +8,7 @@ use eventsourcing::Agent;
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
 use scenes_core::{FRAGMENT, Remembered, SceneStores, ScenesCore};
 use scenes_store::InMemorySceneStore;
-use scenes_sync::{Connection, Envelope, LiveScenes, Message};
+use scenes_sync::{Connection, Envelope, LARGEST_SCENE, LiveScenes, MOST_JOINED, Message};
 use time::{Duration, OffsetDateTime};
 use tokio::sync::mpsc::{self, UnboundedReceiver};
 use tombstones::InMemoryTombstones;
@@ -405,5 +405,56 @@ async fn a_question_among_edits_heard_together_is_answered_once_what_came_before
             .iter()
             .map(carried)
             .any(|(_, message)| matches!(message, Message::HereIsWhatYouMissed(_)))
+    );
+}
+
+#[tokio::test]
+async fn a_connection_joins_at_most_so_many_scenes_at_once() {
+    // given: a connection joined to as many scenes as it may
+    let (service, live) = a_workbench();
+    let (mut connection, mut heard) = a_connection(&live);
+    for _ in 0..MOST_JOINED {
+        let scene = a_scene(&service).await;
+        join(&mut connection, &scene).await;
+    }
+    while heard.try_recv().is_ok() {}
+
+    // when: it joins one more
+    let one_more = a_scene(&service).await;
+    join(&mut connection, &one_more).await;
+
+    // then: that scene is refused
+    assert_eq!(next(&mut heard).await, Some(Envelope::Refused(one_more)));
+}
+
+#[tokio::test]
+async fn an_edit_that_would_make_a_scene_too_large_refuses_the_scene_to_its_writer() {
+    // given: a connection in a scene nearly as large as a scene may be
+    let (service, live) = a_workbench();
+    let scene = a_scene(&service).await;
+    let (mut writing, mut heard) = a_connection(&live);
+    join(&mut writing, &scene).await;
+    edit(&mut writing, &scene, &"a".repeat(LARGEST_SCENE - 1_000)).await;
+    everything(&mut heard).await;
+
+    // when: the connection sends an edit that would make it too large
+    edit(&mut writing, &scene, &"b".repeat(2_000)).await;
+
+    // then: the scene is refused, so the writer is not told the edit was kept
+    assert_eq!(
+        everything(&mut heard).await,
+        vec![Envelope::Refused(scene.clone())]
+    );
+    // and: the scene does not hold the edit
+    let (mut joining, mut joined) = a_connection(&live);
+    join(&mut joining, &scene).await;
+    assert!(
+        everything(&mut joined)
+            .await
+            .iter()
+            .all(|envelope| match envelope {
+                Envelope::Carry { frame, .. } => !String::from_utf8_lossy(frame).contains("bbbb"),
+                _ => true,
+            })
     );
 }

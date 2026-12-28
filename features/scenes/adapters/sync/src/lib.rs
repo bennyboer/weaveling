@@ -7,10 +7,10 @@ mod protocol;
 mod relaying;
 mod socket;
 
-pub use connection::Connection;
+pub use connection::{Connection, MOST_JOINED};
 pub use envelope::Envelope;
 pub use live_scenes::{
-    LiveScene, LiveSceneError, LiveScenes, Overheard, PeerId, Presence, Reaction,
+    LARGEST_SCENE, LiveScene, LiveSceneError, LiveScenes, Overheard, PeerId, Presence, Reaction,
 };
 pub use protocol::Message;
 pub use socket::{LARGEST_SENT, router};

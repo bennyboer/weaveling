@@ -6,7 +6,8 @@ use std::sync::Arc;
 use admitting::Caller::SignedIn;
 use admitting::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
-use axum::response::Response;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::{Extension, routing};
 use ending::Ends;
 use eventsourcing::Agent;
@@ -17,7 +18,7 @@ use sockets::{Frame, Socket, Upgrade};
 use tokio::sync::mpsc;
 
 use crate::gate::{Access, Admission};
-use crate::open_sockets::OpenSocket;
+use crate::open_sockets::{HeldSocket, OpenSocket, SocketsHeld};
 use crate::{Channel, Frames, Hearing};
 
 const WAITING_TO_BE_SENT: usize = 64;
@@ -25,6 +26,9 @@ const WAITING_TO_BE_SENT: usize = 64;
 /// Clients only subscribe and unsubscribe, so their messages are far smaller than this.
 /// The limit keeps anyone from filling the server's memory with one message.
 pub const LARGEST_ASKED: usize = 64 * 1024;
+/// How many subscriptions one socket follows at once.
+/// A tab follows a few dozen at most, so this is far more than any page asks for.
+pub const MOST_FOLLOWED: usize = 200;
 
 /// What a subscription asks to follow, as named values.
 /// For example `{ "project": … }`, `{ "board": … }` or `{ "mine": "true" }`.
@@ -145,6 +149,7 @@ pub fn live_socket(topics: Topics) -> Routes {
 /// So a tab running an earlier build learns about the newer one whenever its socket opens again.
 pub fn greeting_live_socket(topics: Topics, build: Option<ServedBuild>) -> Routes {
     OpenSocket::none_yet();
+    let held = SocketsHeld::default();
     let greeting = build.map(|build| {
         crate::subscribing::told(&ToldDTO::Greeting {
             build: build.name,
@@ -156,9 +161,15 @@ pub fn greeting_live_socket(topics: Topics, build: Option<ServedBuild>) -> Route
         routing::get(
             move |upgrade: Upgrade, Extension(agent): Extension<Agent>, ends: Ends| async move {
                 let (topics, greeting) = (topics.clone(), greeting.clone());
-                let answer: Response = upgrade
-                    .taking_at_most(LARGEST_ASKED)
-                    .on_upgrade(move |socket| serve(socket, agent, topics, greeting, ends));
+                let Some(socket_held) = held.another_for(&agent) else {
+                    return StatusCode::TOO_MANY_REQUESTS.into_response();
+                };
+                let answer: Response =
+                    upgrade
+                        .taking_at_most(LARGEST_ASKED)
+                        .on_upgrade(move |socket| {
+                            serve(socket, socket_held, agent, topics, greeting, ends)
+                        });
                 answer
             },
         ),
@@ -184,6 +195,7 @@ type Following = HashMap<String, Task<()>>;
 
 async fn serve(
     mut socket: Socket,
+    _held: HeldSocket,
     agent: Agent,
     topics: Topics,
     greeting: Option<String>,
@@ -241,6 +253,11 @@ fn answer(
     }
 
     if let AskedDTO::Subscribe { id, topic, about } = asked {
+        following.retain(|_, subscription| !subscription.is_finished());
+        if following.len() >= MOST_FOLLOWED {
+            _ = sending.try_send(ended_as(&id, ended::TOO_MANY));
+            return;
+        }
         following.insert(
             id.clone(),
             runtime::spawn(subscription(

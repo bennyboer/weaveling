@@ -2,7 +2,7 @@ use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard, Weak};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -38,10 +38,16 @@ const GRACE: Duration = Duration::from_secs(30);
 const SWEEP_EVERY: Duration = Duration::from_secs(10);
 const TELL_AT_MOST_EVERY: Duration = Duration::from_secs(2);
 
+/// The most a scene holds, in bytes, as its whole text with every edit is sent.
+/// That is many times a novel's chapter, so only someone filling the server would write more.
+pub const LARGEST_SCENE: usize = 5 * 1024 * 1024;
+
 #[derive(Debug, Error)]
 pub enum LiveSceneError {
     #[error(transparent)]
     Scene(#[from] SceneError),
+    #[error("a scene holds at most {LARGEST_SCENE} bytes")]
+    TooLarge,
 }
 
 #[derive(Debug, Clone)]
@@ -57,8 +63,17 @@ pub struct Reaction {
     pub to_store: Option<Vec<u8>>,
 }
 
+/// What a live scene holds, in bytes, as far as it has been counted.
+/// Each edit adds its own length, which is at least what it makes the scene grow by, so the count
+/// is never below what the scene holds. It is measured again only once it comes near the limit.
+struct Held {
+    bytes: usize,
+    measured: bool,
+}
+
 pub struct LiveScene {
     scene: Scene,
+    held: Mutex<Held>,
     traffic: broadcast::Sender<Overheard>,
     unsaved: AtomicBool,
     gone: AtomicBool,
@@ -76,6 +91,10 @@ pub struct LiveScene {
 impl LiveScene {
     pub(crate) fn opened(scene: Scene, relay: Option<Arc<Relay>>) -> Self {
         LiveScene {
+            held: Mutex::new(Held {
+                bytes: scene.everything().len(),
+                measured: true,
+            }),
             scene,
             traffic: broadcast::channel(BACKLOG).0,
             unsaved: AtomicBool::new(false),
@@ -266,7 +285,7 @@ impl LiveScene {
                 return Ok(());
             }
             Message::HereIsWhatYouMissed(update) | Message::JustHappened(update) => {
-                self.scene.apply(&update)?;
+                self.apply(&update)?;
                 Message::JustHappened(update).encode()
             }
             message @ (Message::Awareness(_) | Message::WhoIsHere) => message.encode(),
@@ -275,6 +294,45 @@ impl LiveScene {
             from: RELAYED,
             frame,
         });
+
+        Ok(())
+    }
+
+    fn held(&self) -> MutexGuard<'_, Held> {
+        self.held
+            .lock()
+            .expect("what a scene holds is never poisoned")
+    }
+
+    /// Applies an edit a client sent, unless the scene would then hold more than it may.
+    /// An edit that only deletes what the scene holds is always taken, so a full scene can shrink.
+    /// The scene is measured again only when its count comes near the limit and something changed
+    /// since it was last measured.
+    fn take(&self, update: &[u8]) -> Result<(), LiveSceneError> {
+        let mut held = self.held();
+        if held.bytes.saturating_add(update.len()) > LARGEST_SCENE
+            && !self.scene.only_deletes_from(update)
+        {
+            if !held.measured {
+                held.bytes = self.scene.everything().len();
+                held.measured = true;
+            }
+            if held.bytes.saturating_add(update.len()) > LARGEST_SCENE {
+                return Err(LiveSceneError::TooLarge);
+            }
+        }
+        self.scene.apply(update)?;
+        held.bytes = held.bytes.saturating_add(update.len());
+        held.measured = false;
+
+        Ok(())
+    }
+
+    fn apply(&self, update: &[u8]) -> Result<(), LiveSceneError> {
+        let mut held = self.held();
+        self.scene.apply(update)?;
+        held.bytes = held.bytes.saturating_add(update.len());
+        held.measured = false;
 
         Ok(())
     }
@@ -296,7 +354,7 @@ impl LiveScene {
                 ..Reaction::default()
             }),
             Message::HereIsWhatYouMissed(update) | Message::JustHappened(update) => {
-                self.scene.apply(&update)?;
+                self.take(&update)?;
 
                 Ok(Reaction {
                     to_others: Some(Message::JustHappened(update.clone())),
@@ -715,7 +773,10 @@ impl SceneRestyler for LiveScenes {
 mod tests {
     use scenes_core::ProjectLink;
     use time::{Duration, OffsetDateTime};
-    use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
+    use yrs::updates::decoder::Decode;
+    use yrs::{
+        Doc, ReadTxn, StateVector, Transact, Update, XmlElementPrelim, XmlFragment, XmlTextPrelim,
+    };
 
     use super::*;
 
@@ -748,6 +809,71 @@ mod tests {
         scene
             .receive(message)
             .expect("the scene should accept this")
+    }
+
+    #[test]
+    fn a_scene_takes_no_edit_that_would_make_it_hold_more_than_it_may() {
+        // given: a live scene holding a long paragraph
+        let scene = a_live_scene();
+        deliver(
+            &scene,
+            Message::JustHappened(a_paragraph(&"a".repeat(LARGEST_SCENE - 1_000))),
+        );
+
+        // when: a paragraph pushing it past the limit arrives
+        let refused = scene.receive(Message::JustHappened(a_paragraph(&"b".repeat(2_000))));
+
+        // then: it is refused, and the scene keeps what it held
+        assert!(
+            matches!(refused, Err(LiveSceneError::TooLarge)),
+            "{refused:?}"
+        );
+        assert!(!scene.text().contains('b'));
+        // and: a short one still fits
+        deliver(&scene, Message::JustHappened(a_paragraph("c")));
+        assert!(scene.text().contains('c'));
+    }
+
+    fn its_first_paragraph_deleted(scene: &LiveScene) -> Vec<u8> {
+        let doc = Doc::new();
+        doc.transact_mut()
+            .apply_update(
+                Update::decode_v1(&scene.scene.everything()).expect("the scene encodes itself"),
+            )
+            .expect("the scene's own state applies");
+        let before = doc.transact().state_vector();
+        let fragment = doc.get_or_insert_xml_fragment(scenes_core::FRAGMENT);
+        fragment.remove_range(&mut doc.transact_mut(), 0, 1);
+
+        doc.transact().encode_state_as_update_v1(&before)
+    }
+
+    #[test]
+    fn a_full_scene_still_takes_an_edit_that_deletes_and_then_has_room_again() {
+        // given: a live scene too full for another long paragraph
+        let scene = a_live_scene();
+        deliver(
+            &scene,
+            Message::JustHappened(a_paragraph(&"a".repeat(LARGEST_SCENE - 1_000))),
+        );
+        let deleting = its_first_paragraph_deleted(&scene);
+        assert!(
+            scene
+                .receive(Message::JustHappened(a_paragraph(&"b".repeat(2_000))))
+                .is_err()
+        );
+
+        // when: its long paragraph is deleted
+        deliver(&scene, Message::JustHappened(deleting));
+
+        // then: the long paragraph is gone
+        assert!(!scene.text().contains('a'));
+        // and: the paragraph refused before now fits
+        deliver(
+            &scene,
+            Message::JustHappened(a_paragraph(&"b".repeat(2_000))),
+        );
+        assert!(scene.text().contains('b'));
     }
 
     #[test]

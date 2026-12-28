@@ -11,12 +11,13 @@ use sockets::{Frame, Socket, Upgrade};
 use tokio::sync::mpsc;
 
 use crate::connection::Connection;
-use crate::live_scenes::LiveScenes;
+use crate::live_scenes::{LARGEST_SCENE, LiveScenes};
 
 /// The largest message a client may send at once.
-/// It fits a scene's whole text, which a client sends when it comes back with what it wrote while away.
-/// That is many times a novel's chapter, but still no single message can fill the server's memory.
-pub const LARGEST_SENT: usize = 8 * 1024 * 1024;
+/// It fits the largest scene with room for its envelope. So an edit too large for its scene is
+/// refused by the scene and its writer is told, instead of the socket closing and the client
+/// sending the same edit again once it is back.
+pub const LARGEST_SENT: usize = LARGEST_SCENE + 64 * 1024;
 
 /// How many envelopes already waiting are heard together at most,
 /// so that the edits among them are stored in one go.
