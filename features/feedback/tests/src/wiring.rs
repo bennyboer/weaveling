@@ -21,10 +21,10 @@ use feedback_core::{
 };
 use guests_support::InMemoryGuestAccess;
 use inbox::InMemoryInbox;
+use limits::InMemoryThrottles;
 use live::{Broadcaster, Topics};
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
-use throttling::InMemoryThrottles;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;

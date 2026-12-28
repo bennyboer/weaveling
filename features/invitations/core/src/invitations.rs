@@ -8,8 +8,8 @@ use blocks_support::{Block, BlockedBy, BlockedFrom, BlockedSubject, KeepsBlocks,
 use clock::Clock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, ServiceError, Version};
+use limits::{RateLimit, Throttles, TriesLimit};
 use projects_support::{KeepsProjects, KnownProjects, ProjectNames, ProjectTrash};
-use throttling::{Allowance, Throttles};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
@@ -151,9 +151,17 @@ impl InvitationsCore {
     }
 
     /// Limits how many invitations one account may issue in each stretch of time.
-    pub fn capping_invitations(self, allowed: Allowance) -> Self {
+    pub fn limiting_invitations(self, allowed: RateLimit) -> Self {
         Self {
-            service: self.service.capping(allowed),
+            service: self.service.limiting(allowed),
+            ..self
+        }
+    }
+
+    /// Lets one address be invited so many times free, before each further time waits.
+    pub fn limiting_inviting_an_address(self, limit: TriesLimit) -> Self {
+        Self {
+            service: self.service.limiting_inviting_an_address(limit),
             ..self
         }
     }

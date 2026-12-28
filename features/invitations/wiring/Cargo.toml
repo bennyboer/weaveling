@@ -11,7 +11,7 @@ sqlx = { workspace = true, optional = true }
 
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
-throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }
+limits = { version = "0.1.0", path = "../../../libraries/limits", package = "weaveling-limits" }
 accounts-support = { version = "0.1.0", path = "../../../libraries/accounts-support", package = "weaveling-accounts-support" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
@@ -30,8 +30,8 @@ tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", packag
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 
 [features]
-postgres = ["dep:sqlx", "invitations-catalog/postgres", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "throttling/postgres", "blocks-support/postgres", "accounts-support/postgres", "projects-support/postgres", "tombstones/postgres"]
-sqlite = ["dep:sqlx", "invitations-catalog/sqlite", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "throttling/sqlite", "blocks-support/sqlite", "accounts-support/sqlite", "projects-support/sqlite", "tombstones/sqlite"]
+postgres = ["dep:sqlx", "invitations-catalog/postgres", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "limits/postgres", "blocks-support/postgres", "accounts-support/postgres", "projects-support/postgres", "tombstones/postgres"]
+sqlite = ["dep:sqlx", "invitations-catalog/sqlite", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "limits/sqlite", "blocks-support/sqlite", "accounts-support/sqlite", "projects-support/sqlite", "tombstones/sqlite"]
 
 [dev-dependencies]
 acting = { version = "0.1.0", path = "../../../libraries/acting", package = "weaveling-acting" }

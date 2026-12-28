@@ -8,7 +8,7 @@ use authorizing::AllowingEverything;
 use clock::FixedClock;
 use eventsourcing::{Agent, InMemoryEventStore};
 use guests_support::InMemoryGuestAccess;
-use throttling::InMemoryThrottles;
+use limits::InMemoryThrottles;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};

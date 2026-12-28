@@ -10,10 +10,9 @@ use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
     Version,
 };
-use limits::Limit;
+use limits::{Limit, RateLimit, Throttles, TriesLimit};
 use projects_support::{KnownProjects, ProjectNames};
 use readings_support::HearsReadingCopies;
-use throttling::{Allowance, Throttles};
 use time::{Duration, OffsetDateTime};
 use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
@@ -51,6 +50,28 @@ pub const UNCONTACTED_KEPT_FOR: Duration = Duration::days(90);
 
 /// How long a guest stays shut out before it is no longer undone as a mistake, and settles.
 pub const SHUT_OUT_SETTLES_AFTER: Duration = Duration::days(7);
+
+/// How many tries each guard of the guests lets in free before each further one waits.
+/// The operator may set how many are free, in `[limits.tries]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GuestTries {
+    /// One address invited, or its invitation shared again.
+    pub inviting_an_address: TriesLimit,
+    /// Wrong passwords given for one link.
+    pub passwords: TriesLimit,
+    /// Own links mailed to one address on joining.
+    pub mailing_joined_links: TriesLimit,
+    /// Own links sent to one address again.
+    pub mailing_own_links_again: TriesLimit,
+}
+
+/// The tries the guests let in free unless the operator says otherwise.
+pub const GUEST_TRIES: GuestTries = GuestTries {
+    inviting_an_address: crate::inviting::INVITING_AN_ADDRESS,
+    passwords: crate::joining::PASSWORD_TRIES,
+    mailing_joined_links: crate::mailing::JOINED_LINKS_MAILED,
+    mailing_own_links_again: crate::own_link_again::OWN_LINKS_AGAIN,
+};
 
 /// An invitation as it is asked for: what it is for, how many may join through it at most, and the password it asks, if any.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,7 +172,8 @@ pub struct GuestsCore {
     pub(crate) blocks: Arc<dyn KnownBlocks>,
     pub(crate) pending: Arc<dyn PendingGuestInvitations>,
     pub(crate) mailing: Option<GuestMailing>,
-    pub(crate) inviting_allowed: Allowance,
+    pub(crate) inviting_allowed: RateLimit,
+    pub(crate) tries: GuestTries,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) address_key: AddressKey,
 }
@@ -220,6 +242,7 @@ impl GuestsCore {
             pending,
             mailing: None,
             inviting_allowed: crate::inviting::INVITING_GUESTS_ALLOWED,
+            tries: GUEST_TRIES,
             clock,
             address_key,
         }
@@ -227,11 +250,16 @@ impl GuestsCore {
 
     /// Lets one account invite so many people in each stretch of time at most, by address or as
     /// an account, counted with every invitation shared again.
-    pub fn capping_invitations(self, allowed: Allowance) -> Self {
+    pub fn limiting_invitations(self, allowed: RateLimit) -> Self {
         Self {
             inviting_allowed: allowed,
             ..self
         }
+    }
+
+    /// Lets in as many tries free at what the guests guard as told, before each further one waits.
+    pub fn limiting_tries(self, tries: GuestTries) -> Self {
+        Self { tries, ..self }
     }
 
     /// The invitations to a subject, for an owner or an author of its project, the newest first, those withdrawn last.

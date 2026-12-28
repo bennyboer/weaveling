@@ -17,7 +17,7 @@ use crate::ticket::InvitationTicket;
 use crate::totp::TotpStep;
 use crate::totp_key::SealedTotpSecret;
 use email::EmailAddress;
-use throttling::Throttles;
+use limits::Throttles;
 
 #[derive(Debug, Error)]
 pub enum SecretsError {

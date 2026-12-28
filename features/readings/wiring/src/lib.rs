@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use chores::{Chore, ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::EventStore;
 use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
+use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles};
 use live::{Broadcaster, Teller};
 use outbox::Outbox;
 use readings_catalog::{
@@ -24,7 +25,6 @@ use readings_messaging::{
     RememberRolesListener, RememberStandingListener, SweepCopiesOfDeletedProjectListener,
 };
 use readings_rest::BookChanges;
-use throttling::{Allowance, ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -80,7 +80,9 @@ pub struct Ports {
     pub outbox: Arc<dyn Outbox>,
     pub throttles: Arc<dyn Throttles>,
     /// How many reading copies one account may make in each stretch of time.
-    pub making_reading_copies: Allowance,
+    pub making_reading_copies: RateLimit,
+    /// How many reading copies one project may have.
+    pub reading_copies_each_project: usize,
 }
 
 /// The core, telling whoever follows a book through the teller.
@@ -109,7 +111,8 @@ pub fn core(ports: &Ports, context: &Context, teller: Teller<BookChanges>) -> Re
         ports.heard.authorizer(context),
         context.clock.clone(),
     )
-    .capping_making(ports.making_reading_copies)
+    .limiting_making(ports.making_reading_copies)
+    .keeping_reading_copies_each_project(ports.reading_copies_each_project)
 }
 
 pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared> {
@@ -249,6 +252,7 @@ impl Feature for ReadingsFeature {
             outbox,
             throttles: Arc::new(InMemoryThrottles::default()),
             making_reading_copies: readings_core::MAKING_READING_COPIES_ALLOWED,
+            reading_copies_each_project: readings_core::READING_COPIES_PER_PROJECT.most(),
         })
     }
 
@@ -287,8 +291,9 @@ impl Feature for ReadingsFeature {
             transactions,
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
-            throttles: Arc::new(throttling::PostgresThrottles::new(pool)),
+            throttles: Arc::new(limits::PostgresThrottles::new(pool)),
             making_reading_copies: readings_core::MAKING_READING_COPIES_ALLOWED,
+            reading_copies_each_project: readings_core::READING_COPIES_PER_PROJECT.most(),
         })
     }
 
@@ -299,7 +304,7 @@ impl Feature for ReadingsFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             readings_catalog::postgres::migrations(),
-            throttling::postgres::migrations(),
+            limits::postgres::migrations(),
             accounts_support::postgres::migrations(),
             guests_support::postgres::migrations(),
             tombstones::postgres::migrations(),
@@ -344,8 +349,9 @@ impl Feature for ReadingsFeature {
             transactions,
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
-            throttles: Arc::new(throttling::SqliteThrottles::new(pool)),
+            throttles: Arc::new(limits::SqliteThrottles::new(pool)),
             making_reading_copies: readings_core::MAKING_READING_COPIES_ALLOWED,
+            reading_copies_each_project: readings_core::READING_COPIES_PER_PROJECT.most(),
         })
     }
 
@@ -356,7 +362,7 @@ impl Feature for ReadingsFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             readings_catalog::sqlite::migrations(),
-            throttling::sqlite::migrations(),
+            limits::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
             guests_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),

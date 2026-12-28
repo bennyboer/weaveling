@@ -59,7 +59,7 @@ mod tests {
     use time::Duration;
 
     use super::*;
-    use crate::{InMemoryThrottles, Rule};
+    use crate::{InMemoryThrottles, TriesLimit};
 
     #[tokio::test]
     async fn counts_a_day_old_and_more_are_forgotten_every_hour_and_younger_ones_kept() {
@@ -77,7 +77,7 @@ mod tests {
             ),
         ] {
             throttles
-                .admit("signing-in", about, Rule::free(5), at)
+                .admit("signing-in", about, TriesLimit::free(5), at)
                 .await
                 .expect("admitting should succeed");
         }

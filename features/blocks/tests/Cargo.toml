@@ -9,7 +9,7 @@ axum-test = { workspace = true }
 serde_json = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros"] }
-throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }
+limits = { version = "0.1.0", path = "../../../libraries/limits", package = "weaveling-limits" }
 
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email", features = ["digest"] }

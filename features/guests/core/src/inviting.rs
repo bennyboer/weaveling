@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId};
+use limits::{RateLimit, TriesLimit};
 use speech::Language;
-use throttling::{Allowance, Rule};
 
 use crate::catalog::GuestInvitationSummary;
 use crate::error::GuestsError;
@@ -271,14 +271,14 @@ impl GuestsCore {
                     .throttles
                     .tries(INVITING, email.as_str())
                     .await?
-                    .and_then(|tries| tries.wait_before_next(INVITING_AN_ADDRESS, now))
+                    .and_then(|tries| tries.wait_before_next(self.tries.inviting_an_address, now))
             {
                 return Err(GuestsError::TriesHeldBack { wait });
             }
         }
         if let Agent::Account(account) = agent {
             let (this_stretch, left) =
-                throttling::stretch_of(&account.to_string(), now, self.inviting_allowed.per);
+                limits::stretch_of(&account.to_string(), now, self.inviting_allowed.per);
             let invited = self
                 .throttles
                 .tries(INVITING_BY, &this_stretch)
@@ -305,7 +305,7 @@ impl GuestsCore {
             }
             if let Agent::Account(account) = agent {
                 let (this_stretch, _) =
-                    throttling::stretch_of(&account.to_string(), now, self.inviting_allowed.per);
+                    limits::stretch_of(&account.to_string(), now, self.inviting_allowed.per);
                 self.throttles
                     .count_try(INVITING_BY, &this_stretch, now)
                     .await?;
@@ -462,11 +462,11 @@ fn to_addresses(emails: &[String]) -> Result<Vec<EmailAddress>, GuestsError> {
 
 /// How many people one account may invite in each stretch of time, unless the operator says
 /// otherwise, so an account taken over mails no number of strangers.
-pub const INVITING_GUESTS_ALLOWED: Allowance = Allowance::hourly(20);
+pub const INVITING_GUESTS_ALLOWED: RateLimit = RateLimit::hourly(20);
 
 /// How often one address may be invited, or have its invitation shared again,
 /// before each further time waits, doubling up to an hour.
-const INVITING_AN_ADDRESS: Rule = Rule::free(3);
+pub(crate) const INVITING_AN_ADDRESS: TriesLimit = TriesLimit::free(3);
 
 /// What invitations are counted under, for each address.
 const INVITING: &str = "inviting-guests";

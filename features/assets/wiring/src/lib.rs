@@ -25,8 +25,8 @@ use async_trait::async_trait;
 use chores::{Chore, ChoreLeases, InMemoryChoreLeases};
 use clock::Clock;
 use eventsourcing::EventStore;
+use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles};
 use outbox::Outbox;
-use throttling::{Allowance, ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use transacting::Transactions;
 use wiring::{
@@ -84,7 +84,7 @@ pub struct Ports {
     pub limits: Limits,
     pub throttles: Arc<dyn Throttles>,
     /// How many assets one account may upload or copy in each stretch of time.
-    pub uploading: Allowance,
+    pub uploading: RateLimit,
 }
 
 /// What the operator chose for assets.
@@ -95,7 +95,7 @@ pub struct Keeping {
     pub limits: Limits,
     pub folder: Option<PathBuf>,
     /// How many assets one account may upload or copy in each stretch of time.
-    pub uploading: Allowance,
+    pub uploading: RateLimit,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> AssetsCore {
@@ -123,7 +123,7 @@ pub fn core(ports: &Ports, context: &Context) -> AssetsCore {
         context.clock.clone(),
     )
     .limited(ports.limits)
-    .capping_uploading(ports.uploading)
+    .limiting_uploading(ports.uploading)
 }
 
 pub fn wire(ports: &Ports, context: &Context) -> Wired {
@@ -304,7 +304,7 @@ impl Feature for AssetFeature {
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
             limits: Limits::default(),
-            throttles: Arc::new(throttling::PostgresThrottles::new(pool)),
+            throttles: Arc::new(limits::PostgresThrottles::new(pool)),
             uploading: assets_core::UPLOADING_ALLOWED,
         })
     }
@@ -316,7 +316,7 @@ impl Feature for AssetFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             assets_catalog::postgres::migrations(),
-            throttling::postgres::migrations(),
+            limits::postgres::migrations(),
             assets_contents::postgres::migrations(),
             guests_support::postgres::migrations(),
             projects_support::postgres::migrations(),
@@ -361,7 +361,7 @@ impl Feature for AssetFeature {
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
             limits: Limits::default(),
-            throttles: Arc::new(throttling::SqliteThrottles::new(pool)),
+            throttles: Arc::new(limits::SqliteThrottles::new(pool)),
             uploading: assets_core::UPLOADING_ALLOWED,
         })
     }
@@ -373,7 +373,7 @@ impl Feature for AssetFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             assets_catalog::sqlite::migrations(),
-            throttling::sqlite::migrations(),
+            limits::sqlite::migrations(),
             guests_support::sqlite::migrations(),
             projects_support::sqlite::migrations(),
             readings_support::sqlite::migrations(),

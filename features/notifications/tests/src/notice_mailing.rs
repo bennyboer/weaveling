@@ -6,6 +6,7 @@ use email::EmailAddress;
 use eventsourcing::InMemoryEventStore;
 use eventsourcing::{AccountId, Agent, Version};
 use inbox::{Hearing, InMemoryInbox};
+use limits::{InMemoryThrottles, RateLimit, RateLimiter};
 use mailing::{FakeMailbox, Mail, Mailer, Unsent};
 use messaging::Listener;
 use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
@@ -13,7 +14,7 @@ use notifications_contract::NOTED;
 use notifications_core::{
     About, AccountLanguages, AccountParts, AccountsError, AddressDigest, AddressKey, Block,
     BlockLink, BlockedBy, BlockedFrom, BlockedSubject, Channel, FeedbackLink, GuestInvitationLink,
-    GuestLink, HearsBlocks, InMemoryAccountPeople, NOTICES_TO_AN_ADDRESS_EACH_HOUR, NoticeId,
+    GuestLink, HearsBlocks, InMemoryAccountPeople, NOTICES_TO_AN_ADDRESS_ALLOWED, NoticeId,
     NoticeMailing, NotificationStores, NotificationsCore, NotificationsError, Person, ProjectLink,
     ReadingCopyLink, Recipient, Role, Sharable, Shared, SpokenLanguage, Undelivered,
     UnsubscribeToken,
@@ -22,7 +23,6 @@ use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use notifications_messaging::MailNoticeListener;
 use serde_json::json;
 use speech::Language;
-use throttling::{Cap, InMemoryThrottles};
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction};
@@ -57,24 +57,29 @@ fn unmailing_under(key: AddressKey) -> NotificationsCore {
     )
 }
 
-fn a_cap() -> Cap {
-    Cap::hourly("mail", 10, Arc::new(InMemoryThrottles::default()))
+fn a_limiter() -> RateLimiter {
+    RateLimiter::new(
+        "mail",
+        RateLimit::hourly(10),
+        Arc::new(InMemoryThrottles::default()),
+    )
 }
 
-async fn a_cap_used_up() -> Cap {
-    let cap = a_cap().allowing(1, time::Duration::hours(1));
-    cap.admit(OffsetDateTime::UNIX_EPOCH)
+async fn a_limiter_used_up() -> RateLimiter {
+    let limiter = a_limiter().allowing(RateLimit::hourly(1));
+    limiter
+        .admit(OffsetDateTime::UNIX_EPOCH)
         .await
-        .expect("the cap should be asked");
+        .expect("the limiter should be asked");
 
-    cap
+    limiter
 }
 
-fn mailing_through(mailer: Arc<dyn Mailer>, mail_cap: Cap) -> NotificationsCore {
+fn mailing_through(mailer: Arc<dyn Mailer>, mail_limiter: RateLimiter) -> NotificationsCore {
     unmailing().mailing_notices(NoticeMailing::through(
         mailer,
         "https://weaveling.example/",
-        mail_cap,
+        mail_limiter,
     ))
 }
 
@@ -84,7 +89,7 @@ fn a_workbench() -> Mailing {
 
     Mailing {
         notifications: crate::notice_mailing::unmailing_under(key.clone()).mailing_notices(
-            NoticeMailing::through(mailbox.clone(), "https://weaveling.example/", a_cap()),
+            NoticeMailing::through(mailbox.clone(), "https://weaveling.example/", a_limiter()),
         ),
         mailbox,
         key,
@@ -311,7 +316,7 @@ async fn a_notice_heard_once_is_mailed_once_even_when_a_commit_loses_its_race_an
     .mailing_notices(NoticeMailing::through(
         mailbox.clone(),
         "https://weaveling.example/",
-        a_cap(),
+        a_limiter(),
     ));
     bo_signed_up(&notifications).await;
     let notice = noted_for_bo(&notifications, mentioned()).await;
@@ -424,7 +429,7 @@ async fn a_notice_for_a_bare_address_is_mailed_to_it_once() {
 #[tokio::test]
 async fn a_notice_for_a_bare_address_that_cannot_go_out_is_told_by_the_bell_to_whoever_shared() {
     // given: a copy ada shared with tomas's address, on an instance whose mailer fails
-    let notifications = mailing_through(Arc::new(FailingMailer), a_cap());
+    let notifications = mailing_through(Arc::new(FailingMailer), a_limiter());
     let notice = noted_for_tomas(&notifications, shared_by(Some("account_ada"))).await;
 
     // when: it is mailed
@@ -465,7 +470,7 @@ async fn a_notice_for_a_bare_address_by_nobody_that_cannot_go_out_is_told_to_nob
 #[tokio::test]
 async fn a_mention_of_a_guest_that_cannot_go_out_is_told_to_nobody() {
     // given: ada's mention of a guest noted for tomas's address, on an instance whose mailer fails
-    let notifications = mailing_through(Arc::new(FailingMailer), a_cap());
+    let notifications = mailing_through(Arc::new(FailingMailer), a_limiter());
     let notice = noted_for_tomas(
         &notifications,
         About::GuestMentioned {
@@ -510,7 +515,7 @@ async fn a_notice_mailed_by_two_senders_at_once_goes_out_once() {
         mailbox: mailbox.clone(),
         alongside: Mutex::new(None),
     });
-    let notifications = mailing_through(sending.clone(), a_cap());
+    let notifications = mailing_through(sending.clone(), a_limiter());
     bo_signed_up(&notifications).await;
     let notice = noted_for_bo(&notifications, mentioned()).await;
     // and: a second sender that mails it while the first is sending
@@ -559,7 +564,7 @@ async fn of_two_senders_that_both_found_the_mail_awaiting_only_one_sends_it() {
     .mailing_notices(NoticeMailing::through(
         mailbox.clone(),
         "https://weaveling.example/",
-        a_cap(),
+        a_limiter(),
     ));
     bo_signed_up(&notifications).await;
     let notice = noted_for_bo(&notifications, mentioned()).await;
@@ -659,13 +664,17 @@ async fn an_address_mailed_its_notices_of_the_hour_is_told_further_ones_by_the_b
     let mailbox = Arc::new(FakeMailbox::default());
     let notifications = mailing_through(
         mailbox.clone(),
-        Cap::hourly("mail", 1_000, Arc::new(InMemoryThrottles::default())),
+        RateLimiter::new(
+            "mail",
+            RateLimit::hourly(1_000),
+            Arc::new(InMemoryThrottles::default()),
+        ),
     );
     bo_signed_up(&notifications).await;
 
     // when: bo is mentioned once more than an address is mailed each hour
     let mut notices = Vec::new();
-    for _ in 0..=NOTICES_TO_AN_ADDRESS_EACH_HOUR {
+    for _ in 0..=NOTICES_TO_AN_ADDRESS_ALLOWED.most {
         let notice = noted_for_bo(&notifications, mentioned()).await;
         mailed(&notifications, &notice).await;
         notices.push(notice);
@@ -674,7 +683,7 @@ async fn an_address_mailed_its_notices_of_the_hour_is_told_further_ones_by_the_b
     // then: bo was mailed as many as an address is each hour
     assert_eq!(
         mailbox.sent_to(BO).len(),
-        NOTICES_TO_AN_ADDRESS_EACH_HOUR as usize
+        NOTICES_TO_AN_ADDRESS_ALLOWED.most as usize
     );
     // and: the last is recorded as not delivered by mail
     let last = notices.last().expect("bo was mentioned");
@@ -690,8 +699,8 @@ async fn a_notice_is_recorded_as_not_delivered_where_its_mail_cannot_go_out() {
     // given: an instance that mails nothing, one whose mailer fails, and one with no mail left this hour
     for notifications in [
         unmailing(),
-        mailing_through(Arc::new(FailingMailer), a_cap()),
-        mailing_through(Arc::new(FakeMailbox::default()), a_cap_used_up().await),
+        mailing_through(Arc::new(FailingMailer), a_limiter()),
+        mailing_through(Arc::new(FakeMailbox::default()), a_limiter_used_up().await),
     ] {
         bo_signed_up(&notifications).await;
         let notice = noted_for_bo(&notifications, mentioned()).await;

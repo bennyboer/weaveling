@@ -36,5 +36,5 @@ pub use projects_support::{
     HearsProjects, InMemoryKnownProjects, KnownProjects, ProjectNames, ProjectTrash, ProjectsError,
 };
 pub use scope::{ProjectLink, Role, Scope};
-pub use service::INVITING_ALLOWED;
+pub use service::{INVITING_ALLOWED, INVITING_AN_ADDRESS};
 pub use token::{InvitationToken, InvitationTokenDigest, TokenKey, TokenKeys};

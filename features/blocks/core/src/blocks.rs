@@ -5,9 +5,9 @@ use email::{AddressDigest, AddressKey, EmailAddress};
 use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError,
 };
+use limits::{Throttles, TriesLimit};
 use projects_support::{KeepsProjects, KnownProjects, ProjectNames};
 use registry::Registry;
-use throttling::Throttles;
 use time::{Duration, OffsetDateTime};
 use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
@@ -119,6 +119,7 @@ pub struct BlocksCore {
     accounts: Arc<dyn KnownAccounts>,
     pub(crate) throttles: Arc<dyn Throttles>,
     pub(crate) mailing: Option<AddressLinkMailing>,
+    pub(crate) asking_address_links: TriesLimit,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) address_key: AddressKey,
 }
@@ -154,8 +155,17 @@ impl BlocksCore {
             accounts,
             throttles,
             mailing: None,
+            asking_address_links: crate::mailing::ADDRESS_LINKS_ASKED,
             clock,
             address_key,
+        }
+    }
+
+    /// Lets as many links be asked for one address free as told, before each further ask waits.
+    pub fn limiting_asking_address_links(self, limit: TriesLimit) -> Self {
+        Self {
+            asking_address_links: limit,
+            ..self
         }
     }
 

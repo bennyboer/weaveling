@@ -14,10 +14,10 @@ use invitations_core::{
     ProjectParts, Remembered, Role,
 };
 use invitations_rest::{InvitationChanges, TellingInvitations, TellingProjects};
+use limits::InMemoryThrottles;
 use live::Broadcaster;
 use live::testing::Subscriber;
 use live_contract::ended;
-use throttling::InMemoryThrottles;
 use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transactions};
 

@@ -18,10 +18,10 @@ use eventsourcing::{
     RefusesAppending, ServiceError, Standing,
 };
 use inbox::InMemoryInbox;
+use limits::InMemoryThrottles;
 use mailing::{FakeMailbox, Mail, Mailer, Unsent};
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher};
 use outbox::{InMemoryOutbox, Outbox};
-use throttling::InMemoryThrottles;
 use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transaction, Transactions};
 use trash::InMemoryTrash;

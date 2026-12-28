@@ -15,11 +15,11 @@ use blocks_messaging::{
 use chores::{ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::EventStore;
 use inbox::{Hearing, InMemoryInbox, Inbox};
+use limits::{ForgetOldTries, InMemoryThrottles, RateLimiter, Throttles, TriesLimit};
 use mailing::Mailer;
 use outbox::Outbox;
 use projects_support::InMemoryKnownProjects;
 use registry::{InMemoryRegistry, Registry};
-use throttling::{Cap, ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -38,6 +38,8 @@ pub struct Ports {
     pub registry: Arc<dyn Registry>,
     pub throttles: Arc<dyn Throttles>,
     pub mailing: Option<AddressLinkMailing>,
+    /// How many links one address may ask for free, before each further ask waits.
+    pub asking_address_links: TriesLimit,
     pub inbox: Arc<dyn Inbox>,
     pub outbox: Arc<dyn Outbox>,
 }
@@ -60,7 +62,8 @@ pub fn core(ports: &Ports, context: &Context) -> BlocksCore {
             address_key: context.secrets.address_key.clone(),
         },
         context.clock.clone(),
-    );
+    )
+    .limiting_asking_address_links(ports.asking_address_links);
     match &ports.mailing {
         Some(mailing) => blocks.mailing_address_links(mailing.clone()),
         None => blocks,
@@ -68,19 +71,21 @@ pub fn core(ports: &Ports, context: &Context) -> BlocksCore {
 }
 
 /// The blocks feature, assembled to mail links to what an address blocks through the instance's mailer,
-/// leading to the address the instance is served at, if it knows it, and counted in its hourly cap on mail to anyone.
+/// leading to the address the instance is served at, if it knows it, and counted in its rate limit on mail to anyone.
 pub async fn assembled_blocks(
     storage: &Storage,
     context: &Context,
     mailer: Arc<dyn Mailer>,
     links_to: Option<String>,
-    mail_cap: Cap,
+    mail_limiter: RateLimiter,
+    asking_address_links: TriesLimit,
 ) -> Result<Assembled, Unprepared> {
     let ports_kept = wiring::ports::<BlockFeature>(storage, context).await?;
     let ports = Ports {
         mailing: links_to.map(|public_url| {
-            AddressLinkMailing::through(mailer, &public_url).counted_in(mail_cap)
+            AddressLinkMailing::through(mailer, &public_url).counted_in(mail_limiter)
         }),
+        asking_address_links,
         ..ports_kept
     };
     let wired = BlockFeature::wire(&ports, context).await?;
@@ -196,6 +201,7 @@ impl Feature for BlockFeature {
             registry,
             throttles: Arc::new(InMemoryThrottles::default()),
             mailing: None,
+            asking_address_links: blocks_core::ADDRESS_LINKS_ASKED,
             inbox,
             outbox,
         })
@@ -228,8 +234,9 @@ impl Feature for BlockFeature {
             accounts: Arc::new(blocks_catalog::PostgresKnownAccounts::new(pool.clone())),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             registry: Arc::new(registry::PostgresRegistry::new(pool.clone())),
-            throttles: Arc::new(throttling::PostgresThrottles::new(pool)),
+            throttles: Arc::new(limits::PostgresThrottles::new(pool)),
             mailing: None,
+            asking_address_links: blocks_core::ADDRESS_LINKS_ASKED,
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             outbox,
         })
@@ -246,7 +253,7 @@ impl Feature for BlockFeature {
             tombstones::postgres::migrations(),
             registry::postgres::migrations(),
             inbox::postgres::migrations(),
-            throttling::postgres::migrations(),
+            limits::postgres::migrations(),
         ]
     }
 
@@ -277,8 +284,9 @@ impl Feature for BlockFeature {
             accounts: Arc::new(blocks_catalog::SqliteKnownAccounts::new(pool.clone())),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             registry: Arc::new(registry::SqliteRegistry::new(pool.clone())),
-            throttles: Arc::new(throttling::SqliteThrottles::new(pool)),
+            throttles: Arc::new(limits::SqliteThrottles::new(pool)),
             mailing: None,
+            asking_address_links: blocks_core::ADDRESS_LINKS_ASKED,
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             outbox,
         })
@@ -295,7 +303,7 @@ impl Feature for BlockFeature {
             tombstones::sqlite::migrations(),
             registry::sqlite::migrations(),
             inbox::sqlite::migrations(),
-            throttling::sqlite::migrations(),
+            limits::sqlite::migrations(),
         ]
     }
 

@@ -6,9 +6,9 @@ use assets_wiring::Limits;
 use units::UnreadableSize;
 
 use super::*;
-use throttling::{Allowance, Budget, Share};
+use ::limits::{RateLimit, Share, SharedRateLimit, TriesLimit};
 
-use crate::{AssetSettings, InstanceLimits, MailCaps};
+use crate::{AssetSettings, InstanceLimits, InstanceTries, MailLimit};
 
 static FOLDERS: AtomicUsize = AtomicUsize::new(0);
 
@@ -1285,14 +1285,14 @@ fn mail_is_capped_at_two_hundred_an_hour_shared_out_and_twenty_invitations_by_ea
         .expect("nothing to read is no failure");
 
     // then: two hundred an hour, shared out as unless told
-    assert_eq!(settings.mail_caps(), Ok(MailCaps::default()));
-    let caps = MailCaps::default();
-    assert_eq!(caps.budget.tries(), 200);
-    assert_eq!(caps.budget.per(), time::Duration::hours(1));
+    assert_eq!(settings.mail_limit(), Ok(MailLimit::default()));
+    let mail_limit = MailLimit::default();
+    assert_eq!(mail_limit.shared.most(), 200);
+    assert_eq!(mail_limit.shared.per(), time::Duration::hours(1));
 }
 
-fn shared_out(mails: u32, per: time::Duration, shares: &[(&str, u8)]) -> Budget {
-    Budget::new(
+fn shared_out(mails: u32, per: time::Duration, shares: &[(&str, u8)]) -> SharedRateLimit {
+    SharedRateLimit::new(
         mails,
         per,
         shares
@@ -1308,7 +1308,7 @@ fn shared_out(mails: u32, per: time::Duration, shares: &[(&str, u8)]) -> Budget 
 
 #[test]
 fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
-    // given: a settings file capping mail
+    // given: a settings file limiting mail
     let folder = a_folder();
     a_file(
         &folder,
@@ -1319,18 +1319,18 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
     // when: the settings are read
     let filed = Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
 
-    // then: the file's caps are taken
+    // then: the file's mail_limit are taken
     assert_eq!(
-        filed.mail_caps(),
-        Ok(MailCaps {
-            budget: shared_out(
+        filed.mail_limit(),
+        Ok(MailLimit {
+            shared: shared_out(
                 30,
                 time::Duration::days(1),
                 &[("codes", 50), ("notices", 20)]
             ),
         })
     );
-    // when: a variable caps it otherwise
+    // when: a variable mail_limit it otherwise
     let varied = Settings::read(
         no_arguments(),
         variables(&[
@@ -1343,41 +1343,41 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
     .expect("all are read");
     // then: the variables' are taken
     assert_eq!(
-        varied.mail_caps(),
-        Ok(MailCaps {
-            budget: shared_out(7, time::Duration::minutes(15), &[("guest-links", 10)]),
+        varied.mail_limit(),
+        Ok(MailLimit {
+            shared: shared_out(7, time::Duration::minutes(15), &[("guest-links", 10)]),
         })
     );
 }
 
 #[test]
-fn a_budget_set_alone_keeps_the_shares_unless_told() {
+fn a_mail_limit_set_alone_keeps_the_shares_unless_told() {
     // given: a settings file setting only how many mails each hour
     let folder = a_folder();
     a_file(&folder, BESIDE, "[mail]\nmost = 1000\n");
 
-    // when: the caps are read
-    let caps = Settings::read(no_arguments(), variables(&[]), &folder)
+    // when: the mail limit is read
+    let mail_limit = Settings::read(no_arguments(), variables(&[]), &folder)
         .expect("the file is read")
-        .mail_caps()
-        .expect("the caps are read");
+        .mail_limit()
+        .expect("the mail limit is read");
 
-    // then: the shares are as unless told, of the new budget
-    assert_eq!(caps.budget.tries_of("codes"), 300);
-    assert_eq!(caps.budget.left_to_the_rest(), 100);
+    // then: the shares are as unless told, of the new limit
+    assert_eq!(mail_limit.shared.limit_of("codes").most, 300);
+    assert_eq!(mail_limit.shared.left_to_the_rest().most, 100);
 }
 
 #[test]
 fn a_cap_on_mail_that_is_no_whole_number_above_nought_says_where_it_was_written() {
-    // given: a settings file capping mail at nought, and one at a share
+    // given: a settings file limiting mail at nought, and one at a share
     for written in ["0", "2.5"] {
         let folder = a_folder();
         a_file(&folder, BESIDE, &format!("[mail]\nmost = {written}\n"));
 
-        // when: the caps are asked for
+        // when: the mail limit is asked for
         let refused = Settings::read(no_arguments(), variables(&[]), &folder)
             .expect("the file itself is read")
-            .mail_caps();
+            .mail_limit();
 
         // then: it is refused, naming the key and the value
         let refusal = refused.expect_err("no cap of that").to_string();
@@ -1394,14 +1394,14 @@ fn a_stretch_for_mail_that_is_no_duration_from_a_second_to_a_day_says_where_it_w
     for written in ["soon", "1", "0s", "2d"] {
         let folder = a_folder();
 
-        // when: the caps are asked for
+        // when: the mail limit is asked for
         let refused = Settings::read(
             no_arguments(),
             variables(&[(WEAVELING_MAIL_PER, written)]),
             &folder,
         )
         .expect("the variable itself is read")
-        .mail_caps();
+        .mail_limit();
 
         // then: it is refused, naming the variable and the value
         let refusal = refused.expect_err("no stretch of that").to_string();
@@ -1425,14 +1425,14 @@ fn shares_of_mail_that_cannot_be_read_say_why() {
     ] {
         let folder = a_folder();
 
-        // when: the caps are asked for
+        // when: the mail limit is asked for
         let refused = Settings::read(
             no_arguments(),
             variables(&[(WEAVELING_MAIL_SHARES, written)]),
             &folder,
         )
         .expect("the variable itself is read")
-        .mail_caps();
+        .mail_limit();
 
         // then: it is refused, naming the variable and why
         let refusal = refused.expect_err("no shares of that").to_string();
@@ -2185,13 +2185,16 @@ fn a_stream_size_with_the_database_transport_is_refused() {
 
 #[test]
 fn the_limits_are_read_from_the_file_and_a_variable_wins_over_them() {
-    // given: a settings file with the largest request, and an allowance for each, over stretches of their own
+    // given: a settings file with the largest request, the scenes of a project, a rate limit for each, over stretches of their own, and the free tries at signing in
     let folder = a_folder();
     a_file(
         &folder,
         BESIDE,
         "[limits]\nlargest_request = \"64KB\"\nprojects_each_account = 500\n\
          starting_projects = { most = 2, per = \"1d\" }\n\
+         scenes_each_project = 50\n\
+         each_ip_address = { most = 40, per = \"10min\" }\n\
+         tries = { signing_in = 8 }\n\
          [limits.making_reading_copies]\nmost = 3\n\
          [limits.uploading]\nper = \"10min\"\n\
          [limits.giving_feedback]\nmost = 6\nper = \"30s\"\n\
@@ -2207,22 +2210,32 @@ fn the_limits_are_read_from_the_file_and_a_variable_wins_over_them() {
         Ok(InstanceLimits {
             largest_request: 64 * 1024,
             projects_each_account: 500,
-            starting_projects: Allowance {
+            starting_projects: RateLimit {
                 most: 2,
                 per: time::Duration::days(1),
             },
-            making_reading_copies: Allowance::hourly(3),
-            uploading: Allowance {
+            making_reading_copies: RateLimit::hourly(3),
+            uploading: RateLimit {
                 most: 100,
                 per: time::Duration::minutes(10),
             },
-            giving_feedback: Allowance {
+            giving_feedback: RateLimit {
                 most: 6,
                 per: time::Duration::seconds(30),
             },
-            inviting: Allowance {
+            inviting: RateLimit {
                 most: 7,
                 per: time::Duration::hours(2),
+            },
+            scenes_each_project: 50,
+            reading_copies_each_project: 100,
+            each_ip_address: RateLimit {
+                most: 40,
+                per: time::Duration::minutes(10),
+            },
+            tries: InstanceTries {
+                signing_in: TriesLimit::free(8),
+                ..InstanceTries::default()
             },
         })
     );
@@ -2234,6 +2247,8 @@ fn the_limits_are_read_from_the_file_and_a_variable_wins_over_them() {
             (WEAVELING_LIMITS_STARTING_PROJECTS_PER, "15min"),
             (WEAVELING_LIMITS_PROJECTS_EACH_ACCOUNT, "7"),
             (WEAVELING_LIMITS_LARGEST_REQUEST, "2MB"),
+            (WEAVELING_LIMITS_READING_COPIES_EACH_PROJECT, "12"),
+            (WEAVELING_LIMITS_TRIES_GUESSING_CODES, "20"),
         ]),
         &folder,
     )
@@ -2242,7 +2257,7 @@ fn the_limits_are_read_from_the_file_and_a_variable_wins_over_them() {
     let limits = varied.limits().expect("all are readable");
     assert_eq!(
         limits.starting_projects,
-        Allowance {
+        RateLimit {
             most: 9,
             per: time::Duration::minutes(15),
         }
@@ -2250,6 +2265,14 @@ fn the_limits_are_read_from_the_file_and_a_variable_wins_over_them() {
     assert_eq!(limits.projects_each_account, 7);
     assert_eq!(limits.largest_request, 2 * 1024 * 1024);
     assert_eq!(limits.giving_feedback.most, 6);
+    assert_eq!(limits.reading_copies_each_project, 12);
+    assert_eq!(limits.scenes_each_project, 50);
+    // and: a tries limit set keeps how long its waits grow
+    assert_eq!(
+        limits.tries.guessing_codes,
+        TriesLimit::free(20).waiting_at_most(time::Duration::days(1))
+    );
+    assert_eq!(limits.tries.signing_in, TriesLimit::free(8));
 }
 
 #[test]
@@ -2280,6 +2303,9 @@ fn a_limit_of_nought_unreadable_or_over_a_stretch_longer_than_a_day_is_refused_n
         (WEAVELING_LIMITS_INVITING_PER, "2d"),
         (WEAVELING_LIMITS_GIVING_FEEDBACK_PER, "0s"),
         (WEAVELING_LIMITS_MAKING_READING_COPIES_PER, "soon"),
+        (WEAVELING_LIMITS_SCENES_EACH_PROJECT, "many"),
+        (WEAVELING_LIMITS_EACH_IP_ADDRESS_PER, "2d"),
+        (WEAVELING_LIMITS_TRIES_SIGNING_IN, "0"),
     ] {
         // when: a variable sets it so
         let refused = Settings::read(no_arguments(), variables(&[(variable, written)]), &folder)

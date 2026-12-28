@@ -4,12 +4,12 @@ use access::{AccessAuthorizer, InMemoryAccess};
 use authorizing::AllowingEverything;
 use clock::FixedClock;
 use eventsourcing::{Agent, FailsAppending, InMemoryEventStore, ServiceError, StoreError, Version};
+use limits::InMemoryThrottles;
 use projects_catalog::InMemoryProjectCatalog;
 use projects_core::{
     InvalidProjectName, ProjectError, ProjectEvent, ProjectId, ProjectStores, ProjectSummary,
     ProjectsCore, ProjectsError, RawDetails,
 };
-use throttling::InMemoryThrottles;
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use trash::InMemoryTrash;

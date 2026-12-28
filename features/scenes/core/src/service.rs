@@ -9,17 +9,30 @@ use transacting::Transaction;
 use crate::{Block, IdeaLink, ProjectLink, Scene, SceneId, SceneStore, SceneTitle, ScenesError};
 
 /// The scenes of one project.
+/// The operator may set it otherwise, as `[limits] scenes_each_project`.
 pub const SCENES_PER_PROJECT: Limit = Limit::of("scenes in one project", 10_000);
 
 #[derive(Clone)]
 pub struct SceneService {
     store: Arc<dyn SceneStore>,
     clock: Arc<dyn Clock>,
+    each_project: Limit,
 }
 
 impl SceneService {
     pub fn new(store: Arc<dyn SceneStore>, clock: Arc<dyn Clock>) -> Self {
-        Self { store, clock }
+        Self {
+            store,
+            clock,
+            each_project: SCENES_PER_PROJECT,
+        }
+    }
+
+    pub fn keeping_scenes_each_project(self, most: usize) -> Self {
+        Self {
+            each_project: self.each_project.at_most(most),
+            ..self
+        }
     }
 
     pub async fn create(
@@ -35,7 +48,7 @@ impl SceneService {
             .store
             .count_in_project(transaction, scene.project())
             .await?;
-        SCENES_PER_PROJECT.assert_room_for(1, held)?;
+        self.each_project.assert_room_for(1, held)?;
 
         self.store.create(transaction, &scene).await?;
 

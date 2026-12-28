@@ -21,7 +21,7 @@ clock = { version = "0.1.0", path = "../../libraries/clock", package = "weavelin
 eventsourcing = { version = "0.1.0", path = "../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 wiring = { version = "0.1.0", path = "../../libraries/wiring", package = "weaveling-wiring" }
 messaging = { version = "0.1.0", path = "../../libraries/messaging", package = "weaveling-messaging" }
-throttling = { version = "0.1.0", path = "../../libraries/throttling", package = "weaveling-throttling" }
+limits = { version = "0.1.0", path = "../../libraries/limits", package = "weaveling-limits" }
 chores = { version = "0.1.0", path = "../../libraries/chores", package = "weaveling-chores" }
 mailing = { version = "0.1.0", path = "../../libraries/mailing", package = "weaveling-mailing" }
 live = { version = "0.1.0", path = "../../libraries/live", package = "weaveling-live" }
@@ -35,10 +35,12 @@ serving = { version = "0.1.0", path = "../../libraries/serving", package = "weav
 
 accounts-contract = { version = "0.1.0", path = "../../features/accounts/contract", package = "weaveling-accounts-contract" }
 accounts-core = { version = "0.1.0", path = "../../features/accounts/core", package = "weaveling-accounts-core" }
+blocks-core = { version = "0.1.0", path = "../../features/blocks/core", package = "weaveling-blocks-core" }
 guests-core = { version = "0.1.0", path = "../../features/guests/core", package = "weaveling-guests-core" }
 invitations-core = { version = "0.1.0", path = "../../features/invitations/core", package = "weaveling-invitations-core" }
 projects-core = { version = "0.1.0", path = "../../features/projects/core", package = "weaveling-projects-core" }
 readings-core = { version = "0.1.0", path = "../../features/readings/core", package = "weaveling-readings-core" }
+scenes-core = { version = "0.1.0", path = "../../features/scenes/core", package = "weaveling-scenes-core" }
 feedback-core = { version = "0.1.0", path = "../../features/feedback/core", package = "weaveling-feedback-core" }
 assets-core = { version = "0.1.0", path = "../../features/assets/core", package = "weaveling-assets-core" }
 accounts-rest = { version = "0.1.0", path = "../../features/accounts/adapters/rest", package = "weaveling-accounts-rest" }

@@ -1,7 +1,7 @@
 use accounts_core::{AccountsError, Guarded};
 use futures_util::future;
+use limits::{RateLimit, Throttles};
 use speech::Language;
-use throttling::Throttles;
 use time::Duration;
 
 use crate::wiring;
@@ -388,7 +388,7 @@ fn waits_for<T>(told: &Result<T, AccountsError>) -> bool {
 async fn mail_anyone_may_have_sent_is_capped_across_the_instance_each_hour() {
     // given: an instance sending at most two such mails an hour, at twenty to the hour and a little
     let wired = wiring::a_workbench();
-    let accounts = wired.accounts.clone().capping_mail(2, Duration::hours(1));
+    let accounts = wired.accounts.clone().limiting_mail(RateLimit::hourly(2));
     let asked = |address: &'static str| {
         let accounts = accounts.clone();
         async move {

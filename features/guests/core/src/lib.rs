@@ -48,8 +48,8 @@ pub use guest::{
 pub use guest_name::{GuestName, InvalidGuestName};
 pub use guest_session::{GuestSession, GuestSessions};
 pub use guests::{
-    AccountParts, DELETED_KEPT_FOR, ENDED_KEPT_FOR, Guards, GuestStores, GuestsCore,
-    InvitationAsked, OPEN_INVITATIONS_PER_SUBJECT, ProjectParts, Remembered,
+    AccountParts, DELETED_KEPT_FOR, ENDED_KEPT_FOR, GUEST_TRIES, Guards, GuestStores, GuestTries,
+    GuestsCore, InvitationAsked, OPEN_INVITATIONS_PER_SUBJECT, ProjectParts, Remembered,
     SHUT_OUT_SETTLES_AFTER, UNCONTACTED_KEPT_FOR,
 };
 pub use id::{GuestId, GuestInvitationId, KnownProjectGuestId};
@@ -66,7 +66,7 @@ pub use known_project_guest::{
     KnownProjectGuestEvent, KnownProjectGuestRefused,
 };
 pub use known_project_guests::GUESTS_PER_PROJECT;
-pub use mailing::{GUEST_LINKS_EACH_HOUR, GuestMailing};
+pub use mailing::{GUEST_LINKS_ALLOWED, GuestMailing};
 pub use one_time_tokens::MentionMail;
 pub use pending::{
     PENDING_KEPT_FOR, PendingGuestInvitations, PendingInvitation, PendingInvitationId,

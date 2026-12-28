@@ -9,7 +9,7 @@ use outbox::Cadence;
 use serde_json::{Value, json};
 use test_harness::NatsFixture;
 use weaveling_instance::{
-    Accounts, Adapters, AssetSettings, InstanceLimits, MailCaps, Relays, Secrets, Storage,
+    Accounts, Adapters, AssetSettings, InstanceLimits, MailLimit, Relays, Secrets, Storage,
     Transport,
 };
 
@@ -31,7 +31,7 @@ async fn over_nats_a_captured_idea_travels_all_the_way_to_its_catalog() {
         Accounts::Off,
         Arc::new(LoggingMailer),
         None,
-        MailCaps::default(),
+        MailLimit::default(),
         InstanceLimits::default(),
         AssetSettings::default().keeping(Accounts::Off),
         Secrets::drawn(),

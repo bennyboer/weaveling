@@ -4,8 +4,8 @@ use authorizing::Act;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, AggregateId};
 use ids::Uuid;
+use limits::{Admission, TriesLimit};
 use speech::Language;
-use throttling::{Admission, Rule};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -21,7 +21,7 @@ use crate::subject::{KnownSubject, ProjectLink, Subject};
 
 /// How many wrong passwords a link forgives before each further try waits, doubling up to an hour.
 /// The right one clears the count, so a group joining through one link is never held back by those who got it right.
-pub const PASSWORD_TRIES: Rule = Rule::free(5);
+pub const PASSWORD_TRIES: TriesLimit = TriesLimit::free(5);
 
 /// What tries at a password are counted under, for each invitation.
 const GUESSING_PASSWORDS: &str = "guessing-invitation-passwords";
@@ -437,7 +437,12 @@ impl GuestsCore {
         let about = invitation.to_string();
         if let Admission::Wait(wait) = self
             .throttles
-            .admit(GUESSING_PASSWORDS, &about, PASSWORD_TRIES, self.clock.now())
+            .admit(
+                GUESSING_PASSWORDS,
+                &about,
+                self.tries.passwords,
+                self.clock.now(),
+            )
             .await?
         {
             return Err(GuestsError::TriesHeldBack { wait });

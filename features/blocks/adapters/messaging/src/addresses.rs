@@ -108,11 +108,11 @@ mod tests {
     use clock::FixedClock;
     use eventsourcing::{Agent, InMemoryEventStore, Version};
     use inbox::{InMemoryInbox, Inboxed};
+    use limits::InMemoryThrottles;
     use messaging::{Listener, RoutingKey};
     use projects_support::{HearsProjects, InMemoryKnownProjects};
     use registry::InMemoryRegistry;
     use serde_json::{Value, json};
-    use throttling::InMemoryThrottles;
     use time::OffsetDateTime;
     use tombstones::InMemoryTombstones;
     use transacting::InMemoryTransactions;

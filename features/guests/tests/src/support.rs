@@ -21,6 +21,7 @@ use guests_core::{
     AccountParts, GuestInvitationEvent, GuestsCore, KIND, ProjectParts, ReadingCopyParts, SharedAs,
 };
 use inbox::InMemoryInbox;
+use limits::{InMemoryThrottles, RateLimit};
 use mailing::FakeMailbox;
 use members_contract::{FOUNDED, JOINED, role};
 use messaging::{
@@ -32,7 +33,6 @@ use projects_support::InMemoryKnownProjects;
 use readings_support::{HearsReadingCopies, InMemoryKnownReadingCopies};
 use serde_json::{Value, json};
 use speech::Language;
-use throttling::InMemoryThrottles;
 use time::{Duration, OffsetDateTime};
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
@@ -260,7 +260,7 @@ impl Guests {
 /// and that ada owns the shuttle project too; and of three copies: the loom, open, the closed one of the loom project,
 /// closed an hour before `NOW`, and the shuttle, of the shuttle project.
 pub async fn guests() -> Guests {
-    assembled(Some(guests_core::GUEST_LINKS_EACH_HOUR)).await
+    assembled(Some(guests_core::GUEST_LINKS_ALLOWED.most)).await
 }
 
 /// The guests feature as `guests` has it, on an instance that mails nobody.
@@ -316,12 +316,12 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
             guests_wiring::mailing(
                 mailbox.clone(),
                 SERVED_AT,
-                each_hour,
-                time::Duration::hours(1),
+                RateLimit::hourly(each_hour),
                 throttles.clone(),
             )
         }),
         inviting: guests_core::INVITING_GUESTS_ALLOWED,
+        tries: guests_core::GUEST_TRIES,
         transactions: Arc::new(InMemoryTransactions::new()),
         heard: Heard {
             access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),

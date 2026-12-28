@@ -1,8 +1,8 @@
 use eventsourcing::ServiceError;
+use limits::ThrottlesError;
 use mailing::Unsent;
 use projects_support::ProjectsError;
 use thiserror::Error;
-use throttling::ThrottlesError;
 use time::Duration;
 use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};

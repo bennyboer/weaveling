@@ -31,7 +31,7 @@ mod account_tests;
 
 pub use account::{Account, AccountCommand, AccountError, AccountEvent, KIND};
 pub use accounts::{
-    AccountStores, AccountsCore, AddedKey, MAIL_EACH_HOUR, Profile, ProjectParts,
+    AccountStores, AccountsCore, AddedKey, MAILING_ALLOWED, Profile, ProjectParts,
     SESSIONS_OWING_PER_ACCOUNT, SESSIONS_PER_ACCOUNT, SettingUpTotp, SignedIn, WaysIn,
 };
 pub use catalog::{AccountCatalog, AccountSummary, CatalogError, InProject};
@@ -60,7 +60,7 @@ pub use secrets::{
 };
 pub use session::{Session, SessionToken, Stage, TokenDigest};
 pub use signing_up::SigningUp;
-pub use throttle::Guarded;
+pub use throttle::{ACCOUNT_TRIES, AccountTries, Guarded};
 pub use ticket::{InvitationScope, InvitationTicket, InvitationToken};
 pub use tombstones::{InMemoryTombstones, Tombstones};
 pub use totp::{TotpSecret, TotpStep};

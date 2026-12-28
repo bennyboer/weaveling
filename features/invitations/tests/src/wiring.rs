@@ -15,9 +15,9 @@ use invitations_core::{
     InMemoryAccountPeople, InMemoryKnownProjects, InvitationEvent, InvitationStores,
     InvitationToken, InvitationsCore, KnownBlocks, ProjectParts, Remembered,
 };
+use limits::InMemoryThrottles;
 use messaging::{FakePublisher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
-use throttling::InMemoryThrottles;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transaction, Transactions};

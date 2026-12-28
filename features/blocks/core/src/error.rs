@@ -1,9 +1,9 @@
 use eventsourcing::ServiceError;
 use ids::InvalidId;
+use limits::ThrottlesError;
 use projects_support::ProjectsError;
 use registry::RegistryError;
 use thiserror::Error;
-use throttling::ThrottlesError;
 use time::Duration;
 use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};

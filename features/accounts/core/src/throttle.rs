@@ -1,4 +1,4 @@
-use throttling::Rule;
+use limits::TriesLimit;
 use time::Duration;
 
 use crate::code::CodePurpose;
@@ -23,14 +23,37 @@ impl Guarded {
             Self::GuessingCodes(CodePurpose::ResetPassword) => "guessing-reset-codes",
         }
     }
+}
 
-    pub fn rule(self) -> Rule {
-        match self {
-            Self::SigningIn => Rule::free(5),
-            Self::SendingCodes => Rule::free(3),
-            Self::CheckingSecondFactor => Rule::free(5),
-            Self::ConfirmingPassword => Rule::free(5),
-            Self::GuessingCodes(_) => Rule::free(10).waiting_at_most(Duration::days(1)),
+/// How many tries each guard of accounts lets in free before each further one waits.
+/// The operator may set how many are free, in `[limits.tries]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AccountTries {
+    pub signing_in: TriesLimit,
+    pub sending_codes: TriesLimit,
+    pub checking_second_factor: TriesLimit,
+    pub confirming_password: TriesLimit,
+    pub guessing_codes: TriesLimit,
+}
+
+/// The tries accounts lets in free unless the operator says otherwise.
+pub const ACCOUNT_TRIES: AccountTries = AccountTries {
+    signing_in: TriesLimit::free(5),
+    sending_codes: TriesLimit::free(3),
+    checking_second_factor: TriesLimit::free(5),
+    confirming_password: TriesLimit::free(5),
+    guessing_codes: TriesLimit::free(10).waiting_at_most(Duration::days(1)),
+};
+
+impl AccountTries {
+    /// The limit on the tries at what is guarded.
+    pub fn of(&self, guarded: Guarded) -> TriesLimit {
+        match guarded {
+            Guarded::SigningIn => self.signing_in,
+            Guarded::SendingCodes => self.sending_codes,
+            Guarded::CheckingSecondFactor => self.checking_second_factor,
+            Guarded::ConfirmingPassword => self.confirming_password,
+            Guarded::GuessingCodes(_) => self.guessing_codes,
         }
     }
 }
@@ -42,11 +65,11 @@ mod tests {
     #[test]
     fn signing_in_forgives_more_than_sending_codes() {
         // expect: signing in is free five times
-        assert_eq!(Guarded::SigningIn.rule(), Rule::free(5));
+        assert_eq!(ACCOUNT_TRIES.of(Guarded::SigningIn), TriesLimit::free(5));
         // and: sending codes three times
         assert_eq!(
-            Guarded::SendingCodes.rule(),
-            Rule::free(3),
+            ACCOUNT_TRIES.of(Guarded::SendingCodes),
+            TriesLimit::free(3),
             "a mistyped password costs nobody anything, a code sent costs a stranger a mail"
         );
     }

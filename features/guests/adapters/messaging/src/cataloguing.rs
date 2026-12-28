@@ -149,9 +149,9 @@ mod tests {
         ProjectLink, Purpose, ReadingCopyLink, Subject, Through,
     };
     use inbox::{InMemoryInbox, Inboxed};
+    use limits::InMemoryThrottles;
     use messaging::{Listener, RoutingKey};
     use serde_json::json;
-    use throttling::InMemoryThrottles;
     use time::OffsetDateTime;
     use transacting::{InMemoryTransactions, Transactions};
 

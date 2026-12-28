@@ -4,10 +4,10 @@ use invitations_core::{
     HearsProjects, InvitationEvent, InvitationId, InvitationsError, KIND, ProjectLink, Role,
 };
 use invitations_messaging::{SWEEP_PROJECT, WithdrawInvitationsOfDeletedProjectListener};
+use limits::RateLimit;
 use messaging::{Handler, Listener, Message, RoutingKey};
 use projects_contract::DELETED;
 use serde_json::json;
-use throttling::Allowance;
 use time::OffsetDateTime;
 
 use crate::wiring;
@@ -62,7 +62,7 @@ async fn the_open_invitations_of_a_deleted_project_are_withdrawn_by_the_system_p
     wired.invitations = wired
         .invitations
         .clone()
-        .capping_invitations(Allowance::hourly(1_000));
+        .limiting_invitations(RateLimit::hourly(1_000));
     let listener = WithdrawInvitationsOfDeletedProjectListener::new(wired.invitations.clone());
     // then: it hears a project's sweep
     assert!(listener.hears(&RoutingKey::parse(SWEEP_PROJECT).expect("a declared key")));

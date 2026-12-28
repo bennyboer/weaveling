@@ -27,10 +27,10 @@ use feedback_messaging::{
 };
 use feedback_rest::{GivenFeedbackChanges, TellingFollowers};
 use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
+use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles};
 use live::{Broadcaster, Teller};
 use outbox::{InMemoryOutbox, Outbox};
 use readings_support::InMemoryKnownReadingCopies;
-use throttling::{Allowance, ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -129,7 +129,7 @@ pub struct Ports {
     pub outbox: Arc<dyn Outbox>,
     pub throttles: Arc<dyn Throttles>,
     /// How many pieces of feedback one account or guest may give in each stretch of time.
-    pub giving_feedback: Allowance,
+    pub giving_feedback: RateLimit,
 }
 
 /// The feedback core over its ports, telling whoever follows its projects live through the teller.
@@ -162,7 +162,7 @@ pub fn core(
         ports.heard.authorizer(context),
         context.clock.clone(),
     )
-    .capping_giving(ports.giving_feedback)
+    .limiting_giving(ports.giving_feedback)
 }
 
 pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared> {
@@ -376,7 +376,7 @@ impl Feature for FeedbackFeature {
             transactions,
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
-            throttles: Arc::new(throttling::PostgresThrottles::new(pool)),
+            throttles: Arc::new(limits::PostgresThrottles::new(pool)),
             giving_feedback: feedback_core::GIVING_FEEDBACK_ALLOWED,
         })
     }
@@ -388,7 +388,7 @@ impl Feature for FeedbackFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             feedback_catalog::postgres::migrations(),
-            throttling::postgres::migrations(),
+            limits::postgres::migrations(),
             accounts_support::postgres::migrations(),
             guests_support::postgres::migrations(),
             readings_support::postgres::migrations(),
@@ -444,7 +444,7 @@ impl Feature for FeedbackFeature {
             transactions,
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
-            throttles: Arc::new(throttling::SqliteThrottles::new(pool)),
+            throttles: Arc::new(limits::SqliteThrottles::new(pool)),
             giving_feedback: feedback_core::GIVING_FEEDBACK_ALLOWED,
         })
     }
@@ -456,7 +456,7 @@ impl Feature for FeedbackFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             feedback_catalog::sqlite::migrations(),
-            throttling::sqlite::migrations(),
+            limits::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
             guests_support::sqlite::migrations(),
             readings_support::sqlite::migrations(),

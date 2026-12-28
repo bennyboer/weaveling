@@ -7,7 +7,7 @@ use crate::forgetting::ForgetRunOutSessionsAndCodes;
 use crate::purging::AccountsPurge;
 use accounts_catalog::InMemoryAccountCatalog;
 use accounts_core::{
-    AccountCatalog, AccountEvent, AccountStores, AccountsCore, InMemoryKnownProjects,
+    AccountCatalog, AccountEvent, AccountStores, AccountTries, AccountsCore, InMemoryKnownProjects,
     InMemoryTombstones, KeyCeremonies, ProjectParts, SecretStores, SigningUp, Tombstones, TotpKey,
 };
 use accounts_messaging::{
@@ -19,10 +19,10 @@ use admitting::Routes;
 use chores::{Chore, ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::EventStore;
 use inbox::{Hearing, InMemoryInbox, Inbox};
+use limits::{ForgetOldTries, InMemoryThrottles, RateLimit};
 use mailing::{LoggingMailer, Mailer};
 use messaging::Listener;
 use outbox::Outbox;
-use throttling::{ForgetOldTries, InMemoryThrottles};
 use tombstones::ForgetOldTombstones;
 use transacting::Transactions;
 use trash::{InMemoryTrash, PurgeTheTrash, Trash};
@@ -166,9 +166,19 @@ impl AssembledAccounts {
         )
     }
 
-    pub fn capping_mail(self, tries: u32, per: time::Duration) -> Self {
+    pub fn limiting_tries(self, tries: AccountTries) -> Self {
         Self::serving(
-            self.core.capping_mail(tries, per),
+            self.core.limiting_tries(tries),
+            self.outbox,
+            self.listeners,
+            self.chores,
+            self.chore_leases,
+        )
+    }
+
+    pub fn limiting_mail(self, allowed: RateLimit) -> Self {
+        Self::serving(
+            self.core.limiting_mail(allowed),
             self.outbox,
             self.listeners,
             self.chores,
@@ -261,7 +271,7 @@ impl Feature for AccountFeature {
             context,
         );
         let secrets = Arc::new(accounts_secrets::PostgresSecrets::new(pool.clone()));
-        let throttles = Arc::new(throttling::PostgresThrottles::new(pool.clone()));
+        let throttles = Arc::new(limits::PostgresThrottles::new(pool.clone()));
 
         Ok(Ports {
             chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
@@ -288,7 +298,7 @@ impl Feature for AccountFeature {
             outbox::postgres::migrations(),
             accounts_secrets::postgres::migrations(),
             accounts_catalog::postgres::migrations(),
-            throttling::postgres::migrations(),
+            limits::postgres::migrations(),
             inbox::postgres::migrations(),
             trash::postgres::migrations(),
             projects_support::postgres::migrations(),
@@ -309,7 +319,7 @@ impl Feature for AccountFeature {
             context,
         );
         let secrets = Arc::new(accounts_secrets::SqliteSecrets::new(pool.clone()));
-        let throttles = Arc::new(throttling::SqliteThrottles::new(pool.clone()));
+        let throttles = Arc::new(limits::SqliteThrottles::new(pool.clone()));
 
         Ok(Ports {
             chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
@@ -336,7 +346,7 @@ impl Feature for AccountFeature {
             outbox::sqlite::migrations(),
             accounts_secrets::sqlite::migrations(),
             accounts_catalog::sqlite::migrations(),
-            throttling::sqlite::migrations(),
+            limits::sqlite::migrations(),
             inbox::sqlite::migrations(),
             trash::sqlite::migrations(),
             projects_support::sqlite::migrations(),

@@ -16,9 +16,9 @@ use std::sync::Arc;
 
 use clock::Clock;
 use eventsourcing::{Agent, AggregateId, EventSourcingService, EventStore, Standing, Version};
+use limits::{Admission, RateLimit, RateLimiter, Throttles};
 use mailing::Mailer;
 use projects_support::{KnownProjects, ProjectTrash};
-use throttling::{Admission, Cap, Throttles};
 use time::Duration;
 use tokio::sync::watch;
 use tombstones::Tombstones;
@@ -36,7 +36,7 @@ use crate::secrets::{
     SecondFactors, SecretStores, SecretsError, Sessions, Verifications,
 };
 use crate::signing_up::SigningUp;
-use crate::throttle::Guarded;
+use crate::throttle::{AccountTries, Guarded};
 use crate::totp_key::TotpKey;
 use email::EmailAddress;
 
@@ -50,8 +50,8 @@ const CLAIM_ABANDONED_AFTER: Duration = Duration::minutes(5);
 
 const MAILING_ANYONE: &str = "mailing-anyone";
 
-/// The default number of mails per hour that anyone may make the instance send.
-pub const MAIL_EACH_HOUR: u32 = 100;
+/// How many mails anyone may make the instance send, unless the instance is told otherwise.
+pub const MAILING_ALLOWED: RateLimit = RateLimit::hourly(100);
 
 /// What accounts keeps of its own: its events, the secrets beside them, its list,
 /// and the trash deleted accounts wait in, and the transactions they are written in.
@@ -105,7 +105,8 @@ pub struct AccountsCore {
     mailer: Arc<dyn Mailer>,
     clock: Arc<dyn Clock>,
     signing_up: SigningUp,
-    mailing_anyone: Cap,
+    mailing_anyone: RateLimiter,
+    tries: AccountTries,
     sessions_checked: Arc<watch::Sender<u64>>,
 }
 
@@ -142,7 +143,7 @@ impl AccountsCore {
             passwords,
             verifications,
             sessions,
-            mailing_anyone: Cap::hourly(MAILING_ANYONE, MAIL_EACH_HOUR, throttles.clone()),
+            mailing_anyone: RateLimiter::new(MAILING_ANYONE, MAILING_ALLOWED, throttles.clone()),
             throttles,
             operators,
             invitation_tickets,
@@ -158,6 +159,7 @@ impl AccountsCore {
             mailer,
             clock,
             signing_up: SigningUp::Open,
+            tries: crate::throttle::ACCOUNT_TRIES,
             sessions_checked: Arc::new(watch::Sender::new(0)),
         }
     }
@@ -166,20 +168,30 @@ impl AccountsCore {
         Self { signing_up, ..self }
     }
 
-    /// Limits the mails that anyone may make the instance send to so many in each stretch of time,
+    /// Limits the mails that anyone may make the instance send to the given rate limit,
     /// across the whole instance.
-    /// This covers codes, notices that an address already has an account, and whatever counts its mail in `mail_cap`.
+    /// This covers codes, notices that an address already has an account, and whatever counts its mail in `mail_limiter`.
     /// It stops anyone from using the instance to mail strangers in bulk.
-    pub fn capping_mail(self, tries: u32, per: Duration) -> Self {
+    pub fn limiting_mail(self, allowed: RateLimit) -> Self {
         Self {
-            mailing_anyone: self.mailing_anyone.allowing(tries, per),
+            mailing_anyone: self.mailing_anyone.allowing(allowed),
             ..self
         }
     }
 
-    /// The cap on mail that anyone may make the instance send, counted across the whole instance.
+    /// Lets in as many tries free at what accounts guards as told, before each further one waits.
+    pub fn limiting_tries(self, tries: AccountTries) -> Self {
+        Self { tries, ..self }
+    }
+
+    /// Another limiter kept in the throttles of accounts, counted under its own name.
+    pub fn rate_limiter(&self, guarded: &'static str, limit: RateLimit) -> RateLimiter {
+        RateLimiter::new(guarded, limit, self.throttles.clone())
+    }
+
+    /// The limiter of mail that anyone may make the instance send, counted across the whole instance.
     /// Whatever it is handed to counts its mail in it too.
-    pub fn mail_cap(&self) -> Cap {
+    pub fn mail_limiter(&self) -> RateLimiter {
         self.mailing_anyone.clone()
     }
 
@@ -237,7 +249,12 @@ impl AccountsCore {
     ) -> Result<(), AccountsError> {
         match self
             .throttles
-            .admit(guarded.as_str(), who, guarded.rule(), self.clock.now())
+            .admit(
+                guarded.as_str(),
+                who,
+                self.tries.of(guarded),
+                self.clock.now(),
+            )
             .await?
         {
             Admission::Admitted => Ok(()),

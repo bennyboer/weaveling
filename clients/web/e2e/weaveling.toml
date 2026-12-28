@@ -23,8 +23,8 @@ most = 1000000
 
 [limits]
 # Every browser test with accounts starts its projects, makes its copies,
-# uploads, gives feedback and invites as one account, far more than an hour
-# would allow.
+# uploads, gives feedback and invites as one account, and signs up and in
+# from one IP address, far more than an hour would allow.
 projects_each_account = 100000
 
 [limits.starting_projects]
@@ -40,4 +40,7 @@ most = 100000
 most = 100000
 
 [limits.inviting]
+most = 100000
+
+[limits.each_ip_address]
 most = 100000

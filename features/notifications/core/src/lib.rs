@@ -18,7 +18,7 @@ pub use catalog::{CatalogError, NoticeCatalog, NoticeSummary, SpokenLanguage};
 pub use email::{AddressDigest, AddressKey, UnsubscribeToken};
 pub use error::NotificationsError;
 pub use id::NoticeId;
-pub use mailing::{NOTICES_TO_AN_ADDRESS_EACH_HOUR, NoticeMailing};
+pub use mailing::{NOTICES_TO_AN_ADDRESS_ALLOWED, NoticeMailing};
 pub use notice::{
     About, FeedbackLink, Gone, GuestGiver, GuestInvitationLink, GuestLink, InvitationLink,
     InvitedInto, KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Quote, Quoted,

@@ -5,6 +5,7 @@ use clock::FixedClock;
 use eventpublishing::published_in;
 use eventsourcing::{AggregateId, EventStore, InMemoryEventStore, Version};
 use inbox::InMemoryInbox;
+use limits::{InMemoryThrottles, RateLimit, RateLimiter};
 use mailing::{FakeMailbox, Mailer};
 use messaging::{FakePublisher, Listener, Message, RoutingKey};
 use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
@@ -17,7 +18,6 @@ use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use notifications_wiring::Ports;
 use outbox::{InMemoryOutbox, Outbox};
 use serde_json::Value;
-use throttling::{Cap, InMemoryThrottles};
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
@@ -91,7 +91,11 @@ async fn a_workbench_through(mailer: Option<Arc<dyn Mailer>>, mailbox: Arc<FakeM
             NoticeMailing::through(
                 mailer,
                 ORIGIN,
-                Cap::hourly("mail", 100, Arc::new(InMemoryThrottles::default())),
+                RateLimiter::new(
+                    "mail",
+                    RateLimit::hourly(100),
+                    Arc::new(InMemoryThrottles::default()),
+                ),
             )
         }),
     };

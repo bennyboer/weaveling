@@ -2,14 +2,16 @@ mod accounts;
 mod asset_settings;
 mod carried;
 mod compressing;
+mod each_ip_address;
 mod flaky;
-mod limits;
-mod mail_caps;
+mod instance_limits;
+mod mail_limit;
 mod relays;
 mod setting;
 mod sign_up;
 
 use admitting::{RouteOptions, TimeLimit};
+use limits::RateLimit;
 use std::sync::Arc;
 
 use accounts_contract::{AccountsModeDTO, ServiceModeDTO};
@@ -55,9 +57,11 @@ pub use asset_settings::AssetSettings;
 pub use carried::{Carried, Carrier};
 pub use chores::{Chore, ChoreLeases, Chores, LeasedChores};
 pub use flaky::{Flakiness, Unflaky, WEAVELING_FLAKY};
-pub use limits::{InstanceLimits, LARGEST_REQUEST};
+pub use instance_limits::{
+    EACH_IP_ADDRESS_ALLOWED, InstanceLimits, InstanceTries, LARGEST_REQUEST,
+};
 pub use live::ServedBuild;
-pub use mail_caps::{CODES, GUEST_LINKS, MAIL_MOST, MAIL_PER, MAIL_SHARES, MailCaps, NOTICES};
+pub use mail_limit::{CODES, GUEST_LINKS, MAIL_MOST, MAIL_PER, MAIL_SHARES, MailLimit, NOTICES};
 pub use relays::Relays;
 pub use setting::Setting;
 pub use sign_up::{SignUp, UnreadableSignUp, WEAVELING_SIGN_UP};
@@ -66,10 +70,10 @@ pub use wiring::{Secrets, Settling, Snapshots, Storage, Unprepared};
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 const MESSAGING: &str = "messaging";
 
-/// Where notices are counted against their share of the mail budget, apart from the codes.
+/// Where notices are counted against their share of the mail limit, apart from the codes.
 const MAILING_NOTICES: &str = "mailing-notices";
 
-/// Where mail of no share is counted against what is left of the mail budget.
+/// Where mail of no share is counted against what is left of the mail limit.
 const MAILING_THE_REST: &str = "mailing-the-rest";
 
 pub struct Adapters {
@@ -89,6 +93,7 @@ pub struct Adapters {
     sign_up: SignUp,
     served_build: Option<ServedBuild>,
     largest_request: usize,
+    each_ip_address: RateLimit,
 }
 
 impl Adapters {
@@ -97,7 +102,7 @@ impl Adapters {
         accounts: Accounts,
         mailer: Arc<dyn Mailer>,
         links_to: Option<String>,
-        caps: MailCaps,
+        mail: MailLimit,
         secrets: Secrets,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, Unprepared> {
@@ -107,7 +112,7 @@ impl Adapters {
             accounts,
             mailer,
             links_to,
-            caps,
+            mail,
             InstanceLimits::default(),
             AssetSettings::default().keeping(accounts),
             secrets,
@@ -116,7 +121,7 @@ impl Adapters {
         .await
     }
 
-    /// Assembled like `assembled`, but with the mail caps, the limits and the asset limits
+    /// Assembled like `assembled`, but with the mail limit, the limits and the asset limits
     /// the operator chose, and the messages carried where the operator chose.
     #[allow(clippy::too_many_arguments)]
     pub async fn keeping_assets(
@@ -125,7 +130,7 @@ impl Adapters {
         accounts: Accounts,
         mailer: Arc<dyn Mailer>,
         links_to: Option<String>,
-        caps: MailCaps,
+        mail: MailLimit,
         limits: InstanceLimits,
         assets: Keeping,
         secrets: Secrets,
@@ -172,7 +177,13 @@ impl Adapters {
                 }
             })
             .await?,
-            wiring::assemble::<SceneFeature>(&storage, &context).await?,
+            wiring::assemble_adjusted::<SceneFeature>(&storage, &context, |ports| {
+                scenes_wiring::Ports {
+                    scenes_each_project: limits.scenes_each_project,
+                    ..ports
+                }
+            })
+            .await?,
             wiring::assemble::<IdeaFeature>(&storage, &context).await?,
             wiring::assemble::<BoardFeature>(&storage, &context).await?,
             wiring::assemble::<OutlineFeature>(&storage, &context).await?,
@@ -181,6 +192,7 @@ impl Adapters {
             wiring::assemble_adjusted::<ReadingsFeature>(&storage, &context, |ports| {
                 readings_wiring::Ports {
                     making_reading_copies: limits.making_reading_copies,
+                    reading_copies_each_project: limits.reading_copies_each_project,
                     ..ports
                 }
             })
@@ -211,13 +223,15 @@ impl Adapters {
                 let accounts =
                     accounts_wiring::assembled_accounts(&storage, &context, mailer.clone())
                         .await?
-                        .capping_mail(caps.budget.tries_of(mail_caps::CODES), caps.budget.per());
+                        .limiting_mail(mail.shared.limit_of(mail_limit::CODES))
+                        .limiting_tries(limits.tries.of_accounts());
                 features.push(
                     invitations_wiring::assembled_invitations(
                         &storage,
                         &context,
                         links_to.clone(),
                         limits.inviting,
+                        limits.tries.inviting_an_address,
                     )
                     .await?,
                 );
@@ -227,11 +241,10 @@ impl Adapters {
                         &context,
                         mailer.clone(),
                         links_to.clone(),
-                        accounts.core.mail_cap().apart(
-                            MAILING_NOTICES,
-                            caps.budget.tries_of(mail_caps::NOTICES),
-                            caps.budget.per(),
-                        ),
+                        accounts
+                            .core
+                            .mail_limiter()
+                            .apart(MAILING_NOTICES, mail.shared.limit_of(mail_limit::NOTICES)),
                     )
                     .await?,
                 );
@@ -240,9 +253,9 @@ impl Adapters {
                     &context,
                     mailer.clone(),
                     links_to.clone(),
-                    caps.budget.tries_of(mail_caps::GUEST_LINKS),
-                    caps.budget.per(),
+                    mail.shared.limit_of(mail_limit::GUEST_LINKS),
                     limits.inviting,
+                    limits.tries.of_guests(),
                 )
                 .await?;
                 features.push(guests.assembled);
@@ -252,11 +265,11 @@ impl Adapters {
                         &context,
                         mailer,
                         links_to,
-                        accounts.core.mail_cap().apart(
-                            MAILING_THE_REST,
-                            caps.budget.left_to_the_rest(),
-                            caps.budget.per(),
-                        ),
+                        accounts
+                            .core
+                            .mail_limiter()
+                            .apart(MAILING_THE_REST, mail.shared.left_to_the_rest()),
+                        limits.tries.asking_for_address_links,
                     )
                     .await?,
                 );
@@ -281,6 +294,7 @@ impl Adapters {
             sign_up: SignUp::Open,
             served_build: None,
             largest_request: limits.largest_request,
+            each_ip_address: limits.each_ip_address,
         })
     }
 
@@ -307,7 +321,7 @@ impl Adapters {
             accounts,
             Arc::new(LoggingMailer),
             None,
-            MailCaps::default(),
+            MailLimit::default(),
             Secrets::drawn(),
             clock,
         )
@@ -570,6 +584,17 @@ pub fn app(adapters: Adapters) -> Router {
         adapters.served_build,
     ));
 
+    let holding_back =
+        adapters
+            .accounts
+            .as_ref()
+            .map(|accounts| crate::each_ip_address::HoldingBack {
+                limiter: accounts.core.rate_limiter(
+                    crate::each_ip_address::ASKING_EACH_IP_ADDRESS,
+                    adapters.each_ip_address,
+                ),
+                clock: adapters.clock.clone(),
+            });
     let recognising = Recognising {
         accounts: adapters
             .accounts
@@ -581,8 +606,15 @@ pub fn app(adapters: Adapters) -> Router {
         Some(accounts) => routes.merge(accounts.routes),
         None => routes,
     };
-    let api = routes
-        .served()
+    let api = routes.served();
+    let api = match holding_back {
+        Some(holding_back) => api.layer(middleware::from_fn_with_state(
+            holding_back,
+            crate::each_ip_address::holding_back,
+        )),
+        None => api,
+    };
+    let api = api
         .layer(DefaultBodyLimit::max(largest_request))
         .layer(middleware::map_response(
             move |response: Response| async move {

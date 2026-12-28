@@ -20,7 +20,7 @@ tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live", features = ["testing"] }
 mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
-throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }
+limits = { version = "0.1.0", path = "../../../libraries/limits", package = "weaveling-limits" }
 messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing", features = ["testing"] }

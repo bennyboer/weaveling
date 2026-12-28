@@ -77,16 +77,35 @@ struct FiledMail {
 struct FiledLimits {
     largest_request: Option<toml::Value>,
     projects_each_account: Option<toml::Value>,
-    starting_projects: FiledAllowance,
-    making_reading_copies: FiledAllowance,
-    uploading: FiledAllowance,
-    giving_feedback: FiledAllowance,
-    inviting: FiledAllowance,
+    starting_projects: FiledRateLimit,
+    making_reading_copies: FiledRateLimit,
+    uploading: FiledRateLimit,
+    giving_feedback: FiledRateLimit,
+    inviting: FiledRateLimit,
+    scenes_each_project: Option<toml::Value>,
+    reading_copies_each_project: Option<toml::Value>,
+    each_ip_address: FiledRateLimit,
+    tries: FiledTries,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-struct FiledAllowance {
+struct FiledTries {
+    signing_in: Option<toml::Value>,
+    sending_codes: Option<toml::Value>,
+    checking_second_factor: Option<toml::Value>,
+    confirming_password: Option<toml::Value>,
+    guessing_codes: Option<toml::Value>,
+    asking_for_address_links: Option<toml::Value>,
+    inviting_an_address: Option<toml::Value>,
+    guest_passwords: Option<toml::Value>,
+    mailing_joined_links: Option<toml::Value>,
+    mailing_own_links_again: Option<toml::Value>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FiledRateLimit {
     most: Option<toml::Value>,
     per: Option<toml::Value>,
 }
@@ -229,6 +248,62 @@ impl Settings {
             ),
             limits_inviting_most: setting(key("limits.inviting.most"), filed.limits.inviting.most),
             limits_inviting_per: setting(key("limits.inviting.per"), filed.limits.inviting.per),
+            limits_scenes_each_project: setting(
+                key("limits.scenes_each_project"),
+                filed.limits.scenes_each_project,
+            ),
+            limits_reading_copies_each_project: setting(
+                key("limits.reading_copies_each_project"),
+                filed.limits.reading_copies_each_project,
+            ),
+            limits_each_ip_address_most: setting(
+                key("limits.each_ip_address.most"),
+                filed.limits.each_ip_address.most,
+            ),
+            limits_each_ip_address_per: setting(
+                key("limits.each_ip_address.per"),
+                filed.limits.each_ip_address.per,
+            ),
+            limits_tries_signing_in: setting(
+                key("limits.tries.signing_in"),
+                filed.limits.tries.signing_in,
+            ),
+            limits_tries_sending_codes: setting(
+                key("limits.tries.sending_codes"),
+                filed.limits.tries.sending_codes,
+            ),
+            limits_tries_checking_second_factor: setting(
+                key("limits.tries.checking_second_factor"),
+                filed.limits.tries.checking_second_factor,
+            ),
+            limits_tries_confirming_password: setting(
+                key("limits.tries.confirming_password"),
+                filed.limits.tries.confirming_password,
+            ),
+            limits_tries_guessing_codes: setting(
+                key("limits.tries.guessing_codes"),
+                filed.limits.tries.guessing_codes,
+            ),
+            limits_tries_asking_for_address_links: setting(
+                key("limits.tries.asking_for_address_links"),
+                filed.limits.tries.asking_for_address_links,
+            ),
+            limits_tries_inviting_an_address: setting(
+                key("limits.tries.inviting_an_address"),
+                filed.limits.tries.inviting_an_address,
+            ),
+            limits_tries_guest_passwords: setting(
+                key("limits.tries.guest_passwords"),
+                filed.limits.tries.guest_passwords,
+            ),
+            limits_tries_mailing_joined_links: setting(
+                key("limits.tries.mailing_joined_links"),
+                filed.limits.tries.mailing_joined_links,
+            ),
+            limits_tries_mailing_own_links_again: setting(
+                key("limits.tries.mailing_own_links_again"),
+                filed.limits.tries.mailing_own_links_again,
+            ),
             mail_from: setting(key("mail.from"), filed.mail.from),
             mail_smtp_host: setting(key("mail.smtp_host"), filed.mail.smtp_host),
             mail_smtp_port: setting(key("mail.smtp_port"), filed.mail.smtp_port),

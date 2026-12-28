@@ -59,9 +59,9 @@ mod tests {
         InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
     };
     use inbox::{InMemoryInbox, Inboxed};
+    use limits::InMemoryThrottles;
     use messaging::{Listener, RoutingKey};
     use serde_json::{Value, json};
-    use throttling::InMemoryThrottles;
     use time::OffsetDateTime;
     use transacting::InMemoryTransactions;
 

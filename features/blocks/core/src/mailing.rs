@@ -1,9 +1,9 @@
 use std::sync::{Arc, LazyLock};
 
 use email::{AddressDigest, EmailAddress};
+use limits::{Admission, RateLimiter, TriesLimit};
 use mailing::{Block, Foot, Letter, Link, Mail, Mailer};
 use speech::{Catalogue, Language};
-use throttling::{Admission, Cap, Rule};
 
 use crate::address_link::AddressLinkToken;
 use crate::blocks::BlocksCore;
@@ -13,7 +13,8 @@ use crate::error::BlocksError;
 const ASKING_ADDRESS_LINKS: &str = "asking-address-links";
 
 /// How often a link may be asked for one address before asking is held back.
-const ADDRESS_LINKS_ASKED: Rule = Rule::free(3);
+/// The operator may set how many are free, as `[limits.tries] asking_for_address_links`.
+pub const ADDRESS_LINKS_ASKED: TriesLimit = TriesLimit::free(3);
 
 /// The words of the mail with the link to what an address blocks, in every language.
 static MAIL_WORDS: LazyLock<Catalogue> = LazyLock::new(|| {
@@ -27,13 +28,13 @@ static MAIL_WORDS: LazyLock<Catalogue> = LazyLock::new(|| {
 });
 
 /// How the blocks feature mails a link to what an address blocks: through which mailer,
-/// leading to the address the instance is served at, each mail counted in the instance's cap
+/// leading to the address the instance is served at, each mail counted in the instance's rate limit
 /// on mail to anyone, if it keeps one.
 #[derive(Clone)]
 pub struct AddressLinkMailing {
     mailer: Arc<dyn Mailer>,
     links_to: String,
-    mail_cap: Option<Cap>,
+    mail_limiter: Option<RateLimiter>,
 }
 
 impl AddressLinkMailing {
@@ -43,14 +44,14 @@ impl AddressLinkMailing {
         Self {
             mailer,
             links_to: public_url.trim().trim_end_matches('/').to_owned(),
-            mail_cap: None,
+            mail_limiter: None,
         }
     }
 
-    /// Counts each mail with a link in the instance's cap on mail to anyone.
-    pub fn counted_in(self, mail_cap: Cap) -> Self {
+    /// Counts each mail with a link in the instance's rate limit on mail to anyone.
+    pub fn counted_in(self, mail_limiter: RateLimiter) -> Self {
         Self {
-            mail_cap: Some(mail_cap),
+            mail_limiter: Some(mail_limiter),
             ..self
         }
     }
@@ -67,7 +68,7 @@ impl BlocksCore {
     /// Mails a link to what the address blocks, lasting a day, in the language asked for.
     /// It is mailed whatever the address blocks, nothing at all included, so asking tells nobody what it blocks.
     /// Asked too often for one address, it is held back a while; what is given as an address must be one.
-    /// An instance that mails nothing, a cap reached or a mailer failing leaves it unmailed, logged,
+    /// An instance that mails nothing, a rate limit reached or a mailer failing leaves it unmailed, logged,
     /// and answered alike.
     pub async fn ask_address_link(
         &self,
@@ -103,7 +104,7 @@ impl BlocksCore {
             .admit(
                 ASKING_ADDRESS_LINKS,
                 digest.as_str(),
-                ADDRESS_LINKS_ASKED,
+                self.asking_address_links,
                 self.clock.now(),
             )
             .await?
@@ -114,11 +115,11 @@ impl BlocksCore {
     }
 
     /// How links are mailed, if a mail may go out now: the instance mails,
-    /// and the hour's cap on mail to anyone is not used up; the mail is counted in it.
+    /// and the rate limit on mail to anyone is not used up; the mail is counted in it.
     async fn mailing_admitted(&self) -> Option<&AddressLinkMailing> {
         let mailing = self.mailing.as_ref()?;
-        if let Some(mail_cap) = &mailing.mail_cap {
-            match mail_cap.admit(self.clock.now()).await {
+        if let Some(mail_limiter) = &mailing.mail_limiter {
+            match mail_limiter.admit(self.clock.now()).await {
                 Ok(Admission::Admitted) => {}
                 Ok(Admission::Wait(_)) => {
                     tracing::warn!(
@@ -127,7 +128,7 @@ impl BlocksCore {
                     return None;
                 }
                 Err(failure) => {
-                    tracing::warn!(%failure, "a link to what an address blocks was not mailed: the cap could not be asked");
+                    tracing::warn!(%failure, "a link to what an address blocks was not mailed: the rate limit could not be asked");
                     return None;
                 }
             }

@@ -4,8 +4,7 @@ use access::{AccessAuthorizer, KeepsAccess};
 use authorizing::{AccessWatch, Act, Authorizer, Readable, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, EventStore, ServiceError, Standing, Version};
-use limits::Limit;
-use throttling::{Admission, Allowance, Cap, Throttles};
+use limits::{Admission, Limit, RateLimit, RateLimiter, Throttles};
 use time::{Duration, OffsetDateTime};
 use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
@@ -21,7 +20,7 @@ pub const KEPT_IN_THE_TRASH_FOR: Duration = Duration::days(30);
 
 /// How many projects one account may start in each stretch of time, unless the operator
 /// says otherwise, so that an account taken over cannot fill the instance with projects.
-pub const STARTING_PROJECTS_ALLOWED: Allowance = Allowance::hourly(5);
+pub const STARTING_PROJECTS_ALLOWED: RateLimit = RateLimit::hourly(5);
 
 /// The projects one account may hold: those it is a member of, and those in the trash it owns.
 /// The operator may set it otherwise, as `[limits] projects_each_account`.
@@ -52,7 +51,7 @@ pub struct ProjectsCore {
     tombstones: Arc<dyn Tombstones>,
     access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
-    starting: Cap,
+    starting: RateLimiter,
     each_account: Limit,
 }
 
@@ -81,7 +80,7 @@ impl ProjectsCore {
             tombstones,
             access,
             authorizer,
-            starting: Cap::allowed(STARTING_PROJECTS, STARTING_PROJECTS_ALLOWED, throttles),
+            starting: RateLimiter::new(STARTING_PROJECTS, STARTING_PROJECTS_ALLOWED, throttles),
             each_account: PROJECTS_PER_ACCOUNT,
         }
     }
@@ -95,9 +94,9 @@ impl ProjectsCore {
     }
 
     /// Limits how many projects one account may start in each stretch of time.
-    pub fn capping_starting(self, allowed: Allowance) -> Self {
+    pub fn limiting_starting(self, allowed: RateLimit) -> Self {
         Self {
-            starting: self.starting.allowing(allowed.most, allowed.per),
+            starting: self.starting.allowing(allowed),
             ..self
         }
     }

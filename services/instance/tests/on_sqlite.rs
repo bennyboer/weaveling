@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use test_harness::SqliteFixture;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-use weaveling_instance::{Accounts, Adapters, MailCaps, Secrets, Storage, Unprepared};
+use weaveling_instance::{Accounts, Adapters, MailLimit, Secrets, Storage, Unprepared};
 use wiring::sqlite::{DataDirectory, Files};
 
 use journeys::{Backend, DATABASES};
@@ -164,7 +164,7 @@ async fn what_was_written_survives_the_service_starting_again_from_its_files() {
                 Accounts::Off,
                 Arc::new(LoggingMailer),
                 None,
-                MailCaps::default(),
+                MailLimit::default(),
                 Secrets::drawn(),
                 Arc::new(SystemClock),
             )
@@ -190,7 +190,7 @@ async fn what_was_written_survives_the_service_starting_again_from_its_files() {
             Accounts::Off,
             Arc::new(LoggingMailer),
             None,
-            MailCaps::default(),
+            MailLimit::default(),
             Secrets::drawn(),
             Arc::new(SystemClock),
         )

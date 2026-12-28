@@ -7,11 +7,11 @@ use blocks_core::{
 use clock::{Clock, FixedClock};
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use inbox::{InMemoryInbox, Inboxed, KeptHandler};
+use limits::InMemoryThrottles;
 use messaging::{FakePublisher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
 use projects_support::{InMemoryKnownProjects, KnownProjects};
 use registry::InMemoryRegistry;
-use throttling::InMemoryThrottles;
 use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transactions};
 

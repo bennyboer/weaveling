@@ -27,8 +27,8 @@ use authorizing::{AccessWatch, Act, Authorizer};
 use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
 use guests_support::KnownGuestAccess;
+use limits::{RateLimit, RateLimiter, Throttles};
 use readings_support::{KnownReadingCopies, ReadingCopyOpenings};
-use throttling::{Allowance, Cap, Throttles};
 use tombstones::Tombstones;
 use transacting::Transactions;
 
@@ -156,7 +156,7 @@ pub struct FeedbackCore {
     pub(crate) access: AccessAuthorizer,
     pub(crate) authorizer: Arc<dyn Authorizer>,
     pub(crate) clock: Arc<dyn Clock>,
-    pub(crate) giving: Cap,
+    pub(crate) giving: RateLimiter,
 }
 
 impl FeedbackCore {
@@ -206,14 +206,14 @@ impl FeedbackCore {
             access,
             authorizer,
             clock,
-            giving: Cap::allowed(giving::GIVING, GIVING_FEEDBACK_ALLOWED, throttles),
+            giving: RateLimiter::new(giving::GIVING, GIVING_FEEDBACK_ALLOWED, throttles),
         }
     }
 
     /// Limits how many pieces of feedback one account or guest may give in each stretch of time.
-    pub fn capping_giving(self, allowed: Allowance) -> Self {
+    pub fn limiting_giving(self, allowed: RateLimit) -> Self {
         Self {
-            giving: self.giving.allowing(allowed.most, allowed.per),
+            giving: self.giving.allowing(allowed),
             ..self
         }
     }

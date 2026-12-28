@@ -5,7 +5,7 @@ use email::EmailAddress;
 use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, Standing, Version,
 };
-use throttling::{Admission, Allowance, Rule, Throttles};
+use limits::{Admission, RateLimit, Throttles, TriesLimit};
 use transacting::Transaction;
 
 use crate::catalog::InvitationSummary;
@@ -16,19 +16,22 @@ use crate::scope::Scope;
 use crate::token::{InvitationToken, TokenKey};
 
 const INVITING: &str = "inviting";
-const INVITING_RULE: Rule = Rule::free(3);
+/// How often one address may be invited before each further time waits, doubling up to an hour.
+/// The operator may set how many are free, as `[limits.tries] inviting_an_address`.
+pub const INVITING_AN_ADDRESS: TriesLimit = TriesLimit::free(3);
 const INVITING_BY: &str = "inviting-by";
 
 /// How many invitations one account may issue in each stretch of time, unless the operator
 /// says otherwise.
-pub const INVITING_ALLOWED: Allowance = Allowance::hourly(20);
+pub const INVITING_ALLOWED: RateLimit = RateLimit::hourly(20);
 
 #[derive(Clone)]
 pub struct InvitationService {
     events: Arc<EventSourcingService<Invitation>>,
     throttles: Arc<dyn Throttles>,
     clock: Arc<dyn Clock>,
-    allowed: Allowance,
+    allowed: RateLimit,
+    inviting_an_address: TriesLimit,
 }
 
 impl InvitationService {
@@ -42,6 +45,7 @@ impl InvitationService {
             throttles,
             clock,
             allowed: INVITING_ALLOWED,
+            inviting_an_address: INVITING_AN_ADDRESS,
         }
     }
 
@@ -201,8 +205,15 @@ impl InvitationService {
         Ok(())
     }
 
-    pub fn capping(self, allowed: Allowance) -> Self {
+    pub fn limiting(self, allowed: RateLimit) -> Self {
         Self { allowed, ..self }
+    }
+
+    pub fn limiting_inviting_an_address(self, inviting_an_address: TriesLimit) -> Self {
+        Self {
+            inviting_an_address,
+            ..self
+        }
     }
 
     /// Refuses an invitation that may not be issued now.
@@ -217,20 +228,20 @@ impl InvitationService {
         let now = self.clock.now();
         if let Admission::Wait(wait) = self
             .throttles
-            .admit(INVITING, to.as_str(), INVITING_RULE, now)
+            .admit(INVITING, to.as_str(), self.inviting_an_address, now)
             .await?
         {
             return Err(InvitationsError::Throttled { wait });
         }
         if let Agent::Account(account) = by {
             let (this_stretch, left) =
-                throttling::stretch_of(&account.to_string(), now, self.allowed.per);
+                limits::stretch_of(&account.to_string(), now, self.allowed.per);
             if let Admission::Wait(_) = self
                 .throttles
                 .admit(
                     INVITING_BY,
                     &this_stretch,
-                    Rule::capped(self.allowed.most),
+                    TriesLimit::capped(self.allowed.most),
                     now,
                 )
                 .await?

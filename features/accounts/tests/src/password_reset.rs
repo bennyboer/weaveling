@@ -8,8 +8,8 @@ use accounts_core::{
 };
 use accounts_secrets::InMemorySecrets;
 use async_trait::async_trait;
+use limits::Throttles;
 use speech::Language;
-use throttling::Throttles;
 
 use time::Duration;
 use tokio::sync::{Barrier, Notify};

@@ -4,7 +4,7 @@ use std::sync::{Mutex, MutexGuard};
 use async_trait::async_trait;
 use time::OffsetDateTime;
 
-use crate::{Admission, Rule, Throttles, ThrottlesError, Tries};
+use crate::{Admission, Throttles, ThrottlesError, Tries, TriesLimit};
 
 type Counted = HashMap<(String, String), Tries>;
 
@@ -32,7 +32,7 @@ impl Throttles for InMemoryThrottles {
         &self,
         guarded: &str,
         about: &str,
-        rule: Rule,
+        rule: TriesLimit,
         at: OffsetDateTime,
     ) -> Result<Admission, ThrottlesError> {
         let mut counted = self.counted();

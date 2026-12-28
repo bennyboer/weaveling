@@ -32,7 +32,7 @@ These are stored beside the events, each behind its own port in `SecretStores`:
 - the Argon2id hash of its password,
 - the pending codes,
 - the sessions, stored by the digest of their token,
-- the tries counted by [`throttling`](../../libraries/throttling),
+- the tries counted by [`limits`](../../libraries/limits), by address or account, and what one IP address asks while nobody is recognised, counted for the whole instance in assembly,
 - which accounts are appointed operators,
 - the tickets for invitations. A ticket is stored by the digest of the link's token. It holds the invited address, the time until which it is valid, the project it invites into (if any), and whether an operator issued it.
 

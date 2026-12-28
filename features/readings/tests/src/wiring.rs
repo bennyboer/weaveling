@@ -9,12 +9,12 @@ use clock::Clock;
 use eventsourcing::{Agent, InMemoryEventStore};
 use guests_support::InMemoryGuestAccess;
 use inbox::InMemoryInbox;
+use limits::InMemoryThrottles;
 use live::{Broadcaster, Topics};
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
 use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
 use readings_core::{AccountParts, KnownBooks, KnownSceneTexts, ReadingsCore};
-use throttling::InMemoryThrottles;
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use wiring::{Context, Heard, Messaging, Secrets};
@@ -78,6 +78,7 @@ impl Bench {
             outbox: outbox.clone(),
             throttles: Arc::new(InMemoryThrottles::default()),
             making_reading_copies: readings_core::MAKING_READING_COPIES_ALLOWED,
+            reading_copies_each_project: readings_core::READING_COPIES_PER_PROJECT.most(),
         };
         let context = Context {
             with_accounts: self.with_accounts,

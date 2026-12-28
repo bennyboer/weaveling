@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use email::EmailAddress;
+use limits::{Admission, RateLimit, RateLimiter};
 use mailing::Mailer;
 use speech::Language;
-use throttling::{Admission, Cap};
 use time::OffsetDateTime;
 
 use crate::notice::Notice;
@@ -12,35 +12,32 @@ use crate::notifications::{Names, NotificationsCore};
 /// How many notices one address is mailed each hour at most.
 /// Past it, a notice is told only by the bell, so a busy thread or someone mentioning again and again
 /// fills nobody's inbox, nor uses up the instance's mail for notices.
-pub const NOTICES_TO_AN_ADDRESS_EACH_HOUR: u32 = 10;
+pub const NOTICES_TO_AN_ADDRESS_ALLOWED: RateLimit = RateLimit::hourly(10);
 
 /// What the notices mailed to each address are counted under.
 const MAILING_NOTICES_TO_AN_ADDRESS: &str = "mailing-notices-to-an-address";
 
 /// How notices are mailed: through which mailer, with links to the address the instance is served at,
-/// each mail counted in the instance's cap on mail for notices, and in the cap on notices to its address.
+/// each mail counted in the instance's rate limit on mail for notices, and in the rate limit on notices to its address.
 #[derive(Clone)]
 pub struct NoticeMailing {
     pub(crate) mailer: Arc<dyn Mailer>,
     pub(crate) links_to: String,
-    pub(crate) mail_cap: Cap,
-    pub(crate) to_an_address: Cap,
+    pub(crate) mail_limiter: RateLimiter,
+    pub(crate) to_an_address: RateLimiter,
 }
 
 impl NoticeMailing {
     /// Notices mailed through the mailer, their links leading to the address the instance is served at,
-    /// as configured, each mail counted in the cap, and in a cap of its own for each address,
+    /// as configured, each mail counted in the rate limit, and in one of its own for each address,
     /// kept in the same throttles.
-    pub fn through(mailer: Arc<dyn Mailer>, public_url: &str, mail_cap: Cap) -> Self {
+    pub fn through(mailer: Arc<dyn Mailer>, public_url: &str, mail_limiter: RateLimiter) -> Self {
         Self {
             mailer,
             links_to: public_url.trim().trim_end_matches('/').to_owned(),
-            to_an_address: mail_cap.apart(
-                MAILING_NOTICES_TO_AN_ADDRESS,
-                NOTICES_TO_AN_ADDRESS_EACH_HOUR,
-                time::Duration::hours(1),
-            ),
-            mail_cap,
+            to_an_address: mail_limiter
+                .apart(MAILING_NOTICES_TO_AN_ADDRESS, NOTICES_TO_AN_ADDRESS_ALLOWED),
+            mail_limiter,
         }
     }
 }
@@ -59,7 +56,7 @@ impl NotificationsCore {
     /// It does not go out where the instance mails nothing.
     /// It does not go out to whoever stopped mail from the instance.
     /// It does not go out when its address had its notices of the hour already,
-    /// when the cap on mail for notices is used up, or when the mailer fails.
+    /// when the rate limit on mail for notices is used up, or when the mailer fails.
     /// Each of these is logged.
     pub(crate) async fn send_mail(
         &self,
@@ -101,18 +98,18 @@ impl NotificationsCore {
                 return false;
             }
             Err(failure) => {
-                tracing::warn!(%failure, "a notice was not mailed: the cap could not be asked");
+                tracing::warn!(%failure, "a notice was not mailed: the rate limit could not be asked");
                 return false;
             }
         }
-        match mailing.mail_cap.admit(at).await {
+        match mailing.mail_limiter.admit(at).await {
             Ok(Admission::Admitted) => {}
             Ok(Admission::Wait(_)) => {
                 tracing::warn!("a notice was not mailed: the mail for notices is used up");
                 return false;
             }
             Err(failure) => {
-                tracing::warn!(%failure, "a notice was not mailed: the cap could not be asked");
+                tracing::warn!(%failure, "a notice was not mailed: the rate limit could not be asked");
                 return false;
             }
         }

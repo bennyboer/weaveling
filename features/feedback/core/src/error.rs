@@ -5,10 +5,9 @@ use std::convert::Infallible;
 
 use eventsourcing::ServiceError;
 use guests_support::GuestAccessError;
-use limits::LimitReached;
+use limits::{LimitReached, ThrottlesError};
 use readings_support::ReadingCopiesError;
 use thiserror::Error;
-use throttling::ThrottlesError;
 use time::Duration;
 use tombstones::TombstonesError;
 use transacting::{Failure, LostRace};

@@ -1,6 +1,6 @@
 use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId};
-use throttling::{Admission, Rule};
+use limits::{Admission, TriesLimit};
 
 use crate::error::GuestsError;
 use crate::guest::GuestCommand;
@@ -13,7 +13,7 @@ use crate::subject::Subject;
 
 /// How often one address may have an own link sent again before each further ask waits, doubling up to an hour,
 /// as an account's codes are sent.
-const OWN_LINKS_AGAIN: Rule = Rule::free(3);
+pub(crate) const OWN_LINKS_AGAIN: TriesLimit = TriesLimit::free(3);
 
 /// What asks for own links again are counted under, for each address.
 const SENDING_OWN_LINKS_AGAIN: &str = "sending-own-links-again";
@@ -94,7 +94,7 @@ impl GuestsCore {
             .admit(
                 SENDING_OWN_LINKS_AGAIN,
                 email.as_str(),
-                OWN_LINKS_AGAIN,
+                self.tries.mailing_own_links_again,
                 self.clock.now(),
             )
             .await?

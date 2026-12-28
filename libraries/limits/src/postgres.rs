@@ -6,7 +6,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::{Duration, OffsetDateTime};
 
-use crate::{Admission, Rule, Throttles, ThrottlesError, Tries};
+use crate::{Admission, Throttles, ThrottlesError, Tries, TriesLimit};
 
 const TRIES: &str = "SELECT counted, last FROM throttles WHERE guarded = $1 AND about = $2";
 
@@ -132,7 +132,7 @@ impl Throttles for PostgresThrottles {
         &self,
         guarded: &str,
         about: &str,
-        rule: Rule,
+        rule: TriesLimit,
         at: OffsetDateTime,
     ) -> Result<Admission, ThrottlesError> {
         self.counted_next(guarded, about, |before| Tries::admitted(before, rule, at))

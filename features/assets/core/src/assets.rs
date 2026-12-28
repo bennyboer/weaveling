@@ -18,9 +18,9 @@ use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
 };
 use guests_support::KnownGuestAccess;
+use limits::{RateLimit, RateLimiter, Throttles};
 use projects_support::{KnownProjects, ProjectNames};
 use readings_support::{KeepsReadingCopies, KnownReadingCopies, ReadingCopyOpenings};
-use throttling::{Allowance, Cap, Throttles};
 use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
@@ -122,7 +122,7 @@ pub struct AssetsCore {
     reading_copies: ReadingCopyParts,
     clock: Arc<dyn Clock>,
     limits: Limits,
-    uploading: Cap,
+    uploading: RateLimiter,
 }
 
 impl AssetsCore {
@@ -169,7 +169,7 @@ impl AssetsCore {
             reading_copies,
             clock,
             limits: Limits::default(),
-            uploading: Cap::allowed(
+            uploading: RateLimiter::new(
                 crate::assets::uploading::UPLOADING,
                 UPLOADING_ALLOWED,
                 throttles,
@@ -182,9 +182,9 @@ impl AssetsCore {
     }
 
     /// Limits how many assets one account may upload or copy in each stretch of time.
-    pub fn capping_uploading(self, allowed: Allowance) -> Self {
+    pub fn limiting_uploading(self, allowed: RateLimit) -> Self {
         Self {
-            uploading: self.uploading.allowing(allowed.most, allowed.per),
+            uploading: self.uploading.allowing(allowed),
             ..self
         }
     }

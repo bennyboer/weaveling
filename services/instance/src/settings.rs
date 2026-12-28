@@ -6,7 +6,7 @@ mod hosts;
 mod limits;
 mod listen;
 mod log_format;
-mod mail_caps;
+mod mail_limit;
 mod metrics_listen;
 mod passkey_sealing_key;
 mod plain_http;
@@ -46,17 +46,24 @@ pub use consumers::{
 };
 pub use hosts::{UnreadableHosts, WEAVELING_HOSTS};
 pub use limits::{
-    UnreadableLimits, WEAVELING_LIMITS_GIVING_FEEDBACK_MOST, WEAVELING_LIMITS_GIVING_FEEDBACK_PER,
+    UnreadableLimits, WEAVELING_LIMITS_EACH_IP_ADDRESS_MOST, WEAVELING_LIMITS_EACH_IP_ADDRESS_PER,
+    WEAVELING_LIMITS_GIVING_FEEDBACK_MOST, WEAVELING_LIMITS_GIVING_FEEDBACK_PER,
     WEAVELING_LIMITS_INVITING_MOST, WEAVELING_LIMITS_INVITING_PER,
     WEAVELING_LIMITS_LARGEST_REQUEST, WEAVELING_LIMITS_MAKING_READING_COPIES_MOST,
     WEAVELING_LIMITS_MAKING_READING_COPIES_PER, WEAVELING_LIMITS_PROJECTS_EACH_ACCOUNT,
+    WEAVELING_LIMITS_READING_COPIES_EACH_PROJECT, WEAVELING_LIMITS_SCENES_EACH_PROJECT,
     WEAVELING_LIMITS_STARTING_PROJECTS_MOST, WEAVELING_LIMITS_STARTING_PROJECTS_PER,
+    WEAVELING_LIMITS_TRIES_ASKING_FOR_ADDRESS_LINKS, WEAVELING_LIMITS_TRIES_CHECKING_SECOND_FACTOR,
+    WEAVELING_LIMITS_TRIES_CONFIRMING_PASSWORD, WEAVELING_LIMITS_TRIES_GUESSING_CODES,
+    WEAVELING_LIMITS_TRIES_GUEST_PASSWORDS, WEAVELING_LIMITS_TRIES_INVITING_AN_ADDRESS,
+    WEAVELING_LIMITS_TRIES_MAILING_JOINED_LINKS, WEAVELING_LIMITS_TRIES_MAILING_OWN_LINKS_AGAIN,
+    WEAVELING_LIMITS_TRIES_SENDING_CODES, WEAVELING_LIMITS_TRIES_SIGNING_IN,
     WEAVELING_LIMITS_UPLOADING_MOST, WEAVELING_LIMITS_UPLOADING_PER,
 };
 pub use listen::{Unlistenable, WEAVELING_LISTEN};
 pub use log_format::{LogFormat, UnreadableLogFormat, WEAVELING_LOG_FORMAT};
-pub use mail_caps::{
-    UnreadableMailCap, UnreadableMailCaps, UnreadableMailPer, UnreadableMailShares,
+pub use mail_limit::{
+    UnreadableMailLimit, UnreadableMailMost, UnreadableMailPer, UnreadableMailShares,
     WEAVELING_MAIL_MOST, WEAVELING_MAIL_PER, WEAVELING_MAIL_SHARES,
 };
 pub use metrics_listen::{UnlistenableMetrics, WEAVELING_METRICS_LISTEN};
@@ -114,7 +121,7 @@ pub enum Unsettled {
     #[error(transparent)]
     SignInOverPlainHttp(#[from] UnreadableSignInOverPlainHttp),
     #[error(transparent)]
-    MailCaps(#[from] UnreadableMailCaps),
+    MailLimit(#[from] UnreadableMailLimit),
     #[error(transparent)]
     Limits(#[from] UnreadableLimits),
     #[error(transparent)]
@@ -165,6 +172,20 @@ pub struct Settings {
     limits_giving_feedback_per: Option<Setting>,
     limits_inviting_most: Option<Setting>,
     limits_inviting_per: Option<Setting>,
+    limits_scenes_each_project: Option<Setting>,
+    limits_reading_copies_each_project: Option<Setting>,
+    limits_each_ip_address_most: Option<Setting>,
+    limits_each_ip_address_per: Option<Setting>,
+    limits_tries_signing_in: Option<Setting>,
+    limits_tries_sending_codes: Option<Setting>,
+    limits_tries_checking_second_factor: Option<Setting>,
+    limits_tries_confirming_password: Option<Setting>,
+    limits_tries_guessing_codes: Option<Setting>,
+    limits_tries_asking_for_address_links: Option<Setting>,
+    limits_tries_inviting_an_address: Option<Setting>,
+    limits_tries_guest_passwords: Option<Setting>,
+    limits_tries_mailing_joined_links: Option<Setting>,
+    limits_tries_mailing_own_links_again: Option<Setting>,
     mail_from: Option<Setting>,
     mail_smtp_host: Option<Setting>,
     mail_smtp_port: Option<Setting>,
@@ -341,6 +362,62 @@ impl Settings {
                 &mut self.limits_inviting_most,
             ),
             (WEAVELING_LIMITS_INVITING_PER, &mut self.limits_inviting_per),
+            (
+                WEAVELING_LIMITS_SCENES_EACH_PROJECT,
+                &mut self.limits_scenes_each_project,
+            ),
+            (
+                WEAVELING_LIMITS_READING_COPIES_EACH_PROJECT,
+                &mut self.limits_reading_copies_each_project,
+            ),
+            (
+                WEAVELING_LIMITS_EACH_IP_ADDRESS_MOST,
+                &mut self.limits_each_ip_address_most,
+            ),
+            (
+                WEAVELING_LIMITS_EACH_IP_ADDRESS_PER,
+                &mut self.limits_each_ip_address_per,
+            ),
+            (
+                WEAVELING_LIMITS_TRIES_SIGNING_IN,
+                &mut self.limits_tries_signing_in,
+            ),
+            (
+                WEAVELING_LIMITS_TRIES_SENDING_CODES,
+                &mut self.limits_tries_sending_codes,
+            ),
+            (
+                WEAVELING_LIMITS_TRIES_CHECKING_SECOND_FACTOR,
+                &mut self.limits_tries_checking_second_factor,
+            ),
+            (
+                WEAVELING_LIMITS_TRIES_CONFIRMING_PASSWORD,
+                &mut self.limits_tries_confirming_password,
+            ),
+            (
+                WEAVELING_LIMITS_TRIES_GUESSING_CODES,
+                &mut self.limits_tries_guessing_codes,
+            ),
+            (
+                WEAVELING_LIMITS_TRIES_ASKING_FOR_ADDRESS_LINKS,
+                &mut self.limits_tries_asking_for_address_links,
+            ),
+            (
+                WEAVELING_LIMITS_TRIES_INVITING_AN_ADDRESS,
+                &mut self.limits_tries_inviting_an_address,
+            ),
+            (
+                WEAVELING_LIMITS_TRIES_GUEST_PASSWORDS,
+                &mut self.limits_tries_guest_passwords,
+            ),
+            (
+                WEAVELING_LIMITS_TRIES_MAILING_JOINED_LINKS,
+                &mut self.limits_tries_mailing_joined_links,
+            ),
+            (
+                WEAVELING_LIMITS_TRIES_MAILING_OWN_LINKS_AGAIN,
+                &mut self.limits_tries_mailing_own_links_again,
+            ),
             (WEAVELING_MAIL_FROM, &mut self.mail_from),
             (WEAVELING_MAIL_SMTP_HOST, &mut self.mail_smtp_host),
             (WEAVELING_MAIL_SMTP_PORT, &mut self.mail_smtp_port),

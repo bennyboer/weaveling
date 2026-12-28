@@ -13,10 +13,10 @@ use invitations_core::{
     InvitationsCore, KIND, Outcome, ProjectParts, Remembered,
 };
 use invitations_messaging::CatalogueInvitationsListener;
+use limits::InMemoryThrottles;
 use messaging::{Listener, Message, RoutingKey};
 use outbox::Outbox;
 use serde_json::json;
-use throttling::InMemoryThrottles;
 use time::Duration;
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;

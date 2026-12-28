@@ -6,6 +6,7 @@ use std::sync::Arc;
 use chores::{ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::{EventStore, InMemoryEventStore};
 use inbox::{Hearing, InMemoryInbox, Inbox};
+use limits::RateLimiter;
 use live::Broadcaster;
 use mailing::Mailer;
 use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
@@ -24,7 +25,6 @@ use notifications_messaging::{
 };
 use notifications_rest::{NotificationsTopic, TellingNotices, TellingProjects};
 use outbox::Outbox;
-use throttling::Cap;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -79,18 +79,19 @@ fn mailing_as_set_up(notifications: NotificationsCore, ports: &Ports) -> Notific
 }
 
 /// The feature assembled to mail notices through the mailer, their links leading to the address the instance
-/// is served at, each mail counted in the instance's hourly cap on mail to anyone.
+/// is served at, each mail counted in the instance's rate limit on mail to anyone.
 /// Without that address, the instance mails no notices.
 pub async fn assembled_notifications(
     storage: &Storage,
     context: &Context,
     mailer: Arc<dyn Mailer>,
     links_to: Option<String>,
-    mail_cap: Cap,
+    mail_limiter: RateLimiter,
 ) -> Result<Assembled, Unprepared> {
     let ports_kept = wiring::ports::<NotificationsFeature>(storage, context).await?;
     let ports = Ports {
-        mailing: links_to.map(|public_url| NoticeMailing::through(mailer, &public_url, mail_cap)),
+        mailing: links_to
+            .map(|public_url| NoticeMailing::through(mailer, &public_url, mail_limiter)),
         ..ports_kept
     };
     let wired = NotificationsFeature::wire(&ports, context).await?;

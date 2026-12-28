@@ -1,80 +1,85 @@
+mod forgetting;
+mod kept;
+mod memory;
+mod rate_limit;
+mod rate_limiter;
+mod shared_rate_limit;
+pub mod suite;
+mod tries;
+
+use std::error::Error;
+
+use async_trait::async_trait;
 use thiserror::Error;
+use time::OffsetDateTime;
 
-/// How many of one thing may be kept in one place, such as the scenes of a project.
-/// Each feature holds its own limits, next to where it checks them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Limit {
-    what: &'static str,
-    most: usize,
+pub use forgetting::ForgetOldTries;
+pub use kept::{LIMIT_REACHED, Limit, LimitReached};
+pub use memory::InMemoryThrottles;
+pub use rate_limit::RateLimit;
+pub use rate_limiter::RateLimiter;
+pub use shared_rate_limit::{Share, SharedRateLimit, Unshareable};
+pub use tries::{Admission, Tries, TriesLimit, hour_of, stretch_of};
+
+#[derive(Debug, Error)]
+pub enum ThrottlesError {
+    #[error("the throttles could not be reached")]
+    Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
-impl Limit {
-    pub const fn of(what: &'static str, most: usize) -> Self {
-        Self { what, most }
-    }
+/// Personal data: whom each count of tries is about.
+/// A feature picks that key, such as an email address, an account id or an IP address.
+/// A `RateLimiter` counts the whole instance, about nobody, unless it is asked about someone, such as the
+/// mails to one address, the projects one account starts or what one IP address asks. Then the count is about them.
+/// Kept so that someone who tries too often has to wait.
+/// Cleaned up: `clear` forgets a count once the try succeeds.
+/// `ForgetOldTries` forgets counts whose last try is older than `Tries::FORGOTTEN_AFTER`.
+/// Its chores are `forget-old-account-tries`, `forget-old-guests-tries`, `forget-old-blocks-tries`,
+/// `forget-old-invitation-tries`, `forget-old-project-tries`, `forget-old-readings-tries`,
+/// `forget-old-asset-tries` and `forget-old-feedback-tries`.
+#[async_trait]
+pub trait Throttles: Send + Sync {
+    async fn tries(&self, guarded: &str, about: &str) -> Result<Option<Tries>, ThrottlesError>;
 
-    pub const fn most(&self) -> usize {
-        self.most
-    }
+    async fn admit(
+        &self,
+        guarded: &str,
+        about: &str,
+        rule: TriesLimit,
+        at: OffsetDateTime,
+    ) -> Result<Admission, ThrottlesError>;
 
-    /// The same limit, allowing so many instead, as the instance was told.
-    pub const fn at_most(self, most: usize) -> Self {
-        Self { most, ..self }
-    }
+    /// Counts one try without asking whether it may be made. It is for guards that count only what failed,
+    /// and ask with `tries` before trying, so whoever succeeds is never counted.
+    async fn count_try(
+        &self,
+        guarded: &str,
+        about: &str,
+        at: OffsetDateTime,
+    ) -> Result<(), ThrottlesError>;
 
-    /// Refuses adding so many more where so many are held already, if that would pass the limit.
-    pub fn assert_room_for(&self, adding: usize, held: usize) -> Result<(), LimitReached> {
-        if held.saturating_add(adding) > self.most {
-            return Err(LimitReached {
-                what: self.what,
-                most: self.most,
-            });
-        }
+    async fn clear(&self, guarded: &str, about: &str) -> Result<(), ThrottlesError>;
 
-        Ok(())
-    }
+    /// Forgets at most `at_most` counts whose last try was before `before`, the oldest first.
+    /// A count a day old is reset on the next try anyway.
+    /// So this only removes the record of whom the count was about.
+    async fn forget_tried_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, ThrottlesError>;
 }
 
-/// A refusal because a limit would be passed. It names what is limited and how many may be kept.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-#[error("at most {most} {what} may be kept here")]
-pub struct LimitReached {
-    pub what: &'static str,
-    pub most: usize,
-}
+#[cfg(feature = "postgres")]
+pub mod postgres;
+#[cfg(all(test, feature = "postgres"))]
+mod postgres_tests;
+#[cfg(feature = "postgres")]
+pub use postgres::PostgresThrottles;
 
-/// The kind every feature refuses a limit reached as.
-pub const LIMIT_REACHED: &str = "limit-reached";
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn as_many_as_the_limit_fit_and_one_more_does_not() {
-        // given: a limit of three
-        let limit = Limit::of("things", 3);
-
-        // expect: adding up to three fits
-        assert_eq!(limit.assert_room_for(1, 2), Ok(()));
-        assert_eq!(limit.assert_room_for(3, 0), Ok(()));
-        // and: one more is refused, naming the limit
-        assert_eq!(
-            limit.assert_room_for(1, 3),
-            Err(LimitReached {
-                what: "things",
-                most: 3
-            })
-        );
-        assert_eq!(limit.assert_room_for(2, 2).map_err(|it| it.most), Err(3));
-    }
-
-    #[test]
-    fn so_many_held_that_adding_overflows_is_refused() {
-        // given: a limit of three
-        let limit = Limit::of("things", 3);
-
-        // expect: adding to a count beyond counting is refused
-        assert!(limit.assert_room_for(1, usize::MAX).is_err());
-    }
-}
+#[cfg(feature = "sqlite")]
+pub mod sqlite;
+#[cfg(all(test, feature = "sqlite"))]
+mod sqlite_tests;
+#[cfg(feature = "sqlite")]
+pub use sqlite::SqliteThrottles;

@@ -29,7 +29,7 @@ inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weave
 mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
 messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
-throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }
+limits = { version = "0.1.0", path = "../../../libraries/limits", package = "weaveling-limits" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 

@@ -14,10 +14,10 @@ use async_trait::async_trait;
 use authorizing::{AllowingEverything, Authorizer};
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
+use limits::InMemoryThrottles;
 use messaging::{FakePublisher, Message};
 use outbox::{InMemoryOutbox, Outbox};
 use readings_support::InMemoryKnownReadingCopies;
-use throttling::InMemoryThrottles;
 use tombstones::InMemoryTombstones;
 use transacting::{InMemoryTransactions, Transactions};
 

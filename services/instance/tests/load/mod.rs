@@ -15,7 +15,8 @@ use serde_json::{Value, json};
 use test_harness::NatsFixture;
 use tokio::task::JoinHandle;
 use weaveling_instance::{
-    Accounts, Adapters, AssetSettings, InstanceLimits, MailCaps, Messages, Relays, Secrets, Storage,
+    Accounts, Adapters, AssetSettings, InstanceLimits, MailLimit, Messages, Relays, Secrets,
+    Storage,
 };
 use yrs::{
     Doc, ReadTxn, StateVector, Text, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim,
@@ -85,7 +86,7 @@ impl Served {
             Accounts::Off,
             Arc::new(LoggingMailer),
             None,
-            MailCaps::default(),
+            MailLimit::default(),
             InstanceLimits::default(),
             AssetSettings::default().keeping(Accounts::Off),
             Secrets::drawn(),

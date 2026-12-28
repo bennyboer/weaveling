@@ -1,7 +1,7 @@
 use acting::Acting;
 use eventsourcing::{Agent, AggregateId, EventStore, ServiceError, Version};
 use invitations_core::{InvitationEvent, InvitationId, InvitationsError, KIND, Scope};
-use throttling::Allowance;
+use limits::RateLimit;
 use time::Duration;
 
 use crate::wiring;
@@ -196,7 +196,7 @@ async fn an_account_invites_so_many_each_hour_while_another_still_may() {
     let invitations = wired
         .invitations
         .clone()
-        .capping_invitations(Allowance::hourly(2));
+        .limiting_invitations(RateLimit::hourly(2));
     let invited = |by: Acting, address: &'static str| {
         let invitations = invitations.clone();
         async move { invitations.invite_to_instance(&by, address).await }

@@ -1,7 +1,6 @@
 use authorizing::Act;
 use eventsourcing::{AccountId, Agent, AggregateId};
-use limits::Limit;
-use throttling::{Admission, Allowance};
+use limits::{Admission, Limit, RateLimit};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -19,12 +18,13 @@ use crate::readings::guests;
 
 /// How many reading copies one account may make in each stretch of time, unless the operator
 /// says otherwise, so that an account taken over cannot fill the instance with copies of a work.
-pub const MAKING_READING_COPIES_ALLOWED: Allowance = Allowance::hourly(30);
+pub const MAKING_READING_COPIES_ALLOWED: RateLimit = RateLimit::hourly(30);
 
 /// What the reading copies made are counted under, for each account and stretch of time.
 pub(crate) const MAKING_READING_COPIES: &str = "making-reading-copies";
 
 /// The reading copies of one project.
+/// The operator may set it otherwise, as `[limits] reading_copies_each_project`.
 pub const READING_COPIES_PER_PROJECT: Limit = Limit::of("reading copies of one project", 100);
 
 impl ReadingsCore {
@@ -50,7 +50,7 @@ impl ReadingsCore {
     async fn assert_room_for_another(&self, project: &ProjectLink) -> Result<(), ReadingsError> {
         let held = self.reading_copy_contents.copies_of(project).await?.len();
 
-        Ok(READING_COPIES_PER_PROJECT.assert_room_for(1, held)?)
+        Ok(self.copies_each_project.assert_room_for(1, held)?)
     }
 
     /// Holds an account back once it made its copies of the hour.

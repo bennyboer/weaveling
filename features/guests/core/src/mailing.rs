@@ -2,20 +2,20 @@ use std::sync::{Arc, LazyLock};
 
 use blocks_support::{BlockedBy, BlockedFrom, BlockedSubject};
 use email::{AddressDigest, EmailAddress};
+use limits::{Admission, RateLimit, RateLimiter, TriesLimit};
 use mailing::{Block, Foot, Letter, Link, Mail, Mailer};
 use speech::{Catalogue, Language};
-use throttling::{Admission, Cap, Rule};
 
 use crate::guests::GuestsCore;
 use crate::secrets::AccessToken;
 
-/// How many own links the instance mails guests each hour at most, unless it is configured otherwise.
-/// Whoever holds a link causes them, so they are capped apart from the mail of accounts.
-pub const GUEST_LINKS_EACH_HOUR: u32 = 100;
+/// How many own links the instance mails guests at most, unless it is configured otherwise.
+/// Whoever holds a link causes them, so they are limited apart from the mail of accounts.
+pub const GUEST_LINKS_ALLOWED: RateLimit = RateLimit::hourly(100);
 
 /// How often one address is mailed its own link on joining before each further one waits, doubling up to an hour,
 /// as whoever holds a link may join with any address.
-const JOINED_LINKS_MAILED: Rule = Rule::free(3);
+pub(crate) const JOINED_LINKS_MAILED: TriesLimit = TriesLimit::free(3);
 
 /// What own links mailed on joining are counted under, for each address.
 const MAILING_JOINED_LINKS: &str = "mailing-joined-links";
@@ -32,12 +32,12 @@ static MAIL_WORDS: LazyLock<Catalogue> = LazyLock::new(|| {
 });
 
 /// How the guests feature mails guests: through which mailer, with links to the address the instance is served at,
-/// each mail counted in a cap on guests' own links, if it keeps one.
+/// each mail counted in a rate limit on guests' own links, if it keeps one.
 #[derive(Clone)]
 pub struct GuestMailing {
     pub(crate) mailer: Arc<dyn Mailer>,
     pub(crate) links_to: String,
-    pub(crate) mail_cap: Option<Cap>,
+    pub(crate) mail_limiter: Option<RateLimiter>,
 }
 
 impl GuestMailing {
@@ -47,14 +47,14 @@ impl GuestMailing {
         Self {
             mailer,
             links_to: public_url.trim().trim_end_matches('/').to_owned(),
-            mail_cap: None,
+            mail_limiter: None,
         }
     }
 
-    /// Counts each mail to a guest in a cap on guests' own links.
-    pub fn counted_in(self, mail_cap: Cap) -> Self {
+    /// Counts each mail to a guest in a rate limit on guests' own links.
+    pub fn counted_in(self, mail_limiter: RateLimiter) -> Self {
         Self {
-            mail_cap: Some(mail_cap),
+            mail_limiter: Some(mail_limiter),
             ..self
         }
     }
@@ -70,7 +70,7 @@ impl GuestsCore {
     }
 
     /// Whether guests are mailed here at all, so they may be invited by email.
-    /// A cap used up does not count: a mail held back by it leaves the link to be passed on by hand.
+    /// A rate limit used up does not count: a mail held back by it leaves the link to be passed on by hand.
     pub fn mails_guests(&self) -> bool {
         self.mailing.is_some()
     }
@@ -78,7 +78,7 @@ impl GuestsCore {
     /// Mails a guest their own link to what they joined, and answers whether it went out.
     /// Not mailing it refuses nothing: the guest was shown the link once already.
     /// So an instance that mails nothing, an address that blocks mail from the instance or was mailed too often,
-    /// a cap reached, or a mailer failing leaves it unmailed, logged.
+    /// a rate limit reached, or a mailer failing leaves it unmailed, logged.
     pub(crate) async fn own_link_mailed(
         &self,
         to: &EmailAddress,
@@ -125,7 +125,7 @@ impl GuestsCore {
             .admit(
                 MAILING_JOINED_LINKS,
                 to.as_str(),
-                JOINED_LINKS_MAILED,
+                self.tries.mailing_joined_links,
                 self.clock.now(),
             )
             .await
@@ -143,18 +143,18 @@ impl GuestsCore {
     }
 
     /// How guests are mailed, if a mail may go out now: the instance mails guests,
-    /// and the hour's cap on guests' own links is not used up; the mail is counted in it.
+    /// and the rate limit on guests' own links is not used up; the mail is counted in it.
     pub(crate) async fn mailing_admitted(&self) -> Option<&GuestMailing> {
         let mailing = self.mailing.as_ref()?;
-        if let Some(mail_cap) = &mailing.mail_cap {
-            match mail_cap.admit(self.clock.now()).await {
+        if let Some(mail_limiter) = &mailing.mail_limiter {
+            match mail_limiter.admit(self.clock.now()).await {
                 Ok(Admission::Admitted) => {}
                 Ok(Admission::Wait(_)) => {
                     tracing::warn!("a guest was not mailed: the hour's mail is used up");
                     return None;
                 }
                 Err(failure) => {
-                    tracing::warn!(%failure, "a guest was not mailed: the cap could not be asked");
+                    tracing::warn!(%failure, "a guest was not mailed: the rate limit could not be asked");
                     return None;
                 }
             }

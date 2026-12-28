@@ -6,5 +6,5 @@ pub(crate) fn of(setting: &Setting) -> Option<time::Duration> {
     units::duration(&setting.value)
         .ok()
         .and_then(|per| time::Duration::try_from(per).ok())
-        .filter(|per| *per >= time::Duration::SECOND && *per <= throttling::Tries::FORGOTTEN_AFTER)
+        .filter(|per| *per >= time::Duration::SECOND && *per <= limits::Tries::FORGOTTEN_AFTER)
 }

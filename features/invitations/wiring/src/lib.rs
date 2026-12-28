@@ -18,9 +18,9 @@ use invitations_messaging::{
     WithdrawIfProjectGoneListener, WithdrawInvitationsOfDeletedProjectListener,
 };
 use invitations_rest::{InvitationsTopic, TellingInvitations, TellingProjects};
+use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles, TriesLimit};
 use live::Broadcaster;
 use outbox::Outbox;
-use throttling::{Allowance, ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -46,7 +46,9 @@ pub struct Ports {
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
     pub links_to: Option<String>,
-    pub inviting: Allowance,
+    pub inviting: RateLimit,
+    /// How often one address may be invited free, before each further time waits.
+    pub inviting_an_address: TriesLimit,
 }
 
 fn authorizer(ports: &Ports, context: &Context) -> Arc<dyn Authorizer> {
@@ -83,7 +85,9 @@ pub fn core(ports: &Ports, context: &Context) -> InvitationsCore {
 }
 
 fn limited(invitations: InvitationsCore, ports: &Ports) -> InvitationsCore {
-    let invitations = invitations.capping_invitations(ports.inviting);
+    let invitations = invitations
+        .limiting_invitations(ports.inviting)
+        .limiting_inviting_an_address(ports.inviting_an_address);
     match &ports.links_to {
         Some(public_url) => invitations.linking_to(public_url),
         None => invitations,
@@ -94,12 +98,14 @@ pub async fn assembled_invitations(
     storage: &Storage,
     context: &Context,
     links_to: Option<String>,
-    inviting: Allowance,
+    inviting: RateLimit,
+    inviting_an_address: TriesLimit,
 ) -> Result<Assembled, Unprepared> {
     let ports_kept = wiring::ports::<InvitationFeature>(storage, context).await?;
     let ports = Ports {
         links_to,
         inviting,
+        inviting_an_address,
         ..ports_kept
     };
     let wired = InvitationFeature::wire(&ports, context).await?;
@@ -170,6 +176,7 @@ impl Feature for InvitationFeature {
             heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             links_to: None,
             inviting: INVITING_ALLOWED,
+            inviting_an_address: invitations_core::INVITING_AN_ADDRESS,
             outbox,
         })
     }
@@ -195,7 +202,7 @@ impl Feature for InvitationFeature {
             events,
             transactions,
             keys: Arc::new(invitations_catalog::PostgresTokenKeys::new(pool.clone())),
-            throttles: Arc::new(throttling::PostgresThrottles::new(pool.clone())),
+            throttles: Arc::new(limits::PostgresThrottles::new(pool.clone())),
             catalog: Arc::new(invitations_catalog::PostgresInvitationCatalog::new(
                 pool.clone(),
             )),
@@ -210,6 +217,7 @@ impl Feature for InvitationFeature {
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             links_to: None,
             inviting: INVITING_ALLOWED,
+            inviting_an_address: invitations_core::INVITING_AN_ADDRESS,
             outbox,
         })
     }
@@ -220,7 +228,7 @@ impl Feature for InvitationFeature {
             chores::postgres::migrations(),
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
-            throttling::postgres::migrations(),
+            limits::postgres::migrations(),
             invitations_catalog::postgres::migrations(),
             tombstones::postgres::migrations(),
             accounts_support::postgres::migrations(),
@@ -253,7 +261,7 @@ impl Feature for InvitationFeature {
             events,
             transactions,
             keys: Arc::new(invitations_catalog::SqliteTokenKeys::new(pool.clone())),
-            throttles: Arc::new(throttling::SqliteThrottles::new(pool.clone())),
+            throttles: Arc::new(limits::SqliteThrottles::new(pool.clone())),
             catalog: Arc::new(invitations_catalog::SqliteInvitationCatalog::new(
                 pool.clone(),
             )),
@@ -268,6 +276,7 @@ impl Feature for InvitationFeature {
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             links_to: None,
             inviting: INVITING_ALLOWED,
+            inviting_an_address: invitations_core::INVITING_AN_ADDRESS,
             outbox,
         })
     }
@@ -278,7 +287,7 @@ impl Feature for InvitationFeature {
             chores::sqlite::migrations(),
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
-            throttling::sqlite::migrations(),
+            limits::sqlite::migrations(),
             invitations_catalog::sqlite::migrations(),
             tombstones::sqlite::migrations(),
             accounts_support::sqlite::migrations(),

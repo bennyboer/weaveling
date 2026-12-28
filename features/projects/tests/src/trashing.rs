@@ -6,6 +6,7 @@ use axum::http::StatusCode;
 use axum_test::TestServer;
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, ServiceError};
+use limits::InMemoryThrottles;
 use projects_catalog::InMemoryProjectCatalog;
 use projects_contract::{TrashedProjectDTO, refused};
 use projects_core::{
@@ -13,7 +14,6 @@ use projects_core::{
     ProjectsError, RawDetails,
 };
 use serde_json::Value;
-use throttling::InMemoryThrottles;
 use time::{Duration, OffsetDateTime};
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;

@@ -29,7 +29,7 @@ serde_json = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }
 tombstones = { version = "0.1.0", path = "../../../../libraries/tombstones", package = "weaveling-tombstones" }
-throttling = { version = "0.1.0", path = "../../../../libraries/throttling", package = "weaveling-throttling" }
+limits = { version = "0.1.0", path = "../../../../libraries/limits", package = "weaveling-limits" }
 
 registry = { version = "0.1.0", path = "../../../../libraries/registry", package = "weaveling-registry" }
 

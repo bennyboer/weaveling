@@ -12,8 +12,9 @@ use guests_catalog::{
 };
 use guests_core::{
     AccountParts, Guards, GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent,
-    GuestMailing, GuestSessions, GuestStores, GuestsCore, KnownBlocks, KnownProjectGuestCatalog,
-    KnownProjectGuestEvent, PendingGuestInvitations, ProjectParts, ReadingCopyParts, Remembered,
+    GuestMailing, GuestSessions, GuestStores, GuestTries, GuestsCore, KnownBlocks,
+    KnownProjectGuestCatalog, KnownProjectGuestEvent, PendingGuestInvitations, ProjectParts,
+    ReadingCopyParts, Remembered,
 };
 use guests_messaging::{
     CatalogueGuestInvitationListener, CatalogueGuestListener, CatalogueKnownProjectGuestListener,
@@ -22,11 +23,11 @@ use guests_messaging::{
     RememberStandingListener, RenameKnownProjectGuestListener, SendPendingInvitationsListener,
     TellMentionedGuestsListener,
 };
+use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, RateLimiter, Throttles};
 use mailing::Mailer;
 use outbox::{InMemoryOutbox, Outbox};
 use projects_support::InMemoryKnownProjects;
 use readings_support::InMemoryKnownReadingCopies;
-use throttling::{Allowance, Cap, ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -64,7 +65,9 @@ pub struct Ports {
     /// How guests are mailed; none where the instance mails nothing to guests.
     pub mailing: Option<GuestMailing>,
     /// How many people one account may invite in each stretch of time.
-    pub inviting: Allowance,
+    pub inviting: RateLimit,
+    /// How many tries each guard lets in free, before each further one waits.
+    pub tries: GuestTries,
     pub transactions: Arc<dyn Transactions>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
@@ -101,7 +104,9 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
         context.clock.clone(),
     );
 
-    let guests = guests.capping_invitations(ports.inviting);
+    let guests = guests
+        .limiting_invitations(ports.inviting)
+        .limiting_tries(ports.tries);
     match &ports.mailing {
         Some(mailing) => guests.mailing_guests(mailing.clone()),
         None => guests,
@@ -239,6 +244,7 @@ async fn kept_in_memory(
         tombstones: Arc::new(tombstones),
         mailing: None,
         inviting: guests_core::INVITING_GUESTS_ALLOWED,
+        tries: guests_core::GUEST_TRIES,
         transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
         heard: Heard::in_memory(GuestsFeature::NAME, context, snapshots).await?,
         outbox,
@@ -256,18 +262,16 @@ const MAILING_GUEST_LINKS: &str = "mailing-guest-links";
 
 /// Guests mailed their own links through the mailer, leading to the address the instance is served at,
 /// at most so many each hour across the instance, counted in the throttles given.
-/// The cap is the guests' own, as whoever holds a link causes these mails, apart from the mail of accounts.
+/// The rate limit is the guests' own, as whoever holds a link causes these mails, apart from the mail of accounts.
 pub fn mailing(
     mailer: Arc<dyn Mailer>,
     public_url: &str,
-    tries: u32,
-    per: time::Duration,
+    allowed: RateLimit,
     throttles: Arc<dyn Throttles>,
 ) -> GuestMailing {
-    GuestMailing::through(mailer, public_url).counted_in(Cap::new(
+    GuestMailing::through(mailer, public_url).counted_in(RateLimiter::new(
         MAILING_GUEST_LINKS,
-        tries,
-        per,
+        allowed,
         throttles,
     ))
 }
@@ -279,23 +283,18 @@ pub async fn assembled_guests(
     context: &Context,
     mailer: Arc<dyn Mailer>,
     links_to: Option<String>,
-    guest_links: u32,
-    guest_links_per: time::Duration,
-    inviting: Allowance,
+    guest_links: RateLimit,
+    inviting: RateLimit,
+    tries: GuestTries,
 ) -> Result<AssembledGuests, Unprepared> {
     let ports_kept = wiring::ports::<GuestsFeature>(storage, context).await?;
     let kept = ports_kept;
     let ports = Ports {
         mailing: links_to.map(|public_url| {
-            crate::mailing(
-                mailer,
-                &public_url,
-                guest_links,
-                guest_links_per,
-                kept.throttles.clone(),
-            )
+            crate::mailing(mailer, &public_url, guest_links, kept.throttles.clone())
         }),
         inviting,
+        tries,
         ..kept
     };
     let wired = GuestsFeature::wire(&ports, context).await?;
@@ -375,7 +374,7 @@ impl Feature for GuestsFeature {
                 guests_store::known_project_guest_codec(),
                 guests_messaging::known_project_guest_message_for,
             )),
-            throttles: Arc::new(throttling::PostgresThrottles::new(pool.clone())),
+            throttles: Arc::new(limits::PostgresThrottles::new(pool.clone())),
             blocks: Arc::new(guests_catalog::PostgresKnownBlocks::new(pool.clone())),
             pending: Arc::new(guests_catalog::PostgresPendingGuestInvitations::new(
                 pool.clone(),
@@ -383,6 +382,7 @@ impl Feature for GuestsFeature {
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             mailing: None,
             inviting: guests_core::INVITING_GUESTS_ALLOWED,
+            tries: guests_core::GUEST_TRIES,
             transactions,
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
@@ -396,7 +396,7 @@ impl Feature for GuestsFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             guests_catalog::postgres::migrations(),
-            throttling::postgres::migrations(),
+            limits::postgres::migrations(),
             accounts_support::postgres::migrations(),
             projects_support::postgres::migrations(),
             readings_support::postgres::migrations(),
@@ -454,7 +454,7 @@ impl Feature for GuestsFeature {
                 guests_store::known_project_guest_codec(),
                 guests_messaging::known_project_guest_message_for,
             )),
-            throttles: Arc::new(throttling::SqliteThrottles::new(pool.clone())),
+            throttles: Arc::new(limits::SqliteThrottles::new(pool.clone())),
             blocks: Arc::new(guests_catalog::SqliteKnownBlocks::new(pool.clone())),
             pending: Arc::new(guests_catalog::SqlitePendingGuestInvitations::new(
                 pool.clone(),
@@ -462,6 +462,7 @@ impl Feature for GuestsFeature {
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             mailing: None,
             inviting: guests_core::INVITING_GUESTS_ALLOWED,
+            tries: guests_core::GUEST_TRIES,
             transactions,
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
@@ -475,7 +476,7 @@ impl Feature for GuestsFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             guests_catalog::sqlite::migrations(),
-            throttling::sqlite::migrations(),
+            limits::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
             projects_support::sqlite::migrations(),
             readings_support::sqlite::migrations(),

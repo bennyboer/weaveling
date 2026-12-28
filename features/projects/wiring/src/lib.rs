@@ -5,6 +5,7 @@ use std::sync::Arc;
 use authorizing::{AllowingEverything, Authorizer};
 use chores::{ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::EventStore;
+use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles};
 use live::{BroadcastChangesListener, Broadcaster};
 use outbox::Outbox;
 use projects_catalog::InMemoryProjectCatalog;
@@ -14,7 +15,6 @@ use projects_messaging::{
     CatalogueProjectsListener, DeleteAbandonedProjectListener, RememberRolesListener,
     RememberStandingListener,
 };
-use throttling::{Allowance, ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -37,7 +37,7 @@ pub struct Ports {
     pub outbox: Arc<dyn Outbox>,
     pub throttles: Arc<dyn Throttles>,
     /// How many projects one account may start in each stretch of time.
-    pub starting_projects: Allowance,
+    pub starting_projects: RateLimit,
     /// How many projects one account may hold.
     pub projects_each_account: usize,
 }
@@ -62,7 +62,7 @@ pub fn core(ports: &Ports, context: &Context) -> ProjectsCore {
         authorizer,
         context.clock.clone(),
     )
-    .capping_starting(ports.starting_projects)
+    .limiting_starting(ports.starting_projects)
     .keeping_projects_each_account(ports.projects_each_account)
 }
 
@@ -196,7 +196,7 @@ impl Feature for ProjectFeature {
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
-            throttles: Arc::new(throttling::PostgresThrottles::new(pool)),
+            throttles: Arc::new(limits::PostgresThrottles::new(pool)),
             starting_projects: projects_core::STARTING_PROJECTS_ALLOWED,
             projects_each_account: projects_core::PROJECTS_PER_ACCOUNT.most(),
         })
@@ -209,7 +209,7 @@ impl Feature for ProjectFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             projects_catalog::postgres::migrations(),
-            throttling::postgres::migrations(),
+            limits::postgres::migrations(),
             tombstones::postgres::migrations(),
             trash::postgres::migrations(),
         ]
@@ -243,7 +243,7 @@ impl Feature for ProjectFeature {
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
-            throttles: Arc::new(throttling::SqliteThrottles::new(pool)),
+            throttles: Arc::new(limits::SqliteThrottles::new(pool)),
             starting_projects: projects_core::STARTING_PROJECTS_ALLOWED,
             projects_each_account: projects_core::PROJECTS_PER_ACCOUNT.most(),
         })
@@ -256,7 +256,7 @@ impl Feature for ProjectFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             projects_catalog::sqlite::migrations(),
-            throttling::sqlite::migrations(),
+            limits::sqlite::migrations(),
             tombstones::sqlite::migrations(),
             trash::sqlite::migrations(),
         ]

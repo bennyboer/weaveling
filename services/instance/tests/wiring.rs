@@ -15,15 +15,16 @@ use axum::http::{HeaderName, Request, StatusCode};
 use axum_test::{TestServer, WsMessage};
 use clock::{Clock, FixedClock, SystemClock};
 use eventsourcing::Agent;
+use limits::{RateLimit, Share, SharedRateLimit, TriesLimit};
 use live_contract::SESSION_ENDED;
 use outbox::Cadence;
 use serde_json::{Value, json};
-use throttling::{Allowance, Budget, Share};
 use time::OffsetDateTime;
 use tower::ServiceExt;
 use weaveling_instance::{
     Accounts, Adapters, AssetSettings, CLIENT_BUILD, CLIENT_BUILT_AT, CLIENT_PAGE, CODES, Carried,
-    InstanceLimits, MailCaps, Mailing, NOTICES, Relays, Secrets, ServedClient, SignUp, Storage,
+    InstanceLimits, InstanceTries, MailLimit, Mailing, NOTICES, Relays, Secrets, ServedClient,
+    SignUp, Storage,
 };
 
 async fn an_app() -> Router {
@@ -139,7 +140,7 @@ async fn a_request_carrying_more_than_the_operator_allows_is_refused_as_too_larg
             .mailer()
             .expect("a drop needs nothing more"),
         None,
-        MailCaps::default(),
+        MailLimit::default(),
         InstanceLimits {
             largest_request: 1024,
             ..InstanceLimits::default()
@@ -1035,7 +1036,7 @@ async fn a_server_with_a_mail_drop_leaves_each_code_there() {
             Accounts::On,
             mailing.mailer().expect("a drop needs nothing more"),
             None,
-            MailCaps::default(),
+            MailLimit::default(),
             Secrets::drawn(),
             Arc::new(SystemClock),
         )
@@ -1095,7 +1096,7 @@ async fn an_operator_signed_in_on_a_server_signing_up(
     an_operator_signed_in_on_a_server_mailing_at_most(
         named,
         sign_up,
-        MailCaps::default(),
+        MailLimit::default(),
         Arc::new(SystemClock),
     )
     .await
@@ -1104,7 +1105,7 @@ async fn an_operator_signed_in_on_a_server_signing_up(
 async fn an_operator_signed_in_on_a_server_mailing_at_most(
     named: &str,
     sign_up: SignUp,
-    caps: MailCaps,
+    mail_limit: MailLimit,
     clock: Arc<dyn Clock>,
 ) -> OperatorSignedIn {
     let drop = std::env::temp_dir().join(format!(
@@ -1119,7 +1120,7 @@ async fn an_operator_signed_in_on_a_server_mailing_at_most(
             .mailer()
             .expect("a drop needs nothing more"),
         Some("https://weaveling.example.com".to_owned()),
-        caps,
+        mail_limit,
         Secrets::drawn(),
         clock,
     )
@@ -1271,8 +1272,8 @@ async fn an_invitation_past_the_share_of_mail_for_notices_is_issued_unmailed_and
     let signed_in = an_operator_signed_in_on_a_server_mailing_at_most(
         "sharing-the-budget",
         SignUp::Open,
-        MailCaps {
-            budget: Budget::new(
+        MailLimit {
+            shared: SharedRateLimit::new(
                 10,
                 time::Duration::hours(1),
                 vec![
@@ -2243,6 +2244,176 @@ async fn with_accounts_on_only_an_operator_reaches_the_refusals() {
     signed_in.end().await;
 }
 
+/// Ada signed in as the operator on a server limited as given, at half past the hour.
+async fn an_operator_signed_in_on_a_server_limiting(
+    named: &str,
+    limits: InstanceLimits,
+) -> OperatorSignedIn {
+    let drop = std::env::temp_dir().join(format!(
+        "weaveling-{named}-mail-drop-{}",
+        std::process::id()
+    ));
+    let _gone = fs::remove_dir_all(&drop);
+    let adapters = Adapters::keeping_assets(
+        Storage::InMemory(None),
+        Carried::InTheDatabase,
+        Accounts::On,
+        Mailing::Dropped { into: drop.clone() }
+            .mailer()
+            .expect("a drop needs nothing more"),
+        Some("https://weaveling.example.com".to_owned()),
+        MailLimit::default(),
+        limits,
+        AssetSettings::default().keeping(Accounts::On),
+        Secrets::drawn(),
+        Arc::new(FixedClock::new(
+            OffsetDateTime::now_utc()
+                .replace_minute(30)
+                .expect("half past is a minute every hour has"),
+        )),
+    )
+    .await
+    .expect("nothing kept in memory needs preparing");
+
+    an_operator_signed_in_on(drop, adapters).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_ip_address_asks_only_as_often_signed_in_nowhere_as_the_operator_set() {
+    // given: a server letting one IP address ask twice every ten minutes while nobody is recognised
+    let signed_in = an_operator_signed_in_on_a_server_limiting(
+        "each-ip-address",
+        InstanceLimits {
+            each_ip_address: RateLimit {
+                most: 2,
+                per: time::Duration::minutes(10),
+            },
+            ..InstanceLimits::default()
+        },
+    )
+    .await;
+    let signing_in = |email: &'static str, from: &'static str| {
+        signed_in
+            .server
+            .post("/api/sessions")
+            .clear_cookies()
+            .do_not_save_cookies()
+            .add_header("x-forwarded-for", from)
+            .json(&json!({ "email": email, "password": "not the one" }))
+    };
+    // and: two tries at signing in from one IP address, each as someone else
+    for email in ["bea@example.com", "cleo@example.com"] {
+        let tried = signing_in(email, "203.0.113.7").await;
+        assert_ne!(tried.status_code(), StatusCode::TOO_MANY_REQUESTS);
+    }
+
+    // when: a third is tried from there
+    let third = signing_in("dora@example.com", "203.0.113.7").await;
+
+    // then: it is held back, told to wait for the next ten minutes
+    third.assert_status(StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(third.json::<Value>()["type"], "too-many-tries");
+    let wait: i64 = third
+        .header("retry-after")
+        .to_str()
+        .expect("a wait is told in digits")
+        .parse()
+        .expect("a wait is told in seconds");
+    assert!((1..=600).contains(&wait), "waits {wait} s");
+    // and: another IP address still asks
+    let elsewhere = signing_in("dora@example.com", "198.51.100.2").await;
+    assert_ne!(elsewhere.status_code(), StatusCode::TOO_MANY_REQUESTS);
+    // and: ada, signed in, is never counted by her IP address
+    signed_in
+        .server
+        .post("/api/projects")
+        .add_header("x-forwarded-for", "203.0.113.7")
+        .json(&json!({ "name": "The Loom" }))
+        .await
+        .assert_status(StatusCode::CREATED);
+
+    signed_in.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_holds_only_as_many_scenes_as_the_operator_set() {
+    // given: a server letting a project hold one scene
+    let signed_in = an_operator_signed_in_on_a_server_limiting(
+        "scenes-each-project",
+        InstanceLimits {
+            scenes_each_project: 1,
+            ..InstanceLimits::default()
+        },
+    )
+    .await;
+    // and: ada's project with its one scene, once the scenes have heard it was started
+    let project: Value = signed_in
+        .server
+        .post("/api/projects")
+        .json(&json!({ "name": "The Loom" }))
+        .await
+        .json();
+    let creating = || {
+        signed_in
+            .server
+            .post("/api/scenes")
+            .json(&json!({ "project": project["id"] }))
+    };
+    let mut created = StatusCode::NOT_FOUND;
+    for _ in 0..1_000 {
+        created = creating().await.status_code();
+        if created != StatusCode::NOT_FOUND {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(created, StatusCode::CREATED);
+
+    // when: she creates another
+    let another = creating().await;
+
+    // then: it is refused, telling how many a project holds
+    another.assert_status(StatusCode::CONFLICT);
+    assert_eq!(another.json::<Value>()["most"], 1);
+
+    signed_in.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn signing_in_lets_in_only_as_many_tries_free_as_the_operator_set() {
+    // given: a server letting signing in try once free for each address
+    let signed_in = an_operator_signed_in_on_a_server_limiting(
+        "tries-signing-in",
+        InstanceLimits {
+            tries: InstanceTries {
+                signing_in: TriesLimit::free(1),
+                ..InstanceTries::default()
+            },
+            ..InstanceLimits::default()
+        },
+    )
+    .await;
+    let signing_in = || {
+        signed_in
+            .server
+            .post("/api/sessions")
+            .do_not_save_cookies()
+            .json(&json!({ "email": "ada@example.com", "password": "not the one" }))
+    };
+    // and: one wrong password given for ada
+    let first = signing_in().await;
+    assert_ne!(first.status_code(), StatusCode::TOO_MANY_REQUESTS);
+
+    // when: another is given
+    let second = signing_in().await;
+
+    // then: it is held back
+    second.assert_status(StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(second.json::<Value>()["type"], "too-many-tries");
+
+    signed_in.end().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_account_invites_only_as_many_people_in_each_stretch_as_the_operator_set() {
     // given: a server letting one account invite one person every ten minutes
@@ -2259,9 +2430,9 @@ async fn an_account_invites_only_as_many_people_in_each_stretch_as_the_operator_
             .mailer()
             .expect("a drop needs nothing more"),
         Some("https://weaveling.example.com".to_owned()),
-        MailCaps::default(),
+        MailLimit::default(),
         InstanceLimits {
-            inviting: Allowance {
+            inviting: RateLimit {
                 most: 1,
                 per: time::Duration::minutes(10),
             },
@@ -2322,9 +2493,9 @@ async fn an_account_starts_only_as_many_projects_in_each_stretch_as_the_operator
             .mailer()
             .expect("a drop needs nothing more"),
         Some("https://weaveling.example.com".to_owned()),
-        MailCaps::default(),
+        MailLimit::default(),
         InstanceLimits {
-            starting_projects: Allowance {
+            starting_projects: RateLimit {
                 most: 1,
                 per: time::Duration::minutes(10),
             },

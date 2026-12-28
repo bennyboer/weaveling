@@ -23,4 +23,4 @@ pub use catalog::{BlockCatalog, BlockSummary, CatalogError, KnownAccounts};
 pub use email::{AddressDigest, AddressKey, UnsubscribeToken};
 pub use error::BlocksError;
 pub use id::BlockId;
-pub use mailing::AddressLinkMailing;
+pub use mailing::{ADDRESS_LINKS_ASKED, AddressLinkMailing};

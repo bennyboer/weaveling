@@ -96,6 +96,14 @@ impl ScenesCore {
         }
     }
 
+    /// Limits how many scenes one project may hold.
+    pub fn keeping_scenes_each_project(self, most: usize) -> Self {
+        Self {
+            service: self.service.keeping_scenes_each_project(most),
+            ..self
+        }
+    }
+
     pub async fn create(&self, project: &str, agent: &Agent) -> Result<Scene, ScenesError> {
         let link = ProjectLink::from(project);
         self.assert_may(agent, Act::Write, &link, || ScenesError::ProjectNotThere)

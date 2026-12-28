@@ -21,7 +21,7 @@ use test_harness::NatsFixture;
 use tokio::runtime::Runtime;
 use weaveling_instance::{
     Accounts, Adapters, AssetSettings, Chore, ChoreLeases, Chores, InstanceLimits, LeasedChores,
-    MailCaps, Relays, Secrets, Settling, Storage, Transport, Unprepared,
+    MailLimit, Relays, Secrets, Settling, Storage, Transport, Unprepared,
 };
 use wiring::Databases;
 use yrs::updates::decoder::Decode;
@@ -172,7 +172,7 @@ impl Fleet {
                     Accounts::Off,
                     Arc::new(LoggingMailer),
                     None,
-                    MailCaps::default(),
+                    MailLimit::default(),
                     InstanceLimits::default(),
                     AssetSettings::default().keeping(Accounts::Off),
                     secrets,

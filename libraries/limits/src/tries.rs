@@ -2,13 +2,13 @@ use time::{Duration, OffsetDateTime};
 
 /// How many tries are free, how long the first wait after them is, and how long it grows at most.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Rule {
+pub struct TriesLimit {
     pub free: u32,
     pub first_wait: Duration,
     pub longest_wait: Duration,
 }
 
-impl Rule {
+impl TriesLimit {
     /// The given number of free tries, then a wait that doubles up to an hour.
     pub const fn free(free: u32) -> Self {
         Self {
@@ -84,7 +84,7 @@ impl Tries {
 
     pub fn admitted(
         before: Option<Tries>,
-        rule: Rule,
+        rule: TriesLimit,
         now: OffsetDateTime,
     ) -> Result<Tries, Duration> {
         if let Some(wait) = before.and_then(|tries| tries.wait_before_next(rule, now)) {
@@ -108,7 +108,7 @@ impl Tries {
         }
     }
 
-    pub fn wait_before_next(&self, rule: Rule, now: OffsetDateTime) -> Option<Duration> {
+    pub fn wait_before_next(&self, rule: TriesLimit, now: OffsetDateTime) -> Option<Duration> {
         if self.is_forgotten(now) || self.counted < rule.free {
             return None;
         }
@@ -125,8 +125,8 @@ impl Tries {
 mod tests {
     use super::*;
 
-    const FIVE_FREE: Rule = Rule::free(5);
-    const THREE_FREE: Rule = Rule::free(3);
+    const FIVE_FREE: TriesLimit = TriesLimit::free(5);
+    const THREE_FREE: TriesLimit = TriesLimit::free(3);
 
     fn tried(counted: u32) -> Tries {
         Tries {
@@ -138,7 +138,7 @@ mod tests {
     #[test]
     fn past_a_cap_no_try_is_let_in_until_the_count_is_forgotten() {
         // given: a cap of three, all three tried
-        let capped = Rule::capped(3);
+        let capped = TriesLimit::capped(3);
 
         // expect: no wait within the cap
         assert_eq!(tried(2).wait_before_next(capped, clock::at(1_000)), None);
@@ -281,7 +281,7 @@ mod tests {
     #[test]
     fn a_rule_may_let_the_wait_grow_longer_than_an_hour() {
         // given: ten free, then waits up to a day
-        let rule = Rule::free(10).waiting_at_most(Duration::days(1));
+        let rule = TriesLimit::free(10).waiting_at_most(Duration::days(1));
 
         // expect: the tenth try past the free ones waits 1024 minutes, past an hour
         assert_eq!(
@@ -295,7 +295,7 @@ mod tests {
         );
         // and: the same tries under the plain rule wait an hour at most
         assert_eq!(
-            tried(20).wait_before_next(Rule::free(10), clock::at(1_000)),
+            tried(20).wait_before_next(TriesLimit::free(10), clock::at(1_000)),
             Some(Duration::hours(1))
         );
     }

@@ -181,6 +181,14 @@
 # WEAVELING_LIMITS_PROJECTS_EACH_ACCOUNT
 # projects_each_account = 200
 #
+# How many scenes one project may hold. Left out, 10000.
+# WEAVELING_LIMITS_SCENES_EACH_PROJECT
+# scenes_each_project = 10000
+#
+# How many reading copies one project may have. Left out, 100.
+# WEAVELING_LIMITS_READING_COPIES_EACH_PROJECT
+# reading_copies_each_project = 100
+#
 # How often one account may do what fills the instance. Each is allowed most
 # times in each stretch of per. Past it, the account waits for the next
 # stretch. most is a whole number above nought. per is a whole number of s,
@@ -204,6 +212,49 @@
 # People invited, into projects and to reading copies each. The two are
 # counted apart.
 # inviting = { most = 20, per = "1h" }
+#
+# What one IP address asks while nobody is recognised, such as signing up,
+# signing in, codes and guests' links, counted alike. Only what may change
+# something is counted. Many people may share one IP address, so keep it
+# generous. The address is the last one the proxy in front forwarded in
+# X-Forwarded-For, as Caddy sets it; served without a proxy, a caller could
+# name any address there.
+# each_ip_address = { most = 1000, per = "1h" }
+#
+# How many tries each guard lets in free before each further one waits, the
+# wait doubling from a minute up to an hour. A whole number above nought;
+# left out, each is as below. How long the waits grow stays as it is. The
+# variables are named like WEAVELING_LIMITS_TRIES_SIGNING_IN.
+#
+# Signing in with one address.
+# tries.signing_in = 5
+#
+# Codes sent to one address.
+# tries.sending_codes = 3
+#
+# The second factor given for one account.
+# tries.checking_second_factor = 5
+#
+# The password confirmed for one account.
+# tries.confirming_password = 5
+#
+# Codes guessed for one address; its wait grows up to a day.
+# tries.guessing_codes = 10
+#
+# Links to what an address blocks asked for one address.
+# tries.asking_for_address_links = 3
+#
+# One address invited, into a project or as a guest.
+# tries.inviting_an_address = 3
+#
+# Wrong passwords given for one guest link.
+# tries.guest_passwords = 5
+#
+# Own links mailed to one address on joining.
+# tries.mailing_joined_links = 3
+#
+# Own links sent to one address again.
+# tries.mailing_own_links_again = 3
 
 [assets]
 # Sizes are written with their unit, B, KB, MB, GB or TB, in any case, a

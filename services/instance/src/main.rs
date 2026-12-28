@@ -86,7 +86,7 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
         accounts,
         or_stop(mailing.mailer()),
         settings.public_url(),
-        or_stop(settings.mail_caps()),
+        or_stop(settings.mail_limit()),
         or_stop(settings.limits()),
         or_stop(settings.assets()).keeping(accounts),
         secrets,
@@ -223,16 +223,19 @@ async fn main() {
         serve_the_metrics(listen, counted).await;
     }
 
-    axum::serve(listener, routes)
-        .with_graceful_shutdown({
-            let shutdown = shutdown.clone();
-            async move {
-                interrupted().await;
-                shutdown.close();
-            }
-        })
-        .await
-        .expect("should serve");
+    axum::serve(
+        listener,
+        routes.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown({
+        let shutdown = shutdown.clone();
+        async move {
+            interrupted().await;
+            shutdown.close();
+        }
+    })
+    .await
+    .expect("should serve");
 
     if tokio::time::timeout(SOCKETS_GIVEN_TO_CLOSE, shutdown.drained())
         .await

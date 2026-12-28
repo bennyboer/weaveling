@@ -7,7 +7,7 @@ use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
 use guests_support::KnownGuestAccess;
-use throttling::{Allowance, Cap, Throttles};
+use limits::{Limit, RateLimit, RateLimiter, Throttles};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
 use transacting::Transactions;
@@ -87,7 +87,8 @@ pub struct ReadingsCore {
     access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
-    making: Cap,
+    making: RateLimiter,
+    copies_each_project: Limit,
 }
 
 impl ReadingsCore {
@@ -128,18 +129,27 @@ impl ReadingsCore {
             access,
             authorizer,
             clock,
-            making: Cap::allowed(
+            making: RateLimiter::new(
                 crate::readings::reading_copies::MAKING_READING_COPIES,
                 crate::readings::reading_copies::MAKING_READING_COPIES_ALLOWED,
                 throttles,
             ),
+            copies_each_project: crate::readings::reading_copies::READING_COPIES_PER_PROJECT,
+        }
+    }
+
+    /// Limits how many reading copies one project may have.
+    pub fn keeping_reading_copies_each_project(self, most: usize) -> Self {
+        Self {
+            copies_each_project: self.copies_each_project.at_most(most),
+            ..self
         }
     }
 
     /// Limits how many reading copies one account may make in each stretch of time.
-    pub fn capping_making(self, allowed: Allowance) -> Self {
+    pub fn limiting_making(self, allowed: RateLimit) -> Self {
         Self {
-            making: self.making.allowing(allowed.most, allowed.per),
+            making: self.making.allowing(allowed),
             ..self
         }
     }

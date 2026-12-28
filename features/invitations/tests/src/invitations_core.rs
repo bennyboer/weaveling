@@ -9,7 +9,7 @@ use invitations_core::{
     AccountParts, Guards, HearsProjects, InMemoryAccountPeople, InvitationEvent, InvitationStores,
     InvitationsCore, InvitationsError, KIND, ProjectParts, Remembered,
 };
-use throttling::InMemoryThrottles;
+use limits::InMemoryThrottles;
 use transacting::InMemoryTransactions;
 
 use crate::wiring;

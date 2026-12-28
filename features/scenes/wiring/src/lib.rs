@@ -38,6 +38,8 @@ pub struct Ports {
     pub projects: Arc<dyn KnownProjects>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
+    /// How many scenes one project may hold.
+    pub scenes_each_project: usize,
 }
 
 pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared> {
@@ -75,7 +77,8 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
         },
         ports.heard.authorizer(context),
         context.clock.clone(),
-    );
+    )
+    .keeping_scenes_each_project(ports.scenes_each_project);
 
     let unlink = hearing.inboxed(UnlinkOnDiscardListener::new(core.clone()));
     let remember_projects_of_ideas =
@@ -205,6 +208,7 @@ impl Feature for SceneFeature {
             projects,
             heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
+            scenes_each_project: scenes_core::SCENES_PER_PROJECT.most(),
         })
     }
 
@@ -233,6 +237,7 @@ impl Feature for SceneFeature {
                 context.messaging.publisher.clone(),
                 context.clock.clone(),
             )),
+            scenes_each_project: scenes_core::SCENES_PER_PROJECT.most(),
         })
     }
 
@@ -277,6 +282,7 @@ impl Feature for SceneFeature {
                 context.messaging.publisher.clone(),
                 context.clock.clone(),
             )),
+            scenes_each_project: scenes_core::SCENES_PER_PROJECT.most(),
         })
     }
 

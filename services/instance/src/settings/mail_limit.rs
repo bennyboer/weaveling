@@ -1,8 +1,8 @@
+use limits::{Share, SharedRateLimit, Unshareable};
 use thiserror::Error;
-use throttling::{Budget, Share, Unshareable};
 
 use super::{Setting, Settings};
-use crate::{MAIL_MOST, MAIL_PER, MAIL_SHARES, MailCaps};
+use crate::{MAIL_MOST, MAIL_PER, MAIL_SHARES, MailLimit};
 
 pub const WEAVELING_MAIL_MOST: &str = "WEAVELING_MAIL_MOST";
 pub const WEAVELING_MAIL_PER: &str = "WEAVELING_MAIL_PER";
@@ -10,7 +10,7 @@ pub const WEAVELING_MAIL_SHARES: &str = "WEAVELING_MAIL_SHARES";
 
 #[derive(Debug, Error, PartialEq, Eq)]
 #[error("{setting}; set it to how many mails, a whole number above nought")]
-pub struct UnreadableMailCap {
+pub struct UnreadableMailMost {
     pub setting: Setting,
 }
 
@@ -41,9 +41,9 @@ pub enum UnreadableMailShares {
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
-pub enum UnreadableMailCaps {
+pub enum UnreadableMailLimit {
     #[error(transparent)]
-    Cap(#[from] UnreadableMailCap),
+    Most(#[from] UnreadableMailMost),
     #[error(transparent)]
     Per(#[from] UnreadableMailPer),
     #[error(transparent)]
@@ -51,25 +51,25 @@ pub enum UnreadableMailCaps {
 }
 
 impl Settings {
-    pub fn mail_caps(&self) -> Result<MailCaps, UnreadableMailCaps> {
-        let unless_set = MailCaps::default();
-        let mails = crate::settings::mail_caps::how_many(self.mail_most.as_ref(), MAIL_MOST)?;
-        let per = crate::settings::mail_caps::per(self.mail_per.as_ref())?;
-        let budget = match &self.mail_shares {
-            Some(setting) => crate::settings::mail_caps::budget(setting, mails, per)?,
-            None => Budget::new(mails, per, unless_set.budget.shares().to_vec())
-                .expect("the shares unless set fit any budget of a day at most"),
+    pub fn mail_limit(&self) -> Result<MailLimit, UnreadableMailLimit> {
+        let unless_set = MailLimit::default();
+        let mails = crate::settings::mail_limit::how_many(self.mail_most.as_ref(), MAIL_MOST)?;
+        let per = crate::settings::mail_limit::per(self.mail_per.as_ref())?;
+        let shared = match &self.mail_shares {
+            Some(setting) => crate::settings::mail_limit::shared(setting, mails, per)?,
+            None => SharedRateLimit::new(mails, per, unless_set.shared.shares().to_vec())
+                .expect("the shares unless set fit any limit of a day at most"),
         };
 
-        Ok(MailCaps { budget })
+        Ok(MailLimit { shared })
     }
 }
 
-fn budget(
+fn shared(
     setting: &Setting,
     mails: u32,
     per: time::Duration,
-) -> Result<Budget, UnreadableMailShares> {
+) -> Result<SharedRateLimit, UnreadableMailShares> {
     let mut shares = Vec::new();
     for written in setting
         .value
@@ -102,13 +102,13 @@ fn budget(
         });
     }
 
-    Budget::new(mails, per, shares).map_err(|why| UnreadableMailShares::Unshareable {
+    SharedRateLimit::new(mails, per, shares).map_err(|why| UnreadableMailShares::Unshareable {
         setting: setting.clone(),
         why,
     })
 }
 
-/// How long the budget is counted over: from a second to a day, as tries are forgotten after a day.
+/// How long the mail limit is counted over: from a second to a day, as tries are forgotten after a day.
 fn per(setting: Option<&Setting>) -> Result<time::Duration, UnreadableMailPer> {
     let Some(setting) = setting else {
         return Ok(MAIL_PER);
@@ -119,7 +119,7 @@ fn per(setting: Option<&Setting>) -> Result<time::Duration, UnreadableMailPer> {
     })
 }
 
-fn how_many(setting: Option<&Setting>, unless_set: u32) -> Result<u32, UnreadableMailCap> {
+fn how_many(setting: Option<&Setting>, unless_set: u32) -> Result<u32, UnreadableMailMost> {
     let Some(setting) = setting else {
         return Ok(unless_set);
     };
@@ -132,7 +132,7 @@ fn how_many(setting: Option<&Setting>, unless_set: u32) -> Result<u32, Unreadabl
         .filter(|most| *most > 0)
     {
         Some(most) => Ok(most),
-        None => Err(UnreadableMailCap {
+        None => Err(UnreadableMailMost {
             setting: setting.clone(),
         }),
     }
