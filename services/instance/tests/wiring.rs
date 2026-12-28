@@ -2244,6 +2244,69 @@ async fn with_accounts_on_only_an_operator_reaches_the_refusals() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_account_invites_only_as_many_people_in_each_stretch_as_the_operator_set() {
+    // given: a server letting one account invite one person every ten minutes
+    let drop = std::env::temp_dir().join(format!(
+        "weaveling-inviting-allowed-mail-drop-{}",
+        std::process::id()
+    ));
+    let _gone = fs::remove_dir_all(&drop);
+    let adapters = Adapters::keeping_assets(
+        Storage::InMemory(None),
+        Carried::InTheDatabase,
+        Accounts::On,
+        Mailing::Dropped { into: drop.clone() }
+            .mailer()
+            .expect("a drop needs nothing more"),
+        Some("https://weaveling.example.com".to_owned()),
+        MailCaps::default(),
+        InstanceLimits {
+            inviting: Allowance {
+                most: 1,
+                per: time::Duration::minutes(10),
+            },
+            ..InstanceLimits::default()
+        },
+        AssetSettings::default().keeping(Accounts::On),
+        Secrets::drawn(),
+        Arc::new(FixedClock::new(
+            OffsetDateTime::now_utc()
+                .replace_minute(30)
+                .expect("half past is a minute every hour has"),
+        )),
+    )
+    .await
+    .expect("nothing kept in memory needs preparing");
+    let signed_in = an_operator_signed_in_on(drop, adapters).await;
+    // and: ada having invited one person
+    signed_in
+        .server
+        .post("/api/invitations")
+        .json(&json!({ "emails": ["grace@example.com"] }))
+        .await
+        .assert_status(StatusCode::CREATED);
+
+    // when: she invites another
+    let another = signed_in
+        .server
+        .post("/api/invitations")
+        .json(&json!({ "emails": ["bea@example.com"] }))
+        .await;
+
+    // then: she is told to wait for the next ten minutes, not the next hour
+    another.assert_status(StatusCode::TOO_MANY_REQUESTS);
+    let wait: i64 = another
+        .header("retry-after")
+        .to_str()
+        .expect("a wait is told in digits")
+        .parse()
+        .expect("a wait is told in seconds");
+    assert!((1..=600).contains(&wait), "waits {wait} s");
+
+    signed_in.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_account_starts_only_as_many_projects_in_each_stretch_as_the_operator_set() {
     // given: a server letting one account start one project every ten minutes
     let drop = std::env::temp_dir().join(format!(

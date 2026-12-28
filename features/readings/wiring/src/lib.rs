@@ -398,8 +398,8 @@ mod tests {
     const NOW: OffsetDateTime = OffsetDateTime::UNIX_EPOCH;
 
     #[tokio::test]
-    async fn the_feature_deletes_due_copies_and_forgets_its_old_tombstones_and_hearings_as_chores()
-    {
+    async fn the_feature_deletes_due_copies_and_forgets_its_old_tombstones_hearings_and_tries_as_chores()
+     {
         // given: the feature wired
         let context = Context {
             with_accounts: false,
@@ -467,14 +467,15 @@ mod tests {
         }
 
         // when: its chores are looked at
-        let [due, tombstones, hearings] = wired.chores.as_slice() else {
-            panic!("the feature hands over three chores");
+        let [due, tombstones, hearings, tries] = wired.chores.as_slice() else {
+            panic!("the feature hands over four chores");
         };
 
-        // then: one deletes the copies due for deletion, one forgets the old records of who may read, and one old hearings
+        // then: one deletes the copies due for deletion, one forgets the old records of who may read, one old hearings and one old tries
         assert_eq!(due.named(), "delete-due-reading-copies");
         assert_eq!(tombstones.named(), "forget-old-readings-tombstones");
         assert_eq!(hearings.named(), "forget-old-readings-hearings");
+        assert_eq!(tries.named(), "forget-old-readings-tries");
         // and: the tombstones chore forgets only the long gone scene and the long gone account
         assert_eq!(
             tombstones
