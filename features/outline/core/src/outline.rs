@@ -147,6 +147,7 @@ pub enum OutlineEvent {
 /// Kept so that authors can shape their book.
 /// Cleaned up: `discard-outlines-of-deleted-project` discards it once its project is deleted.
 /// `forget-ended-outlines` forgets its events, and with them every title, 90 days after it was discarded.
+/// It lets go of its project's key with them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outline {
     project: ProjectLink,

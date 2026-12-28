@@ -40,6 +40,9 @@ impl GuestsCore {
                 &GuestSession::begun(guest, self.clock.now()),
             )
             .await?;
+        self.guests
+            .mark_active(transaction, &guest, self.clock.now())
+            .await?;
 
         Ok(token)
     }
@@ -47,7 +50,7 @@ impl GuestsCore {
     /// The guest signed in through the session the token holds, while it runs.
     /// A session that ran out, ended, or was never begun lets nobody act, nor does one of a guest shut out,
     /// until they are let back in. Using it so moves when it runs out to a week later,
-    /// though no further than thirty days after it began.
+    /// though no further than thirty days after it began, and keeps the guest active then.
     pub async fn signed_in_guest(
         &self,
         token: &GuestSessionToken,
@@ -59,6 +62,9 @@ impl GuestsCore {
         if let Some(until) = session.extended_by_use(self.clock.now()) {
             transacting::retrying!(&*self.transactions, |transaction| {
                 self.sessions.extend(transaction, &digest, until).await?;
+                self.guests
+                    .mark_active(transaction, &session.guest, self.clock.now())
+                    .await?;
 
                 Ok::<_, GuestsError>(())
             })?;

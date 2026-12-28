@@ -63,6 +63,19 @@ impl<C: GuestCatalog> Committing<'_, C> {
             .expect("remembering should succeed");
     }
 
+    async fn mark_active(&self, guest: &GuestId, at: i64) {
+        transacting::retrying!(self.transactions, |transaction| {
+            self.catalog
+                .mark_active(transaction, guest, clock::at(at))
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(())
+        })
+        .map_err(|tried: Tried<CatalogError>| tried.answered(CatalogError::backend))
+        .expect("keeping a guest active should succeed");
+    }
+
     async fn with_access_token(&self, token: &str) -> Option<GuestSummary> {
         self.catalog
             .with_access_token(&AccessToken::given(token).digest())
@@ -327,6 +340,83 @@ pub async fn the_shut_outs_yet_to_settle_are_found_the_longest_shut_out_first(
     assert_eq!(due(1).await, vec![priya.id]);
 }
 
+pub async fn the_guests_without_an_account_last_active_before_a_time_are_found_the_longest_inactive_first(
+    catalog: &Committing<'_, impl GuestCatalog>,
+) {
+    // given: priya joined at 1,000, jonas at 2,000, lena at 3,000, and marta as an account at 1,000
+    let priya = a_guest("Priya", 1_000, 1);
+    let jonas = a_guest("Jonas", 2_000, 1);
+    let lena = a_guest("Lena", 3_000, 1);
+    let marta = a_joiner(Joiner::Account(AccountId::from("account_marta")), 1_000, 1);
+    for guest in [&priya, &jonas, &lena, &marta] {
+        catalog.remember(guest).await;
+    }
+    let inactive = |at_most| async move {
+        catalog
+            .catalog
+            .inactive_since(clock::at(2_500), at_most)
+            .await
+            .expect("asking should succeed")
+    };
+
+    // then: those who joined before the time count as last active then, the longest inactive first
+    assert_eq!(inactive(10).await, vec![priya.id, jonas.id]);
+    // and: no more than asked
+    assert_eq!(inactive(1).await, vec![priya.id]);
+
+    // when: priya is active at 4,000
+    catalog.mark_active(&priya.id, 4_000).await;
+
+    // then: she is found no more
+    assert_eq!(inactive(10).await, vec![jonas.id]);
+
+    // when: she is told active at 1,500 later, and at 2,000 again by a later version of hers
+    catalog.mark_active(&priya.id, 1_500).await;
+    catalog
+        .remember(&GuestSummary {
+            version: Version::of(2),
+            ..priya.clone()
+        })
+        .await;
+
+    // then: she stays active since 4,000
+    assert_eq!(inactive(10).await, vec![jonas.id]);
+}
+
+pub async fn a_guest_not_listed_is_not_kept_active_and_one_forgotten_is_found_inactive_no_more(
+    catalog: &Committing<'_, impl GuestCatalog>,
+) {
+    // given: priya and jonas joined at 1,000, and priya was forgotten
+    let priya = a_guest("Priya", 1_000, 1);
+    let jonas = a_guest("Jonas", 1_000, 1);
+    for guest in [&priya, &jonas] {
+        catalog.remember(guest).await;
+    }
+    let mut transaction = catalog.begun().await;
+    catalog
+        .catalog
+        .forget(&mut transaction, &priya.id, clock::at(1_500))
+        .await
+        .expect("forgetting should succeed");
+    transaction
+        .finish()
+        .await
+        .expect("finishing should succeed");
+
+    // when: priya is told active
+    catalog.mark_active(&priya.id, 2_000).await;
+
+    // then: only jonas is found inactive
+    assert_eq!(
+        catalog
+            .catalog
+            .inactive_since(clock::at(5_000), 10)
+            .await
+            .expect("asking should succeed"),
+        vec![jonas.id]
+    );
+}
+
 pub async fn accounts_that_joined_are_kept_beside_the_guests_without_access_tokens(
     catalog: &Committing<'_, impl GuestCatalog>,
 ) {
@@ -583,6 +673,14 @@ macro_rules! guests_conformance_tests {
         $crate::guests_suite::guests_conformance_case!(
             $workbench,
             accounts_that_joined_are_kept_beside_the_guests_without_access_tokens
+        );
+        $crate::guests_suite::guests_conformance_case!(
+            $workbench,
+            the_guests_without_an_account_last_active_before_a_time_are_found_the_longest_inactive_first
+        );
+        $crate::guests_suite::guests_conformance_case!(
+            $workbench,
+            a_guest_not_listed_is_not_kept_active_and_one_forgotten_is_found_inactive_no_more
         );
         $crate::guests_suite::guests_conformance_case!(
             $workbench,

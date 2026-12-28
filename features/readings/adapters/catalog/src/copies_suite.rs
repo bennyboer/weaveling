@@ -245,6 +245,45 @@ pub async fn copies_due_for_deletion_come_earliest_first_and_no_more_than_asked(
     assert_eq!(due(9, 10).await, vec![]);
 }
 
+pub async fn the_copies_an_account_made_are_found_by_it_and_no_others(
+    catalog: &Committing<'_, impl ReadingCopyCatalog>,
+) {
+    // given: two copies Hedy made in two projects, one Ada made, and one the system made
+    let hedys = a_copy("project_loom", "For Lena", at(10));
+    let hedys_other = a_copy("project_weft", "For Ada", at(20));
+    let adas = ReadingCopySummary {
+        made_by: Agent::Account(AccountId::from("account_ada")),
+        ..a_copy("project_loom", "For Bo", at(30))
+    };
+    let the_systems = ReadingCopySummary {
+        made_by: Agent::System,
+        ..a_copy("project_loom", "For Grace", at(40))
+    };
+    for summary in [&hedys, &hedys_other, &adas, &the_systems] {
+        remembered(catalog, summary).await;
+    }
+
+    // when: the copies Hedy made are asked for
+    let mut made = catalog
+        .made_by(&AccountId::from("account_hedy"))
+        .await
+        .expect("asking should succeed");
+    made.sort();
+
+    // then: both of hers are found, and no others
+    let mut hers = vec![hedys.copy, hedys_other.copy];
+    hers.sort();
+    assert_eq!(made, hers);
+    // and: an account that made none finds none
+    assert_eq!(
+        catalog
+            .made_by(&AccountId::from("account_bo"))
+            .await
+            .expect("asking should succeed"),
+        vec![]
+    );
+}
+
 macro_rules! copies_conformance_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
@@ -287,6 +326,10 @@ macro_rules! copies_conformance_tests {
         $crate::copies_suite::copies_conformance_case!(
             $workbench,
             copies_due_for_deletion_come_earliest_first_and_no_more_than_asked
+        );
+        $crate::copies_suite::copies_conformance_case!(
+            $workbench,
+            the_copies_an_account_made_are_found_by_it_and_no_others
         );
     };
 }

@@ -6,7 +6,7 @@ use eventsourcing::{
 };
 use registry::Registry;
 use time::OffsetDateTime;
-use transacting::{Transaction, Transactions};
+use transacting::Transaction;
 
 use crate::board::{Board, BoardCommand, BoardEvent, KIND, ProjectLink};
 use crate::error::BoardsError;
@@ -37,18 +37,53 @@ impl BoardService {
         }
     }
 
-    /// Forgets whole the boards that ended before the time given, at most `at_most` of them,
-    /// and tells how many it looked at.
-    pub async fn forget_ended_before(
+    /// The boards that ended before the time given, at most `at_most` of them.
+    pub async fn ended_before(
         &self,
-        transactions: &dyn Transactions,
         before: OffsetDateTime,
         at_most: u64,
-    ) -> Result<u64, BoardsError> {
-        Ok(self
+    ) -> Result<Vec<BoardId>, BoardsError> {
+        self.events
+            .ended_before(before, at_most)
+            .await?
+            .iter()
+            .map(|ended| Ok(ended.as_str().parse()?))
+            .collect()
+    }
+
+    /// Forgets the board's events if it was discarded before the time given, and tells whether it did.
+    /// Its project's key is let go with it, so the registry keeps no claim of a board that is gone.
+    pub async fn forget_if_ended_before(
+        &self,
+        transaction: &mut Transaction,
+        board: BoardId,
+        before: OffsetDateTime,
+    ) -> Result<bool, BoardsError> {
+        let aggregate = AggregateId::from(&board);
+        let Some(standing) = self
             .events
-            .forget_ended_before(transactions, before, at_most)
-            .await?)
+            .latest_if_any(Some(&mut *transaction), &aggregate)
+            .await?
+        else {
+            return Ok(false);
+        };
+        if !self
+            .events
+            .forget_if_ended_before(transaction, &aggregate, before)
+            .await?
+        {
+            return Ok(false);
+        }
+        self.registry
+            .release(
+                transaction,
+                KIND.as_str(),
+                standing.state.project().as_str(),
+                &board.to_string(),
+            )
+            .await?;
+
+        Ok(true)
     }
 
     pub async fn claim(

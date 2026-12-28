@@ -343,3 +343,68 @@ async fn a_board_opened_before_the_deletion_is_discarded_once_the_sweep_it_asks_
         "the sweep reads the registry after the tombstone committed, so it finds the board"
     );
 }
+
+#[tokio::test]
+async fn a_board_forgotten_lets_go_of_its_project_key() {
+    // given: a board discarded as its project was swept
+    let (wired, sweep) = a_workbench().await;
+    wired
+        .boards
+        .open("project_1", &eventsourcing::an_author())
+        .await
+        .expect("opening should succeed");
+    sweep
+        .handle(&asked_to_sweep("project_1"))
+        .await
+        .expect("sweeping should succeed");
+
+    // when: what was discarded before a later time is forgotten
+    wired
+        .boards
+        .forget_ended_boards(clock::at(1_001), 10)
+        .await
+        .expect("forgetting should succeed");
+
+    // then: nothing holds the project's key any more
+    assert_eq!(
+        wired
+            .registry
+            .holder(KIND.as_str(), "project_1")
+            .await
+            .expect("asking should succeed"),
+        None
+    );
+}
+
+#[tokio::test]
+async fn a_board_discarded_lately_keeps_its_project_key() {
+    // given: a board discarded as its project was swept
+    let (wired, sweep) = a_workbench().await;
+    let opened = wired
+        .boards
+        .open("project_1", &eventsourcing::an_author())
+        .await
+        .expect("opening should succeed")
+        .id;
+    sweep
+        .handle(&asked_to_sweep("project_1"))
+        .await
+        .expect("sweeping should succeed");
+
+    // when: what was discarded before that time is forgotten
+    wired
+        .boards
+        .forget_ended_boards(clock::at(1_000), 10)
+        .await
+        .expect("forgetting should succeed");
+
+    // then: it still holds the project's key
+    assert_eq!(
+        wired
+            .registry
+            .holder(KIND.as_str(), "project_1")
+            .await
+            .expect("asking should succeed"),
+        Some(opened.to_string())
+    );
+}

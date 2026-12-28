@@ -53,9 +53,7 @@ pub struct Page<'a> {
 /// Personal data: none.
 /// It keeps, per project, how far changing the quotation marks has come.
 /// Kept so that a long restyling can go on where it stopped, and show its progress.
-/// Cleaned up: not yet.
-/// A deleted project's task stays.
-// TODO D5: forget a deleted project's task
+/// Cleaned up: `delete-scenes-of-deleted-project` forgets a deleted project's task once it swept its last scene.
 #[async_trait]
 pub trait QuotationRestylingTasks: Send + Sync {
     async fn begin(
@@ -86,4 +84,12 @@ pub trait QuotationRestylingTasks: Send + Sync {
         &self,
         project: &ProjectLink,
     ) -> Result<Option<QuotationRestylingProgress>, QuotationRestylingTaskError>;
+
+    /// Forgets the project's task, however far it came.
+    /// Forgetting one that was never begun does not fail.
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<(), QuotationRestylingTaskError>;
 }

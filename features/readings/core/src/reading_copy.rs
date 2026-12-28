@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use eventsourcing::{
-    Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event, EventMetadata,
-    EventName, Version,
+    AccountId, Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event,
+    EventMetadata, EventName, Version,
 };
 use thiserror::Error;
 use time::OffsetDateTime;
@@ -24,6 +24,7 @@ const MADE: EventName = EventName::of("MADE");
 const RENAMED: EventName = EventName::of("RENAMED");
 const EXTENDED: EventName = EventName::of("EXTENDED");
 const DELETED: EventName = EventName::of("DELETED");
+const MAKER_FORGOTTEN: EventName = EventName::of("MAKER_FORGOTTEN");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
 /// Until when a copy is open for reading and feedback, and when it is deleted; none for no end.
@@ -46,6 +47,9 @@ pub enum ReadingCopyCommand {
     Rename(ReadingCopyName),
     Extend(Times),
     Delete,
+    /// Forgets that the account made the copy, once it is deleted; the copy stays with its project.
+    /// A copy made by anyone else changes nothing.
+    ForgetMaker(AccountId),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +64,8 @@ pub enum ReadingCopyEvent {
     Renamed(ReadingCopyName),
     Extended(Times),
     Deleted,
+    /// The account that made the copy is deleted, so the copy no longer names it: the system made it from now on.
+    MakerForgotten,
     Snapshotted {
         project: ProjectLink,
         name: ReadingCopyName,
@@ -78,6 +84,8 @@ pub enum ReadingCopyEvent {
 /// Kept so that the copy can be shared, renamed, extended and deleted.
 /// Cleaned up: someone deletes it.
 /// `forget-ended-reading-copies` forgets its events 90 days after it was deleted.
+/// Once the account that made it is deleted, `readings-forget-makers-of-deleted-accounts` forgets its maker.
+/// Its past events are then compacted into one snapshot by the system, so they no longer name anyone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadingCopy {
     project: ProjectLink,
@@ -169,6 +177,7 @@ impl Event for ReadingCopyEvent {
             Self::Renamed(_) => RENAMED,
             Self::Extended(_) => EXTENDED,
             Self::Deleted => DELETED,
+            Self::MakerForgotten => MAKER_FORGOTTEN,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
     }
@@ -264,6 +273,13 @@ impl Aggregate for ReadingCopy {
         command: ReadingCopyCommand,
         _agent: &Agent,
     ) -> Result<Vec<ReadingCopyEvent>, ReadingCopyError> {
+        if let ReadingCopyCommand::ForgetMaker(account) = &command {
+            if self.made_by != Agent::Account(account.clone()) {
+                return Ok(vec![]);
+            }
+
+            return Ok(vec![ReadingCopyEvent::MakerForgotten]);
+        }
         if self.deleted {
             return Err(ReadingCopyError::Deleted);
         }
@@ -291,6 +307,7 @@ impl Aggregate for ReadingCopy {
                 Ok(vec![ReadingCopyEvent::Extended(to)])
             }
             ReadingCopyCommand::Delete => Ok(vec![ReadingCopyEvent::Deleted]),
+            ReadingCopyCommand::ForgetMaker(_) => Ok(vec![]),
         }
     }
 
@@ -300,6 +317,7 @@ impl Aggregate for ReadingCopy {
             ReadingCopyEvent::Renamed(to) => self.name = to.clone(),
             ReadingCopyEvent::Extended(to) => self.times = *to,
             ReadingCopyEvent::Deleted => self.deleted = true,
+            ReadingCopyEvent::MakerForgotten => self.made_by = Agent::System,
             ReadingCopyEvent::Snapshotted {
                 project,
                 name,

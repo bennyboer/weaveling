@@ -12,14 +12,14 @@ use projects_contract::DELETED;
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
 use scenes_contract::{MORE_TO_SWEEP, MoreToSweepDTO};
 use scenes_core::{
-    Block, IdeaLink, ProjectLink, Remembered, Scene, SceneId, SceneStore, SceneStores, SceneTitle,
-    ScenesCore, ScenesError, StoreError,
+    Block, IdeaLink, ProjectLink, QuotationRestylingTasks, Remembered, Scene, SceneId, SceneStore,
+    SceneStores, SceneTitle, ScenesCore, ScenesError, StoreError,
 };
 use scenes_messaging::DeleteOnProjectDeletedListener;
 use scenes_store::InMemorySceneStore;
 use serde_json::json;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transaction};
+use transacting::{InMemoryTransactions, Transaction, Transactions};
 
 use crate::kept::Kept;
 
@@ -196,6 +196,7 @@ struct Wired {
     scenes: ScenesCore,
     store: Arc<Wavering>,
     overheard: Arc<FakePublisher>,
+    tasks: Arc<InMemoryQuotationRestylingTasks>,
 }
 
 /// Scenes with accounts, where Ada owns both projects.
@@ -211,13 +212,14 @@ async fn a_workbench(at_most: usize) -> Wired {
     });
     let kept = Kept::default();
     let tombstones = InMemoryTombstones::new();
+    let tasks = Arc::new(InMemoryQuotationRestylingTasks::new());
     let scenes = ScenesCore::new(
         SceneStores {
             store: store.clone(),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones.clone()),
-            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+            tasks: tasks.clone(),
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
@@ -240,6 +242,7 @@ async fn a_workbench(at_most: usize) -> Wired {
         scenes,
         store,
         overheard,
+        tasks,
     }
 }
 
@@ -267,6 +270,26 @@ impl Wired {
             .in_project(&ProjectLink::from(project), None, 1_000)
             .await
             .expect("listing should succeed")
+    }
+
+    async fn restyling_begun(&self, project: &str) {
+        let mut transaction = InMemoryTransactions::new()
+            .begin()
+            .await
+            .expect("a transaction opens");
+        self.tasks
+            .begin(&mut transaction, &ProjectLink::from(project), 1, 3, None)
+            .await
+            .expect("beginning a restyling should succeed");
+        transaction.finish().await.expect("the transaction commits");
+    }
+
+    async fn restyling_known(&self, project: &str) -> bool {
+        self.tasks
+            .progress(&ProjectLink::from(project))
+            .await
+            .expect("reading progress should succeed")
+            .is_some()
     }
 
     fn continuations(&self) -> Vec<Message> {
@@ -558,4 +581,36 @@ async fn a_message_about_no_project_at_all_is_refused() {
         wired.sweep.handle(&nonsense).await.is_err(),
         "a message the listener cannot act on belongs among the refusals, not silently dropped"
     );
+}
+
+#[tokio::test]
+async fn a_deleted_project_loses_its_restyling_once_swept_and_another_keeps_its_own() {
+    // given: two projects restyling their quotation marks, the first holding several batches of scenes
+    let wired = a_workbench(2).await;
+    wired.holding(A_PROJECT, 3).await;
+    wired.restyling_begun(A_PROJECT).await;
+    wired.restyling_begun(ANOTHER_PROJECT).await;
+
+    // when: the first batch of the first project's sweep is heard
+    wired
+        .sweep
+        .handle(&deleted(A_PROJECT))
+        .await
+        .expect("sweeping succeeds");
+
+    // then: its restyling is still known while scenes are left
+    assert!(wired.restyling_known(A_PROJECT).await);
+
+    // when: the sweep carries on to the end
+    let carried = wired
+        .continuations()
+        .last()
+        .expect("a continuation was sent")
+        .clone();
+    wired.sweep_through(carried).await;
+
+    // then: its restyling is forgotten
+    assert!(!wired.restyling_known(A_PROJECT).await);
+    // and: the other project keeps its own
+    assert!(wired.restyling_known(ANOTHER_PROJECT).await);
 }

@@ -89,16 +89,24 @@ impl RefusalsCore {
     }
 
     /// Forgets refusals too old to be tried again, at most `at_most` of each kind,
-    /// and answers how many it forgot.
+    /// and deletes whole those nobody acknowledged within `UNACKNOWLEDGED_KEPT_FOR`.
+    /// It answers how many it forgot.
     pub async fn forget_old(&self, at_most: u64) -> Result<u64, RefusalsError> {
-        let before = crate::refusal::retriable_since(self.clock.now());
+        let now = self.clock.now();
+        let before = crate::refusal::retriable_since(now);
+        let unacknowledged_before = now - crate::refusal::UNACKNOWLEDGED_KEPT_FOR;
 
         transacting::retrying!(&*self.transactions, |transaction| {
-            Ok::<_, RefusalsError>(
-                self.catalog
-                    .forget_old(transaction, before, at_most)
-                    .await?,
-            )
+            let forgotten = self
+                .catalog
+                .forget_old(transaction, before, at_most)
+                .await?;
+            let deleted = self
+                .catalog
+                .forget_unacknowledged(transaction, unacknowledged_before, at_most)
+                .await?;
+
+            Ok::<_, RefusalsError>(forgotten + deleted)
         })
     }
 

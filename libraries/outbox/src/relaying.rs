@@ -144,7 +144,41 @@ async fn swept(outbox: &dyn Outbox, cadence: Cadence, stopped: &mut watch::Recei
         tracing::info!(gone, "swept published outbox entries");
     }
 
-    gone
+    gone + swept_never_published(outbox, cadence, before, stopped).await
+}
+
+async fn swept_never_published(
+    outbox: &dyn Outbox,
+    cadence: Cadence,
+    before: OffsetDateTime,
+    stopped: &mut watch::Receiver<bool>,
+) -> u64 {
+    let mut lost = 0;
+
+    while !*stopped.borrow() {
+        match outbox
+            .delete_never_published(before, cadence.sweep_at_most)
+            .await
+        {
+            Ok(taken) => {
+                lost += taken;
+
+                if taken < cadence.sweep_at_most as u64 {
+                    break;
+                }
+            }
+            Err(why) => {
+                tracing::error!(error = %why, "the outbox could not be swept of what it never published");
+                break;
+            }
+        }
+    }
+
+    if lost > 0 {
+        tracing::error!(lost, "deleted outbox entries that could never be published");
+    }
+
+    lost
 }
 
 async fn waiting(every: std::time::Duration, stopped: &mut watch::Receiver<bool>) -> bool {
@@ -168,7 +202,7 @@ mod in_memory_tests {
         Message::opening(
             RoutingKey::parse("scene.idea.linked").expect("a plain key is fine"),
             serde_json::json!({ "scene": "scene_1", "idea": "idea_1" }),
-            OffsetDateTime::UNIX_EPOCH,
+            OffsetDateTime::now_utc(),
         )
     }
 
@@ -241,6 +275,10 @@ mod tests {
     }
 
     async fn a_waiting_message(pool: &PgPool) {
+        a_message_waiting_since(pool, OffsetDateTime::now_utc()).await;
+    }
+
+    async fn a_message_waiting_since(pool: &PgPool, happened: OffsetDateTime) {
         let mut transaction = PostgresTransactions::new(pool.clone())
             .begin()
             .await
@@ -251,7 +289,7 @@ mod tests {
             &Message::opening(
                 RoutingKey::parse("scene.idea.linked").expect("a plain key is fine"),
                 serde_json::json!({ "scene": "scene_1", "idea": "idea_1" }),
-                OffsetDateTime::UNIX_EPOCH,
+                happened,
             ),
         )
         .await
@@ -502,6 +540,39 @@ mod tests {
         );
 
         // and: none are left
+        let left: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox")
+            .fetch_one(&pool)
+            .await
+            .expect("counting should succeed");
+        assert_eq!(left, 0);
+
+        fixture.cleanup().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_sweep_deletes_a_message_that_waited_longer_than_entries_are_kept() {
+        // given: an outbox on postgres
+        let fixture = PostgresFixture::setup().await;
+        let pool = fixture.create_schema("sweeping").await;
+        crate::postgres::migrations()
+            .run(&pool)
+            .await
+            .expect("the schema should lay down");
+
+        // and: a message that happened long ago and never was published
+        a_message_waiting_since(&pool, OffsetDateTime::now_utc() - Duration::days(91)).await;
+
+        // when: a sweep runs
+        let outbox = PostgresOutbox::new(
+            pool.clone(),
+            Arc::new(FakePublisher::default()),
+            Arc::new(SystemClock),
+        );
+        let (_stopping, mut stopped) = watch::channel(false);
+        let gone = swept(&outbox, briskly(), &mut stopped).await;
+
+        // then: it is deleted
+        assert_eq!(gone, 1);
         let left: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox")
             .fetch_one(&pool)
             .await

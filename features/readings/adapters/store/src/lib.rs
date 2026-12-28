@@ -23,6 +23,7 @@ enum StoredReadingCopyEvent {
         times: StoredTimes,
     },
     Deleted,
+    MakerForgotten,
     Snapshotted {
         project: String,
         name: String,
@@ -170,6 +171,7 @@ impl From<&ReadingCopyEvent> for StoredReadingCopyEvent {
                 times: StoredTimes::from(*times),
             },
             ReadingCopyEvent::Deleted => Self::Deleted,
+            ReadingCopyEvent::MakerForgotten => Self::MakerForgotten,
             ReadingCopyEvent::Snapshotted {
                 project,
                 name,
@@ -215,6 +217,7 @@ impl TryFrom<StoredReadingCopyEvent> for ReadingCopyEvent {
             StoredReadingCopyEvent::Renamed { name } => Self::Renamed(named(&name)?),
             StoredReadingCopyEvent::Extended { times } => Self::Extended(Times::try_from(times)?),
             StoredReadingCopyEvent::Deleted => Self::Deleted,
+            StoredReadingCopyEvent::MakerForgotten => Self::MakerForgotten,
             StoredReadingCopyEvent::Snapshotted {
                 project,
                 name,
@@ -277,6 +280,7 @@ mod tests {
             ReadingCopyEvent::Renamed(a_name("For Lena, again")),
             ReadingCopyEvent::Extended(times()),
             ReadingCopyEvent::Deleted,
+            ReadingCopyEvent::MakerForgotten,
         ];
         for made_by in [
             Agent::System,

@@ -28,7 +28,8 @@ impl CatalogError {
 /// `forget-old-refusals` acts on refusals whose message is older than `RETRIABLE_FOR`.
 /// It deletes an acknowledged one.
 /// An unacknowledged one only loses its message's payload.
-/// The rest of it stays until someone acknowledges it.
+/// The rest of it stays until someone acknowledges it,
+/// or until its message is older than `UNACKNOWLEDGED_KEPT_FOR`, when `forget-old-refusals` deletes it whole.
 #[async_trait]
 pub trait RefusalCatalog: Send + Sync {
     /// Keeps a listener giving up on a message as the refusal `refusal`.
@@ -83,6 +84,15 @@ pub trait RefusalCatalog: Send + Sync {
     /// An unacknowledged one only loses its payload.
     /// The refusal itself is kept for whoever reads why it was refused.
     async fn forget_old(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError>;
+
+    /// Deletes whole the refusals nobody acknowledged whose message happened before `before`,
+    /// at most `at_most` of them, with why they were refused. Returns how many it deleted.
+    async fn forget_unacknowledged(
         &self,
         transaction: &mut Transaction,
         before: OffsetDateTime,

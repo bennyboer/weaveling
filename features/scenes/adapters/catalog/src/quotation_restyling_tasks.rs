@@ -128,4 +128,15 @@ impl QuotationRestylingTasks for InMemoryQuotationRestylingTasks {
     ) -> Result<Option<QuotationRestylingProgress>, QuotationRestylingTaskError> {
         Ok(self.latest().get(project).map(|known| known.progress))
     }
+
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<(), QuotationRestylingTaskError> {
+        self.undo_on_rollback(transaction)?;
+        self.latest().remove(project);
+
+        Ok(())
+    }
 }

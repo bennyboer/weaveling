@@ -1,5 +1,5 @@
 use assets_contract::OwnerDTO;
-use assets_core::AssetId;
+use assets_core::{AssetId, Holders, UploadsSorted};
 use assets_messaging::{SWEEP_OWNER, SweepAssetsOfDeletedOwnerListener, SweepOwnerDTO};
 use messaging::{Listener, Message, RoutingKey};
 use projects_contract::RENAMED;
@@ -121,6 +121,51 @@ async fn the_own_assets_of_a_deleted_account_are_swept_but_not_its_uploads_into_
     // then: her portrait is gone, and the loom keeps her photo
     assert!(!still_there(&wired, &portrait).await);
     assert!(still_there(&wired, &photo).await);
+}
+
+#[tokio::test]
+async fn a_swept_account_is_counted_for_nothing_named_by_none_of_its_uploads_and_its_limit_goes() {
+    // given: Ada's photo in the loom and her portrait, and a limit of her own
+    let (wired, photo, _) = ada_having_uploaded().await;
+    wired.adas_own_limit(Some(7)).await;
+
+    // when: Ada's deletion is heard and her sweep runs
+    inboxed(people(&wired))
+        .handle(&ada_deleted(5))
+        .await
+        .expect("a deletion is taken in");
+    swept(&wired, &wired.follow_ups().await).await;
+
+    // then: she is counted for nothing, and no account is listed as holding anything
+    assert_eq!(wired.usage().await.account, 0);
+    assert!(wired.held(Holders::Accounts, None).await.is_empty());
+    // and: the loom still holds her photo, which no longer names her
+    assert!(still_there(&wired, &photo).await);
+    assert_eq!(wired.held(Holders::Projects, None).await.len(), 1);
+    let listed = wired
+        .assets
+        .uploads_of(UploadsSorted::Newest, None, None, 10, &wiring::ada())
+        .await
+        .expect("listing should succeed");
+    assert!(
+        listed.listed.is_empty(),
+        "nothing is told to be hers any more"
+    );
+    // and: her own limit is gone, so the limit of every account holds again
+    assert_eq!(
+        wired
+            .assets
+            .usage_of(&wiring::ada())
+            .await
+            .expect("asking should succeed")
+            .most,
+        wired
+            .assets
+            .usage_of(&wiring::bo())
+            .await
+            .expect("asking should succeed")
+            .most
+    );
 }
 
 #[tokio::test]

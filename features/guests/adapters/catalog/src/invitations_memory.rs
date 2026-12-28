@@ -138,6 +138,30 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
         Ok(standing)
     }
 
+    async fn standing_issued_before(
+        &self,
+        before: OffsetDateTime,
+        after: Option<&GuestInvitationId>,
+        at_most: usize,
+    ) -> Result<Vec<GuestInvitationId>, CatalogError> {
+        let mut due: Vec<GuestInvitationId> = self
+            .kept()
+            .listed
+            .values()
+            .filter(|summary| {
+                summary.withdrawn_at.is_none()
+                    && summary.deleted_at.is_none()
+                    && summary.issued_at < before
+                    && after.is_none_or(|after| summary.id > *after)
+            })
+            .map(|summary| summary.id)
+            .collect();
+        due.sort();
+        due.truncate(at_most);
+
+        Ok(due)
+    }
+
     async fn withdrawn_before(
         &self,
         before: OffsetDateTime,

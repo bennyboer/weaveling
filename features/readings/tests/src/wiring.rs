@@ -14,7 +14,7 @@ use live::{Broadcaster, Topics};
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
 use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
-use readings_core::{AccountParts, KnownBooks, KnownSceneTexts, ReadingsCore};
+use readings_core::{AccountParts, KnownBooks, KnownSceneTexts, ReadingCopyEvent, ReadingsCore};
 use tombstones::InMemoryTombstones;
 use transacting::InMemoryTransactions;
 use wiring::{Context, Heard, Messaging, Secrets};
@@ -54,6 +54,10 @@ impl Bench {
         let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
         let outbox = Arc::new(InMemoryOutbox::new(dispatcher.clone(), self.clock.clone()));
         let contents = Arc::new(InMemoryReadingCopyContents::new());
+        let events = Arc::new(InMemoryEventStore::enqueuing_to(
+            outbox.clone(),
+            readings_messaging::message_for,
+        ));
         let guest_access = Arc::new(InMemoryGuestAccess::new(self.tombstones.clone()));
         let ports = readings_wiring::Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
@@ -65,10 +69,7 @@ impl Bench {
             ))),
             guest_access: guest_access.clone(),
             reading_copy_contents: contents.clone(),
-            events: Arc::new(InMemoryEventStore::enqueuing_to(
-                outbox.clone(),
-                readings_messaging::message_for,
-            )),
+            events: events.clone(),
             tombstones: Arc::new(self.tombstones),
             transactions: Arc::new(InMemoryTransactions::new()),
             heard: Heard {
@@ -103,6 +104,7 @@ impl Bench {
             listeners: wired.listeners,
             contents,
             guest_access,
+            events,
             outbox,
             consuming: DeliveryConsumer::new(dispatcher, deliveries, context.clock.clone()),
         }
@@ -131,6 +133,7 @@ pub struct Wired {
     pub listeners: Vec<Arc<dyn Listener>>,
     pub contents: Arc<InMemoryReadingCopyContents>,
     pub guest_access: Arc<InMemoryGuestAccess>,
+    pub events: Arc<InMemoryEventStore<ReadingCopyEvent>>,
     outbox: Arc<InMemoryOutbox>,
     consuming: DeliveryConsumer,
 }

@@ -18,6 +18,7 @@ mod known_project_guest;
 #[cfg(test)]
 mod known_project_guest_tests;
 mod known_project_guests;
+mod left_behind;
 mod mailing;
 mod names;
 mod one_time_tokens;
@@ -49,8 +50,8 @@ pub use guest_name::{GuestName, InvalidGuestName};
 pub use guest_session::{GuestSession, GuestSessions};
 pub use guests::{
     AccountParts, DELETED_KEPT_FOR, ENDED_KEPT_FOR, GUEST_TRIES, Guards, GuestStores, GuestTries,
-    GuestsCore, InvitationAsked, OPEN_INVITATIONS_PER_SUBJECT, ProjectParts, Remembered,
-    SHUT_OUT_SETTLES_AFTER, UNCONTACTED_KEPT_FOR,
+    GuestsCore, INACTIVE_KEPT_FOR, InvitationAsked, OPEN_INVITATIONS_PER_SUBJECT, ProjectParts,
+    Remembered, SHUT_OUT_SETTLES_AFTER, UNCONTACTED_KEPT_FOR,
 };
 pub use id::{GuestId, GuestInvitationId, KnownProjectGuestId};
 pub use invitation::{

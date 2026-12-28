@@ -60,6 +60,7 @@ CREATE TABLE guests (
     email            TEXT COLLATE "C",
     access_token     TEXT COLLATE "C",
     joined_at        BIGINT      NOT NULL,
+    last_active_at   BIGINT      NOT NULL,
     shut_out_at      BIGINT     ,
     shut_out_settled BOOLEAN          NOT NULL DEFAULT FALSE,
     through_meant    TEXT NOT NULL CHECK (through_meant IN ('anyone', 'address', 'account')),
@@ -79,6 +80,8 @@ CREATE INDEX guests_by_invitation ON guests (invitation, email);
 CREATE INDEX guests_by_account ON guests (account, joined_at) WHERE account IS NOT NULL;
 
 CREATE INDEX guests_by_subject ON guests (subject_kind, subject_id, joined_at);
+
+CREATE INDEX guests_by_last_active ON guests (last_active_at, guest) WHERE account IS NULL;
 
 CREATE TABLE guest_sessions (
     digest           TEXT COLLATE "C" PRIMARY KEY,

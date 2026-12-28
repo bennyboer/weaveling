@@ -185,6 +185,14 @@ impl<K: QuotationRestylingTasks> Committing<'_, K> {
 
         Ok(counted)
     }
+
+    async fn forget_task(&self, project: &ProjectLink) -> Result<(), QuotationRestylingTaskError> {
+        let mut transaction = self.begun().await;
+        self.kept.forget(&mut transaction, project).await?;
+        Self::finished(transaction).await;
+
+        Ok(())
+    }
 }
 
 impl<K> Deref for Committing<'_, K> {
@@ -641,6 +649,34 @@ pub async fn another_book_is_begun_on_its_own(
     assert!(begun(tasks, "project_2", 3, 1).await);
 }
 
+pub async fn a_forgotten_task_keeps_no_progress_and_leaves_the_others(
+    tasks: &Committing<'_, impl QuotationRestylingTasks>,
+) {
+    // given: changes begun in two books
+    begun(tasks, "project_1", 3, 7).await;
+    begun(tasks, "project_2", 3, 1).await;
+
+    // when: the first book's task is forgotten
+    tasks
+        .forget_task(&a_project("project_1"))
+        .await
+        .expect("forgetting should succeed");
+
+    // then: it has no progress and stands nowhere
+    assert_eq!(progress(tasks).await, None);
+    assert_eq!(standing(tasks, "project_1").await, None);
+    // and: the other book's task stays
+    assert_eq!(
+        standing(tasks, "project_2").await,
+        standing_at(3, None, false)
+    );
+    // and: forgetting it again does not fail
+    tasks
+        .forget_task(&a_project("project_1"))
+        .await
+        .expect("forgetting again should succeed");
+}
+
 pub async fn a_book_never_restyled_has_no_progress(
     tasks: &Committing<'_, impl QuotationRestylingTasks>,
 ) {
@@ -993,6 +1029,10 @@ macro_rules! conformance_tests {
         );
         $crate::suite::restyling_case!($workbench, another_book_is_begun_on_its_own);
         $crate::suite::restyling_case!($workbench, a_book_never_restyled_has_no_progress);
+        $crate::suite::restyling_case!(
+            $workbench,
+            a_forgotten_task_keeps_no_progress_and_leaves_the_others
+        );
         $crate::suite::restyling_case!(
             $workbench,
             a_restyling_counts_its_pages_until_it_is_finished

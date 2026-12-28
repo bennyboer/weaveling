@@ -992,6 +992,7 @@ refusal-by-readings-let-guests-read = Um convidado que entrou não chegou à par
 refusal-by-readings-remember-account-names = O cadastro ou a exclusão de uma conta não chegou à parte de leitura. As cópias de leitura dela podem não mostrar quem as fez, ou ainda mostrar uma conta excluída.
 refusal-by-readings-remember-roles = Uma mudança nos membros de um projeto não chegou à parte de leitura. A obra do projeto pode ser mostrada às pessoas erradas.
 refusal-by-readings-remember-standing = A parte de leitura não soube que um projeto foi criado, movido para a lixeira, restaurado ou excluído. A obra dele pode ser mostrada enquanto ele está na lixeira, ou não ser mostrada depois que foi restaurado.
+refusal-by-readings-forget-makers-of-deleted-accounts = A parte de leitura não soube que uma conta foi excluída. As cópias de leitura dela continuam a nomeá-la como autora.
 refusal-by-readings-sweep-copies-of-deleted-project = A parte de leitura não soube que um projeto foi excluído. As cópias de leitura dele continuam armazenadas até o dia de exclusão de cada uma, ou para sempre.
 refusal-by-remember-pictures = A parte de membros não soube que uma conta alterou ou removeu a foto. As listas de membros mostram a foto antiga, ou a inicial, dessa conta.
 refusal-by-remember-project-members = Uma mudança nos membros de um projeto não chegou à parte de contas. Uma conta pode ser excluída enquanto ainda é a última dona de um projeto do qual outras pessoas fazem parte. Ou uma conta pode ser impedida de ser excluída embora não seja uma dona assim.

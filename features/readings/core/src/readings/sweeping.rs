@@ -1,4 +1,5 @@
-use eventsourcing::{Agent, AggregateId, ServiceError};
+use eventsourcing::{AccountId, Agent, AggregateId, ServiceError};
+use transacting::Transaction;
 
 use crate::error::ReadingsError;
 use crate::id::ReadingCopyId;
@@ -36,6 +37,47 @@ impl ReadingsCore {
         }
 
         Ok(())
+    }
+
+    /// Forgets, as the system, that a deleted account made copies; the copies stay with their projects.
+    /// Each copy's past events are compacted into one snapshot, so they no longer name the account,
+    /// and the messages they went out as are forgotten too.
+    pub async fn forget_maker(
+        &self,
+        within: Option<&mut Transaction>,
+        account: &AccountId,
+    ) -> Result<(), ReadingsError> {
+        let made = self.copies.made_by(account).await?;
+
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            for copy in &made {
+                let aggregate = AggregateId::from(copy);
+                let Some(forgotten) = self
+                    .events
+                    .execute_if_any(
+                        transaction,
+                        &aggregate,
+                        ReadingCopyCommand::ForgetMaker(account.clone()),
+                        &Agent::System,
+                    )
+                    .await?
+                else {
+                    continue;
+                };
+                if forgotten.events.is_empty() {
+                    continue;
+                }
+                self.events
+                    .compact(transaction, &aggregate, &Agent::System)
+                    .await?;
+                self.events
+                    .forget_published(transaction, &aggregate)
+                    .await?;
+                self.catalogue(Some(&mut *transaction), copy).await?;
+            }
+
+            Ok(())
+        })
     }
 
     /// Deletes a copy as the system, with what it holds; whether it was there to delete.

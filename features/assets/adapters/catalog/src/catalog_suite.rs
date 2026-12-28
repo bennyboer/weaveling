@@ -1189,6 +1189,76 @@ pub async fn an_asset_remembered_again_counts_as_it_stands_now_and_nowhere_it_wa
     );
 }
 
+pub async fn an_uploader_forgotten_counts_for_nobody_and_their_uploads_stay_with_the_project<
+    W: Workbench,
+>(
+    bench: &W,
+) {
+    // given: Ada uploading into the loom twice, Grace once
+    let gone_later = an_asset(1);
+    for (id, uploader, total_size) in [
+        (gone_later, ada(), 100),
+        (an_asset(2), ada(), 20),
+        (an_asset(3), grace(), 4_000),
+    ] {
+        remembered(
+            bench,
+            &a_summary(id, Owner::Project(the_loom()), Some(uploader), total_size),
+        )
+        .await;
+    }
+
+    // when: Ada is forgotten as an uploader, twice
+    for _ in 0..2 {
+        let mut transaction = bench
+            .transactions()
+            .begin()
+            .await
+            .expect("beginning should succeed");
+        bench
+            .store()
+            .forget_uploader(&mut transaction, &ada())
+            .await
+            .expect("forgetting should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("finishing should succeed");
+    }
+
+    // then: her uploads count for the loom and the installation, and for no account
+    assert_eq!(
+        usage(bench, Some(&ada()), Some(&the_loom())).await,
+        Usage {
+            instance: 4_120,
+            account: 0,
+            project: 4_120,
+        }
+    );
+    // and: only Grace is listed among the accounts
+    assert_eq!(
+        held(bench, Holders::Accounts, Sorted::ById, None, 10)
+            .await
+            .into_iter()
+            .map(|held| held.id)
+            .collect::<Vec<_>>(),
+        [grace().to_string()]
+    );
+
+    // when: one of Ada's uploads is forgotten afterwards
+    forgotten(bench, &gone_later).await;
+
+    // then: it is taken off the loom and the installation, and no account goes below nothing
+    assert_eq!(
+        usage(bench, Some(&ada()), Some(&the_loom())).await,
+        Usage {
+            instance: 4_020,
+            account: 0,
+            project: 4_020,
+        }
+    );
+}
+
 #[macro_export]
 macro_rules! catalog_conformance_case {
     ($workbench:ty, $case:ident) => {
@@ -1254,6 +1324,10 @@ macro_rules! catalog_conformance_tests {
             the_images_of_a_project_are_listed_the_newest_first_whoever_uploaded_them
         );
         $crate::catalog_conformance_case!($workbench, an_upload_forgotten_is_listed_no_more);
+        $crate::catalog_conformance_case!(
+            $workbench,
+            an_uploader_forgotten_counts_for_nobody_and_their_uploads_stay_with_the_project
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             the_assets_of_an_owner_are_found_by_id_at_most_so_many

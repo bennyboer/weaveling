@@ -57,6 +57,14 @@ const STANDING_ISSUED_BEFORE_LEAVING: &str = "
     ORDER BY invitation
 ";
 
+const STANDING_ISSUED_BEFORE: &str = "
+    SELECT invitation FROM guest_invitations
+    WHERE withdrawn_at IS NULL AND deleted_at IS NULL AND issued_at < ?1
+      AND (?2 IS NULL OR invitation > ?2)
+    ORDER BY invitation
+    LIMIT ?3
+";
+
 const WITHDRAWN_BEFORE: &str = "
     SELECT invitation FROM guest_invitations
     WHERE deleted_at IS NULL AND withdrawn_at < ?1
@@ -245,6 +253,23 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
                 .bind(account.as_str())
                 .bind(i64::try_from(leaving_version.count()).map_err(CatalogError::backend)?)
                 .fetch_all(sqlite::reader(within, &self.pool).map_err(CatalogError::backend)?)
+                .await
+                .map_err(CatalogError::backend)?,
+        )
+    }
+
+    async fn standing_issued_before(
+        &self,
+        before: OffsetDateTime,
+        after: Option<&GuestInvitationId>,
+        at_most: usize,
+    ) -> Result<Vec<GuestInvitationId>, CatalogError> {
+        to_invitation_ids(
+            sqlx::query_scalar::<_, String>(STANDING_ISSUED_BEFORE)
+                .bind(clock::in_microseconds(before))
+                .bind(after.map(ToString::to_string))
+                .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
+                .fetch_all(&self.pool)
                 .await
                 .map_err(CatalogError::backend)?,
         )

@@ -210,6 +210,30 @@ impl RefusalCatalog for InMemoryRefusalCatalog {
 
         Ok(deleted + u64::try_from(blanked).expect("a count of refusals fits"))
     }
+
+    async fn forget_unacknowledged(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        let mut kept = self.write();
+
+        let mut deleted = 0;
+        kept.refusals.retain(|_, refusal| {
+            let gone = refusal.message.occurred_at < before
+                && refusal.acknowledged_at.is_none()
+                && deleted < at_most;
+            if gone {
+                deleted += 1;
+            }
+
+            !gone
+        });
+
+        Ok(deleted)
+    }
 }
 
 #[cfg(test)]

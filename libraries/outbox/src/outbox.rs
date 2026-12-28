@@ -50,11 +50,12 @@ pub struct Delivered {
 /// is enqueued: its receivers keep only the newest, so the older ones are worth nothing.
 /// Cleaned up: the sweep of each `RelayTask` calls `delete_published`.
 /// It deletes messages published longer ago than `KEPT_FOR`.
+/// The same sweep calls `delete_never_published`.
+/// It deletes a message still waiting that happened longer ago than `KEPT_FOR`, as it could never be published.
+/// It logs an error when it does, since such a message is lost.
 /// `EventStore::forget` deletes an aggregate's published messages sooner,
 /// together with its stream, so no feature can forget one and keep the other.
 /// `EventStore::forget_published` does the same for a stream that is kept.
-/// A message not yet published is never deleted.
-// TODO D5: forget a message that could not be published for 90 days
 #[async_trait]
 pub trait Outbox: Send + Sync {
     async fn enqueue_within(
@@ -69,6 +70,14 @@ pub trait Outbox: Send + Sync {
     async fn delete_published(
         &self,
         before: OffsetDateTime,
+        at_most: i64,
+    ) -> Result<u64, OutboxError>;
+
+    /// Deletes the messages still waiting that happened before the time given, the oldest first,
+    /// at most `at_most` of them. Returns how many it deleted.
+    async fn delete_never_published(
+        &self,
+        happened_before: OffsetDateTime,
         at_most: i64,
     ) -> Result<u64, OutboxError>;
 

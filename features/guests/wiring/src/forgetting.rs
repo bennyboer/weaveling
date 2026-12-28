@@ -155,6 +155,42 @@ impl Chore for ForgetUncontactedKnownGuests {
     }
 }
 
+/// Once a day, forgets the guests without an account whose last request was 90 days ago or more,
+/// then withdraws the invitations made as long ago that no guest is left of.
+pub struct ForgetInactiveGuests {
+    guests: GuestsCore,
+}
+
+impl ForgetInactiveGuests {
+    pub fn new(guests: GuestsCore) -> Self {
+        Self { guests }
+    }
+}
+
+#[async_trait]
+impl Chore for ForgetInactiveGuests {
+    fn named(&self) -> &'static str {
+        "forget-inactive-guests"
+    }
+
+    fn every(&self) -> Duration {
+        Duration::from_secs(24 * 60 * 60)
+    }
+
+    async fn carry_out(&self) -> Result<u64, Box<dyn Error + Send + Sync>> {
+        let forgotten = self
+            .guests
+            .forget_inactive_guests(AT_MOST_EACH_ROUND)
+            .await?;
+        let withdrawn = self
+            .guests
+            .withdraw_unused_invitations(AT_MOST_EACH_ROUND)
+            .await?;
+
+        Ok(u64::try_from(forgotten + withdrawn)?)
+    }
+}
+
 /// How many sessions are forgotten in each transaction.
 const SESSIONS_EACH_BATCH: u64 = 500;
 

@@ -40,7 +40,8 @@ use wiring::{Assembled, Context, Feature, Heard, Snapshots, Storage, Unprepared,
 
 use crate::forgetting::{
     DeleteEndedGuestInvitations, DropPendingGuestInvitations, ForgetDeletedGuestInvitations,
-    ForgetRunOutGuestSessions, ForgetUncontactedKnownGuests, SettleGuestsShutOuts,
+    ForgetInactiveGuests, ForgetRunOutGuestSessions, ForgetUncontactedKnownGuests,
+    SettleGuestsShutOuts,
 };
 
 pub struct Ports {
@@ -147,6 +148,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(DropPendingGuestInvitations::new(guests.clone())),
             Arc::new(SettleGuestsShutOuts::new(guests.clone())),
             Arc::new(ForgetUncontactedKnownGuests::new(guests.clone())),
+            Arc::new(ForgetInactiveGuests::new(guests.clone())),
             Arc::new(ForgetRunOutGuestSessions::new(
                 guests.clone(),
                 context.clock.clone(),
@@ -572,6 +574,7 @@ mod tests {
                 "drop-pending-guest-invitations",
                 "settle-guests-shut-outs",
                 "forget-uncontacted-known-guests",
+                "forget-inactive-guests",
                 "forget-run-out-guest-sessions",
                 "forget-old-guests-tries",
                 "forget-old-guests-tombstones",

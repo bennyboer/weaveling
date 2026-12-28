@@ -249,13 +249,15 @@ mod tests {
         let ports = RefusalFeature::in_memory(&context, None)
             .await
             .expect("the ports should be ready");
-        // and: an old refusal acknowledged, an old one not, and a recent one
+        // and: an old refusal acknowledged, an old one not, one nobody acknowledged for long, and a recent one
         let old = NOW - refusals_core::RETRIABLE_FOR - time::Duration::DAY;
+        let long_ago = NOW - refusals_core::UNACKNOWLEDGED_KEPT_FOR - time::Duration::DAY;
         transacting::retrying!(&*ports.transactions, |transaction| {
             for (id, routing, occurred_at) in [
                 (1, "idea.captured", old),
                 (2, "idea.retitled", old),
                 (3, "idea.discarded", NOW),
+                (4, "idea.restored", long_ago),
             ] {
                 ports
                     .catalog
@@ -302,8 +304,9 @@ mod tests {
         let forgotten = chore.carry_out().await.expect("forgetting should succeed");
 
         // then: the old acknowledged one is gone, the old one not acknowledged keeps only that it happened
+        // and: the one nobody acknowledged for long is gone whole
         assert_eq!(chore.every(), Duration::from_secs(60 * 60));
-        assert_eq!(forgotten, 2);
+        assert_eq!(forgotten, 4);
         let mut left: Vec<(String, serde_json::Value)> = ports
             .catalog
             .found(

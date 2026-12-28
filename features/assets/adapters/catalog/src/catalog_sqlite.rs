@@ -32,6 +32,10 @@ const REMEMBER: &str = "
 
 const FORGET: &str = "DELETE FROM asset_summaries WHERE id = ?1";
 
+const FORGET_UPLOADER: &str = "UPDATE asset_summaries SET uploader = NULL WHERE uploader = ?1";
+
+const FORGET_USAGE: &str = "DELETE FROM asset_usage WHERE bound = ?1 AND id = ?2";
+
 const OWNED: &str = "
     SELECT id FROM asset_summaries
     WHERE owner_kind = ?1 AND owner = ?2
@@ -196,6 +200,27 @@ impl AssetCatalog for SqliteAssetCatalog {
         take_off_totals(connection, id).await?;
         sqlx::query(FORGET)
             .bind(id.to_string())
+            .execute(&mut *connection)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
+    }
+
+    async fn forget_uploader(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+    ) -> Result<(), CatalogError> {
+        let connection = sqlite::connection(transaction).map_err(CatalogError::backend)?;
+        sqlx::query(FORGET_UPLOADER)
+            .bind(account.to_string())
+            .execute(&mut *connection)
+            .await
+            .map_err(CatalogError::backend)?;
+        sqlx::query(FORGET_USAGE)
+            .bind(ACCOUNT)
+            .bind(account.to_string())
             .execute(&mut *connection)
             .await
             .map_err(CatalogError::backend)?;

@@ -230,6 +230,28 @@ impl Outbox for InMemoryOutbox {
         Ok(gone)
     }
 
+    async fn delete_never_published(
+        &self,
+        happened_before: OffsetDateTime,
+        at_most: i64,
+    ) -> Result<u64, OutboxError> {
+        let mut entries = self.entries();
+        let mut gone = 0;
+
+        entries.held.retain(|entry| {
+            let stuck = entry.published_at.is_none() && entry.message.occurred_at < happened_before;
+
+            if stuck && gone < at_most.max(0) as u64 {
+                gone += 1;
+                return false;
+            }
+
+            true
+        });
+
+        Ok(gone)
+    }
+
     async fn notifications(&self) -> Result<Box<dyn Notifications>, OutboxError> {
         Ok(Box::new(Waiting(self.waiting.clone())))
     }

@@ -72,6 +72,8 @@ const PROGRESSED: &str = "
     WHERE project = $1 AND latest_change = $2 AND cursor IS NOT DISTINCT FROM $3 AND finished = FALSE
 ";
 
+const FORGET_TASK: &str = "DELETE FROM quotation_restyling_tasks WHERE project = $1";
+
 const PROGRESS: &str = "
     SELECT latest_change, total, done, finished
     FROM quotation_restyling_tasks
@@ -339,5 +341,21 @@ impl QuotationRestylingTasks for PostgresQuotationRestylingTasks {
                 .try_get("finished")
                 .map_err(QuotationRestylingTaskError::backend)?,
         }))
+    }
+
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<(), QuotationRestylingTaskError> {
+        sqlx::query(FORGET_TASK)
+            .bind(project.to_string())
+            .execute(
+                postgres::connection(transaction).map_err(QuotationRestylingTaskError::backend)?,
+            )
+            .await
+            .map_err(QuotationRestylingTaskError::backend)?;
+
+        Ok(())
     }
 }

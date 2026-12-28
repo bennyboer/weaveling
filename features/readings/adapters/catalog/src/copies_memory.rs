@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
+use eventsourcing::{AccountId, Agent};
 use readings_core::{
     CatalogError, ProjectLink, ReadingCopyCatalog, ReadingCopyId, ReadingCopySummary,
 };
@@ -85,6 +86,17 @@ impl ReadingCopyCatalog for InMemoryReadingCopyCatalog {
         copies.sort_by_key(|summary| Reverse((summary.made_at, summary.copy)));
 
         Ok(copies)
+    }
+
+    async fn made_by(&self, account: &AccountId) -> Result<Vec<ReadingCopyId>, CatalogError> {
+        let maker = Agent::Account(account.clone());
+
+        Ok(self
+            .read()
+            .values()
+            .filter(|summary| summary.made_by == maker)
+            .map(|summary| summary.copy)
+            .collect())
     }
 
     async fn due_for_deletion(

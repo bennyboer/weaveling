@@ -121,6 +121,21 @@ impl AssetCatalog for InMemoryAssetCatalog {
         Ok(())
     }
 
+    async fn forget_uploader(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.kept()
+            .summaries
+            .values_mut()
+            .filter(|summary| summary.uploader.as_ref() == Some(account))
+            .for_each(|summary| summary.uploader = None);
+
+        Ok(())
+    }
+
     async fn usage_within(
         &self,
         _transaction: &mut Transaction,

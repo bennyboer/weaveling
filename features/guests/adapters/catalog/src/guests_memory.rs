@@ -27,6 +27,7 @@ pub struct InMemoryGuestCatalog {
 #[derive(Default, Clone)]
 struct Guests {
     listed: HashMap<GuestId, GuestSummary>,
+    last_active: HashMap<GuestId, OffsetDateTime>,
 }
 
 impl InMemoryGuestCatalog {
@@ -89,6 +90,9 @@ impl GuestCatalog for InMemoryGuestCatalog {
             .is_none_or(|known| known.version < summary.version)
         {
             kept.listed.insert(summary.id, summary.clone());
+            kept.last_active
+                .entry(summary.id)
+                .or_insert(summary.joined_at);
         }
 
         Ok(())
@@ -158,7 +162,11 @@ impl GuestCatalog for InMemoryGuestCatalog {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.kept().listed.remove(guest);
+        {
+            let mut kept = self.kept();
+            kept.listed.remove(guest);
+            kept.last_active.remove(guest);
+        }
 
         self.tombstones
             .lay_again(
@@ -169,6 +177,45 @@ impl GuestCatalog for InMemoryGuestCatalog {
             )
             .await
             .map_err(CatalogError::backend)
+    }
+
+    async fn mark_active(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        if let Some(last_active) = self.kept().last_active.get_mut(guest)
+            && *last_active < at
+        {
+            *last_active = at;
+        }
+
+        Ok(())
+    }
+
+    async fn inactive_since(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<GuestId>, CatalogError> {
+        let kept = self.kept();
+        let mut due: Vec<(OffsetDateTime, GuestId)> = kept
+            .listed
+            .values()
+            .filter(|summary| summary.who.account().is_none())
+            .filter_map(|summary| {
+                kept.last_active
+                    .get(&summary.id)
+                    .map(|at| (*at, summary.id))
+            })
+            .filter(|(at, _)| *at < before)
+            .collect();
+        due.sort();
+        due.truncate(at_most);
+
+        Ok(due.into_iter().map(|(_, guest)| guest).collect())
     }
 
     async fn shut_out_unsettled_before(

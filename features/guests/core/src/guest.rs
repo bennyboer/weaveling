@@ -191,8 +191,11 @@ pub enum GuestEvent {
 /// Kept so that the guest can come back and act as themselves.
 /// Cleaned up: forgotten whole with the invitation they joined through.
 /// `forget-deleted-guest-invitations` does this 30 days after the invitation was deleted.
-/// Deleting an account does not reach a guest who joined as that account.
-// TODO D3 and D4: forget a guest who joined as a swept account, and one not active for 90 days
+/// `guests-remember-account-names` forgets a guest who joined as an account once the account is deleted.
+/// `forget-inactive-guests` forgets a guest without an account 90 days after their last request.
+/// They are not told, as they can simply be invited again.
+/// A guest who joined as an account is not forgotten for being inactive.
+/// Their requests are made as the account and never reach this feature, so it cannot tell when they were last active.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Guest {
     joined: Joining,

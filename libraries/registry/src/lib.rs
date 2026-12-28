@@ -36,9 +36,9 @@ pub enum RegistryError {
 /// as the blocks feature names whoever blocks, an account's id or an address's digest.
 /// It keeps which id holds a key of a kind, such as a project's board.
 /// Kept so that one key has one holder only.
-/// Cleaned up: a feature releases a claim when it forgets what holds it, as the blocks feature does.
-/// The other features' claims, keyed by a project or a scene alone, are not released yet.
-// TODO D5: forget a claim 90 days after its holder is gone, for the features that do not release their own
+/// Cleaned up: a feature releases a claim when it forgets what holds it.
+/// The blocks feature does so when it forgets a block.
+/// The boards and outline features do so when they forget a board or an outline, 90 days after it was discarded.
 #[async_trait]
 pub trait Registry: Send + Sync {
     async fn claim(

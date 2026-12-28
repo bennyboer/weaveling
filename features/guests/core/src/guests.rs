@@ -48,6 +48,10 @@ pub const DELETED_KEPT_FOR: Duration = Duration::days(30);
 /// How long a known guest without a guest left is kept after they were last contacted.
 pub const UNCONTACTED_KEPT_FOR: Duration = Duration::days(90);
 
+/// How long a guest without an account is kept after their last request,
+/// and an invitation that nobody joined through is kept after it was issued.
+pub const INACTIVE_KEPT_FOR: Duration = Duration::days(90);
+
 /// How long a guest stays shut out before it is no longer undone as a mistake, and settles.
 pub const SHUT_OUT_SETTLES_AFTER: Duration = Duration::days(7);
 
@@ -587,37 +591,47 @@ impl GuestsCore {
         guest: &GuestId,
         delete_comments: bool,
     ) -> Result<(), GuestsError> {
-        let key = AggregateId::from(guest);
-
         transacting::retrying!(&*self.transactions, |transaction| {
-            let joined = self
-                .guest_events
-                .latest(Some(&mut *transaction), &key)
-                .await?
-                .state
-                .joined()
-                .clone();
-            self.make_guest_unknown(transaction, *guest, &joined.project, &joined.who)
-                .await?;
-            self.guest_events
-                .execute(
-                    transaction,
-                    &key,
-                    GuestCommand::Forget { delete_comments },
-                    &Agent::System,
-                )
-                .await?;
-            self.guest_store
-                .forget(transaction, &key, GUEST_KIND)
+            self.forget_guest_within(transaction, guest, delete_comments)
                 .await
-                .map_err(ServiceError::<GuestRefused>::Store)?;
-            self.sessions.end_those_of(transaction, guest, None).await?;
-            self.guests
-                .forget(transaction, guest, self.clock.now())
-                .await?;
-
-            Ok::<_, GuestsError>(())
         })
+    }
+
+    /// Forgets a guest whole as `forget_guest` does, within the transaction given.
+    pub(crate) async fn forget_guest_within(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        delete_comments: bool,
+    ) -> Result<(), GuestsError> {
+        let key = AggregateId::from(guest);
+        let joined = self
+            .guest_events
+            .latest(Some(&mut *transaction), &key)
+            .await?
+            .state
+            .joined()
+            .clone();
+        self.make_guest_unknown(transaction, *guest, &joined.project, &joined.who)
+            .await?;
+        self.guest_events
+            .execute(
+                transaction,
+                &key,
+                GuestCommand::Forget { delete_comments },
+                &Agent::System,
+            )
+            .await?;
+        self.guest_store
+            .forget(transaction, &key, GUEST_KIND)
+            .await
+            .map_err(ServiceError::<GuestRefused>::Store)?;
+        self.sessions.end_those_of(transaction, guest, None).await?;
+        self.guests
+            .forget(transaction, guest, self.clock.now())
+            .await?;
+
+        Ok(())
     }
 
     /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:

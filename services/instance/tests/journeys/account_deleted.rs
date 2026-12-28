@@ -187,15 +187,17 @@ pub async fn a_deleted_account_leaves_what_it_gave_naming_nobody_and_nothing_els
         until(|| async { journey.backend.count("notifications", her_notices).await == 0 }).await,
         "notifications hears she was deleted and forgets her notices"
     );
-    // and: where she joined as herself, she is listed by no name
-    let joined: Value = server
-        .get(&format!("/api/guests?subject=reading_copy:{shared}"))
-        .await
-        .json();
-    assert_eq!(
-        (&joined[0]["with_account"], &joined[0]["name"]),
-        (&json!(true), &Value::Null),
-        "the guests keep that an account joined, never whose name it was"
+    // and: where she joined as herself, she is a guest no more
+    assert!(
+        until(|| async {
+            let joined: Value = server
+                .get(&format!("/api/guests?subject=reading_copy:{shared}"))
+                .await
+                .json();
+            joined.as_array().is_some_and(Vec::is_empty)
+        })
+        .await,
+        "the guests forget whoever joined as a deleted account"
     );
     // and: nothing was given up on the way
     let stuck = journey

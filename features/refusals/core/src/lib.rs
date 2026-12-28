@@ -11,6 +11,7 @@ pub use error::RefusalsError;
 pub use id::RefusalId;
 pub use redelivering::{Redelivering, RedeliveringError};
 pub use refusal::{
-    GivenUp, RETRIABLE_FOR, Refusal, RefusalFilter, RefusalsFound, RefusalsSummary, retriable_since,
+    GivenUp, RETRIABLE_FOR, Refusal, RefusalFilter, RefusalsFound, RefusalsSummary,
+    UNACKNOWLEDGED_KEPT_FOR, retriable_since,
 };
 pub use refusals::{RefusalsCore, RefusalsStores};

@@ -96,9 +96,8 @@ pub const LAST_VERSION: Version = Version::of(i64::MAX as u64);
 /// Until when each reading copy is open is kept in `known_reading_copies`, from readings-support.
 /// Cleaned up: a deleted scene or reading copy stops using its images.
 /// `assets-remember-scene-images` and `assets-remember-reading-copy-images` hear that.
+/// A deleted account stops using its picture, as `assets-remember-people` hears.
 /// This leaves a tombstone. `forget-old-asset-tombstones` forgets it after a while.
-/// The picture of a deleted account is not forgotten yet.
-// TODO D3: forget a swept account's picture use
 #[async_trait]
 pub trait AssetUses: Send + Sync {
     /// Stores that the holder uses exactly these assets for this purpose, replacing what it used for it before.

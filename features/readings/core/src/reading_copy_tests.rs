@@ -102,6 +102,56 @@ fn a_copy_is_made_of_a_project_under_a_name_by_whoever_made_it() {
 }
 
 #[test]
+fn a_copy_forgets_its_maker_once_asked_for_that_account_and_for_no_other() {
+    // given: a copy Hedy made
+    let copy = a_copy();
+
+    // expect: forgetting another account as its maker changes nothing
+    assert_eq!(
+        copy.decide(
+            ReadingCopyCommand::ForgetMaker(eventsourcing::AccountId::from("account_ada")),
+            &Agent::System
+        ),
+        Ok(vec![])
+    );
+
+    // when: Hedy is forgotten as its maker
+    let forgotten = decided(
+        &copy,
+        ReadingCopyCommand::ForgetMaker(eventsourcing::AccountId::from("account_hedy")),
+    )
+    .expect("forgetting should succeed");
+
+    // then: the system made it from now on, and the rest stays as it was
+    assert_eq!(forgotten.made_by(), &Agent::System);
+    assert_eq!(forgotten.name(), copy.name());
+    assert_eq!(forgotten.made_at(), copy.made_at());
+    // and: forgetting her once more changes nothing
+    assert_eq!(
+        forgotten.decide(
+            ReadingCopyCommand::ForgetMaker(eventsourcing::AccountId::from("account_hedy")),
+            &Agent::System
+        ),
+        Ok(vec![])
+    );
+}
+
+#[test]
+fn a_deleted_copy_forgets_its_maker_too() {
+    // given: a copy Hedy made and deleted
+    let deleted = decided(&a_copy(), ReadingCopyCommand::Delete).expect("deleting should succeed");
+
+    // expect: Hedy is forgotten as its maker all the same
+    assert_eq!(
+        deleted.decide(
+            ReadingCopyCommand::ForgetMaker(eventsourcing::AccountId::from("account_hedy")),
+            &Agent::System
+        ),
+        Ok(vec![ReadingCopyEvent::MakerForgotten])
+    );
+}
+
+#[test]
 fn a_copy_cannot_be_made_open_beyond_its_deletion() {
     // expect: open after it is deleted, or with no end though it is deleted, is refused
     for open_too_long in [times(days(91), days(90)), times(None, days(90))] {

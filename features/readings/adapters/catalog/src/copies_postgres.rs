@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use eventsourcing::AccountId;
 use readings_core::{
     CatalogError, ProjectLink, ReadingCopyCatalog, ReadingCopyId, ReadingCopySummary,
 };
@@ -35,6 +36,9 @@ const COPIES_OF: &str = "
     WHERE project = $1
     ORDER BY made_at DESC, copy DESC
 ";
+
+const MADE_BY: &str =
+    "SELECT copy FROM reading_copies WHERE made_by_kind = 'account' AND made_by = $1";
 
 const DUE_FOR_DELETION: &str = "
     SELECT copy FROM reading_copies
@@ -120,6 +124,22 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
             .map_err(CatalogError::backend)?
             .iter()
             .map(|row| kept_in(row).map_err(CatalogError::backend)?.summary())
+            .collect()
+    }
+
+    async fn made_by(&self, account: &AccountId) -> Result<Vec<ReadingCopyId>, CatalogError> {
+        sqlx::query(MADE_BY)
+            .bind(account.as_str())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?
+            .iter()
+            .map(|row| {
+                let copy: String = row.try_get("copy").map_err(CatalogError::backend)?;
+
+                copy.parse::<ReadingCopyId>()
+                    .map_err(|why| CatalogError::Backend(why.to_string().into()))
+            })
             .collect()
     }
 

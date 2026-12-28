@@ -15,6 +15,8 @@ mod joining_api;
 #[cfg(test)]
 mod known_project_guests_api;
 #[cfg(test)]
+mod left_behind_api;
+#[cfg(test)]
 mod mailing_joined_api;
 #[cfg(test)]
 mod members_gone_api;

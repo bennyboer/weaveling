@@ -992,6 +992,7 @@ refusal-by-readings-let-guests-read = A guest who joined did not reach the readi
 refusal-by-readings-remember-account-names = An account's sign-up or deletion did not reach the readings feature. Its reading copies may name no maker, or still name a deleted account.
 refusal-by-readings-remember-roles = A change to a project's members did not reach the readings feature. The wrong people may be shown the project's book.
 refusal-by-readings-remember-standing = The readings feature did not learn that a project was started, put in the trash, restored or deleted. Its book may be shown while it is in the trash, or not shown after it was restored.
+refusal-by-readings-forget-makers-of-deleted-accounts = The readings feature did not learn that an account was deleted. Its reading copies keep naming it as their maker.
 refusal-by-readings-sweep-copies-of-deleted-project = The readings feature did not learn that a project was deleted. Its reading copies stay stored until each one's day of deletion, or for good.
 refusal-by-remember-pictures = The members feature did not learn that an account changed or removed its picture. Members lists show the old picture, or the initial, for that account.
 refusal-by-remember-project-members = A change to a project's members did not reach the accounts feature. An account may be deleted while it is still the last owner of a project that others are in. Or an account may be kept from being deleted although it is not such an owner.

@@ -114,4 +114,15 @@ impl RefusalCatalog for TellingRefusals {
     ) -> Result<u64, CatalogError> {
         self.kept.forget_old(transaction, before, at_most).await
     }
+
+    async fn forget_unacknowledged(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        self.kept
+            .forget_unacknowledged(transaction, before, at_most)
+            .await
+    }
 }

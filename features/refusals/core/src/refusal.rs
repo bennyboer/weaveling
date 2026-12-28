@@ -7,6 +7,10 @@ use crate::id::RefusalId;
 /// It is the messaging's own, as the tombstones that late deliveries rely on are kept a day longer.
 pub const RETRIABLE_FOR: Duration = messaging::RETRIABLE_FOR;
 
+/// How long after its message happened a refusal nobody acknowledged is kept, with why it was refused.
+/// After that it is deleted whole, as whatever its reason told may name someone.
+pub const UNACKNOWLEDGED_KEPT_FOR: Duration = Duration::days(90);
+
 /// A listener giving up on a message, as it is told: after how many attempts, why and when.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GivenUp {

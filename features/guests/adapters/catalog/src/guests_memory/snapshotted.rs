@@ -25,6 +25,8 @@ struct Written {
     #[serde(with = "time::serde::rfc3339::option")]
     shut_out_at: Option<OffsetDateTime>,
     shut_out_settled: bool,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    last_active_at: Option<OffsetDateTime>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -47,8 +49,8 @@ enum WrittenJoiner {
 /// Every guest who joined: through which invitation, to what, who they are, and whether they are shut out.
 impl Snapshotted for InMemoryGuestCatalog {
     fn held(&self) -> Value {
-        let mut written: Vec<Written> = self
-            .kept()
+        let kept = self.kept();
+        let mut written: Vec<Written> = kept
             .listed
             .values()
             .map(|summary| Written {
@@ -62,6 +64,7 @@ impl Snapshotted for InMemoryGuestCatalog {
                 joined_at: summary.joined_at,
                 shut_out_at: summary.shut_out_at,
                 shut_out_settled: summary.shut_out_settled,
+                last_active_at: kept.last_active.get(&summary.id).copied(),
             })
             .collect();
         written.sort_by(|one, other| one.id.cmp(&other.id));
@@ -85,6 +88,9 @@ impl Snapshotted for InMemoryGuestCatalog {
                 shut_out_at: each.shut_out_at,
                 shut_out_settled: each.shut_out_settled,
             };
+            guests
+                .last_active
+                .insert(summary.id, each.last_active_at.unwrap_or(summary.joined_at));
             guests.listed.insert(summary.id, summary);
         }
         *self.kept() = guests;

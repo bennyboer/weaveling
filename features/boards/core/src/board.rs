@@ -104,7 +104,7 @@ pub enum BoardEvent {
 /// Personal data: none. It holds its project and where its ideas sit.
 /// Kept to lay out the ideas of its project.
 /// Cleaned up: `discard-boards-of-deleted-project` discards it when its project is deleted.
-/// `forget-ended-boards` forgets its events 90 days after it was discarded.
+/// `forget-ended-boards` forgets its events, and lets go of its project's key, 90 days after it was discarded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Board {
     project: ProjectLink,

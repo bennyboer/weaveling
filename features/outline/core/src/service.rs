@@ -84,16 +84,38 @@ impl OutlineService {
     }
 
     /// Forgets the outline's events if it was discarded before the time given, and tells whether it did.
+    /// Its project's key is let go with it, so the registry keeps no claim of an outline that is gone.
     pub async fn forget_if_ended_before(
         &self,
         transaction: &mut Transaction,
         outline: OutlineId,
         before: OffsetDateTime,
     ) -> Result<bool, OutlinesError> {
-        Ok(self
+        let aggregate = AggregateId::from(&outline);
+        let Some(standing) = self
             .events
-            .forget_if_ended_before(transaction, &AggregateId::from(&outline), before)
-            .await?)
+            .latest_if_any(Some(&mut *transaction), &aggregate)
+            .await?
+        else {
+            return Ok(false);
+        };
+        if !self
+            .events
+            .forget_if_ended_before(transaction, &aggregate, before)
+            .await?
+        {
+            return Ok(false);
+        }
+        self.registry
+            .release(
+                transaction,
+                KIND.as_str(),
+                standing.state.project().as_str(),
+                &outline.to_string(),
+            )
+            .await?;
+
+        Ok(true)
     }
 
     pub async fn claim(

@@ -4,7 +4,7 @@ use messaging::Message;
 use readings_contract::{ExtentDTO, ReadingCopyEventDTO};
 use readings_core::{Extent, ReadingCopyEvent};
 
-/// The message a reading copy's event goes out as; a snapshot goes out as none.
+/// The message a reading copy's event goes out as; a snapshot, and its maker forgotten, go out as none.
 pub fn message_for(happened: &Recorded<ReadingCopyEvent>) -> Option<Message> {
     eventpublishing::message_for(happened, to_event_dto)
 }
@@ -32,7 +32,7 @@ fn to_event_dto(event: &ReadingCopyEvent) -> Option<ReadingCopyEventDTO> {
             deleted_on: times.deleted_on.map(text::serialize),
         },
         ReadingCopyEvent::Deleted => ReadingCopyEventDTO::Deleted,
-        ReadingCopyEvent::Snapshotted { .. } => return None,
+        ReadingCopyEvent::MakerForgotten | ReadingCopyEvent::Snapshotted { .. } => return None,
     })
 }
 

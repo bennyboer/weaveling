@@ -1,4 +1,4 @@
-use eventsourcing::Agent;
+use eventsourcing::{AccountId, Agent};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -39,6 +39,7 @@ impl AssetsCore {
     /// The deletions are made by the system, so no permission is checked.
     /// They run in batches of `SWEPT_AT_ONCE`, each batch in its own transaction.
     /// A batch's stored bytes are removed only after its transaction has committed.
+    /// Once an account's assets are all deleted, who uploaded the rest, its usage and its own limit are forgotten.
     /// Returns how many assets were deleted.
     pub async fn sweep(&self, owner: &Owner) -> Result<u64, AssetsError> {
         let mut swept = 0;
@@ -59,9 +60,24 @@ impl AssetsCore {
             }
             swept += deleted.len() as u64;
             if (deleted.len() as u64) < SWEPT_AT_ONCE {
-                return Ok(swept);
+                break;
             }
         }
+        if let Owner::Account(account) = owner {
+            self.forget_account(account).await?;
+        }
+
+        Ok(swept)
+    }
+
+    /// Forgets what is kept of a deleted account beyond its assets: who uploaded what, its usage and its own limit.
+    async fn forget_account(&self, account: &AccountId) -> Result<(), AssetsError> {
+        transacting::retrying!(&*self.transactions, |transaction| {
+            self.catalog.forget_uploader(transaction, account).await?;
+            self.account_limits.take_back(transaction, account).await?;
+
+            Ok::<_, AssetsError>(())
+        })
     }
 
     /// Removes stored pieces that belong to no asset any more.

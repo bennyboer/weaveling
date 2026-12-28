@@ -60,6 +60,7 @@ CREATE TABLE guests (
     email            TEXT,
     access_token     TEXT,
     joined_at        INTEGER    NOT NULL,
+    last_active_at   INTEGER    NOT NULL,
     shut_out_at      INTEGER   ,
     shut_out_settled INTEGER NOT NULL DEFAULT 0,
     through_meant    TEXT NOT NULL CHECK (through_meant IN ('anyone', 'address', 'account')),
@@ -79,6 +80,8 @@ CREATE INDEX guests_by_invitation ON guests (invitation, email);
 CREATE INDEX guests_by_account ON guests (account, joined_at) WHERE account IS NOT NULL;
 
 CREATE INDEX guests_by_subject ON guests (subject_kind, subject_id, joined_at);
+
+CREATE INDEX guests_by_last_active ON guests (last_active_at, guest) WHERE account IS NULL;
 
 CREATE TABLE guest_sessions (
     digest           TEXT    PRIMARY KEY,

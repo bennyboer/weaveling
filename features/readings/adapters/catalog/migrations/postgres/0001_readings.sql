@@ -29,6 +29,7 @@ CREATE TABLE reading_copies (
 
 CREATE INDEX reading_copies_by_project_newest ON reading_copies (project, made_at DESC, copy DESC);
 CREATE INDEX reading_copies_by_deletion ON reading_copies (deleted_on, copy);
+CREATE INDEX reading_copies_by_maker ON reading_copies (made_by_kind, made_by);
 
 CREATE TABLE reading_copy_contents (
     copy      TEXT COLLATE "C" PRIMARY KEY,

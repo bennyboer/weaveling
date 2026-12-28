@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::error::Error;
 
 use async_trait::async_trait;
-use eventsourcing::Agent;
+use eventsourcing::{AccountId, Agent};
 use thiserror::Error;
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -175,7 +175,7 @@ impl ReadingCopySummary {
 /// A copy is deleted by hand, or by `delete-due-reading-copies` on its day of deletion.
 /// `delete-reading-copies-of-deleted-project` deletes the copies of a deleted project.
 /// A deleted account's copies stay, as they belong to their project.
-// TODO D3: forget which swept account made a copy
+/// `readings-forget-makers-of-deleted-accounts` forgets that the account made them.
 #[async_trait]
 pub trait ReadingCopyCatalog: Send + Sync {
     /// Keeps a copy as it stands now, in place of what was kept of it before.
@@ -197,6 +197,9 @@ pub trait ReadingCopyCatalog: Send + Sync {
         &self,
         project: &ProjectLink,
     ) -> Result<Vec<ReadingCopySummary>, CatalogError>;
+
+    /// Every copy the account made.
+    async fn made_by(&self, account: &AccountId) -> Result<Vec<ReadingCopyId>, CatalogError>;
 
     /// At most so many copies whose deletion has come by the moment, the earliest due first.
     async fn due_for_deletion(

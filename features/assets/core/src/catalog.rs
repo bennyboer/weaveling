@@ -157,8 +157,9 @@ pub struct Person {
 /// `assets-remember-people` removes a deleted account's name and address, and leaves a tombstone.
 /// `forget-old-asset-tombstones` forgets it after a while.
 /// `assets-remember-project-names` removes a deleted project's search text.
-/// A usage row is never removed. It only drops as assets are deleted.
-// TODO D3: forget a swept account's usage row
+/// A usage row drops as assets are deleted.
+/// Once a deleted account's own assets are swept, `assets-sweep-deleted-owner` forgets its usage row.
+/// Its uploads into projects stay with their project, no longer naming who uploaded them.
 #[async_trait]
 pub trait AssetCatalog: Send + Sync {
     async fn remember(
@@ -171,6 +172,14 @@ pub trait AssetCatalog: Send + Sync {
     /// Forgetting one that was never stored does not fail.
     async fn forget(&self, transaction: &mut Transaction, id: &AssetId)
     -> Result<(), CatalogError>;
+
+    /// Forgets who uploaded the account's assets, and how much it uses, once the account is deleted.
+    /// Its uploads into projects stay with their project, no longer counted for anyone.
+    async fn forget_uploader(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+    ) -> Result<(), CatalogError>;
 
     /// Returns how many bytes the installation stores, the account uploaded, and the project stores.
     /// The account's and the project's usage are only read if they are given.

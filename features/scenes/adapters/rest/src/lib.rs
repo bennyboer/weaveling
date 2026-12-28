@@ -353,6 +353,14 @@ impl QuotationRestylingTasks for TellingRestylingTasks {
     ) -> Result<Option<QuotationRestylingProgress>, QuotationRestylingTaskError> {
         self.kept.progress(project).await
     }
+
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<(), QuotationRestylingTaskError> {
+        self.kept.forget(transaction, project).await
+    }
 }
 
 async fn progress(

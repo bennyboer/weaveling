@@ -75,6 +75,16 @@ const FORGET_OLD_ACKNOWLEDGED: &str = "
     )
 ";
 
+const FORGET_OLD_UNACKNOWLEDGED: &str = "
+    DELETE FROM refusals
+    WHERE refusal IN (
+        SELECT refusal FROM refusals
+        WHERE occurred_at < ?1 AND acknowledged_at IS NULL
+        ORDER BY refusal
+        LIMIT ?2
+    )
+";
+
 const FORGET_WHAT_OLD_UNACKNOWLEDGED_TOLD: &str = "
     UPDATE refusals
     SET message = json_set(message, '$.payload', json('null'))
@@ -299,5 +309,24 @@ impl RefusalCatalog for SqliteRefusalCatalog {
             .rows_affected();
 
         Ok(deleted + blanked)
+    }
+
+    async fn forget_unacknowledged(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        let before = clock::in_microseconds(before);
+        let at_most = i64::try_from(at_most).unwrap_or(i64::MAX);
+        let connection = sqlite::connection(transaction).map_err(CatalogError::backend)?;
+
+        Ok(sqlx::query(FORGET_OLD_UNACKNOWLEDGED)
+            .bind(before)
+            .bind(at_most)
+            .execute(&mut *connection)
+            .await
+            .map_err(CatalogError::backend)?
+            .rows_affected())
     }
 }

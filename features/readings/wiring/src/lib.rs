@@ -20,9 +20,10 @@ use readings_core::{
 };
 use readings_messaging::{
     CatalogueReadingCopiesListener, DeleteCopiesOfDeletedProjectListener,
-    KeepBookLanguagesListener, KeepBookTitlesListener, KeepOutlinesListener,
-    KeepSceneTextsListener, LetGuestsReadListener, RememberAccountNamesListener,
-    RememberRolesListener, RememberStandingListener, SweepCopiesOfDeletedProjectListener,
+    ForgetMakersOfDeletedAccountsListener, KeepBookLanguagesListener, KeepBookTitlesListener,
+    KeepOutlinesListener, KeepSceneTextsListener, LetGuestsReadListener,
+    RememberAccountNamesListener, RememberRolesListener, RememberStandingListener,
+    SweepCopiesOfDeletedProjectListener,
 };
 use readings_rest::BookChanges;
 use tombstones::ForgetOldTombstones;
@@ -146,6 +147,7 @@ pub async fn wire_telling(
             Arc::new(hearing.inboxed(KeepSceneTextsListener::new(readings.clone()))),
             Arc::new(hearing.inboxed(CatalogueReadingCopiesListener::new(readings.clone()))),
             Arc::new(hearing.inboxed(RememberAccountNamesListener::new(readings.clone()))),
+            Arc::new(hearing.inboxed(ForgetMakersOfDeletedAccountsListener::new(readings.clone()))),
             Arc::new(hearing.inboxed(LetGuestsReadListener::new(readings.clone()))),
             Arc::new(hearing.inboxed(SweepCopiesOfDeletedProjectListener::new(
                 ports.outbox.clone(),

@@ -42,6 +42,17 @@ const DELETE_PUBLISHED: &str = "
     )
 ";
 
+const DELETE_NEVER_PUBLISHED: &str = "
+    DELETE FROM outbox
+    WHERE entry IN (
+        SELECT entry
+        FROM outbox
+        WHERE published_at IS NULL AND occurred_at < ?1
+        ORDER BY entry
+        LIMIT ?2
+    )
+";
+
 pub struct SqliteOutbox {
     pool: SqlitePool,
     publisher: Arc<dyn Publisher>,
@@ -143,6 +154,21 @@ impl Outbox for SqliteOutbox {
     ) -> Result<u64, OutboxError> {
         let gone = sqlx::query(DELETE_PUBLISHED)
             .bind(clock::in_microseconds(before))
+            .bind(at_most)
+            .execute(&self.pool)
+            .await
+            .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+
+        Ok(gone.rows_affected())
+    }
+
+    async fn delete_never_published(
+        &self,
+        happened_before: OffsetDateTime,
+        at_most: i64,
+    ) -> Result<u64, OutboxError> {
+        let gone = sqlx::query(DELETE_NEVER_PUBLISHED)
+            .bind(clock::in_microseconds(happened_before))
             .bind(at_most)
             .execute(&self.pool)
             .await

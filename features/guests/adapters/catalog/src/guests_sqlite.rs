@@ -17,9 +17,10 @@ use crate::kept;
 const REMEMBER: &str = "
     INSERT INTO guests (
         guest, version, invitation, subject_kind, subject_id, project, through_purpose, account, name,
-        email, access_token, joined_at, shut_out_at, shut_out_settled, through_meant, through_email
+        email, access_token, joined_at, shut_out_at, shut_out_settled, through_meant, through_email,
+        last_active_at
     )
-    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16
+    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?12
     WHERE NOT EXISTS (
         SELECT 1 FROM tombstones WHERE kind = 'guest' AND id = ?1 AND laid_at > ?12
     )
@@ -67,6 +68,16 @@ const GUESTS_ON: &str = "
 const JOINED_THROUGH: &str = "SELECT guest FROM guests WHERE invitation = ?1 ORDER BY guest";
 
 const FORGET_GUEST: &str = "DELETE FROM guests WHERE guest = ?1";
+
+const MARK_ACTIVE: &str =
+    "UPDATE guests SET last_active_at = ?2 WHERE guest = ?1 AND last_active_at < ?2";
+
+const INACTIVE_SINCE: &str = "
+    SELECT guest FROM guests
+    WHERE account IS NULL AND last_active_at < ?1
+    ORDER BY last_active_at, guest
+    LIMIT ?2
+";
 
 const SHUT_OUT_UNSETTLED_BEFORE: &str = "
     SELECT guest FROM guests
@@ -256,6 +267,42 @@ impl GuestCatalog for SqliteGuestCatalog {
             )
             .await
             .map_err(CatalogError::backend)
+    }
+
+    async fn mark_active(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(MARK_ACTIVE)
+            .bind(guest.to_string())
+            .bind(clock::in_microseconds(at))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
+    }
+
+    async fn inactive_since(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<GuestId>, CatalogError> {
+        sqlx::query_scalar::<_, String>(INACTIVE_SINCE)
+            .bind(clock::in_microseconds(before))
+            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?
+            .iter()
+            .map(|guest| {
+                guest
+                    .parse::<GuestId>()
+                    .map_err(|_| kept::unreadable(format!("{guest:?} is no guest")))
+            })
+            .collect()
     }
 
     async fn shut_out_unsettled_before(

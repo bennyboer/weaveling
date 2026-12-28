@@ -119,6 +119,23 @@ impl<C: RefusalCatalog> Committing<'_, C> {
         })
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
+
+    pub async fn forget_unacknowledged(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            let deleted = self
+                .catalog
+                .forget_unacknowledged(transaction, before, at_most)
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(deleted)
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
 }
 
 impl<C> Deref for Committing<'_, C> {
@@ -608,6 +625,42 @@ pub async fn old_refusals_are_forgotten_at_most_so_many_of_each_kind(
     );
 }
 
+pub async fn an_unacknowledged_refusal_is_deleted_whole_once_old_enough(
+    catalog: &Committing<'_, impl RefusalCatalog>,
+) {
+    // given: two old refusals nobody acknowledged, an old acknowledged one and a recent one
+    refused(catalog, "catalogue-idea", "idea.captured", 1_000).await;
+    refused(catalog, "catalogue-idea", "idea.retitled", 1_010).await;
+    let acknowledged = refused(catalog, "catalogue-idea", "idea.dropped", 1_020).await;
+    catalog
+        .acknowledge(acknowledged.id, clock::at(1_500))
+        .await
+        .expect("acknowledging should succeed");
+    let recent = refused(catalog, "catalogue-idea", "idea.restored", 5_000).await;
+
+    // when: the unacknowledged that happened before the recent one are deleted, one at most
+    let deleted = catalog
+        .forget_unacknowledged(clock::at(4_000), 1)
+        .await
+        .expect("deleting should succeed");
+
+    // then: one is gone
+    assert_eq!(deleted, 1);
+    assert_eq!(all(catalog).await.len(), 3);
+
+    // when: the rest are deleted
+    let deleted = catalog
+        .forget_unacknowledged(clock::at(4_000), 10)
+        .await
+        .expect("deleting should succeed");
+
+    // then: the other old unacknowledged one goes, why and all
+    assert_eq!(deleted, 1);
+    // and: the acknowledged one and the recent one stay
+    let kept = all(catalog).await;
+    assert_eq!(ids(&kept), vec![acknowledged.id, recent.id]);
+}
+
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     catalog: &Committing<'_, impl RefusalCatalog>,
 ) {
@@ -705,6 +758,10 @@ macro_rules! conformance_tests {
         $crate::suite::conformance_case!(
             $workbench,
             old_refusals_are_forgotten_at_most_so_many_of_each_kind
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            an_unacknowledged_refusal_is_deleted_whole_once_old_enough
         );
         $crate::suite::conformance_case!(
             $workbench,

@@ -181,6 +181,42 @@ pub async fn the_invitations_withdrawn_or_deleted_before_a_time_are_found_no_mor
     );
 }
 
+pub async fn the_invitations_issued_before_a_time_are_found_while_they_stand_page_by_page(
+    catalog: &Committing<'_, impl GuestInvitationCatalog>,
+) {
+    // given: three invitations issued before 5,000, one withdrawn, one deleted, and one issued later
+    let mut standing = vec![
+        an_invitation("copy_loom", 1_000, 1),
+        an_invitation("copy_loom", 2_000, 1),
+        an_invitation("copy_weft", 3_000, 1),
+    ];
+    for summary in &standing {
+        catalog.remember(summary).await;
+    }
+    for summary in [
+        &withdrawn(an_invitation("copy_loom", 1_500, 1), 1_600),
+        &deleted(an_invitation("copy_loom", 2_500, 1), 2_600),
+        &an_invitation("copy_loom", 6_000, 1),
+    ] {
+        catalog.remember(summary).await;
+    }
+    standing.sort_by_key(|summary| summary.id);
+    let ids: Vec<GuestInvitationId> = standing.iter().map(|summary| summary.id).collect();
+    let page = |after: Option<GuestInvitationId>, at_most| async move {
+        catalog
+            .invitations
+            .standing_issued_before(clock::at(5_000), after.as_ref(), at_most)
+            .await
+            .expect("asking should succeed")
+    };
+
+    // then: those standing and issued before the time are found by their ids
+    assert_eq!(page(None, 10).await, ids);
+    // and: page by page, each starting after the last one found
+    assert_eq!(page(None, 2).await, ids[..2]);
+    assert_eq!(page(Some(ids[1]), 2).await, ids[2..]);
+}
+
 pub async fn the_invitations_an_account_issued_in_a_project_are_found_while_they_stand(
     catalog: &Committing<'_, impl GuestInvitationCatalog>,
 ) {

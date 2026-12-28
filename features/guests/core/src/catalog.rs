@@ -190,6 +190,15 @@ pub trait GuestInvitationCatalog: Send + Sync {
         leaving_version: Version,
     ) -> Result<Vec<GuestInvitationId>, CatalogError>;
 
+    /// The invitations issued before a time that still stand, neither withdrawn nor deleted,
+    /// ordered by their ids and starting after the one given, no more than asked.
+    async fn standing_issued_before(
+        &self,
+        before: OffsetDateTime,
+        after: Option<&GuestInvitationId>,
+        at_most: usize,
+    ) -> Result<Vec<GuestInvitationId>, CatalogError>;
+
     /// Some of the invitations withdrawn before a time and not deleted yet, no more than asked, to be deleted.
     async fn withdrawn_before(
         &self,
@@ -220,12 +229,14 @@ pub trait GuestInvitationCatalog: Send + Sync {
 /// is listed anew.
 /// Personal data: `guests` keeps a guest's name and address, or their account's id.
 /// It also keeps their access token's digest, and the address their invitation was meant for.
+/// For a guest without an account, it keeps when they were last active.
 /// Their tombstone, of kind `guest` among the feature's tombstones, keeps only an id and a time.
 /// Kept so that guests are listed, and found again when they come back.
 /// Cleaned up: `forget-deleted-guest-invitations` forgets a guest with their invitation.
 /// That is 30 days after the invitation was deleted.
+/// `forget-inactive-guests` forgets a guest without an account 90 days after their last request.
+/// `guests-remember-account-names` forgets a guest who joined as an account once the account is deleted.
 /// `forget-old-guests-tombstones` forgets their tombstone later.
-/// Deleting an account does not reach a guest who joined as that account.
 #[async_trait]
 pub trait GuestCatalog: Send + Sync {
     /// Keeps a guest as they stand at a version, unless a newer version is kept already.
@@ -270,6 +281,23 @@ pub trait GuestCatalog: Send + Sync {
         guest: &GuestId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
+
+    /// Keeps that a guest was active at a time, unless they were kept active at a later time already.
+    /// A guest not listed is left alone.
+    async fn mark_active(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
+
+    /// No more than asked of the guests without an account who were last active before a time,
+    /// the longest inactive first. A guest who never made a request counts as active when they joined.
+    async fn inactive_since(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<GuestId>, CatalogError>;
 
     /// No more than asked of the guests shut out before a time whose shut-out has not settled yet, the longest shut out first.
     async fn shut_out_unsettled_before(

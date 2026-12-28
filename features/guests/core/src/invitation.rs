@@ -166,7 +166,9 @@ pub enum GuestInvitationEvent {
 /// `guests-withdraw-links-of-members-gone` withdraws it once its issuer leaves the project.
 /// `guests-remember-reading-copies` deletes it at once when its reading copy is deleted.
 /// `forget-deleted-guest-invitations` forgets it whole 30 days after it was deleted.
-// TODO D4: end an invitation once its copy never closes and no guest was active for 90 days
+/// `forget-inactive-guests` withdraws it once it was issued 90 days ago and no guest of it is left.
+/// Inactive guests are forgotten before, so a guest left is an account or was active in those 90 days.
+/// This ends an invitation on a copy that never closes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuestInvitation {
     issued: Issuing,

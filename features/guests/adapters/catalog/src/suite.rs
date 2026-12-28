@@ -137,6 +137,11 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             invitations_suite,
+            the_invitations_issued_before_a_time_are_found_while_they_stand_page_by_page
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            invitations_suite,
             the_invitations_withdrawn_or_deleted_before_a_time_are_found_no_more_than_asked
         );
         $crate::catalog_conformance_case!(

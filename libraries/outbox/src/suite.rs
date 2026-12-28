@@ -97,6 +97,18 @@ impl<W: Workbench> Bench<W> {
             .expect("deleting should succeed")
     }
 
+    pub async fn delete_never_published(
+        &self,
+        happened_before: OffsetDateTime,
+        at_most: i64,
+    ) -> u64 {
+        self.workbench
+            .outbox()
+            .delete_never_published(happened_before, at_most)
+            .await
+            .expect("deleting should succeed")
+    }
+
     pub async fn unpublished(&self) -> usize {
         self.workbench
             .published()
@@ -355,25 +367,76 @@ pub async fn an_entry_published_recently_is_kept<W: Workbench>() {
     bench.cleanup().await;
 }
 
-pub async fn an_entry_never_published_is_kept_however_old_it_is<W: Workbench>() {
+pub async fn an_entry_never_published_is_not_deleted_as_published<W: Workbench>() {
     // given: a message never published
     let bench = Bench::<W>::setup().await;
     bench.waiting(1).await;
 
-    // then: deleting even years later takes nothing
-    assert_eq!(
-        bench
-            .delete_published(clock::at(2_000) + Duration::days(3_650), 100)
-            .await,
-        0
-    );
+    // when: published entries are deleted even years later
+    let gone = bench
+        .delete_published(clock::at(2_000) + Duration::days(3_650), 100)
+        .await;
 
+    // then: nothing is taken
+    assert_eq!(gone, 0);
     // and: it stays waiting
-    assert_eq!(
-        bench.unpublished().await,
-        1,
-        "an old unpublished entry is a stuck message, not rubbish; deleting it would lose it silently"
-    );
+    assert_eq!(bench.unpublished().await, 1);
+    bench.cleanup().await;
+}
+
+pub async fn an_entry_never_published_is_kept_until_it_happened_before_the_time_given<
+    W: Workbench,
+>() {
+    // given: a message waiting, which happened at 2000
+    let bench = Bench::<W>::setup().await;
+    bench.waiting(1).await;
+
+    // when: what never was published is deleted, up to a time before it happened
+    let gone = bench.delete_never_published(clock::at(1_999), 100).await;
+
+    // then: it is kept
+    assert_eq!(gone, 0);
+    assert_eq!(bench.unpublished().await, 1);
+
+    // when: it is deleted up to a time after it happened
+    let gone = bench.delete_never_published(clock::at(2_001), 100).await;
+
+    // then: it is gone
+    assert_eq!(gone, 1);
+    assert_eq!(bench.entries().await, 0);
+    bench.cleanup().await;
+}
+
+pub async fn deleting_what_never_was_published_leaves_what_was<W: Workbench>() {
+    // given: a message published long ago
+    let bench = Bench::<W>::setup().await;
+    bench.waiting(1).await;
+    bench
+        .workbench
+        .all_published_at(clock::at(2_000) - KEPT_FOR - Duration::days(1))
+        .await;
+
+    // when: what never was published is deleted up to a later time
+    let gone = bench.delete_never_published(clock::at(2_001), 100).await;
+
+    // then: the published one stays
+    assert_eq!(gone, 0);
+    assert_eq!(bench.entries().await, 1);
+    bench.cleanup().await;
+}
+
+pub async fn deleting_what_never_was_published_takes_no_more_than_asked_for<W: Workbench>() {
+    // given: three messages waiting
+    let bench = Bench::<W>::setup().await;
+    bench.waiting(3).await;
+
+    // when: what never was published is deleted, two at most
+    let gone = bench.delete_never_published(clock::at(2_001), 2).await;
+
+    // then: two are taken
+    assert_eq!(gone, 2);
+    // and: one entry stays
+    assert_eq!(bench.unpublished().await, 1);
     bench.cleanup().await;
 }
 
@@ -556,7 +619,10 @@ macro_rules! outbox_conformance_tests {
             an_entry_published_longer_ago_than_we_keep_them_is_deleted,
             an_entry_published_recently_is_kept,
             an_entry_written_after_a_sweep_is_published_once,
-            an_entry_never_published_is_kept_however_old_it_is,
+            an_entry_never_published_is_not_deleted_as_published,
+            an_entry_never_published_is_kept_until_it_happened_before_the_time_given,
+            deleting_what_never_was_published_leaves_what_was,
+            deleting_what_never_was_published_takes_no_more_than_asked_for,
             deleting_takes_no_more_than_it_was_asked_for,
             messages_are_published_in_the_order_they_were_written,
             a_refused_message_holds_back_those_written_after_it,

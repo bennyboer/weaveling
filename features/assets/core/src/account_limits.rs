@@ -8,9 +8,8 @@ use crate::catalog::CatalogError;
 /// Such a limit replaces the default limit for accounts.
 /// Personal data: none beyond the account's id.
 /// Kept so the limit an operator gave an account holds.
-/// Cleaned up: only when an operator takes the limit back.
-/// Nothing forgets it yet when the account is deleted.
-// TODO D3: forget it 90 days after the account is swept
+/// Cleaned up: when an operator takes the limit back.
+/// Once a deleted account's own assets are swept, `assets-sweep-deleted-owner` takes its limit back too.
 #[async_trait]
 pub trait AccountLimits: Send + Sync {
     /// Returns the limit given to the account.

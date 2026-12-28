@@ -331,6 +331,14 @@ impl ScenesCore {
                 Err(refused) => return Err(refused),
             }
         }
+        if batch.len() < at_most {
+            let project = ProjectLink::from(project);
+            transacting::retrying!(&*self.transactions, |transaction| {
+                self.tasks.forget(transaction, &project).await?;
+
+                Ok::<_, ScenesError>(())
+            })?;
+        }
 
         Ok(batch)
     }

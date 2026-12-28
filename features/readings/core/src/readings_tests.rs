@@ -6,7 +6,7 @@ use accounts_support::InMemoryAccountPeople;
 use async_trait::async_trait;
 use authorizing::AllowingEverything;
 use clock::FixedClock;
-use eventsourcing::{Agent, InMemoryEventStore};
+use eventsourcing::{AccountId, Agent, InMemoryEventStore};
 use guests_support::InMemoryGuestAccess;
 use limits::InMemoryThrottles;
 use time::OffsetDateTime;
@@ -50,6 +50,10 @@ impl ReadingCopyCatalog for NoCopies {
         &self,
         _project: &ProjectLink,
     ) -> Result<Vec<ReadingCopySummary>, CatalogError> {
+        Ok(vec![])
+    }
+
+    async fn made_by(&self, _account: &AccountId) -> Result<Vec<ReadingCopyId>, CatalogError> {
         Ok(vec![])
     }
 

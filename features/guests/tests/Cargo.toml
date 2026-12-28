@@ -33,6 +33,7 @@ limits = { version = "0.1.0", path = "../../../libraries/limits", package = "wea
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 
+accounts-contract = { version = "0.1.0", path = "../../accounts/contract", package = "weaveling-accounts-contract" }
 blocks-contract = { version = "0.1.0", path = "../../blocks/contract", package = "weaveling-blocks-contract" }
 feedback-contract = { version = "0.1.0", path = "../../feedback/contract", package = "weaveling-feedback-contract" }
 guests-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-guests-catalog" }

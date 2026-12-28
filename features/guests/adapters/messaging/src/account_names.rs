@@ -7,7 +7,7 @@ use messaging::{Failure, Message};
 use transacting::Transaction;
 
 /// Hears the names accounts sign up with, so whoever follows a link is told who shares it;
-/// once an account is deleted, its name is forgotten.
+/// once an account is deleted, its name is forgotten, and so is every guest it joined as.
 pub struct RememberAccountNamesListener {
     guests: GuestsCore,
 }
@@ -37,10 +37,16 @@ impl KeptHandler for RememberAccountNamesListener {
                 .guests
                 .remember_account_name(Some(transaction), &account, &personal.name)
                 .await?),
-            AccountEventDTO::Deleted { .. } => Ok(self
-                .guests
-                .forget_account_name(Some(transaction), &account, message.occurred_at)
-                .await?),
+            AccountEventDTO::Deleted { .. } => {
+                self.guests
+                    .forget_account_name(Some(&mut *transaction), &account, message.occurred_at)
+                    .await?;
+
+                Ok(self
+                    .guests
+                    .forget_guests_joined_as(transaction, &account)
+                    .await?)
+            }
             _ => Err("this tells neither a sign-up nor an account deleted".into()),
         }
     }
