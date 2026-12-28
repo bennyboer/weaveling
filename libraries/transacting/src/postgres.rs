@@ -22,6 +22,19 @@ use crate::{Failure, Transaction, Transactions, Unit};
 pub const SERIALIZABLE: &str =
     "SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL SERIALIZABLE";
 
+/// Runs on every connection of a feature's pool, so no statement runs longer than a minute.
+///
+/// A request may take 30 seconds and a message a minute, so a longer statement
+/// works for nobody waiting. PostgreSQL cancels it, and its transaction fails.
+pub const STATEMENT_TIME_LIMIT: &str = "SET statement_timeout = '60s'";
+
+/// Runs on every connection of a feature's pool, so a transaction left open does not hold its locks.
+///
+/// A transaction that waits a minute between two statements was forgotten,
+/// for example by a handling that was given up. PostgreSQL ends its session,
+/// which rolls the transaction back, and the pool opens a new connection in its place.
+pub const IDLE_IN_TRANSACTION_TIME_LIMIT: &str = "SET idle_in_transaction_session_timeout = '60s'";
+
 const SERIALIZATION_FAILURE: &str = "40001";
 const DEADLOCK_DETECTED: &str = "40P01";
 

@@ -115,9 +115,13 @@ pub async fn connect(
         .max_connections(pool_per_feature)
         .after_connect(|connection, _| {
             Box::pin(async move {
-                connection
-                    .execute(transacting::postgres::SERIALIZABLE)
-                    .await?;
+                for setting in [
+                    transacting::postgres::SERIALIZABLE,
+                    transacting::postgres::STATEMENT_TIME_LIMIT,
+                    transacting::postgres::IDLE_IN_TRANSACTION_TIME_LIMIT,
+                ] {
+                    connection.execute(setting).await?;
+                }
 
                 Ok(())
             })
@@ -191,6 +195,44 @@ mod tests {
     fn every_feature_is_named_the_same_way_the_init_script_names_it() {
         // expect: a feature's database is named after it
         assert_eq!(named("outline"), "weaveling_outline");
+    }
+
+    #[tokio::test]
+    async fn a_feature_pool_cancels_long_statements_and_ends_forgotten_transactions() {
+        // given: a feature's pool
+        let server = test_harness::database_url();
+        let feature = format!("limited_{}", Uuid::new_v4().simple());
+        ensure(&server, &feature)
+            .await
+            .expect("the database is made");
+        let pool = connect(&server, &feature, 1)
+            .await
+            .expect("the pool connects");
+
+        // when: its time limits are asked
+        let mut limits = Vec::new();
+        for setting in ["statement_timeout", "idle_in_transaction_session_timeout"] {
+            let limit: String = sqlx::query_scalar(AssertSqlSafe(format!("SHOW {setting}")))
+                .fetch_one(&pool)
+                .await
+                .expect("asking should succeed");
+            limits.push(limit);
+        }
+
+        // then: each is a minute
+        assert_eq!(limits, ["1min", "1min"]);
+        pool.close().await;
+        let keeper = joined(&server, &feature)
+            .await
+            .expect("the server is reachable");
+        keeper
+            .execute(AssertSqlSafe(format!(
+                r#"DROP DATABASE IF EXISTS "{}""#,
+                named(&feature)
+            )))
+            .await
+            .expect("the database can be dropped");
+        keeper.close().await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
