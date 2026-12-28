@@ -15,6 +15,7 @@ struct Filed {
     storage: FiledStorage,
     accounts: FiledAccounts,
     mail: FiledMail,
+    each_account: FiledEachAccount,
     assets: FiledAssets,
     secrets: FiledSecrets,
     messaging: FiledMessaging,
@@ -60,7 +61,6 @@ struct FiledMail {
     most: Option<toml::Value>,
     per: Option<toml::Value>,
     shares: Option<toml::Value>,
-    invitations_each_hour: Option<toml::Value>,
     from: Option<toml::Value>,
     smtp_host: Option<toml::Value>,
     smtp_port: Option<toml::Value>,
@@ -70,6 +70,24 @@ struct FiledMail {
     smtp_password_file: Option<toml::Value>,
     resend_key: Option<toml::Value>,
     resend_key_file: Option<toml::Value>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FiledEachAccount {
+    projects: Option<toml::Value>,
+    starting_projects: FiledAllowance,
+    making_reading_copies: FiledAllowance,
+    uploading: FiledAllowance,
+    giving_feedback: FiledAllowance,
+    inviting: FiledAllowance,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FiledAllowance {
+    most: Option<toml::Value>,
+    per: Option<toml::Value>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -171,9 +189,49 @@ impl Settings {
             mail_most: setting(key("mail.most"), filed.mail.most),
             mail_per: setting(key("mail.per"), filed.mail.per),
             mail_shares: setting(key("mail.shares"), filed.mail.shares),
-            mail_invitations_each_hour: setting(
-                key("mail.invitations_each_hour"),
-                filed.mail.invitations_each_hour,
+            each_account_projects: setting(
+                key("each_account.projects"),
+                filed.each_account.projects,
+            ),
+            each_account_starting_projects_most: setting(
+                key("each_account.starting_projects.most"),
+                filed.each_account.starting_projects.most,
+            ),
+            each_account_starting_projects_per: setting(
+                key("each_account.starting_projects.per"),
+                filed.each_account.starting_projects.per,
+            ),
+            each_account_making_reading_copies_most: setting(
+                key("each_account.making_reading_copies.most"),
+                filed.each_account.making_reading_copies.most,
+            ),
+            each_account_making_reading_copies_per: setting(
+                key("each_account.making_reading_copies.per"),
+                filed.each_account.making_reading_copies.per,
+            ),
+            each_account_uploading_most: setting(
+                key("each_account.uploading.most"),
+                filed.each_account.uploading.most,
+            ),
+            each_account_uploading_per: setting(
+                key("each_account.uploading.per"),
+                filed.each_account.uploading.per,
+            ),
+            each_account_giving_feedback_most: setting(
+                key("each_account.giving_feedback.most"),
+                filed.each_account.giving_feedback.most,
+            ),
+            each_account_giving_feedback_per: setting(
+                key("each_account.giving_feedback.per"),
+                filed.each_account.giving_feedback.per,
+            ),
+            each_account_inviting_most: setting(
+                key("each_account.inviting.most"),
+                filed.each_account.inviting.most,
+            ),
+            each_account_inviting_per: setting(
+                key("each_account.inviting.per"),
+                filed.each_account.inviting.per,
             ),
             mail_from: setting(key("mail.from"), filed.mail.from),
             mail_smtp_host: setting(key("mail.smtp_host"), filed.mail.smtp_host),

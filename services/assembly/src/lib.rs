@@ -2,6 +2,7 @@ mod accounts;
 mod asset_settings;
 mod carried;
 mod compressing;
+mod each_account;
 mod flaky;
 mod mail_caps;
 mod relays;
@@ -53,6 +54,7 @@ pub use accounts::{Accounts, UnreadableAccounts, WEAVELING_ACCOUNTS};
 pub use asset_settings::AssetSettings;
 pub use carried::{Carried, Carrier};
 pub use chores::{Chore, ChoreLeases, Chores, LeasedChores};
+pub use each_account::EachAccount;
 pub use flaky::{Flakiness, Unflaky, WEAVELING_FLAKY};
 pub use live::ServedBuild;
 pub use mail_caps::{CODES, GUEST_LINKS, MAIL_MOST, MAIL_PER, MAIL_SHARES, MailCaps, NOTICES};
@@ -105,6 +107,7 @@ impl Adapters {
             mailer,
             links_to,
             caps,
+            EachAccount::default(),
             AssetSettings::default().keeping(accounts),
             secrets,
             clock,
@@ -112,7 +115,8 @@ impl Adapters {
         .await
     }
 
-    /// Assembled like `assembled`, but with the asset limits the operator chose,
+    /// Assembled like `assembled`, but with what each account may hold and how often it may do
+    /// what fills the instance, the asset limits the operator chose,
     /// and the messages carried where the operator chose.
     #[allow(clippy::too_many_arguments)]
     pub async fn keeping_assets(
@@ -122,6 +126,7 @@ impl Adapters {
         mailer: Arc<dyn Mailer>,
         links_to: Option<String>,
         caps: MailCaps,
+        each_account: EachAccount,
         assets: Keeping,
         secrets: Secrets,
         clock: Arc<dyn Clock>,
@@ -159,17 +164,44 @@ impl Adapters {
         };
 
         let mut features = vec![
-            wiring::assemble::<ProjectFeature>(&storage, &context).await?,
+            wiring::assemble_adjusted::<ProjectFeature>(&storage, &context, |ports| {
+                projects_wiring::Ports {
+                    starting_projects: each_account.starting_projects,
+                    projects_each_account: each_account.projects,
+                    ..ports
+                }
+            })
+            .await?,
             wiring::assemble::<SceneFeature>(&storage, &context).await?,
             wiring::assemble::<IdeaFeature>(&storage, &context).await?,
             wiring::assemble::<BoardFeature>(&storage, &context).await?,
             wiring::assemble::<OutlineFeature>(&storage, &context).await?,
             wiring::assemble::<AppearanceFeature>(&storage, &context).await?,
             wiring::assemble::<StatisticsFeature>(&storage, &context).await?,
-            wiring::assemble::<ReadingsFeature>(&storage, &context).await?,
-            wiring::assemble::<FeedbackFeature>(&storage, &context).await?,
+            wiring::assemble_adjusted::<ReadingsFeature>(&storage, &context, |ports| {
+                readings_wiring::Ports {
+                    making_reading_copies: each_account.making_reading_copies,
+                    ..ports
+                }
+            })
+            .await?,
+            wiring::assemble_adjusted::<FeedbackFeature>(&storage, &context, |ports| {
+                feedback_wiring::Ports {
+                    giving_feedback: each_account.giving_feedback,
+                    ..ports
+                }
+            })
+            .await?,
             wiring::assemble::<RefusalFeature>(&storage, &context).await?,
-            assets_wiring::assembled_assets(&storage, &context, assets).await?,
+            assets_wiring::assembled_assets(
+                &storage,
+                &context,
+                Keeping {
+                    uploading: each_account.uploading,
+                    ..assets
+                },
+            )
+            .await?,
         ];
         if let Some(members) = members {
             features.push(members.assembled);
@@ -185,7 +217,7 @@ impl Adapters {
                         &storage,
                         &context,
                         links_to.clone(),
-                        caps.invitations_each_hour,
+                        each_account.inviting,
                     )
                     .await?,
                 );
@@ -210,7 +242,7 @@ impl Adapters {
                     links_to.clone(),
                     caps.budget.tries_of(mail_caps::GUEST_LINKS),
                     caps.budget.per(),
-                    caps.invitations_each_hour,
+                    each_account.inviting,
                 )
                 .await?;
                 features.push(guests.assembled);

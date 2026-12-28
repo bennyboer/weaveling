@@ -1,6 +1,6 @@
 use authorizing::Act;
 use eventsourcing::{AccountId, Agent, AggregateId, Standing};
-use throttling::Admission;
+use throttling::{Admission, Allowance};
 use transacting::Transaction;
 
 use crate::asset::{Asset, AssetCommand, Owner, ProjectLink};
@@ -13,11 +13,11 @@ use crate::images::Prepared;
 use crate::limits::Counted;
 use crate::preparing;
 
-/// How many images one account may upload or copy each hour,
-/// so that an account taken over cannot keep the instance busy preparing images.
-pub const UPLOADS_EACH_HOUR: u32 = 100;
+/// How many images one account may upload or copy in each stretch of time, unless the operator
+/// says otherwise, so that an account taken over cannot keep the instance busy preparing images.
+pub const UPLOADING_ALLOWED: Allowance = Allowance::hourly(100);
 
-/// What the uploads and copies are counted under, for each account and hour.
+/// What the uploads and copies are counted under, for each account and stretch of time.
 pub(crate) const UPLOADING: &str = "uploading-assets";
 
 /// Whose bounds an upload counts against, besides the installation:

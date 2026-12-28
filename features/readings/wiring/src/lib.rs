@@ -24,7 +24,7 @@ use readings_messaging::{
     RememberRolesListener, RememberStandingListener, SweepCopiesOfDeletedProjectListener,
 };
 use readings_rest::BookChanges;
-use throttling::{ForgetOldTries, InMemoryThrottles, Throttles};
+use throttling::{Allowance, ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -79,6 +79,8 @@ pub struct Ports {
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
     pub throttles: Arc<dyn Throttles>,
+    /// How many reading copies one account may make in each stretch of time.
+    pub making_reading_copies: Allowance,
 }
 
 /// The core, telling whoever follows a book through the teller.
@@ -107,6 +109,7 @@ pub fn core(ports: &Ports, context: &Context, teller: Teller<BookChanges>) -> Re
         ports.heard.authorizer(context),
         context.clock.clone(),
     )
+    .capping_making(ports.making_reading_copies)
 }
 
 pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared> {
@@ -245,6 +248,7 @@ impl Feature for ReadingsFeature {
             heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
             throttles: Arc::new(InMemoryThrottles::default()),
+            making_reading_copies: readings_core::MAKING_READING_COPIES_ALLOWED,
         })
     }
 
@@ -284,6 +288,7 @@ impl Feature for ReadingsFeature {
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
             throttles: Arc::new(throttling::PostgresThrottles::new(pool)),
+            making_reading_copies: readings_core::MAKING_READING_COPIES_ALLOWED,
         })
     }
 
@@ -340,6 +345,7 @@ impl Feature for ReadingsFeature {
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
             throttles: Arc::new(throttling::SqliteThrottles::new(pool)),
+            making_reading_copies: readings_core::MAKING_READING_COPIES_ALLOWED,
         })
     }
 

@@ -128,6 +128,7 @@ async fn wired(clock: Arc<dyn Clock>) -> Fed {
         },
         outbox: outbox.clone(),
         throttles: Arc::new(InMemoryThrottles::default()),
+        giving_feedback: feedback_core::GIVING_FEEDBACK_ALLOWED,
     };
     let context = Context {
         with_accounts: true,

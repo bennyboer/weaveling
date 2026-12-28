@@ -26,7 +26,7 @@ use mailing::Mailer;
 use outbox::{InMemoryOutbox, Outbox};
 use projects_support::InMemoryKnownProjects;
 use readings_support::InMemoryKnownReadingCopies;
-use throttling::{Cap, ForgetOldTries, InMemoryThrottles, Throttles};
+use throttling::{Allowance, Cap, ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -63,8 +63,8 @@ pub struct Ports {
     pub tombstones: Arc<dyn Tombstones>,
     /// How guests are mailed; none where the instance mails nothing to guests.
     pub mailing: Option<GuestMailing>,
-    /// How many people one account may invite each hour.
-    pub invitations_each_hour: u32,
+    /// How many people one account may invite in each stretch of time.
+    pub inviting: Allowance,
     pub transactions: Arc<dyn Transactions>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
@@ -101,7 +101,7 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
         context.clock.clone(),
     );
 
-    let guests = guests.capping_invitations(ports.invitations_each_hour);
+    let guests = guests.capping_invitations(ports.inviting);
     match &ports.mailing {
         Some(mailing) => guests.mailing_guests(mailing.clone()),
         None => guests,
@@ -238,7 +238,7 @@ async fn kept_in_memory(
         pending,
         tombstones: Arc::new(tombstones),
         mailing: None,
-        invitations_each_hour: guests_core::GUEST_INVITATIONS_EACH_HOUR,
+        inviting: guests_core::INVITING_GUESTS_ALLOWED,
         transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
         heard: Heard::in_memory(GuestsFeature::NAME, context, snapshots).await?,
         outbox,
@@ -281,7 +281,7 @@ pub async fn assembled_guests(
     links_to: Option<String>,
     guest_links: u32,
     guest_links_per: time::Duration,
-    invitations_each_hour: u32,
+    inviting: Allowance,
 ) -> Result<AssembledGuests, Unprepared> {
     let ports_kept = wiring::ports::<GuestsFeature>(storage, context).await?;
     let kept = ports_kept;
@@ -295,7 +295,7 @@ pub async fn assembled_guests(
                 kept.throttles.clone(),
             )
         }),
-        invitations_each_hour,
+        inviting,
         ..kept
     };
     let wired = GuestsFeature::wire(&ports, context).await?;
@@ -382,7 +382,7 @@ impl Feature for GuestsFeature {
             )),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             mailing: None,
-            invitations_each_hour: guests_core::GUEST_INVITATIONS_EACH_HOUR,
+            inviting: guests_core::INVITING_GUESTS_ALLOWED,
             transactions,
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
@@ -461,7 +461,7 @@ impl Feature for GuestsFeature {
             )),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             mailing: None,
-            invitations_each_hour: guests_core::GUEST_INVITATIONS_EACH_HOUR,
+            inviting: guests_core::INVITING_GUESTS_ALLOWED,
             transactions,
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,

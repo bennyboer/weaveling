@@ -3,7 +3,7 @@ use feedback_contract::{
     CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, ReadingCopyPlaceDTO,
     RewriteFeedbackRequest, SubmitDraftsRequest, refused,
 };
-use feedback_core::FEEDBACK_EACH_HOUR;
+use feedback_core::GIVING_FEEDBACK_ALLOWED;
 use serde_json::Value;
 
 use crate::support;
@@ -260,7 +260,7 @@ async fn whoever_gave_their_feedback_of_the_hour_is_told_to_wait_and_others_are_
     let feedback = wiring::a_workbench().await;
     let ada = support::unsettled_as(&feedback, "account_ada");
     let mut drafts = Vec::new();
-    for _ in 0..FEEDBACK_EACH_HOUR {
+    for _ in 0..GIVING_FEEDBACK_ALLOWED.most {
         drafts.push(
             support::drafted(&ada, support::a_passage(), support::saying("Again."))
                 .await

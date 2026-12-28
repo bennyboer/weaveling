@@ -15,7 +15,8 @@ use outbox::Cadence;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use weaveling_instance::{
-    Accounts, Adapters, AssetSettings, MailCaps, Mailing, Messages, Relays, Secrets, Storage,
+    Accounts, Adapters, AssetSettings, EachAccount, MailCaps, Mailing, Messages, Relays, Secrets,
+    Storage,
 };
 
 mod account_deleted;
@@ -114,6 +115,7 @@ async fn adapters_mailing<B: Backend>(
         mailer,
         Some("https://weaveling.example.com".to_owned()),
         MailCaps::default(),
+        EachAccount::default(),
         AssetSettings::default().keeping(accounts),
         Secrets::drawn(),
         clock,

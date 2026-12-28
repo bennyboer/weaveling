@@ -18,12 +18,12 @@ use eventsourcing::Agent;
 use live_contract::SESSION_ENDED;
 use outbox::Cadence;
 use serde_json::{Value, json};
-use throttling::{Budget, Share};
+use throttling::{Allowance, Budget, Share};
 use time::OffsetDateTime;
 use tower::ServiceExt;
 use weaveling_instance::{
-    Accounts, Adapters, CLIENT_BUILD, CLIENT_BUILT_AT, CLIENT_PAGE, CODES, MailCaps, Mailing,
-    NOTICES, Relays, Secrets, ServedClient, SignUp, Storage,
+    Accounts, Adapters, AssetSettings, CLIENT_BUILD, CLIENT_BUILT_AT, CLIENT_PAGE, CODES, Carried,
+    EachAccount, MailCaps, Mailing, NOTICES, Relays, Secrets, ServedClient, SignUp, Storage,
 };
 
 async fn an_app() -> Router {
@@ -1070,6 +1070,13 @@ async fn an_operator_signed_in_on_a_server_mailing_at_most(
     .await
     .expect("nothing kept in memory needs preparing")
     .signing_up(sign_up);
+
+    an_operator_signed_in_on(drop, adapters).await
+}
+
+/// Ada signed up, signed in and appointed the operator, on a server assembled from the adapters,
+/// her code mailed into the drop given.
+async fn an_operator_signed_in_on(drop: PathBuf, adapters: Adapters) -> OperatorSignedIn {
     let operator_code = adapters
         .draw_operator_code()
         .await
@@ -1224,7 +1231,6 @@ async fn an_invitation_past_the_share_of_mail_for_notices_is_issued_unmailed_and
                 ],
             )
             .expect("the shares fit"),
-            ..MailCaps::default()
         },
         Arc::new(FixedClock::new(
             OffsetDateTime::now_utc()
@@ -2177,6 +2183,69 @@ async fn with_accounts_on_only_an_operator_reaches_the_refusals() {
         followed(Some(grace_cookie.clone())).await,
         json!({ "told": "ended", "id": "refusals", "why": "not-there" })
     );
+
+    signed_in.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_starts_only_as_many_projects_in_each_stretch_as_the_operator_set() {
+    // given: a server letting one account start one project every ten minutes
+    let drop = std::env::temp_dir().join(format!(
+        "weaveling-each-hour-mail-drop-{}",
+        std::process::id()
+    ));
+    let _gone = fs::remove_dir_all(&drop);
+    let adapters = Adapters::keeping_assets(
+        Storage::InMemory(None),
+        Carried::InTheDatabase,
+        Accounts::On,
+        Mailing::Dropped { into: drop.clone() }
+            .mailer()
+            .expect("a drop needs nothing more"),
+        Some("https://weaveling.example.com".to_owned()),
+        MailCaps::default(),
+        EachAccount {
+            starting_projects: Allowance {
+                most: 1,
+                per: time::Duration::minutes(10),
+            },
+            ..EachAccount::default()
+        },
+        AssetSettings::default().keeping(Accounts::On),
+        Secrets::drawn(),
+        Arc::new(FixedClock::new(
+            OffsetDateTime::now_utc()
+                .replace_minute(30)
+                .expect("half past is a minute every hour has"),
+        )),
+    )
+    .await
+    .expect("nothing kept in memory needs preparing");
+    let signed_in = an_operator_signed_in_on(drop, adapters).await;
+    // and: ada having started one
+    signed_in
+        .server
+        .post("/api/projects")
+        .json(&json!({ "name": "The Loom" }))
+        .await
+        .assert_status(StatusCode::CREATED);
+
+    // when: she starts another
+    let another = signed_in
+        .server
+        .post("/api/projects")
+        .json(&json!({ "name": "One too many" }))
+        .await;
+
+    // then: she is told to wait for the next ten minutes, not the next hour
+    another.assert_status(StatusCode::TOO_MANY_REQUESTS);
+    let wait: i64 = another
+        .header("retry-after")
+        .to_str()
+        .expect("a wait is told in digits")
+        .parse()
+        .expect("a wait is told in seconds");
+    assert!((1..=600).contains(&wait), "waits {wait} s");
 
     signed_in.end().await;
 }

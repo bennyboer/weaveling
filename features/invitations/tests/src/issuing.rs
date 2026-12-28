@@ -1,6 +1,7 @@
 use acting::Acting;
 use eventsourcing::{Agent, AggregateId, EventStore, ServiceError, Version};
 use invitations_core::{InvitationEvent, InvitationId, InvitationsError, KIND, Scope};
+use throttling::Allowance;
 use time::Duration;
 
 use crate::wiring;
@@ -192,7 +193,10 @@ async fn an_invitation_that_is_not_there_is_not_withdrawn() {
 async fn an_account_invites_so_many_each_hour_while_another_still_may() {
     // given: an instance letting each account invite two an hour, at twenty to the hour and a little
     let wired = wiring::a_workbench();
-    let invitations = wired.invitations.clone().capping_invitations(2);
+    let invitations = wired
+        .invitations
+        .clone()
+        .capping_invitations(Allowance::hourly(2));
     let invited = |by: Acting, address: &'static str| {
         let invitations = invitations.clone();
         async move { invitations.invite_to_instance(&by, address).await }

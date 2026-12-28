@@ -1,7 +1,7 @@
 use authorizing::Act;
 use eventsourcing::{AccountId, Agent, AggregateId};
 use limits::Limit;
-use throttling::Admission;
+use throttling::{Admission, Allowance};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -17,11 +17,11 @@ use crate::reading_copy_name::ReadingCopyName;
 use crate::readings::ReadingsCore;
 use crate::readings::guests;
 
-/// How many reading copies one account may make each hour,
-/// so that an account taken over cannot fill the instance with copies of a work.
-pub const READING_COPIES_EACH_HOUR: u32 = 30;
+/// How many reading copies one account may make in each stretch of time, unless the operator
+/// says otherwise, so that an account taken over cannot fill the instance with copies of a work.
+pub const MAKING_READING_COPIES_ALLOWED: Allowance = Allowance::hourly(30);
 
-/// What the reading copies made are counted under, for each account and hour.
+/// What the reading copies made are counted under, for each account and stretch of time.
 pub(crate) const MAKING_READING_COPIES: &str = "making-reading-copies";
 
 /// The reading copies of one project.

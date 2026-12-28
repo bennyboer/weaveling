@@ -7,7 +7,7 @@ use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
 use guests_support::KnownGuestAccess;
-use throttling::{Cap, Throttles};
+use throttling::{Allowance, Cap, Throttles};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
 use transacting::Transactions;
@@ -128,11 +128,19 @@ impl ReadingsCore {
             access,
             authorizer,
             clock,
-            making: Cap::hourly(
+            making: Cap::allowed(
                 crate::readings::reading_copies::MAKING_READING_COPIES,
-                crate::readings::reading_copies::READING_COPIES_EACH_HOUR,
+                crate::readings::reading_copies::MAKING_READING_COPIES_ALLOWED,
                 throttles,
             ),
+        }
+    }
+
+    /// Limits how many reading copies one account may make in each stretch of time.
+    pub fn capping_making(self, allowed: Allowance) -> Self {
+        Self {
+            making: self.making.allowing(allowed.most, allowed.per),
+            ..self
         }
     }
 

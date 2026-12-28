@@ -526,7 +526,7 @@ async fn an_address_invited_again_and_again_is_held_back_after_three_times() {
 async fn an_account_inviting_past_its_people_of_the_hour_is_held_back() {
     // given: ada having invited as many people as one account may this hour
     let guests = guests().await;
-    let addresses: Vec<String> = (0..guests_core::GUEST_INVITATIONS_EACH_HOUR)
+    let addresses: Vec<String> = (0..guests_core::INVITING_GUESTS_ALLOWED.most)
         .map(|n| format!("reader{n}@example.org"))
         .collect();
     for batch in addresses.chunks(MOST_PEOPLE_AT_ONCE) {

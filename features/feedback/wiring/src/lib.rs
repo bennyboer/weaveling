@@ -30,7 +30,7 @@ use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
 use live::{Broadcaster, Teller};
 use outbox::{InMemoryOutbox, Outbox};
 use readings_support::InMemoryKnownReadingCopies;
-use throttling::{ForgetOldTries, InMemoryThrottles, Throttles};
+use throttling::{Allowance, ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -128,6 +128,8 @@ pub struct Ports {
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
     pub throttles: Arc<dyn Throttles>,
+    /// How many pieces of feedback one account or guest may give in each stretch of time.
+    pub giving_feedback: Allowance,
 }
 
 /// The feedback core over its ports, telling whoever follows its projects live through the teller.
@@ -160,6 +162,7 @@ pub fn core(
         ports.heard.authorizer(context),
         context.clock.clone(),
     )
+    .capping_giving(ports.giving_feedback)
 }
 
 pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared> {
@@ -310,6 +313,7 @@ async fn kept_in_memory(
         heard: Heard::in_memory(FeedbackFeature::NAME, context, snapshots).await?,
         outbox,
         throttles: Arc::new(InMemoryThrottles::default()),
+        giving_feedback: feedback_core::GIVING_FEEDBACK_ALLOWED,
     })
 }
 
@@ -373,6 +377,7 @@ impl Feature for FeedbackFeature {
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
             throttles: Arc::new(throttling::PostgresThrottles::new(pool)),
+            giving_feedback: feedback_core::GIVING_FEEDBACK_ALLOWED,
         })
     }
 
@@ -440,6 +445,7 @@ impl Feature for FeedbackFeature {
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
             throttles: Arc::new(throttling::SqliteThrottles::new(pool)),
+            giving_feedback: feedback_core::GIVING_FEEDBACK_ALLOWED,
         })
     }
 

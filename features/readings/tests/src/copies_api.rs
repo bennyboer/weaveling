@@ -13,7 +13,7 @@ use readings_contract::{
     ContentsDTO, ExtentDTO, ListedReadingCopyDTO, MakeReadingCopyRequest, PartDTO, ReadingCopyDTO,
     SharedDTO, refused,
 };
-use readings_core::{READING_COPIES_EACH_HOUR, ReadingCopyContents, ReadingCopyId};
+use readings_core::{MAKING_READING_COPIES_ALLOWED, ReadingCopyContents, ReadingCopyId};
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
 
@@ -1017,7 +1017,7 @@ async fn a_guest_heard_of_only_once_the_copy_is_deleted_is_kept_nowhere() {
 async fn an_account_making_past_its_copies_of_the_hour_is_told_to_wait_and_others_are_not() {
     // given: hedy, at a quarter past the hour, having made the copies one may make each hour
     let readings = readings().await;
-    for each in 0..READING_COPIES_EACH_HOUR {
+    for each in 0..MAKING_READING_COPIES_ALLOWED.most {
         made(&readings.hedy(), &format!("Draft {each}")).await;
     }
 

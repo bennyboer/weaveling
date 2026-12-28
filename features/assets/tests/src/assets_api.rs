@@ -1,7 +1,7 @@
 use assets_contract::{
     AssetDTO, OwnerDTO, ProjectAssetsDTO, UploadLimitsDTO, UploadsDTO, UsageDTO, refused,
 };
-use assets_core::{ImageRefused, Limits, UPLOADS_EACH_HOUR};
+use assets_core::{ImageRefused, Limits, UPLOADING_ALLOWED};
 use axum::http::StatusCode;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG};
 use axum_test::{TestResponse, TestServer};
@@ -467,7 +467,7 @@ async fn an_account_adding_past_its_images_of_the_hour_is_told_to_wait_whether_u
     let ada = serving(&wired, wiring::ada());
     // and: having added the images one may add each hour, the last of them a copy
     let mut image = None;
-    for _ in 1..UPLOADS_EACH_HOUR {
+    for _ in 1..UPLOADING_ALLOWED.most {
         let response = uploaded(&ada, THE_LOOM).await;
         response.assert_status(StatusCode::CREATED);
         image = Some(response.json::<AssetDTO>().id);

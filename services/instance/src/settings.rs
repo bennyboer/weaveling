@@ -1,6 +1,7 @@
 mod assets;
 mod client_dir;
 mod consumers;
+mod each_account;
 mod file;
 mod hosts;
 mod listen;
@@ -14,6 +15,7 @@ mod public_url;
 mod secrets;
 mod sending;
 mod setting;
+mod stretch;
 #[cfg(test)]
 mod tests;
 mod totp_key;
@@ -42,13 +44,20 @@ pub use consumers::{
     UnreadableConsumers, UnreadableShare, WEAVELING_CONSUMERS_FOR_EACH_LISTENER,
     WEAVELING_LISTENERS_SHARE_OF_POOL, WEAVELING_MESSAGES_HANDLED_AT_ONCE,
 };
+pub use each_account::{
+    UnreadableEachAccount, WEAVELING_EACH_ACCOUNT_GIVING_FEEDBACK_MOST,
+    WEAVELING_EACH_ACCOUNT_GIVING_FEEDBACK_PER, WEAVELING_EACH_ACCOUNT_INVITING_MOST,
+    WEAVELING_EACH_ACCOUNT_INVITING_PER, WEAVELING_EACH_ACCOUNT_MAKING_READING_COPIES_MOST,
+    WEAVELING_EACH_ACCOUNT_MAKING_READING_COPIES_PER, WEAVELING_EACH_ACCOUNT_PROJECTS,
+    WEAVELING_EACH_ACCOUNT_STARTING_PROJECTS_MOST, WEAVELING_EACH_ACCOUNT_STARTING_PROJECTS_PER,
+    WEAVELING_EACH_ACCOUNT_UPLOADING_MOST, WEAVELING_EACH_ACCOUNT_UPLOADING_PER,
+};
 pub use hosts::{UnreadableHosts, WEAVELING_HOSTS};
 pub use listen::{Unlistenable, WEAVELING_LISTEN};
 pub use log_format::{LogFormat, UnreadableLogFormat, WEAVELING_LOG_FORMAT};
 pub use mail_caps::{
     UnreadableMailCap, UnreadableMailCaps, UnreadableMailPer, UnreadableMailShares,
-    WEAVELING_MAIL_INVITATIONS_EACH_HOUR, WEAVELING_MAIL_MOST, WEAVELING_MAIL_PER,
-    WEAVELING_MAIL_SHARES,
+    WEAVELING_MAIL_MOST, WEAVELING_MAIL_PER, WEAVELING_MAIL_SHARES,
 };
 pub use metrics_listen::{UnlistenableMetrics, WEAVELING_METRICS_LISTEN};
 pub use passkey_sealing_key::{
@@ -107,6 +116,8 @@ pub enum Unsettled {
     #[error(transparent)]
     MailCaps(#[from] UnreadableMailCaps),
     #[error(transparent)]
+    EachAccount(#[from] UnreadableEachAccount),
+    #[error(transparent)]
     Assets(#[from] UnreadableAssets),
     #[error(transparent)]
     TotpKey(#[from] UnreadableTotpKey),
@@ -142,7 +153,17 @@ pub struct Settings {
     mail_most: Option<Setting>,
     mail_per: Option<Setting>,
     mail_shares: Option<Setting>,
-    mail_invitations_each_hour: Option<Setting>,
+    each_account_projects: Option<Setting>,
+    each_account_starting_projects_most: Option<Setting>,
+    each_account_starting_projects_per: Option<Setting>,
+    each_account_making_reading_copies_most: Option<Setting>,
+    each_account_making_reading_copies_per: Option<Setting>,
+    each_account_uploading_most: Option<Setting>,
+    each_account_uploading_per: Option<Setting>,
+    each_account_giving_feedback_most: Option<Setting>,
+    each_account_giving_feedback_per: Option<Setting>,
+    each_account_inviting_most: Option<Setting>,
+    each_account_inviting_per: Option<Setting>,
     mail_from: Option<Setting>,
     mail_smtp_host: Option<Setting>,
     mail_smtp_port: Option<Setting>,
@@ -275,8 +296,48 @@ impl Settings {
             (WEAVELING_MAIL_PER, &mut self.mail_per),
             (WEAVELING_MAIL_SHARES, &mut self.mail_shares),
             (
-                WEAVELING_MAIL_INVITATIONS_EACH_HOUR,
-                &mut self.mail_invitations_each_hour,
+                WEAVELING_EACH_ACCOUNT_PROJECTS,
+                &mut self.each_account_projects,
+            ),
+            (
+                WEAVELING_EACH_ACCOUNT_STARTING_PROJECTS_MOST,
+                &mut self.each_account_starting_projects_most,
+            ),
+            (
+                WEAVELING_EACH_ACCOUNT_STARTING_PROJECTS_PER,
+                &mut self.each_account_starting_projects_per,
+            ),
+            (
+                WEAVELING_EACH_ACCOUNT_MAKING_READING_COPIES_MOST,
+                &mut self.each_account_making_reading_copies_most,
+            ),
+            (
+                WEAVELING_EACH_ACCOUNT_MAKING_READING_COPIES_PER,
+                &mut self.each_account_making_reading_copies_per,
+            ),
+            (
+                WEAVELING_EACH_ACCOUNT_UPLOADING_MOST,
+                &mut self.each_account_uploading_most,
+            ),
+            (
+                WEAVELING_EACH_ACCOUNT_UPLOADING_PER,
+                &mut self.each_account_uploading_per,
+            ),
+            (
+                WEAVELING_EACH_ACCOUNT_GIVING_FEEDBACK_MOST,
+                &mut self.each_account_giving_feedback_most,
+            ),
+            (
+                WEAVELING_EACH_ACCOUNT_GIVING_FEEDBACK_PER,
+                &mut self.each_account_giving_feedback_per,
+            ),
+            (
+                WEAVELING_EACH_ACCOUNT_INVITING_MOST,
+                &mut self.each_account_inviting_most,
+            ),
+            (
+                WEAVELING_EACH_ACCOUNT_INVITING_PER,
+                &mut self.each_account_inviting_per,
             ),
             (WEAVELING_MAIL_FROM, &mut self.mail_from),
             (WEAVELING_MAIL_SMTP_HOST, &mut self.mail_smtp_host),

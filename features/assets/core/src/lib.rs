@@ -21,7 +21,7 @@ pub use asset::{
 pub use assets::ReadingCopyMade;
 pub use assets::{
     AssetStores, AssetsCore, Content, Guards, OwnUsage, ProjectParts, ReadingCopyParts, Remembered,
-    SWEPT_AT_ONCE, UPLOADS_EACH_HOUR,
+    SWEPT_AT_ONCE, UPLOADING_ALLOWED,
 };
 pub use catalog::{
     AssetCatalog, AssetSummary, CatalogError, Held, HeldMark, Holders, Person, Sorted, Upload,

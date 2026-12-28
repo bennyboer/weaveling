@@ -48,7 +48,7 @@ match self
 
 **Per address, never per IP.** This was decided for accounts. Many people share one IP address behind a NAT. A throttle by IP would let one person slow down all of them.
 
-**A cap across the instance.** `Cap` allows a number of tries in each stretch of time, whoever makes them, counted afresh with every stretch (`stretch_of`). A stretch is a day at most, as counts are forgotten after a day; `Cap::hourly` is the usual one. It keeps its count in the throttles it was made with. Several features share one cap by holding clones of it. `apart` makes another cap in the same throttles, counted on its own under another name.
+**A cap across the instance.** `Cap` allows a number of tries in each stretch of time, whoever makes them, counted afresh with every stretch (`stretch_of`). A stretch is a day at most, as counts are forgotten after a day; `Cap::hourly` is the usual one. An `Allowance` names how many tries in each stretch of what length, such as `Allowance::hourly(5)`; features keep their defaults as allowances, and the operator may set others, and `Cap::allowed` makes a cap of one. It keeps its count in the throttles it was made with. Several features share one cap by holding clones of it. `apart` makes another cap in the same throttles, counted on its own under another name.
 
 **A budget shared out.** `Budget` is a number of tries in each stretch of time, shared out between named shares in percent, rounded down. What no share gets is left to everything else. The instance's mail is one budget: the codes, the notices and the guests' own links each get a share, and each share is its own `Cap`, so spam that causes notices keeps nobody from the code they sign in with.
 

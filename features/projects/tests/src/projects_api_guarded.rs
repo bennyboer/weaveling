@@ -6,7 +6,7 @@ use axum_test::TestServer;
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent};
 use projects_contract::refused;
-use projects_core::PROJECTS_EACH_HOUR;
+use projects_core::STARTING_PROJECTS_ALLOWED;
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
 
@@ -213,7 +213,7 @@ async fn an_account_starting_past_its_projects_of_the_hour_is_told_to_wait_and_o
     let wired = wiring::a_workbench_with_accounts(clock.clone());
     let ada = as_account(&wired, "account_ada");
     let grace = as_account(&wired, "account_grace");
-    for _ in 0..PROJECTS_EACH_HOUR {
+    for _ in 0..STARTING_PROJECTS_ALLOWED.most {
         ada.post("/projects")
             .json(&json!({ "name": "The Loom" }))
             .await

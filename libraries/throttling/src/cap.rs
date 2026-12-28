@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use time::{Duration, OffsetDateTime};
 
-use crate::{Admission, Rule, Throttles, ThrottlesError, Tries};
+use crate::{Admission, Allowance, Rule, Throttles, ThrottlesError, Tries};
 
 const THE_INSTANCE: &str = "instance";
 
@@ -33,6 +33,15 @@ impl Cap {
             per: crate::cap::within_a_day(per),
             throttles,
         }
+    }
+
+    /// A cap of as many tries as the allowance gives in each of its stretches.
+    pub fn allowed(
+        guarded: &'static str,
+        allowed: Allowance,
+        throttles: Arc<dyn Throttles>,
+    ) -> Self {
+        Self::new(guarded, allowed.most, allowed.per, throttles)
     }
 
     /// A cap of so many tries each hour.

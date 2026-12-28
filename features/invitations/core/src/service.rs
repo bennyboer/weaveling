@@ -5,7 +5,7 @@ use email::EmailAddress;
 use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, Standing, Version,
 };
-use throttling::{Admission, Rule, Throttles};
+use throttling::{Admission, Allowance, Rule, Throttles};
 use transacting::Transaction;
 
 use crate::catalog::InvitationSummary;
@@ -19,15 +19,16 @@ const INVITING: &str = "inviting";
 const INVITING_RULE: Rule = Rule::free(3);
 const INVITING_BY: &str = "inviting-by";
 
-/// How many invitations one account may issue each hour, unless the instance is configured otherwise.
-pub const INVITATIONS_EACH_HOUR: u32 = 20;
+/// How many invitations one account may issue in each stretch of time, unless the operator
+/// says otherwise.
+pub const INVITING_ALLOWED: Allowance = Allowance::hourly(20);
 
 #[derive(Clone)]
 pub struct InvitationService {
     events: Arc<EventSourcingService<Invitation>>,
     throttles: Arc<dyn Throttles>,
     clock: Arc<dyn Clock>,
-    each_hour: u32,
+    allowed: Allowance,
 }
 
 impl InvitationService {
@@ -40,7 +41,7 @@ impl InvitationService {
             events: Arc::new(EventSourcingService::new(store, clock.clone())),
             throttles,
             clock,
-            each_hour: INVITATIONS_EACH_HOUR,
+            allowed: INVITING_ALLOWED,
         }
     }
 
@@ -200,13 +201,13 @@ impl InvitationService {
         Ok(())
     }
 
-    pub fn capping(self, each_hour: u32) -> Self {
-        Self { each_hour, ..self }
+    pub fn capping(self, allowed: Allowance) -> Self {
+        Self { allowed, ..self }
     }
 
     /// Refuses an invitation that may not be issued now.
     /// Only a few invitations may be issued to the same address.
-    /// The same account may only issue so many each hour.
+    /// The same account may only issue so many in each stretch of time.
     /// This stops anyone from mailing strangers in bulk through invitations.
     pub async fn assert_admitted(
         &self,
@@ -222,10 +223,16 @@ impl InvitationService {
             return Err(InvitationsError::Throttled { wait });
         }
         if let Agent::Account(account) = by {
-            let (this_hour, left) = throttling::hour_of(&account.to_string(), now);
+            let (this_stretch, left) =
+                throttling::stretch_of(&account.to_string(), now, self.allowed.per);
             if let Admission::Wait(_) = self
                 .throttles
-                .admit(INVITING_BY, &this_hour, Rule::capped(self.each_hour), now)
+                .admit(
+                    INVITING_BY,
+                    &this_stretch,
+                    Rule::capped(self.allowed.most),
+                    now,
+                )
                 .await?
             {
                 return Err(InvitationsError::Throttled { wait: left });

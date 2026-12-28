@@ -1,3 +1,4 @@
+mod allowance;
 mod budget;
 mod cap;
 mod forgetting;
@@ -11,6 +12,7 @@ use async_trait::async_trait;
 use thiserror::Error;
 use time::OffsetDateTime;
 
+pub use allowance::Allowance;
 pub use budget::{Budget, Share, Unshareable};
 pub use cap::Cap;
 pub use forgetting::ForgetOldTries;

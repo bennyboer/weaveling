@@ -26,7 +26,7 @@ use chores::{Chore, ChoreLeases, InMemoryChoreLeases};
 use clock::Clock;
 use eventsourcing::EventStore;
 use outbox::Outbox;
-use throttling::{ForgetOldTries, InMemoryThrottles, Throttles};
+use throttling::{Allowance, ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use transacting::Transactions;
 use wiring::{
@@ -83,15 +83,19 @@ pub struct Ports {
     pub outbox: Arc<dyn Outbox>,
     pub limits: Limits,
     pub throttles: Arc<dyn Throttles>,
+    /// How many assets one account may upload or copy in each stretch of time.
+    pub uploading: Allowance,
 }
 
 /// What the operator chose for assets.
 /// It holds the limits for assets, and optionally a folder of their own to store them in.
 /// Without that folder, assets are stored in the database or in the data's own folder.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Keeping {
     pub limits: Limits,
     pub folder: Option<PathBuf>,
+    /// How many assets one account may upload or copy in each stretch of time.
+    pub uploading: Allowance,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> AssetsCore {
@@ -119,6 +123,7 @@ pub fn core(ports: &Ports, context: &Context) -> AssetsCore {
         context.clock.clone(),
     )
     .limited(ports.limits)
+    .capping_uploading(ports.uploading)
 }
 
 pub fn wire(ports: &Ports, context: &Context) -> Wired {
@@ -177,6 +182,7 @@ pub async fn assembled_assets(
     let ports = ports_kept;
     let ports = Ports {
         limits: keeping.limits,
+        uploading: keeping.uploading,
         contents: match keeping.folder {
             #[cfg(served)]
             Some(folder) => Arc::new(FolderContents::new(folder)),
@@ -262,6 +268,7 @@ impl Feature for AssetFeature {
             outbox,
             limits: Limits::default(),
             throttles: Arc::new(InMemoryThrottles::default()),
+            uploading: assets_core::UPLOADING_ALLOWED,
         })
     }
 
@@ -298,6 +305,7 @@ impl Feature for AssetFeature {
             outbox,
             limits: Limits::default(),
             throttles: Arc::new(throttling::PostgresThrottles::new(pool)),
+            uploading: assets_core::UPLOADING_ALLOWED,
         })
     }
 
@@ -354,6 +362,7 @@ impl Feature for AssetFeature {
             outbox,
             limits: Limits::default(),
             throttles: Arc::new(throttling::SqliteThrottles::new(pool)),
+            uploading: assets_core::UPLOADING_ALLOWED,
         })
     }
 

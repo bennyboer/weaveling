@@ -87,6 +87,7 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
         or_stop(mailing.mailer()),
         settings.public_url(),
         or_stop(settings.mail_caps()),
+        or_stop(settings.each_account()),
         or_stop(settings.assets()).keeping(accounts),
         secrets,
         Arc::new(SystemClock),

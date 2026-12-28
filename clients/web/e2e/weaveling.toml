@@ -17,7 +17,27 @@ totp_key = "7e57000000000000000000000000000000000000000000000000000000007e57"
 address_key = "ad0000000000000000000000000000000000000000000000000000000000ad00"
 
 [mail]
-# Every browser test with accounts mails one server, and invites from one
-# account, far more than an instance's hour would allow.
+# Every browser test with accounts mails one server, far more than an
+# instance's hour would allow.
 most = 1000000
-invitations_each_hour = 100000
+
+[each_account]
+# Every browser test with accounts starts its projects, makes its copies,
+# uploads, gives feedback and invites as one account, far more than an hour
+# would allow.
+projects = 100000
+
+[each_account.starting_projects]
+most = 100000
+
+[each_account.making_reading_copies]
+most = 100000
+
+[each_account.uploading]
+most = 100000
+
+[each_account.giving_feedback]
+most = 100000
+
+[each_account.inviting]
+most = 100000

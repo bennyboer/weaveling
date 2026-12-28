@@ -6,9 +6,9 @@ use assets_wiring::Limits;
 use units::UnreadableSize;
 
 use super::*;
-use throttling::{Budget, Share};
+use throttling::{Allowance, Budget, Share};
 
-use crate::{AssetSettings, MailCaps};
+use crate::{AssetSettings, EachAccount, MailCaps};
 
 static FOLDERS: AtomicUsize = AtomicUsize::new(0);
 
@@ -1284,12 +1284,11 @@ fn mail_is_capped_at_two_hundred_an_hour_shared_out_and_twenty_invitations_by_ea
     let settings = Settings::read(no_arguments(), variables(&[]), &folder)
         .expect("nothing to read is no failure");
 
-    // then: two hundred an hour, shared out as unless told, and twenty invitations by each account
+    // then: two hundred an hour, shared out as unless told
     assert_eq!(settings.mail_caps(), Ok(MailCaps::default()));
     let caps = MailCaps::default();
     assert_eq!(caps.budget.tries(), 200);
     assert_eq!(caps.budget.per(), time::Duration::hours(1));
-    assert_eq!(caps.invitations_each_hour, 20);
 }
 
 fn shared_out(mails: u32, per: time::Duration, shares: &[(&str, u8)]) -> Budget {
@@ -1314,7 +1313,7 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
     a_file(
         &folder,
         BESIDE,
-        "[mail]\nmost = 30\nper = \"1d\"\nshares = [\"codes=50\", \"notices=20\"]\ninvitations_each_hour = 5\n",
+        "[mail]\nmost = 30\nper = \"1d\"\nshares = [\"codes=50\", \"notices=20\"]\n",
     );
 
     // when: the settings are read
@@ -1329,7 +1328,6 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
                 time::Duration::days(1),
                 &[("codes", 50), ("notices", 20)]
             ),
-            invitations_each_hour: 5,
         })
     );
     // when: a variable caps it otherwise
@@ -1339,7 +1337,6 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
             (WEAVELING_MAIL_MOST, "7"),
             (WEAVELING_MAIL_PER, "15min"),
             (WEAVELING_MAIL_SHARES, "guest-links=10"),
-            (WEAVELING_MAIL_INVITATIONS_EACH_HOUR, "2"),
         ]),
         &folder,
     )
@@ -1349,7 +1346,6 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
         varied.mail_caps(),
         Ok(MailCaps {
             budget: shared_out(7, time::Duration::minutes(15), &[("guest-links", 10)]),
-            invitations_each_hour: 2,
         })
     );
 }
@@ -2185,4 +2181,109 @@ fn a_stream_size_with_the_database_transport_is_refused() {
         settings.transport(),
         Err(UnreadableTransport::NatsUnused(source)) if source.contains(WEAVELING_NATS_MAX_BYTES)
     ));
+}
+
+#[test]
+fn how_often_an_account_may_do_what_fills_the_instance_is_read_from_the_file_and_a_variable_wins_over_it()
+ {
+    // given: a settings file with an allowance for each, over stretches of their own
+    let folder = a_folder();
+    a_file(
+        &folder,
+        BESIDE,
+        "[each_account]\nprojects = 500\n\
+         [each_account.starting_projects]\nmost = 2\nper = \"1d\"\n\
+         [each_account.making_reading_copies]\nmost = 3\n\
+         [each_account.uploading]\nper = \"10min\"\n\
+         [each_account.giving_feedback]\nmost = 6\nper = \"30s\"\n\
+         [each_account.inviting]\nmost = 7\nper = \"2h\"\n",
+    );
+
+    // when: the settings are read
+    let filed = Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
+
+    // then: the file's are taken, and what it leaves out is as unless told
+    assert_eq!(
+        filed.each_account(),
+        Ok(EachAccount {
+            projects: 500,
+            starting_projects: Allowance {
+                most: 2,
+                per: time::Duration::days(1),
+            },
+            making_reading_copies: Allowance::hourly(3),
+            uploading: Allowance {
+                most: 100,
+                per: time::Duration::minutes(10),
+            },
+            giving_feedback: Allowance {
+                most: 6,
+                per: time::Duration::seconds(30),
+            },
+            inviting: Allowance {
+                most: 7,
+                per: time::Duration::hours(2),
+            },
+        })
+    );
+    // when: variables set the projects started otherwise
+    let varied = Settings::read(
+        no_arguments(),
+        variables(&[
+            (WEAVELING_EACH_ACCOUNT_STARTING_PROJECTS_MOST, "9"),
+            (WEAVELING_EACH_ACCOUNT_STARTING_PROJECTS_PER, "15min"),
+            (WEAVELING_EACH_ACCOUNT_PROJECTS, "7"),
+        ]),
+        &folder,
+    )
+    .expect("all are read");
+    // then: the variables' are taken, and the file's others kept
+    let each_account = varied.each_account().expect("all are readable");
+    assert_eq!(
+        each_account.starting_projects,
+        Allowance {
+            most: 9,
+            per: time::Duration::minutes(15),
+        }
+    );
+    assert_eq!(each_account.projects, 7);
+    assert_eq!(each_account.giving_feedback.most, 6);
+}
+
+#[test]
+fn an_allowance_left_out_is_as_unless_told() {
+    // given: no settings file
+    let folder = a_folder();
+
+    // expect: the allowances unless told
+    assert_eq!(
+        Settings::read(no_arguments(), variables(&[]), &folder)
+            .expect("nothing to read is no failure")
+            .each_account(),
+        Ok(EachAccount::default())
+    );
+}
+
+#[test]
+fn an_allowance_of_nought_or_over_a_stretch_longer_than_a_day_is_refused_naming_where_it_was_written()
+ {
+    // given: no settings file
+    let folder = a_folder();
+
+    for (variable, written) in [
+        (WEAVELING_EACH_ACCOUNT_UPLOADING_MOST, "0"),
+        (WEAVELING_EACH_ACCOUNT_PROJECTS, "0"),
+        (WEAVELING_EACH_ACCOUNT_INVITING_PER, "2d"),
+        (WEAVELING_EACH_ACCOUNT_GIVING_FEEDBACK_PER, "0s"),
+        (WEAVELING_EACH_ACCOUNT_MAKING_READING_COPIES_PER, "soon"),
+    ] {
+        // when: a variable sets it so
+        let refused = Settings::read(no_arguments(), variables(&[(variable, written)]), &folder)
+            .expect("the variable is read")
+            .each_account()
+            .expect_err("it is refused");
+
+        // then: the refusal names the variable
+        assert!(refused.to_string().contains(variable), "{refused}");
+    }
 }

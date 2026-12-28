@@ -58,7 +58,7 @@ pub use invitation::{
     InvalidPurpose, InvitedKnownGuest, Issuing, JOINING_BY_ONE_LINK, KIND, Meant, Purpose,
     SharedAs,
 };
-pub use inviting::{GUEST_INVITATIONS_EACH_HOUR, InvitedPeople, MOST_PEOPLE_AT_ONCE};
+pub use inviting::{INVITING_GUESTS_ALLOWED, InvitedPeople, MOST_PEOPLE_AT_ONCE};
 pub use joining::{InvitedTo, JoinAsked, Joined, JoinedAsAccount, PASSWORD_TRIES};
 pub use known_guests::{InSubject, KnownGuest};
 pub use known_project_guest::{

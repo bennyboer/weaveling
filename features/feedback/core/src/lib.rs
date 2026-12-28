@@ -25,7 +25,7 @@ pub use comment::{Comment, CommentBlock, CommentRun, InvalidComment, Mentioned};
 pub use error::FeedbackError;
 pub use feedback::{
     AccountParts, Asked, COMMENTS_PER_READING_COPY, COUNTED_AT_ONCE, Catalogued, Counted,
-    DRAFTS_PER_READING_COPY, FEEDBACK_EACH_HOUR, FeedbackCore, FeedbackStores, Giver,
+    DRAFTS_PER_READING_COPY, FeedbackCore, FeedbackStores, GIVING_FEEDBACK_ALLOWED, Giver,
     ListedFeedback, Mentionable, MentionedAs, Order, Page, Pending, Places, REPLIES_PER_COMMENT,
     ReadingCopyParts, Remembered, Status,
 };

@@ -9,6 +9,7 @@ use invitations_contract::{
 };
 use invitations_core::{InvitationEvent, InvitationId, KIND, ProjectLink, Role, Scope};
 use serde_json::Value;
+use throttling::Allowance;
 
 use crate::wiring;
 use crate::wiring::{ORIGIN as INSTANCE, Wired};
@@ -392,7 +393,7 @@ async fn a_project_with_as_many_invitations_open_as_it_may_have_is_told_there_is
         .wired
         .invitations
         .clone()
-        .capping_invitations(10_000);
+        .capping_invitations(Allowance::hourly(10_000));
     for each in 0..most {
         let issued = invitations
             .invite_people(
@@ -437,7 +438,7 @@ async fn someone_invited_again_counts_once_among_the_invitations_open() {
         .wired
         .invitations
         .clone()
-        .capping_invitations(10_000);
+        .capping_invitations(Allowance::hourly(10_000));
     let invite = |email: String| {
         let invitations = invitations.clone();
         async move {

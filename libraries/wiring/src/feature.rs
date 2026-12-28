@@ -119,7 +119,16 @@ pub async fn assemble<F: Feature>(
     storage: &Storage,
     context: &Context,
 ) -> Result<Assembled, Unprepared> {
-    let ports = ports::<F>(storage, context).await?;
+    crate::assemble_adjusted::<F>(storage, context, |ports| ports).await
+}
+
+/// Assembles a feature as `assemble` does, its ports adjusted first as the instance was told.
+pub async fn assemble_adjusted<F: Feature>(
+    storage: &Storage,
+    context: &Context,
+    adjusted: impl FnOnce(F::Ports) -> F::Ports,
+) -> Result<Assembled, Unprepared> {
+    let ports = adjusted(crate::ports::<F>(storage, context).await?);
     let wired = F::wire(&ports, context).await?;
 
     Ok(Assembled {

@@ -54,6 +54,7 @@ impl AssetSettings {
                 each_project: self.most_each_project,
             },
             folder: self.folder.clone(),
+            uploading: assets_core::UPLOADING_ALLOWED,
         }
     }
 }

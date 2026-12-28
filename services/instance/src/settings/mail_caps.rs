@@ -7,7 +7,6 @@ use crate::{MAIL_MOST, MAIL_PER, MAIL_SHARES, MailCaps};
 pub const WEAVELING_MAIL_MOST: &str = "WEAVELING_MAIL_MOST";
 pub const WEAVELING_MAIL_PER: &str = "WEAVELING_MAIL_PER";
 pub const WEAVELING_MAIL_SHARES: &str = "WEAVELING_MAIL_SHARES";
-pub const WEAVELING_MAIL_INVITATIONS_EACH_HOUR: &str = "WEAVELING_MAIL_INVITATIONS_EACH_HOUR";
 
 #[derive(Debug, Error, PartialEq, Eq)]
 #[error("{setting}; set it to how many mails, a whole number above nought")]
@@ -62,13 +61,7 @@ impl Settings {
                 .expect("the shares unless set fit any budget of a day at most"),
         };
 
-        Ok(MailCaps {
-            budget,
-            invitations_each_hour: crate::settings::mail_caps::how_many(
-                self.mail_invitations_each_hour.as_ref(),
-                unless_set.invitations_each_hour,
-            )?,
-        })
+        Ok(MailCaps { budget })
     }
 }
 
@@ -121,13 +114,9 @@ fn per(setting: Option<&Setting>) -> Result<time::Duration, UnreadableMailPer> {
         return Ok(MAIL_PER);
     };
 
-    units::duration(&setting.value)
-        .ok()
-        .and_then(|per| time::Duration::try_from(per).ok())
-        .filter(|per| *per >= time::Duration::SECOND && *per <= throttling::Tries::FORGOTTEN_AFTER)
-        .ok_or_else(|| UnreadableMailPer {
-            setting: setting.clone(),
-        })
+    crate::settings::stretch::of(setting).ok_or_else(|| UnreadableMailPer {
+        setting: setting.clone(),
+    })
 }
 
 fn how_many(setting: Option<&Setting>, unless_set: u32) -> Result<u32, UnreadableMailCap> {

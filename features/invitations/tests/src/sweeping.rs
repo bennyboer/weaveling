@@ -7,6 +7,7 @@ use invitations_messaging::{SWEEP_PROJECT, WithdrawInvitationsOfDeletedProjectLi
 use messaging::{Handler, Listener, Message, RoutingKey};
 use projects_contract::DELETED;
 use serde_json::json;
+use throttling::Allowance;
 use time::OffsetDateTime;
 
 use crate::wiring;
@@ -58,7 +59,10 @@ fn a_sweep_of(project: &str) -> Message {
 async fn the_open_invitations_of_a_deleted_project_are_withdrawn_by_the_system_page_after_page() {
     // given: the sweep of a deleted project's invitations, on an instance letting one account invite more than a page an hour
     let mut wired = wiring::a_workbench();
-    wired.invitations = wired.invitations.clone().capping_invitations(1_000);
+    wired.invitations = wired
+        .invitations
+        .clone()
+        .capping_invitations(Allowance::hourly(1_000));
     let listener = WithdrawInvitationsOfDeletedProjectListener::new(wired.invitations.clone());
     // then: it hears a project's sweep
     assert!(listener.hears(&RoutingKey::parse(SWEEP_PROJECT).expect("a declared key")));

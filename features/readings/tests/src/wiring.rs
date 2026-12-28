@@ -77,6 +77,7 @@ impl Bench {
             },
             outbox: outbox.clone(),
             throttles: Arc::new(InMemoryThrottles::default()),
+            making_reading_copies: readings_core::MAKING_READING_COPIES_ALLOWED,
         };
         let context = Context {
             with_accounts: self.with_accounts,

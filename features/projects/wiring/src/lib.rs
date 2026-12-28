@@ -14,7 +14,7 @@ use projects_messaging::{
     CatalogueProjectsListener, DeleteAbandonedProjectListener, RememberRolesListener,
     RememberStandingListener,
 };
-use throttling::{ForgetOldTries, InMemoryThrottles, Throttles};
+use throttling::{Allowance, ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -36,6 +36,10 @@ pub struct Ports {
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
     pub throttles: Arc<dyn Throttles>,
+    /// How many projects one account may start in each stretch of time.
+    pub starting_projects: Allowance,
+    /// How many projects one account may hold.
+    pub projects_each_account: usize,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> ProjectsCore {
@@ -58,6 +62,8 @@ pub fn core(ports: &Ports, context: &Context) -> ProjectsCore {
         authorizer,
         context.clock.clone(),
     )
+    .capping_starting(ports.starting_projects)
+    .keeping_projects_each_account(ports.projects_each_account)
 }
 
 pub fn wire(ports: &Ports, context: &Context) -> Wired {
@@ -160,6 +166,8 @@ impl Feature for ProjectFeature {
             heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
             throttles: Arc::new(InMemoryThrottles::default()),
+            starting_projects: projects_core::STARTING_PROJECTS_ALLOWED,
+            projects_each_account: projects_core::PROJECTS_PER_ACCOUNT.most(),
         })
     }
 
@@ -189,6 +197,8 @@ impl Feature for ProjectFeature {
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
             throttles: Arc::new(throttling::PostgresThrottles::new(pool)),
+            starting_projects: projects_core::STARTING_PROJECTS_ALLOWED,
+            projects_each_account: projects_core::PROJECTS_PER_ACCOUNT.most(),
         })
     }
 
@@ -234,6 +244,8 @@ impl Feature for ProjectFeature {
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
             throttles: Arc::new(throttling::SqliteThrottles::new(pool)),
+            starting_projects: projects_core::STARTING_PROJECTS_ALLOWED,
+            projects_each_account: projects_core::PROJECTS_PER_ACCOUNT.most(),
         })
     }
 

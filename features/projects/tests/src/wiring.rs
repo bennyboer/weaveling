@@ -245,6 +245,8 @@ fn a_workbench_with(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         },
         outbox: outbox.clone(),
         throttles: Arc::new(InMemoryThrottles::default()),
+        starting_projects: projects_core::STARTING_PROJECTS_ALLOWED,
+        projects_each_account: projects_core::PROJECTS_PER_ACCOUNT.most(),
     };
     let context = Context {
         clock,

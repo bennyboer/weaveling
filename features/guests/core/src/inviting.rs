@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId};
 use speech::Language;
-use throttling::{Admission, Rule};
+use throttling::{Admission, Allowance, Rule};
 
 use crate::catalog::GuestInvitationSummary;
 use crate::error::GuestsError;
@@ -271,13 +271,14 @@ impl GuestsCore {
                 return Err(GuestsError::TriesHeldBack { wait });
             }
             if let Agent::Account(account) = agent {
-                let (this_hour, left) = throttling::hour_of(&account.to_string(), now);
+                let (this_stretch, left) =
+                    throttling::stretch_of(&account.to_string(), now, self.inviting_allowed.per);
                 if let Admission::Wait(_) = self
                     .throttles
                     .admit(
                         INVITING_BY,
-                        &this_hour,
-                        Rule::capped(self.invitations_each_hour),
+                        &this_stretch,
+                        Rule::capped(self.inviting_allowed.most),
                         now,
                     )
                     .await?
@@ -435,9 +436,9 @@ fn to_addresses(emails: &[String]) -> Result<Vec<EmailAddress>, GuestsError> {
     Ok(addresses)
 }
 
-/// How many people one account may invite each hour, unless told otherwise,
-/// so an account taken over mails no number of strangers.
-pub const GUEST_INVITATIONS_EACH_HOUR: u32 = 20;
+/// How many people one account may invite in each stretch of time, unless the operator says
+/// otherwise, so an account taken over mails no number of strangers.
+pub const INVITING_GUESTS_ALLOWED: Allowance = Allowance::hourly(20);
 
 /// How often one address may be invited, or have its invitation shared again,
 /// before each further time waits, doubling up to an hour.

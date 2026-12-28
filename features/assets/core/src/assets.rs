@@ -20,7 +20,7 @@ use eventsourcing::{
 use guests_support::KnownGuestAccess;
 use projects_support::{KnownProjects, ProjectNames};
 use readings_support::{KeepsReadingCopies, KnownReadingCopies, ReadingCopyOpenings};
-use throttling::{Cap, Throttles};
+use throttling::{Allowance, Cap, Throttles};
 use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
 
@@ -37,7 +37,7 @@ use crate::uses::{AssetUses, Holder, ReadingCopyLink};
 pub use deleting::SWEPT_AT_ONCE;
 pub use own_uploads::OwnUsage;
 pub use reading::Content;
-pub use uploading::UPLOADS_EACH_HOUR;
+pub use uploading::UPLOADING_ALLOWED;
 
 /// What assets keeps of its own: its events, its list, the files' contents and the images made of them,
 /// the tombstones it lays, and the transactions they are written in.
@@ -169,9 +169,9 @@ impl AssetsCore {
             reading_copies,
             clock,
             limits: Limits::default(),
-            uploading: Cap::hourly(
+            uploading: Cap::allowed(
                 crate::assets::uploading::UPLOADING,
-                UPLOADS_EACH_HOUR,
+                UPLOADING_ALLOWED,
                 throttles,
             ),
         }
@@ -179,6 +179,14 @@ impl AssetsCore {
 
     pub fn limited(self, limits: Limits) -> Self {
         Self { limits, ..self }
+    }
+
+    /// Limits how many assets one account may upload or copy in each stretch of time.
+    pub fn capping_uploading(self, allowed: Allowance) -> Self {
+        Self {
+            uploading: self.uploading.allowing(allowed.most, allowed.per),
+            ..self
+        }
     }
 
     pub fn limits(&self) -> Limits {

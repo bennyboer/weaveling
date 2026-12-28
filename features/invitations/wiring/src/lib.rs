@@ -7,7 +7,7 @@ use chores::{ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::EventStore;
 use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKnownBlocks, InMemoryTokenKeys};
 use invitations_core::{
-    AccountParts, Guards, INVITATIONS_EACH_HOUR, InMemoryAccountPeople, InMemoryKnownProjects,
+    AccountParts, Guards, INVITING_ALLOWED, InMemoryAccountPeople, InMemoryKnownProjects,
     InvitationCatalog, InvitationEvent, InvitationStores, InvitationsCore, KnownBlocks,
     ProjectParts, Remembered, TokenKeys,
 };
@@ -20,7 +20,7 @@ use invitations_messaging::{
 use invitations_rest::{InvitationsTopic, TellingInvitations, TellingProjects};
 use live::Broadcaster;
 use outbox::Outbox;
-use throttling::{ForgetOldTries, InMemoryThrottles, Throttles};
+use throttling::{Allowance, ForgetOldTries, InMemoryThrottles, Throttles};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transacting::Transactions;
@@ -46,7 +46,7 @@ pub struct Ports {
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
     pub links_to: Option<String>,
-    pub invitations_each_hour: u32,
+    pub inviting: Allowance,
 }
 
 fn authorizer(ports: &Ports, context: &Context) -> Arc<dyn Authorizer> {
@@ -83,7 +83,7 @@ pub fn core(ports: &Ports, context: &Context) -> InvitationsCore {
 }
 
 fn limited(invitations: InvitationsCore, ports: &Ports) -> InvitationsCore {
-    let invitations = invitations.capping_invitations(ports.invitations_each_hour);
+    let invitations = invitations.capping_invitations(ports.inviting);
     match &ports.links_to {
         Some(public_url) => invitations.linking_to(public_url),
         None => invitations,
@@ -94,12 +94,12 @@ pub async fn assembled_invitations(
     storage: &Storage,
     context: &Context,
     links_to: Option<String>,
-    invitations_each_hour: u32,
+    inviting: Allowance,
 ) -> Result<Assembled, Unprepared> {
     let ports_kept = wiring::ports::<InvitationFeature>(storage, context).await?;
     let ports = Ports {
         links_to,
-        invitations_each_hour,
+        inviting,
         ..ports_kept
     };
     let wired = InvitationFeature::wire(&ports, context).await?;
@@ -169,7 +169,7 @@ impl Feature for InvitationFeature {
             tombstones: Arc::new(tombstones),
             heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             links_to: None,
-            invitations_each_hour: INVITATIONS_EACH_HOUR,
+            inviting: INVITING_ALLOWED,
             outbox,
         })
     }
@@ -209,7 +209,7 @@ impl Feature for InvitationFeature {
             ))),
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             links_to: None,
-            invitations_each_hour: INVITATIONS_EACH_HOUR,
+            inviting: INVITING_ALLOWED,
             outbox,
         })
     }
@@ -267,7 +267,7 @@ impl Feature for InvitationFeature {
             ))),
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             links_to: None,
-            invitations_each_hour: INVITATIONS_EACH_HOUR,
+            inviting: INVITING_ALLOWED,
             outbox,
         })
     }

@@ -1,4 +1,3 @@
-use invitations_core::INVITATIONS_EACH_HOUR;
 use throttling::{Budget, Share};
 
 /// The share of the mail budget for codes to confirm an address or reset a password,
@@ -31,8 +30,6 @@ pub struct MailCaps {
     /// Every mail the instance sends in each stretch of time, shared out so one kind used up holds back no other.
     /// Spam that causes notices cannot keep anyone from the codes they sign in with.
     pub budget: Budget,
-    /// Invitations, by the account inviting.
-    pub invitations_each_hour: u32,
 }
 
 impl Default for MailCaps {
@@ -50,7 +47,6 @@ impl Default for MailCaps {
                     .collect(),
             )
             .expect("the shares written here fit the budget"),
-            invitations_each_hour: INVITATIONS_EACH_HOUR,
         }
     }
 }

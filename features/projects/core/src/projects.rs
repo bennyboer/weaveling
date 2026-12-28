@@ -5,7 +5,7 @@ use authorizing::{AccessWatch, Act, Authorizer, Readable, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, EventStore, ServiceError, Standing, Version};
 use limits::Limit;
-use throttling::{Admission, Cap, Throttles};
+use throttling::{Admission, Allowance, Cap, Throttles};
 use time::{Duration, OffsetDateTime};
 use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
@@ -19,14 +19,15 @@ use crate::service::{self, ProjectService, RawDetails};
 
 pub const KEPT_IN_THE_TRASH_FOR: Duration = Duration::days(30);
 
-/// How many projects one account may start each hour,
-/// so that an account taken over cannot fill the instance with projects.
-pub const PROJECTS_EACH_HOUR: u32 = 5;
+/// How many projects one account may start in each stretch of time, unless the operator
+/// says otherwise, so that an account taken over cannot fill the instance with projects.
+pub const STARTING_PROJECTS_ALLOWED: Allowance = Allowance::hourly(5);
 
 /// The projects one account may hold: those it is a member of, and those in the trash it owns.
+/// The operator may set it otherwise, as `[each_account] projects`.
 pub const PROJECTS_PER_ACCOUNT: Limit = Limit::of("projects of one account", 200);
 
-/// What the projects started are counted under, for each account and hour.
+/// What the projects started are counted under, for each account and stretch of time.
 const STARTING_PROJECTS: &str = "starting-projects";
 
 /// What projects keeps of its own: its events, its list, the trash deleted projects wait in,
@@ -52,6 +53,7 @@ pub struct ProjectsCore {
     access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
     starting: Cap,
+    each_account: Limit,
 }
 
 impl ProjectsCore {
@@ -79,7 +81,24 @@ impl ProjectsCore {
             tombstones,
             access,
             authorizer,
-            starting: Cap::hourly(STARTING_PROJECTS, PROJECTS_EACH_HOUR, throttles),
+            starting: Cap::allowed(STARTING_PROJECTS, STARTING_PROJECTS_ALLOWED, throttles),
+            each_account: PROJECTS_PER_ACCOUNT,
+        }
+    }
+
+    /// Limits how many projects one account may hold.
+    pub fn keeping_projects_each_account(self, most: usize) -> Self {
+        Self {
+            each_account: self.each_account.at_most(most),
+            ..self
+        }
+    }
+
+    /// Limits how many projects one account may start in each stretch of time.
+    pub fn capping_starting(self, allowed: Allowance) -> Self {
+        Self {
+            starting: self.starting.allowing(allowed.most, allowed.per),
+            ..self
         }
     }
 
@@ -121,7 +140,7 @@ impl ProjectsCore {
         let held = self.access.projects_of(account).await?.len()
             + self.access.trash_owned_by(account).await?.len();
 
-        Ok(PROJECTS_PER_ACCOUNT.assert_room_for(1, held)?)
+        Ok(self.each_account.assert_room_for(1, held)?)
     }
 
     /// Counts one project started by an account, and holds it back once it started its projects of the hour.

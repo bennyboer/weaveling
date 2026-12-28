@@ -28,7 +28,7 @@ use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
 use guests_support::KnownGuestAccess;
 use readings_support::{KnownReadingCopies, ReadingCopyOpenings};
-use throttling::{Cap, Throttles};
+use throttling::{Allowance, Cap, Throttles};
 use tombstones::Tombstones;
 use transacting::Transactions;
 
@@ -49,7 +49,8 @@ pub use asked::{Asked, Places};
 pub use cataloguing::Catalogued;
 pub use counted::Counted;
 pub use giving::{
-    COMMENTS_PER_READING_COPY, DRAFTS_PER_READING_COPY, FEEDBACK_EACH_HOUR, REPLIES_PER_COMMENT,
+    COMMENTS_PER_READING_COPY, DRAFTS_PER_READING_COPY, GIVING_FEEDBACK_ALLOWED,
+    REPLIES_PER_COMMENT,
 };
 pub use limit::COUNTED_AT_ONCE;
 pub use listed_feedback::{ListedFeedback, MentionedAs};
@@ -205,7 +206,15 @@ impl FeedbackCore {
             access,
             authorizer,
             clock,
-            giving: Cap::hourly(giving::GIVING, FEEDBACK_EACH_HOUR, throttles),
+            giving: Cap::allowed(giving::GIVING, GIVING_FEEDBACK_ALLOWED, throttles),
+        }
+    }
+
+    /// Limits how many pieces of feedback one account or guest may give in each stretch of time.
+    pub fn capping_giving(self, allowed: Allowance) -> Self {
+        Self {
+            giving: self.giving.allowing(allowed.most, allowed.per),
+            ..self
         }
     }
 

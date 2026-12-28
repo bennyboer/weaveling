@@ -167,11 +167,37 @@
 # below: 60, 60 and 60 of 200, and 20 left to the rest.
 # WEAVELING_MAIL_SHARES as "codes=30, notices=30, guest-links=30"
 # shares = ["codes=30", "notices=30", "guest-links=30"]
+
+[each_account]
+# How many projects one account may hold, those in the trash it owns among
+# them. Past it, starting another is refused. A whole number above nought;
+# left out, 200.
+# WEAVELING_EACH_ACCOUNT_PROJECTS
+# projects = 200
 #
-# How many invitations one account may have the instance mail each hour. Past
-# it, they wait for the next hour. A whole number above nought; left out, 20.
-# WEAVELING_MAIL_INVITATIONS_EACH_HOUR
-# invitations_each_hour = 20
+# How often one account may do what fills the instance. Each is allowed most
+# times in each stretch of per. Past it, the account waits for the next
+# stretch. most is a whole number above nought. per is a whole number of s,
+# min, h or d, from a second to a day. Left out, each is as below, and per is
+# an hour. Each may also be its own table, such as [each_account.uploading]
+# with most and per in it. The variables are named like
+# WEAVELING_EACH_ACCOUNT_UPLOADING_MOST and WEAVELING_EACH_ACCOUNT_UPLOADING_PER.
+#
+# Projects started.
+# starting_projects = { most = 5, per = "1h" }
+#
+# Reading copies made.
+# making_reading_copies = { most = 30, per = "1h" }
+#
+# Assets uploaded or copied.
+# uploading = { most = 100, per = "1h" }
+#
+# Drafts and replies begun. A guest is counted like an account.
+# giving_feedback = { most = 300, per = "1h" }
+#
+# People invited, into projects and to reading copies each. The two are
+# counted apart.
+# inviting = { most = 20, per = "1h" }
 
 [assets]
 # Sizes are written with their unit, B, KB, MB, GB or TB, in any case, a

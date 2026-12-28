@@ -1,7 +1,7 @@
 use authorizing::Act;
 use eventsourcing::Agent;
 use limits::Limit;
-use throttling::Admission;
+use throttling::{Admission, Allowance};
 
 use crate::about::{About, Subject};
 use crate::catalog::CataloguedFeedback;
@@ -14,11 +14,11 @@ use crate::id::FeedbackId;
 use crate::link::ReadingCopyLink;
 use crate::piece::{Deleter, FeedbackCommand, FeedbackKind};
 
-/// How many times one account or guest may draft, reply or submit each hour,
-/// so that someone let in cannot flood a project with feedback.
-pub const FEEDBACK_EACH_HOUR: u32 = 300;
+/// How many times one account or guest may draft, reply or submit in each stretch of time, unless
+/// the operator says otherwise, so that someone let in cannot flood a project with feedback.
+pub const GIVING_FEEDBACK_ALLOWED: Allowance = Allowance::hourly(300);
 
-/// What the feedback given is counted under, for each account or guest and hour.
+/// What the feedback given is counted under, for each account or guest and stretch of time.
 pub(crate) const GIVING: &str = "giving-feedback";
 
 /// The comments submitted on one reading copy.

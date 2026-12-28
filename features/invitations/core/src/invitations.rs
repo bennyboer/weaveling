@@ -9,7 +9,7 @@ use clock::Clock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, ServiceError, Version};
 use projects_support::{KeepsProjects, KnownProjects, ProjectNames, ProjectTrash};
-use throttling::Throttles;
+use throttling::{Allowance, Throttles};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
 use transacting::{Transaction, Transactions};
@@ -150,10 +150,10 @@ impl InvitationsCore {
         }
     }
 
-    /// Limits how many invitations one account may issue each hour.
-    pub fn capping_invitations(self, each_hour: u32) -> Self {
+    /// Limits how many invitations one account may issue in each stretch of time.
+    pub fn capping_invitations(self, allowed: Allowance) -> Self {
         Self {
-            service: self.service.capping(each_hour),
+            service: self.service.capping(allowed),
             ..self
         }
     }
