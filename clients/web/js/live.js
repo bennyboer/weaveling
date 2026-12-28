@@ -3,6 +3,9 @@ import { ReconnectingSocket } from "./reconnecting.js";
 const LIVE = "/api/live";
 const ASKED_AGAIN_FIRST = 100;
 const ASKED_AGAIN_AT_MOST = 2500;
+/// A subscription turned away as one too many is asked for again at once when another lets go,
+/// and otherwise ever more rarely, since room is made mostly by this page.
+const ASKED_AGAIN_FOR_ROOM_AT_MOST = 60000;
 
 let greeted = () => {};
 
@@ -72,6 +75,7 @@ class LiveConnection {
     }
     if (told.told === "following") {
       subscription.failures = 0;
+      subscription.waitingForRoom = false;
       subscription.opened();
     } else if (told.told === "frame") {
       subscription.failures = 0;
@@ -84,17 +88,41 @@ class LiveConnection {
   ended(subscription, why) {
     if (why === "behind") {
       this.ask(subscription);
-    } else if (why === "not-there" || why === "failed") {
+      return;
+    }
+    if (why === "too-many") {
+      subscription.waitingForRoom = true;
+      this.askAgainLater(subscription, ASKED_AGAIN_FOR_ROOM_AT_MOST);
+      return;
+    }
+    this.roomMade();
+    if (why === "not-there" || why === "failed") {
       if (why === "not-there" && subscription.failures === 0) {
         subscription.notThere?.();
       }
-      const wait = Math.min(ASKED_AGAIN_FIRST * 2 ** subscription.failures, ASKED_AGAIN_AT_MOST);
-      subscription.failures += 1;
-      subscription.again = setTimeout(() => {
-        if (this.subscriptions.get(subscription.id) === subscription) {
-          this.ask(subscription);
-        }
-      }, wait);
+      this.askAgainLater(subscription, ASKED_AGAIN_AT_MOST);
+    }
+  }
+
+  askAgainLater(subscription, atMost) {
+    const wait = Math.min(ASKED_AGAIN_FIRST * 2 ** subscription.failures, atMost);
+    subscription.failures += 1;
+    clearTimeout(subscription.again);
+    subscription.again = setTimeout(() => {
+      if (this.subscriptions.get(subscription.id) === subscription) {
+        this.ask(subscription);
+      }
+    }, wait);
+  }
+
+  roomMade() {
+    for (const waiting of this.subscriptions.values()) {
+      if (waiting.waitingForRoom) {
+        waiting.waitingForRoom = false;
+        clearTimeout(waiting.again);
+        this.ask(waiting);
+        return;
+      }
     }
   }
 
@@ -109,7 +137,9 @@ class LiveConnection {
     if (this.subscriptions.size === 0) {
       this.socket.close();
       this.socket = null;
+      return;
     }
+    this.roomMade();
   }
 }
 

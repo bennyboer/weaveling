@@ -356,6 +356,21 @@ test("a bell the server knows nothing of yet asks again a moment later", async (
   await expect.poll(() => server.subscribing, { timeout: 3000 }).toBe(asked + 1);
 });
 
+test("a bell turned away as one subscription too many asks again a moment later", async ({
+  page,
+}) => {
+  // given: a bell following invitations
+  const server = await signedInInvitedTo(page, []);
+  await expect.poll(() => subscribedTo(server, "invitations").length).toBe(1);
+  const asked = server.subscribing;
+
+  // when: the socket follows as many subscriptions as it may already
+  endedOn(server, "invitations", "too-many");
+
+  // then: it subscribes again a moment later, once there may be room
+  await expect.poll(() => server.subscribing, { timeout: 3000 }).toBe(asked + 1);
+});
+
 test("a bell no longer let in is not asked for again", async ({ page }) => {
   // given: a bell following invitations
   const server = await signedInInvitedTo(page, []);
