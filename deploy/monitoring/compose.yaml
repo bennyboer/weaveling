@@ -60,6 +60,17 @@ services:
     volumes:
       - /:/host:ro,rslave
 
+  loki:
+    image: grafana/loki:3.7.11
+    logging: *logging
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./loki.yml:/etc/loki/loki.yml:ro
+      - written:/loki
+    ports:
+      - "10.77.0.2:3100:3100"
+
   grafana:
     image: grafana/grafana:13.4.1
     logging: *logging
@@ -98,6 +109,7 @@ services:
       - configured:/config
 
 volumes:
+  written:
   measured:
   alerted:
   pictured:

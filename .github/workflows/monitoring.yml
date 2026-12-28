@@ -38,7 +38,7 @@ jobs:
       - name: the images compose.yaml runs
         id: images
         run: |
-          for name in prometheus alertmanager caddy; do
+          for name in prometheus alertmanager caddy loki; do
             echo "$name=$(grep -Eo "image: .*\b$name:[^ ]+" compose.yaml | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
           done
 
@@ -75,6 +75,13 @@ jobs:
           docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" \
             -v "$checked/watchers.caddy:/etc/caddy/watchers.caddy:ro" "$IMAGE" \
             caddy validate --config /etc/caddy/Caddyfile
+
+      - name: Loki's configuration
+        env:
+          IMAGE: ${{ steps.images.outputs.loki }}
+        run: |
+          docker run --rm -v "$PWD/loki.yml:/etc/loki/loki.yml:ro" "$IMAGE" \
+            -config.file=/etc/loki/loki.yml -verify-config
 
       - name: the Compose file
         run: ALERTS_TO=alerts@example.com docker compose config --quiet

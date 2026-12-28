@@ -85,6 +85,18 @@ The monitoring box runs `monitoring/`: Prometheus, which keeps 30 days, Alertman
 
     Copy `deploy.sh` or `compose.sh` again only when they change here. A deployment can be started by hand under *Actions*, *monitoring*, *Run workflow*.
 12. **Check it:** open https://monitoring.weaveling.de, sign in at Caddy, then as `admin` at Grafana. Once, under *Administration*, *General*, *Default preferences*, pick *Weaveling* as the home dashboard; Grafana keeps that in its volume. Grafana 13 cannot take it from a file: `default_home_dashboard_path` leads to a dashboard it then does not find. The top row is green. Prometheus and Alertmanager themselves are reached only through `ssh -L 9090:localhost:9090 -L 9093:localhost:9093 weaveling-monitoring`, at http://localhost:9090/targets and http://localhost:9093. A test mail: `sudo weaveling-monitoring-compose exec alertmanager amtool alert add Test --annotation=summary="A test, to be ignored" --alertmanager.url=http://localhost:9093` arrives within a minute.
+13. **Loki, for the logs:** Loki runs beside Prometheus and keeps the logs 30 days. The app box sends them to it through the tunnel, so it publishes its port on the monitoring box's WireGuard address `10.77.0.2` alone. Before the first deployment with Loki, on the monitoring box:
+    - in its `/etc/wireguard/wg0.conf`, under `[Interface]`, the same `raw` rule as on the app box, for its own address:
+
+      ```ini
+      PostUp = iptables -t raw -A PREROUTING ! -i %i -d 10.77.0.2 -j DROP
+      PreDown = iptables -t raw -D PREROUTING ! -i %i -d 10.77.0.2 -j DROP
+      ```
+
+      then `systemctl restart wg-quick@wg0`;
+    - Docker after WireGuard, as on the app box: `/etc/systemd/system/docker.service.d/after-wireguard.conf` with `[Unit]`, `Wants=wg-quick@wg0.service` and `After=wg-quick@wg0.service`, then `systemctl daemon-reload`.
+
+    Check it after the deployment: on the app box, `curl -s 10.77.0.2:3100/ready` answers `ready`. From anywhere outside the tunnel, the monitoring box's port 3100 does not answer.
 
 ## GitHub, once
 
