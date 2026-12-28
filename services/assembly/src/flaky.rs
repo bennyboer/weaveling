@@ -1,6 +1,7 @@
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use messaging::{
@@ -80,6 +81,10 @@ impl Listener for FlakyListener {
 
     fn concurrency_limit(&self) -> Option<ConcurrencyLimit> {
         self.listener.concurrency_limit()
+    }
+
+    fn time_limit(&self) -> Duration {
+        self.listener.time_limit()
     }
 
     async fn handle(&self, message: &Message) -> Result<(), NotHandled> {

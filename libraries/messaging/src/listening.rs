@@ -1,10 +1,12 @@
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use thiserror::Error;
 
 use crate::concurrency_limit::ConcurrencyLimit;
+use crate::limiting_time::HANDLING_TIME_LIMIT;
 use crate::message::Message;
 use crate::routing::{RoutingKey, Subscription};
 
@@ -73,6 +75,12 @@ pub trait Listener: Send + Sync {
     /// A consumer waits for room under it before it claims anything, so nothing it claimed waits.
     fn concurrency_limit(&self) -> Option<ConcurrencyLimit> {
         None
+    }
+
+    /// How long this listener may take to handle a message, or messages that waited together.
+    /// Past it the handling is given up, and the messages are refused to be offered again later.
+    fn time_limit(&self) -> Duration {
+        HANDLING_TIME_LIMIT
     }
 
     async fn handle(&self, message: &Message) -> Result<(), NotHandled>;

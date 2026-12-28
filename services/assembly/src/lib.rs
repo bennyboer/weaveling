@@ -36,7 +36,7 @@ use live::Topics;
 use mailing::{LoggingMailer, Mailer};
 use messaging::{
     ConcurrencyLimit, CountedListener, Deliveries, InMemoryDeliveries, InProcessDispatcher,
-    Listener, Publisher,
+    Listener, Publisher, TimeLimitedListener,
 };
 use outline_wiring::OutlineFeature;
 use projects_wiring::ProjectFeature;
@@ -506,10 +506,12 @@ pub fn app(adapters: Adapters) -> Router {
     for listener in listeners.into_iter().chain(accounts_listeners) {
         adapters
             .dispatcher
-            .listen(CountedListener::wrapping(match adapters.flakiness {
-                Some(flakiness) => FlakyListener::wrapping(listener, flakiness),
-                None => listener,
-            }));
+            .listen(CountedListener::wrapping(TimeLimitedListener::wrapping(
+                match adapters.flakiness {
+                    Some(flakiness) => FlakyListener::wrapping(listener, flakiness),
+                    None => listener,
+                },
+            )));
     }
 
     let routes = routes.merge(live::greeting_live_socket(

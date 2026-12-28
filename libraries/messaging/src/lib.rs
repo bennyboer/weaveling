@@ -7,6 +7,7 @@ mod delivering;
 mod fake;
 mod giving_up;
 mod in_process;
+mod limiting_time;
 mod listening;
 mod measuring;
 mod message;
@@ -39,6 +40,7 @@ pub use delivering::{
 pub use fake::FakePublisher;
 pub use giving_up::{GIVEN_UP, GaveUp, Unannounced};
 pub use in_process::InProcessDispatcher;
+pub use limiting_time::{HANDLING_TIME_LIMIT, TimeLimitedListener, TookTooLong};
 pub use listening::{
     Delivery, Failure, Handler, InvalidListenerName, Listener, ListenerName, NotHandled,
     Notifications, Publisher, StoppedAt, Undelivered, Wakes, WithoutInbox, Woken,

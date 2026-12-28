@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
@@ -83,8 +84,16 @@ impl Listener for ConcurrencyLimitedListener {
         Some(self.limit.clone())
     }
 
+    fn time_limit(&self) -> Duration {
+        self.listener.time_limit()
+    }
+
     async fn handle(&self, message: &Message) -> Result<(), NotHandled> {
         self.listener.handle(message).await
+    }
+
+    async fn handle_all(&self, messages: &[Message]) -> Vec<Result<(), NotHandled>> {
+        self.listener.handle_all(messages).await
     }
 }
 
@@ -100,6 +109,7 @@ mod tests {
         name: &'static str,
         holding: bool,
         heard: AtomicUsize,
+        heard_together: AtomicUsize,
     }
 
     impl Counted {
@@ -108,6 +118,7 @@ mod tests {
                 name,
                 holding: true,
                 heard: AtomicUsize::new(0),
+                heard_together: AtomicUsize::new(0),
             })
         }
 
@@ -116,6 +127,7 @@ mod tests {
                 name,
                 holding: false,
                 heard: AtomicUsize::new(0),
+                heard_together: AtomicUsize::new(0),
             })
         }
     }
@@ -138,12 +150,25 @@ mod tests {
             self.holding
         }
 
+        fn time_limit(&self) -> Duration {
+            OWN_TIME_LIMIT
+        }
+
         async fn handle(&self, _message: &Message) -> Result<(), NotHandled> {
             self.heard.fetch_add(1, Ordering::SeqCst);
 
             Ok(())
         }
+
+        async fn handle_all(&self, messages: &[Message]) -> Vec<Result<(), NotHandled>> {
+            self.heard_together
+                .fetch_add(messages.len(), Ordering::SeqCst);
+
+            messages.iter().map(|_| Ok(())).collect()
+        }
     }
+
+    const OWN_TIME_LIMIT: Duration = Duration::from_secs(5);
 
     fn a_message() -> Message {
         Message::opening(
@@ -212,6 +237,26 @@ mod tests {
             .concurrency_limit()
             .expect("a limited listener names its limit");
         assert!(Arc::ptr_eq(&named.0, &limit.0), "the feature's one limit");
+        // and: it keeps its own time limit
+        assert_eq!(listener.time_limit(), OWN_TIME_LIMIT);
+    }
+
+    #[tokio::test]
+    async fn messages_that_waited_together_reach_a_limited_listener_together() {
+        // given: a listener taking in messages together, under a feature's limit
+        let limit = ConcurrencyLimit::of(1);
+        let counted = Counted::holding_a_connection("catalogue-idea");
+        let listener = limit.applied_to(counted.clone());
+
+        // when: it is handed three messages that waited together
+        let answers = listener
+            .handle_all(&[a_message(), a_message(), a_message()])
+            .await;
+
+        // then: it took them in together, not one by one
+        assert_eq!(answers.len(), 3);
+        assert_eq!(counted.heard_together.load(Ordering::SeqCst), 3);
+        assert_eq!(counted.heard.load(Ordering::SeqCst), 0);
     }
 
     #[test]
