@@ -32,7 +32,7 @@ static MAIL_WORDS: LazyLock<Catalogue> = LazyLock::new(|| {
 });
 
 /// How the guests feature mails guests: through which mailer, with links to the address the instance is served at,
-/// each mail counted in an hourly cap on guests' own links, if it keeps one.
+/// each mail counted in a cap on guests' own links, if it keeps one.
 #[derive(Clone)]
 pub struct GuestMailing {
     pub(crate) mailer: Arc<dyn Mailer>,
@@ -51,7 +51,7 @@ impl GuestMailing {
         }
     }
 
-    /// Counts each mail to a guest in an hourly cap on guests' own links.
+    /// Counts each mail to a guest in a cap on guests' own links.
     pub fn counted_in(self, mail_cap: Cap) -> Self {
         Self {
             mail_cap: Some(mail_cap),
@@ -70,7 +70,7 @@ impl GuestsCore {
     }
 
     /// Whether guests are mailed here at all, so they may be invited by email.
-    /// An hour's cap used up does not count: a mail held back by it leaves the link to be passed on by hand.
+    /// A cap used up does not count: a mail held back by it leaves the link to be passed on by hand.
     pub fn mails_guests(&self) -> bool {
         self.mailing.is_some()
     }
@@ -78,7 +78,7 @@ impl GuestsCore {
     /// Mails a guest their own link to what they joined, and answers whether it went out.
     /// Not mailing it refuses nothing: the guest was shown the link once already.
     /// So an instance that mails nothing, an address that blocks mail from the instance or was mailed too often,
-    /// an hour's cap reached, or a mailer failing leaves it unmailed, logged.
+    /// a cap reached, or a mailer failing leaves it unmailed, logged.
     pub(crate) async fn own_link_mailed(
         &self,
         to: &EmailAddress,

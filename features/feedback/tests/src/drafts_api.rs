@@ -255,6 +255,40 @@ async fn drafts_are_asked_for_by_where_they_lie_and_are_neither_pending_nor_done
 }
 
 #[tokio::test]
+async fn a_draft_refused_for_another_reason_uses_up_none_of_the_feedback_of_the_hour() {
+    // given: ada, one draft short of the feedback one may give each hour
+    let feedback = wiring::a_workbench().await;
+    let ada = support::unsettled_as(&feedback, "account_ada");
+    for _ in 1..GIVING_FEEDBACK_ALLOWED.most {
+        support::drafted(&ada, support::a_passage(), support::saying("Again.")).await;
+    }
+
+    // when: she sends a draft mentioning a guest nobody knows
+    let mentioning = ada
+        .post("/feedback")
+        .json(&DraftFeedbackRequest {
+            about: support::a_passage(),
+            kind: feedback_contract::FeedbackKindDTO::Comment,
+            comment: vec![feedback_contract::CommentBlockDTO::Paragraph {
+                runs: vec![feedback_contract::CommentRunDTO::Mention {
+                    who: feedback_contract::MentionedDTO::Guest {
+                        guest: "guest_priya".to_owned(),
+                    },
+                    name: None,
+                    in_project: false,
+                }],
+            }],
+        })
+        .await;
+
+    // then: it is refused
+    mentioning.assert_status(StatusCode::BAD_REQUEST);
+    assert_eq!(support::refusal(&mentioning), refused::MENTION_UNKNOWN);
+    // and: her last draft of the hour is still taken
+    support::drafted(&ada, support::a_passage(), support::saying("Last.")).await;
+}
+
+#[tokio::test]
 async fn whoever_gave_their_feedback_of_the_hour_is_told_to_wait_and_others_are_not() {
     // given: ada, having drafted as often as one may give feedback each hour
     let feedback = wiring::a_workbench().await;
@@ -284,13 +318,13 @@ async fn whoever_gave_their_feedback_of_the_hour_is_told_to_wait_and_others_are_
         })
         .await;
 
-    // then: each is held back until the next hour
-    for held_back in [drafting, submitting] {
-        held_back.assert_status(StatusCode::TOO_MANY_REQUESTS);
-        let problem = held_back.json::<Value>();
-        assert_eq!(problem["type"], refused::TOO_OFTEN);
-        assert_eq!(problem["minutes"], 47);
-    }
+    // then: the draft is held back until the next hour
+    drafting.assert_status(StatusCode::TOO_MANY_REQUESTS);
+    let problem = drafting.json::<Value>();
+    assert_eq!(problem["type"], refused::TOO_OFTEN);
+    assert_eq!(problem["minutes"], 47);
+    // and: her drafts are still submitted, as submitting gives only what was drafted
+    submitting.assert_status_ok();
     // and: hedy still drafts
     support::drafted(
         &support::as_(&feedback, "account_hedy"),

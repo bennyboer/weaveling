@@ -169,9 +169,9 @@
 # shares = ["codes=30", "notices=30", "guest-links=30"]
 
 [each_account]
-# How many projects one account may hold, those in the trash it owns among
-# them. Past it, starting another is refused. A whole number above nought;
-# left out, 200.
+# How many projects one account may hold: those it is a member of, and those
+# in the trash it owns. Past it, starting another is refused. A whole number
+# above nought; left out, 200.
 # WEAVELING_EACH_ACCOUNT_PROJECTS
 # projects = 200
 #

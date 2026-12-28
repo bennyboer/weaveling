@@ -19,7 +19,7 @@ pub struct IdeaDTO {
     pub title: String,
 }
 
-/// A page of a project's ideas: up to a thousand, and where the next page starts, if there is one.
+/// A page of a project's ideas, as many as one page holds, and where the next page starts, if there is one.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct IdeaPageDTO {
     pub ideas: Vec<IdeaDTO>,

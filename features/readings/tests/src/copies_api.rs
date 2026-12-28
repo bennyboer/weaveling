@@ -1014,8 +1014,29 @@ async fn a_guest_heard_of_only_once_the_copy_is_deleted_is_kept_nowhere() {
 }
 
 #[tokio::test]
+async fn a_copy_refused_for_another_reason_uses_up_none_of_the_copies_of_the_hour() {
+    // given: hedy, one copy short of those one may make each hour
+    let readings = readings().await;
+    for each in 1..MAKING_READING_COPIES_ALLOWED.most {
+        made(&readings.hedy(), &format!("Draft {each}")).await;
+    }
+
+    // when: she makes one without a name
+    let nameless = readings
+        .hedy()
+        .post("/readings/copies")
+        .json(&asked_for("  ", both_sections()))
+        .await;
+
+    // then: it is refused
+    assert!(nameless.status_code().is_client_error());
+    // and: her last copy of the hour is still made
+    made(&readings.hedy(), "The last").await;
+}
+
+#[tokio::test]
 async fn an_account_making_past_its_copies_of_the_hour_is_told_to_wait_and_others_are_not() {
-    // given: hedy, at a quarter past the hour, having made the copies one may make each hour
+    // given: hedy, a little past ten past the hour, having made the copies one may make each hour
     let readings = readings().await;
     for each in 0..MAKING_READING_COPIES_ALLOWED.most {
         made(&readings.hedy(), &format!("Draft {each}")).await;

@@ -205,6 +205,33 @@ async fn whom_to_let_in_not_being_known_is_a_failure_not_a_no() {
 }
 
 #[tokio::test]
+async fn a_start_refused_for_another_reason_uses_up_none_of_the_projects_of_the_hour() {
+    // given: ada, one project short of those one may start each hour
+    let clock = Arc::new(FixedClock::new(
+        OffsetDateTime::UNIX_EPOCH + Duration::minutes(10),
+    ));
+    let wired = wiring::a_workbench_with_accounts(clock);
+    let ada = as_account(&wired, "account_ada");
+    for _ in 1..STARTING_PROJECTS_ALLOWED.most {
+        ada.post("/projects")
+            .json(&json!({ "name": "The Loom" }))
+            .await
+            .assert_status(StatusCode::CREATED);
+    }
+
+    // when: she starts one without a name
+    let nameless = ada.post("/projects").json(&json!({ "name": "  " })).await;
+
+    // then: it is refused
+    assert!(nameless.status_code().is_client_error());
+    // and: her last project of the hour is still started
+    ada.post("/projects")
+        .json(&json!({ "name": "The Last" }))
+        .await
+        .assert_status(StatusCode::CREATED);
+}
+
+#[tokio::test]
 async fn an_account_starting_past_its_projects_of_the_hour_is_told_to_wait_and_others_are_not() {
     // given: ada, at ten past the hour, having started the projects one may start each hour
     let clock = Arc::new(FixedClock::new(

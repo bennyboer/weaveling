@@ -523,6 +523,37 @@ async fn an_address_invited_again_and_again_is_held_back_after_three_times() {
 }
 
 #[tokio::test]
+async fn a_batch_held_back_as_a_whole_uses_up_none_of_the_people_of_the_hour() {
+    // given: ada, one person short of those one account may invite this hour
+    let guests = guests().await;
+    let addresses: Vec<String> = (1..guests_core::INVITING_GUESTS_ALLOWED.most)
+        .map(|n| format!("reader{n}@example.org"))
+        .collect();
+    for batch in addresses.chunks(MOST_PEOPLE_AT_ONCE) {
+        let batch: Vec<&str> = batch.iter().map(String::as_str).collect();
+        invited_by_ada(&guests, "copy_loom", &batch)
+            .await
+            .assert_status(StatusCode::CREATED);
+    }
+
+    // when: she invites two more at once
+    let response = invited_by_ada(
+        &guests,
+        "copy_loom",
+        &["one.more@example.org", "two.more@example.org"],
+    )
+    .await;
+
+    // then: both are held back
+    response.assert_status(StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(refusal(&response), refused::TRIES_HELD_BACK);
+    // and: one of them is still invited on its own
+    invited_by_ada(&guests, "copy_loom", &["two.more@example.org"])
+        .await
+        .assert_status(StatusCode::CREATED);
+}
+
+#[tokio::test]
 async fn an_account_inviting_past_its_people_of_the_hour_is_held_back() {
     // given: ada having invited as many people as one account may this hour
     let guests = guests().await;

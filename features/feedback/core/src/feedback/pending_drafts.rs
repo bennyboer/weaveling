@@ -49,6 +49,14 @@ impl FeedbackCore {
             {
                 return Err(FeedbackError::ReadingCopyUnknown);
             }
+            let waiting = self
+                .pending_drafts
+                .waiting_on(transaction, &copy)
+                .await?
+                .iter()
+                .filter(|waiting| waiting.written_by == *agent)
+                .count();
+            crate::feedback::DRAFTS_PER_READING_COPY.assert_room_for(1, waiting)?;
             self.pending_drafts.keep(transaction, &draft).await?;
 
             Ok(())
@@ -172,7 +180,8 @@ impl FeedbackCore {
     }
 
     /// Whether a draft that waited fits the copy heard of, as a draft begun on it now would:
-    /// the copy is open, whoever wrote it may give on it, a remark is an author's, and it mentions only the mentionable.
+    /// the copy is open, whoever wrote it may give on it, the copy holds no more feedback than it may,
+    /// a remark is an author's, and it mentions only the mentionable.
     async fn fits(
         &self,
         draft: &PendingDraft,
@@ -186,6 +195,11 @@ impl FeedbackCore {
         let checked = async {
             self.assert_may_give_on(writer, copy, &known.project)
                 .await?;
+            let counted = self
+                .counted(Subject::ReadingCopy(copy.clone()), writer)
+                .await?;
+            crate::feedback::COMMENTS_PER_READING_COPY.assert_room_for(1, counted.submitted)?;
+            crate::feedback::DRAFTS_PER_READING_COPY.assert_room_for(1, counted.your_drafts)?;
             if draft.kind == FeedbackKind::Remark {
                 self.assert_may_remark_in(writer, &known.project).await?;
             }
@@ -204,7 +218,8 @@ impl FeedbackCore {
             Err(
                 FeedbackError::ProjectNotThere
                 | FeedbackError::RemarkedByAuthorsAlone
-                | FeedbackError::MentionUnknown,
+                | FeedbackError::MentionUnknown
+                | FeedbackError::LimitReached(_),
             ) => Ok(false),
             Err(failure) => Err(failure),
         }

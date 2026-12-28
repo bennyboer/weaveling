@@ -27,7 +27,7 @@ static MAIL_WORDS: LazyLock<Catalogue> = LazyLock::new(|| {
 });
 
 /// How the blocks feature mails a link to what an address blocks: through which mailer,
-/// leading to the address the instance is served at, each mail counted in the instance's hourly cap
+/// leading to the address the instance is served at, each mail counted in the instance's cap
 /// on mail to anyone, if it keeps one.
 #[derive(Clone)]
 pub struct AddressLinkMailing {
@@ -47,7 +47,7 @@ impl AddressLinkMailing {
         }
     }
 
-    /// Counts each mail with a link in the instance's hourly cap on mail to anyone.
+    /// Counts each mail with a link in the instance's cap on mail to anyone.
     pub fn counted_in(self, mail_cap: Cap) -> Self {
         Self {
             mail_cap: Some(mail_cap),
@@ -67,7 +67,7 @@ impl BlocksCore {
     /// Mails a link to what the address blocks, lasting a day, in the language asked for.
     /// It is mailed whatever the address blocks, nothing at all included, so asking tells nobody what it blocks.
     /// Asked too often for one address, it is held back a while; what is given as an address must be one.
-    /// An instance that mails nothing, an hour's cap reached or a mailer failing leaves it unmailed, logged,
+    /// An instance that mails nothing, a cap reached or a mailer failing leaves it unmailed, logged,
     /// and answered alike.
     pub async fn ask_address_link(
         &self,

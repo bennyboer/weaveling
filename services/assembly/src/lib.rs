@@ -115,9 +115,8 @@ impl Adapters {
         .await
     }
 
-    /// Assembled like `assembled`, but with what each account may hold and how often it may do
-    /// what fills the instance, the asset limits the operator chose,
-    /// and the messages carried where the operator chose.
+    /// Assembled like `assembled`, but with the mail caps, what each account may hold and how often
+    /// it may do what fills the instance, and the asset limits the operator chose, and the messages carried where the operator chose.
     #[allow(clippy::too_many_arguments)]
     pub async fn keeping_assets(
         storage: Storage,

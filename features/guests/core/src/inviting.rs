@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId};
 use speech::Language;
-use throttling::{Admission, Allowance, Rule};
+use throttling::{Allowance, Rule};
 
 use crate::catalog::GuestInvitationSummary;
 use crate::error::GuestsError;
@@ -120,7 +120,7 @@ impl GuestsCore {
             name: self.subject_name(subject).await?,
             open_until: open.open_until,
         };
-        let plan = crate::inviting::to_plan(meant, &listed, |meant| {
+        let plan = crate::inviting::to_plan(meant.clone(), &listed, |meant| {
             let id = GuestInvitationId::generate(self.clock.now());
             let picked = picked.iter().find(|each| each.meant == meant);
             let typed_too = match &meant {
@@ -161,6 +161,7 @@ impl GuestsCore {
         for kept in plan.kept() {
             self.share_again(&kept, &shared_as, agent).await?;
         }
+        self.count_invited(&meant, agent).await?;
 
         Ok(plan.answered(issued))
     }
@@ -252,39 +253,62 @@ impl GuestsCore {
             },
             agent,
         )
-        .await
+        .await?;
+        self.count_invited(std::slice::from_ref(&issued.meant), agent)
+            .await
     }
 
-    /// Counts each person about to be invited, or told of their invitation again, and holds back those asked too often:
+    /// Holds back people about to be invited, or told of their invitation again, when asked too often:
     /// an address after a few times, each further time waiting, doubling up to an hour,
     /// and an account inviting past its people of the hour until the next hour.
+    /// Either holds back everyone asked for together, and nothing is counted until they are invited.
     /// The mails these cause are sent by the notifications, so this is where they are held back.
     async fn assert_may_invite(&self, meant: &[Meant], agent: &Agent) -> Result<(), GuestsError> {
         let now = self.clock.now();
         for each in meant {
             if let Meant::ForAddress(email) = each
-                && let Admission::Wait(wait) = self
+                && let Some(wait) = self
                     .throttles
-                    .admit(INVITING, email.as_str(), INVITING_AN_ADDRESS, now)
+                    .tries(INVITING, email.as_str())
                     .await?
+                    .and_then(|tries| tries.wait_before_next(INVITING_AN_ADDRESS, now))
             {
                 return Err(GuestsError::TriesHeldBack { wait });
             }
+        }
+        if let Agent::Account(account) = agent {
+            let (this_stretch, left) =
+                throttling::stretch_of(&account.to_string(), now, self.inviting_allowed.per);
+            let invited = self
+                .throttles
+                .tries(INVITING_BY, &this_stretch)
+                .await?
+                .filter(|tries| !tries.is_forgotten(now))
+                .map_or(0, |tries| tries.counted);
+            let asked = u32::try_from(meant.len()).unwrap_or(u32::MAX);
+            if invited.saturating_add(asked) > self.inviting_allowed.most {
+                return Err(GuestsError::TriesHeldBack { wait: left });
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Counts each person invited, or told of their invitation again, once they are.
+    async fn count_invited(&self, meant: &[Meant], agent: &Agent) -> Result<(), GuestsError> {
+        let now = self.clock.now();
+        for each in meant {
+            if let Meant::ForAddress(email) = each {
+                self.throttles
+                    .count_try(INVITING, email.as_str(), now)
+                    .await?;
+            }
             if let Agent::Account(account) = agent {
-                let (this_stretch, left) =
+                let (this_stretch, _) =
                     throttling::stretch_of(&account.to_string(), now, self.inviting_allowed.per);
-                if let Admission::Wait(_) = self
-                    .throttles
-                    .admit(
-                        INVITING_BY,
-                        &this_stretch,
-                        Rule::capped(self.inviting_allowed.most),
-                        now,
-                    )
-                    .await?
-                {
-                    return Err(GuestsError::TriesHeldBack { wait: left });
-                }
+                self.throttles
+                    .count_try(INVITING_BY, &this_stretch, now)
+                    .await?;
             }
         }
 

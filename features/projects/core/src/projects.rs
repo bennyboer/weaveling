@@ -127,6 +127,7 @@ impl ProjectsCore {
         let id = transacting::retrying!(&*self.transactions, |transaction| {
             self.service.start(transaction, name, details, agent).await
         })?;
+        self.count_started(agent).await?;
 
         Ok((id, self.service.latest(&id).await?))
     }
@@ -143,7 +144,7 @@ impl ProjectsCore {
         Ok(self.each_account.assert_room_for(1, held)?)
     }
 
-    /// Counts one project started by an account, and holds it back once it started its projects of the hour.
+    /// Holds an account back once it started its projects of the hour.
     /// Nobody else starts projects often enough to be counted.
     async fn assert_may_start_another(&self, agent: &Agent) -> Result<(), ProjectsError> {
         let Agent::Account(account) = agent else {
@@ -151,12 +152,24 @@ impl ProjectsCore {
         };
         match self
             .starting
-            .admit_about(account.as_str(), self.clock.now())
+            .admission_about(account.as_str(), self.clock.now())
             .await?
         {
             Admission::Admitted => Ok(()),
             Admission::Wait(wait) => Err(ProjectsError::TooOften { wait }),
         }
+    }
+
+    /// Counts one project an account started, once it is started, so a start refused uses up nothing.
+    async fn count_started(&self, agent: &Agent) -> Result<(), ProjectsError> {
+        let Agent::Account(account) = agent else {
+            return Ok(());
+        };
+
+        Ok(self
+            .starting
+            .count_about(account.as_str(), self.clock.now())
+            .await?)
     }
 
     pub async fn read(&self, id: &str, agent: &Agent) -> Result<Standing<Project>, ProjectsError> {

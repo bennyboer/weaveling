@@ -53,7 +53,7 @@ impl ReadingsCore {
         Ok(READING_COPIES_PER_PROJECT.assert_room_for(1, held)?)
     }
 
-    /// Counts one reading copy made by an account, and holds it back once it made its copies of the hour.
+    /// Holds an account back once it made its copies of the hour.
     /// Nobody else makes copies often enough to be counted.
     async fn assert_may_make_another(&self, agent: &Agent) -> Result<(), ReadingsError> {
         let Agent::Account(account) = agent else {
@@ -61,12 +61,24 @@ impl ReadingsCore {
         };
         match self
             .making
-            .admit_about(account.as_str(), self.clock.now())
+            .admission_about(account.as_str(), self.clock.now())
             .await?
         {
             Admission::Admitted => Ok(()),
             Admission::Wait(wait) => Err(ReadingsError::TooOften { wait }),
         }
+    }
+
+    /// Counts one reading copy an account made, once it is made, so a copy refused uses up nothing.
+    async fn count_made(&self, agent: &Agent) -> Result<(), ReadingsError> {
+        let Agent::Account(account) = agent else {
+            return Ok(());
+        };
+
+        Ok(self
+            .making
+            .count_about(account.as_str(), self.clock.now())
+            .await?)
     }
 
     /// Makes a reading copy of the work as it is now, for any member of the project.
@@ -113,6 +125,7 @@ impl ReadingsCore {
                 .await?;
             self.standing_within(transaction, &copy).await
         })?;
+        self.count_made(agent).await?;
 
         self.listed_for(made.ok_or(ReadingsError::ReadingCopyNotThere)?, agent)
             .await

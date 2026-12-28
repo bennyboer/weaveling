@@ -14,8 +14,9 @@ use crate::id::FeedbackId;
 use crate::link::ReadingCopyLink;
 use crate::piece::{Deleter, FeedbackCommand, FeedbackKind};
 
-/// How many times one account or guest may draft, reply or submit in each stretch of time, unless
+/// How many drafts and replies one account or guest may begin in each stretch of time, unless
 /// the operator says otherwise, so that someone let in cannot flood a project with feedback.
+/// Submitting is not counted, as it gives only what was drafted.
 pub const GIVING_FEEDBACK_ALLOWED: Allowance = Allowance::hourly(300);
 
 /// What the feedback given is counted under, for each account or guest and stretch of time.
@@ -31,24 +32,34 @@ pub const REPLIES_PER_COMMENT: Limit = Limit::of("replies to one comment", 500);
 pub const DRAFTS_PER_READING_COPY: Limit = Limit::of("drafts on one reading copy", 1_000);
 
 impl FeedbackCore {
-    /// Counts one draft, reply or submission by an account or a guest,
-    /// and holds it back once they gave their feedback of the hour.
+    /// Holds an account or a guest back once they began their drafts and replies of the hour.
     /// Without accounts nobody is counted.
     async fn assert_may_give_more(&self, agent: &Agent) -> Result<(), FeedbackError> {
-        let giver = match agent {
-            Agent::Account(account) => account.as_str(),
-            Agent::Guest(guest) => guest.as_str(),
-            Agent::Local | Agent::System => return Ok(()),
+        let Some(giver) = crate::feedback::giving::counted_as(agent) else {
+            return Ok(());
         };
-        match self.giving.admit_about(giver, self.clock.now()).await? {
+        match self.giving.admission_about(giver, self.clock.now()).await? {
             Admission::Admitted => Ok(()),
             Admission::Wait(wait) => Err(FeedbackError::TooOften { wait }),
         }
     }
 
+    /// Counts one draft or reply begun, once it is begun, so one refused uses up nothing.
+    pub(crate) async fn count_given(&self, agent: &Agent) -> Result<(), FeedbackError> {
+        let Some(giver) = crate::feedback::giving::counted_as(agent) else {
+            return Ok(());
+        };
+
+        Ok(self.giving.count_about(giver, self.clock.now()).await?)
+    }
+
     /// How much feedback a subject holds, as the agent counts it, for the limits on what it may hold.
     /// The list counted is kept a moment after each change, so it may lag a piece or two behind.
-    async fn counted(&self, subject: Subject, agent: &Agent) -> Result<Counted, FeedbackError> {
+    pub(crate) async fn counted(
+        &self,
+        subject: Subject,
+        agent: &Agent,
+    ) -> Result<Counted, FeedbackError> {
         let counted = self
             .feedback
             .counted_on(std::slice::from_ref(&subject), agent)
@@ -152,7 +163,6 @@ impl FeedbackCore {
         agent: &Agent,
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
         limit::assert_within(named.len())?;
-        self.assert_may_give_more(agent).await?;
         let drafts = self.own_drafts(named, agent).await?;
         let mut reading_copies: Vec<ReadingCopyLink> = drafts
             .iter()
@@ -216,7 +226,10 @@ impl FeedbackCore {
         self.assert_may_give_more(agent).await?;
         let reading_copy = feedback::drafted_on(&about)?;
         if self.is_not_heard_of_yet(&reading_copy).await? {
-            return self.draft_pending(about, kind, comment, agent).await;
+            let pending = self.draft_pending(about, kind, comment, agent).await?;
+            self.count_given(agent).await?;
+
+            return Ok(pending);
         }
         let project = self.project_of_open(&reading_copy).await?;
         self.assert_may_give_on(agent, &reading_copy, &project)
@@ -237,16 +250,20 @@ impl FeedbackCore {
         )
         .await?;
 
-        self.begun(
-            FeedbackCommand::Draft {
-                project,
-                about,
-                kind,
-                comment,
-            },
-            agent,
-        )
-        .await
+        let drafted = self
+            .begun(
+                FeedbackCommand::Draft {
+                    project,
+                    about,
+                    kind,
+                    comment,
+                },
+                agent,
+            )
+            .await?;
+        self.count_given(agent).await?;
+
+        Ok(drafted)
     }
 
     /// Replies on a piece given, sent at once, by whoever may read its project, while the copy it was given in is open.
@@ -273,18 +290,22 @@ impl FeedbackCore {
             .reply_submission(&on, &root.project, &comment.mentioned(), agent)
             .await?;
 
-        self.begun(
-            FeedbackCommand::Reply {
-                thread_passage: root.about.passage().map(str::to_owned),
-                project: root.project,
-                to: root.id,
-                comment,
-                mentioned_as_guests,
-                submission,
-            },
-            agent,
-        )
-        .await
+        let replied = self
+            .begun(
+                FeedbackCommand::Reply {
+                    thread_passage: root.about.passage().map(str::to_owned),
+                    project: root.project,
+                    to: root.id,
+                    comment,
+                    mentioned_as_guests,
+                    submission,
+                },
+                agent,
+            )
+            .await?;
+        self.count_given(agent).await?;
+
+        Ok(replied)
     }
 
     /// Rewrites what a piece of feedback says, for whoever wrote it; once submitted, it is marked edited.
@@ -362,5 +383,14 @@ impl FeedbackCore {
             Deleter::Owner
         };
         self.erase(piece.id, deleter, agent).await
+    }
+}
+
+/// Whom the drafts and replies an agent begins are counted about, if anyone.
+fn counted_as(agent: &Agent) -> Option<&str> {
+    match agent {
+        Agent::Account(account) => Some(account.as_str()),
+        Agent::Guest(guest) => Some(guest.as_str()),
+        Agent::Local | Agent::System => None,
     }
 }
