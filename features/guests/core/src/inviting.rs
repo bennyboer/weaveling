@@ -62,6 +62,7 @@ impl GuestsCore {
         language: Language,
         agent: &Agent,
     ) -> Result<InvitedPeople, GuestsError> {
+        crate::inviting::assert_not_more_given_than_may_be_invited(emails.len() + known.len())?;
         let typed = crate::inviting::to_addresses(emails)?;
         let password = password.map(InvitationPassword::new).transpose()?;
         if self.reading_copies.known(subject).await?.is_none() {
@@ -395,6 +396,19 @@ fn to_addresses(emails: &[String]) -> Result<Vec<EmailAddress>, GuestsError> {
 
 /// How many people may be invited at once, addresses typed and known guests picked together.
 pub const MOST_PEOPLE_AT_ONCE: usize = 20;
+
+/// Refuses more people given than may be invited at once, an address given twice counted twice,
+/// before any of them is read, so a long list costs nothing.
+fn assert_not_more_given_than_may_be_invited(given: usize) -> Result<(), GuestsError> {
+    if given > MOST_PEOPLE_AT_ONCE {
+        return Err(GuestsError::TooManyPeople {
+            max: MOST_PEOPLE_AT_ONCE,
+            actual: given,
+        });
+    }
+
+    Ok(())
+}
 
 /// Refuses inviting nobody, or more at once than may be invited.
 fn assert_may_be_invited_at_once(count: usize) -> Result<(), GuestsError> {

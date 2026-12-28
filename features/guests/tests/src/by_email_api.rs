@@ -362,6 +362,7 @@ async fn inviting_addresses_is_refused_for_none_one_that_is_no_address_or_too_ma
         .map(|n| format!("reader{n}@example.org"))
         .collect();
     let too_many: Vec<&str> = too_many.iter().map(String::as_str).collect();
+    let too_many_unread: Vec<&str> = vec!["no address"; MOST_PEOPLE_AT_ONCE + 1];
 
     // expect: each is refused, telling why
     for (emails, refused) in [
@@ -371,6 +372,7 @@ async fn inviting_addresses_is_refused_for_none_one_that_is_no_address_or_too_ma
             refused::EMAIL_INVALID,
         ),
         (too_many, refused::TOO_MANY_PEOPLE),
+        (too_many_unread, refused::TOO_MANY_PEOPLE),
     ] {
         let response = invited_by_ada(&guests, "copy_loom", &emails).await;
         response.assert_status(StatusCode::BAD_REQUEST);

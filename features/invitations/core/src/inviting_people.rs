@@ -37,6 +37,9 @@ impl InvitationsCore {
         emails: &[String],
         accounts: &[String],
     ) -> Result<Vec<InvitationSummary>, InvitationsError> {
+        crate::inviting_people::assert_not_more_given_than_may_be_invited(
+            emails.len() + accounts.len(),
+        )?;
         match &scope {
             Scope::Instance => {
                 crate::invitations::assert_operator(by)?;
@@ -239,6 +242,19 @@ impl InvitationsCore {
 
         Ok(worked_with)
     }
+}
+
+/// Refuses more people given than may be invited at once, an address given twice counted twice,
+/// before any of them is read, so a long list costs nothing.
+fn assert_not_more_given_than_may_be_invited(given: usize) -> Result<(), InvitationsError> {
+    if given > MOST_INVITED_AT_ONCE {
+        return Err(InvitationsError::TooManyInvited {
+            max: MOST_INVITED_AT_ONCE,
+            actual: given,
+        });
+    }
+
+    Ok(())
 }
 
 /// Refuses inviting nobody, or more at once than may be invited.

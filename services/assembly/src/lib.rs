@@ -54,7 +54,7 @@ pub use carried::{Carried, Carrier};
 pub use chores::{Chore, ChoreLeases, Chores, LeasedChores};
 pub use flaky::{Flakiness, Unflaky, WEAVELING_FLAKY};
 pub use live::ServedBuild;
-pub use mail_caps::MailCaps;
+pub use mail_caps::{CODES, GUEST_LINKS, MAIL_EACH_HOUR, MAIL_SHARES, MailCaps, NOTICES};
 pub use relays::Relays;
 pub use setting::Setting;
 pub use sign_up::{SignUp, UnreadableSignUp, WEAVELING_SIGN_UP};
@@ -62,6 +62,12 @@ pub use wiring::{Secrets, Settling, Snapshots, Storage, Unprepared};
 
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 const MESSAGING: &str = "messaging";
+
+/// Where notices are counted against their share of the mail budget, apart from the codes.
+const MAILING_NOTICES: &str = "mailing-notices";
+
+/// Where mail of no share is counted against what is left of the mail budget.
+const MAILING_THE_REST: &str = "mailing-the-rest";
 
 pub struct Adapters {
     clock: Arc<dyn Clock>,
@@ -172,7 +178,7 @@ impl Adapters {
                 let accounts =
                     accounts_wiring::assembled_accounts(&storage, &context, mailer.clone())
                         .await?
-                        .capping_mail(caps.anyone_each_hour);
+                        .capping_mail(caps.budget.each_hour_of(mail_caps::CODES));
                 features.push(
                     invitations_wiring::assembled_invitations(
                         &storage,
@@ -188,7 +194,10 @@ impl Adapters {
                         &context,
                         mailer.clone(),
                         links_to.clone(),
-                        accounts.core.mail_cap(),
+                        accounts.core.mail_cap().apart(
+                            MAILING_NOTICES,
+                            caps.budget.each_hour_of(mail_caps::NOTICES),
+                        ),
                     )
                     .await?,
                 );
@@ -197,7 +206,7 @@ impl Adapters {
                     &context,
                     mailer.clone(),
                     links_to.clone(),
-                    caps.guest_links_each_hour,
+                    caps.budget.each_hour_of(mail_caps::GUEST_LINKS),
                 )
                 .await?;
                 features.push(guests.assembled);
@@ -207,7 +216,10 @@ impl Adapters {
                         &context,
                         mailer,
                         links_to,
-                        accounts.core.mail_cap(),
+                        accounts
+                            .core
+                            .mail_cap()
+                            .apart(MAILING_THE_REST, caps.budget.left_to_the_rest()),
                     )
                     .await?,
                 );

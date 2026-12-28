@@ -19,6 +19,5 @@ address_key = "ad0000000000000000000000000000000000000000000000000000000000ad00"
 [mail]
 # Every browser test with accounts mails one server, and invites from one
 # account, far more than an instance's hour would allow.
-anyone_each_hour = 100000
+each_hour = 1000000
 invitations_each_hour = 100000
-guest_links_each_hour = 100000

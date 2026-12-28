@@ -276,6 +276,12 @@ async fn nobody_or_too_many_at_once_are_refused() {
         StatusCode::BAD_REQUEST,
         refused::TOO_MANY_INVITED,
     );
+    // and: too many are refused before any of them is read
+    refused_as(
+        &inviting(&ada, &vec!["no address"; MOST_INVITED_AT_ONCE + 1], &[]).await,
+        StatusCode::BAD_REQUEST,
+        refused::TOO_MANY_INVITED,
+    );
     // and: nobody was invited
     assert!(
         wired

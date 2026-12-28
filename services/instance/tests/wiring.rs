@@ -18,11 +18,12 @@ use eventsourcing::Agent;
 use live_contract::SESSION_ENDED;
 use outbox::Cadence;
 use serde_json::{Value, json};
+use throttling::{HourlyBudget, Share};
 use time::OffsetDateTime;
 use tower::ServiceExt;
 use weaveling_instance::{
-    Accounts, Adapters, CLIENT_BUILD, CLIENT_BUILT_AT, CLIENT_PAGE, MailCaps, Mailing, Relays,
-    Secrets, ServedClient, SignUp, Storage,
+    Accounts, Adapters, CLIENT_BUILD, CLIENT_BUILT_AT, CLIENT_PAGE, CODES, MailCaps, Mailing,
+    NOTICES, Relays, Secrets, ServedClient, SignUp, Storage,
 };
 
 async fn an_app() -> Router {
@@ -1185,14 +1186,28 @@ async fn an_operator_signed_in_on_the_server_invites_and_the_link_goes_where_the
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_invitation_past_the_cap_on_mail_is_issued_unmailed_and_its_inviter_told() {
-    // given: an operator signed in on a server mailing anyone at most three times an hour, her own code the first
+async fn an_invitation_past_the_share_of_mail_for_notices_is_issued_unmailed_and_its_inviter_told()
+{
+    // given: an operator signed in on a server mailing one code and one notice an hour, her own code the one
     // and: a clock standing still in the middle of an hour, so the hour cannot turn while the test runs
     let signed_in = an_operator_signed_in_on_a_server_mailing_at_most(
-        "sharing-the-cap",
+        "sharing-the-budget",
         SignUp::Open,
         MailCaps {
-            anyone_each_hour: 3,
+            budget: HourlyBudget::new(
+                10,
+                vec![
+                    Share {
+                        name: CODES.to_owned(),
+                        percent: 10,
+                    },
+                    Share {
+                        name: NOTICES.to_owned(),
+                        percent: 10,
+                    },
+                ],
+            )
+            .expect("the shares fit"),
             ..MailCaps::default()
         },
         Arc::new(FixedClock::new(
@@ -1202,14 +1217,7 @@ async fn an_invitation_past_the_cap_on_mail_is_issued_unmailed_and_its_inviter_t
         )),
     )
     .await;
-    // and: a new password asked for an address, the second
-    signed_in
-        .server
-        .post("/api/accounts/password-reset")
-        .json(&json!({ "email": "nobody@example.com" }))
-        .await
-        .assert_status(StatusCode::ACCEPTED);
-    // and: an address invited and mailed, the third
+    // and: an address invited and mailed, the codes used up holding back no notice
     signed_in
         .server
         .post("/api/invitations")
@@ -1218,7 +1226,7 @@ async fn an_invitation_past_the_cap_on_mail_is_issued_unmailed_and_its_inviter_t
         .assert_status(StatusCode::CREATED);
     mail_drop::invitation_token_mailed_to(&signed_in.drop, "grace@example.com")
         .await
-        .expect("the third mail goes out");
+        .expect("the notice goes out though the codes are used up");
 
     // when: she invites another address
     signed_in

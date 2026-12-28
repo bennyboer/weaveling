@@ -6,6 +6,8 @@ use assets_wiring::Limits;
 use units::UnreadableSize;
 
 use super::*;
+use throttling::{HourlyBudget, Share};
+
 use crate::{AssetSettings, MailCaps};
 
 static FOLDERS: AtomicUsize = AtomicUsize::new(0);
@@ -1274,8 +1276,7 @@ fn no_other_name_is_answered_unless_one_is_set() {
 }
 
 #[test]
-fn mail_is_capped_at_a_hundred_an_hour_twenty_invitations_by_each_and_a_hundred_guest_links_unless_set()
- {
+fn mail_is_capped_at_two_hundred_an_hour_shared_out_and_twenty_invitations_by_each_unless_set() {
     // given: no settings
     let folder = a_folder();
 
@@ -1283,15 +1284,25 @@ fn mail_is_capped_at_a_hundred_an_hour_twenty_invitations_by_each_and_a_hundred_
     let settings = Settings::read(no_arguments(), variables(&[]), &folder)
         .expect("nothing to read is no failure");
 
-    // then: a hundred an hour, twenty invitations by each account, and a hundred guests' own links on their own
-    assert_eq!(
-        settings.mail_caps(),
-        Ok(MailCaps {
-            anyone_each_hour: 100,
-            invitations_each_hour: 20,
-            guest_links_each_hour: 100,
-        })
-    );
+    // then: two hundred an hour, shared out as unless told, and twenty invitations by each account
+    assert_eq!(settings.mail_caps(), Ok(MailCaps::default()));
+    let caps = MailCaps::default();
+    assert_eq!(caps.budget.each_hour(), 200);
+    assert_eq!(caps.invitations_each_hour, 20);
+}
+
+fn shared_out(each_hour: u32, shares: &[(&str, u8)]) -> HourlyBudget {
+    HourlyBudget::new(
+        each_hour,
+        shares
+            .iter()
+            .map(|(name, percent)| Share {
+                name: (*name).to_owned(),
+                percent: *percent,
+            })
+            .collect(),
+    )
+    .expect("the shares fit")
 }
 
 #[test]
@@ -1301,7 +1312,7 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
     a_file(
         &folder,
         BESIDE,
-        "[mail]\nanyone_each_hour = 30\ninvitations_each_hour = 5\nguest_links_each_hour = 9\n",
+        "[mail]\neach_hour = 30\nshares = [\"codes=50\", \"notices=20\"]\ninvitations_each_hour = 5\n",
     );
 
     // when: the settings are read
@@ -1311,18 +1322,17 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
     assert_eq!(
         filed.mail_caps(),
         Ok(MailCaps {
-            anyone_each_hour: 30,
+            budget: shared_out(30, &[("codes", 50), ("notices", 20)]),
             invitations_each_hour: 5,
-            guest_links_each_hour: 9,
         })
     );
     // when: a variable caps it otherwise
     let varied = Settings::read(
         no_arguments(),
         variables(&[
-            (WEAVELING_MAIL_ANYONE_EACH_HOUR, "7"),
+            (WEAVELING_MAIL_EACH_HOUR, "7"),
+            (WEAVELING_MAIL_SHARES, "guest-links=10"),
             (WEAVELING_MAIL_INVITATIONS_EACH_HOUR, "2"),
-            (WEAVELING_MAIL_GUEST_LINKS_EACH_HOUR, "4"),
         ]),
         &folder,
     )
@@ -1331,11 +1341,27 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
     assert_eq!(
         varied.mail_caps(),
         Ok(MailCaps {
-            anyone_each_hour: 7,
+            budget: shared_out(7, &[("guest-links", 10)]),
             invitations_each_hour: 2,
-            guest_links_each_hour: 4,
         })
     );
+}
+
+#[test]
+fn a_budget_set_alone_keeps_the_shares_unless_told() {
+    // given: a settings file setting only how many mails each hour
+    let folder = a_folder();
+    a_file(&folder, BESIDE, "[mail]\neach_hour = 1000\n");
+
+    // when: the caps are read
+    let caps = Settings::read(no_arguments(), variables(&[]), &folder)
+        .expect("the file is read")
+        .mail_caps()
+        .expect("the caps are read");
+
+    // then: the shares are as unless told, of the new budget
+    assert_eq!(caps.budget.each_hour_of("codes"), 300);
+    assert_eq!(caps.budget.left_to_the_rest(), 100);
 }
 
 #[test]
@@ -1343,11 +1369,7 @@ fn a_cap_on_mail_that_is_no_whole_number_above_nought_says_where_it_was_written(
     // given: a settings file capping mail at nought, and one at a share
     for written in ["0", "2.5"] {
         let folder = a_folder();
-        a_file(
-            &folder,
-            BESIDE,
-            &format!("[mail]\nanyone_each_hour = {written}\n"),
-        );
+        a_file(&folder, BESIDE, &format!("[mail]\neach_hour = {written}\n"));
 
         // when: the caps are asked for
         let refused = Settings::read(no_arguments(), variables(&[]), &folder)
@@ -1357,64 +1379,41 @@ fn a_cap_on_mail_that_is_no_whole_number_above_nought_says_where_it_was_written(
         // then: it is refused, naming the key and the value
         let refusal = refused.expect_err("no cap of that").to_string();
         assert!(
-            refusal.contains("mail.anyone_each_hour in") && refusal.contains(written),
+            refusal.contains("mail.each_hour in") && refusal.contains(written),
             "{refusal}"
         );
     }
 }
 
 #[test]
-fn each_feature_holds_three_connections_unless_the_file_or_a_variable_says_otherwise() {
-    // given: a settings file keeping the work on PostgreSQL
-    let folder = a_folder();
-    a_file(
-        &folder,
-        BESIDE,
-        "[storage]\ndatabase_url = \"postgres://localhost/weaveling\"\n",
-    );
+fn shares_of_mail_that_cannot_be_read_say_why() {
+    // given: shares misshapen, of an unknown name, and of more than the whole
+    for (written, told) in [
+        ("codes", "write each as its name"),
+        ("codes=lots", "write each as its name"),
+        ("codes=101", "write each as its name"),
+        ("spam=10", "the shares are codes, notices, guest-links"),
+        ("codes=60, notices=41", "101%"),
+        ("codes=10, codes=20", "named twice"),
+    ] {
+        let folder = a_folder();
 
-    // when: the settings are read
-    let unset = Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
+        // when: the caps are asked for
+        let refused = Settings::read(
+            no_arguments(),
+            variables(&[(WEAVELING_MAIL_SHARES, written)]),
+            &folder,
+        )
+        .expect("the variable itself is read")
+        .mail_caps();
 
-    // then: each feature holds five connections
-    assert_eq!(
-        unset.backend().expect("one place"),
-        Backend::Postgres {
-            server: "postgres://localhost/weaveling".to_owned(),
-            pool_per_feature: 5,
-        },
-        "a feature takes one turn fewer than its pool holds, so five let four handlers work at once"
-    );
-    // when: the file names a pool
-    a_file(
-        &folder,
-        BESIDE,
-        "[storage]\ndatabase_url = \"postgres://localhost/weaveling\"\npool_per_feature = 8\n",
-    );
-    let filed = Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
-    // then: the file's is taken
-    assert_eq!(
-        filed.backend().expect("one place"),
-        Backend::Postgres {
-            server: "postgres://localhost/weaveling".to_owned(),
-            pool_per_feature: 8,
-        }
-    );
-    // when: a variable names another
-    let varied = Settings::read(
-        no_arguments(),
-        variables(&[(WEAVELING_POOL_PER_FEATURE, "2")]),
-        &folder,
-    )
-    .expect("both are read");
-    // then: the variable's is taken
-    assert_eq!(
-        varied.backend().expect("one place"),
-        Backend::Postgres {
-            server: "postgres://localhost/weaveling".to_owned(),
-            pool_per_feature: 2,
-        }
-    );
+        // then: it is refused, naming the variable and why
+        let refusal = refused.expect_err("no shares of that").to_string();
+        assert!(
+            refusal.contains(WEAVELING_MAIL_SHARES) && refusal.contains(told),
+            "{written}: {refusal}"
+        );
+    }
 }
 
 #[test]

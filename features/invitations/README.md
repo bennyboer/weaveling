@@ -226,7 +226,7 @@ A throttle of the invitations' own, from [`throttling`](../../libraries/throttli
 So if an operator's account is taken over, it cannot flood a stranger's inbox.
 **One account may issue only so many invitations each hour**, 20 unless `[mail] invitations_each_hour` says otherwise.
 Past either, inviting waits as `too-many-tries`.
-**The invitations feature mails nothing** (*since 5f5 of M18*): notifications hears `invitation.issued` and mails the link, counting it in the cap on mail the whole instance sends each hour, `[mail] anyone_each_hour`.
+**The invitations feature mails nothing** (*since 5f5 of M18*): notifications hears `invitation.issued` and mails the link, counting it in the share of the instance's mail budget for notices, `notices` in `[mail] shares`.
 An invitation whose mail is past that cap, or cannot go out, is still issued; whoever issued it is told by the bell that it could not be delivered.
 **Inviting needs the address the instance is served at** (`linking_to`, `[server] public_url`), as no mail could carry the link without it; inviting is refused with `409 public-url-missing` otherwise.
 An invitation keeps no address of its own: it was kept as `origin` until 5f5 of M18, when nothing read it any more.

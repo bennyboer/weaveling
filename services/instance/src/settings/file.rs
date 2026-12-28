@@ -57,9 +57,9 @@ struct FiledAccounts {
 struct FiledMail {
     drop: Option<toml::Value>,
     log: Option<toml::Value>,
-    anyone_each_hour: Option<toml::Value>,
+    each_hour: Option<toml::Value>,
+    shares: Option<toml::Value>,
     invitations_each_hour: Option<toml::Value>,
-    guest_links_each_hour: Option<toml::Value>,
     from: Option<toml::Value>,
     smtp_host: Option<toml::Value>,
     smtp_port: Option<toml::Value>,
@@ -167,17 +167,11 @@ impl Settings {
             sign_up: setting(key("accounts.sign_up"), filed.accounts.sign_up),
             mail_drop: setting(key("mail.drop"), filed.mail.drop),
             mail_log: setting(key("mail.log"), filed.mail.log),
-            mail_anyone_each_hour: setting(
-                key("mail.anyone_each_hour"),
-                filed.mail.anyone_each_hour,
-            ),
+            mail_each_hour: setting(key("mail.each_hour"), filed.mail.each_hour),
+            mail_shares: setting(key("mail.shares"), filed.mail.shares),
             mail_invitations_each_hour: setting(
                 key("mail.invitations_each_hour"),
                 filed.mail.invitations_each_hour,
-            ),
-            mail_guest_links_each_hour: setting(
-                key("mail.guest_links_each_hour"),
-                filed.mail.guest_links_each_hour,
             ),
             mail_from: setting(key("mail.from"), filed.mail.from),
             mail_smtp_host: setting(key("mail.smtp_host"), filed.mail.smtp_host),

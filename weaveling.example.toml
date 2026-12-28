@@ -143,26 +143,30 @@
 # WEAVELING_MAIL_LOG
 # log = true
 #
-# How many mails anyone may have the instance send each hour, across the
-# instance: codes to confirm an address or reset a password, word that an
-# address has an account already, and invitations. Past it, they wait for the
-# next hour, so nobody mails strangers in bulk through the instance. A whole
-# number above nought; left out, 100.
-# WEAVELING_MAIL_ANYONE_EACH_HOUR
-# anyone_each_hour = 100
+# How many mails the instance sends each hour at most, across the instance.
+# Past it, a mail waits for the next hour, or is not sent, so nobody mails
+# strangers in bulk through the instance. A whole number above nought; left
+# out, 200.
+# WEAVELING_MAIL_EACH_HOUR
+# each_hour = 200
+#
+# How the mails each hour are shared out, each share in percent of them,
+# rounded down. Each share is counted apart, so one used up holds back no
+# other: spam that causes notices cannot keep anyone from the code they sign
+# in with. codes are codes to confirm an address or reset a password, and
+# word that an address has an account already; notices are notices and
+# invitations; guest-links are guests' own links, which whoever holds a link
+# to a reading copy may cause. What no share gets is left to every other
+# mail, such as a link to what an address blocks. Shares named here replace
+# those left out; a share not named gets nothing of its own. Left out, as
+# below: 60, 60 and 60 of 200, and 20 left to the rest.
+# WEAVELING_MAIL_SHARES as "codes=30, notices=30, guest-links=30"
+# shares = ["codes=30", "notices=30", "guest-links=30"]
 #
 # How many invitations one account may have the instance mail each hour. Past
 # it, they wait for the next hour. A whole number above nought; left out, 20.
 # WEAVELING_MAIL_INVITATIONS_EACH_HOUR
 # invitations_each_hour = 20
-#
-# How many own links the instance may mail guests each hour, across the
-# instance: a guest's link on joining, and one sent again. Whoever holds a
-# link to a reading copy may cause these, so they are counted apart from the
-# mail above. Past it, the link is shown but not mailed until the next hour.
-# A whole number above nought; left out, 100.
-# WEAVELING_MAIL_GUEST_LINKS_EACH_HOUR
-# guest_links_each_hour = 100
 
 [assets]
 # Sizes are written with their unit, B, KB, MB, GB or TB, in any case, a

@@ -46,8 +46,8 @@ pub use hosts::{UnreadableHosts, WEAVELING_HOSTS};
 pub use listen::{Unlistenable, WEAVELING_LISTEN};
 pub use log_format::{LogFormat, UnreadableLogFormat, WEAVELING_LOG_FORMAT};
 pub use mail_caps::{
-    UnreadableMailCap, WEAVELING_MAIL_ANYONE_EACH_HOUR, WEAVELING_MAIL_GUEST_LINKS_EACH_HOUR,
-    WEAVELING_MAIL_INVITATIONS_EACH_HOUR,
+    UnreadableMailCap, UnreadableMailCaps, UnreadableMailShares, WEAVELING_MAIL_EACH_HOUR,
+    WEAVELING_MAIL_INVITATIONS_EACH_HOUR, WEAVELING_MAIL_SHARES,
 };
 pub use metrics_listen::{UnlistenableMetrics, WEAVELING_METRICS_LISTEN};
 pub use passkey_sealing_key::{
@@ -104,7 +104,7 @@ pub enum Unsettled {
     #[error(transparent)]
     SignInOverPlainHttp(#[from] UnreadableSignInOverPlainHttp),
     #[error(transparent)]
-    MailCap(#[from] UnreadableMailCap),
+    MailCaps(#[from] UnreadableMailCaps),
     #[error(transparent)]
     Assets(#[from] UnreadableAssets),
     #[error(transparent)]
@@ -138,9 +138,9 @@ pub struct Settings {
     sign_up: Option<Setting>,
     mail_drop: Option<Setting>,
     mail_log: Option<Setting>,
-    mail_anyone_each_hour: Option<Setting>,
+    mail_each_hour: Option<Setting>,
+    mail_shares: Option<Setting>,
     mail_invitations_each_hour: Option<Setting>,
-    mail_guest_links_each_hour: Option<Setting>,
     mail_from: Option<Setting>,
     mail_smtp_host: Option<Setting>,
     mail_smtp_port: Option<Setting>,
@@ -269,17 +269,11 @@ impl Settings {
             (WEAVELING_SIGN_UP, &mut self.sign_up),
             (WEAVELING_MAIL_DROP, &mut self.mail_drop),
             (WEAVELING_MAIL_LOG, &mut self.mail_log),
-            (
-                WEAVELING_MAIL_ANYONE_EACH_HOUR,
-                &mut self.mail_anyone_each_hour,
-            ),
+            (WEAVELING_MAIL_EACH_HOUR, &mut self.mail_each_hour),
+            (WEAVELING_MAIL_SHARES, &mut self.mail_shares),
             (
                 WEAVELING_MAIL_INVITATIONS_EACH_HOUR,
                 &mut self.mail_invitations_each_hour,
-            ),
-            (
-                WEAVELING_MAIL_GUEST_LINKS_EACH_HOUR,
-                &mut self.mail_guest_links_each_hour,
             ),
             (WEAVELING_MAIL_FROM, &mut self.mail_from),
             (WEAVELING_MAIL_SMTP_HOST, &mut self.mail_smtp_host),

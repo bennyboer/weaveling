@@ -6553,6 +6553,7 @@ dependencies = [
  "weaveling-runtime",
  "weaveling-scenes-wiring",
  "weaveling-statistics-wiring",
+ "weaveling-throttling",
  "weaveling-wiring",
 ]
 
@@ -7895,6 +7896,7 @@ dependencies = [
  "weaveling-scenes-core",
  "weaveling-scenes-sync",
  "weaveling-test-harness",
+ "weaveling-throttling",
  "weaveling-transacting",
  "weaveling-units",
  "weaveling-wiring",

@@ -31,6 +31,16 @@ impl HourlyCap {
         Self { each_hour, ..self }
     }
 
+    /// Another cap kept in the same throttles, counted apart under its own name,
+    /// allowing the given number of tries each hour.
+    pub fn apart(&self, guarded: &'static str, each_hour: u32) -> Self {
+        Self {
+            guarded,
+            each_hour,
+            throttles: self.throttles.clone(),
+        }
+    }
+
     /// Counts one try in the current hour.
     /// Once the hour's tries are used up, it answers how long until the next hour begins.
     pub async fn admit(&self, at: OffsetDateTime) -> Result<Admission, ThrottlesError> {
@@ -82,5 +92,32 @@ mod tests {
                 .expect("admitting should succeed"),
             Admission::Admitted
         );
+    }
+
+    #[tokio::test]
+    async fn a_cap_apart_is_counted_on_its_own() {
+        // given: a cap of one each hour, and one apart from it of one too
+        let at = clock::at(1_700_000_000);
+        let one = HourlyCap::new("codes", 1, Arc::new(InMemoryThrottles::default()));
+        let apart = one.apart("notices", 1);
+
+        // when: the first cap's try is used up
+        let first = one.admit(at).await.expect("admitting should succeed");
+
+        // then: the cap apart still admits its own
+        assert_eq!(first, Admission::Admitted);
+        assert_eq!(
+            apart.admit(at).await.expect("admitting should succeed"),
+            Admission::Admitted
+        );
+        // and: each is used up on its own
+        assert!(matches!(
+            one.admit(at).await.expect("admitting should succeed"),
+            Admission::Wait(_)
+        ));
+        assert!(matches!(
+            apart.admit(at).await.expect("admitting should succeed"),
+            Admission::Wait(_)
+        ));
     }
 }

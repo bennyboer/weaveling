@@ -1,3 +1,4 @@
+mod budget;
 mod cap;
 mod forgetting;
 mod memory;
@@ -10,6 +11,7 @@ use async_trait::async_trait;
 use thiserror::Error;
 use time::OffsetDateTime;
 
+pub use budget::{HourlyBudget, Share, Unshareable};
 pub use cap::HourlyCap;
 pub use forgetting::ForgetOldTries;
 pub use memory::InMemoryThrottles;

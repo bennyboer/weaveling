@@ -24,6 +24,7 @@ metrics-exporter-prometheus = { workspace = true }
 ending = { version = "0.1.0", path = "../../libraries/ending", package = "weaveling-ending" }
 clock = { version = "0.1.0", path = "../../libraries/clock", package = "weaveling-clock" }
 units = { version = "0.1.0", path = "../../libraries/units", package = "weaveling-units" }
+throttling = { version = "0.1.0", path = "../../libraries/throttling", package = "weaveling-throttling" }
 email = { version = "0.1.0", path = "../../libraries/email", package = "weaveling-email", features = ["digest"] }
 wiring = { version = "0.1.0", path = "../../libraries/wiring", package = "weaveling-wiring" }
 messaging = { version = "0.1.0", path = "../../libraries/messaging", package = "weaveling-messaging" }

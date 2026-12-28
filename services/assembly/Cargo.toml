@@ -20,6 +20,7 @@ clock = { version = "0.1.0", path = "../../libraries/clock", package = "weavelin
 eventsourcing = { version = "0.1.0", path = "../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 wiring = { version = "0.1.0", path = "../../libraries/wiring", package = "weaveling-wiring" }
 messaging = { version = "0.1.0", path = "../../libraries/messaging", package = "weaveling-messaging" }
+throttling = { version = "0.1.0", path = "../../libraries/throttling", package = "weaveling-throttling" }
 chores = { version = "0.1.0", path = "../../libraries/chores", package = "weaveling-chores" }
 mailing = { version = "0.1.0", path = "../../libraries/mailing", package = "weaveling-mailing" }
 live = { version = "0.1.0", path = "../../libraries/live", package = "weaveling-live" }

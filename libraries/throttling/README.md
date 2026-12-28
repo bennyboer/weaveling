@@ -48,6 +48,8 @@ match self
 
 **Per address, never per IP.** This was decided for accounts. Many people share one IP address behind a NAT. A throttle by IP would let one person slow down all of them.
 
-**A cap across the instance.** `HourlyCap` allows a number of tries each hour, whoever makes them, counted afresh every hour. It keeps its count in the throttles it was made with. Several features share one cap by holding clones of it. The accounts make the cap on mail anyone may cause, and hand it to the invitations, so codes and invitations are counted together.
+**A cap across the instance.** `HourlyCap` allows a number of tries each hour, whoever makes them, counted afresh every hour. It keeps its count in the throttles it was made with. Several features share one cap by holding clones of it. `apart` makes another cap in the same throttles, counted on its own under another name.
+
+**A budget shared out.** `HourlyBudget` is a number of tries each hour, shared out between named shares in percent, rounded down. What no share gets is left to everything else. The instance's mail is one budget: the codes, the notices and the guests' own links each get a share, and each share is its own `HourlyCap`, so spam that causes notices keeps nobody from the code they sign in with.
 
 **Why a library.** The accounts feature throttles signing in and sending codes. The invitations feature throttles inviting an address. Each keeps its own count, in its own database. Each decides what is free. But the rule must be one and the same: how long a wait grows, and when tries are forgotten.
