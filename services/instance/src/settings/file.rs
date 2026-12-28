@@ -19,6 +19,7 @@ struct Filed {
     secrets: FiledSecrets,
     messaging: FiledMessaging,
     metrics: FiledMetrics,
+    log: FiledLog,
     testing: FiledTesting,
 }
 
@@ -107,6 +108,12 @@ struct FiledMetrics {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+struct FiledLog {
+    format: Option<toml::Value>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 struct FiledTesting {
     flaky: Option<toml::Value>,
 }
@@ -122,6 +129,7 @@ impl Settings {
         Ok(Self {
             listen: setting(key("server.listen"), filed.server.listen),
             metrics_listen: setting(key("metrics.listen"), filed.metrics.listen),
+            log_format: setting(key("log.format"), filed.log.format),
             public_url: setting(key("server.public_url"), filed.server.public_url),
             hosts: setting(key("server.hosts"), filed.server.hosts),
             sign_in_over_plain_http: setting(

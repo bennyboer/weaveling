@@ -4,6 +4,7 @@ mod consumers;
 mod file;
 mod hosts;
 mod listen;
+mod log_format;
 mod mail_caps;
 mod metrics_listen;
 mod passkey_sealing_key;
@@ -43,6 +44,7 @@ pub use consumers::{
 };
 pub use hosts::{UnreadableHosts, WEAVELING_HOSTS};
 pub use listen::{Unlistenable, WEAVELING_LISTEN};
+pub use log_format::{LogFormat, UnreadableLogFormat, WEAVELING_LOG_FORMAT};
 pub use mail_caps::{
     UnreadableMailCap, WEAVELING_MAIL_ANYONE_EACH_HOUR, WEAVELING_MAIL_GUEST_LINKS_EACH_HOUR,
     WEAVELING_MAIL_INVITATIONS_EACH_HOUR,
@@ -94,6 +96,8 @@ pub enum Unsettled {
     #[error(transparent)]
     MetricsListen(#[from] UnlistenableMetrics),
     #[error(transparent)]
+    LogFormat(#[from] UnreadableLogFormat),
+    #[error(transparent)]
     PublicUrl(#[from] UnreadablePublicUrl),
     #[error(transparent)]
     Hosts(#[from] UnreadableHosts),
@@ -114,6 +118,7 @@ pub enum Unsettled {
 pub struct Settings {
     listen: Option<Setting>,
     metrics_listen: Option<Setting>,
+    log_format: Option<Setting>,
     public_url: Option<Setting>,
     hosts: Option<Setting>,
     sign_in_over_plain_http: Option<Setting>,
@@ -233,6 +238,7 @@ impl Settings {
         for (name, setting) in [
             (WEAVELING_LISTEN, &mut self.listen),
             (WEAVELING_METRICS_LISTEN, &mut self.metrics_listen),
+            (WEAVELING_LOG_FORMAT, &mut self.log_format),
             (WEAVELING_PUBLIC_URL, &mut self.public_url),
             (WEAVELING_HOSTS, &mut self.hosts),
             (

@@ -108,7 +108,7 @@ tokio-util = "0.7.20"
 tower = { version = "0.5.3", features = ["util"] }
 tower-http = "0.7.1"
 tracing = "0.1.45"
-tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
 unic-langid = "0.9.6"
 uuid = "1.30.0"
 webauthn-rs = { version = "0.6.3", default-features = false }

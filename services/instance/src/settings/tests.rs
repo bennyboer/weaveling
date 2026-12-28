@@ -289,6 +289,62 @@ listen = \"3000\"
 }
 
 #[test]
+fn logs_are_text_unless_json_is_chosen() {
+    // given: no settings
+    let folder = a_folder();
+
+    // when: the settings are read
+    let settings = Settings::read(no_arguments(), variables(&[]), &folder)
+        .expect("nothing to read is no failure");
+
+    // then: the logs are text
+    assert_eq!(settings.log_format(), Ok(LogFormat::Text));
+    // when: a file chooses JSON, and a variable text over it
+    a_file(
+        &folder,
+        BESIDE,
+        "[log]
+format = \"JSON\"
+",
+    );
+    let filed = Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
+    let both = Settings::read(
+        no_arguments(),
+        variables(&[(WEAVELING_LOG_FORMAT, "text")]),
+        &folder,
+    )
+    .expect("all are read");
+    // then: the file's holds alone, whatever its case, and the variable's over it
+    assert_eq!(filed.log_format(), Ok(LogFormat::Json));
+    assert_eq!(both.log_format(), Ok(LogFormat::Text));
+}
+
+#[test]
+fn a_log_format_neither_text_nor_json_says_where_it_was_written() {
+    // given: a settings file naming a format nobody knows
+    let folder = a_folder();
+    a_file(
+        &folder,
+        BESIDE,
+        "[log]
+format = \"yaml\"
+",
+    );
+
+    // when: the settings are read
+    let settings =
+        Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
+
+    // then: the format is refused, naming where it was written and what is known
+    let refused = settings
+        .log_format()
+        .expect_err("yaml is no format logs are written in");
+    let told = refused.to_string();
+    assert!(told.contains("log.format in"), "{told}");
+    assert!(told.contains("'text' or 'json'"), "{told}");
+}
+
+#[test]
 fn metrics_are_served_only_where_a_place_is_set() {
     // given: no settings
     let folder = a_folder();

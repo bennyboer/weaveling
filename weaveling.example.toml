@@ -263,6 +263,14 @@
 # WEAVELING_METRICS_LISTEN
 # listen = "0.0.0.0:9300"
 
+[log]
+# How the logs are written to standard output: "text", one plain line for each
+# event, or "json", one JSON object for each event with each field of its own,
+# for a collector such as Loki. Which events are written is told by RUST_LOG,
+# "info" unless set.
+# WEAVELING_LOG_FORMAT
+# format = "text"
+
 [testing]
 # The share of messages every listener refuses on purpose, from 0 to 1, so the
 # alarm and its dialog can be tried by hand. Never for an author.

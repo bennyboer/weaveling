@@ -12,12 +12,10 @@ use tokio::net::TcpListener;
 #[cfg(unix)]
 use tokio::signal::unix::SignalKind;
 use tower_http::trace::TraceLayer;
-use tracing_subscriber::EnvFilter;
 use weaveling_instance::{
     Accounts, Adapters, Backend, Chores, Mailing, Relays, Settings, Settling, Transport,
 };
 
-const LOG_LEVEL_UNLESS_TOLD: &str = "info";
 const SOCKETS_GIVEN_TO_CLOSE: Duration = Duration::from_secs(60);
 
 async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Settling>>, Chores) {
@@ -202,14 +200,8 @@ fn or_stop<T>(settled: Result<T, impl Display>) -> T {
 
 #[tokio::main]
 async fn main() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| EnvFilter::new(LOG_LEVEL_UNLESS_TOLD)),
-        )
-        .init();
-
     let settings = or_stop(Settings::of_this_process());
+    weaveling_instance::logging(or_stop(settings.log_format()));
     let listen = or_stop(settings.listen());
     let metrics =
         or_stop(settings.metrics_listen()).map(|listen| (listen, weaveling_instance::counting()));

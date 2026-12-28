@@ -20,3 +20,6 @@ nats_url = "nats://nats:4222"
 
 [metrics]
 listen = "0.0.0.0:9300"
+
+[log]
+format = "json"

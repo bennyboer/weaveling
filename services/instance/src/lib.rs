@@ -2,6 +2,7 @@ mod backend;
 mod client;
 mod consuming;
 mod its_own;
+mod logging;
 mod mail;
 mod measuring;
 mod messages;
@@ -21,6 +22,7 @@ pub use client::{
 };
 pub use consuming::{Consumers, Consuming, NatsConsuming};
 pub use its_own::answering_only_its_own;
+pub use logging::logging;
 pub use mail::{Mailing, Unmailable, WEAVELING_MAIL_DROP, WEAVELING_MAIL_LOG};
 pub use measuring::{
     HTTP_ANSWER_SECONDS, HTTP_REQUESTS, counting, serving_the_metrics, timing_the_answers,
@@ -28,16 +30,17 @@ pub use measuring::{
 pub use messages::Messages;
 pub use plain_http::signing_in_over_plain_http;
 pub use settings::{
-    POOL_PER_FEATURE, Sending, Settings, Through, Transport, UnfitSize, Unlistenable,
-    UnlistenableMetrics, UnreadableAssets, UnreadableConsumers, UnreadableHosts, UnreadableMailCap,
-    UnreadablePasskeySealingKey, UnreadablePool, UnreadablePublicUrl, UnreadableSending,
-    UnreadableShare, UnreadableTotpKey, UnreadableTransport, UnsetSecrets, Unsettled,
-    WEAVELING_ADDRESS_KEY, WEAVELING_ADDRESS_KEY_FILE, WEAVELING_ASSETS_FOLDER,
-    WEAVELING_ASSETS_MOST_EACH_ACCOUNT, WEAVELING_ASSETS_MOST_EACH_PROJECT,
-    WEAVELING_ASSETS_MOST_EACH_UPLOAD, WEAVELING_ASSETS_MOST_KEPT, WEAVELING_CLIENT_DIR,
-    WEAVELING_CONFIG, WEAVELING_CONSUMERS_FOR_EACH_LISTENER, WEAVELING_HOSTS, WEAVELING_LISTEN,
-    WEAVELING_LISTENERS_SHARE_OF_POOL, WEAVELING_MAIL_ANYONE_EACH_HOUR, WEAVELING_MAIL_FROM,
-    WEAVELING_MAIL_INVITATIONS_EACH_HOUR, WEAVELING_MAIL_RESEND_KEY,
+    LogFormat, POOL_PER_FEATURE, Sending, Settings, Through, Transport, UnfitSize, Unlistenable,
+    UnlistenableMetrics, UnreadableAssets, UnreadableConsumers, UnreadableHosts,
+    UnreadableLogFormat, UnreadableMailCap, UnreadablePasskeySealingKey, UnreadablePool,
+    UnreadablePublicUrl, UnreadableSending, UnreadableShare, UnreadableTotpKey,
+    UnreadableTransport, UnsetSecrets, Unsettled, WEAVELING_ADDRESS_KEY,
+    WEAVELING_ADDRESS_KEY_FILE, WEAVELING_ASSETS_FOLDER, WEAVELING_ASSETS_MOST_EACH_ACCOUNT,
+    WEAVELING_ASSETS_MOST_EACH_PROJECT, WEAVELING_ASSETS_MOST_EACH_UPLOAD,
+    WEAVELING_ASSETS_MOST_KEPT, WEAVELING_CLIENT_DIR, WEAVELING_CONFIG,
+    WEAVELING_CONSUMERS_FOR_EACH_LISTENER, WEAVELING_HOSTS, WEAVELING_LISTEN,
+    WEAVELING_LISTENERS_SHARE_OF_POOL, WEAVELING_LOG_FORMAT, WEAVELING_MAIL_ANYONE_EACH_HOUR,
+    WEAVELING_MAIL_FROM, WEAVELING_MAIL_INVITATIONS_EACH_HOUR, WEAVELING_MAIL_RESEND_KEY,
     WEAVELING_MAIL_RESEND_KEY_FILE, WEAVELING_MAIL_SMTP_HOST, WEAVELING_MAIL_SMTP_PASSWORD,
     WEAVELING_MAIL_SMTP_PASSWORD_FILE, WEAVELING_MAIL_SMTP_PORT, WEAVELING_MAIL_SMTP_SECURITY,
     WEAVELING_MAIL_SMTP_USER, WEAVELING_MESSAGES_HANDLED_AT_ONCE, WEAVELING_METRICS_LISTEN,
