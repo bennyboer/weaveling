@@ -499,3 +499,47 @@ async fn a_link_made_for_an_address_tells_that_address_to_whoever_follows_it() {
         InvitedToDTO::Open { email: Some(email), .. } if email == "lena@example.org"
     ));
 }
+
+#[tokio::test]
+async fn an_address_invited_again_and_again_is_held_back_after_three_times() {
+    // given: ada inviting lena to the loom copy three times
+    let guests = guests().await;
+    for _ in 0..3 {
+        invited_by_ada(&guests, "copy_loom", &["lena@example.org"])
+            .await
+            .assert_status(StatusCode::CREATED);
+    }
+
+    // when: she invites lena a fourth time
+    let response = invited_by_ada(&guests, "copy_loom", &["lena@example.org"]).await;
+
+    // then: it is held back, so nobody mails one address again and again
+    response.assert_status(StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(refusal(&response), refused::TRIES_HELD_BACK);
+    // and: another address is still invited
+    invited_by_ada(&guests, "copy_loom", &["jonas@example.org"])
+        .await
+        .assert_status(StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn an_account_inviting_past_its_people_of_the_hour_is_held_back() {
+    // given: ada having invited as many people as one account may this hour
+    let guests = guests().await;
+    let addresses: Vec<String> = (0..guests_core::GUEST_INVITATIONS_EACH_HOUR)
+        .map(|n| format!("reader{n}@example.org"))
+        .collect();
+    for batch in addresses.chunks(MOST_PEOPLE_AT_ONCE) {
+        let batch: Vec<&str> = batch.iter().map(String::as_str).collect();
+        invited_by_ada(&guests, "copy_loom", &batch)
+            .await
+            .assert_status(StatusCode::CREATED);
+    }
+
+    // when: she invites one more
+    let response = invited_by_ada(&guests, "copy_loom", &["one.more@example.org"]).await;
+
+    // then: it waits for the next hour
+    response.assert_status(StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(refusal(&response), refused::TRIES_HELD_BACK);
+}

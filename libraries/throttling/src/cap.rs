@@ -60,10 +60,21 @@ impl Cap {
         }
     }
 
-    /// Counts one try in the current stretch.
+    /// Counts one try in the current stretch, across the whole instance.
     /// Once the stretch's tries are used up, it answers how long until the next one begins.
     pub async fn admit(&self, at: OffsetDateTime) -> Result<Admission, ThrottlesError> {
-        let (this_stretch, left) = crate::stretch_of(THE_INSTANCE, at, self.per);
+        self.admit_about(THE_INSTANCE, at).await
+    }
+
+    /// Counts one try about someone in the current stretch, apart from the tries about anyone else,
+    /// such as the mails to one address.
+    /// Once the stretch's tries about them are used up, it answers how long until the next one begins.
+    pub async fn admit_about(
+        &self,
+        about: &str,
+        at: OffsetDateTime,
+    ) -> Result<Admission, ThrottlesError> {
+        let (this_stretch, left) = crate::stretch_of(about, at, self.per);
 
         Ok(
             match self
@@ -244,6 +255,35 @@ mod tests {
                 .expect("admitting should succeed"),
             Admission::Admitted
         );
+    }
+
+    #[tokio::test]
+    async fn tries_about_one_are_counted_apart_from_those_about_another() {
+        // given: a cap of one each hour
+        let at = clock::at(1_700_000_000);
+        let cap = Cap::hourly("mailing-to", 1, Arc::new(InMemoryThrottles::default()));
+
+        // when: lena's one try is used
+        let lenas = cap
+            .admit_about("lena@example.org", at)
+            .await
+            .expect("admitting should succeed");
+
+        // then: jonas still has his
+        assert_eq!(lenas, Admission::Admitted);
+        assert_eq!(
+            cap.admit_about("jonas@example.org", at)
+                .await
+                .expect("admitting should succeed"),
+            Admission::Admitted
+        );
+        // and: lena waits
+        assert!(matches!(
+            cap.admit_about("lena@example.org", at)
+                .await
+                .expect("admitting should succeed"),
+            Admission::Wait(_)
+        ));
     }
 
     #[tokio::test]

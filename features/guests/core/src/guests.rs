@@ -147,6 +147,7 @@ pub struct GuestsCore {
     pub(crate) blocks: Arc<dyn KnownBlocks>,
     pub(crate) pending: Arc<dyn PendingGuestInvitations>,
     pub(crate) mailing: Option<GuestMailing>,
+    pub(crate) invitations_each_hour: u32,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) address_key: AddressKey,
 }
@@ -214,8 +215,18 @@ impl GuestsCore {
             blocks,
             pending,
             mailing: None,
+            invitations_each_hour: crate::inviting::GUEST_INVITATIONS_EACH_HOUR,
             clock,
             address_key,
+        }
+    }
+
+    /// Lets one account invite so many people each hour at most, by address or as an account,
+    /// counted with every invitation shared again.
+    pub fn capping_invitations(self, each_hour: u32) -> Self {
+        Self {
+            invitations_each_hour: each_hour,
+            ..self
         }
     }
 

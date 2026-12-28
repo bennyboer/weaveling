@@ -209,6 +209,7 @@ impl Adapters {
                     links_to.clone(),
                     caps.budget.tries_of(mail_caps::GUEST_LINKS),
                     caps.budget.per(),
+                    caps.invitations_each_hour,
                 )
                 .await?;
                 features.push(guests.assembled);

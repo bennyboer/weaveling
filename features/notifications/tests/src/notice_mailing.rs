@@ -13,9 +13,10 @@ use notifications_contract::NOTED;
 use notifications_core::{
     About, AccountLanguages, AccountParts, AccountsError, AddressDigest, AddressKey, Block,
     BlockLink, BlockedBy, BlockedFrom, BlockedSubject, Channel, FeedbackLink, GuestInvitationLink,
-    GuestLink, HearsBlocks, InMemoryAccountPeople, NoticeId, NoticeMailing, NotificationStores,
-    NotificationsCore, NotificationsError, Person, ProjectLink, ReadingCopyLink, Recipient, Role,
-    Sharable, Shared, SpokenLanguage, Undelivered, UnsubscribeToken,
+    GuestLink, HearsBlocks, InMemoryAccountPeople, NOTICES_TO_AN_ADDRESS_EACH_HOUR, NoticeId,
+    NoticeMailing, NotificationStores, NotificationsCore, NotificationsError, Person, ProjectLink,
+    ReadingCopyLink, Recipient, Role, Sharable, Shared, SpokenLanguage, Undelivered,
+    UnsubscribeToken,
 };
 use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use notifications_messaging::MailNoticeListener;
@@ -650,6 +651,38 @@ https://weaveling.example/guest/forget#forget_token_for_bo"
         delivered_by_mail(&mailing.notifications, &notice).await,
         Some(true)
     );
+}
+
+#[tokio::test]
+async fn an_address_mailed_its_notices_of_the_hour_is_told_further_ones_by_the_bell_alone() {
+    // given: bo signed up, on an instance with mail to spare
+    let mailbox = Arc::new(FakeMailbox::default());
+    let notifications = mailing_through(
+        mailbox.clone(),
+        Cap::hourly("mail", 1_000, Arc::new(InMemoryThrottles::default())),
+    );
+    bo_signed_up(&notifications).await;
+
+    // when: bo is mentioned once more than an address is mailed each hour
+    let mut notices = Vec::new();
+    for _ in 0..=NOTICES_TO_AN_ADDRESS_EACH_HOUR {
+        let notice = noted_for_bo(&notifications, mentioned()).await;
+        mailed(&notifications, &notice).await;
+        notices.push(notice);
+    }
+
+    // then: bo was mailed as many as an address is each hour
+    assert_eq!(
+        mailbox.sent_to(BO).len(),
+        NOTICES_TO_AN_ADDRESS_EACH_HOUR as usize
+    );
+    // and: the last is recorded as not delivered by mail
+    let last = notices.last().expect("bo was mentioned");
+    assert_eq!(delivered_by_mail(&notifications, last).await, Some(false));
+    // and: another address is still mailed
+    let shared = noted_for_tomas(&notifications, shared_by(None)).await;
+    mailed(&notifications, &shared).await;
+    assert_eq!(mailbox.sent_to("tomas@example.net").len(), 1);
 }
 
 #[tokio::test]

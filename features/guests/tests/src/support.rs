@@ -318,6 +318,7 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
                 throttles.clone(),
             )
         }),
+        invitations_each_hour: guests_core::GUEST_INVITATIONS_EACH_HOUR,
         transactions: Arc::new(InMemoryTransactions::new()),
         heard: Heard {
             access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),

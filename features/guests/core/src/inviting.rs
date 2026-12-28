@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId};
 use speech::Language;
+use throttling::{Admission, Rule};
 
 use crate::catalog::GuestInvitationSummary;
 use crate::error::GuestsError;
@@ -113,6 +114,7 @@ impl GuestsCore {
             }
         }
         crate::inviting::assert_may_be_invited_at_once(meant.len())?;
+        self.assert_may_invite(&meant, agent).await?;
         let listed = self.invitations.invitations_on(None, subject).await?;
         let shared_as = SharedAs {
             name: self.subject_name(subject).await?,
@@ -236,6 +238,8 @@ impl GuestsCore {
         )
         .await?;
         crate::inviting::assert_waiting_for_its_person(&found.state)?;
+        self.assert_may_invite(std::slice::from_ref(&issued.meant), agent)
+            .await?;
         let known = self.known_subject(&issued.subject).await?;
 
         self.share_again(
@@ -247,6 +251,41 @@ impl GuestsCore {
             agent,
         )
         .await
+    }
+
+    /// Counts each person about to be invited, or told of their invitation again, and holds back those asked too often:
+    /// an address after a few times, each further time waiting, doubling up to an hour,
+    /// and an account inviting past its people of the hour until the next hour.
+    /// The mails these cause are sent by the notifications, so this is where they are held back.
+    async fn assert_may_invite(&self, meant: &[Meant], agent: &Agent) -> Result<(), GuestsError> {
+        let now = self.clock.now();
+        for each in meant {
+            if let Meant::ForAddress(email) = each
+                && let Admission::Wait(wait) = self
+                    .throttles
+                    .admit(INVITING, email.as_str(), INVITING_AN_ADDRESS, now)
+                    .await?
+            {
+                return Err(GuestsError::TriesHeldBack { wait });
+            }
+            if let Agent::Account(account) = agent {
+                let (this_hour, left) = throttling::hour_of(&account.to_string(), now);
+                if let Admission::Wait(_) = self
+                    .throttles
+                    .admit(
+                        INVITING_BY,
+                        &this_hour,
+                        Rule::capped(self.invitations_each_hour),
+                        now,
+                    )
+                    .await?
+                {
+                    return Err(GuestsError::TriesHeldBack { wait: left });
+                }
+            }
+        }
+
+        Ok(())
     }
 
     /// Records that an invitation was shared again with whom it is meant for, telling what it shares as it is now.
@@ -393,6 +432,20 @@ fn to_addresses(emails: &[String]) -> Result<Vec<EmailAddress>, GuestsError> {
 
     Ok(addresses)
 }
+
+/// How many people one account may invite each hour, unless told otherwise,
+/// so an account taken over mails no number of strangers.
+pub const GUEST_INVITATIONS_EACH_HOUR: u32 = 20;
+
+/// How often one address may be invited, or have its invitation shared again,
+/// before each further time waits, doubling up to an hour.
+const INVITING_AN_ADDRESS: Rule = Rule::free(3);
+
+/// What invitations are counted under, for each address.
+const INVITING: &str = "inviting-guests";
+
+/// What invitations are counted under, for each account inviting and hour.
+const INVITING_BY: &str = "inviting-guests-by";
 
 /// How many people may be invited at once, addresses typed and known guests picked together.
 pub const MOST_PEOPLE_AT_ONCE: usize = 20;
