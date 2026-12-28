@@ -34,7 +34,8 @@ use ideas_wiring::IdeaFeature;
 use live::Topics;
 use mailing::{LoggingMailer, Mailer};
 use messaging::{
-    ConcurrencyLimit, Deliveries, InMemoryDeliveries, InProcessDispatcher, Listener, Publisher,
+    ConcurrencyLimit, CountedListener, Deliveries, InMemoryDeliveries, InProcessDispatcher,
+    Listener, Publisher,
 };
 use outline_wiring::OutlineFeature;
 use projects_wiring::ProjectFeature;
@@ -488,10 +489,12 @@ pub fn app(adapters: Adapters) -> Router {
         listeners.extend(limiting_concurrency(feature.listeners));
     }
     for listener in listeners.into_iter().chain(accounts_listeners) {
-        adapters.dispatcher.listen(match adapters.flakiness {
-            Some(flakiness) => FlakyListener::wrapping(listener, flakiness),
-            None => listener,
-        });
+        adapters
+            .dispatcher
+            .listen(CountedListener::wrapping(match adapters.flakiness {
+                Some(flakiness) => FlakyListener::wrapping(listener, flakiness),
+                None => listener,
+            }));
     }
 
     let routes = routes.merge(live::greeting_live_socket(

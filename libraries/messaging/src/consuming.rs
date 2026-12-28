@@ -299,6 +299,7 @@ impl DeliveryConsumer {
                     error = %why,
                     "a listener refused a message until the attempts ran out"
                 );
+                crate::count_giving_up(&queued.listener);
                 let now = self.clock.now();
                 self.settled(
                     self.deliveries
@@ -1043,6 +1044,35 @@ mod tests {
         assert_eq!(told[0].attempts, ATTEMPTS);
         assert!(told[0].why.contains("had not landed"), "{}", told[0].why);
         assert_eq!(told[0].at, wired.clock.now());
+    }
+
+    #[tokio::test]
+    async fn a_message_given_up_is_counted_for_its_listener() {
+        // given: a recorder that counts
+        let recorder = metrics_exporter_prometheus::PrometheusBuilder::new().build_recorder();
+        let counted = recorder.handle();
+        let _counting = metrics::set_default_local_recorder(&recorder);
+        // and: a listener that always refuses, and a message for it
+        let wired = a_workbench();
+        wired
+            .dispatcher
+            .listen(Fussy::refusing("catalogue-idea", 100));
+        wired.publish("idea.captured").await;
+
+        // when: every attempt is made
+        let mut now = clock::at(1_000);
+        for attempt in 1..=ATTEMPTS {
+            wired.clock.set(now);
+            wired.consumer().drain(16).await;
+            now = now + delivering::again_after(attempt) + Duration::seconds(1);
+        }
+
+        // then: giving up on it was counted once, for the listener that refused
+        let rendered = counted.render();
+        assert!(
+            rendered.contains("weaveling_messages_given_up_total{listener=\"catalogue-idea\"} 1"),
+            "{rendered}"
+        );
     }
 
     #[tokio::test]

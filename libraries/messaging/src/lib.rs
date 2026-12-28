@@ -8,6 +8,7 @@ mod fake;
 mod giving_up;
 mod in_process;
 mod listening;
+mod measuring;
 mod message;
 mod redelivery;
 #[cfg(test)]
@@ -41,6 +42,10 @@ pub use in_process::InProcessDispatcher;
 pub use listening::{
     Delivery, Failure, Handler, InvalidListenerName, Listener, ListenerName, NotHandled,
     Notifications, Publisher, StoppedAt, Undelivered, Wakes, WithoutInbox, Woken,
+};
+pub use measuring::{
+    CountedListener, MESSAGE_HANDLING_SECONDS, MESSAGES_GIVEN_UP, MESSAGES_HANDLED,
+    MESSAGES_REFUSED, count_giving_up,
 };
 pub use message::{Conversation, Message, MessageId, Misshapen, Unshaped};
 pub use redelivery::{REDELIVER, Unredeliverable};

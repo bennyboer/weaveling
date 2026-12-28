@@ -398,6 +398,7 @@ impl JetStreamConsumer {
         let why = messaging::down_to_the_cause(&refused);
         if attempts >= self.attempts && !handed.tells_of_giving_up() {
             tracing::error!(listener = %listener.named(), routing = %handed.routing, message = %handed.id, attempts, error = %why, "a listener refused a message until the attempts ran out");
+            messaging::count_giving_up(&listener.named());
             let given_up =
                 Message::giving_up(&listener.named(), handed, attempts, &why, self.clock.now());
             match self.jetstream.publisher().publish(given_up).await {

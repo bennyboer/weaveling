@@ -5,6 +5,12 @@ asked=${SSH_ORIGINAL_COMMAND:-$*}
 way=${asked%% *}
 image=${asked#* }
 
+exec 9> /opt/weaveling/.deploying
+flock -w 1800 9 || {
+    echo "refused: another deployment has held the box for half an hour" >&2
+    exit 75
+}
+
 if [ "$way" = maintenance ]; then
     switches=/opt/weaveling/switches
     case "$image" in

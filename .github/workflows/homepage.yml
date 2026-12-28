@@ -11,7 +11,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: deploy
+  group: homepage
   cancel-in-progress: false
 
 jobs:

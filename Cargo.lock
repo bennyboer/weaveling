@@ -8296,6 +8296,8 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "metrics",
+ "metrics-exporter-prometheus",
  "serde",
  "serde_json",
  "sqlx",
