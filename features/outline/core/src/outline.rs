@@ -6,12 +6,19 @@ use eventsourcing::{
     Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event, EventMetadata,
     EventName, Version,
 };
+use limits::{Limit, LimitReached};
 use thiserror::Error;
 
 use crate::id::{OutlineId, SectionId};
 use crate::title::SectionTitle;
 
 pub const KIND: AggregateType = AggregateType::of("outline");
+
+/// The sections of one outline.
+pub const SECTIONS_PER_OUTLINE: Limit = Limit::of("sections in one outline", 5_000);
+
+/// How deep sections may lie within each other, a section at the top lying one deep.
+pub const SECTION_DEPTH: Limit = Limit::of("levels of sections", 10);
 
 impl From<&OutlineId> for AggregateId {
     fn from(id: &OutlineId) -> Self {
@@ -167,6 +174,8 @@ pub enum OutlineError {
     NotAttached,
     #[error("a discarded outline accepts no changes")]
     Discarded,
+    #[error(transparent)]
+    LimitReached(LimitReached),
 }
 
 impl ProjectLink {
@@ -264,6 +273,15 @@ impl Display for Attachment {
     }
 }
 
+/// How many levels deep the deepest section lies, a section at the top lying one deep.
+fn deepest(tree: &Tree<SectionId, SectionTitle, Attachment>) -> usize {
+    tree.reading_order()
+        .iter()
+        .map(|(nested, _)| nested + 1)
+        .max()
+        .unwrap_or(0)
+}
+
 impl From<Unfit> for OutlineError {
     fn from(unfit: Unfit) -> Self {
         match unfit {
@@ -277,6 +295,30 @@ impl From<Unfit> for OutlineError {
 }
 
 impl Outline {
+    /// Refuses a change that would leave the outline with more sections than it may hold,
+    /// or nest them deeper than they may lie, unless they lay that deep already.
+    fn assert_within_limits(
+        &self,
+        reshaped: &Tree<SectionId, SectionTitle, Attachment>,
+    ) -> Result<(), OutlineError> {
+        let held = self.sections_tree.reading_order().len();
+        let holding = reshaped.reading_order().len();
+        if holding > held {
+            SECTIONS_PER_OUTLINE
+                .assert_room_for(holding - held, held)
+                .map_err(OutlineError::LimitReached)?;
+        }
+        let deep = crate::outline::deepest(&self.sections_tree);
+        let deepening = crate::outline::deepest(reshaped);
+        if deepening > deep {
+            SECTION_DEPTH
+                .assert_room_for(deepening - deep, deep)
+                .map_err(OutlineError::LimitReached)?;
+        }
+
+        Ok(())
+    }
+
     pub fn is_discarded(&self) -> bool {
         self.discarded
     }
@@ -425,6 +467,9 @@ impl Aggregate for Outline {
             } => {
                 self.sections_tree
                     .assert_addable(&section, under.as_ref(), after.as_ref())?;
+                let mut reshaped = self.sections_tree.clone();
+                reshaped.add(section, under, after.as_ref(), title.clone())?;
+                self.assert_within_limits(&reshaped)?;
 
                 Ok(vec![OutlineEvent::SectionAdded {
                     section,
@@ -449,6 +494,9 @@ impl Aggregate for Outline {
             } => {
                 self.sections_tree
                     .assert_movable(&section, under.as_ref(), after.as_ref())?;
+                let mut reshaped = self.sections_tree.clone();
+                reshaped.move_to(&section, under, after.as_ref())?;
+                self.assert_within_limits(&reshaped)?;
 
                 Ok(vec![OutlineEvent::SectionMoved {
                     section,
@@ -469,7 +517,13 @@ impl Aggregate for Outline {
 
                 match self.sections_tree.rank_of(&section) {
                     Some(0) | None => Ok(Vec::new()),
-                    Some(_) => Ok(vec![OutlineEvent::SectionDemoted { section }]),
+                    Some(_) => {
+                        let mut reshaped = self.sections_tree.clone();
+                        reshaped.demote(&section)?;
+                        self.assert_within_limits(&reshaped)?;
+
+                        Ok(vec![OutlineEvent::SectionDemoted { section }])
+                    }
                 }
             }
             OutlineCommand::Remove { section } => {

@@ -29,5 +29,5 @@ pub use reading_copy::{
     KIND, ReadingCopy, ReadingCopyCommand, ReadingCopyError, ReadingCopyEvent, Times,
 };
 pub use reading_copy_name::{InvalidReadingCopyName, ReadingCopyName};
-pub use readings::reading_copies::READING_COPIES_EACH_HOUR;
+pub use readings::reading_copies::{READING_COPIES_EACH_HOUR, READING_COPIES_PER_PROJECT};
 pub use readings::{AccountParts, ReadingStores, ReadingsCore, Remembered, ToldSection};

@@ -131,6 +131,13 @@ pub trait SceneStore: Send + Sync {
         at_most: usize,
     ) -> Result<Vec<SceneId>, StoreError>;
 
+    /// How many scenes the project holds, as the transaction sees them.
+    async fn count_in_project(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<usize, StoreError>;
+
     async fn version_of(&self, id: SceneId) -> Result<u64, StoreError>;
 
     async fn prose_version_of(&self, id: SceneId) -> Result<u64, StoreError>;

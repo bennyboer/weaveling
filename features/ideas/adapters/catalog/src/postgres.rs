@@ -30,6 +30,8 @@ const IN_PROJECT_AFTER: &str = "
     LIMIT $3
 ";
 
+const COUNT_IN_PROJECT: &str = "SELECT count(*) FROM idea_summaries WHERE project = $1";
+
 const IN_PROJECT: &str = "
     SELECT idea, version, project, title
     FROM idea_summaries
@@ -132,5 +134,15 @@ impl IdeaCatalog for PostgresIdeaCatalog {
             .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
+    }
+
+    async fn count_in_project(&self, project: &ProjectLink) -> Result<usize, CatalogError> {
+        let held: i64 = sqlx::query_scalar(COUNT_IN_PROJECT)
+            .bind(project.to_string())
+            .fetch_one(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        usize::try_from(held).map_err(CatalogError::backend)
     }
 }

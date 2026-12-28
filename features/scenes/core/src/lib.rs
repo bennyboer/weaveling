@@ -28,6 +28,7 @@ pub use quotation_restyling_tasks::{
 pub use readable::{Block, FigureSize, Marks, Run};
 pub use restyler::SceneRestyler;
 pub use scene::{Scene, SceneError};
-pub use scenes::{Access, Remembered, SceneStores, ScenesCore};
+pub use scenes::{Access, IDEA_LINKS_PER_SCENE, Remembered, SceneStores, ScenesCore};
+pub use service::SCENES_PER_PROJECT;
 pub use store::{SceneStore, StoreError};
 pub use title::{InvalidSceneTitle, SceneTitle};

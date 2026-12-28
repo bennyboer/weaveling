@@ -463,6 +463,9 @@ fn problem_of(refusal: OutlinesError) -> Problem {
             }
             OutlineError::NotAttached => Problem::not_found(refused::NOT_ATTACHED, refusal),
             OutlineError::Discarded => Problem::refused(refused::DISCARDED, refusal),
+            OutlineError::LimitReached(reached) => {
+                Problem::limit_reached(refused::LIMIT_REACHED, reached, reached.most)
+            }
             beyond_reach => Problem::unexpected(beyond_reach),
         }),
         OutlinesError::ProjectNotThere => {

@@ -1040,3 +1040,27 @@ async fn an_account_making_past_its_copies_of_the_hour_is_told_to_wait_and_other
     readings.later(Duration::minutes(47));
     made(&readings.hedy(), "Next hour").await;
 }
+
+#[tokio::test]
+async fn a_project_with_as_many_copies_as_it_may_have_is_told_there_is_no_room_for_another() {
+    // given: the loom with as many copies as a project may have, made over several hours
+    let readings = readings().await;
+    let most = readings_core::READING_COPIES_PER_PROJECT.most();
+    for each in 0..most {
+        readings.later(Duration::hours((each / 25) as i64));
+        made(&readings.hedy(), &format!("Draft {each}")).await;
+    }
+
+    // when: hedy makes one more
+    let refused = readings
+        .hedy()
+        .post("/readings/copies")
+        .json(&asked_for("One too many", both_sections()))
+        .await;
+
+    // then: she is told there is no room for it
+    refused.assert_status(StatusCode::CONFLICT);
+    let problem = refused.json::<Value>();
+    assert_eq!(problem["type"], refused::LIMIT_REACHED);
+    assert_eq!(problem["most"], most);
+}

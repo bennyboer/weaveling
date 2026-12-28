@@ -511,3 +511,72 @@ fn the_client_is_told_the_same_most_people_at_once_the_core_holds_to() {
         guests_core::MOST_PEOPLE_AT_ONCE
     );
 }
+
+#[tokio::test]
+async fn a_link_letting_in_more_than_one_link_may_is_refused() {
+    // given: the guests
+    let guests = crate::support::guests().await;
+    let most = guests_core::JOINING_BY_ONE_LINK.most() as u32;
+
+    // when: ada makes a link letting one more in than a link may
+    let response = guests
+        .as_("account_ada")
+        .post("/guests/invitations")
+        .json(&crate::support::an_invitation_for(
+            "copy_loom",
+            "Everyone",
+            most + 1,
+        ))
+        .await;
+
+    // then: she is told how many one link may let in
+    response.assert_status(StatusCode::CONFLICT);
+    let problem = response.json::<serde_json::Value>();
+    assert_eq!(problem["type"], guests_contract::refused::LIMIT_REACHED);
+    assert_eq!(problem["most"], most);
+    // and: a link letting in that many is made
+    guests
+        .as_("account_ada")
+        .post("/guests/invitations")
+        .json(&crate::support::an_invitation_for(
+            "copy_loom",
+            "Everyone",
+            most,
+        ))
+        .await
+        .assert_status(StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn a_copy_with_as_many_invitations_standing_as_it_may_have_is_told_there_is_no_room_for_another()
+ {
+    // given: as many links standing to the copy as it may have
+    let guests = crate::support::guests().await;
+    let ada = guests.as_("account_ada");
+    let most = guests_core::OPEN_INVITATIONS_PER_SUBJECT.most();
+    for each in 0..most {
+        ada.post("/guests/invitations")
+            .json(&crate::support::an_invitation(
+                "copy_loom",
+                &format!("Group {each}"),
+            ))
+            .await
+            .assert_status(StatusCode::CREATED);
+        if each % 50 == 0 {
+            guests.settle().await;
+        }
+    }
+    guests.settle().await;
+
+    // when: ada makes one more
+    let response = ada
+        .post("/guests/invitations")
+        .json(&crate::support::an_invitation("copy_loom", "One too many"))
+        .await;
+
+    // then: she is told there is no room for it
+    response.assert_status(StatusCode::CONFLICT);
+    let problem = response.json::<serde_json::Value>();
+    assert_eq!(problem["type"], guests_contract::refused::LIMIT_REACHED);
+    assert_eq!(problem["most"], most);
+}

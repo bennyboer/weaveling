@@ -157,6 +157,36 @@ async fn a_session_owing_its_second_factor_runs_out_after_ten_minutes() {
 }
 
 #[tokio::test]
+async fn signing_in_by_the_password_alone_again_and_again_leaves_the_owner_signed_in() {
+    // given: Ada signed in all the way
+    let set_up = with_a_second_factor_set_up_at(SET_UP_AT).await;
+    let served = &set_up.served;
+    let owing = served.signed_in().await;
+    let now = served.at(A_STEP_LATER);
+    let answered = served.answer(&owing, &code_of(&set_up.secret, now)).await;
+    let signed_in = cookie_set_by(&answered);
+
+    // when: someone who knows her password signs in with it, a second apart, more often than an
+    // account keeps sessions
+    let mut first_owing = None;
+    for each in 1..=accounts_core::SESSIONS_PER_ACCOUNT.most() + 1 {
+        served.at(A_STEP_LATER + each as i64);
+        let owing = served.signed_in().await;
+        first_owing.get_or_insert(owing);
+    }
+    let first_owing = first_owing.expect("someone signed in");
+
+    // then: Ada stays signed in
+    served.current(&signed_in).await.assert_status_ok();
+    // and: the oldest session owing its second factor is ended
+    refused_as(
+        &served.current(&first_owing).await,
+        StatusCode::UNAUTHORIZED,
+        refused::NOT_SIGNED_IN,
+    );
+}
+
+#[tokio::test]
 async fn wrong_answers_of_either_kind_are_tried_five_times_before_waiting() {
     // given: Ada signed in with her password
     let set_up = with_a_second_factor_set_up_at(SET_UP_AT).await;

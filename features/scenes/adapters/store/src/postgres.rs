@@ -41,6 +41,8 @@ const LINKED_IDEAS: &str = "SELECT idea FROM scene_ideas WHERE scene = $1 ORDER 
 
 const EXISTS: &str = "SELECT 1 FROM scenes WHERE scene = $1";
 
+const COUNT_IN_PROJECT: &str = "SELECT count(*) FROM scenes WHERE project = $1";
+
 const IN_PROJECT: &str = "
     SELECT scene
     FROM scenes
@@ -582,6 +584,20 @@ impl SceneStore for PostgresSceneStore {
             .iter()
             .map(|scene| scene.parse().map_err(StoreError::backend))
             .collect()
+    }
+
+    async fn count_in_project(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<usize, StoreError> {
+        let held: i64 = sqlx::query_scalar(COUNT_IN_PROJECT)
+            .bind(project.to_string())
+            .fetch_one(connection(transaction)?)
+            .await
+            .map_err(StoreError::backend)?;
+
+        usize::try_from(held).map_err(StoreError::backend)
     }
 
     async fn version_of(&self, id: SceneId) -> Result<u64, StoreError> {

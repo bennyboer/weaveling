@@ -357,6 +357,18 @@ impl Sessions for RefusesOpening {
         self.0.end_every_session_of(transaction, account).await
     }
 
+    async fn keep_newest_of(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        owing: bool,
+        keep: usize,
+    ) -> Result<(), SecretsError> {
+        self.0
+            .keep_newest_of(transaction, account, owing, keep)
+            .await
+    }
+
     async fn forget_sessions_run_out_before(
         &self,
         before: OffsetDateTime,

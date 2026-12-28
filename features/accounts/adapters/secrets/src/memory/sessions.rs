@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::mem;
 
-use accounts_core::{AccountId, SecretsError, Session, Sessions, TokenDigest};
+use accounts_core::{AccountId, SecretsError, Session, Sessions, Stage, TokenDigest};
 use async_trait::async_trait;
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -79,6 +79,35 @@ impl Sessions for InMemorySecrets {
             .into_iter()
             .partition(|(_, session)| session.account == *account);
         kept.sessions = open;
+        self.undo_on_rollback(transaction, move |kept| kept.sessions.extend(ended))
+    }
+
+    async fn keep_newest_of(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        owing: bool,
+        keep: usize,
+    ) -> Result<(), SecretsError> {
+        let mut kept = self.kept();
+        let mut held: Vec<(OffsetDateTime, TokenDigest)> = kept
+            .sessions
+            .iter()
+            .filter(|(_, session)| session.account == *account)
+            .filter(|(_, session)| (session.stage == Stage::SecondFactorOwed) == owing)
+            .map(|(digest, session)| (session.begun, digest.clone()))
+            .collect();
+        held.sort_by(|(one, one_digest), (other, other_digest)| {
+            other
+                .cmp(one)
+                .then_with(|| other_digest.as_str().cmp(one_digest.as_str()))
+        });
+        let ended: HashMap<TokenDigest, Session> = held
+            .into_iter()
+            .skip(keep)
+            .filter_map(|(_, digest)| kept.sessions.remove_entry(&digest))
+            .collect();
+        drop(kept);
         self.undo_on_rollback(transaction, move |kept| kept.sessions.extend(ended))
     }
 

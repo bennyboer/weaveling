@@ -6177,6 +6177,7 @@ dependencies = [
  "weaveling-ending",
  "weaveling-eventsourcing",
  "weaveling-ids",
+ "weaveling-limits",
  "weaveling-mailing",
  "weaveling-projects-support",
  "weaveling-runtime",
@@ -7315,6 +7316,7 @@ name = "weaveling-feedback-contract"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "weaveling-limits",
 ]
 
 [[package]]
@@ -7333,6 +7335,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-guests-support",
  "weaveling-ids",
+ "weaveling-limits",
  "weaveling-readings-support",
  "weaveling-throttling",
  "weaveling-tombstones",
@@ -7423,6 +7426,7 @@ dependencies = [
  "weaveling-guests-contract",
  "weaveling-guests-support",
  "weaveling-inbox",
+ "weaveling-limits",
  "weaveling-live",
  "weaveling-members-contract",
  "weaveling-messaging",
@@ -7490,6 +7494,7 @@ dependencies = [
  "serde",
  "serde_json",
  "weaveling-context",
+ "weaveling-limits",
 ]
 
 [[package]]
@@ -7514,6 +7519,7 @@ dependencies = [
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-ids",
+ "weaveling-limits",
  "weaveling-mailing",
  "weaveling-projects-support",
  "weaveling-readings-support",
@@ -7704,6 +7710,7 @@ name = "weaveling-ideas-contract"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "weaveling-limits",
 ]
 
 [[package]]
@@ -7719,6 +7726,7 @@ dependencies = [
  "weaveling-context",
  "weaveling-eventsourcing",
  "weaveling-ids",
+ "weaveling-limits",
  "weaveling-projects-support",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -7936,6 +7944,7 @@ name = "weaveling-invitations-contract"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "weaveling-limits",
 ]
 
 [[package]]
@@ -7957,6 +7966,7 @@ dependencies = [
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-ids",
+ "weaveling-limits",
  "weaveling-projects-support",
  "weaveling-throttling",
  "weaveling-tombstones",
@@ -8104,6 +8114,13 @@ dependencies = [
  "weaveling-clock",
  "weaveling-messaging",
  "weaveling-test-harness",
+]
+
+[[package]]
+name = "weaveling-limits"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -8580,6 +8597,7 @@ name = "weaveling-outline-contract"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "weaveling-limits",
 ]
 
 [[package]]
@@ -8596,6 +8614,7 @@ dependencies = [
  "weaveling-context",
  "weaveling-eventsourcing",
  "weaveling-ids",
+ "weaveling-limits",
  "weaveling-outline-tree",
  "weaveling-projects-support",
  "weaveling-registry",
@@ -8751,6 +8770,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "weaveling-context",
+ "weaveling-limits",
 ]
 
 [[package]]
@@ -8766,6 +8786,7 @@ dependencies = [
  "weaveling-context",
  "weaveling-eventsourcing",
  "weaveling-ids",
+ "weaveling-limits",
  "weaveling-quotation",
  "weaveling-throttling",
  "weaveling-tombstones",
@@ -8931,6 +8952,7 @@ name = "weaveling-readings-contract"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "weaveling-limits",
 ]
 
 [[package]]
@@ -8949,6 +8971,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-guests-support",
  "weaveling-ids",
+ "weaveling-limits",
  "weaveling-throttling",
  "weaveling-tombstones",
  "weaveling-transacting",
@@ -9260,6 +9283,7 @@ name = "weaveling-scenes-contract"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "weaveling-limits",
 ]
 
 [[package]]
@@ -9275,6 +9299,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-ids",
+ "weaveling-limits",
  "weaveling-projects-support",
  "weaveling-quotation",
  "weaveling-tombstones",

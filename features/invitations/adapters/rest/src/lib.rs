@@ -247,6 +247,9 @@ fn problem_of(refusal: InvitationsError) -> Problem {
                     .with("actual", actual)
             }
         },
+        InvitationsError::LimitReached(reached) => {
+            Problem::limit_reached(refused::LIMIT_REACHED, reached, reached.most)
+        }
         InvitationsError::Throttled { wait } => Problem::waiting(refused::THROTTLED, refusal, wait),
         InvitationsError::Events(ServiceError::NotFound { .. }) => {
             Problem::not_found(refused::INVITATION_NOT_FOUND, "there is no such invitation")

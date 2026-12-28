@@ -3,9 +3,13 @@ use std::sync::Arc;
 
 use clock::Clock;
 use eventsourcing::Version;
+use limits::Limit;
 use transacting::Transaction;
 
 use crate::{Block, IdeaLink, ProjectLink, Scene, SceneId, SceneStore, SceneTitle, ScenesError};
+
+/// The scenes of one project.
+pub const SCENES_PER_PROJECT: Limit = Limit::of("scenes in one project", 10_000);
 
 #[derive(Clone)]
 pub struct SceneService {
@@ -27,6 +31,11 @@ impl SceneService {
             SceneId::generate(self.clock.now()),
             ProjectLink::from(project),
         );
+        let held = self
+            .store
+            .count_in_project(transaction, scene.project())
+            .await?;
+        SCENES_PER_PROJECT.assert_room_for(1, held)?;
 
         self.store.create(transaction, &scene).await?;
 

@@ -24,8 +24,9 @@ pub use catalog::{
 pub use comment::{Comment, CommentBlock, CommentRun, InvalidComment, Mentioned};
 pub use error::FeedbackError;
 pub use feedback::{
-    AccountParts, Asked, COUNTED_AT_ONCE, Catalogued, Counted, FEEDBACK_EACH_HOUR, FeedbackCore,
-    FeedbackStores, Giver, ListedFeedback, Mentionable, MentionedAs, Order, Page, Pending, Places,
+    AccountParts, Asked, COMMENTS_PER_READING_COPY, COUNTED_AT_ONCE, Catalogued, Counted,
+    DRAFTS_PER_READING_COPY, FEEDBACK_EACH_HOUR, FeedbackCore, FeedbackStores, Giver,
+    ListedFeedback, Mentionable, MentionedAs, Order, Page, Pending, Places, REPLIES_PER_COMMENT,
     ReadingCopyParts, Remembered, Status,
 };
 pub use following::{FeedbackFollowers, NobodyFollows};

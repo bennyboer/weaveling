@@ -5,6 +5,7 @@ use std::convert::Infallible;
 
 use eventsourcing::ServiceError;
 use guests_support::GuestAccessError;
+use limits::LimitReached;
 use readings_support::ReadingCopiesError;
 use thiserror::Error;
 use throttling::ThrottlesError;
@@ -73,6 +74,8 @@ pub enum FeedbackError {
     Watches(#[from] ServiceError<Infallible>),
     #[error("too much feedback was given of late, more may be given in {wait}")]
     TooOften { wait: Duration },
+    #[error(transparent)]
+    LimitReached(#[from] LimitReached),
     #[error(transparent)]
     Throttles(#[from] ThrottlesError),
 }

@@ -127,6 +127,14 @@ impl IdeaCatalog for InMemoryIdeaCatalog {
 
         Ok(found)
     }
+
+    async fn count_in_project(&self, project: &ProjectLink) -> Result<usize, CatalogError> {
+        Ok(self
+            .read()
+            .values()
+            .filter(|summary| &summary.project == project)
+            .count())
+    }
 }
 
 #[cfg(test)]

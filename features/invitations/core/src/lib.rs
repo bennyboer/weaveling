@@ -29,7 +29,9 @@ pub use invitation::{
 pub use invitations::{
     AccountParts, Guards, InvitationStores, InvitationsCore, ProjectParts, Remembered,
 };
-pub use inviting_people::{MOST_INVITED_AT_ONCE, WorkedWith};
+pub use inviting_people::{
+    MEMBERS_PER_PROJECT, MOST_INVITED_AT_ONCE, OPEN_INVITATIONS_PER_PROJECT, WorkedWith,
+};
 pub use projects_support::{
     HearsProjects, InMemoryKnownProjects, KnownProjects, ProjectNames, ProjectTrash, ProjectsError,
 };

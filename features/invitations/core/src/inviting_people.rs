@@ -1,8 +1,9 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use acting::Acting;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent};
+use limits::Limit;
 
 use accounts_support::Person;
 
@@ -13,6 +14,12 @@ use crate::scope::{ProjectLink, Role, Scope};
 
 /// How many people may be invited into a project at once, addresses typed and accounts picked together.
 pub const MOST_INVITED_AT_ONCE: usize = 20;
+
+/// The members of one project. More are not invited into it, however many are invited already.
+pub const MEMBERS_PER_PROJECT: Limit = Limit::of("members of one project", 100);
+
+/// The people with an invitation still open into one project.
+pub const OPEN_INVITATIONS_PER_PROJECT: Limit = Limit::of("open invitations", 200);
 
 /// Someone the inviter works with, as the project's share dialog offers them to pick:
 /// the account, its name, and the names of the projects the two share now.
@@ -63,6 +70,9 @@ impl InvitationsCore {
             }
         }
         crate::inviting_people::assert_may_be_invited_at_once(invited.len())?;
+        if let Scope::Project { project, .. } = &scope {
+            self.assert_room_in(project, &invited).await?;
+        }
         let by_an_operator = match scope {
             Scope::Instance => true,
             Scope::Project { .. } => by.operator,
@@ -77,6 +87,25 @@ impl InvitationsCore {
         }
 
         Ok(issued)
+    }
+
+    /// Refuses inviting more people into a project than may be invited there at a time,
+    /// or than may be its members besides those it has.
+    /// The people are counted, not their invitations: someone invited already counts once, however
+    /// often they are invited again. How often that is, is held back for each address.
+    /// The open invitations counted are listed a moment after each change, so they may lag one or two behind.
+    async fn assert_room_in(
+        &self,
+        project: &ProjectLink,
+        invited: &[(EmailAddress, Option<AccountId>)],
+    ) -> Result<(), InvitationsError> {
+        let open: HashSet<EmailAddress> =
+            self.catalog.open_into(project).await?.into_iter().collect();
+        let adding = invited.iter().filter(|(to, _)| !open.contains(to)).count();
+        OPEN_INVITATIONS_PER_PROJECT.assert_room_for(adding, open.len())?;
+        let members = self.access.members_of(project.as_str()).await?.len();
+
+        Ok(MEMBERS_PER_PROJECT.assert_room_for(adding, members)?)
     }
 
     /// Refuses any account picked, as nobody may be picked into the instance.

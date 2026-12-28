@@ -2,6 +2,7 @@ use access::AccessError;
 use authorizing::AuthorizerError;
 use eventsourcing::ServiceError;
 use ids::InvalidId;
+use limits::LimitReached;
 use projects_support::ProjectsError;
 use thiserror::Error;
 use tombstones::TombstonesError;
@@ -35,6 +36,8 @@ pub enum IdeasError {
     NotAnAuthor,
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
+    #[error(transparent)]
+    LimitReached(#[from] LimitReached),
 }
 
 impl LostRace for IdeasError {

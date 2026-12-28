@@ -79,6 +79,17 @@ const PROJECTS_OF: &str = "
     ORDER BY project
 ";
 
+const TRASH_OWNED_BY: &str = "
+    SELECT project FROM access_roles
+    WHERE account = ?1 AND role = 'owner'
+      AND NOT EXISTS (SELECT 1 FROM access_disbanded WHERE access_disbanded.project = access_roles.project)
+      AND EXISTS (
+          SELECT 1 FROM access_trash
+          WHERE access_trash.project = access_roles.project AND access_trash.in_the_trash
+      )
+    ORDER BY project
+";
+
 const SHARED: &str = "
     SELECT EXISTS (
         SELECT 1 FROM access_roles one
@@ -416,6 +427,14 @@ impl KnownAccess for SqliteAccess {
 
     async fn projects_of(&self, account: &AccountId) -> Result<Vec<String>, AccessError> {
         sqlx::query_scalar(PROJECTS_OF)
+            .bind(account.to_string())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)
+    }
+
+    async fn trash_owned_by(&self, account: &AccountId) -> Result<Vec<String>, AccessError> {
+        sqlx::query_scalar(TRASH_OWNED_BY)
             .bind(account.to_string())
             .fetch_all(&self.pool)
             .await

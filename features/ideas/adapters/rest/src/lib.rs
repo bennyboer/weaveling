@@ -190,6 +190,9 @@ fn problem_of(refusal: IdeasError) -> Problem {
         IdeasError::ProjectNotThere => {
             Problem::not_found(serving::NOT_FOUND, IdeasError::ProjectNotThere)
         }
+        IdeasError::LimitReached(reached) => {
+            Problem::limit_reached(refused::LIMIT_REACHED, reached, reached.most)
+        }
         IdeasError::NotAnAuthor => {
             Problem::forbidden(refused::NOT_AN_AUTHOR, IdeasError::NotAnAuthor)
         }

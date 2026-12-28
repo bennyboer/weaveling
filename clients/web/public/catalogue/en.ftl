@@ -1247,6 +1247,7 @@ refused-too-many-tries =
         [one] Too many tries. Please wait a minute before trying again.
        *[other] Too many tries. Please wait { $minutes } minutes before trying again.
     }
+refused-limit-reached = There is no room for more here. At most { $most } fit.
 refused-too-often =
     { $minutes ->
         [one] You did this very often just now. Please wait a minute.

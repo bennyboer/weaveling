@@ -149,6 +149,8 @@ pub trait Passwords: Send + Sync {
 /// it began at the latest. Signing out ends a session at once.
 /// `forget-run-out-sessions-and-codes` forgets a session a day after it runs out.
 /// `sweep-deleted-accounts` ends every session of a deleted account.
+/// Beginning a session ends the account's oldest beyond `SESSIONS_PER_ACCOUNT`, or beyond
+/// `SESSIONS_OWING_PER_ACCOUNT` among those owing a second factor.
 #[async_trait]
 pub trait Sessions: Send + Sync {
     async fn open(
@@ -178,6 +180,16 @@ pub trait Sessions: Send + Sync {
         &self,
         transaction: &mut Transaction,
         account: &AccountId,
+    ) -> Result<(), SecretsError>;
+    /// Ends the account's oldest sessions, by when they began, so that no more than so many are left.
+    /// With `owing` it looks only at the sessions that owe a second factor, and without it only at
+    /// the others.
+    async fn keep_newest_of(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        owing: bool,
+        keep: usize,
     ) -> Result<(), SecretsError>;
     /// Forgets at most `at_most` sessions that expired before the given time, oldest first.
     /// Returns how many were forgotten.

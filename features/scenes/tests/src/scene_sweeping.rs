@@ -162,6 +162,14 @@ impl SceneStore for Wavering {
         Ok(found)
     }
 
+    async fn count_in_project(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<usize, StoreError> {
+        self.held.count_in_project(transaction, project).await
+    }
+
     async fn version_of(&self, id: SceneId) -> Result<u64, StoreError> {
         self.held.version_of(id).await
     }

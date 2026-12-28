@@ -574,7 +574,9 @@ pub mod refused {
 
     pub const TOO_OFTEN: &str = "too-often";
 
-    pub const EVERY: [&str; 20] = [
+    pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
+
+    pub const EVERY: [&str; 21] = [
         COMMENT_BLANK,
         COMMENT_CONTROL_CHARACTER,
         COMMENT_TOO_LONG,
@@ -595,5 +597,6 @@ pub mod refused {
         REPLY_NOT_MARKED,
         MENTION_UNKNOWN,
         TOO_OFTEN,
+        LIMIT_REACHED,
     ];
 }

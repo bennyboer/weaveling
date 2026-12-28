@@ -54,6 +54,9 @@ pub trait IdeaCatalog: Send + Sync {
 
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<IdeaSummary>, CatalogError>;
 
+    /// How many ideas of the project are listed.
+    async fn count_in_project(&self, project: &ProjectLink) -> Result<usize, CatalogError>;
+
     async fn in_project_after(
         &self,
         project: &ProjectLink,

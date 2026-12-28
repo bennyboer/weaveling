@@ -161,14 +161,28 @@ impl AccessAuthorizer {
         self.catalog.share_a_project(one, other).await
     }
 
-    /// The projects the account is a member of, neither disbanded nor in the trash.
     /// Whether the project lies in the trash, where nobody reads it, guests let in to its copies as much as its members.
     pub async fn lies_in_the_trash(&self, project: &str) -> Result<bool, AccessError> {
         self.catalog.is_in_the_trash(None, project).await
     }
 
+    /// The projects the account is a member of, neither disbanded nor in the trash.
     pub async fn projects_of(&self, account: &AccountId) -> Result<Vec<String>, AccessError> {
         self.catalog.projects_of(account).await
+    }
+
+    /// The projects in the trash that the account owns, unless they are disbanded.
+    pub async fn trash_owned_by(&self, account: &AccountId) -> Result<Vec<String>, AccessError> {
+        self.catalog.trash_owned_by(account).await
+    }
+
+    /// The account's role in a project, whether it lies in the trash or not, unless the project is disbanded.
+    pub async fn role_in(
+        &self,
+        project: &str,
+        account: &AccountId,
+    ) -> Result<Option<Role>, AccessError> {
+        self.catalog.role_of(None, project, account).await
     }
 
     /// The version of the project's members an account's membership was last told at, while it is a member.

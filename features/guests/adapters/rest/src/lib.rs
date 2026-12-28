@@ -459,6 +459,9 @@ fn to_problem(refusal: GuestsError) -> Problem {
         GuestsError::AlreadyMember => Problem::refused(refused::ALREADY_MEMBER, refusal),
         GuestsError::ShutOut => Problem::forbidden(refused::SHUT_OUT, refusal),
         GuestsError::NoSession => Problem::unauthorized(refused::NO_SESSION, refusal),
+        GuestsError::LimitReached(reached) => {
+            Problem::limit_reached(refused::LIMIT_REACHED, reached, reached.most)
+        }
         GuestsError::NobodyMayJoin => Problem::rejected(refused::NOBODY_MAY_JOIN, refusal),
         GuestsError::NotForAnAddress => Problem::refused(refused::NOT_FOR_AN_ADDRESS, refusal),
         GuestsError::TooManyPeople { max, actual } => {

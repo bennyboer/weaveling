@@ -17,6 +17,8 @@ mod guests_heard;
 #[cfg(test)]
 mod late_heard;
 #[cfg(test)]
+mod limits_api;
+#[cfg(test)]
 mod listing_asks;
 #[cfg(test)]
 mod mentions_api;

@@ -206,7 +206,9 @@ pub mod refused {
 
     pub const TOO_OFTEN: &str = "too-often";
 
-    pub const EVERY: [&str; 9] = [
+    pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
+
+    pub const EVERY: [&str; 10] = [
         MOMENT_UNREADABLE,
         NOT_YOURS,
         NAME_BLANK,
@@ -216,5 +218,6 @@ pub mod refused {
         OPEN_BEYOND_DELETION,
         TIMES_EARLIER,
         TOO_OFTEN,
+        LIMIT_REACHED,
     ];
 }

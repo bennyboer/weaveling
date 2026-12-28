@@ -1247,6 +1247,7 @@ refused-too-many-tries =
         [one] Trop de tentatives. Veuillez patienter une minute avant de réessayer.
        *[other] Trop de tentatives. Veuillez patienter { $minutes } minutes avant de réessayer.
     }
+refused-limit-reached = Il n’y a plus de place ici. Au plus { $most } y tiennent.
 refused-too-often =
     { $minutes ->
         [one] Vous venez de le faire très souvent. Veuillez patienter une minute.

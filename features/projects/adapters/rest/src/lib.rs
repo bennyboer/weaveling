@@ -251,6 +251,9 @@ fn problem_of(refusal: ProjectsError) -> Problem {
         ProjectsError::TooOften { wait } => {
             Problem::waiting(refused::TOO_OFTEN, ProjectsError::TooOften { wait }, wait)
         }
+        ProjectsError::LimitReached(reached) => {
+            Problem::limit_reached(refused::LIMIT_REACHED, reached, reached.most)
+        }
         ProjectsError::NotAnOwner => {
             Problem::forbidden(refused::NOT_AN_OWNER, ProjectsError::NotAnOwner)
         }

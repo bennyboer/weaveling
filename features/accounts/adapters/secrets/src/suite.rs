@@ -484,6 +484,14 @@ macro_rules! conformance_tests {
             $workbench,
             an_opened_session_is_found_by_its_tokens_digest_until_it_ends
         );
+        $crate::secrets_conformance_case!(
+            $workbench,
+            an_account_keeping_its_newest_sessions_ends_the_older_ones_and_no_one_elses
+        );
+        $crate::secrets_conformance_case!(
+            $workbench,
+            sessions_owing_a_second_factor_are_kept_apart_from_the_others
+        );
         $crate::secrets_conformance_case!($workbench, a_token_nobody_was_given_finds_nothing);
         $crate::secrets_conformance_case!($workbench, each_stage_is_kept_as_it_was);
         $crate::secrets_conformance_case!($workbench, ending_one_session_leaves_the_others_open);

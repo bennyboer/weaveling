@@ -33,6 +33,23 @@ impl<S: Secrets> Committing<'_, S> {
         .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
     }
 
+    pub async fn keep_newest_of(
+        &self,
+        account: &accounts_core::AccountId,
+        owing: bool,
+        keep: usize,
+    ) -> Result<(), SecretsError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            self.store
+                .keep_newest_of(transaction, account, owing, keep)
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(())
+        })
+        .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
+    }
+
     pub async fn end(&self, digest: &TokenDigest) -> Result<(), SecretsError> {
         transacting::retrying!(self.transactions, |transaction| {
             self.store
@@ -214,4 +231,106 @@ pub async fn a_session_extended_runs_out_later_and_never_earlier<S: Secrets>(
             .expect("finding should succeed"),
         None
     );
+}
+
+pub async fn an_account_keeping_its_newest_sessions_ends_the_older_ones_and_no_one_elses<
+    S: Secrets,
+>(
+    secrets: &Committing<'_, S>,
+) {
+    // given: three sessions of an account, begun one after another, and one of another account
+    let mine = super::a_session(Stage::SignedIn);
+    let begun = |seconds: i64| Session {
+        begun: mine.begun + Duration::seconds(seconds),
+        ..mine.clone()
+    };
+    for (digest, session) in [
+        ("first", begun(1)),
+        ("second", begun(2)),
+        ("third", begun(3)),
+    ] {
+        secrets
+            .open(&super::a_digest(digest), &session)
+            .await
+            .expect("opening should succeed");
+    }
+    let theirs = Session {
+        account: accounts_core::AccountId::generate(clock::at(2_000)),
+        ..mine.clone()
+    };
+    secrets
+        .open(&super::a_digest("theirs"), &theirs)
+        .await
+        .expect("opening should succeed");
+
+    // when: the account keeps its newest two
+    secrets
+        .keep_newest_of(&mine.account, false, 2)
+        .await
+        .expect("keeping should succeed");
+
+    // then: its first session is ended
+    let found = |digest: &'static str| async move {
+        secrets
+            .find(&super::a_digest(digest))
+            .await
+            .expect("finding should succeed")
+            .is_some()
+    };
+    assert!(!found("first").await);
+    // and: the newer two and the other account's are left
+    assert!(found("second").await);
+    assert!(found("third").await);
+    assert!(found("theirs").await);
+}
+
+pub async fn sessions_owing_a_second_factor_are_kept_apart_from_the_others<S: Secrets>(
+    secrets: &Committing<'_, S>,
+) {
+    // given: an account signed in all the way, then owing a second factor twice
+    let signed_in = super::a_session(Stage::SignedIn);
+    let owing = |seconds: i64| Session {
+        stage: Stage::SecondFactorOwed,
+        begun: signed_in.begun + Duration::seconds(seconds),
+        ..signed_in.clone()
+    };
+    for (digest, session) in [
+        ("signed-in", signed_in.clone()),
+        ("first-owing", owing(1)),
+        ("second-owing", owing(2)),
+    ] {
+        secrets
+            .open(&super::a_digest(digest), &session)
+            .await
+            .expect("opening should succeed");
+    }
+    let found = |digest: &'static str| async move {
+        secrets
+            .find(&super::a_digest(digest))
+            .await
+            .expect("finding should succeed")
+            .is_some()
+    };
+
+    // when: the account keeps its newest one among the sessions owing a second factor
+    secrets
+        .keep_newest_of(&signed_in.account, true, 1)
+        .await
+        .expect("keeping should succeed");
+
+    // then: the older one owing is ended
+    assert!(!found("first-owing").await);
+    // and: the newer one owing and the one signed in all the way are left
+    assert!(found("second-owing").await);
+    assert!(found("signed-in").await);
+
+    // when: the account keeps its newest one among the others
+    secrets
+        .keep_newest_of(&signed_in.account, false, 1)
+        .await
+        .expect("keeping should succeed");
+
+    // then: both are left, though the one owing began later
+    assert!(found("second-owing").await);
+    assert!(found("signed-in").await);
 }

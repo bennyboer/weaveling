@@ -189,6 +189,11 @@ impl KnownAccess for WhoMayDoWhat {
         self.kept.projects_of(account).await
     }
 
+    async fn trash_owned_by(&self, account: &AccountId) -> Result<Vec<String>, AccessError> {
+        self.reachable()?;
+        self.kept.trash_owned_by(account).await
+    }
+
     async fn share_a_project(
         &self,
         one: &AccountId,

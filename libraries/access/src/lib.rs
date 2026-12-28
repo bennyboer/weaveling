@@ -174,6 +174,9 @@ pub trait KnownAccess: Send + Sync {
     /// The projects the account is a member of, neither disbanded nor in the trash.
     async fn projects_of(&self, account: &AccountId) -> Result<Vec<String>, AccessError>;
 
+    /// The projects in the trash that the account owns, unless they are disbanded.
+    async fn trash_owned_by(&self, account: &AccountId) -> Result<Vec<String>, AccessError>;
+
     /// Whether two accounts are both members of at least one project that is neither disbanded nor in the trash.
     async fn share_a_project(
         &self,

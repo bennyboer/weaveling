@@ -245,3 +245,52 @@ async fn an_account_starting_past_its_projects_of_the_hour_is_told_to_wait_and_o
         .await
         .assert_status(StatusCode::CREATED);
 }
+
+#[tokio::test]
+async fn an_account_with_as_many_projects_as_it_may_have_is_told_there_is_no_room_for_another() {
+    // given: ada, a member of as many projects as one may have, one of them in the trash she owns
+    let wired =
+        wiring::a_workbench_with_accounts(Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)));
+    let ada = as_account(&wired, "account_ada");
+    let started = ada
+        .post("/projects")
+        .json(&json!({ "name": "Trashed" }))
+        .await;
+    started.assert_status(StatusCode::CREATED);
+    let trashed = started.json::<Value>()["id"]
+        .as_str()
+        .expect("a project has an id")
+        .to_owned();
+    wired.give(&trashed, "account_ada", Some(Role::Owner)).await;
+    ada.delete(&format!("/projects/{trashed}"))
+        .await
+        .assert_status_success();
+    wired.settle().await;
+    for each in 1..projects_core::PROJECTS_PER_ACCOUNT.most() {
+        wired
+            .give(
+                &format!("project_{each:022}"),
+                "account_ada",
+                Some(Role::Author),
+            )
+            .await;
+    }
+
+    // when: she starts one more
+    let refused = ada
+        .post("/projects")
+        .json(&json!({ "name": "One too many" }))
+        .await;
+
+    // then: she is told there is no room for it
+    refused.assert_status(StatusCode::CONFLICT);
+    let problem = refused.json::<Value>();
+    assert_eq!(problem["type"], refused::LIMIT_REACHED);
+    assert_eq!(problem["most"], projects_core::PROJECTS_PER_ACCOUNT.most());
+    // and: grace still starts one
+    as_account(&wired, "account_grace")
+        .post("/projects")
+        .json(&json!({ "name": "Theirs" }))
+        .await
+        .assert_status(StatusCode::CREATED);
+}

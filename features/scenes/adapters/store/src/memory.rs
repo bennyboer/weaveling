@@ -381,6 +381,18 @@ impl SceneStore for InMemorySceneStore {
         Ok(found)
     }
 
+    async fn count_in_project(
+        &self,
+        _transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<usize, StoreError> {
+        Ok(self
+            .read()
+            .values()
+            .filter(|stored| &stored.project == project)
+            .count())
+    }
+
     async fn version_of(&self, id: SceneId) -> Result<u64, StoreError> {
         self.read()
             .get(&id)

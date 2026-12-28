@@ -309,6 +309,25 @@ impl KnownAccess for InMemoryAccess {
         Ok(self.kept().projects_of(account).into_iter().collect())
     }
 
+    async fn trash_owned_by(&self, account: &AccountId) -> Result<Vec<String>, AccessError> {
+        let kept = self.kept();
+        let account = account.to_string();
+        let mut owned: Vec<String> = kept
+            .roles
+            .iter()
+            .filter(|((project, member), (_, role, _))| {
+                *member == account
+                    && *role == Some(Role::Owner)
+                    && !kept.disbanded.contains_key(project)
+                    && kept.trash.get(project).is_some_and(|(_, trashed)| *trashed)
+            })
+            .map(|((project, _), _)| project.clone())
+            .collect();
+        owned.sort();
+
+        Ok(owned)
+    }
+
     async fn share_a_project(
         &self,
         one: &AccountId,

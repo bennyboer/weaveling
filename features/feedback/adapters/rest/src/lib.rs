@@ -672,6 +672,9 @@ pub(crate) fn problem_of(refusal: FeedbackError) -> Problem {
         FeedbackError::PassageEmpty => Problem::unprocessable(refused::PASSAGE_EMPTY, refusal),
         FeedbackError::FeedbackNotThere => Problem::not_found(serving::NOT_FOUND, refusal),
         FeedbackError::NotYours => Problem::forbidden(refused::NOT_YOURS, refusal),
+        FeedbackError::LimitReached(reached) => {
+            Problem::limit_reached(refused::LIMIT_REACHED, reached, reached.most)
+        }
         FeedbackError::TooOften { wait } => Problem::waiting(refused::TOO_OFTEN, refusal, wait),
         FeedbackError::TooManyCounted => Problem::rejected(refused::TOO_MANY_COUNTED, refusal)
             .with("max", feedback_core::COUNTED_AT_ONCE),

@@ -990,3 +990,83 @@ fn an_outline_is_in_the_context_of_its_project() {
         Some("project_1")
     );
 }
+
+fn deep_book() -> (Book, String) {
+    let mut book = Book::started();
+    book.adds("level 1", None, None);
+    for level in 2..=crate::outline::SECTION_DEPTH.most() {
+        let parent = format!("level {}", level - 1);
+        book.adds(&format!("level {level}"), Some(&parent), None);
+    }
+
+    (
+        book,
+        format!("level {}", crate::outline::SECTION_DEPTH.most()),
+    )
+}
+
+fn a_limit_reached(refused: OutlineError, most: usize) -> bool {
+    matches!(refused, OutlineError::LimitReached(reached) if reached.most == most)
+}
+
+#[test]
+fn a_section_is_refused_where_it_would_lie_deeper_than_sections_may() {
+    // given: a book with sections nested as deep as they may lie, and one more at the top
+    let (mut book, deepest) = deep_book();
+    book.adds("aside", None, Some("level 1"));
+    let most = crate::outline::SECTION_DEPTH.most();
+
+    // expect: a section added inside the deepest is refused
+    assert!(a_limit_reached(
+        book.refuses(OutlineCommand::Add {
+            section: a_section("too deep"),
+            under: Some(a_section(&deepest)),
+            after: None,
+            title: a_title("too deep"),
+        }),
+        most
+    ));
+    // and: so is moving a section there
+    assert!(a_limit_reached(
+        book.refuses(OutlineCommand::Move {
+            section: a_section("aside"),
+            under: Some(a_section(&deepest)),
+            after: None,
+        }),
+        most
+    ));
+    // and: a section beside the deepest is added still
+    let parent = format!("level {}", most - 1);
+    book.adds("beside", Some(&parent), Some(&deepest));
+    // and: demoting it into the deepest is refused
+    assert!(a_limit_reached(
+        book.refuses(OutlineCommand::Demote {
+            section: a_section("beside"),
+        }),
+        most
+    ));
+}
+
+#[test]
+fn an_outline_holding_as_many_sections_as_it_may_refuses_another() {
+    // given: a book holding as many sections as an outline may hold
+    let mut book = Book::started();
+    let most = crate::outline::SECTIONS_PER_OUTLINE.most();
+    let mut last: Option<String> = None;
+    for each in 0..most {
+        let named = format!("section {each}");
+        book.adds(&named, None, last.as_deref());
+        last = Some(named);
+    }
+
+    // expect: one more is refused
+    assert!(a_limit_reached(
+        book.refuses(OutlineCommand::Add {
+            section: a_section("one too many"),
+            under: None,
+            after: last.as_deref().map(a_section),
+            title: a_title("one too many"),
+        }),
+        most
+    ));
+}

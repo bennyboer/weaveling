@@ -48,7 +48,9 @@ pub(crate) use allowing::ReadAs;
 pub use asked::{Asked, Places};
 pub use cataloguing::Catalogued;
 pub use counted::Counted;
-pub use giving::FEEDBACK_EACH_HOUR;
+pub use giving::{
+    COMMENTS_PER_READING_COPY, DRAFTS_PER_READING_COPY, FEEDBACK_EACH_HOUR, REPLIES_PER_COMMENT,
+};
 pub use limit::COUNTED_AT_ONCE;
 pub use listed_feedback::{ListedFeedback, MentionedAs};
 pub use listing::{Giver, Mentionable};

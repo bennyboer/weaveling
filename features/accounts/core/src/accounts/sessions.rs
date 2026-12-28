@@ -1,4 +1,5 @@
 use ending::SessionEnd;
+use limits::Limit;
 use time::OffsetDateTime;
 use tokio::sync::watch;
 use transacting::Transaction;
@@ -12,6 +13,15 @@ use crate::session::{Session, SessionToken, Stage, TokenDigest};
 use crate::session_end;
 use crate::throttle::Guarded;
 use email::EmailAddress;
+
+/// The sessions one account keeps past the second factor; beginning another ends the oldest.
+pub const SESSIONS_PER_ACCOUNT: Limit = Limit::of("sessions of one account", 50);
+
+/// The sessions one account keeps that still owe a second factor; beginning another ends the
+/// oldest of them. They are counted apart, so that whoever knows only the password cannot end
+/// the sessions of the account's owner.
+pub const SESSIONS_OWING_PER_ACCOUNT: Limit =
+    Limit::of("sessions of one account owing a second factor", 10);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignedIn {
@@ -95,6 +105,15 @@ impl AccountsCore {
         let session = Session::begun(id, stage, began);
         self.sessions
             .open(transaction, &token.digest(), &session)
+            .await?;
+        let owing = stage == Stage::SecondFactorOwed;
+        let keep = if owing {
+            SESSIONS_OWING_PER_ACCOUNT
+        } else {
+            SESSIONS_PER_ACCOUNT
+        };
+        self.sessions
+            .keep_newest_of(transaction, &id, owing, keep.most())
             .await?;
 
         Ok((token, SignedIn { session, account }))

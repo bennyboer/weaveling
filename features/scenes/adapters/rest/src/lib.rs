@@ -526,6 +526,9 @@ fn problem_of(refusal: ScenesError) -> Problem {
         }
         ScenesError::ProjectNotThere => Problem::not_found(NOT_FOUND, ScenesError::ProjectNotThere),
         ScenesError::IdeaNotThere => Problem::not_found(NOT_FOUND, ScenesError::IdeaNotThere),
+        ScenesError::LimitReached(reached) => {
+            Problem::limit_reached(refused::LIMIT_REACHED, reached, reached.most)
+        }
         ScenesError::NotAnAuthor => {
             Problem::forbidden(refused::NOT_AN_AUTHOR, ScenesError::NotAnAuthor)
         }

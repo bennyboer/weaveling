@@ -3,6 +3,7 @@ use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event,
     EventMetadata, EventName, Version,
 };
+use limits::Limit;
 use speech::Language;
 use thiserror::Error;
 use time::OffsetDateTime;
@@ -12,6 +13,9 @@ use crate::secrets::{ForgetToken, LinkToken, PasswordDigest};
 use crate::subject::{ProjectLink, Subject};
 
 pub const KIND: AggregateType = AggregateType::of("guest-invitation");
+
+/// How many may join by one link made for anyone.
+pub const JOINING_BY_ONE_LINK: Limit = Limit::of("people joining by one link", 1_000);
 
 const ISSUED: EventName = EventName::of("ISSUED");
 const WITHDRAWN: EventName = EventName::of("WITHDRAWN");
@@ -230,11 +234,11 @@ impl GuestInvitation {
     }
 
     /// Whether as many joined through it as it lets in.
+    /// Whether as many joined as it lets in. One for anyone lets in no more than any link may.
     pub fn is_full(&self) -> bool {
-        self.issued
-            .meant
-            .at_most()
-            .is_some_and(|at_most| self.joined >= at_most)
+        let most = u32::try_from(JOINING_BY_ONE_LINK.most()).unwrap_or(u32::MAX);
+
+        self.joined >= self.issued.meant.at_most().unwrap_or(most)
     }
 
     pub fn withdrawn_at(&self) -> Option<OffsetDateTime> {
@@ -615,6 +619,39 @@ mod tests {
         // expect: it is named by its purpose and lets anyone join
         assert_eq!(group.named(), "Writing group");
         assert_eq!(group.at_most(), None);
+    }
+
+    #[test]
+    fn an_invitation_for_anyone_lets_in_no_more_than_any_link_may() {
+        // given: an invitation for anyone, without a limit
+        let for_anyone = Issuing {
+            meant: Meant::ForAnyone {
+                purpose: Purpose::new("Writing group").expect("a purpose is fine"),
+                at_most: None,
+            },
+            ..issuing()
+        };
+        let mut invitation =
+            GuestInvitation::from_first(&GuestInvitationEvent::Issued(for_anyone), &at(1_000))
+                .expect("an issued invitation is one");
+
+        // when: as many join as any link may let in
+        for each in 0..JOINING_BY_ONE_LINK.most() as i64 {
+            invitation.apply(
+                &GuestInvitationEvent::GuestJoined(GuestId::generate(clock::at(1_100 + each))),
+                &at(1_100),
+            );
+        }
+
+        // then: it is full, and nobody else joins
+        assert!(invitation.is_full());
+        assert_eq!(
+            invitation.decide(
+                GuestInvitationCommand::Admit(GuestId::generate(clock::at(9_000))),
+                &Agent::System
+            ),
+            Err(GuestInvitationRefused::Full)
+        );
     }
 
     #[test]

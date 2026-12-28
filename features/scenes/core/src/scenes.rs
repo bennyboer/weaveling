@@ -6,6 +6,7 @@ use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use belonging::Belongings;
 use clock::Clock;
 use eventsourcing::{Agent, Standing, Version};
+use limits::Limit;
 use projects_support::{KeepsProjects, KnownProjects};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
@@ -24,6 +25,9 @@ pub enum Access {
     Reader,
     Stranger,
 }
+
+/// The ideas one scene links to.
+pub const IDEA_LINKS_PER_SCENE: Limit = Limit::of("ideas linked to one scene", 500);
 
 /// What scenes keeps of its own: its scenes, its list, its restyling tasks, and the transactions they are written in.
 pub struct SceneStores {
@@ -139,12 +143,24 @@ impl ScenesCore {
     ) -> Result<Standing<Scene>, ScenesError> {
         let project = self.writable_project(id, agent).await?;
         self.assert_idea_of_no_other_project(idea, &project).await?;
+        self.assert_room_for_the_link(id, idea).await?;
 
         let version = transacting::retrying!(&*self.transactions, |transaction| {
             self.service.link(transaction, id, idea, expected).await
         })?;
 
         self.as_of(id, version).await
+    }
+
+    /// Refuses linking an idea to a scene that links as many as it may, unless it links this one already.
+    /// The scene is read before the change, so two links at once may pass the limit by one.
+    async fn assert_room_for_the_link(&self, id: &str, idea: &str) -> Result<(), ScenesError> {
+        let scene = self.service.open(id).await?;
+        if scene.ideas().iter().any(|linked| linked.as_str() == idea) {
+            return Ok(());
+        }
+
+        Ok(IDEA_LINKS_PER_SCENE.assert_room_for(1, scene.ideas().len())?)
     }
 
     pub async fn unlink(

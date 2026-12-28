@@ -227,6 +227,18 @@ impl Sessions for Unreachable {
         self.kept.end_every_session_of(transaction, account).await
     }
 
+    async fn keep_newest_of(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        owing: bool,
+        keep: usize,
+    ) -> Result<(), SecretsError> {
+        self.kept
+            .keep_newest_of(transaction, account, owing, keep)
+            .await
+    }
+
     async fn forget_sessions_run_out_before(
         &self,
         before: OffsetDateTime,
@@ -287,4 +299,36 @@ async fn a_session_that_cannot_be_asked_about_is_not_taken_for_ended() {
         still_running(&mut waiting).await,
         "a store out of reach for a moment signs nobody out"
     );
+}
+
+#[tokio::test]
+async fn signing_in_once_more_than_sessions_may_be_kept_ends_the_oldest() {
+    // given: ada signed in, and signed in again a second apart as often as an account keeps sessions
+    let wired = wiring::a_workbench();
+    let (oldest, _) = ada_signed_in(&wired).await;
+    let mut newest = None;
+    for each in 1..=accounts_core::SESSIONS_PER_ACCOUNT.most() {
+        wired
+            .clock
+            .set(clock::at(1_700_000_000) + time::Duration::seconds(each as i64));
+        newest = Some(a_session(&wired).await.0);
+    }
+    let newest = newest.expect("she signed in again");
+
+    // when: each session is asked about
+    let oldest_signed_in = wired
+        .accounts
+        .signed_in(&oldest)
+        .await
+        .expect("asking should succeed");
+    let newest_signed_in = wired
+        .accounts
+        .signed_in(&newest)
+        .await
+        .expect("asking should succeed");
+
+    // then: the oldest is ended
+    assert!(oldest_signed_in.is_none());
+    // and: the newest runs
+    assert!(newest_signed_in.is_some());
 }

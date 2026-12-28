@@ -154,7 +154,9 @@ pub mod refused {
     pub const NOBODY_INVITED: &str = "nobody-invited";
     pub const TOO_MANY_INVITED: &str = "too-many-invited";
 
-    pub const EVERY: [&str; 14] = [
+    pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
+
+    pub const EVERY: [&str; 15] = [
         NOT_AN_OPERATOR,
         EMAIL_MALFORMED,
         EMAIL_TOO_LONG,
@@ -169,5 +171,6 @@ pub mod refused {
         INVITATION_EXPIRED,
         NOBODY_INVITED,
         TOO_MANY_INVITED,
+        LIMIT_REACHED,
     ];
 }

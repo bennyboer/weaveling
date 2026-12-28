@@ -338,3 +338,141 @@ async fn an_owner_withdraws_an_invitation_into_a_project_which_nobody_else_may()
         [InvitationEvent::Issued { .. }, InvitationEvent::Withdrawn]
     ));
 }
+
+async fn inviting_someone(server: &TestServer, address: &str) -> TestResponse {
+    server
+        .post("/invitations")
+        .json(&InviteRequest {
+            emails: vec![address.to_owned()],
+            accounts: Vec::new(),
+            scope: ScopeDTO::Project {
+                project: PROJECT.to_owned(),
+                role: role::READER.to_owned(),
+            },
+        })
+        .await
+}
+
+fn refused_as_full(response: &TestResponse, most: usize) {
+    refused_as(response, StatusCode::CONFLICT, refused::LIMIT_REACHED);
+    assert_eq!(response.json::<Value>()["most"], most);
+}
+
+#[tokio::test]
+async fn a_project_with_as_many_members_as_it_may_have_is_told_there_is_no_room_to_invite() {
+    // given: a project ada owns, with as many members as a project may have
+    let guarded = guarded().await;
+    let most = invitations_core::MEMBERS_PER_PROJECT.most();
+    for each in 2..most {
+        guarded
+            .wired
+            .give(
+                PROJECT,
+                &format!("account_{each}"),
+                Some(MemberRole::Reader),
+            )
+            .await;
+    }
+    let server = served_to(&guarded, ada());
+
+    // when: she invites one more
+    let response = inviting(&server, role::READER).await;
+
+    // then: she is told there is no room for them
+    refused_as_full(&response, most);
+}
+
+#[tokio::test]
+async fn a_project_with_as_many_invitations_open_as_it_may_have_is_told_there_is_no_room_for_another()
+ {
+    // given: a project ada owns, with as many invitations open as a project may have, listed
+    let guarded = guarded().await;
+    let most = invitations_core::OPEN_INVITATIONS_PER_PROJECT.most();
+    let invitations = guarded
+        .wired
+        .invitations
+        .clone()
+        .capping_invitations(10_000);
+    for each in 0..most {
+        let issued = invitations
+            .invite_people(
+                &ada(),
+                Scope::Project {
+                    project: ProjectLink::from(PROJECT),
+                    role: Role::Reader,
+                },
+                &[format!("reader{each}@example.com")],
+                &[],
+            )
+            .await
+            .expect("inviting should succeed");
+        invitations
+            .catalogue(None, &issued[0].id)
+            .await
+            .expect("cataloguing should succeed");
+    }
+    let server = served_to(&guarded, ada());
+
+    // when: she invites someone else
+    let response = inviting_someone(&server, "one.too.many@example.com").await;
+
+    // then: she is told there is no room for them
+    refused_as_full(&response, most);
+    // and: someone invited already is invited again, in the next hour
+    guarded
+        .wired
+        .clock
+        .set(clock::at(1_700_000_000) + time::Duration::hours(1));
+    inviting_someone(&server, "reader0@example.com")
+        .await
+        .assert_status(StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn someone_invited_again_counts_once_among_the_invitations_open() {
+    // given: a project ada owns, one person short of as many invited as a project may have
+    let guarded = guarded().await;
+    let most = invitations_core::OPEN_INVITATIONS_PER_PROJECT.most();
+    let invitations = guarded
+        .wired
+        .invitations
+        .clone()
+        .capping_invitations(10_000);
+    let invite = |email: String| {
+        let invitations = invitations.clone();
+        async move {
+            let issued = invitations
+                .invite_people(
+                    &ada(),
+                    Scope::Project {
+                        project: ProjectLink::from(PROJECT),
+                        role: Role::Reader,
+                    },
+                    &[email],
+                    &[],
+                )
+                .await
+                .expect("inviting should succeed");
+            invitations
+                .catalogue(None, &issued[0].id)
+                .await
+                .expect("cataloguing should succeed");
+        }
+    };
+    for each in 1..most {
+        invite(format!("reader{each}@example.com")).await;
+    }
+    // and: one of them invited again
+    invite("reader1@example.com".to_owned()).await;
+    let server = served_to(&guarded, ada());
+
+    // when: she invites someone else, in the next hour
+    guarded
+        .wired
+        .clock
+        .set(clock::at(1_700_000_000) + time::Duration::hours(1));
+    let response = inviting_someone(&server, "the.last@example.com").await;
+
+    // then: there is room for them, as reader1 counts once
+    response.assert_status(StatusCode::CREATED);
+}

@@ -2,6 +2,7 @@ use access::AccessError;
 use authorizing::AuthorizerError;
 use eventsourcing::ServiceError;
 use ids::InvalidId;
+use limits::LimitReached;
 use thiserror::Error;
 use throttling::ThrottlesError;
 use time::Duration;
@@ -44,6 +45,8 @@ pub enum ProjectsError {
     Trash(#[from] TrashError),
     #[error("too many projects were started of late, the next one may be in {wait}")]
     TooOften { wait: Duration },
+    #[error(transparent)]
+    LimitReached(#[from] LimitReached),
     #[error(transparent)]
     Throttles(#[from] ThrottlesError),
 }

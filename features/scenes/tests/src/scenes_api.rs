@@ -1098,3 +1098,60 @@ async fn an_idea_of_another_project_is_not_found_by_a_scene() {
     // then: it is not found, as if there were no such idea, telling nothing of it
     refused_as(response, StatusCode::NOT_FOUND, "not-found");
 }
+
+#[tokio::test]
+async fn a_project_holding_as_many_scenes_as_it_may_is_told_there_is_no_room_for_another() {
+    // given: a project holding as many scenes as one may hold
+    let scenes = a_core();
+    for _ in 0..scenes_core::SCENES_PER_PROJECT.most() {
+        scenes
+            .create(A_PROJECT, &Agent::Local)
+            .await
+            .expect("creating should succeed");
+    }
+    let server = a_server(scenes);
+
+    // when: one more is created
+    let response = server
+        .post("/scenes")
+        .json(&CreateSceneRequest {
+            project: A_PROJECT.to_owned(),
+        })
+        .await;
+
+    // then: it is refused as there is no room for it
+    let told = refused_as(response, StatusCode::CONFLICT, refused::LIMIT_REACHED);
+    assert_eq!(told["most"], scenes_core::SCENES_PER_PROJECT.most());
+    // and: another project still takes one
+    server
+        .post("/scenes")
+        .json(&CreateSceneRequest {
+            project: "project_2".to_owned(),
+        })
+        .await
+        .assert_status(StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn a_scene_linking_as_many_ideas_as_it_may_is_told_there_is_no_room_for_another() {
+    // given: a scene linking as many ideas as one may link
+    let server = a_server(a_core());
+    let created = a_scene(&server).await;
+    let most = scenes_core::IDEA_LINKS_PER_SCENE.most();
+    for each in 0..most {
+        linking(&server, &created.id, &format!("idea_{each}"))
+            .await
+            .assert_status_ok();
+    }
+
+    // when: one more idea is linked
+    let response = linking(&server, &created.id, "idea_one_too_many").await;
+
+    // then: it is refused as there is no room for it
+    let told = refused_as(response, StatusCode::CONFLICT, refused::LIMIT_REACHED);
+    assert_eq!(told["most"], most);
+    // and: an idea linked already is linked again without complaint
+    linking(&server, &created.id, "idea_0")
+        .await
+        .assert_status_ok();
+}

@@ -4,6 +4,7 @@ use authorizing::AuthorizerError;
 use blocks_support::KnownBlocksError;
 use email::InvalidEmailAddress;
 use eventsourcing::ServiceError;
+use limits::LimitReached;
 use projects_support::ProjectsError;
 use readings_support::ReadingCopiesError;
 use thiserror::Error;
@@ -53,6 +54,8 @@ pub enum GuestsError {
     PasswordWrong,
     #[error("too many wrong passwords were tried; the next try waits")]
     TriesHeldBack { wait: Duration },
+    #[error(transparent)]
+    LimitReached(#[from] LimitReached),
     #[error("as many joined through the invitation as it lets in")]
     InvitationFull,
     #[error("a member of the project reads its subjects there, and joins none of them as a guest")]

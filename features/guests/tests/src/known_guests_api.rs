@@ -1318,3 +1318,61 @@ async fn links_on_as_listed(guests: &Guests, copy: &str) -> Vec<GuestInvitationD
         .await
         .json::<Vec<GuestInvitationDTO>>()
 }
+
+#[tokio::test]
+async fn a_guest_joining_a_project_knowing_as_many_guests_as_it_may_joins_but_is_not_known() {
+    // given: the loom project knowing as many guests as a project may know
+    let guests = guests().await;
+    let project = guests_core::ProjectLink::from("project_loom");
+    let mut transaction =
+        transacting::Transactions::begin(&transacting::InMemoryTransactions::new())
+            .await
+            .expect("a transaction begins");
+    for each in 0..guests_core::GUESTS_PER_PROJECT.most() {
+        let who = guests_core::KnownAs::Address(
+            email::EmailAddress::new(&format!("reader{each}@example.com")).expect("an address"),
+        );
+        guests_core::KnownProjectGuestCatalog::remember(
+            &*guests.known,
+            &mut transaction,
+            &guests_core::KnownProjectGuestSummary {
+                id: guests_core::KnownProjectGuestId::of(&project, &who),
+                version: eventsourcing::Version::of(1),
+                project: project.clone(),
+                who,
+                name: None,
+                subjects: vec![guests_core::Subject::ReadingCopy(
+                    guests_core::ReadingCopyLink::from("copy_loom"),
+                )],
+                invited_address: None,
+                with_guests: true,
+                reachable: true,
+                last_contacted_at: guests.clock.now(),
+            },
+        )
+        .await
+        .expect("remembering should succeed");
+    }
+    transaction.finish().await.expect("the transaction commits");
+    let link = a_link_for(&guests, "copy_loom", "priya@example.com").await;
+
+    // when: priya joins through her link
+    joins(
+        &guests,
+        &link,
+        "Priya",
+        Some("priya@example.com"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+
+    // then: she joined, yet the project does not know her
+    let known = guests_core::KnownProjectGuestCatalog::reachable_in(&*guests.known, &project)
+        .await
+        .expect("listing should succeed");
+    assert_eq!(
+        known.len(),
+        guests_core::GUESTS_PER_PROJECT.most(),
+        "a project knowing as many guests as it may knows no more"
+    );
+}

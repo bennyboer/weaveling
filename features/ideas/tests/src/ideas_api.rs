@@ -652,3 +652,25 @@ async fn an_idea_title_with_a_control_character_is_refused_as_such() {
         refused::TITLE_CONTROL_CHARACTER,
     );
 }
+
+#[tokio::test]
+async fn a_project_holding_as_many_ideas_as_it_may_is_told_there_is_no_room_for_another() {
+    // given: a project holding as many ideas as one may hold, all of them listed
+    let server = a_server();
+    for _ in 0..ideas_core::IDEAS_PER_PROJECT.most() {
+        server
+            .wired
+            .ideas
+            .capture("project_1", "Again", &Agent::Local)
+            .await
+            .expect("capturing should succeed");
+    }
+    server.wired.settle().await;
+
+    // when: one more is captured
+    let response = server.post("/ideas").json(&a_capture("One too many")).await;
+
+    // then: it is refused as there is no room for it
+    let told = refused_as(response, StatusCode::CONFLICT, refused::LIMIT_REACHED);
+    assert_eq!(told["most"], ideas_core::IDEAS_PER_PROJECT.most());
+}

@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+limits = { version = "0.1.0", path = "../../../libraries/limits", package = "weaveling-limits" }
 aes-gcm = { workspace = true }
 argon2 = { workspace = true }
 async-trait = { workspace = true }

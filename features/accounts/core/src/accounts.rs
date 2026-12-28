@@ -43,7 +43,7 @@ use email::EmailAddress;
 pub use keys::AddedKey;
 pub use operating::WaysIn;
 pub use profiles::Profile;
-pub use sessions::SignedIn;
+pub use sessions::{SESSIONS_OWING_PER_ACCOUNT, SESSIONS_PER_ACCOUNT, SignedIn};
 pub use totp::SettingUpTotp;
 
 const CLAIM_ABANDONED_AFTER: Duration = Duration::minutes(5);

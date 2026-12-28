@@ -29,6 +29,7 @@ CREATE TABLE account_sessions (
 );
 
 CREATE INDEX account_sessions_by_until ON account_sessions (until);
+CREATE INDEX account_sessions_by_account ON account_sessions (account, begun);
 
 CREATE TABLE account_operator_code (
     single   BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (single),

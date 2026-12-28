@@ -31,8 +31,8 @@ mod account_tests;
 
 pub use account::{Account, AccountCommand, AccountError, AccountEvent, KIND};
 pub use accounts::{
-    AccountStores, AccountsCore, AddedKey, MAIL_EACH_HOUR, Profile, ProjectParts, SettingUpTotp,
-    SignedIn, WaysIn,
+    AccountStores, AccountsCore, AddedKey, MAIL_EACH_HOUR, Profile, ProjectParts,
+    SESSIONS_OWING_PER_ACCOUNT, SESSIONS_PER_ACCOUNT, SettingUpTotp, SignedIn, WaysIn,
 };
 pub use catalog::{AccountCatalog, AccountSummary, CatalogError, InProject};
 pub use code::{CodeDigest, CodePurpose, PendingVerification, VerificationCode};

@@ -135,6 +135,14 @@ async fn membership<W: Workbench>(bench: &W, project: &str, account: &AccountId)
         .map(|version| version.count())
 }
 
+async fn trash_owned<W: Workbench>(bench: &W, account: &AccountId) -> Vec<String> {
+    bench
+        .store()
+        .trash_owned_by(account)
+        .await
+        .expect("asking should succeed")
+}
+
 async fn projects<W: Workbench>(bench: &W, account: &AccountId) -> Vec<String> {
     let mut projects = bench
         .store()
@@ -409,8 +417,9 @@ pub async fn a_leaving_is_kept_at_the_highest_version_even_heard_late_until_its_
 pub async fn a_project_disbanded_holds_nobody_whatever_is_heard_of_it_late<W: Workbench>(
     bench: &W,
 ) {
-    // given: the members, and the loom disbanded
+    // given: the members, and the loom put in the trash, then disbanded
     told(bench, the_members()).await;
+    told(bench, vec![Word::Trash(THE_LOOM, 2, true)]).await;
     told(bench, vec![Word::Disbanded(THE_LOOM, 3, 1_000)]).await;
 
     // when: Grace's joining of it is heard late
@@ -426,6 +435,8 @@ pub async fn a_project_disbanded_holds_nobody_whatever_is_heard_of_it_late<W: Wo
     assert!(!share(bench, &ada(), &bo()).await);
     assert!(projects(bench, &ada()).await.is_empty());
     assert_eq!(projects(bench, &grace()).await, [THE_WEFT]);
+    // and: it is in nobody's trash
+    assert!(trash_owned(bench, &ada()).await.is_empty());
 }
 
 pub async fn a_project_in_the_trash_keeps_its_roles_but_is_neither_listed_nor_shared<
@@ -442,6 +453,10 @@ pub async fn a_project_in_the_trash_keeps_its_roles_but_is_neither_listed_nor_sh
     assert_eq!(role(bench, THE_LOOM, &ada()).await, Some(Role::Owner));
     assert!(projects(bench, &ada()).await.is_empty());
     assert!(!share(bench, &ada(), &bo()).await);
+    // and: it is in the trash Ada owns, not in Bo's, who only writes in it, nor in Grace's
+    assert_eq!(trash_owned(bench, &ada()).await, [THE_LOOM]);
+    assert!(trash_owned(bench, &bo()).await.is_empty());
+    assert!(trash_owned(bench, &grace()).await.is_empty());
     // when: its putting in the trash is heard again, and an older restoring late
     told(
         bench,
@@ -459,6 +474,8 @@ pub async fn a_project_in_the_trash_keeps_its_roles_but_is_neither_listed_nor_sh
     assert!(!trashed(bench, THE_LOOM).await);
     assert_eq!(projects(bench, &ada()).await, [THE_LOOM]);
     assert!(share(bench, &ada(), &bo()).await);
+    // and: it is in nobody's trash
+    assert!(trash_owned(bench, &ada()).await.is_empty());
 }
 
 pub async fn the_newest_word_on_who_runs_the_instance_holds<W: Workbench>(bench: &W) {

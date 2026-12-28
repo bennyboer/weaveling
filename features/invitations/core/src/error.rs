@@ -4,6 +4,7 @@ use authorizing::AuthorizerError;
 use blocks_support::KnownBlocksError;
 use email::InvalidEmailAddress;
 use eventsourcing::ServiceError;
+use limits::LimitReached;
 use projects_support::ProjectsError;
 use thiserror::Error;
 use throttling::ThrottlesError;
@@ -40,6 +41,8 @@ pub enum InvitationsError {
     InvalidEmail(#[from] InvalidEmailAddress),
     #[error("too many invitations to this address; wait {wait} before inviting it again")]
     Throttled { wait: Duration },
+    #[error(transparent)]
+    LimitReached(#[from] LimitReached),
     #[error(transparent)]
     Events(#[from] ServiceError<InvitationError>),
     #[error(transparent)]

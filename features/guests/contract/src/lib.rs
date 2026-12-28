@@ -887,7 +887,9 @@ pub mod refused {
     pub const NOT_FOR_AN_ADDRESS: &str = "guests-not-for-an-address";
 
     /// Every kind, so the client is sure to word each one.
-    pub const EVERY: [&str; 20] = [
+    pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
+
+    pub const EVERY: [&str; 21] = [
         PURPOSE_BLANK,
         PURPOSE_TOO_LONG,
         PURPOSE_CONTROL_CHARACTER,
@@ -908,5 +910,6 @@ pub mod refused {
         NO_SESSION,
         TOO_MANY_PEOPLE,
         NOT_FOR_AN_ADDRESS,
+        LIMIT_REACHED,
     ];
 }

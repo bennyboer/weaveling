@@ -1,5 +1,6 @@
 use authorizing::Act;
 use eventsourcing::Agent;
+use limits::Limit;
 use throttling::Admission;
 
 use crate::about::{About, Subject};
@@ -7,6 +8,7 @@ use crate::catalog::CataloguedFeedback;
 use crate::comment::{Comment, CommentBlock};
 use crate::error::FeedbackError;
 use crate::feedback;
+use crate::feedback::Counted;
 use crate::feedback::{FeedbackCore, ListedFeedback, limit};
 use crate::id::FeedbackId;
 use crate::link::ReadingCopyLink;
@@ -18,6 +20,15 @@ pub const FEEDBACK_EACH_HOUR: u32 = 300;
 
 /// What the feedback given is counted under, for each account or guest and hour.
 pub(crate) const GIVING: &str = "giving-feedback";
+
+/// The comments submitted on one reading copy.
+pub const COMMENTS_PER_READING_COPY: Limit = Limit::of("comments on one reading copy", 10_000);
+
+/// The replies to one comment.
+pub const REPLIES_PER_COMMENT: Limit = Limit::of("replies to one comment", 500);
+
+/// The drafts one person keeps on one reading copy.
+pub const DRAFTS_PER_READING_COPY: Limit = Limit::of("drafts on one reading copy", 1_000);
 
 impl FeedbackCore {
     /// Counts one draft, reply or submission by an account or a guest,
@@ -33,6 +44,22 @@ impl FeedbackCore {
             Admission::Admitted => Ok(()),
             Admission::Wait(wait) => Err(FeedbackError::TooOften { wait }),
         }
+    }
+
+    /// How much feedback a subject holds, as the agent counts it, for the limits on what it may hold.
+    /// The list counted is kept a moment after each change, so it may lag a piece or two behind.
+    async fn counted(&self, subject: Subject, agent: &Agent) -> Result<Counted, FeedbackError> {
+        let counted = self
+            .feedback
+            .counted_on(std::slice::from_ref(&subject), agent)
+            .await?;
+
+        Ok(counted.into_iter().next().unwrap_or(Counted {
+            subject,
+            submitted: 0,
+            not_done: 0,
+            your_drafts: 0,
+        }))
     }
 
     /// The agent's own drafts among the pieces named, oldest first; any other piece named is passed over.
@@ -194,6 +221,11 @@ impl FeedbackCore {
         let project = self.project_of_open(&reading_copy).await?;
         self.assert_may_give_on(agent, &reading_copy, &project)
             .await?;
+        let counted = self
+            .counted(Subject::ReadingCopy(reading_copy.clone()), agent)
+            .await?;
+        COMMENTS_PER_READING_COPY.assert_room_for(1, counted.submitted)?;
+        DRAFTS_PER_READING_COPY.assert_room_for(1, counted.your_drafts)?;
         if kind == FeedbackKind::Remark {
             self.assert_may_remark_in(agent, &project).await?;
         }
@@ -229,6 +261,8 @@ impl FeedbackCore {
         self.assert_may_give_more(agent).await?;
         let root = self.thread_root(to, agent).await?;
         self.assert_still_open_for_feedback(&root.about).await?;
+        let counted = self.counted(Subject::Feedback(root.id), agent).await?;
+        REPLIES_PER_COMMENT.assert_room_for(1, counted.submitted)?;
         let on = Subject::Feedback(root.id);
         self.assert_mentioning_only_the_mentionable(agent, comment.mentioned(), &root.project, &on)
             .await?;

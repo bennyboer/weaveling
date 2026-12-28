@@ -10,6 +10,7 @@ use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
     Version,
 };
+use limits::Limit;
 use projects_support::{KnownProjects, ProjectNames};
 use readings_support::HearsReadingCopies;
 use throttling::Throttles;
@@ -35,6 +36,9 @@ use crate::pending::PendingGuestInvitations;
 use crate::reading_copies::ReadingCopyParts;
 use crate::secrets::{InvitationPassword, LinkToken};
 use crate::subject::{KnownSubject, ProjectLink, Subject};
+
+/// The guest invitations still open onto one subject, a project or a reading copy.
+pub const OPEN_INVITATIONS_PER_SUBJECT: Limit = Limit::of("open invitations", 200);
 
 /// How long an invitation that ended, withdrawn or its subject closed, is kept before it is deleted.
 pub const ENDED_KEPT_FOR: Duration = Duration::days(30);
@@ -259,6 +263,8 @@ impl GuestsCore {
             .map(InvitationPassword::new)
             .transpose()?;
         let known = self.subject_open_to_invite(subject, agent).await?;
+        let listed = self.invitations.invitations_on(None, subject).await?;
+        OPEN_INVITATIONS_PER_SUBJECT.assert_room_for(1, crate::guests::standing(&listed))?;
         let issuer_membership_version = self
             .issuer_membership_version(agent, &known.project)
             .await?;
@@ -819,10 +825,28 @@ pub(crate) fn assert_not_shut_out(guest: &Guest) -> Result<(), GuestsError> {
     Ok(())
 }
 
-/// Ensures a limit lets someone join: at least one, or none for anyone.
+/// How many of the invitations listed still let someone in: neither withdrawn nor used up by as many
+/// as they let join.
+pub(crate) fn standing(listed: &[GuestInvitationSummary]) -> usize {
+    listed
+        .iter()
+        .filter(|invitation| invitation.withdrawn_at.is_none())
+        .filter(|invitation| {
+            invitation
+                .meant
+                .at_most()
+                .is_none_or(|at_most| invitation.joined < at_most)
+        })
+        .count()
+}
+
+/// Ensures a limit lets someone join: at least one, or none for anyone, and no more than one link may let in.
 fn assert_someone_may_join(at_most: Option<u32>) -> Result<(), GuestsError> {
     if at_most == Some(0) {
         return Err(GuestsError::NobodyMayJoin);
+    }
+    if let Some(at_most) = at_most {
+        crate::invitation::JOINING_BY_ONE_LINK.assert_room_for(at_most as usize, 0)?;
     }
 
     Ok(())

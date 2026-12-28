@@ -68,6 +68,11 @@ impl Problem {
         Self::throttled(kind, detail, seconds).with("minutes", seconds.div_ceil(60))
     }
 
+    /// A refusal because so many are kept already that no more fit, telling how many may be kept.
+    pub fn limit_reached(kind: &'static str, detail: impl Display, most: usize) -> Self {
+        Self::new(StatusCode::CONFLICT, kind, detail).with("most", most)
+    }
+
     pub fn unavailable(kind: &'static str, detail: impl Display, retry_after_seconds: u64) -> Self {
         Self {
             retry_after: Some(retry_after_seconds),

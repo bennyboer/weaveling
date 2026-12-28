@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use eventsourcing::{Agent, AggregateId, ServiceError};
+use limits::Limit;
 use transacting::Transaction;
 
 use crate::catalog::KnownProjectGuestSummary;
@@ -14,6 +15,9 @@ use crate::known_project_guest::{
     KnownProjectGuestRefused,
 };
 use crate::subject::ProjectLink;
+
+/// The guests one project knows.
+pub const GUESTS_PER_PROJECT: Limit = Limit::of("guests of one project", 1_000);
 
 impl GuestsCore {
     /// What whoever joined consents to in the project, as the guest it knows them as;
@@ -91,8 +95,23 @@ impl GuestsCore {
             .is_some_and(|standing| standing.state.consents().contains(&consent)))
     }
 
+    /// Whether the project knows fewer guests than it may, so one more may become known to it.
+    /// A guest beyond that still joins; the project only does not remember them to invite again.
+    /// The guests counted are listed a moment after each change, so they may lag one or two behind.
+    /// Only those who can be reached are listed, so only they are counted. One who cannot be reached
+    /// goes with their last guest, so how many of those there are is bound by the guests who joined.
+    async fn has_room_for_another_known_guest(
+        &self,
+        project: &ProjectLink,
+    ) -> Result<bool, GuestsError> {
+        let known = self.known_project_guests.reachable_in(project).await?.len();
+
+        Ok(GUESTS_PER_PROJECT.assert_room_for(1, known).is_ok())
+    }
+
     /// Makes the guest who joined known to the project, within the transaction, with what they consent to,
     /// or adds them and their consents to whom it knows already; a guest who left no address it knows not.
+    /// A project knowing as many guests as it may knows no more.
     pub(crate) async fn make_guest_known(
         &self,
         transaction: &mut Transaction,
@@ -126,6 +145,9 @@ impl GuestsCore {
             .execute_if_any(transaction, &key, joined.clone(), acting)
             .await?
             .is_none()
+            && self
+                .has_room_for_another_known_guest(&joining.project)
+                .await?
         {
             self.known_project_guest_events
                 .begin(transaction, &key, joined, acting)

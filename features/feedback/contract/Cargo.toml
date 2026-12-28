@@ -4,4 +4,5 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+limits = { version = "0.1.0", path = "../../../libraries/limits", package = "weaveling-limits" }
 serde = { workspace = true }

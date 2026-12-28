@@ -4,6 +4,7 @@ use access::{AccessAuthorizer, KeepsAccess};
 use authorizing::{AccessWatch, Act, Authorizer, Readable, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, EventStore, ServiceError, Standing, Version};
+use limits::Limit;
 use throttling::{Admission, Cap, Throttles};
 use time::{Duration, OffsetDateTime};
 use tombstones::Tombstones;
@@ -21,6 +22,9 @@ pub const KEPT_IN_THE_TRASH_FOR: Duration = Duration::days(30);
 /// How many projects one account may start each hour,
 /// so that an account taken over cannot fill the instance with projects.
 pub const PROJECTS_EACH_HOUR: u32 = 5;
+
+/// The projects one account may hold: those it is a member of, and those in the trash it owns.
+pub const PROJECTS_PER_ACCOUNT: Limit = Limit::of("projects of one account", 200);
 
 /// What the projects started are counted under, for each account and hour.
 const STARTING_PROJECTS: &str = "starting-projects";
@@ -99,12 +103,25 @@ impl ProjectsCore {
         details: &RawDetails<'_>,
         agent: &Agent,
     ) -> Result<(ProjectId, Standing<Project>), ProjectsError> {
+        self.assert_room_for_another(agent).await?;
         self.assert_may_start_another(agent).await?;
         let id = transacting::retrying!(&*self.transactions, |transaction| {
             self.service.start(transaction, name, details, agent).await
         })?;
 
         Ok((id, self.service.latest(&id).await?))
+    }
+
+    /// Refuses an account a project more than it may have: those it is a member of, and those in the trash it owns.
+    /// What the count reads is heard a moment after each change, so it may lag a project or two behind.
+    async fn assert_room_for_another(&self, agent: &Agent) -> Result<(), ProjectsError> {
+        let Agent::Account(account) = agent else {
+            return Ok(());
+        };
+        let held = self.access.projects_of(account).await?.len()
+            + self.access.trash_owned_by(account).await?.len();
+
+        Ok(PROJECTS_PER_ACCOUNT.assert_room_for(1, held)?)
     }
 
     /// Counts one project started by an account, and holds it back once it started its projects of the hour.

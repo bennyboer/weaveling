@@ -153,6 +153,8 @@ impl GuestsCore {
                 },
             )
         });
+        crate::guests::OPEN_INVITATIONS_PER_SUBJECT
+            .assert_room_for(plan.issuing.len(), crate::guests::standing(&listed))?;
         let Some(issued) = self.issue_together(&plan.issuing, agent, pending).await? else {
             return Ok(Vec::new());
         };
@@ -556,6 +558,19 @@ mod tests {
             deleted_at: None,
             known: None,
         }
+    }
+
+    #[test]
+    fn only_invitations_still_letting_someone_in_are_counted_as_standing() {
+        // given: lena's link withdrawn, one she joined through, and one still working
+        let listed = [
+            listed_for_lena(1_000, 0, true),
+            listed_for_lena(2_000, 1, false),
+            listed_for_lena(3_000, 0, false),
+        ];
+
+        // expect: only the one still working stands
+        assert_eq!(crate::guests::standing(&listed), 1);
     }
 
     #[test]

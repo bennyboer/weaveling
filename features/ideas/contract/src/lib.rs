@@ -49,11 +49,14 @@ pub mod refused {
     pub const DISCARDED: &str = "idea-discarded";
     pub const NOT_AN_AUTHOR: &str = "not-an-author";
 
-    pub const EVERY: [&str; 5] = [
+    pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
+
+    pub const EVERY: [&str; 6] = [
         ID_INVALID,
         TITLE_CONTROL_CHARACTER,
         TITLE_TOO_LONG,
         DISCARDED,
         NOT_AN_AUTHOR,
+        LIMIT_REACHED,
     ];
 }

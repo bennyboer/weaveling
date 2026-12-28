@@ -1,5 +1,6 @@
 use authorizing::Act;
 use eventsourcing::{AccountId, Agent, AggregateId};
+use limits::Limit;
 use throttling::Admission;
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -23,6 +24,9 @@ pub const READING_COPIES_EACH_HOUR: u32 = 30;
 /// What the reading copies made are counted under, for each account and hour.
 pub(crate) const MAKING_READING_COPIES: &str = "making-reading-copies";
 
+/// The reading copies of one project.
+pub const READING_COPIES_PER_PROJECT: Limit = Limit::of("reading copies of one project", 100);
+
 impl ReadingsCore {
     /// Every reading copy of a project, newest first, for whoever may read the project.
     pub async fn copies_of(
@@ -38,6 +42,15 @@ impl ReadingsCore {
         self.mark_who_may_change(&mut listed, agent).await?;
 
         Ok(listed)
+    }
+
+    /// Refuses a reading copy more than a project may have.
+    /// The copies counted are those whose contents are kept, written with each copy made,
+    /// so only two copies made at once may pass the limit.
+    async fn assert_room_for_another(&self, project: &ProjectLink) -> Result<(), ReadingsError> {
+        let held = self.reading_copy_contents.copies_of(project).await?.len();
+
+        Ok(READING_COPIES_PER_PROJECT.assert_room_for(1, held)?)
     }
 
     /// Counts one reading copy made by an account, and holds it back once it made its copies of the hour.
@@ -68,8 +81,9 @@ impl ReadingsCore {
         agent: &Agent,
     ) -> Result<ListedReadingCopy, ReadingsError> {
         self.assert_may_read_project(project, agent).await?;
-        self.assert_may_make_another(agent).await?;
         let project = ProjectLink::from(project);
+        self.assert_room_for_another(&project).await?;
+        self.assert_may_make_another(agent).await?;
         let name = ReadingCopyName::new(name)?;
         let (contents, extent) = cutting::cut(self.work_as_it_is(project.clone()).await?, shared)
             .map_err(|_| ReadingsError::OutsideTheWork)?;

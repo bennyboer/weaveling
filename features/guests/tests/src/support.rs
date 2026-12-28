@@ -50,6 +50,8 @@ pub struct Guests {
     pub clock: Arc<FixedClock>,
     /// What was mailed, as the instance's mailer would have sent it.
     pub mailbox: Arc<FakeMailbox>,
+    /// The known guests of each project, as they are listed.
+    pub known: Arc<guests_catalog::InMemoryKnownProjectGuestCatalog>,
     routes: Routes,
     outbox: Arc<InMemoryOutbox>,
     consuming: DeliveryConsumer,
@@ -283,6 +285,9 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
         guests_messaging::message_for,
     ));
     let tombstones = InMemoryTombstones::new();
+    let known = Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new(
+        tombstones.clone(),
+    ));
     let ports = guests_wiring::Ports {
         chore_leases: Arc::new(InMemoryChoreLeases::new()),
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new(tombstones.clone())),
@@ -292,9 +297,7 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
             tombstones.clone(),
         ))),
         guests: Arc::new(InMemoryGuestCatalog::new(tombstones.clone())),
-        known_project_guests: Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new(
-            tombstones.clone(),
-        )),
+        known_project_guests: known.clone(),
         sessions: Arc::new(InMemoryGuestSessions::new()),
         invitation_events: invitation_events.clone(),
         guest_events: Arc::new(InMemoryEventStore::enqueuing_to(
@@ -344,6 +347,7 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
         core: guests_wiring::core(&ports, &context),
         clock: clock.clone(),
         mailbox,
+        known,
         routes: wired.routes,
         outbox,
         consuming: DeliveryConsumer::new(dispatcher, deliveries, clock),

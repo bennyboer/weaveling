@@ -3,6 +3,7 @@ use authorizing::AuthorizerError;
 use belonging::BelongingsError;
 use eventsourcing::Version;
 use ids::InvalidId;
+use limits::LimitReached;
 use projects_support::ProjectsError;
 use thiserror::Error;
 use tombstones::TombstonesError;
@@ -42,6 +43,8 @@ pub enum ScenesError {
     Outdated { scene: SceneId, expected: Version },
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
+    #[error(transparent)]
+    LimitReached(#[from] LimitReached),
 }
 
 impl LostRace for ScenesError {

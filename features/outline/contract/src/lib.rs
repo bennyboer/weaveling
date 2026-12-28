@@ -165,7 +165,9 @@ pub mod refused {
     pub const DISCARDED: &str = "outline-discarded";
     pub const NOT_AN_AUTHOR: &str = "not-an-author";
 
-    pub const EVERY: [&str; 10] = [
+    pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
+
+    pub const EVERY: [&str; 11] = [
         ID_INVALID,
         TITLE_CONTROL_CHARACTER,
         TITLE_TOO_LONG,
@@ -176,5 +178,6 @@ pub mod refused {
         NOT_ATTACHED,
         DISCARDED,
         NOT_AN_AUTHOR,
+        LIMIT_REACHED,
     ];
 }

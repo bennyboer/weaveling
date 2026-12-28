@@ -4,6 +4,7 @@ use access::{AccessAuthorizer, KeepsAccess};
 use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, AggregateId, EventStore, ServiceError, Standing, Version};
+use limits::Limit;
 use projects_support::{KeepsProjects, KnownProjects};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
@@ -14,6 +15,9 @@ use crate::error::IdeasError;
 use crate::id::IdeaId;
 use crate::idea::{Idea, IdeaError, IdeaEvent, KIND, ProjectLink};
 use crate::service::IdeaService;
+
+/// The ideas of one project.
+pub const IDEAS_PER_PROJECT: Limit = Limit::of("ideas in one project", 10_000);
 
 /// What ideas keeps of its own: its events, its list, the tombstones of what died, and the transactions they are written in.
 pub struct IdeaStores {
@@ -85,6 +89,7 @@ impl IdeasCore {
         let project = ProjectLink::from(project);
         self.assert_may(agent, Act::Write, &project, || IdeasError::ProjectNotThere)
             .await?;
+        self.assert_room_for_another(&project).await?;
         let id = transacting::retrying!(&*self.transactions, |transaction| {
             self.assert_project_still_there(transaction, &project)
                 .await?;
@@ -94,6 +99,14 @@ impl IdeasCore {
         })?;
 
         Ok((id, self.service.latest(None, &id).await?))
+    }
+
+    /// Refuses an idea more than a project may hold.
+    /// The list counted is kept a moment after each change, so it may lag an idea or two behind.
+    async fn assert_room_for_another(&self, project: &ProjectLink) -> Result<(), IdeasError> {
+        let held = self.catalog.count_in_project(project).await?;
+
+        Ok(IDEAS_PER_PROJECT.assert_room_for(1, held)?)
     }
 
     pub async fn read(&self, id: &str, agent: &Agent) -> Result<Standing<Idea>, IdeasError> {

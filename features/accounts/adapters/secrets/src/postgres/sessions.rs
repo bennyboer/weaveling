@@ -24,6 +24,16 @@ const FORGET_SESSIONS_RUN_OUT: &str = "
     )
 ";
 
+const KEEP_NEWEST: &str = "
+    DELETE FROM account_sessions
+    WHERE account = $1 AND (stage = $3) = $4 AND digest NOT IN (
+        SELECT digest FROM account_sessions
+        WHERE account = $1 AND (stage = $3) = $4
+        ORDER BY begun DESC, digest DESC
+        LIMIT $2
+    )
+";
+
 const END_SESSION: &str = "DELETE FROM account_sessions WHERE digest = $1";
 
 const EXTEND_SESSION: &str =
@@ -141,6 +151,25 @@ impl Sessions for PostgresSecrets {
         account: &AccountId,
     ) -> Result<(), SecretsError> {
         super::forget_rows_of(transaction, account, &[END_EVERY_SESSION]).await
+    }
+
+    async fn keep_newest_of(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        owing: bool,
+        keep: usize,
+    ) -> Result<(), SecretsError> {
+        sqlx::query(KEEP_NEWEST)
+            .bind(account.to_string())
+            .bind(i64::try_from(keep).map_err(SecretsError::backend)?)
+            .bind(SECOND_FACTOR_OWED)
+            .bind(owing)
+            .execute(postgres::connection(transaction).map_err(SecretsError::backend)?)
+            .await
+            .map_err(SecretsError::backend)?;
+
+        Ok(())
     }
 
     async fn forget_sessions_run_out_before(
