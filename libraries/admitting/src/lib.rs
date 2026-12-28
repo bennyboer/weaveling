@@ -5,6 +5,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::MethodRouter;
 use eventsourcing::Agent;
+use futures_util::future::Either;
 use serving::Problem;
 use std::time::Duration;
 
@@ -16,6 +17,12 @@ pub const NOT_SIGNED_IN: &str = "not-signed-in";
 
 /// Refused to a caller a route does not admit, where it admits guests alone.
 pub const NO_GUEST_SESSION: &str = "guests-no-session";
+
+/// Answered where a route took longer than its time limit allows.
+pub const TOOK_TOO_LONG: &str = "took-too-long";
+
+/// How many seconds a caller is asked to wait before trying again, once a route took too long.
+pub const TRY_AGAIN_AFTER_SECONDS: u64 = 5;
 
 /// Whom a route admits: callers signed in, guests, or anyone at all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,13 +99,19 @@ impl<S: Clone + Send + Sync + 'static> Routes<S> {
     /// One path may take several, each for its own methods, callers and time limit.
     pub fn route(self, path: &str, method_router: MethodRouter<S>, options: RouteOptions) -> Self {
         let admitted = options.admitted;
+        let admitting = method_router.layer(middleware::from_fn(move |request, next| {
+            admit(admitted, request, next)
+        }));
+        let limited = match options.limit {
+            TimeLimit::Within(limit) => {
+                admitting.layer(middleware::from_fn(move |request, next| {
+                    answer_within(limit, request, next)
+                }))
+            }
+            TimeLimit::Streaming => admitting,
+        };
         Self {
-            router: self.router.route(
-                path,
-                method_router.layer(middleware::from_fn(move |request, next| {
-                    admit(admitted, request, next)
-                })),
-            ),
+            router: self.router.route(path, limited),
         }
     }
 
@@ -158,6 +171,25 @@ async fn admit(admitted: &'static [Caller], request: Request, next: Next) -> Res
         next.run(request).await
     } else {
         refusal(admitted).into_response()
+    }
+}
+
+async fn answer_within(limit: Duration, request: Request, next: Next) -> Response {
+    let method = request.method().clone();
+    let path = request.uri().path().to_owned();
+    let answering = std::pin::pin!(next.run(request));
+    let waiting = std::pin::pin!(runtime::sleep(limit));
+    match futures_util::future::select(answering, waiting).await {
+        Either::Left((answer, _)) => answer,
+        Either::Right(_) => {
+            tracing::warn!(%method, path, ?limit, "a request took longer than its time limit");
+            Problem::unavailable(
+                TOOK_TOO_LONG,
+                "this took too long, try again in a moment",
+                TRY_AGAIN_AFTER_SECONDS,
+            )
+            .into_response()
+        }
     }
 }
 

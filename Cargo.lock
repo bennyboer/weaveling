@@ -6363,9 +6363,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "axum-test",
+ "futures-util",
  "serde_json",
  "tokio",
+ "tracing",
  "weaveling-eventsourcing",
+ "weaveling-runtime",
  "weaveling-serving",
 ]
 

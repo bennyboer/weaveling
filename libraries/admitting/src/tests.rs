@@ -1,5 +1,8 @@
 use axum::extract::Request;
+use std::time::Duration;
+
 use axum::http::StatusCode;
+use axum::http::header::RETRY_AFTER;
 use axum::middleware;
 use axum::middleware::Next;
 use axum::response::Response;
@@ -10,7 +13,10 @@ use eventsourcing::{AccountId, Agent, GuestId};
 use serde_json::Value;
 
 use crate::Caller::{Anyone, Guest, SignedIn};
-use crate::{NO_GUEST_SESSION, NOT_SIGNED_IN, Recognised, RouteOptions, Routes, TimeLimit};
+use crate::{
+    NO_GUEST_SESSION, NOT_SIGNED_IN, Recognised, RouteOptions, Routes, TOOK_TOO_LONG,
+    TRY_AGAIN_AFTER_SECONDS, TimeLimit,
+};
 
 const AS: &str = "x-calling-as";
 
@@ -217,4 +223,81 @@ async fn routes_served_as_an_agent_recognise_a_guest_as_a_guest_and_anyone_else_
     // then: the guest is refused, and ada gets through as herself
     priya.assert_status(StatusCode::UNAUTHORIZED);
     ada.assert_text("account_ada");
+}
+
+async fn answering_after(wait: Duration) -> &'static str {
+    tokio::time::sleep(wait).await;
+    "answered"
+}
+
+fn route_answering_after(wait: Duration, limit: TimeLimit) -> TestServer {
+    served(Routes::new().route(
+        "/slow",
+        get(move || answering_after(wait)),
+        RouteOptions {
+            admitted: &[Anyone],
+            limit,
+        },
+    ))
+}
+
+#[tokio::test]
+async fn a_route_answering_within_its_time_limit_answers() {
+    // given: a route answering well within its time limit
+    let server = route_answering_after(
+        Duration::from_millis(10),
+        TimeLimit::Within(Duration::from_secs(5)),
+    );
+
+    // when: it is called
+    let response = server.get("/slow").await;
+
+    // then: its answer comes through
+    response.assert_status_ok();
+    response.assert_text("answered");
+}
+
+#[tokio::test]
+async fn a_route_taking_longer_than_its_time_limit_is_answered_unavailable_to_try_again() {
+    // given: a route taking longer than its time limit
+    let server = route_answering_after(
+        Duration::from_secs(5),
+        TimeLimit::Within(Duration::from_millis(50)),
+    );
+
+    // when: it is called
+    let response = server.get("/slow").await;
+
+    // then: the caller is told it took too long and when to try again
+    response.assert_status(StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(refusal(&response), TOOK_TOO_LONG);
+    assert_eq!(
+        response.header(RETRY_AFTER),
+        TRY_AGAIN_AFTER_SECONDS.to_string()
+    );
+}
+
+#[tokio::test]
+async fn a_streaming_route_answers_however_long_it_takes() {
+    // given: a streaming route taking longer than a short time limit would allow
+    let server = route_answering_after(Duration::from_millis(300), TimeLimit::Streaming);
+
+    // when: it is called
+    let response = server.get("/slow").await;
+
+    // then: its answer comes through
+    response.assert_status_ok();
+    response.assert_text("answered");
+}
+
+#[test]
+fn a_route_takes_thirty_seconds_at_most_unless_it_says_otherwise() {
+    // given: the usual time limit
+    let usual = TimeLimit::default();
+
+    // when: compared with thirty seconds
+    let thirty = TimeLimit::Within(Duration::from_secs(30));
+
+    // then: they are the same
+    assert_eq!(usual, thirty);
 }

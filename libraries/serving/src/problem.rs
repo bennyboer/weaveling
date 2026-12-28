@@ -68,6 +68,13 @@ impl Problem {
         Self::throttled(kind, detail, seconds).with("minutes", seconds.div_ceil(60))
     }
 
+    pub fn unavailable(kind: &'static str, detail: impl Display, retry_after_seconds: u64) -> Self {
+        Self {
+            retry_after: Some(retry_after_seconds),
+            ..Self::new(StatusCode::SERVICE_UNAVAILABLE, kind, detail)
+        }
+    }
+
     pub fn unexpected(error: impl Display) -> Self {
         tracing::error!(error = %error, "a request could not be served");
 
