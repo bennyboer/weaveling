@@ -7,6 +7,7 @@ edition.workspace = true
 ending = { version = "0.1.0", path = "../ending", package = "weaveling-ending" }
 async-trait = { workspace = true }
 axum = { workspace = true }
+metrics = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["sync", "macros", "rt"] }
@@ -26,6 +27,7 @@ sockets = { version = "0.1.0", path = "../sockets", package = "weaveling-sockets
 testing = ["dep:axum-test", "tokio/time"]
 
 [dev-dependencies]
+metrics-exporter-prometheus = { workspace = true }
 axum-test = { workspace = true, features = ["ws"] }
 time = { workspace = true }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time"] }

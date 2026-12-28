@@ -14,6 +14,7 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 serde = { workspace = true }
 toml = { workspace = true }
+metrics = { workspace = true }
 metrics-exporter-prometheus = { workspace = true }
 
 #################
@@ -63,4 +64,3 @@ authorizing = { version = "0.1.0", path = "../../libraries/authorizing", package
 eventsourcing = { version = "0.1.0", path = "../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 live-contract = { version = "0.1.0", path = "../../libraries/live-contract", package = "weaveling-live-contract" }
 serde_json = { workspace = true }
-metrics = { workspace = true }

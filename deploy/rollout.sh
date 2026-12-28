@@ -46,6 +46,7 @@ case "$way" in
     rolling)
         compose up -d --quiet-pull --wait caddy postgres nats \
             node-exporter cadvisor postgres-exporter nats-exporter health-prober
+        compose up -d --quiet-pull --no-deps --force-recreate --wait health-prober
         compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
         for instance in instance-a instance-b; do
             compose up -d --quiet-pull --no-deps --wait --wait-timeout 180 "$instance"
@@ -55,6 +56,7 @@ case "$way" in
         compose rm --stop --force instance-a instance-b postgres nats
         docker volume rm --force weaveling_written weaveling_streamed
         compose up -d --quiet-pull --wait --wait-timeout 180
+        compose up -d --quiet-pull --no-deps --force-recreate --wait health-prober
         compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
         ;;
     *)

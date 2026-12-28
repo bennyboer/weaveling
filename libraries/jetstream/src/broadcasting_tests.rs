@@ -7,8 +7,18 @@ use messaging::{Broadcasting, Heard, Listener, Topic};
 use crate::testing::Hearing;
 use crate::{JetStream, JetStreamConsumer, NatsBroadcasting};
 
+/// How long something broadcast may take to be heard.
+/// A busy test machine runs many tests against one server, so this is generous.
+const HEARD_WITHIN: Duration = Duration::from_secs(5);
+/// How long a topic must stay quiet to count as hearing nothing.
+const QUIET_FOR: Duration = Duration::from_millis(500);
+
 async fn next(heard: &mut Heard) -> Option<Vec<u8>> {
-    tokio::time::timeout(Duration::from_millis(500), heard.next())
+    heard_within(heard, HEARD_WITHIN).await
+}
+
+async fn heard_within(heard: &mut Heard, within: Duration) -> Option<Vec<u8>> {
+    tokio::time::timeout(within, heard.next())
         .await
         .ok()
         .flatten()
@@ -43,7 +53,7 @@ async fn what_one_instance_broadcasts_reaches_every_instance_in_order() {
         }
     }
     // and: the other topic hears nothing
-    assert_eq!(next(&mut other_heard).await, None);
+    assert_eq!(heard_within(&mut other_heard, QUIET_FOR).await, None);
     bench.fixture.cleanup().await;
 }
 

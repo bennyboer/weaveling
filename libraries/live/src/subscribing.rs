@@ -17,6 +17,7 @@ use sockets::{Frame, Socket, Upgrade};
 use tokio::sync::mpsc;
 
 use crate::gate::{Access, Admission};
+use crate::open_sockets::OpenSocket;
 use crate::{Channel, Frames, Hearing};
 
 const WAITING_TO_BE_SENT: usize = 64;
@@ -184,6 +185,7 @@ async fn serve(
     greeting: Option<String>,
     ends: Ends,
 ) {
+    let _open = OpenSocket::counted();
     if let Some(greeting) = greeting
         && socket.send(Frame::Text(greeting)).await.is_err()
     {

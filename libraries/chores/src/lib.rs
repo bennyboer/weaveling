@@ -15,12 +15,16 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use clock::Clock;
+use metrics::Counter;
 use runtime::Task;
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use time::OffsetDateTime;
 use tokio::sync::watch;
 
 pub use leases::{ChoreLeases, ChoreLeasesError, Lease};
+
+pub const CHORE_RUNS: &str = "weaveling_chore_runs_total";
+pub const CHORE_CLEARED: &str = "weaveling_chore_cleared_total";
 pub use memory::InMemoryChoreLeases;
 
 #[cfg(feature = "postgres")]
@@ -47,6 +51,13 @@ pub struct LeasedChores {
 pub struct Chores {
     stopping: watch::Sender<bool>,
     running: Vec<Task<()>>,
+}
+
+/// How often a chore was done and failed on this instance, and how much it cleared.
+struct Tally {
+    done: Counter,
+    failed: Counter,
+    cleared: Counter,
 }
 
 impl Chores {
@@ -83,11 +94,12 @@ async fn coming_round(
     clock: Arc<dyn Clock>,
     mut stopped: watch::Receiver<bool>,
 ) {
+    let tally = Tally::of(chore.as_ref());
     loop {
         let now = clock.now();
         let next_round = match leases.take(chore.named(), now, now + chore.every()).await {
             Ok(Lease::Taken) => {
-                carried_out(chore.as_ref()).await;
+                carried_out(chore.as_ref(), &tally).await;
                 chore.every()
             }
             Ok(Lease::HeldUntil(until)) => Duration::try_from(until - now)
@@ -109,15 +121,34 @@ async fn coming_round(
     }
 }
 
-async fn carried_out(chore: &dyn Chore) {
+async fn carried_out(chore: &dyn Chore, tally: &Tally) {
     match chore.carry_out().await {
-        Ok(0) => {}
-        Ok(cleared) => tracing::info!(chore = chore.named(), cleared, "a chore was done"),
-        Err(why) => tracing::warn!(
-            chore = chore.named(),
-            %why,
-            "a chore failed; it is done again later"
-        ),
+        Ok(cleared) => {
+            tally.done.increment(1);
+            tally.cleared.increment(cleared);
+            if cleared > 0 {
+                tracing::info!(chore = chore.named(), cleared, "a chore was done");
+            }
+        }
+        Err(why) => {
+            tally.failed.increment(1);
+            tracing::warn!(
+                chore = chore.named(),
+                %why,
+                "a chore failed; it is done again later"
+            );
+        }
+    }
+}
+
+impl Tally {
+    fn of(chore: &dyn Chore) -> Self {
+        let named = chore.named();
+        Self {
+            done: metrics::counter!(CHORE_RUNS, "chore" => named, "outcome" => "done"),
+            failed: metrics::counter!(CHORE_RUNS, "chore" => named, "outcome" => "failed"),
+            cleared: metrics::counter!(CHORE_CLEARED, "chore" => named),
+        }
     }
 }
 
@@ -238,6 +269,37 @@ mod tests {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn each_run_of_a_chore_is_counted_by_how_it_went_and_what_it_cleared() {
+        // given: a recorder that counts
+        let recorder = metrics_exporter_prometheus::PrometheusBuilder::new().build_recorder();
+        let counted = recorder.handle();
+        let _counting = metrics::set_default_local_recorder(&recorder);
+        // and: a chore that clears one thing each time, and one that fails
+        let clearing = Counted::every("clear-drafts", HOURLY);
+        let failing = Counted::failing_every("sweep-links", HOURLY);
+        let (clearing_tally, failing_tally) =
+            (Tally::of(clearing.as_ref()), Tally::of(failing.as_ref()));
+
+        // when: the first is done twice and the second once
+        carried_out(clearing.as_ref(), &clearing_tally).await;
+        carried_out(clearing.as_ref(), &clearing_tally).await;
+        carried_out(failing.as_ref(), &failing_tally).await;
+
+        // then: each run was counted by how it went, and what was cleared was added up
+        let rendered = counted.render();
+        for line in [
+            "weaveling_chore_runs_total{chore=\"clear-drafts\",outcome=\"done\"} 2",
+            "weaveling_chore_runs_total{chore=\"clear-drafts\",outcome=\"failed\"} 0",
+            "weaveling_chore_runs_total{chore=\"sweep-links\",outcome=\"done\"} 0",
+            "weaveling_chore_runs_total{chore=\"sweep-links\",outcome=\"failed\"} 1",
+            "weaveling_chore_cleared_total{chore=\"clear-drafts\"} 2",
+            "weaveling_chore_cleared_total{chore=\"sweep-links\"} 0",
+        ] {
+            assert!(rendered.contains(line), "{line} is missing from {rendered}");
         }
     }
 

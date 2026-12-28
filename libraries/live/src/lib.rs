@@ -2,6 +2,7 @@ pub mod as_text;
 mod broadcaster;
 mod broadcasting;
 mod gate;
+mod open_sockets;
 mod subscribing;
 mod telling;
 
@@ -15,6 +16,7 @@ pub use authorizing::AccessWatch;
 pub use broadcaster::{Broadcaster, Channel, Frames, Hearing};
 pub use broadcasting::{BroadcastChangesListener, frame_of};
 pub use gate::{Admission, Gate, GatedTopic, admitted};
+pub use open_sockets::LIVE_SOCKETS_OPEN;
 pub use subscribing::{
     About, LARGEST_ASKED, Refused, ServedBuild, Sieve, Subscribed, Topic, Topics,
     greeting_live_socket, live_socket,

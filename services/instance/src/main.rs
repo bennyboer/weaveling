@@ -131,7 +131,8 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
         .handling_at_most_at_once(or_stop(settings.messages_handled_at_once()));
     let settling = adapters.settling();
     let chores = adapters.chores();
-    let mut routes = weaveling_instance::app(adapters).layer(TraceLayer::new_for_http());
+    let mut routes = weaveling_instance::timing_the_answers(weaveling_instance::app(adapters))
+        .layer(TraceLayer::new_for_http());
     let consumers = or_stop(
         consuming
             .ready()
