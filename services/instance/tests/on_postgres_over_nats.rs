@@ -75,7 +75,7 @@ async fn what_is_relayed_travels_on_the_journeys_own_stream() {
     journey.idea(&project, "A girl in a wood").await;
     assert!(
         until(|| async {
-            journey.read(&format!("/api/ideas?project={project}")).await[0]["title"]
+            journey.read(&format!("/api/ideas?project={project}")).await["ideas"][0]["title"]
                 == "A girl in a wood"
         })
         .await

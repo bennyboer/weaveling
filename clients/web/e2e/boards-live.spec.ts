@@ -188,9 +188,11 @@ test("an idea the list of ideas does not hold yet is asked for once per change, 
   await page.route(/\/api\/ideas\?project=/, async (route) => {
     asked += 1;
     const answer = await route.fetch();
-    const listed = (await answer.json()).filter(
-      (idea: { id: string }) => idea.id !== winter,
-    );
+    const page = await answer.json();
+    const listed = {
+      ...page,
+      ideas: page.ideas.filter((idea: { id: string }) => idea.id !== winter),
+    };
     await route.fulfill({ response: answer, json: listed });
   });
 

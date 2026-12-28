@@ -48,7 +48,7 @@ const views = (page: Page) => page.getByRole("navigation", { name: "Views" });
 async function aBoardAndABook(page: Page, project: string) {
   const idea = (
     await (await page.request.get(`${API}/ideas?project=${project}`)).json()
-  )[0].id;
+  ).ideas[0].id;
   const board = await (await page.request.post(`${API}/boards`, { data: { project } })).json();
   const pinned = await page.request.post(`${API}/boards/${board.id}/ideas`, {
     data: { idea, spot: { x: 100, y: 100 }, size: { width: 168, height: 84 } },

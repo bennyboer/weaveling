@@ -7803,6 +7803,7 @@ dependencies = [
  "weaveling-ideas-contract",
  "weaveling-ideas-core",
  "weaveling-ideas-messaging",
+ "weaveling-ideas-rest",
  "weaveling-ideas-wiring",
  "weaveling-inbox",
  "weaveling-live",

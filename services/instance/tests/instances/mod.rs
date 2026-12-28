@@ -352,7 +352,7 @@ impl Instance {
             self.server
                 .get(&format!("/api/ideas?project={project}"))
                 .await
-                .json::<Value>()
+                .json::<Value>()["ideas"]
                 .as_array()
                 .is_some_and(|ideas| ideas.iter().any(|idea| idea["title"] == titled))
         })

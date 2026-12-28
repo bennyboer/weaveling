@@ -15,7 +15,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing;
 use eventsourcing::{Agent, Standing};
-use ideas_contract::{CaptureIdeaRequest, IdeaDTO, RetitleIdeaRequest, refused};
+use ideas_contract::{CaptureIdeaRequest, IdeaDTO, IdeaPageDTO, RetitleIdeaRequest, refused};
 use ideas_core::{Idea, IdeaError, IdeasCore, IdeasError, InvalidIdeaTitle, ProjectLink};
 use live::{About, AccessWatch, Broadcaster, Gate, GatedTopic, Topic};
 use serde::Deserialize;
@@ -83,22 +83,33 @@ pub fn router(ideas: IdeasCore) -> Routes {
         .with_state(ideas)
 }
 
+/// How many ideas one page lists at most.
+pub const PAGE: usize = 1000;
+
 #[derive(Deserialize)]
 struct InProject {
     project: String,
+    after: Option<String>,
 }
 
 async fn list(
     State(ideas): State<IdeasCore>,
     Extension(acting): Extension<Agent>,
     Query(asked): Query<InProject>,
-) -> Result<Json<Vec<IdeaDTO>>, Problem> {
-    let found = ideas
-        .list(&asked.project, &acting)
+) -> Result<Json<IdeaPageDTO>, Problem> {
+    let mut found = ideas
+        .list(&asked.project, asked.after.as_deref(), PAGE + 1, &acting)
         .await
         .map_err(problem_of)?;
+    let more = found.len() > PAGE;
+    found.truncate(PAGE);
 
-    Ok(Json(found.iter().map(transformer::to_dto).collect()))
+    Ok(Json(IdeaPageDTO {
+        next: more
+            .then(|| found.last().map(|last| last.id.to_string()))
+            .flatten(),
+        ideas: found.iter().map(transformer::to_dto).collect(),
+    }))
 }
 
 async fn capture(

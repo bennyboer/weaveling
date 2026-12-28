@@ -309,7 +309,10 @@ async fn a_reader_reads_and_follows_the_ideas_and_is_told_only_an_author_may_cha
         .get(&format!("/ideas?project={PROJECT}"))
         .await;
     listed.assert_status_ok();
-    assert_eq!(listed.json::<Value>()[0]["id"], guarded.idea.as_str());
+    assert_eq!(
+        listed.json::<Value>()["ideas"][0]["id"],
+        guarded.idea.as_str()
+    );
     guarded.grace.get(&at).await.assert_status_ok();
     // and: follow them
     let mut hers = Subscriber::on(&guarded.grace).await;

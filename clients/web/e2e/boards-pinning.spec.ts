@@ -232,7 +232,7 @@ test("a discarded idea leaves the board", async ({ page }) => {
   const board = page.url();
   const listed = await page.evaluate(async () => {
     const project = window.location.pathname.split("/")[2].split("-").pop();
-    const ideas = await fetch(`/api/ideas?project=${project}`).then((it) =>
+    const { ideas } = await fetch(`/api/ideas?project=${project}`).then((it) =>
       it.json(),
     );
     const going = ideas.find(

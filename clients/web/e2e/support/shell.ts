@@ -167,7 +167,7 @@ async function cataloguedTitles(page: Page): Promise<string[]> {
   const project = new URL(page.url()).pathname.split("/")[2].split("-").pop();
   const listed = await page.request.get(`${API}/ideas?project=${project}`);
 
-  return (await listed.json()).map((idea: { title: string }) => idea.title);
+  return (await listed.json()).ideas.map((idea: { title: string }) => idea.title);
 }
 
 export async function catalogued(page: Page, titles: string[]) {

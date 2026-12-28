@@ -19,6 +19,13 @@ pub struct IdeaDTO {
     pub title: String,
 }
 
+/// A page of a project's ideas: up to a thousand, and where the next page starts, if there is one.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct IdeaPageDTO {
+    pub ideas: Vec<IdeaDTO>,
+    pub next: Option<String>,
+}
+
 pub const CAPTURED: &str = "idea.captured";
 pub const RETITLED: &str = "idea.retitled";
 pub const DISCARDED: &str = "idea.discarded";

@@ -488,16 +488,6 @@ impl<B: Backend> Journey<B> {
     pub async fn read(&self, path: &str) -> Value {
         self.server.get(path).await.json()
     }
-
-    pub async fn listed(&self, path: &str) -> Vec<String> {
-        self.read(path)
-            .await
-            .as_array()
-            .expect("a listing is an array")
-            .iter()
-            .filter_map(|held| held["id"].as_str().map(ToOwned::to_owned))
-            .collect()
-    }
 }
 
 pub fn id_in(answer: &Value, key: &str) -> String {
@@ -644,7 +634,7 @@ pub async fn a_relay_carries_what_was_captured_all_the_way_to_its_catalog<B: Bac
     // then: it reaches the catalog of ideas
     assert!(
         until(|| async {
-            journey.read(&format!("/api/ideas?project={project}")).await[0]["title"]
+            journey.read(&format!("/api/ideas?project={project}")).await["ideas"][0]["title"]
                 == "A girl in a wood"
         })
         .await,
@@ -677,7 +667,12 @@ pub async fn deleting_a_project_sweeps_away_everything_it_held<B: Backend>() {
     journey.outline(&project).await;
     let ideas = format!("/api/ideas?project={project}");
     assert!(
-        until(|| async { !journey.listed(&ideas).await.is_empty() }).await,
+        until(|| async {
+            journey.read(&ideas).await["ideas"]
+                .as_array()
+                .is_some_and(|ideas| !ideas.is_empty())
+        })
+        .await,
         "the idea has to be catalogued before deleting can be shown to sweep it away"
     );
 

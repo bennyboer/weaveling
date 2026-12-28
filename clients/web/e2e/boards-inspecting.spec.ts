@@ -111,7 +111,7 @@ test("the inspector shows where the selected idea appears", async ({
   // given: a card whose idea a scene draws on
   await aBoardWith(page, "Appears", ["The loom remembers"]);
   const project = new URL(page.url()).pathname.split("/")[2].split("-").pop();
-  const ideas = await (
+  const { ideas } = await (
     await page.request.get(`${API}/ideas?project=${project}`)
   ).json();
   const made = await page.request.post(`${API}/scenes`, {
@@ -142,7 +142,7 @@ test("selecting another card does not show the last one's places while its own a
   // given: two cards, the first's idea drawn on by a scene and inspected
   await aBoardWith(page, "AppearsSwitching", ["The loom remembers", "The shuttle"]);
   const project = new URL(page.url()).pathname.split("/")[2].split("-").pop();
-  const ideas: { id: string; title: string }[] = await (
+  const { ideas }: { ideas: { id: string; title: string }[] } = await (
     await page.request.get(`${API}/ideas?project=${project}`)
   ).json();
   const loom = ideas.find((idea) => idea.title === "The loom remembers")!.id;

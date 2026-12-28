@@ -72,12 +72,23 @@ impl IdeasCore {
         }
     }
 
-    pub async fn list(&self, project: &str, agent: &Agent) -> Result<Vec<IdeaSummary>, IdeasError> {
+    /// Lists at most so many of the project's ideas, those after the one named, in the order of their ids.
+    pub async fn list(
+        &self,
+        project: &str,
+        after: Option<&str>,
+        at_most: usize,
+        agent: &Agent,
+    ) -> Result<Vec<IdeaSummary>, IdeasError> {
         let project = ProjectLink::from(project);
         self.assert_may(agent, Act::Read, &project, || IdeasError::ProjectNotThere)
             .await?;
+        let after = after.map(str::parse).transpose()?;
 
-        Ok(self.catalog.in_project(&project).await?)
+        Ok(self
+            .catalog
+            .in_project_after(&project, after, at_most)
+            .await?)
     }
 
     pub async fn capture(

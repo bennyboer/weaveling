@@ -5,7 +5,7 @@ use axum::http::header::CONTENT_TYPE;
 use axum_test::{TestResponse, TestServer};
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, Version};
-use ideas_contract::{CaptureIdeaRequest, IdeaDTO, RetitleIdeaRequest, refused};
+use ideas_contract::{CaptureIdeaRequest, IdeaDTO, IdeaPageDTO, RetitleIdeaRequest, refused};
 use ideas_core::{IdeaTitle, KIND};
 
 use crate::wiring;
@@ -44,7 +44,8 @@ impl Serving {
         self.server
             .get(&format!("/ideas?project={project}"))
             .await
-            .json()
+            .json::<IdeaPageDTO>()
+            .ideas
     }
 }
 
@@ -529,7 +530,13 @@ async fn a_project_nobody_wrote_in_lists_nothing() {
 
     // then: nothing is listed
     response.assert_status_ok();
-    assert!(response.json::<Vec<IdeaDTO>>().is_empty());
+    assert_eq!(
+        response.json::<IdeaPageDTO>(),
+        IdeaPageDTO {
+            ideas: vec![],
+            next: None
+        }
+    );
 }
 
 #[tokio::test]
@@ -673,4 +680,69 @@ async fn a_project_holding_as_many_ideas_as_it_may_is_told_there_is_no_room_for_
     // then: it is refused as there is no room for it
     let told = refused_as(response, StatusCode::CONFLICT, refused::LIMIT_REACHED);
     assert_eq!(told["most"], ideas_core::IDEAS_PER_PROJECT.most());
+}
+
+#[tokio::test]
+async fn a_project_ideas_are_listed_a_page_at_a_time() {
+    // given: a project holding one idea more than a page lists
+    let server = a_server();
+    for _ in 0..=ideas_rest::PAGE {
+        server
+            .wired
+            .ideas
+            .capture("project_1", "Again", &Agent::Local)
+            .await
+            .expect("capturing should succeed");
+    }
+    server.wired.settle().await;
+
+    // when: the first page is listed
+    let first = server
+        .get("/ideas?project=project_1")
+        .await
+        .json::<IdeaPageDTO>();
+
+    // then: it lists a page, and where the next one starts
+    assert_eq!(first.ideas.len(), ideas_rest::PAGE);
+    let next = first.next.expect("there is another page");
+    assert_eq!(next, first.ideas[ideas_rest::PAGE - 1].id);
+
+    // when: the next page is listed
+    let second = server
+        .get(&format!("/ideas?project=project_1&after={next}"))
+        .await
+        .json::<IdeaPageDTO>();
+
+    // then: it lists the one idea left, and no page after it
+    assert_eq!(second.ideas.len(), 1);
+    assert_eq!(second.next, None);
+    // and: the two pages list every idea once
+    let mut listed: Vec<&str> = first
+        .ideas
+        .iter()
+        .chain(&second.ideas)
+        .map(|idea| idea.id.as_str())
+        .collect();
+    listed.sort_unstable();
+    listed.dedup();
+    assert_eq!(listed.len(), ideas_rest::PAGE + 1);
+}
+
+#[tokio::test]
+async fn a_page_asked_for_after_something_that_is_no_idea_is_refused() {
+    // given: a project holding an idea
+    let server = a_server();
+    server
+        .wired
+        .ideas
+        .capture("project_1", "Once", &Agent::Local)
+        .await
+        .expect("capturing should succeed");
+    server.wired.settle().await;
+
+    // when: a page is asked for after something that is no idea's id
+    let response = server.get("/ideas?project=project_1&after=nonsense").await;
+
+    // then: it is refused as a bad request
+    response.assert_status(StatusCode::BAD_REQUEST);
 }

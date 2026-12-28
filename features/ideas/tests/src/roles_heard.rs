@@ -112,7 +112,7 @@ async fn the_members_heard(listener: &Inboxed<RememberRolesListener>) {
 }
 
 async fn reads(ideas: &IdeasCore, agent: &Agent) -> bool {
-    match ideas.list(THE_LOOM, agent).await {
+    match ideas.list(THE_LOOM, None, 10, agent).await {
         Ok(_) => true,
         Err(IdeasError::ProjectNotThere) => false,
         Err(failure) => panic!("listing failed: {failure}"),

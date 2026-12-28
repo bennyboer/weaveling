@@ -1,4 +1,4 @@
-use ideas_contract::{CaptureIdeaRequest, IdeaDTO, RetitleIdeaRequest};
+use ideas_contract::{CaptureIdeaRequest, IdeaDTO, IdeaPageDTO, RetitleIdeaRequest};
 
 use crate::ideas::model::{Idea, IdeaId};
 use crate::ideas::written;
@@ -11,15 +11,22 @@ const IDEAS: &str = "/api/ideas";
 const SUBJECT: &str = "idea";
 
 pub async fn list(project: &ProjectId) -> Result<Vec<Idea>, ApiError> {
-    let listed: Vec<IdeaDTO> = http::got(&format!("{IDEAS}?project={project}"), SUBJECT).await?;
+    let mut listed = Vec::new();
+    let mut after: Option<String> = None;
 
-    Ok(written::caught_up(
-        project,
-        listed
-            .into_iter()
-            .map(crate::ideas::service::to_idea)
-            .collect(),
-    ))
+    loop {
+        let asked = match &after {
+            Some(last) => format!("{IDEAS}?project={project}&after={last}"),
+            None => format!("{IDEAS}?project={project}"),
+        };
+        let page: IdeaPageDTO = http::got(&asked, SUBJECT).await?;
+        listed.extend(page.ideas.into_iter().map(crate::ideas::service::to_idea));
+
+        match page.next {
+            Some(next) => after = Some(next),
+            None => return Ok(written::caught_up(project, listed)),
+        }
+    }
 }
 
 pub async fn capture(project: &ProjectId, title: &str) -> Result<Idea, ApiError> {

@@ -952,7 +952,8 @@ async fn in_memory_a_captured_idea_travels_all_the_way_to_its_catalog() {
         listed = server
             .get(&format!("/api/ideas?project={project}"))
             .await
-            .json();
+            .json::<Value>()["ideas"]
+            .clone();
         if listed.as_array().is_some_and(|ideas| !ideas.is_empty()) {
             break;
         }
