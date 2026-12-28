@@ -26,6 +26,9 @@ pub use leases::{ChoreLeases, ChoreLeasesError, Lease};
 pub const CHORE_RUNS: &str = "weaveling_chore_runs_total";
 pub const CHORE_CLEARED: &str = "weaveling_chore_cleared_total";
 pub const CHORE_LAST_RUN: &str = "weaveling_chore_last_run_timestamp_seconds";
+
+/// The longest an instance waits past the end of a lease another instance holds.
+const AFTER_THE_HOLDER_AT_MOST: Duration = Duration::from_secs(1);
 pub use memory::InMemoryChoreLeases;
 
 #[cfg(feature = "postgres")]
@@ -107,9 +110,12 @@ async fn coming_round(
                 carried_out(chore.as_ref(), &tally, clock.as_ref()).await;
                 chore.every()
             }
-            Ok(Lease::HeldUntil(until)) => Duration::try_from(until - now)
-                .unwrap_or(Duration::ZERO)
-                .min(chore.every()),
+            Ok(Lease::HeldUntil(until)) => {
+                Duration::try_from(until - now)
+                    .unwrap_or(Duration::ZERO)
+                    .min(chore.every())
+                    + crate::after_the_holder(chore.every())
+            }
             Err(why) => {
                 tracing::warn!(
                     chore = chore.named(),
@@ -124,6 +130,14 @@ async fn coming_round(
             _ = stopped.changed() => break,
         }
     }
+}
+
+/// How long an instance waits past the end of a lease another instance holds, before it asks.
+/// The holder comes round just as its lease ends and takes it again, so the two never ask at once,
+/// which a serializable database answers by refusing one of them.
+/// Only once the holder stopped coming round does another instance take the chore over.
+fn after_the_holder(every: Duration) -> Duration {
+    (every / 10).min(AFTER_THE_HOLDER_AT_MOST)
 }
 
 async fn carried_out(chore: &dyn Chore, tally: &Tally, clock: &dyn Clock) {
@@ -440,12 +454,28 @@ mod tests {
         // then: the chore is not done while the lease is held
         assert_eq!(chore.times(), 0);
 
-        // when: the lease runs out
+        // when: the lease has just run out
+        tokio::time::sleep(Duration::from_millis(250)).await;
+
+        // then: the chore is still not done, as the holder may come round to take it again
+        assert_eq!(chore.times(), 0);
+
+        // when: a little longer has passed
         until(|| chore.times() >= 1).await;
         chores.stop().await;
 
         // then: the chore is done, though an hour has not passed
         assert_eq!(chore.times(), 1);
+    }
+
+    #[test]
+    fn an_instance_waits_past_a_held_lease_a_tenth_of_a_round_and_a_second_at_most() {
+        // expect: a tenth of a brisk round, and a second of a long one
+        assert_eq!(
+            crate::after_the_holder(Duration::from_secs(5)),
+            Duration::from_millis(500)
+        );
+        assert_eq!(crate::after_the_holder(HOURLY), Duration::from_secs(1));
     }
 
     #[tokio::test]
