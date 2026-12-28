@@ -2,7 +2,13 @@
 # so only a few at once, or together they take more connections than the server allows.
 [test-groups]
 postgres-journeys = { max-threads = 2 }
+# The journeys on local files wait on each other's locks when too many run at once.
+sqlite-journeys = { max-threads = 4 }
 
 [[profile.default.overrides]]
 filter = "binary(on_postgres) | binary(on_postgres_over_nats)"
 test-group = "postgres-journeys"
+
+[[profile.default.overrides]]
+filter = "binary(on_sqlite)"
+test-group = "sqlite-journeys"

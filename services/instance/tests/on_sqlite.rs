@@ -4,7 +4,7 @@ mod journeys;
 mod mail_drop;
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use async_trait::async_trait;
 use axum_test::TestServer;
@@ -13,14 +13,24 @@ use mailing::LoggingMailer;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use test_harness::SqliteFixture;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use weaveling_instance::{Accounts, Adapters, MailCaps, Secrets, Storage, Unprepared};
 use wiring::sqlite::{DataDirectory, Files};
 
 use journeys::{Backend, DATABASES};
 
+/// How many journeys run on local files at once. Each opens a file and a pool for every
+/// feature, and with many at once their relays wait on locks for longer than a journey
+/// waits for them.
+const JOURNEYS_AT_ONCE: usize = 4;
+
+static RUNNING: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(JOURNEYS_AT_ONCE)));
+
 struct OnSqlite {
     fixture: SqliteFixture,
     files: FileEach,
+    _turn: OwnedSemaphorePermit,
 }
 
 #[derive(Clone)]
@@ -60,6 +70,11 @@ impl Files for FileEach {
 #[async_trait]
 impl Backend for OnSqlite {
     async fn setup() -> Self {
+        let turn = RUNNING
+            .clone()
+            .acquire_owned()
+            .await
+            .expect("the journey turnstile is never closed");
         let fixture = SqliteFixture::setup();
         let mut pools = HashMap::new();
         for database in DATABASES {
@@ -71,6 +86,7 @@ impl Backend for OnSqlite {
             files: FileEach {
                 pools: Arc::new(pools),
             },
+            _turn: turn,
         }
     }
 
