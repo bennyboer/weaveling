@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dev-dependencies]
+ideas-support = { version = "0.1.0", path = "../../../libraries/ideas-support", package = "weaveling-ideas-support" }
 admission = { version = "0.1.0", path = "../../../libraries/admission", package = "weaveling-admission" }
 eventpublishing = { version = "0.1.0", path = "../../../libraries/eventpublishing", package = "weaveling-eventpublishing", features = ["testing"] }
 inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }

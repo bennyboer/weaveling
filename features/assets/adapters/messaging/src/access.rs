@@ -1,18 +1,14 @@
 use assets_core::AssetsCore;
 
-members_contract::access_roles_listener!(
-    RememberRolesListener,
-    AssetsCore,
-    "assets-remember-roles"
-);
+access::roles_listener!(RememberRolesListener, AssetsCore, "assets-remember-roles");
 
-projects_contract::access_standing_listener!(
+access::standing_listener!(
     RememberStandingListener,
     AssetsCore,
     "assets-remember-standing"
 );
 
-accounts_contract::access_operators_listener!(
+access::operators_listener!(
     RememberOperatorsListener,
     AssetsCore,
     "assets-remember-operators"

@@ -11,8 +11,8 @@ use outline_core::{OutlineCatalog, OutlineEvent, OutlineStores, OutlinesCore, Re
 use outline_messaging::{
     CatalogueOutlinesListener, DetachEverywhereListener, DetachGoneAttachmentsListener,
     DetachOnDiscardListener, DetachOnSceneDeletedListener, DiscardOutlinesOnProjectDeletedListener,
-    IndexAttachmentsListener, RememberDeletedProjectsListener,
-    RememberProjectsOfAttachmentsListener, RememberRolesListener, RememberStandingListener,
+    IndexAttachmentsListener, RememberDeletedProjectsListener, RememberProjectsOfIdeasListener,
+    RememberProjectsOfScenesListener, RememberRolesListener, RememberStandingListener,
     TellStateListener,
 };
 use projects_support::{InMemoryKnownProjects, KnownProjects};
@@ -83,8 +83,10 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ports.outbox.clone(),
         context.clock.clone(),
     ));
-    let remember_projects_of_attachments =
-        hearing.inboxed(RememberProjectsOfAttachmentsListener::new(outlines.clone()));
+    let remember_projects_of_ideas =
+        hearing.inboxed(RememberProjectsOfIdeasListener::new(outlines.clone()));
+    let remember_projects_of_scenes =
+        hearing.inboxed(RememberProjectsOfScenesListener::new(outlines.clone()));
     let sweep = DiscardOutlinesOnProjectDeletedListener::new(outlines.clone());
     let remember_roles = hearing.inboxed(RememberRolesListener::new(outlines.clone()));
     let remember_standing = hearing.inboxed(RememberStandingListener::new(outlines.clone()));
@@ -113,7 +115,8 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(detach_everywhere),
             Arc::new(detach_gone),
             Arc::new(remember_deleted_projects),
-            Arc::new(remember_projects_of_attachments),
+            Arc::new(remember_projects_of_ideas),
+            Arc::new(remember_projects_of_scenes),
             Arc::new(sweep),
             Arc::new(remember_roles),
             Arc::new(remember_standing),

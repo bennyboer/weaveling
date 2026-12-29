@@ -106,24 +106,6 @@ impl AppearancesCore {
         Ok(self.may_read(&an_idea(idea), agent).await?.unwrap_or(false))
     }
 
-    /// Stores which project an idea belongs to.
-    /// The project comes only from the ideas feature, never from where the idea is linked.
-    /// So a link from another project does not change the idea's project.
-    pub async fn remember_idea_project(
-        &self,
-        within: Option<&mut Transaction>,
-        idea: &str,
-        project: &str,
-    ) -> Result<(), AppearancesError> {
-        transactions::joining!(&*self.transactions, within, |transaction| {
-            self.catalog
-                .remember_project(transaction, &an_idea(idea), &ProjectLink::from(project))
-                .await?;
-
-            Ok(())
-        })
-    }
-
     /// Stores that an idea appears in a place.
     /// The given project is the place's project.
     /// So an idea linked from another project is stored, but not shown anywhere.
@@ -385,4 +367,25 @@ fn an_idea(id: &str) -> Subject {
 
 fn an_asset(id: &str) -> Subject {
     Subject::Asset(AssetLink::from(id))
+}
+
+#[async_trait::async_trait]
+impl ideas_support::HearsIdeaProjects for AppearancesCore {
+    type Refused = AppearancesError;
+
+    /// Stores which project an idea belongs to. The project comes only from the ideas feature, never from where the idea is linked. So a link from another project does not change the idea's project.
+    async fn remember_idea_project(
+        &self,
+        within: Option<&mut Transaction>,
+        idea: &str,
+        project: &str,
+    ) -> Result<(), AppearancesError> {
+        transactions::joining!(&*self.transactions, within, |transaction| {
+            self.catalog
+                .remember_project(transaction, &an_idea(idea), &ProjectLink::from(project))
+                .await?;
+
+            Ok(())
+        })
+    }
 }

@@ -1,0 +1,10 @@
+[package]
+name = "weaveling-ideas-support"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+
+ideas-contract = { version = "0.1.0", path = "../../features/ideas/contract", package = "weaveling-ideas-contract" }
+transactions = { version = "0.1.0", path = "../transactions", package = "weaveling-transactions" }

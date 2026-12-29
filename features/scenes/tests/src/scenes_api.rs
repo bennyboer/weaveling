@@ -1,3 +1,4 @@
+use ideas_support::HearsIdeaProjects;
 use std::sync::Arc;
 
 use authorizing::AllowingEverything;

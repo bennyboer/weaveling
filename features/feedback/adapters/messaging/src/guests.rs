@@ -10,7 +10,7 @@ use messaging::{Failure, Message};
 use time::OffsetDateTime;
 use transactions::Transaction;
 
-guests_contract::guest_access_listener!(
+guests_support::guest_access_listener!(
     LetGuestsGiveFeedbackListener,
     FeedbackCore,
     "feedback-let-guests-in"

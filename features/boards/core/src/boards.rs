@@ -213,22 +213,6 @@ impl BoardsCore {
         })
     }
 
-    /// Stores which project an idea belongs to, so that no board of another project can pin it.
-    pub async fn remember_idea_project(
-        &self,
-        within: Option<&mut Transaction>,
-        idea: &str,
-        project: &str,
-    ) -> Result<(), BoardsError> {
-        transactions::joining!(&*self.transactions, within, |transaction| {
-            self.belongings
-                .remember(transaction, IDEA, idea, PROJECT, project)
-                .await?;
-
-            Ok(())
-        })
-    }
-
     pub async fn lay_tombstone(
         &self,
         within: Option<&mut Transaction>,
@@ -548,4 +532,25 @@ fn pinned(board: &Board) -> Vec<IdeaLink> {
         .into_iter()
         .map(|positioned| positioned.idea)
         .collect()
+}
+
+#[async_trait::async_trait]
+impl ideas_support::HearsIdeaProjects for BoardsCore {
+    type Refused = BoardsError;
+
+    /// Stores which project an idea belongs to, so that no board of another project can pin it.
+    async fn remember_idea_project(
+        &self,
+        within: Option<&mut Transaction>,
+        idea: &str,
+        project: &str,
+    ) -> Result<(), BoardsError> {
+        transactions::joining!(&*self.transactions, within, |transaction| {
+            self.belongings
+                .remember(transaction, IDEA, idea, PROJECT, project)
+                .await?;
+
+            Ok(())
+        })
+    }
 }

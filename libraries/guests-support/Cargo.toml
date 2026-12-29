@@ -16,6 +16,7 @@ eventsourcing = { version = "0.1.0", path = "../eventsourcing", package = "weave
 snapshots = { version = "0.1.0", path = "../snapshots", package = "weaveling-snapshots" }
 tombstones = { version = "0.1.0", path = "../tombstones", package = "weaveling-tombstones" }
 transactions = { version = "0.1.0", path = "../transactions", package = "weaveling-transactions" }
+guests-contract = { version = "0.1.0", path = "../../features/guests/contract", package = "weaveling-guests-contract" }
 
 [features]
 postgres = ["dep:sqlx", "tombstones/postgres", "transactions/postgres"]

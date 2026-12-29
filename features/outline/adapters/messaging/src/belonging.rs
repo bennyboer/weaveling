@@ -1,45 +1,45 @@
 use async_trait::async_trait;
-use ideas_contract::{CAPTURED, IdeaEventDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use outline_core::{Attachment, OutlinesCore};
 use scenes_contract::{CREATED, SceneCreatedDTO};
 use transactions::Transaction;
 
-pub struct RememberProjectsOfAttachmentsListener {
+ideas_support::projects_of_ideas_listener!(
+    RememberProjectsOfIdeasListener,
+    OutlinesCore,
+    "outline-remember-projects-of-ideas"
+);
+
+pub struct RememberProjectsOfScenesListener {
     outlines: OutlinesCore,
 }
 
-impl RememberProjectsOfAttachmentsListener {
+impl RememberProjectsOfScenesListener {
     pub fn new(outlines: OutlinesCore) -> Self {
         Self { outlines }
     }
 }
 
 #[async_trait]
-impl KeptHandler for RememberProjectsOfAttachmentsListener {
-    const NAME: &'static str = "outline-remember-projects-of-attachments";
-    const LISTENS_TO: &'static [&'static str] = &[CAPTURED, CREATED];
+impl KeptHandler for RememberProjectsOfScenesListener {
+    const NAME: &'static str = "outline-remember-projects-of-scenes";
+    const LISTENS_TO: &'static [&'static str] = &[CREATED];
 
     async fn take_in(
         &self,
         transaction: &mut Transaction,
         message: &Message,
     ) -> Result<(), Failure> {
-        let (attachment, project) = if message.routing.to_string() == CREATED {
-            let created: SceneCreatedDTO = message.payload_as()?;
-            (Attachment::scene(&created.scene), created.project)
-        } else {
-            let captured = eventpublishing::published_in::<IdeaEventDTO>(message)?;
-            let IdeaEventDTO::Captured { project, .. } = captured.event.body else {
-                return Ok(());
-            };
-            (Attachment::idea(&captured.aggregate.id), project)
-        };
+        let created: SceneCreatedDTO = message.payload_as()?;
 
         Ok(self
             .outlines
-            .remember_attachment_project(Some(transaction), &attachment, &project)
+            .remember_attachment_project(
+                Some(transaction),
+                &Attachment::scene(&created.scene),
+                &created.project,
+            )
             .await?)
     }
 }

@@ -11,7 +11,7 @@ pub use access::{RememberRolesListener, RememberStandingListener};
 pub use attaching::{
     DETACH_THE_GONE, DetachGoneAttachmentsListener, DetachTheGoneDTO, IndexAttachmentsListener,
 };
-pub use belonging::RememberProjectsOfAttachmentsListener;
+pub use belonging::{RememberProjectsOfIdeasListener, RememberProjectsOfScenesListener};
 pub use cataloguing::CatalogueOutlinesListener;
 pub use detaching::{
     DETACH_EVERYWHERE, DetachEverywhereDTO, DetachEverywhereListener, DetachOnDiscardListener,

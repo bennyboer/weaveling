@@ -1,5 +1,6 @@
 mod hearing;
 mod kept;
+mod listening;
 mod memory;
 #[cfg(test)]
 mod suite;
@@ -13,6 +14,14 @@ pub mod sqlite;
 pub use hearing::{HearsAccess, HearsOperators, KeepsAccess};
 pub use kept::AccessAuthorizer;
 pub use memory::InMemoryAccess;
+
+/// The contracts the listeners of `access` hear, for the code those listeners lay out.
+#[doc(hidden)]
+pub mod contracts {
+    pub use accounts_contract as accounts;
+    pub use members_contract as members;
+    pub use projects_contract as projects;
+}
 
 #[cfg(feature = "postgres")]
 pub use postgres::PostgresAccess;

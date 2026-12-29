@@ -16,6 +16,9 @@ authorizing = { version = "0.1.0", path = "../authorizing", package = "weaveling
 eventsourcing = { version = "0.1.0", path = "../eventsourcing", package = "weaveling-eventsourcing" }
 snapshots = { version = "0.1.0", path = "../snapshots", package = "weaveling-snapshots" }
 transactions = { version = "0.1.0", path = "../transactions", package = "weaveling-transactions" }
+accounts-contract = { version = "0.1.0", path = "../../features/accounts/contract", package = "weaveling-accounts-contract" }
+members-contract = { version = "0.1.0", path = "../../features/members/contract", package = "weaveling-members-contract" }
+projects-contract = { version = "0.1.0", path = "../../features/projects/contract", package = "weaveling-projects-contract" }
 
 [features]
 postgres = ["dep:sqlx", "transactions/postgres"]

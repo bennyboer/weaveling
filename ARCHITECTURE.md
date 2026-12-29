@@ -113,15 +113,15 @@ The members feature is where roles are decided. It keeps its own `MembersAuthori
 
 A change reaches the other features some milliseconds after it is made. During that short time, someone who just joined may be refused, and someone who just left may still be let in.
 
-**The library knows no feature's contract.** The contracts that publish the events provide the listeners as macros:
+**The library lays out the listeners that fill it,** as macros:
 
-- `members_contract::access_roles_listener!`
-- `projects_contract::access_standing_listener!`
-- `accounts_contract::access_operators_listener!`
+- `access::roles_listener!`
+- `access::standing_listener!`
+- `access::operators_listener!`
 
-Each macro is used as one line in a feature's messaging crate. The listener passes what it receives to the feature's core through the traits `HearsAccess` and `HearsOperators`. The library declares these traits, and each core implements them.
+Each macro is used as one line in a feature's messaging crate. The listener passes what it receives to the feature's core through the traits `HearsAccess` and `HearsOperators`. The library declares these traits, and each core implements them. It depends on the contracts of members, projects and accounts for their events, and brings them along for the listeners.
 
-*Decided on 2026-11-13 by the user. The features become independent of members and accounts while running. The cost is the delay described above, and the user accepted it. The rule that libraries know no feature stays strict. At first the listeners were written the same way in each feature. On the same day, at the user's request, they became macros in the contracts.*
+*Decided on 2026-11-13 by the user. The features become independent of members and accounts while running. The cost is the delay described above, and the user accepted it. The rule that libraries know no feature stays strict. At first the listeners were written the same way in each feature. On the same day, at the user's request, they became macros in the contracts. *Moved into `access` with the user 2026-12-29,* as a listener lives beside the store it fills, and `access` is that store.*
 
 There is deliberately **no `boundary` crate**. Once every adapter has its own crate, "boundary" names whatever is left over — which is nothing. Mapping belongs to the adapter that owns the DTOs, the facade lives in core, and wiring is the service's job.
 

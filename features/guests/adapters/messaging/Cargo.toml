@@ -27,7 +27,6 @@ guests-core = { version = "0.1.0", path = "../../core", package = "weaveling-gue
 blocks-contract = { version = "0.1.0", path = "../../../blocks/contract", package = "weaveling-blocks-contract" }
 accounts-contract = { version = "0.1.0", path = "../../../accounts/contract", package = "weaveling-accounts-contract" }
 feedback-contract = { version = "0.1.0", path = "../../../feedback/contract", package = "weaveling-feedback-contract" }
-members-contract = { version = "0.1.0", path = "../../../members/contract", package = "weaveling-members-contract" }
 projects-contract = { version = "0.1.0", path = "../../../projects/contract", package = "weaveling-projects-contract" }
 readings-contract = { version = "0.1.0", path = "../../../readings/contract", package = "weaveling-readings-contract" }
 

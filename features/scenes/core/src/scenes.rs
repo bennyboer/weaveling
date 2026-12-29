@@ -343,22 +343,6 @@ impl ScenesCore {
         Ok(batch)
     }
 
-    /// Stores which project an idea belongs to, so that no scene of another project can link it.
-    pub async fn remember_idea_project(
-        &self,
-        within: Option<&mut Transaction>,
-        idea: &str,
-        project: &str,
-    ) -> Result<(), ScenesError> {
-        transactions::joining!(&*self.transactions, within, |transaction| {
-            self.belongings
-                .remember(transaction, IDEA, idea, PROJECT, project)
-                .await?;
-
-            Ok(())
-        })
-    }
-
     /// Unlinks a discarded idea from every scene, and forgets which project it belonged to.
     pub async fn unlink_everywhere(
         &self,
@@ -710,4 +694,25 @@ enum Claimed {
     Page,
     Passed(Option<SceneId>),
     Superseded,
+}
+
+#[async_trait::async_trait]
+impl ideas_support::HearsIdeaProjects for ScenesCore {
+    type Refused = ScenesError;
+
+    /// Stores which project an idea belongs to, so that no scene of another project can link it.
+    async fn remember_idea_project(
+        &self,
+        within: Option<&mut Transaction>,
+        idea: &str,
+        project: &str,
+    ) -> Result<(), ScenesError> {
+        transactions::joining!(&*self.transactions, within, |transaction| {
+            self.belongings
+                .remember(transaction, IDEA, idea, PROJECT, project)
+                .await?;
+
+            Ok(())
+        })
+    }
 }

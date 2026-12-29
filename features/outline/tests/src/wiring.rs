@@ -31,7 +31,8 @@ const DETACHING_DISCARDED_IDEAS: &str = "detach-discarded-idea";
 const DETACHING_DELETED_SCENES: &str = "detach-deleted-scene";
 const DETACHING_EVERYWHERE: &str = "detach-everywhere";
 const DETACHING_THE_GONE: &str = "detach-gone-attachments";
-const REMEMBERING_PROJECTS: &str = "outline-remember-projects-of-attachments";
+const REMEMBERING_PROJECTS_OF_IDEAS: &str = "outline-remember-projects-of-ideas";
+const REMEMBERING_PROJECTS_OF_SCENES: &str = "outline-remember-projects-of-scenes";
 const REMEMBERING_ROLES: &str = "outline-remember-roles";
 const REMEMBERING_STANDING: &str = "outline-remember-standing";
 
@@ -272,7 +273,8 @@ pub struct Wired {
     pub on_scene_deleted: Arc<dyn Listener>,
     pub detaching_everywhere: Arc<dyn Listener>,
     pub detaching_the_gone: Arc<dyn Listener>,
-    pub remembering_projects: Arc<dyn Listener>,
+    pub remembering_projects_of_ideas: Arc<dyn Listener>,
+    pub remembering_projects_of_scenes: Arc<dyn Listener>,
     pub remembering_roles: Arc<dyn Listener>,
     pub remembering_standing: Arc<dyn Listener>,
     pub access: Arc<WhoMayDoWhat>,
@@ -397,7 +399,8 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
     let on_scene_deleted = named(DETACHING_DELETED_SCENES);
     let detaching_everywhere = named(DETACHING_EVERYWHERE);
     let detaching_the_gone = named(DETACHING_THE_GONE);
-    let remembering_projects = named(REMEMBERING_PROJECTS);
+    let remembering_projects_of_ideas = named(REMEMBERING_PROJECTS_OF_IDEAS);
+    let remembering_projects_of_scenes = named(REMEMBERING_PROJECTS_OF_SCENES);
     let remembering_roles = named(REMEMBERING_ROLES);
     let remembering_standing = named(REMEMBERING_STANDING);
 
@@ -421,7 +424,8 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         on_scene_deleted,
         detaching_everywhere,
         detaching_the_gone,
-        remembering_projects,
+        remembering_projects_of_ideas,
+        remembering_projects_of_scenes,
         remembering_roles,
         remembering_standing,
         access,

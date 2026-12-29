@@ -102,7 +102,7 @@ Where an asset appears is not followed live yet: nothing shows it changing.
 - `index-scene-appearances` receives `scene.idea-linked`, `scene.idea-unlinked`, `scene.assets-changed` and `scene.deleted`.
 - `follow-assets-for-appearances` receives `asset.uploaded` and `asset.deleted`.
 - `forget-appearances-of-discarded-idea` receives the idea's `DISCARDED`.
-- `remember-project-of-idea` receives the idea's `CAPTURED`.
+- `remember-project-of-idea`, laid out by [`ideas-support`](../../libraries/ideas-support/README.md), receives the idea's `CAPTURED`.
 
 All are kept deliveries.
 Each is a `KeptHandler` run through [`inbox::Inboxed`](../../libraries/inbox/README.md).

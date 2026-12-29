@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+ideas-support = { version = "0.1.0", path = "../../../libraries/ideas-support", package = "weaveling-ideas-support" }
 context = { version = "0.1.0", path = "../../../libraries/context", package = "weaveling-context" }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
 authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }

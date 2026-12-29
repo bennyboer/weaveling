@@ -700,3 +700,19 @@ fn kind_of(attachment: &Attachment) -> &'static str {
         Attachment::Scene(_) => "scene",
     }
 }
+
+#[async_trait::async_trait]
+impl ideas_support::HearsIdeaProjects for OutlinesCore {
+    type Refused = OutlinesError;
+
+    /// Stores which project an idea belongs to, so that no outline of another project can attach it.
+    async fn remember_idea_project(
+        &self,
+        within: Option<&mut Transaction>,
+        idea: &str,
+        project: &str,
+    ) -> Result<(), OutlinesError> {
+        self.remember_attachment_project(within, &Attachment::idea(idea), project)
+            .await
+    }
+}

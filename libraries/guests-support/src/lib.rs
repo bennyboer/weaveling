@@ -1,4 +1,5 @@
 mod hearing;
+mod listening;
 mod memory;
 #[cfg(test)]
 mod suite;
@@ -11,6 +12,10 @@ pub mod sqlite;
 
 pub use hearing::HearsGuestAccess;
 pub use memory::InMemoryGuestAccess;
+
+/// The contract the listener of `guests-support` hears, for the code that listener lays out.
+#[doc(hidden)]
+pub use guests_contract as contract;
 
 #[cfg(feature = "postgres")]
 pub use postgres::PostgresGuestAccess;

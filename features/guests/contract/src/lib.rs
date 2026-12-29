@@ -3,8 +3,6 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-mod hearing;
-
 /// An invitation issued, a guest joined through it, and one withdrawn or deleted, published for whoever needs to hear of it.
 pub const ISSUED: &str = "guest-invitation.issued";
 pub const GUEST_JOINED: &str = "guest-invitation.guest-joined";

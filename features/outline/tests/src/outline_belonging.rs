@@ -132,12 +132,12 @@ async fn an_idea_or_a_scene_of_another_project_is_not_there_for_an_outline() {
     let book = a_book(&wired).await;
     // and: an idea and a scene heard of in another, their ids known from elsewhere
     heard(
-        &wired.remembering_projects,
+        &wired.remembering_projects_of_ideas,
         captured("idea_strange", ANOTHER),
     )
     .await;
     heard(
-        &wired.remembering_projects,
+        &wired.remembering_projects_of_scenes,
         created("scene_strange", ANOTHER),
     )
     .await;
@@ -164,8 +164,16 @@ async fn an_idea_or_a_scene_of_the_project_of_the_book_or_not_heard_of_yet_is_at
     let wired = a_workbench();
     let book = a_book(&wired).await;
     // and: an idea and a scene heard of in that project
-    heard(&wired.remembering_projects, captured("idea_own", A_PROJECT)).await;
-    heard(&wired.remembering_projects, created("scene_own", A_PROJECT)).await;
+    heard(
+        &wired.remembering_projects_of_ideas,
+        captured("idea_own", A_PROJECT),
+    )
+    .await;
+    heard(
+        &wired.remembering_projects_of_scenes,
+        created("scene_own", A_PROJECT),
+    )
+    .await;
 
     // when: they and an idea and a scene not heard of yet are attached
     let attaching = [
@@ -193,8 +201,16 @@ async fn the_projects_of_a_discarded_idea_and_a_deleted_scene_are_forgotten() {
     let wired = a_workbench();
     let book = a_book(&wired).await;
     // and: an idea and a scene of another project, heard of and then gone
-    heard(&wired.remembering_projects, captured("idea_gone", ANOTHER)).await;
-    heard(&wired.remembering_projects, created("scene_gone", ANOTHER)).await;
+    heard(
+        &wired.remembering_projects_of_ideas,
+        captured("idea_gone", ANOTHER),
+    )
+    .await;
+    heard(
+        &wired.remembering_projects_of_scenes,
+        created("scene_gone", ANOTHER),
+    )
+    .await;
     heard(&wired.on_idea_discarded, discarded("idea_gone")).await;
     heard(&wired.on_scene_deleted, deleted("scene_gone")).await;
 
