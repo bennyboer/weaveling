@@ -171,11 +171,11 @@ impl ReadingsCore {
     ) -> Result<Vec<OutlinedSection>, ReadingsError> {
         self.assert_may_read_project(project, agent).await?;
 
-        self.books
-            .outline_of(&ProjectLink::from(project))
-            .await?
-            .map(|outline| outline.sections)
-            .ok_or(ReadingsError::ProjectNotThere)
+        let Some(outline) = self.books.outline_of(&ProjectLink::from(project)).await? else {
+            return Err(ReadingsError::ProjectNotThere);
+        };
+
+        Ok(self.without_the_trash(outline).await?.sections)
     }
 
     /// The work as it is written now, for whoever already may read it.
@@ -183,14 +183,20 @@ impl ReadingsCore {
         let Some(outline) = self.books.outline_of(&project).await? else {
             return Err(ReadingsError::ProjectNotThere);
         };
-        let scenes = outline
-            .sections
-            .iter()
-            .flat_map(|section| section.scenes.iter().cloned())
-            .collect::<Vec<_>>();
-        let texts = self.scene_texts.texts_of(&scenes).await?;
+        let outline = self.without_the_trash(outline).await?;
+        let texts = self.scene_texts.texts_of(&outline.scenes()).await?;
 
         Ok(put_together(project, outline, texts))
+    }
+
+    /// The outline without the scenes that lie in the trash, which the outline keeps so they come back to their place.
+    async fn without_the_trash(&self, outline: BookOutline) -> Result<BookOutline, ReadingsError> {
+        let in_the_trash = self
+            .scene_texts
+            .in_the_trash_among(&outline.scenes())
+            .await?;
+
+        Ok(outline.leaving_out(&in_the_trash))
     }
 
     /// Refuses an agent who may not read the project, to whom it is not there.

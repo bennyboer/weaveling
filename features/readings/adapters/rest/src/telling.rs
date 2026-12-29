@@ -50,24 +50,27 @@ impl BookFollowers for TellingFollowers {
     }
 
     fn outline_kept(&self, transaction: &mut Transaction, project: &ProjectLink) {
-        let (outlines, teller, project) =
-            (self.books.clone(), self.teller.clone(), project.clone());
+        let (outlines, texts, teller, project) = (
+            self.books.clone(),
+            self.scene_texts.clone(),
+            self.teller.clone(),
+            project.clone(),
+        );
 
         transaction.after_commit(async move {
             teller
                 .tell_latest(BookChanges(project.clone()), project.as_str(), async {
-                    outlines
-                        .outline_of(&project)
-                        .await
-                        .ok()
-                        .flatten()
-                        .map(|book| BookChangeDTO::Outline {
-                            sections: book
-                                .sections
-                                .iter()
-                                .map(transformer::to_outlined_section_dto)
-                                .collect(),
-                        })
+                    let book = outlines.outline_of(&project).await.ok().flatten()?;
+                    let in_the_trash = texts.in_the_trash_among(&book.scenes()).await.ok()?;
+
+                    Some(BookChangeDTO::Outline {
+                        sections: book
+                            .leaving_out(&in_the_trash)
+                            .sections
+                            .iter()
+                            .map(transformer::to_outlined_section_dto)
+                            .collect(),
+                    })
                 })
                 .await;
         });

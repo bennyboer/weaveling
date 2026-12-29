@@ -2,7 +2,10 @@ use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use projects_contract::context::PROJECT;
 use readings_core::ReadingsCore;
-use scenes_contract::{DELETED, SceneDeletedDTO, SceneTextStateDTO, TEXT_STATE_CHANGED};
+use scenes_contract::{
+    DELETED, RESTORED, SceneDeletedDTO, SceneRestoredDTO, SceneTextStateDTO, SceneTrashedDTO,
+    TEXT_STATE_CHANGED, TRASHED,
+};
 use transactions::Transaction;
 
 use crate::transformer;
@@ -30,6 +33,30 @@ impl KeepSceneTextsListener {
                     )
                     .await?;
             }
+            TRASHED => {
+                let trashed: SceneTrashedDTO = message.payload_as()?;
+                self.readings
+                    .note_scene_trashing(
+                        Some(transaction),
+                        &trashed.project,
+                        &trashed.scene,
+                        true,
+                        trashed.version,
+                    )
+                    .await?;
+            }
+            RESTORED => {
+                let restored: SceneRestoredDTO = message.payload_as()?;
+                self.readings
+                    .note_scene_trashing(
+                        Some(transaction),
+                        &restored.project,
+                        &restored.scene,
+                        false,
+                        restored.version,
+                    )
+                    .await?;
+            }
             DELETED => {
                 let deleted: SceneDeletedDTO = message.payload_as()?;
                 self.readings
@@ -46,7 +73,7 @@ impl KeepSceneTextsListener {
 #[async_trait::async_trait]
 impl KeptHandler for KeepSceneTextsListener {
     const NAME: &'static str = "readings-keep-scene-texts";
-    const LISTENS_TO: &'static [&'static str] = &[TEXT_STATE_CHANGED, DELETED];
+    const LISTENS_TO: &'static [&'static str] = &[TEXT_STATE_CHANGED, TRASHED, RESTORED, DELETED];
     const TAKES_IN_TOGETHER: bool = true;
 
     async fn take_in(
