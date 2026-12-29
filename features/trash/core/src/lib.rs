@@ -5,5 +5,5 @@ mod trash;
 
 pub use catalog::{CatalogError, TrashList};
 pub use error::TrashError;
-pub use listed::{Kind, Listed, ProjectLink};
+pub use listed::{After, AfterInvalid, Kind, Listed, ProjectLink};
 pub use trash::{TrashCore, TrashStores};

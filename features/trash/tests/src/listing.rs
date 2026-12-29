@@ -23,7 +23,7 @@ impl Wired {
 
     async fn listed(&self) -> Vec<Listed> {
         self.list
-            .in_project(&ProjectLink::from(PROJECT))
+            .in_project(&ProjectLink::from(PROJECT), None, 100)
             .await
             .expect("listing should succeed")
     }

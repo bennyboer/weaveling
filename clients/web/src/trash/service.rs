@@ -1,4 +1,4 @@
-use trash_contract::TrashedDTO;
+use trash_contract::TrashPageDTO;
 
 use crate::projects::model::ProjectId;
 use crate::shared::networking::http;
@@ -9,12 +9,26 @@ const TRASH: &str = "/api/trash";
 const SUBJECT: &str = "trash";
 
 /// The scenes and ideas in a project's trash, the newest first.
+/// It asks page by page until the last.
 pub async fn in_project(project: &ProjectId) -> Result<Vec<Trashed>, ApiError> {
-    let told: Vec<TrashedDTO> = http::got(&format!("{TRASH}?project={project}"), SUBJECT).await?;
+    let mut listed = Vec::new();
+    let mut after: Option<String> = None;
 
-    told.into_iter()
-        .map(crate::trash::model::to_trashed)
-        .collect()
+    loop {
+        let asked = match &after {
+            Some(last) => format!("{TRASH}?project={project}&after={last}"),
+            None => format!("{TRASH}?project={project}"),
+        };
+        let page: TrashPageDTO = http::got(&asked, SUBJECT).await?;
+        for told in page.trashed {
+            listed.push(crate::trash::model::to_trashed(told)?);
+        }
+
+        match page.next {
+            Some(next) => after = Some(next),
+            None => return Ok(listed),
+        }
+    }
 }
 
 /// Takes a scene or an idea out of the trash, back where it was.

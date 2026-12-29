@@ -55,7 +55,7 @@ async fn the_list_put_back_reads_as_it_was() {
     // then: the project's trash lists the same things
     assert_eq!(
         begun_anew
-            .in_project(&ProjectLink::from("project_1"))
+            .in_project(&ProjectLink::from("project_1"), None, 10)
             .await
             .expect("reading should succeed"),
         vec![

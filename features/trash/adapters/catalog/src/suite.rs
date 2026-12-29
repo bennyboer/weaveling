@@ -3,7 +3,7 @@ use std::ops::Deref;
 use time::OffsetDateTime;
 use tombstones::Tombstones;
 use transactions::{Transaction, Transactions};
-use trash_core::{CatalogError, Kind, Listed, ProjectLink, TrashList};
+use trash_core::{After, CatalogError, Kind, Listed, ProjectLink, TrashList};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -119,9 +119,51 @@ async fn put_in(list: &Committing<'_, impl TrashList>, listed: &Listed, version:
 }
 
 async fn listed(list: &Committing<'_, impl TrashList>, project: &str) -> Vec<Listed> {
-    list.in_project(&a_project(project))
+    list.in_project(&a_project(project), None, 100)
         .await
         .expect("listing should succeed")
+}
+
+pub async fn the_trash_is_listed_in_pages_that_start_after_the_last_one(
+    list: &Committing<'_, impl TrashList>,
+) {
+    // given: three things deleted at once and one deleted before
+    let idea = a_thing(Kind::Idea, "idea_1", 2_000);
+    let scene_a = a_thing(Kind::Scene, "scene_a", 2_000);
+    let scene_b = a_thing(Kind::Scene, "scene_b", 2_000);
+    let older = a_thing(Kind::Scene, "scene_0", 1_000);
+    for thing in [&scene_b, &older, &idea, &scene_a] {
+        put_in(list, thing, 2).await;
+    }
+
+    // when: they are listed two at a time, each page after the last thing of the one before
+    let first = list
+        .in_project(&a_project("project_1"), None, 2)
+        .await
+        .expect("listing should succeed");
+    let second = list
+        .in_project(
+            &a_project("project_1"),
+            Some(&After::of(first.last().expect("the first page holds two"))),
+            2,
+        )
+        .await
+        .expect("listing should succeed");
+    let third = list
+        .in_project(
+            &a_project("project_1"),
+            Some(&After::of(
+                second.last().expect("the second page holds two"),
+            )),
+            2,
+        )
+        .await
+        .expect("listing should succeed");
+
+    // then: those deleted at once come by kind and id, then the older one, and nothing after
+    assert_eq!(first, vec![idea, scene_a]);
+    assert_eq!(second, vec![scene_b, older]);
+    assert!(third.is_empty());
 }
 
 pub async fn a_project_with_nothing_deleted_lists_nothing(list: &Committing<'_, impl TrashList>) {
@@ -306,6 +348,10 @@ macro_rules! conformance_tests {
             things_in_the_trash_are_listed_the_newest_first
         );
         $crate::suite::conformance_case!($workbench, another_project_sees_none_of_them);
+        $crate::suite::conformance_case!(
+            $workbench,
+            the_trash_is_listed_in_pages_that_start_after_the_last_one
+        );
         $crate::suite::conformance_case!(
             $workbench,
             a_thing_deleted_by_no_account_is_listed_without_one

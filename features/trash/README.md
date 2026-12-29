@@ -17,7 +17,7 @@ It owns nothing in the trash and takes no command. It is a read model only. Each
 
 **Who deleted it is an account id.** The list keeps the account, not a name. The client shows the name it knows from the project's members. A thing deleted without accounts, or by someone who left, shows no name.
 
-**A project's trash is there only for its owners and authors.** They are the ones who can restore or purge what lies in it. Listing asks the [`Authorizer`](../../libraries/authorizing) for `Write`. A reader gets a 403 `not-an-author`. Someone who may not read the project gets a 404, the same as for a project that is not there. Who may read is kept by the feature itself through [`access`](../../libraries/access/README.md): `trash-remember-roles` and `trash-remember-standing` receive their messages through the inbox.
+**A project's trash is there only for its owners and authors.** They are the ones who can restore or purge what lies in it. Listing asks the [`Authorizer`](../../libraries/authorizing) for `Write`. A reader gets a 403 `not-an-author`. The list comes in pages of at most `PAGE` things, the newest first; a page that is full tells in `next` where the following one starts, to be passed back as `after`. Someone who may not read the project gets a 404, the same as for a project that is not there. Who may read is kept by the feature itself through [`access`](../../libraries/access/README.md): `trash-remember-roles` and `trash-remember-standing` receive their messages through the inbox.
 
 **Heard once.** `list-the-trash` is a `KeptHandler` run through [`inbox::Inboxed`](../../libraries/inbox/README.md). The change and the record of having received the message commit together. The chore `forget-old-trash-hearings` deletes old records.
 

@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 use tombstones::{PostgresTombstones, Tombstones};
 use transactions::Transaction;
 use transactions::postgres;
-use trash_core::{CatalogError, Kind, Listed, ProjectLink, TrashList};
+use trash_core::{After, CatalogError, Kind, Listed, ProjectLink, TrashList};
 
 const NOTE: &str = "
     INSERT INTO trash_list (kind, id, project, version, title, deleted_by, trashed_at, kept_until)
@@ -24,7 +24,13 @@ const IN_PROJECT: &str = "
     SELECT kind, id, project, title, deleted_by, trashed_at, kept_until
     FROM trash_list
     WHERE project = $1 AND trashed_at IS NOT NULL
-    ORDER BY trashed_at DESC, id
+    AND (
+        CAST($2 AS BIGINT) IS NULL
+        OR trashed_at < $2
+        OR (trashed_at = $2 AND (kind > $3 OR (kind = $3 AND id > $4)))
+    )
+    ORDER BY trashed_at DESC, kind, id
+    LIMIT $5
 ";
 
 pub fn migrations() -> Migrator {
@@ -154,9 +160,18 @@ impl TrashList for PostgresTrashList {
         Ok(())
     }
 
-    async fn in_project(&self, project: &ProjectLink) -> Result<Vec<Listed>, CatalogError> {
+    async fn in_project(
+        &self,
+        project: &ProjectLink,
+        after: Option<&After>,
+        at_most: usize,
+    ) -> Result<Vec<Listed>, CatalogError> {
         sqlx::query(IN_PROJECT)
             .bind(project.as_str())
+            .bind(after.map(|after| clock::in_microseconds(after.trashed_at)))
+            .bind(after.map(|after| after.kind.as_str()))
+            .bind(after.map(|after| after.id.as_str()))
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .fetch_all(&self.pool)
             .await
             .map_err(CatalogError::backend)?

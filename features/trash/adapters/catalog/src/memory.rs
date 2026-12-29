@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transaction;
-use trash_core::{CatalogError, Kind, Listed, ProjectLink, TrashList};
+use trash_core::{After, CatalogError, Kind, Listed, ProjectLink, TrashList};
 
 mod snapshotted;
 #[cfg(test)]
@@ -145,7 +145,12 @@ impl TrashList for InMemoryTrashList {
         Ok(())
     }
 
-    async fn in_project(&self, project: &ProjectLink) -> Result<Vec<Listed>, CatalogError> {
+    async fn in_project(
+        &self,
+        project: &ProjectLink,
+        after: Option<&After>,
+        at_most: usize,
+    ) -> Result<Vec<Listed>, CatalogError> {
         let mut listed: Vec<Listed> = self
             .read()
             .iter()
@@ -168,11 +173,23 @@ impl TrashList for InMemoryTrashList {
             other
                 .trashed_at
                 .cmp(&one.trashed_at)
+                .then_with(|| one.kind.as_str().cmp(other.kind.as_str()))
                 .then_with(|| one.id.cmp(&other.id))
         });
 
-        Ok(listed)
+        Ok(listed
+            .into_iter()
+            .filter(|listed| after.is_none_or(|after| comes_after(listed, after)))
+            .take(at_most)
+            .collect())
     }
+}
+
+fn comes_after(listed: &Listed, after: &After) -> bool {
+    listed.trashed_at < after.trashed_at
+        || (listed.trashed_at == after.trashed_at
+            && (listed.kind.as_str(), listed.id.as_str())
+                > (after.kind.as_str(), after.id.as_str()))
 }
 
 #[cfg(test)]

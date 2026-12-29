@@ -5,6 +5,7 @@ use tombstones::TombstonesError;
 use transactions::{Failure, LostRace};
 
 use crate::catalog::CatalogError;
+use crate::listed::AfterInvalid;
 
 #[derive(Debug, Error)]
 pub enum TrashError {
@@ -20,6 +21,8 @@ pub enum TrashError {
     ProjectNotThere,
     #[error("only an author of the project may see its trash")]
     NotAnAuthor,
+    #[error(transparent)]
+    AfterInvalid(#[from] AfterInvalid),
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
 }

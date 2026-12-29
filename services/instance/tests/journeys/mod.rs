@@ -819,9 +819,7 @@ pub async fn a_project_trash_lists_what_was_deleted_until_it_is_restored_or_purg
         .await[0]["account"]
         .clone();
     let listed = || async {
-        journey
-            .read(&format!("/api/trash?project={project}"))
-            .await
+        journey.read(&format!("/api/trash?project={project}")).await["trashed"]
             .as_array()
             .cloned()
             .unwrap_or_default()

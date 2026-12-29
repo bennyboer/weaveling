@@ -6,8 +6,8 @@ use axum::{Extension, Json};
 use eventsourcing::Agent;
 use serde::Deserialize;
 use serving::Problem;
-use trash_contract::{TrashedDTO, refused};
-use trash_core::{Listed, TrashCore, TrashError};
+use trash_contract::{PAGE, TrashPageDTO, TrashedDTO, refused};
+use trash_core::{After, Listed, TrashCore, TrashError};
 
 pub fn router(trash: TrashCore) -> Routes {
     Routes::new()
@@ -25,24 +25,33 @@ pub fn router(trash: TrashCore) -> Routes {
 #[derive(Deserialize)]
 struct InProject {
     project: String,
+    after: Option<String>,
 }
 
 async fn in_project(
     State(trash): State<TrashCore>,
     Extension(agent): Extension<Agent>,
     Query(asked): Query<InProject>,
-) -> Result<Json<Vec<TrashedDTO>>, Problem> {
-    let listed =
-        trash
-            .in_project(&asked.project, &agent)
-            .await
-            .map_err(|refusal| match refusal {
-                TrashError::ProjectNotThere => Problem::not_found(serving::NOT_FOUND, refusal),
-                TrashError::NotAnAuthor => Problem::forbidden(refused::NOT_AN_AUTHOR, refusal),
-                beyond_reach => Problem::unexpected(beyond_reach),
-            })?;
+) -> Result<Json<TrashPageDTO>, Problem> {
+    let mut listed = trash
+        .in_project(&asked.project, asked.after.as_deref(), PAGE + 1, &agent)
+        .await
+        .map_err(|refusal| match refusal {
+            TrashError::ProjectNotThere => Problem::not_found(serving::NOT_FOUND, refusal),
+            TrashError::NotAnAuthor => Problem::forbidden(refused::NOT_AN_AUTHOR, refusal),
+            TrashError::AfterInvalid(reason) => Problem::rejected(refused::AFTER_INVALID, reason),
+            beyond_reach => Problem::unexpected(beyond_reach),
+        })?;
 
-    Ok(Json(listed.iter().map(to_dto).collect()))
+    let more = listed.len() > PAGE;
+    listed.truncate(PAGE);
+
+    Ok(Json(TrashPageDTO {
+        next: more
+            .then(|| listed.last().map(|last| After::of(last).to_string()))
+            .flatten(),
+        trashed: listed.iter().map(to_dto).collect(),
+    }))
 }
 
 fn to_dto(listed: &Listed) -> TrashedDTO {

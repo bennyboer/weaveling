@@ -5,7 +5,7 @@ use thiserror::Error;
 use time::OffsetDateTime;
 use transactions::Transaction;
 
-use crate::listed::{Kind, Listed, ProjectLink};
+use crate::listed::{After, Kind, Listed, ProjectLink};
 
 #[derive(Debug, Error)]
 pub enum CatalogError {
@@ -60,6 +60,12 @@ pub trait TrashList: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
-    /// The things in the project's trash, the newest first.
-    async fn in_project(&self, project: &ProjectLink) -> Result<Vec<Listed>, CatalogError>;
+    /// The things in the project's trash, the newest first, then by kind and id.
+    /// It starts after the place given, if any, and lists at most as many as asked for.
+    async fn in_project(
+        &self,
+        project: &ProjectLink,
+        after: Option<&After>,
+        at_most: usize,
+    ) -> Result<Vec<Listed>, CatalogError>;
 }

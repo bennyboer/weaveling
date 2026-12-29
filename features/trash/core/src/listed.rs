@@ -1,5 +1,7 @@
 use std::fmt::{self, Display, Formatter};
+use std::str::FromStr;
 
+use thiserror::Error;
 use time::OffsetDateTime;
 
 /// The project a thing in the trash belongs to.
@@ -67,4 +69,101 @@ pub struct Listed {
     pub deleted_by: Option<String>,
     pub trashed_at: OffsetDateTime,
     pub until: OffsetDateTime,
+}
+
+/// Where a page of a project's trash starts: right after the thing deleted at this moment, of this kind and with this id.
+/// The list is ordered by when each thing was deleted, the newest first, then by kind and id.
+/// It is written as one word for the API, the moment in microseconds, the kind and the id, each after a colon.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct After {
+    pub trashed_at: OffsetDateTime,
+    pub kind: Kind,
+    pub id: String,
+}
+
+impl After {
+    /// The start of the page that follows this thing.
+    pub fn of(listed: &Listed) -> Self {
+        Self {
+            trashed_at: listed.trashed_at,
+            kind: listed.kind,
+            id: listed.id.clone(),
+        }
+    }
+}
+
+impl Display for After {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}:{}:{}",
+            clock::in_microseconds(self.trashed_at),
+            self.kind.as_str(),
+            self.id
+        )
+    }
+}
+
+#[derive(Debug, Error)]
+#[error("{0} names no place in a trash to start a page after")]
+pub struct AfterInvalid(String);
+
+impl FromStr for After {
+    type Err = AfterInvalid;
+
+    fn from_str(written: &str) -> Result<Self, Self::Err> {
+        let invalid = || AfterInvalid(written.to_owned());
+        let mut parts = written.splitn(3, ':');
+        let trashed_at = parts
+            .next()
+            .and_then(|moment| moment.parse().ok())
+            .and_then(clock::from_microseconds)
+            .ok_or_else(invalid)?;
+        let kind = parts.next().and_then(Kind::named).ok_or_else(invalid)?;
+        let id = parts
+            .next()
+            .filter(|id| !id.is_empty())
+            .ok_or_else(invalid)?;
+
+        Ok(Self {
+            trashed_at,
+            kind,
+            id: id.to_owned(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn where_a_page_starts_reads_back_as_it_was_written() {
+        // given: the start after an idea
+        let after = After {
+            trashed_at: clock::at(1_700_000_000),
+            kind: Kind::Idea,
+            id: "idea:1".to_owned(),
+        };
+
+        // when: it is written and read back
+        let read: After = after.to_string().parse().expect("it reads what it wrote");
+
+        // then: it is the same
+        assert_eq!(read, after);
+    }
+
+    #[test]
+    fn a_start_with_no_moment_kind_or_id_is_invalid() {
+        // expect: each part missing or wrong is refused
+        for written in [
+            "",
+            "x:idea:idea_1",
+            "1000:board:idea_1",
+            "1000:idea",
+            "1000:idea:",
+        ] {
+            assert!(written.parse::<After>().is_err(), "{written}");
+        }
+    }
 }

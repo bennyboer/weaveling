@@ -13,8 +13,20 @@ pub struct TrashedDTO {
     pub until: String,
 }
 
+/// How many things one page of a trash lists at most.
+pub const PAGE: usize = 500;
+
+/// A page of a project's trash, as many things as one page holds, and where the next page starts, if there is one.
+/// The next page is asked for with `after=` and that start.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct TrashPageDTO {
+    pub trashed: Vec<TrashedDTO>,
+    pub next: Option<String>,
+}
+
 pub mod refused {
     pub const NOT_AN_AUTHOR: &str = "not-an-author";
+    pub const AFTER_INVALID: &str = "trash-after-invalid";
 }
 
 pub mod kind {

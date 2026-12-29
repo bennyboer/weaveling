@@ -3,8 +3,8 @@ use axum::http::StatusCode;
 use axum_test::TestServer;
 use eventsourcing::{AccountId, Agent, Version};
 use transactions::{InMemoryTransactions, Transactions};
-use trash_contract::TrashedDTO;
 use trash_contract::kind::{IDEA, SCENE};
+use trash_contract::{PAGE, TrashPageDTO, TrashedDTO};
 use trash_core::{Kind, Listed, ProjectLink, TrashList};
 
 use crate::wiring::PROJECT;
@@ -23,6 +23,18 @@ fn a_thing(kind: Kind, id: &str, deleted_by: Option<&str>, at: i64) -> Listed {
 
 /// A project ada writes in, mary only reads and grace may not read, with a scene and an idea in its trash.
 async fn a_trash_of_ada() -> Accounts {
+    a_trash_of_ada_holding(&[
+        (
+            a_thing(Kind::Scene, "scene_1", Some("account_ada"), 1_000),
+            3,
+        ),
+        (a_thing(Kind::Idea, "idea_1", None, 2_000), 2),
+    ])
+    .await
+}
+
+/// A project ada writes in, mary only reads and grace may not read, with the things given in its trash.
+async fn a_trash_of_ada_holding(things: &[(Listed, u64)]) -> Accounts {
     let access = InMemoryAccess::having_heard_of(&[PROJECT]);
     let mut transaction = InMemoryTransactions::new()
         .begin()
@@ -54,16 +66,10 @@ async fn a_trash_of_ada() -> Accounts {
         .begin()
         .await
         .expect("beginning should succeed");
-    for (listed, version) in [
-        (
-            a_thing(Kind::Scene, "scene_1", Some("account_ada"), 1_000),
-            3,
-        ),
-        (a_thing(Kind::Idea, "idea_1", None, 2_000), 2),
-    ] {
+    for (listed, version) in things {
         wired
             .list
-            .put_in(&mut transaction, &listed, version)
+            .put_in(&mut transaction, listed, *version)
             .await
             .expect("putting in should succeed");
     }
@@ -104,7 +110,7 @@ async fn an_author_of_the_project_is_told_its_trash_the_newest_first() {
     // then: the idea deleted last comes first, then the scene
     response.assert_status_ok();
     assert_eq!(
-        response.json::<Vec<TrashedDTO>>(),
+        response.json::<TrashPageDTO>().trashed,
         vec![
             TrashedDTO {
                 kind: IDEA.to_owned(),
@@ -168,4 +174,58 @@ async fn asking_without_a_project_is_a_bad_request() {
 
     // then: it is a bad request
     response.assert_status_bad_request();
+}
+
+#[tokio::test]
+async fn a_trash_longer_than_a_page_is_told_page_by_page() {
+    // given: a trash of ada's project holding one thing more than a page
+    let ideas: Vec<(Listed, u64)> = (0..=PAGE)
+        .map(|each| {
+            let at = i64::try_from(each).expect("a page fits a moment");
+            (a_thing(Kind::Idea, &format!("idea_{each}"), None, at), 2)
+        })
+        .collect();
+    let Accounts { ada, .. } = a_trash_of_ada_holding(&ideas).await;
+
+    // when: the first page is asked for, then the next one
+    let first: TrashPageDTO = ada.get(&format!("/trash?project={PROJECT}")).await.json();
+    let next = first
+        .next
+        .clone()
+        .expect("a full page tells where the next starts");
+    let second: TrashPageDTO = ada
+        .get(&format!("/trash?project={PROJECT}&after={next}"))
+        .await
+        .json();
+
+    // then: the first page is full and the second holds the oldest, with no page after it
+    assert_eq!(first.trashed.len(), PAGE);
+    assert_eq!(
+        second
+            .trashed
+            .iter()
+            .map(|told| told.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["idea_0"]
+    );
+    assert_eq!(second.next, None);
+}
+
+#[tokio::test]
+async fn a_page_asked_after_something_that_is_no_place_in_a_trash_is_a_bad_request() {
+    // given: a trash of ada's project
+    let Accounts { ada, .. } = a_trash_of_ada().await;
+
+    // when: a page is asked for after something that names no place
+    let response = ada
+        .get(&format!("/trash?project={PROJECT}&after=yesterday"))
+        .expect_failure()
+        .await;
+
+    // then: it is a bad request
+    response.assert_status_bad_request();
+    assert_eq!(
+        response.json::<serde_json::Value>()["type"],
+        trash_contract::refused::AFTER_INVALID
+    );
 }

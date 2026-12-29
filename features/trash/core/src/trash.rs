@@ -10,7 +10,7 @@ use transactions::{Transaction, Transactions};
 
 use crate::catalog::TrashList;
 use crate::error::TrashError;
-use crate::listed::{Kind, Listed, ProjectLink};
+use crate::listed::{After, Kind, Listed, ProjectLink};
 
 /// What the trash keeps of its own: its list, the tombstones of things deleted for good, and the transactions they are written in.
 pub struct TrashStores {
@@ -53,15 +53,22 @@ impl TrashCore {
         }
     }
 
-    /// The things in the project's trash, the newest first, for whoever may read the project.
+    /// A page of the things in the project's trash, the newest first, for its owners and authors.
+    /// It starts after the place given, if any, and lists at most as many as asked for.
     pub async fn in_project(
         &self,
         project: &str,
+        after: Option<&str>,
+        at_most: usize,
         agent: &Agent,
     ) -> Result<Vec<Listed>, TrashError> {
+        let after: Option<After> = after.map(str::parse).transpose()?;
         self.assert_may_change(project, agent).await?;
 
-        Ok(self.list.in_project(&ProjectLink::from(project)).await?)
+        Ok(self
+            .list
+            .in_project(&ProjectLink::from(project), after.as_ref(), at_most)
+            .await?)
     }
 
     /// Refuses unless the agent may change the project, as only its owners and authors restore what lies in its trash.
