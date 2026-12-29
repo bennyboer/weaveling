@@ -187,6 +187,33 @@ impl ScenesCore {
         self.as_of(id, version).await
     }
 
+    /// Puts a scene into the project's trash, from where it can be restored for a while.
+    pub async fn trash(
+        &self,
+        id: &str,
+        expected: Option<Version>,
+        agent: &Agent,
+    ) -> Result<(), ScenesError> {
+        // TODO T6b
+        self.delete(id, expected, agent).await
+    }
+
+    /// Takes a scene out of the trash, back to its place in the outline.
+    pub async fn restore(&self, id: &str, agent: &Agent) -> Result<(), ScenesError> {
+        // TODO T6b
+        self.assert_may_write(id, agent).await?;
+
+        Err(ScenesError::NotTrashed)
+    }
+
+    /// Deletes a scene in the trash for good, before its time there is over.
+    pub async fn purge_now(&self, id: &str, agent: &Agent) -> Result<(), ScenesError> {
+        // TODO T6b
+        self.assert_may_write(id, agent).await?;
+
+        Err(ScenesError::NotTrashed)
+    }
+
     pub async fn delete(
         &self,
         id: &str,

@@ -39,6 +39,10 @@ pub enum ScenesError {
     IdeaNotThere,
     #[error("only an author of the project may do this")]
     NotAnAuthor,
+    #[error("a scene in the trash accepts no changes but being restored or purged")]
+    Trashed,
+    #[error("a scene not in the trash cannot be restored or purged")]
+    NotTrashed,
     #[error("scene {scene} has moved on from version {expected}")]
     Outdated { scene: SceneId, expected: Version },
     #[error("the transaction around the change failed")]

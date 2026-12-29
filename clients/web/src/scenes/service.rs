@@ -76,6 +76,22 @@ pub async fn delete(id: &SceneId, on: u64) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// Takes a scene out of the trash, back to its place in the outline.
+pub async fn restore(id: &str) -> Result<(), ApiError> {
+    let response = http::sent(Request::post(&format!("{SCENES}/{id}/restore"))).await?;
+    http::checked(response, SUBJECT).await?;
+
+    Ok(())
+}
+
+/// Deletes a scene in the trash for good.
+pub async fn purge(id: &str) -> Result<(), ApiError> {
+    let response = http::sent(Request::post(&format!("{SCENES}/{id}/purge"))).await?;
+    http::checked(response, SUBJECT).await?;
+
+    Ok(())
+}
+
 pub async fn in_project(project: &ProjectId) -> Result<Vec<SceneSummary>, ApiError> {
     let mut listed = Vec::new();
     let mut after: Option<String> = None;

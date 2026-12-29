@@ -228,7 +228,23 @@ pub fn router(scenes: ScenesCore) -> Routes {
         )
         .route(
             "/scenes/{id}",
-            routing::get(find).patch(retitle).delete(remove),
+            routing::get(find).patch(retitle).delete(trash),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/scenes/{id}/restore",
+            routing::post(restore),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/scenes/{id}/purge",
+            routing::post(purge),
             RouteOptions {
                 admitted: &[SignedIn],
                 limit: TimeLimit::default(),
@@ -483,16 +499,36 @@ async fn unlink(
     Ok(to_response(StatusCode::OK, &unlinked))
 }
 
-async fn remove(
+async fn trash(
     State(scenes): State<ScenesCore>,
     Extension(acting): Extension<Agent>,
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<StatusCode, Problem> {
     scenes
-        .delete(&id, serving::demanded(&headers)?, &acting)
+        .trash(&id, serving::demanded(&headers)?, &acting)
         .await
         .map_err(problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn restore(
+    State(scenes): State<ScenesCore>,
+    Extension(acting): Extension<Agent>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Problem> {
+    scenes.restore(&id, &acting).await.map_err(problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn purge(
+    State(scenes): State<ScenesCore>,
+    Extension(acting): Extension<Agent>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Problem> {
+    scenes.purge_now(&id, &acting).await.map_err(problem_of)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -541,6 +577,10 @@ fn problem_of(refusal: ScenesError) -> Problem {
             Problem::forbidden(refused::NOT_AN_AUTHOR, ScenesError::NotAnAuthor)
         }
         ScenesError::Outdated { .. } => Problem::outdated("scene"),
+        ScenesError::Trashed => Problem::refused(refused::IN_THE_TRASH, ScenesError::Trashed),
+        ScenesError::NotTrashed => {
+            Problem::refused(refused::NOT_IN_THE_TRASH, ScenesError::NotTrashed)
+        }
         beyond_reach => Problem::unexpected(beyond_reach),
     }
 }

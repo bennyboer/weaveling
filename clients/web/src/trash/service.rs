@@ -12,10 +12,7 @@ pub async fn in_project(_project: &ProjectId) -> Result<Vec<Trashed>, ApiError> 
 pub async fn restore(kind: TrashedKind, id: &str) -> Result<(), ApiError> {
     match kind {
         TrashedKind::Idea => crate::ideas::service::restore(id).await,
-        TrashedKind::Scene => {
-            // TODO T6
-            Ok(())
-        }
+        TrashedKind::Scene => crate::scenes::service::restore(id).await,
     }
 }
 
@@ -23,9 +20,6 @@ pub async fn restore(kind: TrashedKind, id: &str) -> Result<(), ApiError> {
 pub async fn delete_now(trashed: &Trashed) -> Result<(), ApiError> {
     match trashed.kind {
         TrashedKind::Idea => crate::ideas::service::purge(&trashed.id).await,
-        TrashedKind::Scene => {
-            // TODO T6
-            Ok(())
-        }
+        TrashedKind::Scene => crate::scenes::service::purge(&trashed.id).await,
     }
 }

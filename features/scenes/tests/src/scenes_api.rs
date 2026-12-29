@@ -1156,3 +1156,44 @@ async fn a_scene_linking_as_many_ideas_as_it_may_is_told_there_is_no_room_for_an
         .await
         .assert_status_ok();
 }
+
+#[tokio::test]
+async fn a_scene_not_in_the_trash_cannot_be_restored_or_purged() {
+    // given: a scene, not in the trash
+    let server = a_server(a_core());
+    let created = a_scene(&server).await;
+
+    // then: restoring it is refused
+    refused_as(
+        server
+            .post(&format!("/scenes/{}/restore", created.id))
+            .await,
+        StatusCode::CONFLICT,
+        refused::NOT_IN_THE_TRASH,
+    );
+    // and: so is purging it
+    refused_as(
+        server.post(&format!("/scenes/{}/purge", created.id)).await,
+        StatusCode::CONFLICT,
+        refused::NOT_IN_THE_TRASH,
+    );
+}
+
+#[tokio::test]
+async fn restoring_or_purging_a_scene_nobody_created_is_not_found() {
+    // given: scenes
+    let server = a_server(a_core());
+
+    // then: restoring a scene nobody created is not found
+    refused_as(
+        server.post(&format!("/scenes/{UNKNOWN_ID}/restore")).await,
+        StatusCode::NOT_FOUND,
+        "not-found",
+    );
+    // and: so is purging one
+    refused_as(
+        server.post(&format!("/scenes/{UNKNOWN_ID}/purge")).await,
+        StatusCode::NOT_FOUND,
+        "not-found",
+    );
+}

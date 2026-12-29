@@ -7,6 +7,8 @@ pub const MORE_QUOTATION_MARKS_TO_RESTYLE: &str = "scene.quotation-restyle-more"
 pub const IDEA_LINKED: &str = "scene.idea-linked";
 pub const IDEA_UNLINKED: &str = "scene.idea-unlinked";
 pub const DELETED: &str = "scene.deleted";
+pub const TRASHED: &str = "scene.trashed";
+pub const RESTORED: &str = "scene.restored";
 pub const WORDS_COUNTED: &str = "scene.words-counted";
 pub const CREATED: &str = "scene.created";
 pub const RETITLED: &str = "scene.retitled";
@@ -24,6 +26,26 @@ pub struct IdeaLinkDTO {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct SceneDeletedDTO {
     pub scene: String,
+}
+
+/// A scene went into the trash, with the title it had, until the time given in RFC 3339.
+/// `version` is the scene's version after the trashing, so a late, older message can be told apart.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SceneTrashedDTO {
+    pub scene: String,
+    pub project: String,
+    pub title: String,
+    pub until: String,
+    pub version: u64,
+}
+
+/// A scene came back out of the trash.
+/// `version` is the scene's version after the restore, so a late, older message can be told apart.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SceneRestoredDTO {
+    pub scene: String,
+    pub project: String,
+    pub version: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -195,15 +217,19 @@ pub mod refused {
     pub const TITLE_CONTROL_CHARACTER: &str = "scene-title-control-character";
     pub const TITLE_TOO_LONG: &str = "scene-title-too-long";
     pub const NEVER_RESTYLED: &str = "quotation-never-restyled";
+    pub const IN_THE_TRASH: &str = "scene-in-the-trash";
+    pub const NOT_IN_THE_TRASH: &str = "scene-not-in-the-trash";
     pub const NOT_AN_AUTHOR: &str = "not-an-author";
 
     pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
 
-    pub const EVERY: [&str; 6] = [
+    pub const EVERY: [&str; 8] = [
         ID_INVALID,
         TITLE_CONTROL_CHARACTER,
         TITLE_TOO_LONG,
         NEVER_RESTYLED,
+        IN_THE_TRASH,
+        NOT_IN_THE_TRASH,
         NOT_AN_AUTHOR,
         LIMIT_REACHED,
     ];
