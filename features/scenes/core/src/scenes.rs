@@ -8,6 +8,7 @@ use clock::Clock;
 use eventsourcing::{Agent, Standing, Version};
 use limits::Limit;
 use projects_support::{KeepsProjects, KnownProjects};
+use quotation::QuotationMarks;
 use time::{Duration, OffsetDateTime};
 use tombstones::Tombstones;
 use transactions::{Transaction, Transactions};
@@ -507,6 +508,33 @@ impl ScenesCore {
         } else {
             None
         })
+    }
+
+    /// Restyles a scene that lies in the trash straight in the store, as nobody writes in it live.
+    /// So it has the project's marks once it is restored.
+    /// A scene not in the trash is refused as such, to be restyled live instead.
+    /// Returns whether it was restyled, which it is not if it already took this change or a newer one.
+    pub async fn restyle_in_the_trash(
+        &self,
+        scene: SceneId,
+        style: QuotationMarks,
+        change: u64,
+    ) -> Result<bool, ScenesError> {
+        let id = scene.to_string();
+        if self.service.trashed_until(None, &id).await?.is_none() {
+            return Err(ScenesError::NotTrashed);
+        }
+        let resting = self.service.open(&id).await?;
+        let Some(update) = resting.restyled(style, change) else {
+            return Ok(false);
+        };
+        transactions::retrying!(&*self.transactions, |transaction| {
+            self.service
+                .apply_in_the_trash(transaction, scene, &update)
+                .await
+        })?;
+
+        Ok(true)
     }
 
     pub async fn catalogue_scene(

@@ -754,6 +754,26 @@ impl SceneRestyler for LiveScenes {
         style: QuotationMarks,
         change: u64,
     ) -> Result<bool, ScenesError> {
+        match self
+            .shared
+            .scenes
+            .restyle_in_the_trash(scene, style, change)
+            .await
+        {
+            Err(ScenesError::NotTrashed) => self.restyle_live(scene, style, change).await,
+            restyled => restyled,
+        }
+    }
+}
+
+impl LiveScenes {
+    /// Restyles a scene in its room, so whoever writes in it is told at once.
+    async fn restyle_live(
+        &self,
+        scene: SceneId,
+        style: QuotationMarks,
+        change: u64,
+    ) -> Result<bool, ScenesError> {
         let presence = self.join(scene).await?;
         let Some(update) = presence.restyled(style, change) else {
             presence.store_unsaved(&self.shared.scenes).await?;

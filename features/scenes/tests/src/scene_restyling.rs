@@ -499,6 +499,34 @@ async fn a_scene_deleted_meanwhile_is_passed_over() {
 }
 
 #[tokio::test]
+async fn a_scene_in_the_trash_is_restyled_so_it_comes_back_with_the_new_marks() {
+    // given: a book with one scene in the trash
+    let wired = a_workbench(4);
+    let book = wired.holding(A_PROJECT, 2).await;
+    wired
+        .scenes
+        .trash(&book[0].to_string(), None, &Agent::Local)
+        .await
+        .expect("trashing should succeed");
+
+    // when: a new style is heard
+    wired
+        .restyle
+        .handle(&restyled(A_PROJECT, "curly", 3))
+        .await
+        .expect("restyling succeeds");
+    // and: the scene is restored
+    wired
+        .scenes
+        .restore(&book[0].to_string(), &Agent::Local)
+        .await
+        .expect("restoring should succeed");
+
+    // then: both scenes have the new marks
+    assert_eq!(wired.texts_of(&book).await, vec!["“Ja.”"; 2]);
+}
+
+#[tokio::test]
 async fn a_scene_that_cannot_be_restyled_fails_the_batch_so_it_is_tried_again() {
     // given: a book
     let plain = a_workbench(4);

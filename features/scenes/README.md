@@ -97,6 +97,8 @@ The task then stays `finished = false`, with its count where it stood.
 `GET /scenes/quotation-restylings/{project}` and the live topic show this.
 If the refusal is tried again, the restyle continues from the cursor.
 
+**A scene in the trash is restyled too.** The restyler asks first whether the scene lies in the trash. If it does, `restyle_in_the_trash` restyles it straight in the store, as nobody writes in it live, and it comes back with the project's marks once restored. If it does not, it is restyled in its room.
+
 **A scene restyled for a newer change stays in that style.**
 *Fixed on 2026-12-23, after the milestone audit. Before, the compare-and-set guarded only the cursor, so a slow page of an older change could restyle scenes the newer change had already done.*
 Each scene remembers the change it was last restyled for, in a `restyling` map of its doc under `change`.

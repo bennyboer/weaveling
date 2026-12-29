@@ -83,6 +83,26 @@ impl SceneService {
         Ok(self.store.apply(transaction, id, update).await?)
     }
 
+    /// Writes an update into a scene that lies in the trash, as only a restyling does.
+    /// A scene taken out of the trash meanwhile is refused as not in the trash.
+    pub async fn apply_in_the_trash(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+        update: &[u8],
+    ) -> Result<(), ScenesError> {
+        if self
+            .store
+            .trashed_until(Some(&mut *transaction), id)
+            .await?
+            .is_none()
+        {
+            return Err(ScenesError::NotTrashed);
+        }
+
+        Ok(self.store.apply(transaction, id, update).await?)
+    }
+
     /// Puts a scene into the trash until the time given, and tells until when it stays there.
     /// A scene already in the trash stays until the time it was given first, whatever version is asked for.
     pub async fn trash(
