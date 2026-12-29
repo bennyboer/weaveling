@@ -6,7 +6,7 @@ use axum::{Extension, Json};
 use eventsourcing::Agent;
 use serde::Deserialize;
 use serving::Problem;
-use trash_contract::TrashedDTO;
+use trash_contract::{TrashedDTO, refused};
 use trash_core::{Listed, TrashCore, TrashError};
 
 pub fn router(trash: TrashCore) -> Routes {
@@ -38,6 +38,7 @@ async fn in_project(
             .await
             .map_err(|refusal| match refusal {
                 TrashError::ProjectNotThere => Problem::not_found(serving::NOT_FOUND, refusal),
+                TrashError::NotAnAuthor => Problem::forbidden(refused::NOT_AN_AUTHOR, refusal),
                 beyond_reach => Problem::unexpected(beyond_reach),
             })?;
 

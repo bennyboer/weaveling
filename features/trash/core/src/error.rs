@@ -18,6 +18,8 @@ pub enum TrashError {
     Tombstones(#[from] TombstonesError),
     #[error("there is no such project")]
     ProjectNotThere,
+    #[error("only an author of the project may see its trash")]
+    NotAnAuthor,
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
 }

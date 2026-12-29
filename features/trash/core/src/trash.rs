@@ -59,19 +59,21 @@ impl TrashCore {
         project: &str,
         agent: &Agent,
     ) -> Result<Vec<Listed>, TrashError> {
-        self.assert_may_read(project, agent).await?;
+        self.assert_may_change(project, agent).await?;
 
         Ok(self.list.in_project(&ProjectLink::from(project)).await?)
     }
 
-    /// Refuses unless the agent may read the project, as if it were not there.
-    async fn assert_may_read(&self, project: &str, agent: &Agent) -> Result<(), TrashError> {
+    /// Refuses unless the agent may change the project, as only its owners and authors restore what lies in its trash.
+    /// A reader is refused as not an author, anyone else as if the project were not there.
+    async fn assert_may_change(&self, project: &str, agent: &Agent) -> Result<(), TrashError> {
         match self
             .authorizer
-            .verdict(None, agent, Act::Read, project)
+            .verdict(None, agent, Act::Write, project)
             .await?
         {
-            Verdict::Allowed | Verdict::ReadOnly => Ok(()),
+            Verdict::Allowed => Ok(()),
+            Verdict::ReadOnly => Err(TrashError::NotAnAuthor),
             Verdict::NotThere => Err(TrashError::ProjectNotThere),
         }
     }

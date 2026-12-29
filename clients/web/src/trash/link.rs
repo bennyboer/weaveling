@@ -21,18 +21,26 @@ pub enum Shown {
 }
 
 /// The way to a project's trash, with how many things lie in it, for whoever may restore them.
-/// Nothing is shown while the trash is empty.
+/// It is asked for only once one may, and nothing is shown while the trash is empty.
 pub fn link(project: ProjectId, shown: Shown) -> impl IntoView {
     let held = RwSignal::new(0);
-    let asked = project.clone();
-    task::spawn_local(async move {
-        if let Ok(found) = service::in_project(&asked).await {
-            _ = held.try_set(found.len());
-        }
-    });
     let roles = expect_context::<Roles>();
     let speech = expect_context::<Speech>();
     let segment = StoredValue::new(project.to_string());
+    let project = StoredValue::new(project);
+    let asked = StoredValue::new(false);
+    Effect::new(move || {
+        if asked.get_value() || !segment.with_value(|segment| roles.may_write(segment)) {
+            return;
+        }
+        asked.set_value(true);
+        let project = project.get_value();
+        task::spawn_local(async move {
+            if let Ok(found) = service::in_project(&project).await {
+                _ = held.try_set(found.len());
+            }
+        });
+    });
 
     move || {
         let held = held.get();

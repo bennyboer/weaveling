@@ -75,7 +75,7 @@ async fn the_members_heard(wired: &Wired) {
 }
 
 #[tokio::test]
-async fn the_members_heard_may_read_the_trash_and_nobody_else() {
+async fn the_owner_heard_may_read_the_trash_a_reader_is_refused_and_nobody_else_finds_it() {
     // given: the trash before it heard of any member
     let wired = crate::wiring::a_workbench(InMemoryAccess::new()).await;
     // and: nobody may read it yet
@@ -87,9 +87,13 @@ async fn the_members_heard_may_read_the_trash_and_nobody_else() {
     // when: the members are heard
     the_members_heard(&wired).await;
 
-    // then: Ada and Grace may read the trash
+    // then: Ada, the owner, may read the trash
     assert_eq!(status_for(&wired, "account_ada").await, StatusCode::OK);
-    assert_eq!(status_for(&wired, "account_grace").await, StatusCode::OK);
+    // and: Grace, a reader, is refused it
+    assert_eq!(
+        status_for(&wired, "account_grace").await,
+        StatusCode::FORBIDDEN
+    );
     // and: Bo, who is not a member, may not
     assert_eq!(
         status_for(&wired, "account_bo").await,

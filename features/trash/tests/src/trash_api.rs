@@ -21,24 +21,29 @@ fn a_thing(kind: Kind, id: &str, deleted_by: Option<&str>, at: i64) -> Listed {
     }
 }
 
-/// A project ada may read and grace may not, with a scene and an idea in its trash.
-async fn a_trash_only_ada_may_read() -> (TestServer, TestServer) {
+/// A project ada writes in, mary only reads and grace may not read, with a scene and an idea in its trash.
+async fn a_trash_of_ada() -> Accounts {
     let access = InMemoryAccess::having_heard_of(&[PROJECT]);
     let mut transaction = InMemoryTransactions::new()
         .begin()
         .await
         .expect("beginning should succeed");
-    access
-        .remember_role(
-            &mut transaction,
-            PROJECT,
-            &AccountId::from("account_ada"),
-            Version::of(2),
-            Some(Role::Reader),
-            clock::at(1),
-        )
-        .await
-        .expect("remembering should succeed");
+    for (account, role, version) in [
+        ("account_ada", Role::Author, 2),
+        ("account_mary", Role::Reader, 3),
+    ] {
+        access
+            .remember_role(
+                &mut transaction,
+                PROJECT,
+                &AccountId::from(account),
+                Version::of(version),
+                Some(role),
+                clock::at(1),
+            )
+            .await
+            .expect("remembering should succeed");
+    }
     transaction
         .finish()
         .await
@@ -75,13 +80,23 @@ async fn a_trash_only_ada_may_read() -> (TestServer, TestServer) {
         )
     };
 
-    (as_account("account_ada"), as_account("account_grace"))
+    Accounts {
+        ada: as_account("account_ada"),
+        mary: as_account("account_mary"),
+        grace: as_account("account_grace"),
+    }
+}
+
+struct Accounts {
+    ada: TestServer,
+    mary: TestServer,
+    grace: TestServer,
 }
 
 #[tokio::test]
-async fn whoever_may_read_the_project_is_told_its_trash_the_newest_first() {
-    // given: a trash ada may read
-    let (ada, _) = a_trash_only_ada_may_read().await;
+async fn an_author_of_the_project_is_told_its_trash_the_newest_first() {
+    // given: a trash of a project ada writes in
+    let Accounts { ada, .. } = a_trash_of_ada().await;
 
     // when: ada asks for it
     let response = ada.get(&format!("/trash?project={PROJECT}")).await;
@@ -111,8 +126,8 @@ async fn whoever_may_read_the_project_is_told_its_trash_the_newest_first() {
 
 #[tokio::test]
 async fn whoever_may_not_read_the_project_finds_no_trash_there() {
-    // given: a trash grace may not read
-    let (_, grace) = a_trash_only_ada_may_read().await;
+    // given: a trash of a project grace may not read
+    let Accounts { grace, .. } = a_trash_of_ada().await;
 
     // when: grace asks for it
     let response = grace
@@ -125,9 +140,28 @@ async fn whoever_may_not_read_the_project_finds_no_trash_there() {
 }
 
 #[tokio::test]
+async fn a_reader_of_the_project_is_refused_its_trash_as_not_an_author() {
+    // given: a trash of a project mary only reads
+    let Accounts { mary, .. } = a_trash_of_ada().await;
+
+    // when: mary asks for it
+    let response = mary
+        .get(&format!("/trash?project={PROJECT}"))
+        .expect_failure()
+        .await;
+
+    // then: she is refused as not an author
+    response.assert_status(StatusCode::FORBIDDEN);
+    assert_eq!(
+        response.json::<serde_json::Value>()["type"],
+        trash_contract::refused::NOT_AN_AUTHOR
+    );
+}
+
+#[tokio::test]
 async fn asking_without_a_project_is_a_bad_request() {
     // given: a trash
-    let (ada, _) = a_trash_only_ada_may_read().await;
+    let Accounts { ada, .. } = a_trash_of_ada().await;
 
     // when: it is asked for without a project
     let response = ada.get("/trash").expect_failure().await;
