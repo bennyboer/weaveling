@@ -7,6 +7,7 @@ use leptos::{IntoView, ev, view};
 use leptos_router::hooks;
 
 use crate::app::project_page;
+use crate::members::model::Member;
 use crate::members::roles::Roles;
 use crate::shared::browser::{moment, route};
 use crate::shared::components::blocks;
@@ -20,12 +21,13 @@ use crate::speech::Speech;
 use crate::trash::model::Trashed;
 use crate::trash::service;
 
-/// The trash of one project as its page shows it: the scenes and ideas in it,
+/// The trash of one project as its page shows it: the scenes and ideas in it, the members who may have deleted them,
 /// which of them are being restored or deleted, and the one asked to be deleted for good.
 #[derive(Clone, Copy)]
 struct ProjectTrash {
     project: Memo<String>,
     listed: RwSignal<Option<Vec<Trashed>>>,
+    members: RwSignal<Vec<Member>>,
     busy: RwSignal<HashSet<String>>,
     asked: RwSignal<Option<Trashed>>,
     refused: Refused,
@@ -36,6 +38,7 @@ impl ProjectTrash {
         let trash = Self {
             project,
             listed: RwSignal::new(None),
+            members: RwSignal::new(Vec::new()),
             busy: RwSignal::new(HashSet::new()),
             asked: RwSignal::new(None),
             refused: Refused::new(),
@@ -46,8 +49,12 @@ impl ProjectTrash {
     }
 
     fn list(self, segment: String) {
+        let project = route::project_id(&segment);
         task::spawn_local(async move {
-            match service::in_project(&route::project_id(&segment)).await {
+            if let Ok(found) = crate::members::service::members_of(&project).await {
+                _ = self.members.try_set(found.people);
+            }
+            match service::in_project(&project).await {
                 Ok(found) => _ = self.listed.try_set(Some(found)),
                 Err(failure) => self.refused.tell(failure),
             }
@@ -163,14 +170,20 @@ fn trashed_row(trashed: Trashed, trash: ProjectTrash, may_change: Memo<bool>) ->
     let speech = expect_context::<Speech>();
     let kept_until = moment::human_time(trashed.until);
     let days_left = crate::trash::model::days_left(trashed.until, moment::now());
-    let deleted_by = trashed.deleted_by.clone();
     let kind = trashed.kind.message();
+    let deleter = trashed.clone();
     let told = move || {
-        format!(
-            "{} · {} · ",
-            speech.say(kind),
-            speech.say_with("trashed-by", &[("who", deleted_by.as_str().into())]),
-        )
+        let named = trash
+            .members
+            .with(|members| crate::trash::model::deleter_named(&deleter, members));
+        match named {
+            Some(who) => format!(
+                "{} · {} · ",
+                speech.say(kind),
+                speech.say_with("trashed-by", &[("who", who.into())]),
+            ),
+            None => format!("{} · ", speech.say(kind)),
+        }
     };
     let ending = move || match days_left {
         Some(days) => speech.say_with("trash-gone-soon", &[("days", days.into())]),

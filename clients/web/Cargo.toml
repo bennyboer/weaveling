@@ -97,6 +97,7 @@ appearances-contract = { version = "0.1.0", path = "../../features/appearances/c
 boards-contract = { version = "0.1.0", path = "../../features/boards/contract", package = "weaveling-boards-contract" }
 outline-contract = { version = "0.1.0", path = "../../features/outline/contract", package = "weaveling-outline-contract" }
 ideas-contract = { version = "0.1.0", path = "../../features/ideas/contract", package = "weaveling-ideas-contract" }
+trash-contract = { version = "0.1.0", path = "../../features/trash/contract", package = "weaveling-trash-contract" }
 scenes-contract = { version = "0.1.0", path = "../../features/scenes/contract", package = "weaveling-scenes-contract" }
 members-contract = { version = "0.1.0", path = "../../features/members/contract", package = "weaveling-members-contract" }
 notifications-contract = { version = "0.1.0", path = "../../features/notifications/contract", package = "weaveling-notifications-contract" }

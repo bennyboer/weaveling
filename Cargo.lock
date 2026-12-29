@@ -7198,6 +7198,7 @@ dependencies = [
  "weaveling-scenes-contract",
  "weaveling-sockets",
  "weaveling-statistics-contract",
+ "weaveling-trash-contract",
  "weaveling-words",
  "web-sys",
 ]

@@ -808,6 +808,65 @@ pub async fn purging_a_scene_takes_it_out_of_the_book<B: Backend>() {
     journey.end().await;
 }
 
+pub async fn a_project_trash_lists_what_was_deleted_until_it_is_restored_or_purged<B: Backend>() {
+    // given: ada's project with an idea and a scene
+    let journey = Journey::<B>::signed_in("trash-list").await;
+    let project = journey.project("Trashing").await;
+    let idea = journey.idea(&project, "The loom").await;
+    let scene = journey.scene(&project).await;
+    let ada = journey
+        .read(&format!("/api/members?project={project}"))
+        .await[0]["account"]
+        .clone();
+    let listed = || async {
+        journey
+            .read(&format!("/api/trash?project={project}"))
+            .await
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+    };
+
+    // when: both are deleted
+    journey.delete(&format!("/api/ideas/{idea}")).await;
+    journey.delete(&format!("/api/scenes/{scene}")).await;
+
+    // then: the trash lists both, the scene deleted last first, each deleted by ada
+    assert!(
+        until(|| async { listed().await.len() == 2 }).await,
+        "the trash feature hears both features' trashings"
+    );
+    let trash = listed().await;
+    assert_eq!(
+        (trash[0]["kind"].clone(), trash[0]["id"].clone()),
+        (json!("scene"), json!(scene))
+    );
+    assert_eq!(
+        (trash[1]["kind"].clone(), trash[1]["title"].clone()),
+        (json!("idea"), json!("The loom"))
+    );
+    assert!(trash.iter().all(|thing| thing["deleted_by"] == ada));
+
+    // when: the idea is restored and the scene purged
+    journey
+        .server
+        .post(&format!("/api/ideas/{idea}/restore"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    journey
+        .server
+        .post(&format!("/api/scenes/{scene}/purge"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: the trash is empty
+    assert!(
+        until(|| async { listed().await.is_empty() }).await,
+        "a restoring and a purge each take a thing off the list"
+    );
+    journey.end().await;
+}
+
 pub async fn a_book_is_read_as_its_project_and_its_outline_tell_it<B: Backend>() {
     // given: a project written in German, with an outline
     let journey = Journey::<B>::relayed().await;
@@ -2836,6 +2895,7 @@ macro_rules! journeys {
             deleting_a_project_sweeps_away_everything_it_held,
             discarding_an_idea_unlinks_it_from_every_scene,
             purging_a_scene_takes_it_out_of_the_book,
+            a_project_trash_lists_what_was_deleted_until_it_is_restored_or_purged,
             a_book_is_read_as_its_project_and_its_outline_tell_it,
             linking_an_idea_is_announced_and_relayed,
             an_idea_appears_wherever_it_was_noted_or_linked_until_discarded,

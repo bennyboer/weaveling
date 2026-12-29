@@ -1,11 +1,20 @@
+use trash_contract::TrashedDTO;
+
 use crate::projects::model::ProjectId;
+use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
 use crate::trash::model::{Trashed, TrashedKind};
 
+const TRASH: &str = "/api/trash";
+const SUBJECT: &str = "trash";
+
 /// The scenes and ideas in a project's trash, the newest first.
-pub async fn in_project(_project: &ProjectId) -> Result<Vec<Trashed>, ApiError> {
-    // TODO T7
-    Ok(Vec::new())
+pub async fn in_project(project: &ProjectId) -> Result<Vec<Trashed>, ApiError> {
+    let told: Vec<TrashedDTO> = http::got(&format!("{TRASH}?project={project}"), SUBJECT).await?;
+
+    told.into_iter()
+        .map(crate::trash::model::to_trashed)
+        .collect()
 }
 
 /// Takes a scene or an idea out of the trash, back where it was.

@@ -199,6 +199,33 @@ test("an idea deleted in the inspector goes from the board and is told to be in 
   await expect(told.locator(".answer")).toHaveText(["Open trash", "Undo"]);
 });
 
+test("an idea deleted in the inspector lies in the trash until it is restored to the board", async ({
+  page,
+}) => {
+  // given: an idea deleted in the inspector
+  await aBoardWith(page, "TrashListed", ["The loom remembers"]);
+  await select(page, "The loom remembers");
+  await inspector(page).getByRole("button", { name: "Delete idea" }).click();
+  await expect(cardNamed(page, "The loom remembers")).toHaveCount(0);
+
+  // when: the trash is opened from the toast
+  await page.locator(".toast.info .answer", { hasText: "Open trash" }).click();
+
+  // then: the idea lies in it
+  const trash = page.getByRole("list", { name: "Trash" });
+  await expect(trash.getByText("The loom remembers")).toBeVisible();
+  await expect(trash.getByText(/^Idea ·/)).toBeVisible();
+
+  // when: it is restored
+  await trash.getByRole("button", { name: "Restore" }).click();
+
+  // then: the trash is empty
+  await expect(page.getByText("Nothing is in the trash.")).toBeVisible();
+  // and: the idea is back on the board
+  await openTheBoard(page);
+  await expect(cardNamed(page, "The loom remembers")).toBeVisible();
+});
+
 test("an idea deleted on its own page leads back to the ideas", async ({ page }) => {
   // given: an idea open on its own page
   await aBoardWith(page, "DeletePage", ["The loom remembers"]);
