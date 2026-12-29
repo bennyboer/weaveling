@@ -34,6 +34,10 @@ impl Workbench for OnPostgres {
             .run(&pool)
             .await
             .expect("the tombstones should lay down beside the catalog");
+        trash_support::postgres::migrations()
+            .run(&pool)
+            .await
+            .expect("what lies in the trash should lay down beside the catalog");
 
         Self {
             fixture,

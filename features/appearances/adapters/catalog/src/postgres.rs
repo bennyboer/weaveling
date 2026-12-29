@@ -10,6 +10,7 @@ use time::OffsetDateTime;
 use tombstones::{PostgresTombstones, Tombstones};
 use transactions::Transaction;
 use transactions::postgres;
+use trash_support::{KnownTrash, PostgresKnownTrash};
 
 const IDEA: &str = "idea";
 const ASSET: &str = "asset";
@@ -70,10 +71,10 @@ const PLACES_OF: &str = "
         AND place_projects.project = subject_projects.project
     WHERE appearances.subject_type = $1 AND appearances.subject_id = $2 AND appearances.present
         AND NOT EXISTS (
-            SELECT 1 FROM places_in_the_trash
-            WHERE places_in_the_trash.place_type = appearances.place_type
-                AND places_in_the_trash.place_id = appearances.place_id
-                AND places_in_the_trash.in_the_trash
+            SELECT 1 FROM known_trash
+            WHERE known_trash.kind = appearances.place_type
+                AND known_trash.id = appearances.place_id
+                AND known_trash.in_the_trash
         )
     ORDER BY appearances.place_type, appearances.place_id
 ";
@@ -102,27 +103,13 @@ const FORGET_APPEARANCES_OF_PROJECT: &str = "
 
 const FORGET_PLACE_PROJECTS_OF_PROJECT: &str = "DELETE FROM place_projects WHERE project = $1";
 
-const NOTE_TRASHING: &str = "
-    INSERT INTO places_in_the_trash (place_type, place_id, in_the_trash, version)
-    SELECT $1, $2, $3, $4
-    WHERE NOT EXISTS (
-        SELECT 1 FROM tombstones WHERE kind = $1 AND id = $2
-    )
-    ON CONFLICT (place_type, place_id) DO UPDATE
-    SET in_the_trash = excluded.in_the_trash, version = excluded.version
-    WHERE places_in_the_trash.version < excluded.version
-";
-
 const APPEARING_IN: &str = "
     SELECT subject_type, subject_id, present FROM appearances
     WHERE place_type = $1 AND place_id = $2 AND present
 ";
 
-const FORGET_TRASHING: &str =
-    "DELETE FROM places_in_the_trash WHERE place_type = $1 AND place_id = $2";
-
 const FORGET_TRASHING_OF_PROJECT: &str = "
-    DELETE FROM places_in_the_trash WHERE (place_type, place_id) IN (
+    DELETE FROM known_trash WHERE (kind, id) IN (
         SELECT place_type, place_id FROM place_projects WHERE project = $1
     )
 ";
@@ -161,12 +148,14 @@ pub fn migrations() -> Migrator {
 pub struct PostgresAppearanceCatalog {
     pool: PgPool,
     tombstones: PostgresTombstones,
+    trash: PostgresKnownTrash,
 }
 
 impl PostgresAppearanceCatalog {
     pub fn new(pool: PgPool) -> Self {
         Self {
             tombstones: PostgresTombstones::new(pool.clone()),
+            trash: PostgresKnownTrash::new(pool.clone()),
             pool,
         }
     }
@@ -365,10 +354,8 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
-        sqlx::query(FORGET_TRASHING)
-            .bind(place_type)
-            .bind(place_id)
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+        self.trash
+            .forget(transaction, place_type, place_id)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -390,12 +377,8 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
     ) -> Result<Vec<Subject>, CatalogError> {
         let (place_type, place_id) = place_type_and_id(place);
 
-        sqlx::query(NOTE_TRASHING)
-            .bind(place_type)
-            .bind(place_id)
-            .bind(in_the_trash)
-            .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+        self.trash
+            .note(transaction, place_type, place_id, in_the_trash, version)
             .await
             .map_err(CatalogError::backend)?;
         let appearing = sqlx::query(APPEARING_IN)

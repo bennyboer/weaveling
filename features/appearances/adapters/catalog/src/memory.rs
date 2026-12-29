@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use appearances_core::{AppearanceCatalog, AssetLink, CatalogError, Place, ProjectLink, Subject};
@@ -6,6 +6,7 @@ use async_trait::async_trait;
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transaction;
+use trash_support::{InMemoryKnownTrash, KnownTrash};
 
 mod snapshotted;
 #[cfg(test)]
@@ -17,12 +18,6 @@ struct Seen {
     present: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Trashing {
-    in_the_trash: bool,
-    version: u64,
-}
-
 #[derive(Debug, Clone, Default)]
 struct Appearances {
     seen: BTreeMap<(Subject, Place), Seen>,
@@ -30,18 +25,19 @@ struct Appearances {
     projects_gone: BTreeSet<Subject>,
     place_projects: BTreeMap<Place, ProjectLink>,
     assets_told: BTreeMap<Place, u64>,
-    trashing: BTreeMap<Place, Trashing>,
 }
 
 #[derive(Debug)]
 pub struct InMemoryAppearanceCatalog {
     tombstones: InMemoryTombstones,
+    trash: InMemoryKnownTrash,
     appearances: Arc<RwLock<Appearances>>,
 }
 
 impl InMemoryAppearanceCatalog {
     pub fn new(tombstones: InMemoryTombstones) -> Self {
         Self {
+            trash: InMemoryKnownTrash::new(tombstones.clone()),
             tombstones,
             appearances: Arc::default(),
         }
@@ -57,6 +53,34 @@ impl InMemoryAppearanceCatalog {
         self.appearances
             .write()
             .expect("appearance catalog lock poisoned")
+    }
+
+    async fn in_the_trash_among(&self, places: &[Place]) -> Result<HashSet<Place>, CatalogError> {
+        let mut in_the_trash = HashSet::new();
+        for kind in ["scene", "section"] {
+            let ids: Vec<&str> = places
+                .iter()
+                .map(place_kind_and_id)
+                .filter(|(of, _)| *of == kind)
+                .map(|(_, id)| id)
+                .collect();
+            let found = self
+                .trash
+                .in_the_trash_among(None, kind, &ids)
+                .await
+                .map_err(CatalogError::backend)?;
+            in_the_trash.extend(
+                places
+                    .iter()
+                    .filter(|place| {
+                        let (of, id) = place_kind_and_id(place);
+                        of == kind && found.contains(id)
+                    })
+                    .cloned(),
+            );
+        }
+
+        Ok(in_the_trash)
     }
 
     async fn is_gone(
@@ -266,12 +290,15 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
             .lay(transaction, kind, id, at)
             .await
             .map_err(CatalogError::backend)?;
+        self.trash
+            .forget(transaction, kind, id)
+            .await
+            .map_err(CatalogError::backend)?;
         let mut appearances = self.write();
         let mut appeared = Vec::new();
 
         appearances.place_projects.remove(place);
         appearances.assets_told.remove(place);
-        appearances.trashing.remove(place);
         appearances.seen.retain(|(subject, held), seen| {
             if held != place {
                 return true;
@@ -300,19 +327,11 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
             .filter(|((_, held), seen)| held == place && seen.present)
             .map(|((subject, _), _)| subject.clone())
             .collect();
-        if self.is_gone(transaction, place_kind_and_id(place)).await? {
-            return Ok(appearing);
-        }
-        self.undo_on_rollback(transaction)?;
-        let now = Trashing {
-            in_the_trash,
-            version,
-        };
-        let mut appearances = self.write();
-        let held = appearances.trashing.entry(place.clone()).or_insert(now);
-        if held.version < version {
-            *held = now;
-        }
+        let (kind, id) = place_kind_and_id(place);
+        self.trash
+            .note(transaction, kind, id, in_the_trash, version)
+            .await
+            .map_err(CatalogError::backend)?;
 
         Ok(appearing)
     }
@@ -338,24 +357,27 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
     }
 
     async fn places_of(&self, subject: &Subject) -> Result<Vec<Place>, CatalogError> {
-        let appearances = self.read();
-        let Some(project) = appearances.projects.get(subject) else {
-            return Ok(Vec::new());
+        let places: Vec<Place> = {
+            let appearances = self.read();
+            let Some(project) = appearances.projects.get(subject) else {
+                return Ok(Vec::new());
+            };
+            appearances
+                .seen
+                .iter()
+                .filter(|((held, place), seen)| {
+                    held == subject
+                        && seen.present
+                        && appearances.place_projects.get(place) == Some(project)
+                })
+                .map(|((_, place), _)| place.clone())
+                .collect()
         };
+        let in_the_trash = self.in_the_trash_among(&places).await?;
 
-        Ok(appearances
-            .seen
-            .iter()
-            .filter(|((held, place), seen)| {
-                held == subject
-                    && seen.present
-                    && appearances.place_projects.get(place) == Some(project)
-                    && !appearances
-                        .trashing
-                        .get(place)
-                        .is_some_and(|trashing| trashing.in_the_trash)
-            })
-            .map(|((_, place), _)| place.clone())
+        Ok(places
+            .into_iter()
+            .filter(|place| !in_the_trash.contains(place))
             .collect())
     }
 
@@ -404,6 +426,10 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
                 .lay(transaction, kind, id, at)
                 .await
                 .map_err(CatalogError::backend)?;
+            self.trash
+                .forget(transaction, kind, id)
+                .await
+                .map_err(CatalogError::backend)?;
         }
         let mut appearances = self.write();
         let mut appeared = Vec::new();
@@ -411,7 +437,6 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
         for place in &places {
             appearances.place_projects.remove(place);
             appearances.assets_told.remove(place);
-            appearances.trashing.remove(place);
         }
         appearances.seen.retain(|(subject, held), seen| {
             if !places.contains(held) {

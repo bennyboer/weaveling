@@ -37,12 +37,3 @@ CREATE TABLE assets_told (
 
     PRIMARY KEY (place_type, place_id)
 );
-
-CREATE TABLE places_in_the_trash (
-    place_type    TEXT    NOT NULL,
-    place_id      TEXT    NOT NULL,
-    in_the_trash  INTEGER NOT NULL,
-    version       INTEGER NOT NULL,
-
-    PRIMARY KEY (place_type, place_id)
-);

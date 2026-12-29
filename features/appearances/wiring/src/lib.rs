@@ -147,6 +147,7 @@ impl Feature for AppearanceFeature {
             chores::postgres::migrations(),
             appearances_catalog::postgres::migrations(),
             tombstones::postgres::migrations(),
+            trash_support::postgres::migrations(),
             projects_support::postgres::migrations(),
         ]
         .into_iter()
@@ -177,6 +178,7 @@ impl Feature for AppearanceFeature {
             chores::sqlite::migrations(),
             appearances_catalog::sqlite::migrations(),
             tombstones::sqlite::migrations(),
+            trash_support::sqlite::migrations(),
             projects_support::sqlite::migrations(),
         ]
         .into_iter()

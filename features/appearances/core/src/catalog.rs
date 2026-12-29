@@ -25,7 +25,7 @@ impl CatalogError {
 /// `appearances` keeps where each idea or asset appears, in scenes and sections.
 /// `subject_projects` and `place_projects` keep which project each belongs to.
 /// `assets_told` keeps the version each place's assets were told at.
-/// `places_in_the_trash` keeps whether each scene lies in the trash, and the scene's version that was told at.
+/// `known_trash`, of the kind `scene`, keeps whether each scene lies in the trash, and the scene's version that was told at.
 /// A subject's appearance in a place in the trash is kept, but it is not among the subject's places until the place is restored.
 /// The tombstones of what is gone are laid in the shared `tombstones` table, of the kinds `idea`, `asset`, `scene` and `section`.
 /// Kept to show where an idea or an asset appears.

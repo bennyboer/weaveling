@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use snapshots::{Snapshotted, Unreadable};
 
-use super::{Appearances, InMemoryAppearanceCatalog, Seen, Trashing};
+use super::{Appearances, InMemoryAppearanceCatalog, Seen};
 
 #[derive(Serialize, Deserialize)]
 struct Written {
@@ -12,14 +12,7 @@ struct Written {
     projects_gone: Vec<WrittenSubject>,
     place_projects: Vec<WrittenPlaceProject>,
     assets_told: Vec<WrittenAssetsTold>,
-    trashing: Vec<WrittenTrashing>,
-}
-
-#[derive(Serialize, Deserialize)]
-struct WrittenTrashing {
-    place: WrittenPlace,
-    in_the_trash: bool,
-    version: u64,
+    trashing: Value,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -107,15 +100,7 @@ impl Snapshotted for InMemoryAppearanceCatalog {
                     version: *version,
                 })
                 .collect(),
-            trashing: appearances
-                .trashing
-                .iter()
-                .map(|(place, trashing)| WrittenTrashing {
-                    place: written_place(place),
-                    in_the_trash: trashing.in_the_trash,
-                    version: trashing.version,
-                })
-                .collect(),
+            trashing: self.trash.held(),
         };
 
         snapshots::written(&written)
@@ -153,20 +138,8 @@ impl Snapshotted for InMemoryAppearanceCatalog {
                 .into_iter()
                 .map(|each| (place_of(each.place), each.version))
                 .collect(),
-            trashing: written
-                .trashing
-                .into_iter()
-                .map(|each| {
-                    (
-                        place_of(each.place),
-                        Trashing {
-                            in_the_trash: each.in_the_trash,
-                            version: each.version,
-                        },
-                    )
-                })
-                .collect(),
         };
+        self.trash.put_back(written.trashing)?;
         *self.write() = appearances;
 
         Ok(())
