@@ -6,6 +6,7 @@ use statistics_core::{CatalogError, ProjectLink, SceneLink, WordCount, WordCount
 use time::OffsetDateTime;
 use transactions::Transaction;
 use transactions::postgres;
+use trash_support::{KnownTrash, PostgresKnownTrash};
 
 const KEEP: &str = "
     INSERT INTO word_counts (scene, project, words, version)
@@ -21,27 +22,18 @@ const LAY_TOMBSTONE: &str = "
     ON CONFLICT DO NOTHING
 ";
 
+const SCENE: &str = "scene";
+
 const COUNT_OF: &str = "SELECT words FROM word_counts WHERE scene = $1";
 
 const FORGET: &str = "DELETE FROM word_counts WHERE scene = $1";
-
-const FORGET_TRASHING: &str = "DELETE FROM scenes_in_the_trash WHERE scene = $1";
-
-const NOTE_TRASHING: &str = "
-    INSERT INTO scenes_in_the_trash (scene, in_the_trash, version)
-    SELECT $1, $2, $3
-    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'scene' AND id = $1)
-    ON CONFLICT (scene) DO UPDATE
-    SET in_the_trash = excluded.in_the_trash, version = excluded.version
-    WHERE scenes_in_the_trash.version < excluded.version
-";
 
 const IN_PROJECT: &str = "
     SELECT scene, words FROM word_counts
     WHERE project = $1
     AND NOT EXISTS (
-        SELECT 1 FROM scenes_in_the_trash
-        WHERE scenes_in_the_trash.scene = word_counts.scene AND in_the_trash
+        SELECT 1 FROM known_trash
+        WHERE kind = 'scene' AND id = word_counts.scene AND in_the_trash
     )
     ORDER BY scene
 ";
@@ -52,11 +44,15 @@ pub fn migrations() -> Migrator {
 
 pub struct PostgresWordCountCatalog {
     pool: PgPool,
+    trash: PostgresKnownTrash,
 }
 
 impl PostgresWordCountCatalog {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            trash: PostgresKnownTrash::new(pool.clone()),
+            pool,
+        }
     }
 }
 
@@ -115,9 +111,8 @@ impl WordCountCatalog for PostgresWordCountCatalog {
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
-        sqlx::query(FORGET_TRASHING)
-            .bind(scene.as_str())
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+        self.trash
+            .forget(transaction, SCENE, scene.as_str())
             .await
             .map_err(CatalogError::backend)?;
 
@@ -131,11 +126,8 @@ impl WordCountCatalog for PostgresWordCountCatalog {
         in_the_trash: bool,
         version: u64,
     ) -> Result<(), CatalogError> {
-        sqlx::query(NOTE_TRASHING)
-            .bind(scene.as_str())
-            .bind(in_the_trash)
-            .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
-            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+        self.trash
+            .note(transaction, SCENE, scene.as_str(), in_the_trash, version)
             .await
             .map_err(CatalogError::backend)?;
 

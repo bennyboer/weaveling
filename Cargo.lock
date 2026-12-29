@@ -6391,6 +6391,7 @@ dependencies = [
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transactions",
+ "weaveling-trash-support",
 ]
 
 [[package]]
@@ -6509,6 +6510,7 @@ dependencies = [
  "weaveling-projects-support",
  "weaveling-tombstones",
  "weaveling-transactions",
+ "weaveling-trash-support",
  "weaveling-wiring",
 ]
 
@@ -8968,6 +8970,7 @@ dependencies = [
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transactions",
+ "weaveling-trash-support",
 ]
 
 [[package]]
@@ -9137,6 +9140,7 @@ dependencies = [
  "weaveling-readings-store",
  "weaveling-tombstones",
  "weaveling-transactions",
+ "weaveling-trash-support",
  "weaveling-wiring",
 ]
 
@@ -9564,6 +9568,7 @@ dependencies = [
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transactions",
+ "weaveling-trash-support",
 ]
 
 [[package]]
@@ -9670,6 +9675,7 @@ dependencies = [
  "weaveling-statistics-rest",
  "weaveling-tombstones",
  "weaveling-transactions",
+ "weaveling-trash-support",
  "weaveling-wiring",
 ]
 

@@ -126,6 +126,7 @@ impl Feature for StatisticsFeature {
             chores::postgres::migrations(),
             statistics_catalog::postgres::migrations(),
             tombstones::postgres::migrations(),
+            trash_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -154,6 +155,7 @@ impl Feature for StatisticsFeature {
             chores::sqlite::migrations(),
             statistics_catalog::sqlite::migrations(),
             tombstones::sqlite::migrations(),
+            trash_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

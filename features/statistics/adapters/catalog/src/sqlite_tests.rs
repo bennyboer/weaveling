@@ -22,7 +22,11 @@ impl Workbench for OnSqlite {
     async fn setup() -> Self {
         let fixture = SqliteFixture::setup();
         let pool: SqlitePool = fixture.create_database("statistics").await;
-        for migrations in [sqlite::migrations(), tombstones::sqlite::migrations()] {
+        for migrations in [
+            sqlite::migrations(),
+            tombstones::sqlite::migrations(),
+            trash_support::sqlite::migrations(),
+        ] {
             migrations
                 .run(&pool)
                 .await

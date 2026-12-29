@@ -26,7 +26,11 @@ impl Workbench for OnPostgres {
     async fn setup() -> Self {
         let fixture = PostgresFixture::setup().await;
         let pool: PgPool = fixture.create_schema("statistics").await;
-        for migrations in [postgres::migrations(), tombstones::postgres::migrations()] {
+        for migrations in [
+            postgres::migrations(),
+            tombstones::postgres::migrations(),
+            trash_support::postgres::migrations(),
+        ] {
             migrations
                 .run(&pool)
                 .await

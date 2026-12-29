@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
@@ -6,6 +6,7 @@ use statistics_core::{CatalogError, ProjectLink, SceneLink, WordCount, WordCount
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transaction;
+use trash_support::{InMemoryKnownTrash, KnownTrash};
 
 mod snapshotted;
 #[cfg(test)]
@@ -18,16 +19,9 @@ struct Kept {
     version: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Trashing {
-    in_the_trash: bool,
-    version: u64,
-}
-
 #[derive(Debug, Clone, Default)]
 struct Counts {
     words: BTreeMap<SceneLink, Kept>,
-    trashing: BTreeMap<SceneLink, Trashing>,
 }
 
 const SCENE: &str = "scene";
@@ -36,6 +30,7 @@ const SCENE: &str = "scene";
 pub struct InMemoryWordCountCatalog {
     counts: Arc<RwLock<Counts>>,
     tombstones: InMemoryTombstones,
+    trash: InMemoryKnownTrash,
 }
 
 impl InMemoryWordCountCatalog {
@@ -43,6 +38,7 @@ impl InMemoryWordCountCatalog {
     pub fn new(tombstones: InMemoryTombstones) -> Self {
         Self {
             counts: Arc::default(),
+            trash: InMemoryKnownTrash::new(tombstones.clone()),
             tombstones,
         }
     }
@@ -121,10 +117,12 @@ impl WordCountCatalog for InMemoryWordCountCatalog {
             .lay(transaction, SCENE, scene.as_str(), at)
             .await
             .map_err(CatalogError::backend)?;
+        self.trash
+            .forget(transaction, SCENE, scene.as_str())
+            .await
+            .map_err(CatalogError::backend)?;
         self.undo_on_rollback(transaction)?;
-        let mut counts = self.write();
-        counts.words.remove(scene);
-        counts.trashing.remove(scene);
+        self.write().words.remove(scene);
 
         Ok(())
     }
@@ -136,45 +134,33 @@ impl WordCountCatalog for InMemoryWordCountCatalog {
         in_the_trash: bool,
         version: u64,
     ) -> Result<(), CatalogError> {
-        if self
-            .tombstones
-            .is_laid(Some(&mut *transaction), SCENE, scene.as_str())
+        self.trash
+            .note(transaction, SCENE, scene.as_str(), in_the_trash, version)
             .await
-            .map_err(CatalogError::backend)?
-        {
-            return Ok(());
-        }
-        self.undo_on_rollback(transaction)?;
-        let now = Trashing {
-            in_the_trash,
-            version,
-        };
-        let mut counts = self.write();
-        let held = counts.trashing.entry(scene.clone()).or_insert(now);
-        if held.version < version {
-            *held = now;
-        }
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
 
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<WordCount>, CatalogError> {
-        let counts = self.read();
-
-        Ok(counts
+        let in_project: Vec<(SceneLink, u64)> = self
+            .read()
             .words
             .iter()
             .filter(|(_, kept)| &kept.project == project)
-            .filter(|(scene, _)| {
-                !counts
-                    .trashing
-                    .get(*scene)
-                    .is_some_and(|trashing| trashing.in_the_trash)
-            })
-            .map(|(scene, kept)| WordCount {
-                scene: scene.clone(),
-                words: kept.words,
-            })
+            .map(|(scene, kept)| (scene.clone(), kept.words))
+            .collect();
+        let scenes: Vec<&str> = in_project.iter().map(|(scene, _)| scene.as_str()).collect();
+        let in_the_trash: HashSet<String> = self
+            .trash
+            .in_the_trash_among(None, SCENE, &scenes)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(in_project
+            .into_iter()
+            .filter(|(scene, _)| !in_the_trash.contains(scene.as_str()))
+            .map(|(scene, words)| WordCount { scene, words })
             .collect())
     }
 }

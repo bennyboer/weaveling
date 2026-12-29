@@ -15,12 +15,13 @@ snapshots = { version = "0.1.0", path = "../../../../libraries/snapshots", packa
 transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
 
 tombstones = { version = "0.1.0", path = "../../../../libraries/tombstones", package = "weaveling-tombstones" }
+trash-support = { version = "0.1.0", path = "../../../../libraries/trash-support", package = "weaveling-trash-support" }
 
 statistics-core = { version = "0.1.0", path = "../../core", package = "weaveling-statistics-core" }
 
 [features]
-postgres = ["dep:sqlx", "transactions/postgres", "tombstones/postgres"]
-sqlite = ["dep:sqlx", "sqlx/sqlite", "transactions/sqlite", "tombstones/sqlite"]
+postgres = ["dep:sqlx", "transactions/postgres", "tombstones/postgres", "trash-support/postgres"]
+sqlite = ["dep:sqlx", "sqlx/sqlite", "transactions/sqlite", "tombstones/sqlite", "trash-support/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

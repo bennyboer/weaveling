@@ -23,7 +23,7 @@ impl CatalogError {
 
 /// Personal data: none.
 /// `word_counts` keeps how many words each scene holds, and the scene's prose version they were counted at.
-/// `scenes_in_the_trash` keeps whether each scene lies in the trash, and the scene's version that was told at.
+/// `known_trash`, of the kind `scene`, keeps whether each scene lies in the trash, and the scene's version that was told at.
 /// A scene in the trash has its count kept, but it is not among a project's counts until it is restored.
 /// A deleted scene's tombstone, of the kind `scene`, keeps only that it is gone, and since when.
 /// Kept to show how many words a project's scenes hold.

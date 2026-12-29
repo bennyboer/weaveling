@@ -3,7 +3,7 @@ use serde_json::Value;
 use snapshots::{Snapshotted, Unreadable};
 use statistics_core::{ProjectLink, SceneLink};
 
-use super::{Counts, InMemoryWordCountCatalog, Kept, Trashing};
+use super::{Counts, InMemoryWordCountCatalog, Kept};
 
 #[derive(Serialize, Deserialize)]
 struct Written {
@@ -14,16 +14,9 @@ struct Written {
 }
 
 #[derive(Serialize, Deserialize)]
-struct WrittenTrashing {
-    scene: String,
-    in_the_trash: bool,
-    version: u64,
-}
-
-#[derive(Serialize, Deserialize)]
 struct WrittenCounts {
     words: Vec<Written>,
-    trashing: Vec<WrittenTrashing>,
+    trashing: Value,
 }
 
 /// The word count of every scene with its project and the version it was counted at.
@@ -42,17 +35,11 @@ impl Snapshotted for InMemoryWordCountCatalog {
                 version: kept.version,
             })
             .collect();
-        let trashing: Vec<WrittenTrashing> = counts
-            .trashing
-            .iter()
-            .map(|(scene, trashing)| WrittenTrashing {
-                scene: scene.as_str().to_owned(),
-                in_the_trash: trashing.in_the_trash,
-                version: trashing.version,
-            })
-            .collect();
 
-        snapshots::written(&WrittenCounts { words, trashing })
+        snapshots::written(&WrittenCounts {
+            words,
+            trashing: self.trash.held(),
+        })
     }
 
     fn put_back(&self, held: Value) -> Result<(), Unreadable> {
@@ -71,20 +58,8 @@ impl Snapshotted for InMemoryWordCountCatalog {
                 )
             })
             .collect();
-        let trashing = written
-            .trashing
-            .into_iter()
-            .map(|each| {
-                (
-                    SceneLink::from(each.scene),
-                    Trashing {
-                        in_the_trash: each.in_the_trash,
-                        version: each.version,
-                    },
-                )
-            })
-            .collect();
-        *self.write() = Counts { words, trashing };
+        self.trash.put_back(written.trashing)?;
+        *self.write() = Counts { words };
 
         Ok(())
     }
