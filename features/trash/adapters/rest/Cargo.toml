@@ -1,0 +1,16 @@
+[package]
+name = "weaveling-trash-rest"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+admission = { version = "0.1.0", path = "../../../../libraries/admission", package = "weaveling-admission" }
+axum = { workspace = true }
+serde = { workspace = true }
+
+clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
+eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+serving = { version = "0.1.0", path = "../../../../libraries/serving", package = "weaveling-serving" }
+
+trash-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-trash-contract" }
+trash-core = { version = "0.1.0", path = "../../core", package = "weaveling-trash-core" }

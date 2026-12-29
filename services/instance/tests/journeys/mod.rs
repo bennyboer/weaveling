@@ -28,7 +28,7 @@ pub use account_deleted::a_deleted_account_leaves_what_it_gave_naming_nobody_and
 pub use guest_feedback_noticed::feedback_a_guest_gives_is_told_a_member_watching_by_the_bell_and_by_mail_naming_the_guest;
 pub use guest_forgotten::a_guest_forgotten_by_their_own_ask_or_by_the_link_in_a_mail_keeps_the_place_of_their_comments_and_not_their_words;
 
-pub const DATABASES: [&str; 18] = [
+pub const DATABASES: [&str; 19] = [
     "messaging",
     "accounts",
     "invitations",
@@ -41,6 +41,7 @@ pub const DATABASES: [&str; 18] = [
     "scenes",
     "appearances",
     "statistics",
+    "trash",
     "assets",
     "readings",
     "feedback",

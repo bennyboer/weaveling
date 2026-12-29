@@ -49,6 +49,7 @@ use readings_wiring::ReadingsFeature;
 use refusals_wiring::RefusalFeature;
 use scenes_wiring::SceneFeature;
 use statistics_wiring::StatisticsFeature;
+use trash_wiring::TrashFeature;
 use wiring::{Assembled, Context, Messaging};
 
 use crate::flaky::FlakyListener;
@@ -194,6 +195,7 @@ impl Adapters {
             wiring::assemble::<OutlineFeature>(&storage, &context).await?,
             wiring::assemble::<AppearanceFeature>(&storage, &context).await?,
             wiring::assemble::<StatisticsFeature>(&storage, &context).await?,
+            wiring::assemble::<TrashFeature>(&storage, &context).await?,
             wiring::assemble_adjusted::<ReadingsFeature>(&storage, &context, |ports| {
                 readings_wiring::Ports {
                     making_reading_copies: limits.making_reading_copies,

@@ -1,0 +1,28 @@
+[package]
+name = "weaveling-trash-wiring"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
+sqlx = { workspace = true, optional = true }
+tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
+chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
+
+outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
+wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
+
+trash-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-trash-catalog" }
+trash-core = { version = "0.1.0", path = "../core", package = "weaveling-trash-core" }
+trash-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-trash-messaging" }
+trash-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-trash-rest" }
+
+[features]
+postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "trash-catalog/postgres", "transactions/postgres", "tombstones/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "trash-catalog/sqlite", "transactions/sqlite", "tombstones/sqlite"]
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
+messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
+time = { workspace = true }

@@ -1,0 +1,33 @@
+[package]
+name = "weaveling-trash-tests"
+version.workspace = true
+edition.workspace = true
+
+[dev-dependencies]
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
+axum = { workspace = true }
+admission = { version = "0.1.0", path = "../../../libraries/admission", package = "weaveling-admission" }
+chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
+wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
+access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
+axum-test = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
+tokio = { workspace = true, features = ["macros", "rt", "time"] }
+
+eventpublishing = { version = "0.1.0", path = "../../../libraries/eventpublishing", package = "weaveling-eventpublishing", features = ["testing"] }
+eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
+inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
+messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
+
+trash-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-trash-catalog" }
+trash-contract = { version = "0.1.0", path = "../contract", package = "weaveling-trash-contract" }
+trash-core = { version = "0.1.0", path = "../core", package = "weaveling-trash-core" }
+trash-wiring = { version = "0.1.0", path = "../wiring", package = "weaveling-trash-wiring" }
+
+# Foreign contracts: another feature's published events. A feature may reach across the seam
+# for a `contract` crate and nothing else — never its `core`, never its adapters.
+ideas-contract = { version = "0.1.0", path = "../../ideas/contract", package = "weaveling-ideas-contract" }
+scenes-contract = { version = "0.1.0", path = "../../scenes/contract", package = "weaveling-scenes-contract" }

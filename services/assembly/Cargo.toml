@@ -59,6 +59,7 @@ scenes-wiring = { version = "0.1.0", path = "../../features/scenes/wiring", pack
 ideas-wiring = { version = "0.1.0", path = "../../features/ideas/wiring", package = "weaveling-ideas-wiring" }
 projects-wiring = { version = "0.1.0", path = "../../features/projects/wiring", package = "weaveling-projects-wiring" }
 statistics-wiring = { version = "0.1.0", path = "../../features/statistics/wiring", package = "weaveling-statistics-wiring" }
+trash-wiring = { version = "0.1.0", path = "../../features/trash/wiring", package = "weaveling-trash-wiring" }
 readings-wiring = { version = "0.1.0", path = "../../features/readings/wiring", package = "weaveling-readings-wiring" }
 feedback-wiring = { version = "0.1.0", path = "../../features/feedback/wiring", package = "weaveling-feedback-wiring" }
 assets-wiring = { version = "0.1.0", path = "../../features/assets/wiring", package = "weaveling-assets-wiring" }
@@ -88,6 +89,7 @@ postgres = [
     "ideas-wiring/postgres",
     "projects-wiring/postgres",
     "statistics-wiring/postgres",
+    "trash-wiring/postgres",
     "readings-wiring/postgres",
     "feedback-wiring/postgres",
     "assets-wiring/postgres",
@@ -111,6 +113,7 @@ sqlite = [
     "ideas-wiring/sqlite",
     "projects-wiring/sqlite",
     "statistics-wiring/sqlite",
+    "trash-wiring/sqlite",
     "readings-wiring/sqlite",
     "feedback-wiring/sqlite",
     "assets-wiring/sqlite",
