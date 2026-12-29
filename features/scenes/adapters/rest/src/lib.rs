@@ -19,14 +19,14 @@ use eventsourcing::{Agent, Standing, Version};
 use live::{About, AccessWatch, Broadcaster, Gate, GatedTopic, Teller, Topic};
 use scenes_contract::{
     CreateSceneRequest, LinkIdeaRequest, QuotationRestylingDTO, RetitleSceneRequest, SceneDTO,
-    SceneGoneDTO, ScenePageDTO, refused,
+    SceneGoneDTO, ScenePageDTO, SceneSummaryDTO, refused,
 };
 use scenes_core::{
     CatalogError, InvalidSceneTitle, Page, ProjectLink, QuotationRestylingProgress,
     QuotationRestylingStanding, QuotationRestylingTaskError, QuotationRestylingTasks, Scene,
     SceneCatalog, SceneId, SceneSummary, SceneTitle, ScenesCore, ScenesError, StoreError,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serving::{NOT_FOUND, Problem};
 use time::OffsetDateTime;
 use transactions::Transaction;
@@ -99,6 +99,14 @@ pub fn restylings_topic(
     ))
 }
 
+/// What a scene's list is told about one scene: its summary, or that it is gone.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum SceneStanding {
+    Kept(SceneSummaryDTO),
+    Gone(SceneGoneDTO),
+}
+
 pub struct TellingScenes {
     kept: Arc<dyn SceneCatalog>,
     teller: Arc<Teller<SceneChanges>>,
@@ -123,6 +131,34 @@ impl TellingScenes {
                         .ok()
                         .flatten()
                         .map(|summary| transformer::to_summary_dto(&summary))
+                })
+                .await;
+        });
+    }
+
+    /// Tells the scene's summary once the transaction is committed, or that it is gone when it has none,
+    /// as when it lies in the trash.
+    fn tell_standing_after(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+        project: &ProjectLink,
+    ) {
+        let (kept, teller, project) = (self.kept.clone(), self.teller.clone(), project.clone());
+
+        transaction.after_commit(async move {
+            teller
+                .tell_latest(SceneChanges(project.clone()), &id.to_string(), async {
+                    match kept.summary_of(id).await {
+                        Ok(Some(summary)) => {
+                            Some(SceneStanding::Kept(transformer::to_summary_dto(&summary)))
+                        }
+                        Ok(None) => Some(SceneStanding::Gone(SceneGoneDTO {
+                            gone: id.to_string(),
+                            project: project.to_string(),
+                        })),
+                        Err(_) => None,
+                    }
                 })
                 .await;
         });
@@ -185,6 +221,22 @@ impl SceneCatalog for TellingScenes {
             .note_opening(transaction, id, project, opening, version)
             .await?;
         self.tell_after(transaction, id, project);
+
+        Ok(())
+    }
+
+    async fn note_trashing(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+        project: &ProjectLink,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<(), CatalogError> {
+        self.kept
+            .note_trashing(transaction, id, project, in_the_trash, version)
+            .await?;
+        self.tell_standing_after(transaction, id, project);
 
         Ok(())
     }

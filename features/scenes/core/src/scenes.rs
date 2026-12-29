@@ -566,6 +566,30 @@ impl ScenesCore {
         })
     }
 
+    /// Notes in the catalog whether a scene lies in the trash, as of the version the scene was at.
+    pub async fn catalogue_trashing(
+        &self,
+        within: Option<&mut Transaction>,
+        scene: &str,
+        project: &str,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<(), ScenesError> {
+        transactions::joining!(&*self.transactions, within, |transaction| {
+            self.catalog
+                .note_trashing(
+                    transaction,
+                    scene.parse()?,
+                    &ProjectLink::from(project),
+                    in_the_trash,
+                    version,
+                )
+                .await?;
+
+            Ok(())
+        })
+    }
+
     pub async fn forget_scene(
         &self,
         within: Option<&mut Transaction>,

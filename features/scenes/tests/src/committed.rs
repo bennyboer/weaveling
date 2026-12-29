@@ -44,6 +44,14 @@ pub trait Committed {
         version: u64,
     ) -> Result<(), CatalogError>;
 
+    async fn note_trashing_committed(
+        &self,
+        id: SceneId,
+        project: &ProjectLink,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<(), CatalogError>;
+
     async fn forget_committed(
         &self,
         id: SceneId,
@@ -90,6 +98,21 @@ impl<C: SceneCatalog + ?Sized> Committed for C {
     ) -> Result<(), CatalogError> {
         let mut transaction = begun().await;
         self.note_opening(&mut transaction, id, project, opening, version)
+            .await?;
+        finished(transaction).await;
+
+        Ok(())
+    }
+
+    async fn note_trashing_committed(
+        &self,
+        id: SceneId,
+        project: &ProjectLink,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<(), CatalogError> {
+        let mut transaction = begun().await;
+        self.note_trashing(&mut transaction, id, project, in_the_trash, version)
             .await?;
         finished(transaction).await;
 

@@ -18,6 +18,8 @@ struct Kept {
     title_version: u64,
     opening: String,
     opening_version: Option<u64>,
+    in_the_trash: bool,
+    trash_version: u64,
 }
 
 impl Kept {
@@ -28,6 +30,8 @@ impl Kept {
             title_version: 0,
             opening: String::new(),
             opening_version: None,
+            in_the_trash: false,
+            trash_version: 0,
         }
     }
 }
@@ -157,6 +161,24 @@ impl SceneCatalog for InMemorySceneCatalog {
         .await
     }
 
+    async fn note_trashing(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+        project: &ProjectLink,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.change(transaction, id, project, |kept| {
+            if kept.trash_version < version {
+                kept.in_the_trash = in_the_trash;
+                kept.trash_version = version;
+            }
+        })
+        .await
+    }
+
     async fn forget(
         &self,
         transaction: &mut Transaction,
@@ -175,7 +197,12 @@ impl SceneCatalog for InMemorySceneCatalog {
     }
 
     async fn summary_of(&self, id: SceneId) -> Result<Option<SceneSummary>, CatalogError> {
-        Ok(self.read().kept.get(&id).map(|kept| to_summary(id, kept)))
+        Ok(self
+            .read()
+            .kept
+            .get(&id)
+            .filter(|kept| !kept.in_the_trash)
+            .map(|kept| to_summary(id, kept)))
     }
 
     async fn in_project_after(
@@ -188,7 +215,11 @@ impl SceneCatalog for InMemorySceneCatalog {
             .read()
             .kept
             .iter()
-            .filter(|(id, kept)| &kept.project == project && after.is_none_or(|last| **id > last))
+            .filter(|(id, kept)| {
+                &kept.project == project
+                    && !kept.in_the_trash
+                    && after.is_none_or(|last| **id > last)
+            })
             .take(at_most)
             .map(|(id, kept)| to_summary(*id, kept))
             .collect())

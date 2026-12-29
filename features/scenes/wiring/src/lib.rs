@@ -1,3 +1,4 @@
+mod purging;
 mod telling;
 
 use std::sync::Arc;
@@ -22,9 +23,10 @@ use scenes_sync::LiveScenes;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
-use trash_keeping::{InMemoryTrash, Trash};
+use trash_keeping::{InMemoryTrash, PurgeTheTrash, Trash};
 use wiring::{Context, Feature, Heard, Settling, Snapshots, Unprepared, Wired};
 
+use crate::purging::ScenesPurge;
 use crate::telling::TellTheUntold;
 
 pub struct Ports {
@@ -122,6 +124,12 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
         ])
         .settling_before_stopping(vec![Arc::new(SettlingLiveScenes(live.clone()))])
         .doing_chores(vec![
+            Arc::new(PurgeTheTrash::new(
+                "purge-the-scenes-trash",
+                ports.trash.clone(),
+                Arc::new(ScenesPurge::of(core.clone())),
+                context.clock.clone(),
+            )),
             Arc::new(TellTheUntold::of(live)),
             Arc::new(ForgetOldTombstones::of(
                 "forget-old-scene-tombstones",
@@ -332,7 +340,7 @@ mod tests {
 
     use clock::FixedClock;
     use messaging::{InMemoryDeliveries, InProcessDispatcher};
-    use scenes_core::{ProjectLink, SceneId};
+    use scenes_core::{KIND, ProjectLink, SceneId};
     use time::{Duration, OffsetDateTime};
     use tombstones::TOMBSTONES_KEPT_FOR;
 
@@ -356,7 +364,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_feature_tells_what_is_left_untold_and_forgets_its_old_tombstones_and_hearings_as_chores()
+    async fn the_feature_purges_its_trash_tells_what_is_left_untold_and_forgets_its_old_tombstones_and_hearings_as_chores()
      {
         // given: a wired feature
         let context = a_context();
@@ -390,11 +398,12 @@ mod tests {
         }
 
         // when: its chores are taken
-        let [telling, tombstones, hearings] = wired.chores.as_slice() else {
-            panic!("the feature hands over three chores");
+        let [purging, telling, tombstones, hearings] = wired.chores.as_slice() else {
+            panic!("the feature hands over four chores");
         };
 
-        // then: they count, forget tombstones, their own and those of who may do what, and forget hearings
+        // then: they purge the trash, count, forget tombstones, their own and those of who may do what, and forget hearings
+        assert_eq!(purging.named(), "purge-the-scenes-trash");
         assert_eq!(telling.named(), "tell-scenes-left-untold");
         assert_eq!(tombstones.named(), "forget-old-scene-tombstones");
         assert_eq!(hearings.named(), "forget-old-scene-hearings");
@@ -415,6 +424,56 @@ mod tests {
                 .await
                 .expect("the chore should be carried out"),
             1
+        );
+    }
+
+    #[tokio::test]
+    async fn the_purging_chore_takes_a_scene_out_of_the_trash_once_its_time_is_over() {
+        // given: a wired feature
+        let context = a_context();
+        let ports = SceneFeature::in_memory(&context, None)
+            .await
+            .expect("the ports should be ready");
+        let wired = SceneFeature::wire(&ports, &context)
+            .await
+            .expect("the feature should be wired");
+        // and: a scene in its trash whose time is over, already gone with its project
+        let scene = SceneId::generate(NOW).to_string();
+        let mut transaction = ports
+            .transactions
+            .begin()
+            .await
+            .expect("beginning should succeed");
+        ports
+            .trash
+            .put_into(&mut transaction, KIND, &scene, NOW)
+            .await
+            .expect("putting into the trash should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("finishing should succeed");
+
+        // when: the purging chore is carried out
+        let purging = wired
+            .chores
+            .iter()
+            .find(|chore| chore.named() == "purge-the-scenes-trash")
+            .expect("the feature purges its trash");
+        let purged = purging
+            .carry_out()
+            .await
+            .expect("the chore should be carried out");
+
+        // then: the scene is purged and the trash is empty
+        assert_eq!(purged, 1);
+        assert_eq!(
+            ports
+                .trash
+                .due(context.clock.now(), 10)
+                .await
+                .expect("asking the trash should succeed"),
+            []
         );
     }
 }

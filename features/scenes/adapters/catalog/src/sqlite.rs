@@ -38,8 +38,18 @@ const NOTE_OPENING: &str = "
     WHERE scene_catalog.opening_version <= excluded.opening_version
 ";
 
+const NOTE_TRASHING: &str = "
+    INSERT INTO scene_catalog (scene, project, in_the_trash, trash_version)
+    SELECT ?1, ?2, ?3, ?4
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'scene' AND id = ?1)
+    ON CONFLICT (scene) DO UPDATE
+    SET in_the_trash = excluded.in_the_trash, trash_version = excluded.trash_version
+    WHERE scene_catalog.trash_version < excluded.trash_version
+";
+
 const SUMMARY_OF: &str = "
-    SELECT scene, project, title, opening FROM scene_catalog WHERE scene = ?1
+    SELECT scene, project, title, opening FROM scene_catalog
+    WHERE scene = ?1 AND in_the_trash = 0
 ";
 
 const FORGET: &str = "DELETE FROM scene_catalog WHERE scene = ?1";
@@ -47,7 +57,7 @@ const FORGET: &str = "DELETE FROM scene_catalog WHERE scene = ?1";
 const IN_PROJECT_AFTER: &str = "
     SELECT scene, project, title, opening
     FROM scene_catalog
-    WHERE project = ?1 AND scene > ?2
+    WHERE project = ?1 AND scene > ?2 AND in_the_trash = 0
     ORDER BY scene
     LIMIT ?3
 ";
@@ -165,6 +175,26 @@ impl SceneCatalog for SqliteSceneCatalog {
             .bind(id.to_string())
             .bind(project.to_string())
             .bind(opening)
+            .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
+    }
+
+    async fn note_trashing(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+        project: &ProjectLink,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(NOTE_TRASHING)
+            .bind(id.to_string())
+            .bind(project.to_string())
+            .bind(in_the_trash)
             .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await

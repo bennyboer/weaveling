@@ -110,6 +110,22 @@ impl<K: SceneCatalog> Committing<'_, K> {
         Ok(())
     }
 
+    async fn note_trashing(
+        &self,
+        id: SceneId,
+        project: &ProjectLink,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<(), CatalogError> {
+        let mut transaction = self.begun().await;
+        self.kept
+            .note_trashing(&mut transaction, id, project, in_the_trash, version)
+            .await?;
+        Self::finished(transaction).await;
+
+        Ok(())
+    }
+
     async fn forget(
         &self,
         id: SceneId,
@@ -253,6 +269,20 @@ async fn opened(
         .note_opening(id, &a_project("project_1"), opening, version)
         .await
         .expect("noting an opening should succeed");
+}
+
+async fn trashed(catalog: &Committing<'_, impl SceneCatalog>, id: SceneId, version: u64) {
+    catalog
+        .note_trashing(id, &a_project("project_1"), true, version)
+        .await
+        .expect("noting should succeed");
+}
+
+async fn restored(catalog: &Committing<'_, impl SceneCatalog>, id: SceneId, version: u64) {
+    catalog
+        .note_trashing(id, &a_project("project_1"), false, version)
+        .await
+        .expect("noting should succeed");
 }
 
 async fn forgotten(catalog: &Committing<'_, impl SceneCatalog>, id: SceneId) {
@@ -948,6 +978,107 @@ pub async fn a_claim_made_in_a_transaction_that_is_dropped_was_never_made(
     );
 }
 
+pub async fn a_scene_in_the_trash_is_neither_listed_nor_summed_up(
+    catalog: &Committing<'_, impl SceneCatalog>,
+) {
+    // given: two named scenes
+    let kept = a_scene(1_000);
+    let thrown = a_scene(2_000);
+    remembered(catalog, kept).await;
+    retitled(catalog, kept, "The loom", 1).await;
+    remembered(catalog, thrown).await;
+    retitled(catalog, thrown, "The weft", 1).await;
+
+    // when: one goes into the trash
+    trashed(catalog, thrown, 2).await;
+
+    // then: only the other is listed
+    assert_eq!(
+        listed(catalog, "project_1").await,
+        vec![a_summary(kept, "The loom", "")]
+    );
+    // and: the one in the trash has no summary
+    assert_eq!(
+        catalog
+            .summary_of(thrown)
+            .await
+            .expect("asking should succeed"),
+        None
+    );
+}
+
+pub async fn a_restored_scene_is_listed_again_as_it_was(
+    catalog: &Committing<'_, impl SceneCatalog>,
+) {
+    // given: a named scene in the trash
+    let id = a_scene(1_000);
+    remembered(catalog, id).await;
+    retitled(catalog, id, "The loom", 1).await;
+    opened(catalog, id, "Once there was", 1).await;
+    trashed(catalog, id, 2).await;
+
+    // when: it is restored
+    restored(catalog, id, 3).await;
+
+    // then: it is listed with its title and opening
+    assert_eq!(
+        listed(catalog, "project_1").await,
+        vec![a_summary(id, "The loom", "Once there was")]
+    );
+    assert_eq!(
+        catalog.summary_of(id).await.expect("asking should succeed"),
+        Some(a_summary(id, "The loom", "Once there was"))
+    );
+}
+
+pub async fn a_late_trashing_does_not_undo_a_newer_restoring(
+    catalog: &Committing<'_, impl SceneCatalog>,
+) {
+    // given: a remembered scene
+    let id = a_scene(1_000);
+    remembered(catalog, id).await;
+
+    // when: its restoring arrives before its trashing
+    restored(catalog, id, 3).await;
+    trashed(catalog, id, 2).await;
+
+    // then: it is listed
+    assert_eq!(
+        listed(catalog, "project_1").await,
+        vec![a_summary(id, "", "")],
+        "the version tells which came last, whatever order they arrive in"
+    );
+}
+
+pub async fn a_scene_trashed_before_it_was_remembered_stays_out_of_the_list(
+    catalog: &Committing<'_, impl SceneCatalog>,
+) {
+    // given: a scene trashed before its creation arrived
+    let id = a_scene(1_000);
+    trashed(catalog, id, 2).await;
+
+    // when: its creation arrives
+    remembered(catalog, id).await;
+
+    // then: it is not listed
+    assert!(listed(catalog, "project_1").await.is_empty());
+}
+
+pub async fn nothing_trashed_after_a_scene_was_forgotten_brings_it_back(
+    catalog: &Committing<'_, impl SceneCatalog>,
+) {
+    // given: a forgotten scene
+    let id = a_scene(1_000);
+    remembered(catalog, id).await;
+    forgotten(catalog, id).await;
+
+    // when: a late restoring arrives
+    restored(catalog, id, 3).await;
+
+    // then: it is not listed
+    assert!(listed(catalog, "project_1").await.is_empty());
+}
+
 macro_rules! restyling_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
@@ -1000,6 +1131,23 @@ macro_rules! conformance_tests {
             a_scene_named_before_it_was_remembered_is_listed_and_keeps_its_name
         );
         $crate::suite::conformance_case!($workbench, the_summary_of_a_scene_is_what_is_kept);
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_scene_in_the_trash_is_neither_listed_nor_summed_up
+        );
+        $crate::suite::conformance_case!($workbench, a_restored_scene_is_listed_again_as_it_was);
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_late_trashing_does_not_undo_a_newer_restoring
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_scene_trashed_before_it_was_remembered_stays_out_of_the_list
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            nothing_trashed_after_a_scene_was_forgotten_brings_it_back
+        );
         $crate::suite::conformance_case!($workbench, a_forgotten_scene_is_not_listed);
         $crate::suite::conformance_case!(
             $workbench,

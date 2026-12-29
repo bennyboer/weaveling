@@ -13,9 +13,11 @@ struct Written {
     title_version: u64,
     opening: String,
     opening_version: Option<u64>,
+    in_the_trash: bool,
+    trash_version: u64,
 }
 
-/// Every scene catalogued with its project, title and opening, each with the version it was told at.
+/// Every scene catalogued with its project, title, opening and whether it lies in the trash, each with the version it was told at.
 /// The tombstones of forgotten scenes are written by the feature's tombstones.
 impl Snapshotted for InMemorySceneCatalog {
     fn held(&self) -> Value {
@@ -30,6 +32,8 @@ impl Snapshotted for InMemorySceneCatalog {
                 title_version: kept.title_version,
                 opening: kept.opening.clone(),
                 opening_version: kept.opening_version,
+                in_the_trash: kept.in_the_trash,
+                trash_version: kept.trash_version,
             })
             .collect();
 
@@ -54,6 +58,8 @@ impl Snapshotted for InMemorySceneCatalog {
                     title_version: each.title_version,
                     opening: each.opening,
                     opening_version: each.opening_version,
+                    in_the_trash: each.in_the_trash,
+                    trash_version: each.trash_version,
                 },
             );
         }

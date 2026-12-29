@@ -4,7 +4,9 @@ CREATE TABLE scene_catalog (
     title          TEXT             NOT NULL DEFAULT '',
     title_version  BIGINT           NOT NULL DEFAULT 0,
     opening        TEXT             NOT NULL DEFAULT '',
-    opening_version BIGINT NOT NULL DEFAULT 0
+    opening_version BIGINT NOT NULL DEFAULT 0,
+    in_the_trash   BOOLEAN          NOT NULL DEFAULT FALSE,
+    trash_version  BIGINT           NOT NULL DEFAULT 0
 );
 
 CREATE INDEX scene_catalog_by_project ON scene_catalog (project, scene);

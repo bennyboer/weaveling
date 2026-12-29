@@ -2,8 +2,8 @@ use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use projects_contract::context::PROJECT;
 use scenes_contract::{
-    CREATED, DELETED, OPENING_CHANGED, OpeningChangedDTO, RETITLED, SceneCreatedDTO,
-    SceneDeletedDTO, SceneRetitledDTO,
+    CREATED, DELETED, OPENING_CHANGED, OpeningChangedDTO, RESTORED, RETITLED, SceneCreatedDTO,
+    SceneDeletedDTO, SceneRestoredDTO, SceneRetitledDTO, SceneTrashedDTO, TRASHED,
 };
 use scenes_core::ScenesCore;
 use transactions::Transaction;
@@ -53,6 +53,30 @@ impl CatalogueScenesListener {
                     )
                     .await?;
             }
+            TRASHED => {
+                let trashed: SceneTrashedDTO = message.payload_as()?;
+                self.scenes
+                    .catalogue_trashing(
+                        Some(transaction),
+                        &trashed.scene,
+                        &trashed.project,
+                        true,
+                        trashed.version,
+                    )
+                    .await?;
+            }
+            RESTORED => {
+                let restored: SceneRestoredDTO = message.payload_as()?;
+                self.scenes
+                    .catalogue_trashing(
+                        Some(transaction),
+                        &restored.scene,
+                        &restored.project,
+                        false,
+                        restored.version,
+                    )
+                    .await?;
+            }
             DELETED => {
                 let deleted: SceneDeletedDTO = message.payload_as()?;
                 let project = eventpublishing::context_in(message)
@@ -78,7 +102,14 @@ impl CatalogueScenesListener {
 #[async_trait::async_trait]
 impl KeptHandler for CatalogueScenesListener {
     const NAME: &'static str = "catalogue-scene";
-    const LISTENS_TO: &'static [&'static str] = &[CREATED, RETITLED, OPENING_CHANGED, DELETED];
+    const LISTENS_TO: &'static [&'static str] = &[
+        CREATED,
+        RETITLED,
+        OPENING_CHANGED,
+        TRASHED,
+        RESTORED,
+        DELETED,
+    ];
 
     async fn take_in(
         &self,

@@ -7,7 +7,7 @@ use clock::FixedClock;
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_contract::{CREATED, DELETED, OPENING_CHANGED, RETITLED};
+use scenes_contract::{CREATED, DELETED, OPENING_CHANGED, RESTORED, RETITLED, TRASHED};
 use scenes_core::{
     CatalogError, ProjectLink, Remembered, SceneCatalog, SceneChange, SceneId, SceneStores,
     SceneSummary, SceneTitle, ScenesCore,
@@ -118,6 +118,17 @@ impl SceneCatalog for OutOfReach {
         Err(out_of_reach())
     }
 
+    async fn note_trashing(
+        &self,
+        _transaction: &mut Transaction,
+        _id: SceneId,
+        _project: &ProjectLink,
+        _in_the_trash: bool,
+        _version: u64,
+    ) -> Result<(), CatalogError> {
+        Err(out_of_reach())
+    }
+
     async fn forget(
         &self,
         _transaction: &mut Transaction,
@@ -197,7 +208,7 @@ fn a_scene() -> SceneId {
 }
 
 #[test]
-fn it_listens_for_what_names_a_scene_and_for_deletions() {
+fn it_listens_for_what_names_a_scene_for_the_trash_and_for_deletions() {
     // when: what it listens to is asked
     let keys: Vec<String> = a_workbench()
         .catalogue
@@ -206,8 +217,18 @@ fn it_listens_for_what_names_a_scene_and_for_deletions() {
         .map(ToString::to_string)
         .collect();
 
-    // then: it is creations, retitlings, openings and deletions
-    assert_eq!(keys, vec![CREATED, RETITLED, OPENING_CHANGED, DELETED]);
+    // then: it is creations, retitlings, openings, trashings, restorings and deletions
+    assert_eq!(
+        keys,
+        vec![
+            CREATED,
+            RETITLED,
+            OPENING_CHANGED,
+            TRASHED,
+            RESTORED,
+            DELETED
+        ]
+    );
 }
 
 #[tokio::test]
@@ -296,6 +317,47 @@ async fn a_scene_is_listed_with_its_newest_title_and_opening() {
         vec![summary(scene, "The loom, again", "Then it spoke.")],
         "a title and an opening are each ordered by the scene's version, not by when either was told or arrived"
     );
+}
+
+#[tokio::test]
+async fn a_scene_in_the_trash_is_left_out_until_it_is_restored() {
+    // given: a catalogued scene with a title
+    let bench = a_workbench();
+    let scene = a_scene();
+    bench.hears(created(scene), 1_000).await;
+    bench.hears(retitled(scene, "The loom", 2), 2_000).await;
+
+    // when: its trashing is heard
+    bench
+        .hears(
+            SceneChange::Trashed {
+                scene,
+                project: a_project(),
+                title: a_title("The loom"),
+                until: clock::at(9_000),
+                version: 3,
+            },
+            3_000,
+        )
+        .await;
+
+    // then: it is not listed
+    assert!(bench.listed().await.is_empty());
+
+    // when: its restoring is heard
+    bench
+        .hears(
+            SceneChange::Restored {
+                scene,
+                project: a_project(),
+                version: 4,
+            },
+            4_000,
+        )
+        .await;
+
+    // then: it is listed again with its title
+    assert_eq!(bench.listed().await, vec![summary(scene, "The loom", "")]);
 }
 
 #[tokio::test]

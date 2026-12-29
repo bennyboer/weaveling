@@ -248,6 +248,42 @@ async fn whoever_follows_the_scenes_of_a_project_is_told_a_scene_once_it_is_dele
 }
 
 #[tokio::test]
+async fn a_scene_put_into_the_trash_is_told_gone_and_once_restored_told_as_it_stands() {
+    // given: a project's scenes followed
+    let mut followed = scenes_followed("project_1").await;
+    // and: a scene of it named
+    let id = a_scene(1_000);
+    retitled(&followed.catalog, id, "The loom", 1).await;
+    told(&mut followed.socket).await;
+
+    // when: the scene goes into the trash
+    followed
+        .catalog
+        .note_trashing_committed(id, &ProjectLink::from("project_1"), true, 2)
+        .await
+        .expect("noting should succeed");
+    let trashed = told(&mut followed.socket).await;
+    // and: is restored
+    followed
+        .catalog
+        .note_trashing_committed(id, &ProjectLink::from("project_1"), false, 3)
+        .await
+        .expect("noting should succeed");
+    let restored = told(&mut followed.socket).await;
+
+    // then: the follower is told it is gone while it lies in the trash
+    assert_eq!(
+        trashed["event"],
+        json!({ "gone": id.to_string(), "project": "project_1" })
+    );
+    // and: told it as it stands once it is back
+    assert_eq!(
+        restored["event"],
+        json!({ "id": id.to_string(), "project": "project_1", "title": "The loom", "opening": "" })
+    );
+}
+
+#[tokio::test]
 async fn a_scene_forgotten_in_a_transaction_that_is_dropped_tells_nobody() {
     // given: a project's scenes followed
     let mut followed = scenes_followed("project_1").await;

@@ -22,6 +22,15 @@ A test sends two hundred updates and fifty compactions at once, and finds every 
 
 **Scenes announce, though they are not event-sourced.** Linking an idea, unlinking one and deleting a scene are told to the rest of the app as `scene.idea-linked`, `scene.idea-unlinked` and `scene.deleted`, written into the scenes outbox **in the same transaction as the change** — so a change that rolls back is never announced, and one that commits always is. Only a real change is announced: linking an idea twice says so once. Writing and retitling announce nothing; they concern no one outside.
 
+**Deleting puts a scene in the trash, for thirty days.** *T6, decided with the user on 2026-12-29, like the ideas' trash.*
+
+- `DELETE /scenes/{id}` calls `ScenesCore::trash`. In one transaction, this marks the scene's row with `trashed_until`, sends `scene.trashed`, and puts the scene into the feature's [trash](../../libraries/trash-keeping/README.md) with `put_into(transaction, "scene", id, until)`. `until` is now plus `KEPT_IN_THE_TRASH_FOR`, which is thirty days. `scene.trashed` carries the title, so the `trash` feature can list it without knowing scenes. Deleting a scene again is not a failure, and it does not extend the time.
+- In the trash, a scene cannot be read and refuses every change with `scene-in-the-trash`. It is not there to be written in live: opening and applying answer as for a scene not found. `catalogue-scene` hears `scene.trashed` and `scene.restored` and marks the catalog's row `in_the_trash`, by version, so the list leaves the scene out and its followers are told it is gone.
+- Owners and authors restore it with `POST /scenes/{id}/restore`, which sends `scene.restored` and takes it out of the trash in one transaction, and delete it for good at once with `POST /scenes/{id}/purge`. Either answers `scene-not-in-the-trash` for a scene not there.
+- The outline keeps a scene in the trash where it was placed, so a restored scene goes back to its place. If its section was removed meanwhile, it went back to the pool with the section's other scenes.
+
+**The purge is today's deletion, thirty days late.** The chore `purge-the-scenes-trash` is `PurgeTheTrash` with `ScenesPurge`. It hands each scene whose time is over to `ScenesCore::purge`, which deletes the scene and takes it out of the trash, in one transaction. So `scene.deleted` is sent as before, and the outline, the catalog and the appearances let go of it as before. A scene deleted with its project meanwhile, or restored, counts as done. The sweep after a project is deleted takes its scenes out of the trash too.
+
 **A scene counts its changes.**
 It has no event stream to number them.
 So it keeps a `version` that every change increases, in the same transaction as the change.
