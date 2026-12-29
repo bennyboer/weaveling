@@ -2,8 +2,15 @@
 # so only a few at once, or together they take more connections than the server allows.
 [test-groups]
 postgres-journeys = { max-threads = 2 }
+# A fleet of three instances opens a pool for every feature on each instance, so only one fleet at a time,
+# next to at most two journeys.
+postgres-fleets = { max-threads = 1 }
 # The journeys on local files wait on each other's locks when too many run at once.
 sqlite-journeys = { max-threads = 4 }
+
+[[profile.default.overrides]]
+filter = "binary(on_postgres_over_nats) & test(/^instances::/)"
+test-group = "postgres-fleets"
 
 [[profile.default.overrides]]
 filter = "binary(on_postgres) | binary(on_postgres_over_nats)"
