@@ -1,6 +1,9 @@
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use scenes_contract::{DELETED, SceneDeletedDTO, WORDS_COUNTED, WordsCountedDTO};
+use scenes_contract::{
+    DELETED, RESTORED, SceneDeletedDTO, SceneRestoredDTO, SceneTrashedDTO, TRASHED, WORDS_COUNTED,
+    WordsCountedDTO,
+};
 use statistics_core::StatisticsCore;
 use transactions::Transaction;
 
@@ -27,6 +30,18 @@ impl ProjectWordCountsListener {
                     )
                     .await?;
             }
+            TRASHED => {
+                let trashed: SceneTrashedDTO = message.payload_as()?;
+                self.statistics
+                    .note_trashing(Some(transaction), &trashed.scene, true, trashed.version)
+                    .await?;
+            }
+            RESTORED => {
+                let restored: SceneRestoredDTO = message.payload_as()?;
+                self.statistics
+                    .note_trashing(Some(transaction), &restored.scene, false, restored.version)
+                    .await?;
+            }
             DELETED => {
                 let deleted: SceneDeletedDTO = message.payload_as()?;
                 self.statistics
@@ -43,7 +58,7 @@ impl ProjectWordCountsListener {
 #[async_trait::async_trait]
 impl KeptHandler for ProjectWordCountsListener {
     const NAME: &'static str = "keep-word-counts";
-    const LISTENS_TO: &'static [&'static str] = &[WORDS_COUNTED, DELETED];
+    const LISTENS_TO: &'static [&'static str] = &[WORDS_COUNTED, TRASHED, RESTORED, DELETED];
     const TAKES_IN_TOGETHER: bool = true;
 
     async fn take_in(

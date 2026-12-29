@@ -3,7 +3,10 @@ use std::sync::Arc;
 use clock::FixedClock;
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
-use scenes_contract::{DELETED, SceneDeletedDTO, WORDS_COUNTED, WordsCountedDTO};
+use scenes_contract::{
+    DELETED, RESTORED, SceneDeletedDTO, SceneRestoredDTO, SceneTrashedDTO, TRASHED, WORDS_COUNTED,
+    WordsCountedDTO,
+};
 use statistics_catalog::InMemoryWordCountCatalog;
 use statistics_core::{ProjectLink, SceneLink, WordCount, WordCountCatalog};
 use statistics_messaging::ProjectWordCountsListener;
@@ -83,6 +86,35 @@ fn deleted(scene: &str) -> Message {
     )
 }
 
+fn trashed(scene: &str, version: u64) -> Message {
+    Message::opening(
+        RoutingKey::parse(TRASHED).expect("a declared key"),
+        serde_json::to_value(SceneTrashedDTO {
+            scene: scene.to_owned(),
+            project: "project_1".to_owned(),
+            title: "A scene".to_owned(),
+            until: "1970-01-31T00:00:00Z".to_owned(),
+            deleted_by: None,
+            version,
+        })
+        .expect("a trashing is plain data"),
+        clock::at(3_000),
+    )
+}
+
+fn restored(scene: &str, version: u64) -> Message {
+    Message::opening(
+        RoutingKey::parse(RESTORED).expect("a declared key"),
+        serde_json::to_value(SceneRestoredDTO {
+            scene: scene.to_owned(),
+            project: "project_1".to_owned(),
+            version,
+        })
+        .expect("a restoring is plain data"),
+        clock::at(4_000),
+    )
+}
+
 fn a_count(scene: &str, words: u64) -> WordCount {
     WordCount {
         scene: SceneLink::from(scene),
@@ -91,7 +123,7 @@ fn a_count(scene: &str, words: u64) -> WordCount {
 }
 
 #[test]
-fn it_listens_for_counts_and_for_deletions() {
+fn it_listens_for_counts_for_the_trash_and_for_deletions() {
     // when: what it listens to is asked
     let keys: Vec<String> = a_workbench()
         .projector
@@ -100,8 +132,8 @@ fn it_listens_for_counts_and_for_deletions() {
         .map(ToString::to_string)
         .collect();
 
-    // then: it is counts and deletions
-    assert_eq!(keys, vec![WORDS_COUNTED, DELETED]);
+    // then: it is counts, the trash and deletions
+    assert_eq!(keys, vec![WORDS_COUNTED, TRASHED, RESTORED, DELETED]);
 }
 
 #[tokio::test]
@@ -133,6 +165,32 @@ async fn a_count_is_ordered_by_the_version_it_was_counted_at_not_by_the_clock() 
         bench.counts_in("project_1").await,
         vec![a_count("scene_1", 50)],
         "two instances' clocks differ, so only the scene's version tells which count is newer"
+    );
+}
+
+#[tokio::test]
+async fn a_scene_in_the_trash_is_left_out_until_it_is_restored() {
+    // given: two counted scenes
+    let bench = a_workbench();
+    bench.hears(counted("scene_1", 42, 1, 1_000)).await;
+    bench.hears(counted("scene_2", 7, 1, 1_000)).await;
+
+    // when: one goes into the trash
+    bench.hears(trashed("scene_1", 3)).await;
+
+    // then: only the other is counted
+    assert_eq!(
+        bench.counts_in("project_1").await,
+        vec![a_count("scene_2", 7)]
+    );
+
+    // when: it is restored
+    bench.hears(restored("scene_1", 4)).await;
+
+    // then: both are counted again
+    assert_eq!(
+        bench.counts_in("project_1").await,
+        vec![a_count("scene_1", 42), a_count("scene_2", 7)]
     );
 }
 

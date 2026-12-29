@@ -23,10 +23,12 @@ impl CatalogError {
 
 /// Personal data: none.
 /// `word_counts` keeps how many words each scene holds, and the scene's prose version they were counted at.
+/// `scenes_in_the_trash` keeps whether each scene lies in the trash, and the scene's version that was told at.
+/// A scene in the trash has its count kept, but it is not among a project's counts until it is restored.
 /// A deleted scene's tombstone, of the kind `scene`, keeps only that it is gone, and since when.
 /// Kept to show how many words a project's scenes hold.
 /// Cleaned up: `keep-word-counts` forgets a scene's count once the scene is deleted.
-/// It lays a tombstone.
+/// It lays a tombstone and forgets whether the scene lay in the trash.
 /// A deleted project's scenes are deleted too, so their counts go the same way.
 /// `forget-old-statistics-tombstones` forgets old tombstones through the feature's `Tombstones`.
 #[async_trait]
@@ -47,5 +49,17 @@ pub trait WordCountCatalog: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
+    /// Notes whether a scene lies in the trash, as told at the scene's version.
+    /// What was told at an older version than the last changes nothing, so a late message cannot undo a newer one.
+    /// Does nothing for a scene that is already forgotten.
+    async fn note_trashing(
+        &self,
+        transaction: &mut Transaction,
+        scene: &SceneLink,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<(), CatalogError>;
+
+    /// Returns the counts of a project's scenes, leaving out the scenes in the trash.
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<WordCount>, CatalogError>;
 }

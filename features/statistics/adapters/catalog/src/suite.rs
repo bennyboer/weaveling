@@ -85,6 +85,23 @@ impl<C: WordCountCatalog> Committing<'_, C> {
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
+    pub async fn note_trashing(
+        &self,
+        scene: &SceneLink,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<(), CatalogError> {
+        transactions::retrying!(self.transactions, |transaction| {
+            self.catalog
+                .note_trashing(transaction, scene, in_the_trash, version)
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(())
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
+
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,
@@ -158,6 +175,99 @@ async fn forgotten_at(catalog: &Committing<'_, impl WordCountCatalog>, scene: &s
         .forget_scene(&a_scene(scene), clock::at(seconds))
         .await
         .expect("forgetting should succeed");
+}
+
+async fn trashed(catalog: &Committing<'_, impl WordCountCatalog>, scene: &str, version: u64) {
+    catalog
+        .note_trashing(&a_scene(scene), true, version)
+        .await
+        .expect("noting should succeed");
+}
+
+async fn restored(catalog: &Committing<'_, impl WordCountCatalog>, scene: &str, version: u64) {
+    catalog
+        .note_trashing(&a_scene(scene), false, version)
+        .await
+        .expect("noting should succeed");
+}
+
+pub async fn a_scene_in_the_trash_is_not_counted(catalog: &Committing<'_, impl WordCountCatalog>) {
+    // given: counts of two scenes
+    kept(catalog, "scene_1", 42, 1).await;
+    kept(catalog, "scene_2", 7, 1).await;
+
+    // when: one scene goes into the trash
+    trashed(catalog, "scene_1", 3).await;
+
+    // then: only the other one's count comes back
+    assert_eq!(
+        counts_in(catalog, "project_1").await,
+        vec![counted("scene_2", 7)]
+    );
+}
+
+pub async fn a_restored_scene_is_counted_again_with_what_it_held(
+    catalog: &Committing<'_, impl WordCountCatalog>,
+) {
+    // given: a counted scene in the trash
+    kept(catalog, "scene_1", 42, 1).await;
+    trashed(catalog, "scene_1", 3).await;
+
+    // when: it is restored
+    restored(catalog, "scene_1", 4).await;
+
+    // then: its count comes back
+    assert_eq!(
+        counts_in(catalog, "project_1").await,
+        vec![counted("scene_1", 42)]
+    );
+}
+
+pub async fn a_late_trashing_does_not_undo_a_newer_restoring(
+    catalog: &Committing<'_, impl WordCountCatalog>,
+) {
+    // given: a counted scene restored
+    kept(catalog, "scene_1", 42, 1).await;
+    restored(catalog, "scene_1", 4).await;
+
+    // when: its older trashing arrives
+    trashed(catalog, "scene_1", 3).await;
+
+    // then: it is still counted
+    assert_eq!(
+        counts_in(catalog, "project_1").await,
+        vec![counted("scene_1", 42)],
+        "the scene's version tells which was told last"
+    );
+}
+
+pub async fn a_scene_trashed_before_it_was_counted_is_not_counted(
+    catalog: &Committing<'_, impl WordCountCatalog>,
+) {
+    // given: a scene in the trash
+    trashed(catalog, "scene_1", 3).await;
+
+    // when: a count of it arrives late
+    kept(catalog, "scene_1", 42, 1).await;
+
+    // then: it is not counted
+    assert!(counts_in(catalog, "project_1").await.is_empty());
+}
+
+pub async fn a_forgotten_scene_is_not_brought_back_by_a_late_restoring(
+    catalog: &Committing<'_, impl WordCountCatalog>,
+) {
+    // given: a counted scene in the trash, forgotten
+    kept(catalog, "scene_1", 42, 1).await;
+    trashed(catalog, "scene_1", 3).await;
+    forgotten(catalog, "scene_1").await;
+
+    // when: a restoring and a count of it arrive late
+    restored(catalog, "scene_1", 4).await;
+    kept(catalog, "scene_1", 43, 2).await;
+
+    // then: it has no count
+    assert!(counts_in(catalog, "project_1").await.is_empty());
 }
 
 pub async fn a_project_nobody_counted_has_no_counts(
@@ -448,6 +558,23 @@ macro_rules! conformance_tests {
             what_was_written_in_a_transaction_that_is_dropped_is_gone
         );
         $crate::suite::conformance_case!($workbench, a_project_nobody_counted_has_no_counts);
+        $crate::suite::conformance_case!($workbench, a_scene_in_the_trash_is_not_counted);
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_restored_scene_is_counted_again_with_what_it_held
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_late_trashing_does_not_undo_a_newer_restoring
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_scene_trashed_before_it_was_counted_is_not_counted
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_forgotten_scene_is_not_brought_back_by_a_late_restoring
+        );
         $crate::suite::conformance_case!($workbench, a_kept_count_comes_back_with_its_project);
         $crate::suite::conformance_case!($workbench, another_project_sees_none_of_them);
         $crate::suite::conformance_case!(

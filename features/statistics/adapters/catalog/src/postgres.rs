@@ -25,7 +25,26 @@ const COUNT_OF: &str = "SELECT words FROM word_counts WHERE scene = $1";
 
 const FORGET: &str = "DELETE FROM word_counts WHERE scene = $1";
 
-const IN_PROJECT: &str = "SELECT scene, words FROM word_counts WHERE project = $1 ORDER BY scene";
+const FORGET_TRASHING: &str = "DELETE FROM scenes_in_the_trash WHERE scene = $1";
+
+const NOTE_TRASHING: &str = "
+    INSERT INTO scenes_in_the_trash (scene, in_the_trash, version)
+    SELECT $1, $2, $3
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'scene' AND id = $1)
+    ON CONFLICT (scene) DO UPDATE
+    SET in_the_trash = excluded.in_the_trash, version = excluded.version
+    WHERE scenes_in_the_trash.version < excluded.version
+";
+
+const IN_PROJECT: &str = "
+    SELECT scene, words FROM word_counts
+    WHERE project = $1
+    AND NOT EXISTS (
+        SELECT 1 FROM scenes_in_the_trash
+        WHERE scenes_in_the_trash.scene = word_counts.scene AND in_the_trash
+    )
+    ORDER BY scene
+";
 
 pub fn migrations() -> Migrator {
     sqlx::migrate!("./migrations/postgres")
@@ -93,6 +112,29 @@ impl WordCountCatalog for PostgresWordCountCatalog {
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(scene.as_str())
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+        sqlx::query(FORGET_TRASHING)
+            .bind(scene.as_str())
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
+    }
+
+    async fn note_trashing(
+        &self,
+        transaction: &mut Transaction,
+        scene: &SceneLink,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(NOTE_TRASHING)
+            .bind(scene.as_str())
+            .bind(in_the_trash)
+            .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;

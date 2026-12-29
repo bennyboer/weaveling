@@ -103,6 +103,22 @@ impl StatisticsCore {
         })
     }
 
+    pub async fn note_trashing(
+        &self,
+        within: Option<&mut Transaction>,
+        scene: &str,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<(), StatisticsError> {
+        transactions::joining!(&*self.transactions, within, |transaction| {
+            self.catalog
+                .note_trashing(transaction, &SceneLink::from(scene), in_the_trash, version)
+                .await?;
+
+            Ok(())
+        })
+    }
+
     pub async fn forget_scene(
         &self,
         within: Option<&mut Transaction>,

@@ -18,7 +18,17 @@ struct Kept {
     version: u64,
 }
 
-type Counts = BTreeMap<SceneLink, Kept>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Trashing {
+    in_the_trash: bool,
+    version: u64,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Counts {
+    words: BTreeMap<SceneLink, Kept>,
+    trashing: BTreeMap<SceneLink, Trashing>,
+}
 
 const SCENE: &str = "scene";
 
@@ -92,7 +102,7 @@ impl WordCountCatalog for InMemoryWordCountCatalog {
             words,
             version,
         };
-        let held = counts.entry(scene.clone()).or_insert(now.clone());
+        let held = counts.words.entry(scene.clone()).or_insert(now.clone());
 
         if held.version <= version {
             *held = now;
@@ -112,16 +122,55 @@ impl WordCountCatalog for InMemoryWordCountCatalog {
             .await
             .map_err(CatalogError::backend)?;
         self.undo_on_rollback(transaction)?;
-        self.write().remove(scene);
+        let mut counts = self.write();
+        counts.words.remove(scene);
+        counts.trashing.remove(scene);
+
+        Ok(())
+    }
+
+    async fn note_trashing(
+        &self,
+        transaction: &mut Transaction,
+        scene: &SceneLink,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<(), CatalogError> {
+        if self
+            .tombstones
+            .is_laid(Some(&mut *transaction), SCENE, scene.as_str())
+            .await
+            .map_err(CatalogError::backend)?
+        {
+            return Ok(());
+        }
+        self.undo_on_rollback(transaction)?;
+        let now = Trashing {
+            in_the_trash,
+            version,
+        };
+        let mut counts = self.write();
+        let held = counts.trashing.entry(scene.clone()).or_insert(now);
+        if held.version < version {
+            *held = now;
+        }
 
         Ok(())
     }
 
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<WordCount>, CatalogError> {
-        Ok(self
-            .read()
+        let counts = self.read();
+
+        Ok(counts
+            .words
             .iter()
             .filter(|(_, kept)| &kept.project == project)
+            .filter(|(scene, _)| {
+                !counts
+                    .trashing
+                    .get(*scene)
+                    .is_some_and(|trashing| trashing.in_the_trash)
+            })
             .map(|(scene, kept)| WordCount {
                 scene: scene.clone(),
                 words: kept.words,

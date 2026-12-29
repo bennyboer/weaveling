@@ -140,6 +140,18 @@ impl WordCountCatalog for TellingWordCounts {
         self.kept.forget_scene(transaction, scene, at).await
     }
 
+    async fn note_trashing(
+        &self,
+        transaction: &mut Transaction,
+        scene: &SceneLink,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<(), CatalogError> {
+        self.kept
+            .note_trashing(transaction, scene, in_the_trash, version)
+            .await
+    }
+
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<WordCount>, CatalogError> {
         self.kept.in_project(project).await
     }

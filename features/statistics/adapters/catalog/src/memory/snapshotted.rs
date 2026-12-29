@@ -3,7 +3,7 @@ use serde_json::Value;
 use snapshots::{Snapshotted, Unreadable};
 use statistics_core::{ProjectLink, SceneLink};
 
-use super::{Counts, InMemoryWordCountCatalog, Kept};
+use super::{Counts, InMemoryWordCountCatalog, Kept, Trashing};
 
 #[derive(Serialize, Deserialize)]
 struct Written {
@@ -13,12 +13,27 @@ struct Written {
     version: u64,
 }
 
+#[derive(Serialize, Deserialize)]
+struct WrittenTrashing {
+    scene: String,
+    in_the_trash: bool,
+    version: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+struct WrittenCounts {
+    words: Vec<Written>,
+    trashing: Vec<WrittenTrashing>,
+}
+
 /// The word count of every scene with its project and the version it was counted at.
+/// Whether each scene lies in the trash, with the version that was told at.
 /// The tombstones of deleted scenes are written by the feature's tombstones.
 impl Snapshotted for InMemoryWordCountCatalog {
     fn held(&self) -> Value {
-        let written: Vec<Written> = self
-            .read()
+        let counts = self.read();
+        let words: Vec<Written> = counts
+            .words
             .iter()
             .map(|(scene, kept)| Written {
                 scene: scene.as_str().to_owned(),
@@ -27,13 +42,23 @@ impl Snapshotted for InMemoryWordCountCatalog {
                 version: kept.version,
             })
             .collect();
+        let trashing: Vec<WrittenTrashing> = counts
+            .trashing
+            .iter()
+            .map(|(scene, trashing)| WrittenTrashing {
+                scene: scene.as_str().to_owned(),
+                in_the_trash: trashing.in_the_trash,
+                version: trashing.version,
+            })
+            .collect();
 
-        snapshots::written(&written)
+        snapshots::written(&WrittenCounts { words, trashing })
     }
 
     fn put_back(&self, held: Value) -> Result<(), Unreadable> {
-        let written: Vec<Written> = snapshots::read(held)?;
-        let counts: Counts = written
+        let written: WrittenCounts = snapshots::read(held)?;
+        let words = written
+            .words
             .into_iter()
             .map(|each| {
                 (
@@ -46,7 +71,20 @@ impl Snapshotted for InMemoryWordCountCatalog {
                 )
             })
             .collect();
-        *self.write() = counts;
+        let trashing = written
+            .trashing
+            .into_iter()
+            .map(|each| {
+                (
+                    SceneLink::from(each.scene),
+                    Trashing {
+                        in_the_trash: each.in_the_trash,
+                        version: each.version,
+                    },
+                )
+            })
+            .collect();
+        *self.write() = Counts { words, trashing };
 
         Ok(())
     }

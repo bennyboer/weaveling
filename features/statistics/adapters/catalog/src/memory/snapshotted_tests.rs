@@ -8,7 +8,7 @@ use super::InMemoryWordCountCatalog;
 
 #[tokio::test]
 async fn the_word_counts_put_back_read_as_they_were() {
-    // given: two scenes of a project counted
+    // given: two scenes of a project counted, one of them in the trash
     let catalog = InMemoryWordCountCatalog::new(InMemoryTombstones::new());
     let project = ProjectLink::from("project_1");
     let mut transaction = InMemoryTransactions::new()
@@ -35,6 +35,10 @@ async fn the_word_counts_put_back_read_as_they_were() {
         )
         .await
         .expect("keeping should succeed");
+    catalog
+        .note_trashing(&mut transaction, &SceneLink::from("scene_2"), true, 2)
+        .await
+        .expect("noting should succeed");
     transaction
         .finish()
         .await
@@ -46,24 +50,18 @@ async fn the_word_counts_put_back_read_as_they_were() {
         .put_back(catalog.held())
         .expect("the catalog reads back what it wrote");
 
-    // then: the project counts the same words
+    // then: the project counts the same words, leaving out the scene in the trash
     assert_eq!(
         begun_anew
             .in_project(&project)
             .await
             .expect("reading should succeed"),
-        vec![
-            WordCount {
-                scene: SceneLink::from("scene_1"),
-                words: 120,
-            },
-            WordCount {
-                scene: SceneLink::from("scene_2"),
-                words: 45,
-            },
-        ]
+        vec![WordCount {
+            scene: SceneLink::from("scene_1"),
+            words: 120,
+        }]
     );
-    // and: it holds what the catalog held, versions included
+    // and: it holds what the catalog held, versions and the trash included
     assert_eq!(begun_anew.held(), catalog.held());
 }
 
