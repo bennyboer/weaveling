@@ -1,24 +1,19 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use authorizing::AllowingEverything;
-use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
-use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
+use scenes_catalog::InMemorySceneCatalog;
 use scenes_contract::{CREATED, DELETED, OPENING_CHANGED, RESTORED, RETITLED, TRASHED};
 use scenes_core::{
-    CatalogError, ProjectLink, Remembered, SceneCatalog, SceneChange, SceneId, SceneStores,
-    SceneSummary, SceneTitle, ScenesCore,
+    CatalogError, ProjectLink, SceneCatalog, SceneChange, SceneId, SceneSummary, SceneTitle,
 };
 use scenes_messaging::CatalogueScenesListener;
-use scenes_store::InMemorySceneStore;
 use serde_json::json;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transactions::{InMemoryTransactions, Transaction};
-use trash_keeping::InMemoryTrash;
 
 use crate::committed::Committed;
 
@@ -44,25 +39,14 @@ fn a_listener_cataloguing_in(
     let clock = Arc::new(FixedClock::new(clock::at(1_000)));
 
     Inboxed::new(
-        CatalogueScenesListener::new(ScenesCore::new(
-            SceneStores {
-                store: Arc::new(InMemorySceneStore::new()),
-                transactions: transactions.clone(),
-                catalog,
-                tombstones: Arc::new(tombstones.clone()),
-                tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
-                trash: Arc::new(InMemoryTrash::new()),
-            },
-            Remembered {
-                belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-                projects: Arc::new(projects_support::InMemoryKnownProjects::new(
-                    tombstones.clone(),
-                )),
-                access: crate::kept::heard_of_nobody(),
-            },
-            Arc::new(AllowingEverything),
-            clock.clone(),
-        )),
+        CatalogueScenesListener::new(
+            crate::building::scenes()
+                .tombstones(tombstones.clone())
+                .transactions(transactions.clone())
+                .catalog(catalog)
+                .clock(clock.clone())
+                .built(),
+        ),
         transactions,
         Arc::new(InMemoryInbox::new(clock)),
     )
@@ -449,25 +433,10 @@ async fn the_tombstone_of_a_deleted_scene_is_laid_when_it_was_deleted() {
             5_000,
         )
         .await;
-    let scenes = ScenesCore::new(
-        SceneStores {
-            store: Arc::new(InMemorySceneStore::new()),
-            transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: bench.catalog.clone(),
-            tombstones: Arc::new(bench.tombstones.clone()),
-            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
-            trash: Arc::new(InMemoryTrash::new()),
-        },
-        Remembered {
-            belongings: Arc::new(InMemoryBelongings::new(bench.tombstones.clone())),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
-                bench.tombstones.clone(),
-            )),
-            access: crate::kept::heard_of_nobody(),
-        },
-        Arc::new(AllowingEverything),
-        Arc::new(FixedClock::new(clock::at(1_000))),
-    );
+    let scenes = crate::building::scenes()
+        .tombstones(bench.tombstones.clone())
+        .catalog(bench.catalog.clone())
+        .built();
 
     // then: its tombstone was laid at the deletion and is forgotten once
     for (before, forgotten) in [

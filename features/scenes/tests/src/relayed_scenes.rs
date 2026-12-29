@@ -1,46 +1,18 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use authorizing::AllowingEverything;
-use belongings::InMemoryBelongings;
-use clock::FixedClock;
 use eventsourcing::Agent;
 use messaging::{Broadcasting, InProcessBroadcasting};
-use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::{FRAGMENT, Remembered, SceneStores, ScenesCore};
-use scenes_store::InMemorySceneStore;
+use scenes_core::{FRAGMENT, ScenesCore};
 use scenes_sync::{LiveScenes, Message, Overheard, Presence};
 use tokio::sync::broadcast::Receiver;
-use tombstones::InMemoryTombstones;
-use transactions::InMemoryTransactions;
-use trash_keeping::InMemoryTrash;
 use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
 const A_PROJECT: &str = "project_1";
 const A_WRITER: usize = 1;
 
 fn a_scenes_core() -> ScenesCore {
-    let tombstones = InMemoryTombstones::new();
-
-    ScenesCore::new(
-        SceneStores {
-            store: Arc::new(InMemorySceneStore::new()),
-            transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones.clone()),
-            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
-            trash: Arc::new(InMemoryTrash::new()),
-        },
-        Remembered {
-            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
-                tombstones.clone(),
-            )),
-            access: crate::kept::heard_of_nobody(),
-        },
-        Arc::new(AllowingEverything),
-        Arc::new(FixedClock::new(clock::at(1_000))),
-    )
+    crate::building::scenes().built()
 }
 
 async fn two_instances(core: &ScenesCore) -> (LiveScenes, LiveScenes) {

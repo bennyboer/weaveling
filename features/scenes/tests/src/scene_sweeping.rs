@@ -4,22 +4,20 @@ use std::sync::{Arc, Mutex};
 
 use access::Role;
 use async_trait::async_trait;
-use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent};
 use messaging::{FakePublisher, Listener, Message, RoutingKey};
 use projects_contract::DELETED;
-use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
+use scenes_catalog::InMemoryQuotationRestylingTasks;
 use scenes_contract::{MORE_TO_SWEEP, MoreToSweepDTO};
 use scenes_core::{
-    Block, IdeaLink, ProjectLink, QuotationRestylingTasks, Remembered, Scene, SceneId, SceneStore,
-    SceneStores, SceneTitle, ScenesCore, ScenesError, StoreError,
+    Block, IdeaLink, ProjectLink, QuotationRestylingTasks, Scene, SceneId, SceneStore, SceneTitle,
+    ScenesCore, ScenesError, StoreError,
 };
 use scenes_messaging::DeleteOnProjectDeletedListener;
 use scenes_store::InMemorySceneStore;
 use serde_json::json;
 use time::OffsetDateTime;
-use tombstones::InMemoryTombstones;
 use transactions::{InMemoryTransactions, Transaction, Transactions};
 use trash_keeping::{InMemoryTrash, Trash};
 
@@ -240,28 +238,15 @@ async fn a_workbench(at_most: usize) -> Wired {
         created: AtomicUsize::new(0),
     });
     let kept = Kept::default();
-    let tombstones = InMemoryTombstones::new();
     let tasks = Arc::new(InMemoryQuotationRestylingTasks::new());
     let trash = Arc::new(InMemoryTrash::new());
-    let scenes = ScenesCore::new(
-        SceneStores {
-            store: store.clone(),
-            transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones.clone()),
-            tasks: tasks.clone(),
-            trash: trash.clone(),
-        },
-        Remembered {
-            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
-                tombstones.clone(),
-            )),
-            access: kept.access.clone(),
-        },
-        kept.authorizer(),
-        clock.clone(),
-    );
+    let scenes = crate::building::scenes()
+        .store(store.clone())
+        .tasks(tasks.clone())
+        .trash(trash.clone())
+        .kept(&kept)
+        .clock(clock.clone())
+        .built();
     for project in [A_PROJECT, ANOTHER_PROJECT] {
         kept.give(&scenes, project, "account_ada", Some(Role::Owner))
             .await;

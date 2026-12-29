@@ -1,20 +1,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use authorizing::AllowingEverything;
-use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::Agent;
 use messaging::FakePublisher;
 use outbox::{InMemoryOutbox, Outbox};
-use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
 use scenes_contract::{ASSETS_CHANGED, SceneAssetsChangedDTO};
-use scenes_core::{FRAGMENT, Remembered, SceneId, SceneStores, ScenesCore};
+use scenes_core::{FRAGMENT, SceneId, ScenesCore};
 use scenes_store::InMemorySceneStore;
 use scenes_sync::{LiveScenes, Message, Presence};
-use tombstones::InMemoryTombstones;
-use transactions::InMemoryTransactions;
-use trash_keeping::InMemoryTrash;
 use yrs::types::xml::XmlOut;
 use yrs::{
     Doc, ReadTxn, Transact, TransactionMut, Xml, XmlElementPrelim, XmlFragment, XmlFragmentRef,
@@ -34,30 +28,14 @@ pub(crate) fn a_workbench() -> Wired {
     let clock = Arc::new(FixedClock::new(clock::at(1_000)));
     let published = Arc::new(FakePublisher::default());
     let outbox = Arc::new(InMemoryOutbox::new(published.clone(), clock.clone()));
-    let tombstones = InMemoryTombstones::new();
-    let scenes = ScenesCore::new(
-        SceneStores {
-            store: Arc::new(InMemorySceneStore::new().enqueuing_to(
-                outbox.clone(),
-                clock.clone(),
-                scenes_messaging::message_for,
-            )),
-            transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones.clone()),
-            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
-            trash: Arc::new(InMemoryTrash::new()),
-        },
-        Remembered {
-            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
-                tombstones.clone(),
-            )),
-            access: crate::kept::heard_of_nobody(),
-        },
-        Arc::new(AllowingEverything),
-        clock,
-    );
+    let scenes = crate::building::scenes()
+        .store(Arc::new(InMemorySceneStore::new().enqueuing_to(
+            outbox.clone(),
+            clock.clone(),
+            scenes_messaging::message_for,
+        )))
+        .clock(clock)
+        .built();
 
     Wired {
         live: LiveScenes::new(scenes.clone()),

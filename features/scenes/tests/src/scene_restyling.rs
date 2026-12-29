@@ -2,26 +2,20 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use authorizing::AllowingEverything;
-use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::Agent;
 use messaging::{FakePublisher, Listener, Message, RoutingKey};
 use projects_contract::QUOTATION_CHANGED;
 use quotation::QuotationMarks;
-use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
+use scenes_catalog::InMemoryQuotationRestylingTasks;
 use scenes_contract::{FRAGMENT, MORE_QUOTATION_MARKS_TO_RESTYLE, MoreQuotationMarksToRestyleDTO};
 use scenes_core::{
-    ProjectLink, QuotationRestylingProgress, QuotationRestylingTasks, Remembered, SceneId,
-    SceneRestyler, SceneStores, ScenesCore, ScenesError, StoreError,
+    ProjectLink, QuotationRestylingProgress, QuotationRestylingTasks, SceneId, SceneRestyler,
+    ScenesCore, ScenesError, StoreError,
 };
 use scenes_messaging::RestyleOnQuotationChangedListener;
-use scenes_store::InMemorySceneStore;
 use scenes_sync::LiveScenes;
 use serde_json::json;
-use tombstones::InMemoryTombstones;
-use transactions::InMemoryTransactions;
-use trash_keeping::InMemoryTrash;
 use yrs::types::Attrs;
 use yrs::{
     Any, Doc, ReadTxn, StateVector, Text, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim,
@@ -102,26 +96,7 @@ struct Wired {
 
 fn a_workbench(at_most: usize) -> Wired {
     let tasks = Arc::new(InMemoryQuotationRestylingTasks::new());
-    let tombstones = InMemoryTombstones::new();
-    let scenes = ScenesCore::new(
-        SceneStores {
-            store: Arc::new(InMemorySceneStore::new()),
-            transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones.clone()),
-            tasks: tasks.clone(),
-            trash: Arc::new(InMemoryTrash::new()),
-        },
-        Remembered {
-            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
-                tombstones.clone(),
-            )),
-            access: crate::kept::heard_of_nobody(),
-        },
-        Arc::new(AllowingEverything),
-        Arc::new(FixedClock::new(clock::at(1_000))),
-    );
+    let scenes = crate::building::scenes().tasks(tasks.clone()).built();
     let live = LiveScenes::new(scenes.clone());
 
     restyling_with(scenes, tasks, live.clone(), Arc::new(live), at_most)

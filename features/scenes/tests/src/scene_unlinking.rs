@@ -1,20 +1,14 @@
 use std::sync::Arc;
 
-use authorizing::AllowingEverything;
-use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::Agent;
 use ideas_contract::{CAPTURED, DELETED};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey, Subscription};
-use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::{IdeaLink, Remembered, SceneId, SceneStores, ScenesCore, ScenesError};
+use scenes_core::{IdeaLink, SceneId, ScenesCore, ScenesError};
 use scenes_messaging::{RememberProjectsOfIdeasListener, UnlinkOnDeleteListener};
-use scenes_store::InMemorySceneStore;
 use serde_json::json;
-use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
-use trash_keeping::InMemoryTrash;
 
 const A_PROJECT: &str = "project_1";
 
@@ -27,26 +21,10 @@ struct Wired {
 fn a_workbench() -> Wired {
     let transactions = Arc::new(InMemoryTransactions::new());
     let clock = Arc::new(FixedClock::new(clock::at(1_000)));
-    let tombstones = InMemoryTombstones::new();
-    let scenes = ScenesCore::new(
-        SceneStores {
-            store: Arc::new(InMemorySceneStore::new()),
-            transactions: transactions.clone(),
-            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones.clone()),
-            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
-            trash: Arc::new(InMemoryTrash::new()),
-        },
-        Remembered {
-            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
-                tombstones.clone(),
-            )),
-            access: crate::kept::heard_of_nobody(),
-        },
-        Arc::new(AllowingEverything),
-        clock.clone(),
-    );
+    let scenes = crate::building::scenes()
+        .transactions(transactions.clone())
+        .clock(clock.clone())
+        .built();
 
     Wired {
         unlink: Inboxed::new(

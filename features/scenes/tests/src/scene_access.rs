@@ -1,21 +1,16 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent};
 use inbox::{InMemoryInbox, Inboxed, KeptHandler};
 use members_contract::{ABANDONED, DISBANDED, FOUNDED, JOINED, LEFT, REMOVED, ROLE_CHANGED, role};
 use messaging::{Listener, Message, RoutingKey};
 use projects_contract::{RESTORED, TRASHED};
-use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::{Access, Remembered, Scene, SceneStores, ScenesCore};
+use scenes_core::{Access, Scene, ScenesCore};
 use scenes_messaging::{RememberRolesListener, RememberStandingListener};
-use scenes_store::InMemorySceneStore;
 use serde_json::{Value, json};
-use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
-use trash_keeping::InMemoryTrash;
 
 use crate::kept::Kept;
 
@@ -40,26 +35,7 @@ fn inboxed<L: KeptHandler>(listener: L) -> Inboxed<L> {
 
 fn a_workbench() -> Heard {
     let kept = Kept::default();
-    let tombstones = InMemoryTombstones::new();
-    let scenes = ScenesCore::new(
-        SceneStores {
-            store: Arc::new(InMemorySceneStore::new()),
-            transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones.clone()),
-            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
-            trash: Arc::new(InMemoryTrash::new()),
-        },
-        Remembered {
-            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
-                tombstones.clone(),
-            )),
-            access: kept.access.clone(),
-        },
-        kept.authorizer(),
-        Arc::new(FixedClock::new(clock::at(1_000))),
-    );
+    let scenes = crate::building::scenes().kept(&kept).built();
 
     Heard {
         roles: inboxed(RememberRolesListener::new(scenes.clone())),

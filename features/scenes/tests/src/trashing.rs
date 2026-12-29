@@ -1,17 +1,10 @@
 use std::fmt::Debug;
 use std::sync::Arc;
 
-use authorizing::AllowingEverything;
-use belongings::InMemoryBelongings;
 use clock::{Clock, FixedClock};
 use eventsourcing::Agent;
-use projects_support::InMemoryKnownProjects;
-use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::{KIND, Remembered, SceneStores, ScenesCore, ScenesError, StoreError};
-use scenes_store::InMemorySceneStore;
+use scenes_core::{KIND, ScenesCore, ScenesError, StoreError};
 use time::{Duration, OffsetDateTime};
-use tombstones::InMemoryTombstones;
-use transactions::InMemoryTransactions;
 use trash_keeping::{InMemoryTrash, KEPT_IN_THE_TRASH_FOR, Purge, Trash, Trashed};
 
 const A_PROJECT: &str = "project_1";
@@ -25,24 +18,10 @@ struct Bench {
 fn bench() -> Bench {
     let clock = Arc::new(FixedClock::new(clock::at(1_000)));
     let trash = Arc::new(InMemoryTrash::new());
-    let tombstones = InMemoryTombstones::new();
-    let scenes = ScenesCore::new(
-        SceneStores {
-            store: Arc::new(InMemorySceneStore::new()),
-            transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones.clone()),
-            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
-            trash: trash.clone(),
-        },
-        Remembered {
-            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-            projects: Arc::new(InMemoryKnownProjects::new(tombstones.clone())),
-            access: crate::kept::heard_of_nobody(),
-        },
-        Arc::new(AllowingEverything),
-        clock.clone(),
-    );
+    let scenes = crate::building::scenes()
+        .trash(trash.clone())
+        .clock(clock.clone())
+        .built();
 
     Bench {
         scenes,

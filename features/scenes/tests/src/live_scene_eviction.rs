@@ -4,23 +4,17 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use async_trait::async_trait;
-use authorizing::AllowingEverything;
-use belongings::InMemoryBelongings;
-use clock::FixedClock;
 use eventsourcing::{AccountId, Agent};
 use quotation::QuotationMarks;
-use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
 use scenes_core::{
-    Block, FRAGMENT, IdeaLink, ProjectLink, Remembered, Scene, SceneId, SceneRestyler, SceneStore,
-    SceneStores, SceneTitle, ScenesCore, StoreError,
+    Block, FRAGMENT, IdeaLink, ProjectLink, Scene, SceneId, SceneRestyler, SceneStore, SceneTitle,
+    ScenesCore, StoreError,
 };
 use scenes_store::InMemorySceneStore;
 use scenes_sync::{LiveScenes, Message, Presence};
-use time::{Duration, OffsetDateTime};
+use time::OffsetDateTime;
 use tokio::sync::Notify;
-use tombstones::InMemoryTombstones;
 use transactions::{Failure, InMemoryTransactions, Transaction, Transactions};
-use trash_keeping::InMemoryTrash;
 use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
 const A_PROJECT: &str = "project_1";
@@ -307,28 +301,10 @@ fn a_workbench() -> Workbench {
         held: InMemoryTransactions::new(),
         stalled: Mutex::new(None),
     });
-    let tombstones = InMemoryTombstones::new();
-    let service = ScenesCore::new(
-        SceneStores {
-            store: store.clone(),
-            transactions: transactions.clone(),
-            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones.clone()),
-            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
-            trash: Arc::new(InMemoryTrash::new()),
-        },
-        Remembered {
-            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
-                tombstones.clone(),
-            )),
-            access: crate::kept::heard_of_nobody(),
-        },
-        Arc::new(AllowingEverything),
-        Arc::new(FixedClock::new(
-            OffsetDateTime::UNIX_EPOCH + Duration::seconds(1_000),
-        )),
-    );
+    let service = crate::building::scenes()
+        .store(store.clone())
+        .transactions(transactions.clone())
+        .built();
 
     Workbench {
         store,

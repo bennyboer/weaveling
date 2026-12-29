@@ -1,47 +1,17 @@
-use std::sync::Arc;
 use std::time::Duration as Wait;
 
-use authorizing::AllowingEverything;
-use belongings::InMemoryBelongings;
-use clock::FixedClock;
 use eventsourcing::Agent;
-use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::{FRAGMENT, Remembered, SceneStores, ScenesCore};
-use scenes_store::InMemorySceneStore;
+use scenes_core::{FRAGMENT, ScenesCore};
 use scenes_sync::{Connection, Envelope, LARGEST_SCENE, LiveScenes, MOST_JOINED, Message};
-use time::{Duration, OffsetDateTime};
+use time::OffsetDateTime;
 use tokio::sync::mpsc::{self, UnboundedReceiver};
-use tombstones::InMemoryTombstones;
-use transactions::InMemoryTransactions;
-use trash_keeping::InMemoryTrash;
 use yrs::updates::encoder::Encode;
 use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
 const A_PROJECT: &str = "project_1";
 
 fn a_workbench() -> (ScenesCore, LiveScenes) {
-    let tombstones = InMemoryTombstones::new();
-    let service = ScenesCore::new(
-        SceneStores {
-            store: Arc::new(InMemorySceneStore::new()),
-            transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones.clone()),
-            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
-            trash: Arc::new(InMemoryTrash::new()),
-        },
-        Remembered {
-            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
-                tombstones.clone(),
-            )),
-            access: crate::kept::heard_of_nobody(),
-        },
-        Arc::new(AllowingEverything),
-        Arc::new(FixedClock::new(
-            OffsetDateTime::UNIX_EPOCH + Duration::seconds(1_000),
-        )),
-    );
+    let service = crate::building::scenes().built();
 
     (service.clone(), LiveScenes::new(service))
 }

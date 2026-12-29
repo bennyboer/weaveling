@@ -1,11 +1,9 @@
 use ideas_support::HearsIdeaProjects;
 use std::sync::Arc;
 
-use authorizing::AllowingEverything;
 use axum::http::StatusCode;
 use axum::http::header::{CONTENT_TYPE, ETAG};
 use axum_test::{TestResponse, TestServer};
-use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::Agent;
 use live::Broadcaster;
@@ -16,15 +14,13 @@ use scenes_contract::{
     SceneDTO, ScenePageDTO, SceneSummaryDTO, refused,
 };
 use scenes_core::{
-    Page, ProjectLink, QuotationRestylingTasks, Remembered, SceneCatalog, SceneId, SceneStore,
-    SceneStores, SceneTitle, ScenesCore,
+    Page, ProjectLink, QuotationRestylingTasks, SceneCatalog, SceneId, SceneStore, SceneTitle,
+    ScenesCore,
 };
 use scenes_rest::{PAGE, TellingRestylingTasks};
 use scenes_store::InMemorySceneStore;
 use serde_json::Value;
 use tombstones::InMemoryTombstones;
-use transactions::InMemoryTransactions;
-use trash_keeping::InMemoryTrash;
 use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
 use crate::committed::{Committed, TasksCommitted};
@@ -48,24 +44,12 @@ fn a_core_of(
     catalog: Arc<dyn SceneCatalog>,
     tasks: Arc<dyn QuotationRestylingTasks>,
 ) -> ScenesCore {
-    let tombstones = InMemoryTombstones::new();
-    ScenesCore::new(
-        SceneStores {
-            store,
-            transactions: Arc::new(InMemoryTransactions::new()),
-            catalog,
-            tombstones: Arc::new(tombstones.clone()),
-            tasks,
-            trash: Arc::new(InMemoryTrash::new()),
-        },
-        Remembered {
-            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new(tombstones)),
-            access: crate::kept::heard_of_nobody(),
-        },
-        Arc::new(AllowingEverything),
-        Arc::new(FixedClock::new(clock::at(1_700_000_000))),
-    )
+    crate::building::scenes()
+        .store(store)
+        .catalog(catalog)
+        .tasks(tasks)
+        .clock(Arc::new(FixedClock::new(clock::at(1_700_000_000))))
+        .built()
 }
 
 fn a_core_listing(catalog: Arc<dyn SceneCatalog>) -> ScenesCore {

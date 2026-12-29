@@ -4,19 +4,13 @@ use std::sync::atomic::Ordering;
 use access::Role;
 use axum::http::StatusCode;
 use axum_test::{TestResponse, TestServer};
-use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent};
 use live::Broadcaster;
 use live::testing::Subscriber;
-use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::{Remembered, SceneStores, ScenesCore};
-use scenes_store::InMemorySceneStore;
+use scenes_core::ScenesCore;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
-use tombstones::InMemoryTombstones;
-use transactions::InMemoryTransactions;
-use trash_keeping::InMemoryTrash;
 
 use crate::kept::Kept;
 
@@ -32,26 +26,10 @@ struct Wired {
 
 async fn a_workbench() -> Wired {
     let kept = Kept::default();
-    let tombstones = InMemoryTombstones::new();
-    let scenes = ScenesCore::new(
-        SceneStores {
-            store: Arc::new(InMemorySceneStore::new()),
-            transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones.clone()),
-            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
-            trash: Arc::new(InMemoryTrash::new()),
-        },
-        Remembered {
-            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
-                tombstones.clone(),
-            )),
-            access: kept.access.clone(),
-        },
-        kept.authorizer(),
-        Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
-    );
+    let scenes = crate::building::scenes()
+        .kept(&kept)
+        .clock(Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)))
+        .built();
     kept.give(&scenes, PROJECT, "account_ada", Some(Role::Owner))
         .await;
     let routes = scenes_rest::router(scenes.clone())

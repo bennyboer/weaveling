@@ -7,13 +7,10 @@ use async_trait::async_trait;
 use authorizing::Authorizer;
 use axum::Extension;
 use axum_test::{TestServer, WsMessage};
-use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent};
 use live_contract::{SERVER_CLOSING, SESSION_ENDED};
-use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::{FRAGMENT, Remembered, SceneStores, ScenesCore};
-use scenes_store::InMemorySceneStore;
+use scenes_core::{FRAGMENT, ScenesCore};
 use scenes_sync::awareness::Said;
 use scenes_sync::{Connection, Envelope, LARGEST_SENT, LiveScenes, Message};
 use socket_ends::{Ending, SessionEnd};
@@ -21,9 +18,6 @@ use time::OffsetDateTime;
 use tokio::sync::Notify;
 use tokio::sync::mpsc::{self, UnboundedReceiver};
 
-use tombstones::InMemoryTombstones;
-use transactions::InMemoryTransactions;
-use trash_keeping::InMemoryTrash;
 use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
 use crate::kept::Kept;
@@ -43,26 +37,10 @@ struct Guarded {
 
 async fn a_guarded_scene() -> Guarded {
     let kept = Kept::default();
-    let tombstones = InMemoryTombstones::new();
-    let service = ScenesCore::new(
-        SceneStores {
-            store: Arc::new(InMemorySceneStore::new()),
-            transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones.clone()),
-            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
-            trash: Arc::new(InMemoryTrash::new()),
-        },
-        Remembered {
-            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
-                tombstones.clone(),
-            )),
-            access: kept.access.clone(),
-        },
-        kept.authorizer(),
-        Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
-    );
+    let service = crate::building::scenes()
+        .kept(&kept)
+        .clock(Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)))
+        .built();
     kept.give(&service, PROJECT, "account_ada", Some(Role::Owner))
         .await;
     kept.give(&service, PROJECT, "account_bo", Some(Role::Reader))

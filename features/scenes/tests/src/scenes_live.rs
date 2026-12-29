@@ -1,23 +1,17 @@
 use std::sync::Arc;
 
-use authorizing::AllowingEverything;
 use axum_test::TestServer;
-use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::Agent;
 use live::Broadcaster;
 use live::testing::Subscriber;
-use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::{
-    ProjectLink, Remembered, SceneCatalog, SceneId, SceneStores, SceneTitle, ScenesCore,
-};
+use scenes_catalog::InMemorySceneCatalog;
+use scenes_core::{ProjectLink, SceneCatalog, SceneId, SceneTitle};
 use scenes_rest::TellingScenes;
-use scenes_store::InMemorySceneStore;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transactions::{InMemoryTransactions, Transactions};
-use trash_keeping::InMemoryTrash;
 
 use crate::committed::Committed;
 
@@ -34,25 +28,10 @@ async fn scenes_followed(project: &str) -> ScenesFollowed {
         Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
         live::Teller::new(broadcaster.clone()),
     );
-    let scenes = ScenesCore::new(
-        SceneStores {
-            store: Arc::new(InMemorySceneStore::new()),
-            transactions: Arc::new(InMemoryTransactions::new()),
-            catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
-            tombstones: Arc::new(tombstones.clone()),
-            tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
-            trash: Arc::new(InMemoryTrash::new()),
-        },
-        Remembered {
-            belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
-                tombstones.clone(),
-            )),
-            access: crate::kept::heard_of_nobody(),
-        },
-        Arc::new(AllowingEverything),
-        Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
-    );
+    let scenes = crate::building::scenes()
+        .tombstones(tombstones.clone())
+        .clock(Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)))
+        .built();
     let server = TestServer::builder().http_transport().build(
         live::live_socket(live::Topics::of(vec![scenes_rest::scenes_topic(
             scenes,
