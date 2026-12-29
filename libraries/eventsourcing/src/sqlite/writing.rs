@@ -24,7 +24,7 @@ impl<E> SqliteEventStore<E>
 where
     E: Event,
 {
-    pub(super) async fn write(
+    pub(super) async fn append(
         &self,
         transaction: &mut Transaction,
         aggregate: &AggregateId,

@@ -2,13 +2,12 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use clock::Clock;
-use messaging::{Conversation, Message, MessageId, Notifications, Publisher, RoutingKey};
-use sqlx::sqlite::SqliteRow;
+use messaging::sqlite::MessageRow;
+use messaging::{Message, Notifications, Publisher};
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use tokio::sync::watch;
 use transactions::Transaction;
-use uuid::Uuid;
 
 use crate::outbox::{Backlog, CLAIM_FOR, Delivered, Origin, Outbox, OutboxError};
 use crate::sqlite::enqueuing;
@@ -122,7 +121,7 @@ impl Outbox for SqliteOutbox {
 
     async fn deliver(&self, at_most: i64) -> Result<Delivered, OutboxError> {
         let now = self.clock.now();
-        let claimed = sqlx::query(CLAIM)
+        let claimed = sqlx::query_as::<_, Waiting>(CLAIM)
             .bind(clock::in_microseconds(now))
             .bind(clock::in_microseconds(now + CLAIM_FOR))
             .bind(at_most)
@@ -130,7 +129,10 @@ impl Outbox for SqliteOutbox {
             .await
             .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
 
-        let mut waiting = claimed.iter().map(waiting).collect::<Result<Vec<_>, _>>()?;
+        let mut waiting = claimed
+            .into_iter()
+            .map(Waiting::read)
+            .collect::<Result<Vec<_>, _>>()?;
         waiting.sort_by_key(|(entry, _)| *entry);
 
         let (entries, messages): (Vec<i64>, Vec<Message>) = waiting.into_iter().unzip();
@@ -205,47 +207,23 @@ impl Outbox for SqliteOutbox {
     }
 }
 
-fn waiting(row: &SqliteRow) -> Result<(i64, Message), OutboxError> {
-    let entry: i64 = column(row, "entry", 0)?;
-    let id: String = column(row, "message_id", entry)?;
-    let conversation: String = column(row, "conversation", entry)?;
-    let caused_by: Option<String> = column(row, "caused_by", entry)?;
-    let routing: String = column(row, "routing_key", entry)?;
-    let payload: String = column(row, "payload", entry)?;
-    let occurred_at: i64 = column(row, "occurred_at", entry)?;
-
-    let unreadable = |why: String| OutboxError::Unreadable { entry, why };
-    let uuid = |named: &str, text: &str| {
-        Uuid::parse_str(text).map_err(|why| unreadable(format!("{named}: {why}")))
-    };
-
-    Ok((
-        entry,
-        Message {
-            id: MessageId::of(uuid("message_id", &id)?),
-            routing: RoutingKey::parse(&routing).map_err(|why| unreadable(why.to_string()))?,
-            conversation: Conversation::begun_by(MessageId::of(uuid(
-                "conversation",
-                &conversation,
-            )?)),
-            caused_by: caused_by
-                .map(|caused| uuid("caused_by", &caused).map(MessageId::of))
-                .transpose()?,
-            occurred_at: clock::from_microseconds(occurred_at)
-                .ok_or_else(|| unreadable(format!("occurred_at: {occurred_at}")))?,
-            payload: serde_json::from_str(&payload)
-                .map_err(|why| unreadable(format!("payload: {why}")))?,
-        },
-    ))
+/// An entry the relay claimed, with the message it holds.
+#[derive(sqlx::FromRow)]
+struct Waiting {
+    entry: i64,
+    #[sqlx(flatten)]
+    message: MessageRow,
 }
 
-fn column<'row, T>(row: &'row SqliteRow, named: &'static str, entry: i64) -> Result<T, OutboxError>
-where
-    T: sqlx::Decode<'row, sqlx::Sqlite> + sqlx::Type<sqlx::Sqlite>,
-{
-    row.try_get(named)
-        .map_err(|failure| OutboxError::Unreadable {
+impl Waiting {
+    /// The entry's number and its message, as read back.
+    fn read(self) -> Result<(i64, Message), OutboxError> {
+        let entry = self.entry;
+        let message = Message::try_from(self.message).map_err(|why| OutboxError::Unreadable {
             entry,
-            why: format!("{named}: {failure}"),
-        })
+            why: why.to_string(),
+        })?;
+
+        Ok((entry, message))
+    }
 }

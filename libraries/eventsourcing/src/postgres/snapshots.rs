@@ -28,7 +28,7 @@ const DISCARD: &str = "DELETE FROM events WHERE aggregate = $1 AND kind = $2 AND
 const FORGET: &str = "DELETE FROM events WHERE aggregate = $1 AND kind = $2";
 
 impl<E> PostgresEventStore<E> {
-    pub(super) async fn newest_snapshot(
+    pub(super) async fn latest_snapshot(
         &self,
         within: Option<&mut Transaction>,
         aggregate: &AggregateId,
@@ -37,7 +37,7 @@ impl<E> PostgresEventStore<E> {
         self.one(NEWEST, aggregate, kind, &[], within).await
     }
 
-    pub(super) async fn snapshot_up_to(
+    pub(super) async fn snapshot_at_or_before(
         &self,
         aggregate: &AggregateId,
         kind: AggregateType,
@@ -46,7 +46,7 @@ impl<E> PostgresEventStore<E> {
         self.one(NEWEST_BY, aggregate, kind, &[version], None).await
     }
 
-    pub(super) async fn discard_through(
+    pub(super) async fn prune_through(
         &self,
         transaction: &mut Transaction,
         aggregate: &AggregateId,

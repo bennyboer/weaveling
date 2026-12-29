@@ -24,7 +24,7 @@ const ENDED_BEFORE: &str = "
 ";
 
 impl<E> SqliteEventStore<E> {
-    pub(super) async fn mark(
+    pub(super) async fn mark_ended(
         &self,
         transaction: &mut Transaction,
         aggregate: &AggregateId,
@@ -45,7 +45,7 @@ impl<E> SqliteEventStore<E> {
         Ok(())
     }
 
-    pub(super) async fn unmark(
+    pub(super) async fn mark_going_on(
         &self,
         transaction: &mut Transaction,
         aggregate: &AggregateId,
@@ -64,7 +64,7 @@ impl<E> SqliteEventStore<E> {
         Ok(())
     }
 
-    pub(super) async fn marked_at(
+    pub(super) async fn ended_at(
         &self,
         within: Option<&mut Transaction>,
         aggregate: &AggregateId,
@@ -93,7 +93,7 @@ impl<E> SqliteEventStore<E> {
             .transpose()
     }
 
-    pub(super) async fn marked_before(
+    pub(super) async fn ended_before(
         &self,
         kind: AggregateType,
         before: OffsetDateTime,

@@ -49,6 +49,7 @@ pub use measuring::{
     CountedListener, MESSAGE_HANDLING_SECONDS, MESSAGES_GIVEN_UP, MESSAGES_HANDLED,
     MESSAGES_REFUSED, count_giving_up,
 };
+pub use message::UnreadableMessage;
 pub use message::{Conversation, Message, MessageId, Misshapen, Unshaped};
 pub use redelivery::{REDELIVER, Unredeliverable};
 pub use routing::{InvalidRoutingKey, RoutingKey, Subscription};

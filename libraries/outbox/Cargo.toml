@@ -24,7 +24,7 @@ snapshots = { version = "0.1.0", path = "../snapshots", package = "weaveling-sna
 
 [features]
 postgres = ["dep:sqlx", "dep:uuid", "messaging/postgres", "transactions/postgres"]
-sqlite = ["dep:sqlx", "dep:uuid", "sqlx/sqlite", "transactions/sqlite"]
+sqlite = ["dep:sqlx", "dep:uuid", "messaging/sqlite", "sqlx/sqlite", "transactions/sqlite"]
 
 [dev-dependencies]
 metrics-exporter-prometheus = { workspace = true }

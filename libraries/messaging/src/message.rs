@@ -17,6 +17,11 @@ pub struct MessageId(Uuid);
 #[serde(transparent)]
 pub struct Conversation(MessageId);
 
+/// Why what a table kept could not be read back as a message.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("{0}")]
+pub struct UnreadableMessage(pub String);
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Message {
     pub id: MessageId,

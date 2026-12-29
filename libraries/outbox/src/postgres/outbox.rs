@@ -2,13 +2,12 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use clock::Clock;
-use messaging::{Conversation, Message, MessageId, Notifications, Publisher, RoutingKey};
-use serde_json::Value;
+use messaging::postgres::MessageRow;
+use messaging::{Message, Notifications, Publisher};
 use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transactions::Transaction;
-use uuid::Uuid;
 
 use crate::outbox::{Backlog, CLAIM_FOR, Delivered, Origin, Outbox, OutboxError};
 
@@ -119,7 +118,7 @@ impl Outbox for PostgresOutbox {
     async fn deliver(&self, at_most: i64) -> Result<Delivered, OutboxError> {
         let now = self.clock.now();
         let claimed = transactions::postgres::retried(|| {
-            sqlx::query(CLAIM)
+            sqlx::query_as::<_, Waiting>(CLAIM)
                 .bind(clock::in_microseconds(now))
                 .bind(clock::in_microseconds(now + CLAIM_FOR))
                 .bind(at_most)
@@ -128,7 +127,10 @@ impl Outbox for PostgresOutbox {
         .await
         .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
 
-        let mut waiting = claimed.iter().map(waiting).collect::<Result<Vec<_>, _>>()?;
+        let mut waiting = claimed
+            .into_iter()
+            .map(Waiting::read)
+            .collect::<Result<Vec<_>, _>>()?;
         waiting.sort_by_key(|(entry, _)| *entry);
 
         let (entries, messages): (Vec<i64>, Vec<Message>) = waiting.into_iter().unzip();
@@ -204,36 +206,25 @@ impl Outbox for PostgresOutbox {
     }
 }
 
-fn waiting(row: &PgRow) -> Result<(i64, Message), OutboxError> {
-    let entry: i64 = column(row, "entry", 0)?;
-    let id: Uuid = column(row, "message_id", entry)?;
-    let conversation: Uuid = column(row, "conversation", entry)?;
-    let caused_by: Option<Uuid> = column(row, "caused_by", entry)?;
-    let routing: String = column(row, "routing_key", entry)?;
-    let payload: Value = column(row, "payload", entry)?;
-    let occurred_at: i64 = column(row, "occurred_at", entry)?;
-    let occurred_at =
-        clock::from_microseconds(occurred_at).ok_or_else(|| OutboxError::Unreadable {
+/// An entry the relay claimed, with the message it holds.
+#[derive(sqlx::FromRow)]
+struct Waiting {
+    entry: i64,
+    #[sqlx(flatten)]
+    message: MessageRow,
+}
+
+impl Waiting {
+    /// The entry's number and its message, as read back.
+    fn read(self) -> Result<(i64, Message), OutboxError> {
+        let entry = self.entry;
+        let message = Message::try_from(self.message).map_err(|why| OutboxError::Unreadable {
             entry,
-            why: format!("occurred_at: {occurred_at}"),
+            why: why.to_string(),
         })?;
 
-    let routing = RoutingKey::parse(&routing).map_err(|why| OutboxError::Unreadable {
-        entry,
-        why: why.to_string(),
-    })?;
-
-    Ok((
-        entry,
-        Message {
-            id: MessageId::of(id),
-            routing,
-            conversation: Conversation::begun_by(MessageId::of(conversation)),
-            caused_by: caused_by.map(MessageId::of),
-            occurred_at,
-            payload,
-        },
-    ))
+        Ok((entry, message))
+    }
 }
 
 fn column<'row, T>(row: &'row PgRow, named: &'static str, entry: i64) -> Result<T, OutboxError>

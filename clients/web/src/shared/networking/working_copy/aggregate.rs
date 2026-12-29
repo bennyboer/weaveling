@@ -313,7 +313,7 @@ impl<A: Versioned, I: Intent<A>> WorkingCopy<A, I> {
     }
 
     fn send_next(self) {
-        let Some(on) = self.confirmed.get_untracked() else {
+        let Some(on) = self.confirmed.try_get_untracked().flatten() else {
             return;
         };
         let (Some(send), Some(read)) = (self.send.try_get_value(), self.read.try_get_value())

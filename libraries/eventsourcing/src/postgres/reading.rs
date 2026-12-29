@@ -21,7 +21,7 @@ const BETWEEN: &str = "
 ";
 
 impl<E> PostgresEventStore<E> {
-    pub(super) async fn since(
+    pub(super) async fn read_from(
         &self,
         within: Option<&mut Transaction>,
         aggregate: &AggregateId,
@@ -31,7 +31,7 @@ impl<E> PostgresEventStore<E> {
         self.all(SINCE, aggregate, kind, &[from], within).await
     }
 
-    pub(super) async fn between(
+    pub(super) async fn read_through(
         &self,
         aggregate: &AggregateId,
         kind: AggregateType,

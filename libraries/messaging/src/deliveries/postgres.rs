@@ -1,15 +1,12 @@
 use async_trait::async_trait;
-use serde_json::Value;
+use sqlx::PgPool;
 use sqlx::migrate::Migrator;
-use sqlx::postgres::PgRow;
-use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
-use uuid::Uuid;
 
 use crate::delivering::{CLAIM_FOR, Claim, Deliveries, DeliveryError, Queued};
 use crate::listening::{ListenerName, Wakes, Woken};
-use crate::message::{Conversation, Message, MessageId};
-use crate::routing::RoutingKey;
+use crate::message::Message;
+use crate::postgres::MessageRow;
 
 const LEDGER: &str = "_sqlx_migrations_deliveries";
 
@@ -99,29 +96,29 @@ fn unreadable(delivery: i64, why: impl std::fmt::Display) -> DeliveryError {
     }
 }
 
-fn message_in(row: &PgRow, delivery: i64) -> Result<(ListenerName, Message, i32), DeliveryError> {
-    let listener: String = row.try_get("listener").map_err(unreachable)?;
-    let id: Uuid = row.try_get("message_id").map_err(unreachable)?;
-    let conversation: Uuid = row.try_get("conversation").map_err(unreachable)?;
-    let caused_by: Option<Uuid> = row.try_get("caused_by").map_err(unreachable)?;
-    let routing: String = row.try_get("routing_key").map_err(unreachable)?;
-    let payload: Value = row.try_get("payload").map_err(unreachable)?;
-    let occurred_at: i64 = row.try_get("occurred_at").map_err(unreachable)?;
-    let attempts: i32 = row.try_get("attempts").map_err(unreachable)?;
+/// A delivery a consumer claimed, with the listener it is for and the message it holds.
+#[derive(sqlx::FromRow)]
+struct Claimed {
+    delivery: i64,
+    listener: String,
+    attempts: i32,
+    #[sqlx(flatten)]
+    message: MessageRow,
+}
 
-    Ok((
-        ListenerName::parse(&listener).map_err(|why| unreadable(delivery, why))?,
-        Message {
-            id: MessageId::of(id),
-            routing: RoutingKey::parse(&routing).map_err(|why| unreadable(delivery, why))?,
-            conversation: Conversation::begun_by(MessageId::of(conversation)),
-            caused_by: caused_by.map(MessageId::of),
-            occurred_at: clock::from_microseconds(occurred_at)
-                .ok_or_else(|| unreadable(delivery, format!("occurred_at: {occurred_at}")))?,
-            payload,
-        },
-        attempts,
-    ))
+impl Claimed {
+    /// The delivery as queued under the claim, as read back.
+    fn read(self, claim: Claim) -> Result<Queued, DeliveryError> {
+        let id = self.delivery;
+
+        Ok(Queued {
+            id,
+            claim,
+            listener: ListenerName::parse(&self.listener).map_err(|why| unreadable(id, why))?,
+            message: Message::try_from(self.message).map_err(|why| unreadable(id, why))?,
+            attempts: self.attempts,
+        })
+    }
 }
 
 impl PostgresDeliveries {
@@ -233,7 +230,7 @@ impl Deliveries for PostgresDeliveries {
     ) -> Result<Vec<Queued>, DeliveryError> {
         let claim = Claim::drawn();
         let claimed = transactions::postgres::retried(|| {
-            sqlx::query(CLAIM_DUE)
+            sqlx::query_as::<_, Claimed>(CLAIM_DUE)
                 .bind(clock::in_microseconds(now))
                 .bind(clock::in_microseconds(now + CLAIM_FOR))
                 .bind(at_most)
@@ -245,19 +242,8 @@ impl Deliveries for PostgresDeliveries {
         .map_err(unreachable)?;
 
         let mut queued = claimed
-            .iter()
-            .map(|row| {
-                let id: i64 = row.try_get("delivery").map_err(unreachable)?;
-                let (listener, message, attempts) = message_in(row, id)?;
-
-                Ok(Queued {
-                    id,
-                    claim,
-                    listener,
-                    message,
-                    attempts,
-                })
-            })
+            .into_iter()
+            .map(|claimed| claimed.read(claim))
             .collect::<Result<Vec<_>, DeliveryError>>()?;
         queued.sort_by_key(|delivery| delivery.id);
 

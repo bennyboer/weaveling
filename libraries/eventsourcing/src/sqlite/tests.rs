@@ -15,7 +15,7 @@ use crate::event::{Event, Recorded};
 use crate::metadata::EventMetadata;
 use crate::service::EventSourcingService;
 use crate::sqlite::SqliteEventStore;
-use crate::store::{EventStore, StoreError};
+use crate::store::StoreError;
 use crate::testing::sample;
 use crate::testing::sample::{SAMPLE, Sample, SampleCommand, SampleEvent, SampleKind};
 use crate::testing::stored;

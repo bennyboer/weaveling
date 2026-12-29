@@ -57,7 +57,7 @@ where
         expected: Version,
         events: &[Recorded<E>],
     ) -> Result<(), StoreError> {
-        self.write(transaction, aggregate, kind, expected, events)
+        self.append(transaction, aggregate, kind, expected, events)
             .await
     }
 
@@ -68,7 +68,7 @@ where
         kind: AggregateType,
         from: Version,
     ) -> Result<Vec<Recorded<E>>, StoreError> {
-        self.since(within, aggregate, kind, from).await
+        self.read_from(within, aggregate, kind, from).await
     }
 
     async fn read_through(
@@ -78,7 +78,7 @@ where
         from: Version,
         through: Version,
     ) -> Result<Vec<Recorded<E>>, StoreError> {
-        self.between(aggregate, kind, from, through).await
+        self.read_through(aggregate, kind, from, through).await
     }
 
     async fn latest_snapshot(
@@ -87,7 +87,7 @@ where
         aggregate: &AggregateId,
         kind: AggregateType,
     ) -> Result<Option<Recorded<E>>, StoreError> {
-        self.newest_snapshot(within, aggregate, kind).await
+        self.latest_snapshot(within, aggregate, kind).await
     }
 
     async fn snapshot_at_or_before(
@@ -96,7 +96,7 @@ where
         kind: AggregateType,
         version: Version,
     ) -> Result<Option<Recorded<E>>, StoreError> {
-        self.snapshot_up_to(aggregate, kind, version).await
+        self.snapshot_at_or_before(aggregate, kind, version).await
     }
 
     async fn prune_through(
@@ -106,7 +106,7 @@ where
         kind: AggregateType,
         through: Version,
     ) -> Result<(), StoreError> {
-        self.discard_through(transaction, aggregate, kind, through)
+        self.prune_through(transaction, aggregate, kind, through)
             .await
     }
 
@@ -117,7 +117,7 @@ where
         kind: AggregateType,
     ) -> Result<(), StoreError> {
         self.forget_stream(transaction, aggregate, kind).await?;
-        self.unmark(transaction, aggregate, kind).await?;
+        self.mark_going_on(transaction, aggregate, kind).await?;
         self.forget_published(transaction, aggregate, kind).await
     }
 
@@ -128,7 +128,7 @@ where
         kind: AggregateType,
         at: OffsetDateTime,
     ) -> Result<(), StoreError> {
-        self.mark(transaction, aggregate, kind, at).await
+        self.mark_ended(transaction, aggregate, kind, at).await
     }
 
     async fn mark_going_on(
@@ -137,7 +137,7 @@ where
         aggregate: &AggregateId,
         kind: AggregateType,
     ) -> Result<(), StoreError> {
-        self.unmark(transaction, aggregate, kind).await
+        self.mark_going_on(transaction, aggregate, kind).await
     }
 
     async fn ended_at(
@@ -146,7 +146,7 @@ where
         aggregate: &AggregateId,
         kind: AggregateType,
     ) -> Result<Option<OffsetDateTime>, StoreError> {
-        self.marked_at(within, aggregate, kind).await
+        self.ended_at(within, aggregate, kind).await
     }
 
     async fn ended_before(
@@ -155,7 +155,7 @@ where
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<Vec<AggregateId>, StoreError> {
-        self.marked_before(kind, before, at_most).await
+        self.ended_before(kind, before, at_most).await
     }
 
     async fn forget_published(
