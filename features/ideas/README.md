@@ -6,7 +6,7 @@ This is where the model lives: **ideas are a pool, and every view is an arrangem
 
 **`Idea` is an aggregate** — `Captured`, `Retitled`, `Trashed`, `Restored`, `Deleted` — and it was the first one, where event sourcing debuted. An idea may be captured untitled, because an author mid-thought should not be stopped to name things.
 
-Deleting is the interesting edge: it leaves the idea refusing everything and drops it from the listing, and `idea.deleted` is what the board listens for so it can unpin it. That stays housekeeping rather than correctness — a client must keep tolerating a dangling reference, because any transport leaves a window.
+Deleting is the interesting edge: it leaves the idea refusing everything, answered as not found, the same as an idea that was never captured, and drops it from the listing, and `idea.deleted` is what the board listens for so it can unpin it. That stays housekeeping rather than correctness — a client must keep tolerating a dangling reference, because any transport leaves a window.
 
 **Deleting puts an idea in the trash, for thirty days.** *T5, decided with the user on 2026-12-29, like the projects' trash.*
 

@@ -840,10 +840,12 @@ async fn an_idea_purged_from_the_trash_is_gone_for_good() {
         .await
         .assert_status(StatusCode::NO_CONTENT);
 
-    // then: restoring it is refused as deleted
+    // then: restoring it is not found, as it is no longer there
     refused_as(
         server.post(&format!("{at}/restore")).await,
-        StatusCode::CONFLICT,
-        refused::DELETED,
+        StatusCode::NOT_FOUND,
+        "not-found",
     );
+    // and: neither is reading it
+    refused_as(server.get(&at).await, StatusCode::NOT_FOUND, "not-found");
 }

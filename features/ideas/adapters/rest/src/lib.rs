@@ -231,7 +231,7 @@ fn problem_of(refusal: IdeasError) -> Problem {
             }
         },
         IdeasError::Events(events) => Problem::of(&events, |refusal| match refusal {
-            IdeaError::Deleted => Problem::refused(refused::DELETED, refusal),
+            IdeaError::Deleted => Problem::not_found(serving::NOT_FOUND, refusal),
             IdeaError::Trashed => Problem::refused(refused::IN_THE_TRASH, refusal),
             IdeaError::NotTrashed => Problem::refused(refused::NOT_IN_THE_TRASH, refusal),
             beyond_reach => Problem::unexpected(beyond_reach),

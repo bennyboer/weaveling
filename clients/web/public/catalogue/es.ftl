@@ -228,7 +228,6 @@ refused-board-discarded = Este tablero se ha descartado mientras tanto.
 refused-idea-id-invalid = Eso no es un ID de idea válido.
 refused-idea-title-control-character = El título de una idea no puede contener caracteres de control.
 refused-idea-title-too-long = El título de una idea puede tener como máximo { $max } caracteres; este tiene { $actual }.
-refused-idea-deleted = Esta idea se ha descartado mientras tanto.
 refused-idea-in-the-trash = Esta idea está en la papelera. Restáurala primero.
 refused-idea-not-in-the-trash = Esta idea ya no está en la papelera.
 refused-scene-in-the-trash = Esta escena está en la papelera. Restáurala primero.

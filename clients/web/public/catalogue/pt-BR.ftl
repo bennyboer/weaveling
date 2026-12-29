@@ -228,7 +228,6 @@ refused-board-discarded = Este quadro foi descartado nesse meio-tempo.
 refused-idea-id-invalid = Isso não é um ID de ideia válido.
 refused-idea-title-control-character = O título de uma ideia não pode conter caracteres de controle.
 refused-idea-title-too-long = O título de uma ideia pode ter no máximo { $max } caracteres; este tem { $actual }.
-refused-idea-deleted = Esta ideia foi excluída nesse meio-tempo.
 refused-idea-in-the-trash = Esta ideia está na lixeira. Restaure-a primeiro.
 refused-idea-not-in-the-trash = Esta ideia não está mais na lixeira.
 refused-scene-in-the-trash = Esta cena está na lixeira. Restaure-a primeiro.

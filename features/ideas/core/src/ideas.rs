@@ -137,6 +137,11 @@ impl IdeasCore {
             not_found(&id)
         })
         .await?;
+        if standing.state.is_deleted() {
+            return Err(IdeasError::Events(ServiceError::Refused(
+                IdeaError::Deleted,
+            )));
+        }
         if standing.state.is_trashed() {
             return Err(IdeasError::Events(ServiceError::Refused(
                 IdeaError::Trashed,

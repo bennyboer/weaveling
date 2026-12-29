@@ -228,7 +228,6 @@ refused-board-discarded = Diese Pinnwand wurde inzwischen verworfen.
 refused-idea-id-invalid = Das ist keine gültige Ideen-ID.
 refused-idea-title-control-character = Der Titel einer Idee darf keine Steuerzeichen enthalten.
 refused-idea-title-too-long = Der Titel einer Idee darf höchstens { $max } Zeichen lang sein, dieser hat { $actual }.
-refused-idea-deleted = Diese Idee wurde inzwischen gelöscht.
 refused-idea-in-the-trash = Diese Idee liegt im Papierkorb. Stelle sie zuerst wieder her.
 refused-idea-not-in-the-trash = Diese Idee liegt nicht mehr im Papierkorb.
 refused-scene-in-the-trash = Diese Szene liegt im Papierkorb. Stelle sie zuerst wieder her.

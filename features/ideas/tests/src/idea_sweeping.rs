@@ -5,10 +5,12 @@ use access::{AccessAuthorizer, InMemoryAccess};
 use async_trait::async_trait;
 use authorizing::{Act, Authorizer, AuthorizerError, Readable};
 use clock::FixedClock;
-use eventsourcing::{Agent, InMemoryEventStore};
+use eventsourcing::{Agent, InMemoryEventStore, ServiceError};
 use ideas_catalog::InMemoryIdeaCatalog;
 use ideas_contract::{MORE_TO_SWEEP, MoreToSweepDTO};
-use ideas_core::{IdeaCatalog, IdeaId, IdeaStores, IdeasCore, IdeasError, ProjectLink, Remembered};
+use ideas_core::{
+    IdeaCatalog, IdeaError, IdeaId, IdeaStores, IdeasCore, IdeasError, ProjectLink, Remembered,
+};
 use ideas_messaging::{AT_MOST, DeleteOnProjectDeletedListener};
 use messaging::{FakePublisher, Listener, Message, RoutingKey};
 use outbox::{Origin, Outbox};
@@ -148,6 +150,15 @@ impl Wired {
         }
     }
 
+    /// Whether the idea was deleted, which reading it tells as it refuses.
+    async fn is_deleted(&self, id: &IdeaId) -> bool {
+        match self.ideas.read(&id.to_string(), &Agent::System).await {
+            Ok(_) | Err(IdeasError::Events(ServiceError::Refused(IdeaError::Trashed))) => false,
+            Err(IdeasError::Events(ServiceError::Refused(IdeaError::Deleted))) => true,
+            Err(other) => panic!("a listed idea is there, in the trash or deleted, not {other:?}"),
+        }
+    }
+
     async fn forget_what_was_deleted(&self) {
         for summary in self
             .catalog
@@ -155,14 +166,7 @@ impl Wired {
             .await
             .expect("listing should succeed")
         {
-            let deleted = self
-                .ideas
-                .read(&summary.id.to_string(), &Agent::System)
-                .await
-                .expect("a listed idea can be read")
-                .state
-                .is_deleted();
-            if deleted {
+            if self.is_deleted(&summary.id).await {
                 self.ideas
                     .catalogue(None, &summary.id)
                     .await
@@ -507,13 +511,7 @@ async fn an_idea_catalogued_only_after_its_project_was_swept_is_deleted_then() {
 
     // then: it is deleted
     assert!(
-        wired
-            .ideas
-            .read(&late.to_string(), &Agent::System)
-            .await
-            .expect("the idea is still there to read")
-            .state
-            .is_deleted(),
+        wired.is_deleted(&late).await,
         "the sweep reads the catalog, which had not heard of the idea yet, so cataloguing it deletes it"
     );
     // and: it is not listed

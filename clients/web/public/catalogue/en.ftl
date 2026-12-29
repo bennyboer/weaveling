@@ -228,7 +228,6 @@ refused-board-discarded = This board has been discarded in the meantime.
 refused-idea-id-invalid = That is not a valid idea ID.
 refused-idea-title-control-character = An idea's title cannot hold control characters.
 refused-idea-title-too-long = An idea's title can be at most { $max } characters long; this one has { $actual }.
-refused-idea-deleted = This idea has been deleted in the meantime.
 refused-idea-in-the-trash = This idea is in the trash. Restore it first.
 refused-idea-not-in-the-trash = This idea is no longer in the trash.
 refused-scene-in-the-trash = This scene is in the trash. Restore it first.

@@ -228,7 +228,6 @@ refused-board-discarded = Ce tableau a été abandonné entre-temps.
 refused-idea-id-invalid = Ce n’est pas un identifiant d’idée valide.
 refused-idea-title-control-character = Le titre d’une idée ne peut pas contenir de caractères de contrôle.
 refused-idea-title-too-long = Le titre d’une idée peut compter au plus { $max } caractères ; celui-ci en a { $actual }.
-refused-idea-deleted = Cette idée a été supprimée entre-temps.
 refused-idea-in-the-trash = Cette idée est dans la corbeille. Restaurez-la d’abord.
 refused-idea-not-in-the-trash = Cette idée n’est plus dans la corbeille.
 refused-scene-in-the-trash = Cette scène est dans la corbeille. Restaurez-la d’abord.

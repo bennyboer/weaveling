@@ -60,18 +60,16 @@ pub mod refused {
     pub const ID_INVALID: &str = "idea-id-invalid";
     pub const TITLE_CONTROL_CHARACTER: &str = "idea-title-control-character";
     pub const TITLE_TOO_LONG: &str = "idea-title-too-long";
-    pub const DELETED: &str = "idea-deleted";
     pub const IN_THE_TRASH: &str = "idea-in-the-trash";
     pub const NOT_IN_THE_TRASH: &str = "idea-not-in-the-trash";
     pub const NOT_AN_AUTHOR: &str = "not-an-author";
 
     pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
 
-    pub const EVERY: [&str; 8] = [
+    pub const EVERY: [&str; 7] = [
         ID_INVALID,
         TITLE_CONTROL_CHARACTER,
         TITLE_TOO_LONG,
-        DELETED,
         IN_THE_TRASH,
         NOT_IN_THE_TRASH,
         NOT_AN_AUTHOR,
