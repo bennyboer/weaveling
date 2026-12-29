@@ -11,11 +11,12 @@ use ideas_contract::{MORE_TO_SWEEP, MoreToSweepDTO};
 use ideas_core::{IdeaCatalog, IdeaId, IdeaStores, IdeasCore, IdeasError, ProjectLink, Remembered};
 use ideas_messaging::{AT_MOST, DiscardOnProjectDeletedListener};
 use messaging::{FakePublisher, Listener, Message, RoutingKey};
+use outbox::{Origin, Outbox};
 use projects_contract::DELETED;
 use projects_support::InMemoryKnownProjects;
 use serde_json::json;
 use tombstones::InMemoryTombstones;
-use transactions::{InMemoryTransactions, Transaction};
+use transactions::{InMemoryTransactions, Transaction, Transactions};
 
 use crate::wiring;
 
@@ -380,7 +381,20 @@ async fn a_project_larger_than_one_batch_is_swept_to_the_end_by_the_wired_sweep(
     wired.settle().await;
 
     // when: its deletion is published
-    wired.outbox.enqueue(a_deletion());
+    let mut transaction = InMemoryTransactions::new()
+        .begin()
+        .await
+        .expect("a transaction begins");
+    wired
+        .outbox
+        .enqueue_within(
+            &mut transaction,
+            Origin::unversioned(A_PROJECT, "project"),
+            &a_deletion(),
+        )
+        .await
+        .expect("enqueueing succeeds");
+    transaction.finish().await.expect("the transaction commits");
     wired.settle().await;
 
     // then: none of its ideas is listed

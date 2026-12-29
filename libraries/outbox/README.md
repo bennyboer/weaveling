@@ -2,11 +2,12 @@
 
 The transactional outbox and its relay. They make sure that a change that commits is always announced, and that a change that rolls back is never announced.
 
-**Enqueue inside the writer's transaction.** There are several ways to put a message into the outbox:
+**Enqueue inside the writer's transaction.** There is one way in, `Outbox::enqueue_within(transaction, origin, message)`, and each backend writes it once:
 
 - `postgres::enqueue(transaction, origin, message)` and `sqlite::enqueue(…)` put a message into the outbox table inside *any* writer's [`transactions::Transaction`](../transactions/README.md).
-- `InMemoryOutbox::enqueue_after_commit(transaction, message)` holds the message back until that transaction commits.
-- `Outbox::enqueue_within(transaction, origin, message)` does whatever its outbox's backend does. It is for a writer that does not know its backend, such as a feature's core that sends a follow-up to itself.
+- `InMemoryOutbox::enqueue_after_commit(transaction, origin, message)` holds the message back until that transaction commits.
+
+Whoever holds an outbox, such as a listener sending a follow-up, goes through the port. A store that shares the outbox's database, such as an event store or the scenes' store, holds no outbox: it calls its backend's function, which is what the port runs. So a store can never be wired to an outbox in another database. *Decided with the user 2026-12-29:* the event stores keep calling the function rather than holding an outbox, which would only carry a clock and a pool they do not need.
 
 The writers are the event store's `append`, or a feature that is not event-sourced at all. An example of the latter is scenes, whose prose is a CRDT.
 
@@ -41,7 +42,7 @@ relay.stop().await;
 
 A claimed entry is left alone for `CLAIM_FOR`. This stops a crashed relay from stranding a message. On PostgreSQL, `FOR UPDATE SKIP LOCKED` is what makes it possible to run two relays at all. A retry publishes the message with the id it was written with. So the receiving end can recognise a redelivery.
 
-**An aggregate's published messages can be deleted sooner.** `outbox::postgres::forget_published` and `outbox::sqlite::forget_published` delete the published entries of one aggregate, in the caller's transaction. `InMemoryOutbox::forget_published_after_commit` does the same once its transaction commits. Entries that are still waiting are left to go out. The event stores call these through `EventStore::forget_published`. Two callers use that after compacting: the sweep of a deleted account, and an invitation that is retired. So a name or address that their messages carried is not kept for another `KEPT_FOR`. The in-memory outbox keeps each entry's origin for this, through `enqueue_after_commit_from`.
+**An aggregate's published messages can be deleted sooner.** `outbox::postgres::forget_published` and `outbox::sqlite::forget_published` delete the published entries of one aggregate, in the caller's transaction. `InMemoryOutbox::forget_published_after_commit` does the same once its transaction commits. Entries that are still waiting are left to go out. The event stores call these through `EventStore::forget_published`. Two callers use that after compacting: the sweep of a deleted account, and an invitation that is retired. So a name or address that their messages carried is not kept for another `KEPT_FOR`. The in-memory outbox keeps each entry's origin for this, through `enqueue_after_commit`.
 
 **This holds for the relay's retries, not for a listener's.** Some listeners answer a message with another message. The ideas and scenes sweeps do this with `MORE_TO_SWEEP`. Such a listener creates a fresh id through `Message::answering` each time it runs. When the broker redelivers the message it is answering, the second answer is a new message. No deduplication by id can tell it apart from the first answer. Such an answer needs an id derived from the message it answers. See [TODO](../../TODO.md).
 

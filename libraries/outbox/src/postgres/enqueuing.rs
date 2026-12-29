@@ -38,6 +38,7 @@ pub async fn forget_published(
     Ok(())
 }
 
+/// What `Outbox::enqueue_within` does on PostgreSQL, for a store in the same database that holds no outbox.
 pub async fn enqueue(
     transaction: &mut Transaction,
     origin: Origin<'_>,

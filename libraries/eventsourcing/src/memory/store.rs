@@ -63,7 +63,7 @@ impl<E> InMemoryEventStore<E> {
 
         for happened in events {
             if let Some(message) = (enqueuing.message_for)(happened) {
-                enqueuing.outbox.enqueue_after_commit_from(
+                enqueuing.outbox.enqueue_after_commit(
                     transaction,
                     Origin {
                         aggregate: happened.metadata.aggregate.as_str(),

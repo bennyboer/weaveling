@@ -65,6 +65,9 @@ pub struct Delivered {
 /// `EventStore::forget_published` does the same for a stream that is kept.
 #[async_trait]
 pub trait Outbox: Send + Sync {
+    /// Puts a message in inside the writer's transaction, so it goes out only if the transaction commits.
+    /// Each backend writes this once: `postgres::enqueue`, `sqlite::enqueue` and `InMemoryOutbox::enqueue_after_commit`.
+    /// A store that shares the outbox's database calls that directly instead of holding an outbox.
     async fn enqueue_within(
         &self,
         transaction: &mut Transaction,

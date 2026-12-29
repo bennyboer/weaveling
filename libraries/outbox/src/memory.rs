@@ -48,17 +48,15 @@ impl InMemoryOutbox {
         }
     }
 
+    /// Puts a message in at once, outside any transaction, for a test that needs one waiting.
+    #[cfg(test)]
     pub fn enqueue(&self, message: Message) {
         put(&self.entries, &self.waiting, None, message);
     }
 
-    pub fn enqueue_after_commit(&self, transaction: &mut Transaction, message: Message) {
-        let (entries, waiting) = (self.entries.clone(), self.waiting.clone());
-
-        transaction.after_commit(async move { put(&entries, &waiting, None, message) });
-    }
-
-    pub fn enqueue_after_commit_from(
+    /// Puts a message in once the transaction commits, which is what `Outbox::enqueue_within` does in memory.
+    /// The in-memory stores call it directly, as they share the outbox the way a database's stores share its tables.
+    pub fn enqueue_after_commit(
         &self,
         transaction: &mut Transaction,
         origin: Origin<'_>,
@@ -181,7 +179,7 @@ impl Outbox for InMemoryOutbox {
         origin: Origin<'_>,
         message: &Message,
     ) -> Result<(), OutboxError> {
-        self.enqueue_after_commit_from(transaction, origin, message.clone());
+        self.enqueue_after_commit(transaction, origin, message.clone());
 
         Ok(())
     }

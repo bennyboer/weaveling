@@ -53,7 +53,7 @@ impl InMemorySceneStore {
     fn enqueue_change(&self, transaction: &mut Transaction, change: SceneChange) {
         if let Some((outbox, mapping)) = &self.enqueuing {
             let scene = change.scene().to_string();
-            outbox.enqueue_after_commit_from(
+            outbox.enqueue_after_commit(
                 transaction,
                 Origin::unversioned(&scene, KIND),
                 mapping.message(&change),
