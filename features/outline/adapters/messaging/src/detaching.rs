@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use clock::Clock;
-use ideas_contract::{DISCARDED, IdeaEventDTO};
+use ideas_contract::IdeaEventDTO;
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use outbox::{Origin, Outbox};
@@ -21,13 +21,13 @@ pub struct DetachEverywhereDTO {
     pub attachment: AttachmentDTO,
 }
 
-pub struct DetachOnDiscardListener {
+pub struct DetachOnDeleteListener {
     outlines: OutlinesCore,
     outbox: Arc<dyn Outbox>,
     clock: Arc<dyn Clock>,
 }
 
-impl DetachOnDiscardListener {
+impl DetachOnDeleteListener {
     pub fn new(outlines: OutlinesCore, outbox: Arc<dyn Outbox>, clock: Arc<dyn Clock>) -> Self {
         Self {
             outlines,
@@ -38,17 +38,17 @@ impl DetachOnDiscardListener {
 }
 
 #[async_trait]
-impl KeptHandler for DetachOnDiscardListener {
-    const NAME: &'static str = "detach-discarded-idea";
-    const LISTENS_TO: &'static [&'static str] = &[DISCARDED];
+impl KeptHandler for DetachOnDeleteListener {
+    const NAME: &'static str = "detach-deleted-idea";
+    const LISTENS_TO: &'static [&'static str] = &[ideas_contract::DELETED];
 
     async fn take_in(
         &self,
         transaction: &mut Transaction,
         message: &Message,
     ) -> Result<(), Failure> {
-        let discarded = eventpublishing::published_in::<IdeaEventDTO>(message)?;
-        let gone = Attachment::idea(&discarded.aggregate.id);
+        let deleted = eventpublishing::published_in::<IdeaEventDTO>(message)?;
+        let gone = Attachment::idea(&deleted.aggregate.id);
 
         self.outlines
             .lay_tombstone(Some(&mut *transaction), &gone, message.occurred_at)

@@ -4,7 +4,7 @@ This feature lists what lies in each project's trash: the scenes and ideas delet
 
 It owns nothing in the trash and takes no command. It is a read model only. Each owning feature keeps its own trash with [`trash-keeping`](../../libraries/trash-keeping/README.md), and restores and purges through its own routes: `POST /ideas/{id}/restore` and `/purge`, `POST /scenes/{id}/restore` and `/purge`. The client calls those directly.
 
-- **`list-the-trash`** receives `idea.trashed`, `idea.restored` and `idea.discarded`, and `scene.trashed`, `scene.restored` and `scene.deleted`. A trashing lists the thing with the title it had, the account that deleted it if an account did, when, and until when. A restoring takes it off the list. A discarding or a deletion forgets it.
+- **`list-the-trash`** receives `idea.trashed`, `idea.restored` and `idea.deleted`, and `scene.trashed`, `scene.restored` and `scene.deleted`. A trashing lists the thing with the title it had, the account that deleted it if an account did, when, and until when. A restoring takes it off the list. A deletion forgets it.
 - `GET /trash?project=…` returns the things in a project's trash, the newest first. The trash page shows them, and the link to the page tells whether there are any.
 
 **Two lists in one, and two kinds of thing.** A scene and an idea are keyed by their kind and id together. So neither feature needs to know the other's ids.
@@ -13,7 +13,7 @@ It owns nothing in the trash and takes no command. It is a read model only. Each
 
 **A thing deleted for good stays gone.** It is forgotten, and a tombstone of its kind, `scene` or `idea`, is laid in the feature's `tombstones` table, from the [tombstones](../../libraries/tombstones/README.md) library. So a trashing that arrives late, or is retried, does not bring it back. The chore `forget-old-trash-tombstones` deletes old tombstones in batches.
 
-**A deleted project's trash goes with its things.** The feature does not hear project deletions. When a project is deleted, the ideas feature discards each idea and the scenes feature deletes each scene. Each of those messages forgets the thing here too.
+**A deleted project's trash goes with its things.** The feature does not hear project deletions. When a project is deleted, the ideas feature deletes each idea and the scenes feature deletes each scene. Each of those messages forgets the thing here too.
 
 **Who deleted it is an account id.** The list keeps the account, not a name. The client shows the name it knows from the project's members. A thing deleted without accounts, or by someone who left, shows no name.
 

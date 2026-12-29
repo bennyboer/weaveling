@@ -14,7 +14,7 @@ pub use attaching::{
 pub use belonging::{RememberProjectsOfIdeasListener, RememberProjectsOfScenesListener};
 pub use cataloguing::CatalogueOutlinesListener;
 pub use detaching::{
-    DETACH_EVERYWHERE, DetachEverywhereDTO, DetachEverywhereListener, DetachOnDiscardListener,
+    DETACH_EVERYWHERE, DetachEverywhereDTO, DetachEverywhereListener, DetachOnDeleteListener,
     DetachOnSceneDeletedListener,
 };
 pub use publishing::message_for;

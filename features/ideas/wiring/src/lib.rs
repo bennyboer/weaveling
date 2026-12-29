@@ -7,7 +7,7 @@ use eventsourcing::{EventStore, ForgetEndedStreams};
 use ideas_catalog::InMemoryIdeaCatalog;
 use ideas_core::{IdeaCatalog, IdeaEvent, IdeaStores, IdeasCore, Remembered};
 use ideas_messaging::{
-    BroadcastIdeaChangesListener, CatalogueIdeasListener, DiscardOnProjectDeletedListener,
+    BroadcastIdeaChangesListener, CatalogueIdeasListener, DeleteOnProjectDeletedListener,
     RememberRolesListener, RememberStandingListener,
 };
 use live::Broadcaster;
@@ -55,7 +55,7 @@ pub fn core(ports: &Ports, context: &Context) -> IdeasCore {
 pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let hearing = ports.heard.hearing(ports.transactions.clone());
     let ideas = core(ports, context);
-    let sweep = DiscardOnProjectDeletedListener::new(
+    let sweep = DeleteOnProjectDeletedListener::new(
         ideas.clone(),
         context.messaging.publisher.clone(),
         context.clock.clone(),

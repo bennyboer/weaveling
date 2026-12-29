@@ -29,7 +29,7 @@ let ideas = EventSourcingService::<Idea>::new(
 let idea = AggregateId::from(&IdeaId::generate(clock.now()));
 
 ideas.begin(None, &idea, IdeaCommand::Capture { project, title }, &Agent::Local).await?;
-ideas.execute(None, &idea, IdeaCommand::Discard, &Agent::Local).await?;
+ideas.execute(None, &idea, IdeaCommand::Delete, &Agent::Local).await?;
 
 let Standing { state, version } = ideas.latest(&idea).await?;
 ```

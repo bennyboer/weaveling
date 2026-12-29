@@ -433,7 +433,7 @@ pub async fn forgetting_an_idea_leaves_every_other_idea(
     assert_eq!(
         places_of_idea(catalog, "idea_kept").await,
         vec![a_section("section_1")],
-        "one idea being discarded must never empty the section for the others"
+        "one idea being deleted must never empty the section for the others"
     );
 }
 
@@ -733,7 +733,7 @@ pub async fn a_forgotten_idea_comes_back_nowhere(catalog: &Committing<'_, impl A
     // then: it appears nowhere
     assert!(
         places_of_idea(catalog, "idea_1").await.is_empty(),
-        "a discarded idea is gone for good, and its versions come from other streams, so only \
+        "a deleted idea is gone for good, and its versions come from other streams, so only \
          remembering that it went can keep it out"
     );
 }
@@ -768,7 +768,7 @@ pub async fn the_project_of_an_idea_is_kept_and_none_known_is_none(
     }
 }
 
-pub async fn the_project_of_a_discarded_idea_outlives_it_as_its_tombstone_does(
+pub async fn the_project_of_a_deleted_idea_outlives_it_as_its_tombstone_does(
     catalog: &Committing<'_, impl AppearanceCatalog>,
 ) {
     // given: an idea of a project
@@ -1494,7 +1494,7 @@ macro_rules! conformance_tests {
         );
         $crate::suite::conformance_case!(
             $workbench,
-            the_project_of_a_discarded_idea_outlives_it_as_its_tombstone_does
+            the_project_of_a_deleted_idea_outlives_it_as_its_tombstone_does
         );
         $crate::suite::conformance_case!($workbench, an_idea_appears_wherever_it_was_remembered);
         $crate::suite::conformance_case!(

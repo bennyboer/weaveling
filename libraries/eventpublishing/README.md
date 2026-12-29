@@ -32,7 +32,7 @@ fn to_event_dto(event: &IdeaEvent) -> Option<IdeaEventDTO> {
         IdeaEvent::Retitled(title) => IdeaEventDTO::Retitled {
             title: title.to_string(),
         },
-        IdeaEvent::Discarded => IdeaEventDTO::Discarded,
+        IdeaEvent::Discarded => IdeaEventDTO::Deleted,
         IdeaEvent::Snapshotted { .. } => return None,
     })
 }

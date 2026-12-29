@@ -9,7 +9,7 @@ use eventsourcing::{Agent, InMemoryEventStore};
 use ideas_catalog::InMemoryIdeaCatalog;
 use ideas_contract::{MORE_TO_SWEEP, MoreToSweepDTO};
 use ideas_core::{IdeaCatalog, IdeaId, IdeaStores, IdeasCore, IdeasError, ProjectLink, Remembered};
-use ideas_messaging::{AT_MOST, DiscardOnProjectDeletedListener};
+use ideas_messaging::{AT_MOST, DeleteOnProjectDeletedListener};
 use messaging::{FakePublisher, Listener, Message, RoutingKey};
 use outbox::{Origin, Outbox};
 use projects_contract::DELETED;
@@ -50,7 +50,7 @@ impl Authorizer for TheSystemOnly {
 }
 
 struct Wired {
-    sweep: DiscardOnProjectDeletedListener,
+    sweep: DeleteOnProjectDeletedListener,
     authorizer: Arc<TheSystemOnly>,
     ideas: IdeasCore,
     catalog: Arc<InMemoryIdeaCatalog>,
@@ -82,7 +82,7 @@ fn a_workbench(at_most: usize) -> Wired {
     );
 
     Wired {
-        sweep: DiscardOnProjectDeletedListener::new(ideas.clone(), overheard.clone(), clock)
+        sweep: DeleteOnProjectDeletedListener::new(ideas.clone(), overheard.clone(), clock)
             .taking_at_most(at_most),
         authorizer,
         ideas,
@@ -137,7 +137,7 @@ impl Wired {
         loop {
             let before = self.carried_on().len();
             self.sweep.handle(&asked).await.expect("sweeping succeeds");
-            self.forget_what_was_discarded().await;
+            self.forget_what_was_deleted().await;
 
             let carried = self.carried_on();
             if carried.len() == before {
@@ -148,21 +148,21 @@ impl Wired {
         }
     }
 
-    async fn forget_what_was_discarded(&self) {
+    async fn forget_what_was_deleted(&self) {
         for summary in self
             .catalog
             .in_project(&ProjectLink::from(A_PROJECT))
             .await
             .expect("listing should succeed")
         {
-            let discarded = self
+            let deleted = self
                 .ideas
                 .read(&summary.id.to_string(), &Agent::System)
                 .await
                 .expect("a listed idea can be read")
                 .state
-                .is_discarded();
-            if discarded {
+                .is_deleted();
+            if deleted {
                 self.ideas
                     .catalogue(None, &summary.id)
                     .await
@@ -185,31 +185,31 @@ fn a_deletion() -> Message {
 }
 
 #[tokio::test]
-async fn an_idea_discarded_before_the_sweep_reaches_it_is_passed_over() {
+async fn an_idea_deleted_before_the_sweep_reaches_it_is_passed_over() {
     // given: a project holding two ideas
     let wired = a_workbench(4);
     let held = wired.holding(2).await;
-    // and: one of them discarded
+    // and: one of them deleted
     wired
         .ideas
-        .discard(&held[0].to_string(), None, &Agent::System)
+        .delete(&held[0].to_string(), None, &Agent::System)
         .await
-        .expect("discarding should succeed");
+        .expect("deleting should succeed");
 
     // when: the project's deletion is heard
     wired
         .sweep
         .handle(&a_deletion())
         .await
-        .expect("an idea discarded meanwhile is no reason to fail");
-    wired.forget_what_was_discarded().await;
+        .expect("an idea deleted meanwhile is no reason to fail");
+    wired.forget_what_was_deleted().await;
 
     // then: none of its ideas is listed
     assert_eq!(wired.still_listed().await, 0);
 }
 
 #[tokio::test]
-async fn an_idea_in_the_trash_is_discarded_with_its_project() {
+async fn an_idea_in_the_trash_is_deleted_with_its_project() {
     // given: a project holding two ideas
     let wired = a_workbench(4);
     let held = wired.holding(2).await;
@@ -231,7 +231,7 @@ async fn an_idea_in_the_trash_is_discarded_with_its_project() {
         .handle(&a_deletion())
         .await
         .expect("sweeping succeeds");
-    wired.forget_what_was_discarded().await;
+    wired.forget_what_was_deleted().await;
 
     // then: none of its ideas is listed
     assert_eq!(
@@ -261,7 +261,7 @@ async fn whom_to_let_in_not_being_known_fails_the_sweep_so_it_is_tried_again() {
     // then: hearing the project's deletion fails
     assert!(
         wired.sweep.handle(&a_deletion()).await.is_err(),
-        "a sweep that quietly skipped what it could not discard would leave the project's ideas behind"
+        "a sweep that quietly skipped what it could not delete would leave the project's ideas behind"
     );
 }
 
@@ -277,7 +277,7 @@ async fn a_project_smaller_than_one_batch_is_swept_in_one_go() {
         .handle(&a_deletion())
         .await
         .expect("sweeping succeeds");
-    wired.forget_what_was_discarded().await;
+    wired.forget_what_was_deleted().await;
 
     // then: none of its ideas is listed
     assert_eq!(wired.still_listed().await, 0);
@@ -477,7 +477,7 @@ async fn a_deleted_project_takes_no_new_idea() {
 }
 
 #[tokio::test]
-async fn an_idea_catalogued_only_after_its_project_was_swept_is_discarded_then() {
+async fn an_idea_catalogued_only_after_its_project_was_swept_is_deleted_then() {
     // given: an idea not yet catalogued
     let wired = a_workbench(4);
     let late = wired
@@ -503,9 +503,9 @@ async fn an_idea_catalogued_only_after_its_project_was_swept_is_discarded_then()
         .ideas
         .catalogue(None, &late)
         .await
-        .expect("cataloguing the discard should succeed");
+        .expect("cataloguing the delete should succeed");
 
-    // then: it is discarded
+    // then: it is deleted
     assert!(
         wired
             .ideas
@@ -513,8 +513,8 @@ async fn an_idea_catalogued_only_after_its_project_was_swept_is_discarded_then()
             .await
             .expect("the idea is still there to read")
             .state
-            .is_discarded(),
-        "the sweep reads the catalog, which had not heard of the idea yet, so cataloguing it discards it"
+            .is_deleted(),
+        "the sweep reads the catalog, which had not heard of the idea yet, so cataloguing it deletes it"
     );
     // and: it is not listed
     assert_eq!(wired.still_listed().await, 0);

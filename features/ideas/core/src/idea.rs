@@ -20,7 +20,7 @@ impl From<&IdeaId> for AggregateId {
 
 const CAPTURED: EventName = EventName::of("CAPTURED");
 const RETITLED: EventName = EventName::of("RETITLED");
-const DISCARDED: EventName = EventName::of("DISCARDED");
+const DELETED: EventName = EventName::of("DELETED");
 const TRASHED: EventName = EventName::of("TRASHED");
 const RESTORED: EventName = EventName::of("RESTORED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
@@ -40,7 +40,7 @@ pub enum IdeaCommand {
     },
     Restore,
     Purge,
-    Discard,
+    Delete,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,11 +56,11 @@ pub enum IdeaEvent {
         until: OffsetDateTime,
     },
     Restored,
-    Discarded,
+    Deleted,
     Snapshotted {
         project: ProjectLink,
         title: IdeaTitle,
-        discarded: bool,
+        deleted: bool,
         trashed_until: Option<OffsetDateTime>,
     },
 }
@@ -68,14 +68,14 @@ pub enum IdeaEvent {
 /// Personal data: its title, which someone wrote.
 /// Kept to show the idea in its project.
 /// Cleaned up: someone deletes it, which puts it into the trash.
-/// `purge-the-ideas-trash` discards it once its time in the trash is over.
-/// `discard-ideas-of-deleted-project` discards it when its project is deleted.
-/// `forget-ended-ideas` forgets its events, and with them its title, 90 days after it was discarded.
+/// `purge-the-ideas-trash` deletes it once its time in the trash is over.
+/// `delete-ideas-of-deleted-project` deletes it when its project is deleted.
+/// `forget-ended-ideas` forgets its events, and with them its title, 90 days after it was deleted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Idea {
     project: ProjectLink,
     title: IdeaTitle,
-    discarded: bool,
+    deleted: bool,
     trashed_until: Option<OffsetDateTime>,
 }
 
@@ -85,8 +85,8 @@ pub enum IdeaError {
     NotCapturedYet,
     #[error("an idea cannot be captured twice")]
     AlreadyCaptured,
-    #[error("a discarded idea accepts no changes")]
-    Discarded,
+    #[error("a deleted idea accepts no changes")]
+    Deleted,
     #[error("an idea in the trash accepts no changes but being restored or purged")]
     Trashed,
     #[error("an idea not in the trash cannot be restored or purged")]
@@ -126,8 +126,8 @@ impl Idea {
         &self.title
     }
 
-    pub fn is_discarded(&self) -> bool {
-        self.discarded
+    pub fn is_deleted(&self) -> bool {
+        self.deleted
     }
 
     /// Whether the idea lies in the trash.
@@ -148,7 +148,7 @@ impl Event for IdeaEvent {
             Self::Retitled { .. } => RETITLED,
             Self::Trashed { .. } => TRASHED,
             Self::Restored => RESTORED,
-            Self::Discarded => DISCARDED,
+            Self::Deleted => DELETED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
     }
@@ -187,18 +187,18 @@ impl Aggregate for Idea {
             IdeaEvent::Captured { project, title } => Some(Self {
                 project: project.clone(),
                 title: title.clone(),
-                discarded: false,
+                deleted: false,
                 trashed_until: None,
             }),
             IdeaEvent::Snapshotted {
                 project,
                 title,
-                discarded,
+                deleted,
                 trashed_until,
             } => Some(Self {
                 project: project.clone(),
                 title: title.clone(),
-                discarded: *discarded,
+                deleted: *deleted,
                 trashed_until: *trashed_until,
             }),
             _ => None,
@@ -206,14 +206,14 @@ impl Aggregate for Idea {
     }
 
     fn decide(&self, command: IdeaCommand, _agent: &Agent) -> Result<Vec<IdeaEvent>, IdeaError> {
-        if self.discarded {
-            return Err(IdeaError::Discarded);
+        if self.deleted {
+            return Err(IdeaError::Deleted);
         }
         if self.is_trashed() {
             return match command {
                 IdeaCommand::Trash { .. } => Ok(vec![]),
                 IdeaCommand::Restore => Ok(vec![IdeaEvent::Restored]),
-                IdeaCommand::Purge | IdeaCommand::Discard => Ok(vec![IdeaEvent::Discarded]),
+                IdeaCommand::Purge | IdeaCommand::Delete => Ok(vec![IdeaEvent::Deleted]),
                 IdeaCommand::Capture { .. } | IdeaCommand::Retitle(_) => Err(IdeaError::Trashed),
             };
         }
@@ -232,7 +232,7 @@ impl Aggregate for Idea {
                 until,
             }]),
             IdeaCommand::Restore | IdeaCommand::Purge => Err(IdeaError::NotTrashed),
-            IdeaCommand::Discard => Ok(vec![IdeaEvent::Discarded]),
+            IdeaCommand::Delete => Ok(vec![IdeaEvent::Deleted]),
         }
     }
 
@@ -242,33 +242,33 @@ impl Aggregate for Idea {
             IdeaEvent::Retitled(to) => self.title = to.clone(),
             IdeaEvent::Trashed { until, .. } => self.trashed_until = Some(*until),
             IdeaEvent::Restored => self.trashed_until = None,
-            IdeaEvent::Discarded => {
-                self.discarded = true;
+            IdeaEvent::Deleted => {
+                self.deleted = true;
                 self.trashed_until = None;
             }
             IdeaEvent::Snapshotted {
                 project,
                 title,
-                discarded,
+                deleted,
                 trashed_until,
             } => {
                 self.project = project.clone();
                 self.title = title.clone();
-                self.discarded = *discarded;
+                self.deleted = *deleted;
                 self.trashed_until = *trashed_until;
             }
         }
     }
 
     fn has_ended(&self) -> bool {
-        self.discarded
+        self.deleted
     }
 
     fn snapshot(&self) -> IdeaEvent {
         IdeaEvent::Snapshotted {
             project: self.project.clone(),
             title: self.title.clone(),
-            discarded: self.discarded,
+            deleted: self.deleted,
             trashed_until: self.trashed_until,
         }
     }

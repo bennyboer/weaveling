@@ -13,7 +13,7 @@ mod sqlite_tests;
 
 pub use memory::InMemoryIdeaCatalog;
 
-/// The kind of the tombstone laid for an idea that was discarded.
+/// The kind of the tombstone laid for an idea that was deleted.
 pub const TOMBSTONE_KIND: &str = "idea";
 
 #[cfg(feature = "postgres")]

@@ -282,7 +282,7 @@ async fn a_cataloguing_that_found_no_tombstone_loses_to_one_laid_and_swept_befor
     assert!(
         matches!(cataloguing.finish().await, Err(Failure::LostRace)),
         "the cataloguing read no tombstone and the sweep read no idea, so the cataloguing, between \
-         the two, loses and is tried again, then finding the tombstone and discarding the idea"
+         the two, loses and is tried again, then finding the tombstone and deleting the idea"
     );
     bench.cleanup().await;
 }

@@ -36,7 +36,7 @@ impl CatalogError {
 /// `idea_summaries` keeps each idea's project and title, and whether it is in the trash.
 /// The tombstone of an idea gone, of kind `idea`, is laid in the shared `tombstones` table.
 /// Kept to list the ideas of a project.
-/// Cleaned up: `catalogue-idea` forgets a discarded idea and leaves a tombstone.
+/// Cleaned up: `catalogue-idea` forgets a deleted idea and leaves a tombstone.
 /// `forget-old-idea-tombstones` forgets tombstones after a while.
 #[async_trait]
 pub trait IdeaCatalog: Send + Sync {

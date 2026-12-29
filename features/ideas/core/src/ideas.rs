@@ -170,7 +170,7 @@ impl IdeasCore {
         self.service.latest(None, &id).await
     }
 
-    pub async fn discard(
+    pub async fn delete(
         &self,
         id: &str,
         expected: Option<Version>,
@@ -182,15 +182,15 @@ impl IdeasCore {
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
-                let discarded = self
+                let deleted = self
                     .service
-                    .discard(transaction, &id, expected, agent)
+                    .delete(transaction, &id, expected, agent)
                     .await?;
                 self.trash
                     .take_out(transaction, KIND.as_str(), &id.to_string())
                     .await?;
 
-                Ok::<_, IdeasError>(discarded)
+                Ok::<_, IdeasError>(deleted)
             }
         )
     }
@@ -256,7 +256,7 @@ impl IdeasCore {
     }
 
     /// Deletes an idea for good once its time in the trash is over, and takes it out of the trash.
-    /// An idea already discarded with its project, or restored meanwhile, counts as done.
+    /// An idea already deleted with its project, or restored meanwhile, counts as done.
     /// An idea put into the trash again since it fell due is left there, until its new time is over.
     pub async fn purge(&self, id: &str) -> Result<(), IdeasError> {
         let id: IdeaId = id.parse()?;
@@ -274,7 +274,7 @@ impl IdeasCore {
             match self.service.purge(transaction, &id, &Agent::System).await {
                 Ok(_)
                 | Err(IdeasError::Events(ServiceError::Refused(
-                    IdeaError::Discarded | IdeaError::NotTrashed,
+                    IdeaError::Deleted | IdeaError::NotTrashed,
                 ))) => {}
                 Err(failure) => return Err(failure),
             }
@@ -306,7 +306,7 @@ impl IdeasCore {
             .clone())
     }
 
-    /// Forgets whole the ideas discarded before the time given, at most `at_most` of them,
+    /// Forgets whole the ideas deleted before the time given, at most `at_most` of them,
     /// their events and the mark of when they ended. Tells how many it looked at.
     pub async fn forget_ended_ideas(
         &self,
@@ -344,7 +344,7 @@ impl IdeasCore {
     ) -> Result<(), IdeasError> {
         transactions::joining!(&*self.transactions, within, |transaction| {
             let standing = self.service.latest(Some(&mut *transaction), id).await?;
-            if standing.state.is_discarded() {
+            if standing.state.is_deleted() {
                 self.catalog
                     .forget(transaction, id, self.clock.now())
                     .await?;
@@ -354,7 +354,7 @@ impl IdeasCore {
                 .await?
             {
                 self.service
-                    .discard(transaction, id, None, &Agent::System)
+                    .delete(transaction, id, None, &Agent::System)
                     .await?;
             } else {
                 self.catalog
@@ -388,10 +388,10 @@ impl IdeasCore {
 
         for summary in &batch {
             match self
-                .discard(&summary.id.to_string(), None, &Agent::System)
+                .delete(&summary.id.to_string(), None, &Agent::System)
                 .await
             {
-                Ok(_) | Err(IdeasError::Events(ServiceError::Refused(IdeaError::Discarded))) => {}
+                Ok(_) | Err(IdeasError::Events(ServiceError::Refused(IdeaError::Deleted))) => {}
                 Err(refused) => return Err(refused),
             }
         }

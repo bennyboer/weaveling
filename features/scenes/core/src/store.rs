@@ -50,7 +50,7 @@ impl From<Failure> for StoreError {
 /// Cleaned up: deleting a scene removes all three, and the outbox forgets what the scene published.
 /// A scene is deleted by `purge-the-scenes-trash` once its time in the trash is over, by hand from the trash,
 /// or by `delete-scenes-of-deleted-project`.
-/// `unlink-discarded-idea` drops the links to a discarded idea.
+/// `unlink-deleted-idea` drops the links to a deleted idea.
 #[async_trait]
 pub trait SceneStore: Send + Sync {
     async fn create(&self, transaction: &mut Transaction, scene: &Scene) -> Result<(), StoreError>;

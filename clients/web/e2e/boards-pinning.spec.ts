@@ -219,7 +219,7 @@ test("a spot freed by unpinning is handed to the next idea", async ({
   );
 });
 
-test("a discarded idea leaves the board", async ({ page }) => {
+test("a deleted idea leaves the board", async ({ page }) => {
   // given: an idea pinned to the board, another waiting
   await anOpenProject(page, "Discarded");
   await captureIdea(page, "The loom remembers");
@@ -228,7 +228,7 @@ test("a discarded idea leaves the board", async ({ page }) => {
   await page.getByRole("button", { name: "Pin The loom remembers" }).click();
   await expect(corkboard(page).getByText("The loom remembers")).toBeVisible();
 
-  // when: the pinned idea is discarded
+  // when: the pinned idea is deleted
   const board = page.url();
   const listed = await page.evaluate(async () => {
     const project = window.location.pathname.split("/")[2].split("-").pop();

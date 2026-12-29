@@ -3,7 +3,7 @@ use std::sync::Arc;
 use appearances_catalog::InMemoryAppearanceCatalog;
 use appearances_core::{AppearanceCatalog, AppearanceStores, AppearancesCore, Remembered};
 use appearances_messaging::{
-    AssetAppearancesListener, ForgetDeletedProjectListener, ForgetDiscardedIdeaListener,
+    AssetAppearancesListener, ForgetDeletedIdeaListener, ForgetDeletedProjectListener,
     ProjectOutlineAppearancesListener, ProjectSceneAppearancesListener,
     RememberIdeaProjectListener, RememberRolesListener, RememberStandingListener,
 };
@@ -59,7 +59,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
         .listening(vec![
             Arc::new(hearing.inboxed(ProjectOutlineAppearancesListener::new(appearances.clone()))),
             Arc::new(hearing.inboxed(ProjectSceneAppearancesListener::new(appearances.clone()))),
-            Arc::new(hearing.inboxed(ForgetDiscardedIdeaListener::new(appearances.clone()))),
+            Arc::new(hearing.inboxed(ForgetDeletedIdeaListener::new(appearances.clone()))),
             Arc::new(hearing.inboxed(RememberIdeaProjectListener::new(appearances.clone()))),
             Arc::new(hearing.inboxed(ForgetDeletedProjectListener::new(appearances.clone()))),
             Arc::new(hearing.inboxed(AssetAppearancesListener::new(appearances.clone()))),

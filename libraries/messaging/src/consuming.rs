@@ -952,11 +952,11 @@ mod tests {
         // given: a listener that copes and one that refuses once
         let wired = a_workbench();
         let coping = Fussy::refusing("catalogue-idea", 0);
-        let fussy = Fussy::refusing("unpin-discarded-idea", 1);
+        let fussy = Fussy::refusing("unpin-deleted-idea", 1);
         wired.dispatcher.listen(coping.clone());
         wired.dispatcher.listen(fussy.clone());
         // and: a message for both
-        wired.publish("idea.discarded").await;
+        wired.publish("idea.deleted").await;
 
         // when: deliveries are taken, and again once the retry is due
         wired.consumer().drain(16).await;

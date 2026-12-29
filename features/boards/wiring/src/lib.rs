@@ -5,10 +5,10 @@ use boards_catalog::InMemoryBoardCatalog;
 use boards_contract::EVERY_BOARD;
 use boards_core::{BoardCatalog, BoardEvent, BoardStores, BoardsCore, Remembered};
 use boards_messaging::{
-    CatalogueBoardsListener, DiscardBoardsOnProjectDeletedListener, LetGoOfDiscardedIdeaListener,
+    CatalogueBoardsListener, DiscardBoardsOnProjectDeletedListener, LetGoOfDeletedIdeaListener,
     LetGoOfGoneIdeasListener, ProjectPinnedIdeasListener, RememberDeletedProjectsListener,
     RememberProjectsOfIdeasListener, RememberRolesListener, RememberStandingListener,
-    UnpinOnDiscardListener,
+    UnpinOnDeleteListener,
 };
 use chores::{ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::{EventStore, ForgetEndedStreams};
@@ -65,12 +65,12 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ports.outbox.clone(),
         context.clock.clone(),
     ));
-    let unpin_discarded_ideas = hearing.inboxed(UnpinOnDiscardListener::new(
+    let unpin_deleted_ideas = hearing.inboxed(UnpinOnDeleteListener::new(
         boards.clone(),
         ports.outbox.clone(),
         context.clock.clone(),
     ));
-    let let_go_everywhere = hearing.inboxed(LetGoOfDiscardedIdeaListener::new(boards.clone()));
+    let let_go_everywhere = hearing.inboxed(LetGoOfDeletedIdeaListener::new(boards.clone()));
     let let_go_of_the_gone = hearing.inboxed(LetGoOfGoneIdeasListener::new(boards.clone()));
     let remember_projects_of_ideas =
         hearing.inboxed(RememberProjectsOfIdeasListener::new(boards.clone()));
@@ -97,7 +97,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(broadcast),
             Arc::new(catalogue),
             Arc::new(index),
-            Arc::new(unpin_discarded_ideas),
+            Arc::new(unpin_deleted_ideas),
             Arc::new(let_go_everywhere),
             Arc::new(let_go_of_the_gone),
             Arc::new(remember_projects_of_ideas),

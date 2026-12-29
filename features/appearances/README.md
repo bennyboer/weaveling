@@ -12,7 +12,7 @@ The answer to *where does this appear?* — for an idea: in which sections of th
 
 **A move is a forget and a remember.** The outline announces a note moving between sections as `Detached` then `Attached`, never as a bare `Attached` that would leave the old section unnamed — so this feature needs no idea of where a note *was*.
 
-**Forgetting comes in the shapes the views announce.** One appearance (a detach, an unlink), every appearance of a subject (an idea was discarded), and every subject at a place (a section removed, a scene deleted).
+**Forgetting comes in the shapes the views announce.** One appearance (a detach, an unlink), every appearance of a subject (an idea was deleted), and every subject at a place (a section removed, a scene deleted).
 
 **A late message never undoes a newer one.**
 A refused message can be retried long after the messages that followed it were handled.
@@ -22,7 +22,7 @@ A forgotten appearance stays as a row marked absent.
 So a late *attached* still meets the *detached* that came after it.
 The version is the outline's, from the envelope, or the scene's own, from the link message.
 Within one section or one scene, it orders every note.
-A discarded idea, a removed section and a deleted scene are instead stored as **gone for good**.
+A deleted idea, a removed section and a deleted scene are instead stored as **gone for good**.
 That is because the message that forgot them came from a different stream, whose versions say nothing about the outline's.
 And none of them can come back.
 A version equal to the stored one also takes effect: that is the same message delivered again.
@@ -43,7 +43,7 @@ The chore `forget-old-appearance-tombstones`, a [`ForgetOldTombstones`](../../li
 It forgets the tombstones laid more than `TOMBSTONES_KEPT_FOR` ago.
 That is a day longer than a refused message may be retried.
 So no message that could still bring one back is left.
-A discarded idea's project is forgotten in the same transaction as its tombstone.
+A deleted idea's project is forgotten in the same transaction as its tombstone.
 The rows marked absent stay.
 There is one of them per idea and place that ever met, and they go when the idea or the place goes.
 
@@ -72,7 +72,7 @@ A link or the assets of a scene of that project, heard after the deletion, are t
 `forget-old-appearance-tombstones` forgets the project's tombstone with the others.
 So nothing of the project stays here once an account and its projects are gone.
 
-A discarded idea's project is kept as long as the idea's tombstone. `subject_projects` marks it `gone` when the idea goes.
+A deleted idea's project is kept as long as the idea's tombstone. `subject_projects` marks it `gone` when the idea goes.
 That is because whoever followed the idea is told that it now appears nowhere.
 Only those who may read its project may receive that frame.
 Once the chore has forgotten the tombstone, it forgets each project marked `gone` whose tombstone is no longer there, in the same transaction.
@@ -93,7 +93,7 @@ That would not be enough with the version of each appearance alone, since a late
 The assets and the ideas of one scene are kept apart: a set of assets forgets no idea.
 An asset's project is learnt from `asset.uploaded`, as an idea's is from `CAPTURED`.
 An asset of an account's own has no project, and so appears nowhere.
-A deleted asset is gone for good, as a discarded idea is.
+A deleted asset is gone for good, as a deleted idea is.
 Where an asset appears is not followed live yet: nothing shows it changing.
 
 **Who it hears.**
@@ -102,7 +102,7 @@ Where an asset appears is not followed live yet: nothing shows it changing.
 - `index-scene-appearances` receives `scene.idea-linked`, `scene.idea-unlinked`, `scene.assets-changed`, `scene.trashed`, `scene.restored` and `scene.deleted`.
   A scene in the trash keeps its appearances, but they are left out of each subject's places until the scene is restored. Whether a scene lies in the trash is kept through [trash-support](../../libraries/trash-support/README.md), judged by the scene's version. The ideas that appear in it are told live, as for any other change of their places.
 - `follow-assets-for-appearances` receives `asset.uploaded` and `asset.deleted`.
-- `forget-appearances-of-discarded-idea` receives the idea's `DISCARDED`.
+- `forget-appearances-of-deleted-idea` receives the idea's `DELETED`.
 - `remember-project-of-idea`, laid out by [`ideas-support`](../../libraries/ideas-support/README.md), receives the idea's `CAPTURED`.
 
 All are kept deliveries.

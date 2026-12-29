@@ -23,8 +23,8 @@ use wiring::{Context, Heard, Messaging, Secrets};
 
 const CATALOGUING: &str = "catalogue-board";
 const INDEXING: &str = "index-pinned-ideas";
-const UNPINNING_DISCARDED_IDEAS: &str = "unpin-discarded-idea";
-const LETTING_GO_EVERYWHERE: &str = "let-go-of-discarded-idea-everywhere";
+const UNPINNING_DELETED_IDEAS: &str = "unpin-deleted-idea";
+const LETTING_GO_EVERYWHERE: &str = "let-go-of-deleted-idea-everywhere";
 const LETTING_GO_OF_THE_GONE: &str = "let-go-of-gone-ideas";
 const REMEMBERING_PROJECTS_OF_IDEAS: &str = "boards-remember-projects-of-ideas";
 
@@ -41,7 +41,7 @@ pub struct Wired {
     pub projects: Arc<InMemoryKnownProjects>,
     pub projector: Arc<dyn Listener>,
     pub indexer: Arc<dyn Listener>,
-    pub on_idea_discarded: Arc<dyn Listener>,
+    pub on_idea_deleted: Arc<dyn Listener>,
     pub letting_go_everywhere: Arc<dyn Listener>,
     pub letting_go_of_the_gone: Arc<dyn Listener>,
     pub remembering_projects_of_ideas: Arc<dyn Listener>,
@@ -125,7 +125,7 @@ pub fn a_workbench_keeping(
     };
     let projector = named(CATALOGUING);
     let indexer = named(INDEXING);
-    let on_idea_discarded = named(UNPINNING_DISCARDED_IDEAS);
+    let on_idea_deleted = named(UNPINNING_DELETED_IDEAS);
     let letting_go_everywhere = named(LETTING_GO_EVERYWHERE);
     let letting_go_of_the_gone = named(LETTING_GO_OF_THE_GONE);
     let remembering_projects_of_ideas = named(REMEMBERING_PROJECTS_OF_IDEAS);
@@ -145,7 +145,7 @@ pub fn a_workbench_keeping(
         projects,
         projector,
         indexer,
-        on_idea_discarded,
+        on_idea_deleted,
         letting_go_everywhere,
         letting_go_of_the_gone,
         remembering_projects_of_ideas,

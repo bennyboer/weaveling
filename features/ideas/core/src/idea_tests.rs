@@ -84,7 +84,7 @@ fn an_idea_may_be_captured_with_no_title_at_all() {
 fn nothing_but_a_capture_can_start_an_idea() {
     // expect: anything but a capture is refused before there is an idea
     assert_eq!(
-        Idea::begin(IdeaCommand::Discard, &eventsourcing::an_author()),
+        Idea::begin(IdeaCommand::Delete, &eventsourcing::an_author()),
         Err(IdeaError::NotCapturedYet)
     );
     assert_eq!(
@@ -160,24 +160,24 @@ fn what_exists_cannot_be_captured_again() {
 }
 
 #[test]
-fn a_discarded_idea_accepts_nothing_further() {
-    // given: a discarded idea
+fn a_deleted_idea_accepts_nothing_further() {
+    // given: a deleted idea
     let mut idea = a_captured_idea();
-    idea.apply(&IdeaEvent::Discarded, &stamped(2));
+    idea.apply(&IdeaEvent::Deleted, &stamped(2));
     // and: it has ended, for its events to be forgotten in time
     assert!(idea.has_ended());
 
-    // then: it refuses a retitling and a discarding
+    // then: it refuses a retitling and a deleting
     assert_eq!(
         idea.decide(
             IdeaCommand::Retitle(a_title("Too late")),
             &eventsourcing::an_author()
         ),
-        Err(IdeaError::Discarded)
+        Err(IdeaError::Deleted)
     );
     assert_eq!(
-        idea.decide(IdeaCommand::Discard, &eventsourcing::an_author()),
-        Err(IdeaError::Discarded)
+        idea.decide(IdeaCommand::Delete, &eventsourcing::an_author()),
+        Err(IdeaError::Deleted)
     );
 }
 
@@ -257,25 +257,25 @@ fn an_idea_in_the_trash_is_restored_or_purged() {
         idea.decide(IdeaCommand::Restore, &eventsourcing::an_author()),
         Ok(vec![IdeaEvent::Restored])
     );
-    // and: purging or sweeping it discards it
-    for ending in [IdeaCommand::Purge, IdeaCommand::Discard] {
+    // and: purging or sweeping it deletes it
+    for ending in [IdeaCommand::Purge, IdeaCommand::Delete] {
         assert_eq!(
             idea.decide(ending, &Agent::System),
-            Ok(vec![IdeaEvent::Discarded])
+            Ok(vec![IdeaEvent::Deleted])
         );
     }
 }
 
 #[test]
-fn a_discarded_idea_no_longer_lies_in_the_trash() {
+fn a_deleted_idea_no_longer_lies_in_the_trash() {
     // given: an idea in the trash
     let mut idea = a_trashed_idea();
 
-    // when: it is discarded
-    idea.apply(&IdeaEvent::Discarded, &stamped(3));
+    // when: it is deleted
+    idea.apply(&IdeaEvent::Deleted, &stamped(3));
 
     // then: it is gone
-    assert!(idea.is_discarded());
+    assert!(idea.is_deleted());
     // and: no longer in the trash
     assert!(!idea.is_trashed());
 }
@@ -327,13 +327,13 @@ fn a_snapshot_keeps_until_when_an_idea_is_in_the_trash() {
 
 #[test]
 fn a_snapshot_replays_into_exactly_the_idea_it_came_from() {
-    // given: an idea that was retitled and discarded
+    // given: an idea that was retitled and deleted
     let mut idea = a_captured_idea();
     idea.apply(
         &IdeaEvent::Retitled(a_title("The Silent Loom")),
         &stamped(2),
     );
-    idea.apply(&IdeaEvent::Discarded, &stamped(4));
+    idea.apply(&IdeaEvent::Deleted, &stamped(4));
 
     // when: it is restored from its snapshot
     let snapshot = idea.snapshot();
@@ -347,13 +347,13 @@ fn a_snapshot_replays_into_exactly_the_idea_it_came_from() {
 fn a_snapshot_declares_itself_a_snapshot() {
     // expect: a snapshot says it is one and an event does not
     assert!(a_captured_idea().snapshot().is_snapshot());
-    assert!(!IdeaEvent::Discarded.is_snapshot());
+    assert!(!IdeaEvent::Deleted.is_snapshot());
 }
 
 #[test]
 fn a_stream_that_does_not_start_with_a_capture_gives_birth_to_nothing() {
-    // expect: a stream starting with a discarding gives birth to nothing
-    assert!(Idea::from_first(&IdeaEvent::Discarded, &stamped(1)).is_none());
+    // expect: a stream starting with a deleting gives birth to nothing
+    assert!(Idea::from_first(&IdeaEvent::Deleted, &stamped(1)).is_none());
 }
 
 #[test]
@@ -374,7 +374,7 @@ fn every_event_has_a_name_of_its_own() {
         }
         .name(),
         IdeaEvent::Restored.name(),
-        IdeaEvent::Discarded.name(),
+        IdeaEvent::Deleted.name(),
         a_captured_idea().snapshot().name(),
     ]
     .into_iter()
@@ -401,8 +401,8 @@ fn a_replayed_stream_ends_where_the_events_say() {
 
     // then: the idea has the later title
     assert_eq!(idea.title(), &a_title("The Silent Loom"));
-    // and: it is not discarded
-    assert!(!idea.is_discarded());
+    // and: it is not deleted
+    assert!(!idea.is_deleted());
 }
 
 #[test]

@@ -894,7 +894,7 @@ fn the_index_is_told_about_notes_as_well_as_scenes() {
     assert_eq!(
         book.outline.attachments(),
         vec![a_scene("arrival"), an_idea("foreshadow-the-loom")],
-        "the index is what lets a discarded idea find the books holding it, so feeding it \
+        "the index is what lets a deleted idea find the books holding it, so feeding it \
          the reading order would leave every note unreachable"
     );
 }

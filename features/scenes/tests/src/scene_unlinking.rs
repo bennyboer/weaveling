@@ -4,12 +4,12 @@ use authorizing::AllowingEverything;
 use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::Agent;
-use ideas_contract::{CAPTURED, DISCARDED};
+use ideas_contract::{CAPTURED, DELETED};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey, Subscription};
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
 use scenes_core::{IdeaLink, Remembered, SceneId, SceneStores, ScenesCore, ScenesError};
-use scenes_messaging::{RememberProjectsOfIdeasListener, UnlinkOnDiscardListener};
+use scenes_messaging::{RememberProjectsOfIdeasListener, UnlinkOnDeleteListener};
 use scenes_store::InMemorySceneStore;
 use serde_json::json;
 use tombstones::InMemoryTombstones;
@@ -20,7 +20,7 @@ const A_PROJECT: &str = "project_1";
 
 struct Wired {
     scenes: ScenesCore,
-    unlink: Inboxed<UnlinkOnDiscardListener>,
+    unlink: Inboxed<UnlinkOnDeleteListener>,
     remember: Inboxed<RememberProjectsOfIdeasListener>,
 }
 
@@ -50,7 +50,7 @@ fn a_workbench() -> Wired {
 
     Wired {
         unlink: Inboxed::new(
-            UnlinkOnDiscardListener::new(scenes.clone()),
+            UnlinkOnDeleteListener::new(scenes.clone()),
             transactions.clone(),
             Arc::new(InMemoryInbox::new(clock.clone())),
         ),
@@ -104,30 +104,30 @@ fn captured(idea: &str, project: &str) -> Message {
     )
 }
 
-fn discarded(idea: &str) -> Message {
+fn deleted(idea: &str) -> Message {
     eventpublishing::published(
-        DISCARDED,
+        DELETED,
         "idea",
         idea,
         2,
-        json!({ "version": 0, "name": "DISCARDED" }),
+        json!({ "version": 0, "name": "DELETED" }),
         &Agent::System,
         clock::at(1_000),
     )
 }
 
 #[tokio::test]
-async fn a_discarded_idea_is_unlinked_from_every_scene() {
+async fn a_deleted_idea_is_unlinked_from_every_scene() {
     // given: a scene linked to two ideas
     let wired = a_workbench();
     let one = wired.a_scene_linked_to(&["idea_gone", "idea_kept"]).await;
     // and: another linked to one of them
     let other = wired.a_scene_linked_to(&["idea_gone"]).await;
 
-    // when: that idea's discarding is heard
+    // when: that idea's deletion is heard
     wired
         .unlink
-        .handle(&discarded("idea_gone"))
+        .handle(&deleted("idea_gone"))
         .await
         .expect("unlinking should succeed");
 
@@ -141,15 +141,15 @@ async fn a_discarded_idea_is_unlinked_from_every_scene() {
 }
 
 #[tokio::test]
-async fn a_discarded_idea_takes_no_scene_with_it() {
+async fn a_deleted_idea_takes_no_scene_with_it() {
     // given: a scene linked to an idea
     let wired = a_workbench();
     let scene = wired.a_scene_linked_to(&["idea_gone"]).await;
 
-    // when: the idea's discarding is heard
+    // when: the idea's deletion is heard
     wired
         .unlink
-        .handle(&discarded("idea_gone"))
+        .handle(&deleted("idea_gone"))
         .await
         .expect("unlinking should succeed");
 
@@ -161,32 +161,32 @@ async fn a_discarded_idea_takes_no_scene_with_it() {
 }
 
 #[tokio::test]
-async fn hearing_the_same_discard_twice_is_harmless() {
+async fn hearing_the_same_deletion_twice_is_harmless() {
     // given: a scene linked to an idea
     let wired = a_workbench();
     wired.a_scene_linked_to(&["idea_gone"]).await;
 
-    // then: hearing the idea's discarding twice succeeds both times
+    // then: hearing the idea's deletion twice succeeds both times
     for _ in 0..2 {
         wired
             .unlink
-            .handle(&discarded("idea_gone"))
+            .handle(&deleted("idea_gone"))
             .await
             .expect("a redelivery is not a failure");
     }
 }
 
 #[tokio::test]
-async fn the_listener_hears_only_ideas_being_discarded() {
+async fn the_listener_hears_only_ideas_being_deleted() {
     // given: the listener
     let wired = a_workbench();
 
     // when: what it listens to is asked
     let heard: Vec<Subscription> = wired.unlink.listens_to();
 
-    // then: it hears ideas being discarded
+    // then: it hears ideas being deleted
     assert!(heard.iter().any(|subscription| {
-        subscription.covers(&RoutingKey::parse(DISCARDED).expect("a declared key is fine"))
+        subscription.covers(&RoutingKey::parse(DELETED).expect("a declared key is fine"))
     }));
     // and: nothing else
     assert_eq!(heard.len(), 1);
@@ -197,7 +197,7 @@ async fn a_message_about_no_idea_at_all_is_refused() {
     // given: a message about no idea at all
     let wired = a_workbench();
     let nonsense = Message::opening(
-        RoutingKey::parse(DISCARDED).expect("a declared routing key is fine"),
+        RoutingKey::parse(DELETED).expect("a declared routing key is fine"),
         json!({ "nothing": "useful" }),
         clock::at(1_000),
     );
@@ -272,15 +272,15 @@ async fn an_idea_of_the_project_of_the_scene_or_not_heard_of_yet_is_linked() {
 }
 
 #[tokio::test]
-async fn the_project_of_a_discarded_idea_is_forgotten() {
+async fn the_project_of_a_deleted_idea_is_forgotten() {
     // given: a scene of one project
     let wired = a_workbench();
     let scene = wired.a_scene().await;
-    // and: an idea of another project, heard captured and then discarded
+    // and: an idea of another project, heard captured and then deleted
     wired.heard_captured("idea_gone", "project_2").await;
     wired
         .unlink
-        .handle(&discarded("idea_gone"))
+        .handle(&deleted("idea_gone"))
         .await
         .expect("unlinking should succeed");
 
@@ -290,6 +290,6 @@ async fn the_project_of_a_discarded_idea_is_forgotten() {
     // then: its project is no longer known to refuse it by
     assert!(
         !matches!(linking, Err(ScenesError::IdeaNotThere)),
-        "nothing of a discarded idea, nor of a deleted project's ideas, stays with the scenes"
+        "nothing of a deleted idea, nor of a deleted project's ideas, stays with the scenes"
     );
 }

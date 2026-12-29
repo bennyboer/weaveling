@@ -292,11 +292,11 @@ async fn a_deleted_idea_lies_in_the_trash_until_it_is_restored() {
 }
 
 #[tokio::test]
-async fn discarding_something_that_was_never_captured_is_not_found() {
+async fn deleting_something_that_was_never_captured_is_not_found() {
     // given: a server
     let server = a_server();
 
-    // then: discarding an idea nobody captured is not found
+    // then: deleting an idea nobody captured is not found
     refused_as(
         server.delete(&format!("/ideas/{UNKNOWN_ID}")).await,
         StatusCode::NOT_FOUND,
@@ -407,7 +407,7 @@ async fn a_change_from_a_version_that_has_moved_on_is_refused() {
 }
 
 #[tokio::test]
-async fn discarding_from_a_stale_version_is_refused() {
+async fn deleting_from_a_stale_version_is_refused() {
     // given: an idea retitled since it was captured
     let server = a_server();
     let captured = an_idea(&server, "The Loom").await;
@@ -419,7 +419,7 @@ async fn discarding_from_a_stale_version_is_refused() {
         .await
         .assert_status_ok();
 
-    // when: it is discarded from its first version
+    // when: it is deleted from its first version
     refused_as(
         server
             .delete(&format!("/ideas/{}", captured.id))
@@ -429,7 +429,7 @@ async fn discarding_from_a_stale_version_is_refused() {
         "outdated",
     );
 
-    // then: the discarding is refused and the idea is still there
+    // then: the deleting is refused and the idea is still there
     server
         .get(&format!("/ideas/{}", captured.id))
         .await
@@ -606,11 +606,11 @@ async fn a_deleted_idea_leaves_the_listing() {
     // given: two captured ideas
     let server = a_server();
     let kept = an_idea(&server, "The Loom").await;
-    let discarded = an_idea(&server, "A false start").await;
+    let deleted = an_idea(&server, "A false start").await;
 
     // when: one of them is deleted
     server
-        .delete(&format!("/ideas/{}", discarded.id))
+        .delete(&format!("/ideas/{}", deleted.id))
         .await
         .assert_status(StatusCode::NO_CONTENT);
 
@@ -840,10 +840,10 @@ async fn an_idea_purged_from_the_trash_is_gone_for_good() {
         .await
         .assert_status(StatusCode::NO_CONTENT);
 
-    // then: restoring it is refused as discarded
+    // then: restoring it is refused as deleted
     refused_as(
         server.post(&format!("{at}/restore")).await,
         StatusCode::CONFLICT,
-        refused::DISCARDED,
+        refused::DELETED,
     );
 }

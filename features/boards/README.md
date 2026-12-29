@@ -12,18 +12,18 @@ A board holds **placements** — an idea, a spot, a size — and nothing else ab
 
 - `catalogue-board` keeps the board summaries.
 - `index-pinned-ideas` keeps the index of which boards hold a given idea.
-- `unpin-discarded-idea` receives `idea.discarded` and stores a tombstone for the idea.
-- `let-go-of-discarded-idea-everywhere` and `let-go-of-gone-ideas` take a gone idea off the boards. Each of them is triggered by one of the two listeners above.
+- `unpin-deleted-idea` receives `idea.deleted` and stores a tombstone for the idea.
+- `let-go-of-deleted-idea-everywhere` and `let-go-of-gone-ideas` take a gone idea off the boards. Each of them is triggered by one of the two listeners above.
 
-**Heard once, or safe to hear again.** `catalogue-board` receives its messages through [`inbox::Inboxed`](../../libraries/inbox/README.md). The board's summary and the record that the message was received are committed in one transaction. The chore `forget-old-board-hearings` deletes these records once the tombstones' time is over. `index-pinned-ideas`, `unpin-discarded-idea`, `let-go-of-discarded-idea-everywhere` and `let-go-of-gone-ideas` also use the inbox. Only the sweep `discard-boards-of-deleted-project` stays a plain listener.
+**Heard once, or safe to hear again.** `catalogue-board` receives its messages through [`inbox::Inboxed`](../../libraries/inbox/README.md). The board's summary and the record that the message was received are committed in one transaction. The chore `forget-old-board-hearings` deletes these records once the tombstones' time is over. `index-pinned-ideas`, `unpin-deleted-idea`, `let-go-of-deleted-idea-everywhere` and `let-go-of-gone-ideas` also use the inbox. Only the sweep `discard-boards-of-deleted-project` stays a plain listener.
 
 **A deleted project opens no board.** `boards-remember-deleted-projects` receives the deletion through the inbox. It lays the project's tombstone through [`projects-support`](../../libraries/projects-support/README.md), in the shared [`tombstones`](../../libraries/tombstones/README.md) table. In the same transaction, it asks for the sweep with `follow-up.board.sweep-project`. `discard-boards-of-deleted-project` receives this follow-up instead of `project.deleted`. So it reads the registry only after the tombstone is committed.
 
 `open` refuses a project with a tombstone, as if the project were not there. After its own claim on the board is committed, `open` checks again. If a tombstone was stored in the meantime, it discards the board it started. So when an open and a deletion race, either the open sees the tombstone, or the sweep sees the board. The sweep does nothing if the board is not there or is already discarded. The chore that deletes the other tombstones also deletes the projects' tombstones, as they share one table.
 
-**A pin racing its idea's discard is still let go of, by a follow-up.** Two listeners may run at the same time: one writes the index of a board's pins, the other writes the idea's tombstone. Each must see what the other committed. If each read in its own transaction, either could miss the other. So each one writes, and in the same transaction puts a follow-up in the outbox. The outbox sends the follow-up only after that transaction is committed:
+**A pin racing its idea's deletion is still let go of, by a follow-up.** Two listeners may run at the same time: one writes the index of a board's pins, the other writes the idea's tombstone. Each must see what the other committed. If each read in its own transaction, either could miss the other. So each one writes, and in the same transaction puts a follow-up in the outbox. The outbox sends the follow-up only after that transaction is committed:
 
-- `unpin-discarded-idea` sends `follow-up.board.let-go-everywhere` to `let-go-of-discarded-idea-everywhere`. That listener unpins the idea from every board that holds it, according to the index.
+- `unpin-deleted-idea` sends `follow-up.board.let-go-everywhere` to `let-go-of-deleted-idea-everywhere`. That listener unpins the idea from every board that holds it, according to the index.
 - `index-pinned-ideas` sends `follow-up.board.let-go-gone` to `let-go-of-gone-ideas`. That listener unpins the first idea on the board that has a tombstone.
 
 When two writers race, the follow-up of the later one reads what the earlier one committed.
@@ -41,9 +41,9 @@ A board removes only one gone idea per message, because two unpins on one board 
 
 `forget-old-board-tombstones` deletes their old tombstones, together with the feature's own. If there are accounts, the core asks `AccessAuthorizer`. After a change to a project's access is committed, `AccessAuthorizer` tells everyone who follows a board of that project live. Without accounts, everyone is allowed.
 
-**A discarded idea leaves a tombstone.** A tombstone of kind `idea` marks every idea that was discarded. It is the same tombstone the `belongings` store lays for the idea. So a pin that is indexed after the discard is still removed. The tombstone stores `laid_at`, which is the `occurred_at` of the discard. The chore `forget-old-board-tombstones`, a [`ForgetOldTombstones`](../../libraries/chores), deletes the tombstone in batches once no message about the idea can arrive anymore. After that, a pin of an idea discarded that long ago, from an outdated or forged request, is no longer removed. The board keeps it. The client does not show it, because it only draws ideas it knows.
+**A deleted idea leaves a tombstone.** A tombstone of kind `idea` marks every idea that was deleted. It is the same tombstone the `belongings` store lays for the idea. So a pin that is indexed after the deletion is still removed. The tombstone stores `laid_at`, which is the `occurred_at` of the deletion. The chore `forget-old-board-tombstones`, a [`ForgetOldTombstones`](../../libraries/chores), deletes the tombstone in batches once no message about the idea can arrive anymore. After that, a pin of an idea deleted that long ago, from an outdated or forged request, is no longer removed. The board keeps it. The client does not show it, because it only draws ideas it knows.
 
-**A board pins only ideas of its own project.** `boards-remember-projects-of-ideas`, laid out by [`ideas-support`](../../libraries/ideas-support/README.md), receives `idea.captured` and stores the idea's project in the [`belongings`](../../libraries/belongings/README.md) store. `unpin-discarded-idea` removes that entry when it stores the tombstone. So nothing of a deleted project's ideas remains. `pin` refuses an idea that is known to belong to another project with 404 `not-found`. For this board, the idea is indeed not there, and the answer tells nothing about it. An idea the board has not heard of yet is pinned. This is because a board may pin an idea that was captured a moment ago, before the capture message reaches the board (*13c-2b, 2026-11-11*).
+**A board pins only ideas of its own project.** `boards-remember-projects-of-ideas`, laid out by [`ideas-support`](../../libraries/ideas-support/README.md), receives `idea.captured` and stores the idea's project in the [`belongings`](../../libraries/belongings/README.md) store. `unpin-deleted-idea` removes that entry when it stores the tombstone. So nothing of a deleted project's ideas remains. `pin` refuses an idea that is known to belong to another project with 404 `not-found`. For this board, the idea is indeed not there, and the answer tells nothing about it. An idea the board has not heard of yet is pinned. This is because a board may pin an idea that was captured a moment ago, before the capture message reaches the board (*13c-2b, 2026-11-11*).
 
 **A board forgotten stays forgotten.** The catalog removes a discarded board in one transaction: it lays a tombstone of kind `board` and deletes the board's summary. `remember` refuses a board with a tombstone, so a summary that arrives late cannot bring the board back.
 
@@ -56,7 +56,7 @@ On PostgreSQL, a `remember` may read no tombstone just before a forget commits o
 **One way in: `BoardsCore`.** Everything goes through this one struct:
 
 - opening, reading, following, pinning, reshaping and unpinning,
-- and what the feature does itself: cataloguing, recording which board holds which idea, removing a discarded idea, and the sweep after a project is deleted.
+- and what the feature does itself: cataloguing, recording which board holds which idea, removing a deleted idea, and the sweep after a project is deleted.
 
 It asks for `Read` or `Write` on the board's project. The system's own work is done, and recorded, as `Agent::System`. Only the sweep discards a board. A write answers with the board as written. `BoardService` only carries out the commands, in the transaction that `BoardsCore` hands it, and nothing outside the core can reach it. Errors are one enum, `BoardsError`.
 

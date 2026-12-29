@@ -14,10 +14,10 @@ Like a board, an outline is started on first open. Also like a board, it has two
 
 - `catalogue-outline` keeps the summary of the tree itself.
 - `index-attachments` keeps the index of which outlines hold a given attachment.
-- `detach-discarded-idea` receives that an idea was discarded, and `detach-deleted-scene` that a scene was deleted.
+- `detach-deleted-idea` receives that an idea was deleted, and `detach-deleted-scene` that a scene was deleted.
 - `detach-everywhere` and `detach-gone-attachments` take the gone attachment out. The other listeners trigger them.
 
-**Heard once, or safe to hear again.** `catalogue-outline` receives its messages through [`inbox::Inboxed`](../../libraries/inbox/README.md). The outline's summary and the record that the message was received are committed in one transaction. The chore `forget-old-outline-hearings` deletes these records once the tombstones' time is over. `index-attachments`, `detach-discarded-idea`, `detach-deleted-scene`, `detach-everywhere` and `detach-gone-attachments` also use the inbox. Only the sweep `discard-outlines-of-deleted-project` stays a plain listener.
+**Heard once, or safe to hear again.** `catalogue-outline` receives its messages through [`inbox::Inboxed`](../../libraries/inbox/README.md). The outline's summary and the record that the message was received are committed in one transaction. The chore `forget-old-outline-hearings` deletes these records once the tombstones' time is over. `index-attachments`, `detach-deleted-idea`, `detach-deleted-scene`, `detach-everywhere` and `detach-gone-attachments` also use the inbox. Only the sweep `discard-outlines-of-deleted-project` stays a plain listener.
 
 **A deleted project opens no outline.** `outline-remember-deleted-projects` receives the deletion through the inbox. It lays the project's tombstone through [`projects-support`](../../libraries/projects-support/README.md), in the shared [`tombstones`](../../libraries/tombstones/README.md) table. In the same transaction, it asks for the sweep with `follow-up.outline.sweep-project`. `discard-outlines-of-deleted-project` receives this follow-up instead of `project.deleted`. So it reads the registry only after the tombstone is committed.
 
@@ -25,7 +25,7 @@ Like a board, an outline is started on first open. Also like a board, it has two
 
 **An attachment racing what it points at going is still taken out, by a follow-up.** Two listeners may run at the same time: one writes the index of an outline's attachments, the other writes the tombstone of an idea or a scene. Each must see what the other committed. If each read in its own transaction, either could miss the other. So each one writes, and in the same transaction puts a follow-up in the outbox. The outbox sends the follow-up only after that transaction is committed:
 
-- `detach-discarded-idea` and `detach-deleted-scene` send `follow-up.outline.detach-everywhere` to `detach-everywhere`. That listener detaches the attachment from every outline that holds it, according to the index.
+- `detach-deleted-idea` and `detach-deleted-scene` send `follow-up.outline.detach-everywhere` to `detach-everywhere`. That listener detaches the attachment from every outline that holds it, according to the index.
 - `index-attachments` sends `follow-up.outline.detach-gone` to `detach-gone-attachments`. That listener detaches the first attachment in the outline that has a tombstone.
 
 When two writers race, the follow-up of the later one reads what the earlier one committed.
@@ -45,9 +45,9 @@ An outline removes only one gone attachment per message, because two detaches on
 
 A chore deletes old tombstones. If there are accounts, the core asks `AccessAuthorizer` who may do what. If a follower loses access, the live connection is closed once the listener's change is committed. Without accounts, everyone is allowed.
 
-**An outline attaches only ideas and scenes of its own project.** `outline-remember-projects-of-ideas`, laid out by [`ideas-support`](../../libraries/ideas-support/README.md), receives `idea.captured`, and `outline-remember-projects-of-scenes` receives `scene.created`. It stores the project of each idea and scene in the [`belongings`](../../libraries/belongings/README.md) store. `detach-discarded-idea` and `detach-deleted-scene` remove that entry when they store the tombstone. So nothing of a deleted project's ideas and scenes remains. `attach` refuses an idea or a scene that is known to belong to another project with 404 `not-found`, and the answer tells nothing about it. An idea or scene the outline has not heard of yet is attached. This is because it may have been created a moment ago, before the message about its creation arrives (*13c-2d, 2026-11-11*).
+**An outline attaches only ideas and scenes of its own project.** `outline-remember-projects-of-ideas`, laid out by [`ideas-support`](../../libraries/ideas-support/README.md), receives `idea.captured`, and `outline-remember-projects-of-scenes` receives `scene.created`. It stores the project of each idea and scene in the [`belongings`](../../libraries/belongings/README.md) store. `detach-deleted-idea` and `detach-deleted-scene` remove that entry when they store the tombstone. So nothing of a deleted project's ideas and scenes remains. `attach` refuses an idea or a scene that is known to belong to another project with 404 `not-found`, and the answer tells nothing about it. An idea or scene the outline has not heard of yet is attached. This is because it may have been created a moment ago, before the message about its creation arrives (*13c-2d, 2026-11-11*).
 
-**What went leaves a tombstone.** `detach-discarded-idea` and `detach-deleted-scene` mark the idea or the scene as gone with a tombstone of kind `idea` or `scene`. It is the same tombstone the `belongings` store lays for it. So an attachment that is indexed after it went is still taken out. The tombstone stores `laid_at`, which is the `occurred_at` of the message. The chore `forget-old-outline-tombstones`, a [`ForgetOldTombstones`](../../libraries/chores), deletes the tombstones in batches once no message about them can arrive anymore. After that, an attachment of something that went that long ago, from an outdated or forged request, is no longer taken out.
+**What went leaves a tombstone.** `detach-deleted-idea` and `detach-deleted-scene` mark the idea or the scene as gone with a tombstone of kind `idea` or `scene`. It is the same tombstone the `belongings` store lays for it. So an attachment that is indexed after it went is still taken out. The tombstone stores `laid_at`, which is the `occurred_at` of the message. The chore `forget-old-outline-tombstones`, a [`ForgetOldTombstones`](../../libraries/chores), deletes the tombstones in batches once no message about them can arrive anymore. After that, an attachment of something that went that long ago, from an outdated or forged request, is no longer taken out.
 
 A section title may be blank — an author sketching structure should not be forced to name a chapter before they know what is in it.
 
@@ -62,7 +62,7 @@ On PostgreSQL, a `remember` may read no tombstone just before a forget commits o
 **One way in: `OutlinesCore`.** Everything goes through this one struct:
 
 - opening, reading, following, and every change to the sections and what they hold,
-- and what the feature does itself: cataloguing, recording what each outline holds, removing a discarded idea or a deleted scene, and the sweep after a project is deleted.
+- and what the feature does itself: cataloguing, recording what each outline holds, removing a deleted idea or a deleted scene, and the sweep after a project is deleted.
 
 It asks for `Read` or `Write` on the outline's project. The system's own work is done, and recorded, as `Agent::System`. Only the sweep discards an outline. A change answers with the outline as written. `OutlineService` only carries out the commands, in the transaction that `OutlinesCore` hands it, and nothing outside the core can reach it. Errors are one enum, `OutlinesError`.
 

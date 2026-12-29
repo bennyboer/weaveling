@@ -16,7 +16,7 @@ use scenes_core::{
 use scenes_messaging::{
     CatalogueScenesListener, DeleteOnProjectDeletedListener, RememberProjectsOfIdeasListener,
     RememberRolesListener, RememberStandingListener, RestyleOnQuotationChangedListener,
-    UnlinkOnDiscardListener,
+    UnlinkOnDeleteListener,
 };
 use scenes_store::InMemorySceneStore;
 use scenes_sync::LiveScenes;
@@ -85,7 +85,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
     )
     .keeping_scenes_each_project(ports.scenes_each_project);
 
-    let unlink = hearing.inboxed(UnlinkOnDiscardListener::new(core.clone()));
+    let unlink = hearing.inboxed(UnlinkOnDeleteListener::new(core.clone()));
     let remember_projects_of_ideas =
         hearing.inboxed(RememberProjectsOfIdeasListener::new(core.clone()));
     let sweep = DeleteOnProjectDeletedListener::new(

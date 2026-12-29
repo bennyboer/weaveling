@@ -1,6 +1,6 @@
 use access::InMemoryAccess;
 use eventsourcing::{AccountId, Agent};
-use ideas_contract::{DISCARDED, RESTORED, TRASHED};
+use ideas_contract::{RESTORED, TRASHED};
 use messaging::{Message, RoutingKey};
 use scenes_contract::{SceneDeletedDTO, SceneRestoredDTO, SceneTrashedDTO};
 use serde::Serialize;
@@ -101,7 +101,7 @@ async fn it_listens_for_ideas_and_scenes_going_into_the_trash_coming_back_and_be
         vec![
             TRASHED,
             RESTORED,
-            DISCARDED,
+            ideas_contract::DELETED,
             scenes_contract::TRASHED,
             scenes_contract::RESTORED,
             scenes_contract::DELETED,
@@ -145,7 +145,7 @@ async fn an_idea_deleted_by_no_account_is_listed_without_one() {
 }
 
 #[tokio::test]
-async fn an_idea_restored_or_discarded_leaves_the_list() {
+async fn an_idea_restored_or_deleted_leaves_the_list() {
     // given: an idea in the trash
     let hearing = hearing().await;
     hearing.hears(idea_trashed(3, &ada(), 1_000)).await;
@@ -164,13 +164,13 @@ async fn an_idea_restored_or_discarded_leaves_the_list() {
     // then: it is not listed
     assert!(hearing.listed().await.is_empty());
 
-    // when: it is deleted again and discarded for good
+    // when: it is trashed again and deleted for good
     hearing.hears(idea_trashed(5, &ada(), 3_000)).await;
     hearing
         .hears(of_an_idea(
-            DISCARDED,
+            ideas_contract::DELETED,
             6,
-            json!({ "name": "DISCARDED", "version": 1 }),
+            json!({ "name": "DELETED", "version": 1 }),
             &Agent::System,
             4_000,
         ))

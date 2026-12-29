@@ -183,14 +183,14 @@ async fn retitling_to_the_same_title_is_accepted_and_records_nothing() {
 }
 
 #[tokio::test]
-async fn a_discarded_idea_refuses_further_changes() {
-    // given: a discarded idea
+async fn a_deleted_idea_refuses_further_changes() {
+    // given: a deleted idea
     let (ideas, _) = a_workbench();
     let id = a_captured_idea(&ideas).await;
     ideas
-        .discard(&id.to_string(), None, &eventsourcing::an_author())
+        .delete(&id.to_string(), None, &eventsourcing::an_author())
         .await
-        .expect("discarding should succeed");
+        .expect("deleting should succeed");
 
     // when: it is retitled
     let refused = ideas
@@ -201,12 +201,12 @@ async fn a_discarded_idea_refuses_further_changes() {
             &eventsourcing::an_author(),
         )
         .await
-        .expect_err("a discarded idea accepts nothing");
+        .expect_err("a deleted idea accepts nothing");
 
     // then: the retitling is refused
     assert!(matches!(
         refused,
-        IdeasError::Events(ServiceError::Refused(IdeaError::Discarded))
+        IdeasError::Events(ServiceError::Refused(IdeaError::Deleted))
     ));
 }
 
@@ -415,7 +415,7 @@ async fn an_idea_survives_on_its_snapshot_alone() {
     // then: it is the idea it was
     assert_eq!(idea.title().as_str(), "Title 100");
     assert_eq!(idea.project(), &ProjectLink::from("project_1"));
-    assert!(!idea.is_discarded());
+    assert!(!idea.is_deleted());
 }
 
 async fn an_idea_retitled_while_failing(

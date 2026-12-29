@@ -9,14 +9,14 @@ use projects_support::HearsProjects;
 
 pub const AT_MOST: usize = 100;
 
-pub struct DiscardOnProjectDeletedListener {
+pub struct DeleteOnProjectDeletedListener {
     ideas: IdeasCore,
     publisher: Arc<dyn Publisher>,
     clock: Arc<dyn Clock>,
     at_most: usize,
 }
 
-impl DiscardOnProjectDeletedListener {
+impl DeleteOnProjectDeletedListener {
     pub fn new(ideas: IdeasCore, publisher: Arc<dyn Publisher>, clock: Arc<dyn Clock>) -> Self {
         Self {
             ideas,
@@ -78,8 +78,8 @@ fn what_to_sweep(asked: &Message) -> Result<(String, Option<String>), Failure> {
 }
 
 #[async_trait::async_trait]
-impl Handler for DiscardOnProjectDeletedListener {
-    const NAME: &'static str = "discard-ideas-of-deleted-project";
+impl Handler for DeleteOnProjectDeletedListener {
+    const NAME: &'static str = "delete-ideas-of-deleted-project";
     const LISTENS_TO: &'static [&'static str] = &[DELETED, MORE_TO_SWEEP];
     const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Sweep;
 

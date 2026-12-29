@@ -212,7 +212,7 @@ The single most important architectural decision. The domain splits into two reg
 
 Coarse-grained, relatively low-frequency changes where history has real value:
 
-- capture, retitle and discard ideas
+- capture, retitle and delete ideas
 - pin, move and unpin them on a board
 - place scenes in the outline, or reorder what is already there
 - attach a World entry to an idea
@@ -339,7 +339,7 @@ The independent id is what made the later split cheap: when ideas and scenes bec
 
 Cleanup across features runs through the **transactional outbox**. So it is eventually consistent. That is a deliberate part of the design, not a compromise. The cleanups are:
 
-- Discarding an idea unlinks it from every scene (`unlink-discarded-idea`).
+- Deleting an idea unlinks it from every scene (`unlink-deleted-idea`).
 - Deleting a scene removes it from the outline (`detach-deleted-scene`).
 - Deleting a project deletes its scenes (`delete-scenes-of-deleted-project`).
 
@@ -518,7 +518,7 @@ The cost is honest: the board needs its own live channel, since awareness in our
 
 The board stores `idea -> point`; a corkboard shows words. Because `ideas` and `boards` are separate features and [features may not depend on each other](#dependency-rules), titles arrive by the client fetching both and joining them — the legal move the dependency table already names.
 
-This has a property worth stating outright: **the join is the tolerant read model.** A placement whose idea is gone has nothing to draw. Discarding an idea leaves a placement dangling until `unpin-discarded-idea` collects it, and the client must not depend on that having happened — it resolves at render time. The price is that the board may briefly disagree with the pool, which is acceptable for an arrangement and would not be for prose.
+This has a property worth stating outright: **the join is the tolerant read model.** A placement whose idea is gone has nothing to draw. Deleting an idea leaves a placement dangling until `unpin-deleted-idea` collects it, and the client must not depend on that having happened — it resolves at render time. The price is that the board may briefly disagree with the pool, which is acceptable for an arrangement and would not be for prose.
 
 ### Board creation: find-or-start
 
@@ -646,7 +646,7 @@ When the feature hands its listeners back, the root decides what they are attach
 This is the same reason why `Publisher` arrives as a port and not as a dispatcher.
 
 **A feature may depend on another feature's `contract`, and only that.**
-`boards_messaging` reads `ideas_contract::{DISCARDED, IdeaEventDTO}`, so that it can subscribe to ideas being discarded.
+`boards_messaging` reads `ideas_contract::{DELETED, IdeaEventDTO}`, so that it can subscribe to ideas being deleted.
 This is the first dependency between two features in the codebase.
 It is also the moment where the messaging seam proves its worth.
 It is allowed because [`contract` is a shared kernel](#feature-anatomy--the-onion): it depends on `serde` and nothing else, and it has no behaviour.
@@ -656,7 +656,7 @@ The [feature → feature ban](#dependency-rules) exists to stop features from *c
 Reading a published contract is the opposite of a call.
 
 What a subscriber must not do is reach back for data that the message did not carry.
-Boards needed to know *which board* holds a discarded idea.
+Boards needed to know *which board* holds a deleted idea.
 The tempting fix was to add `project` to the discard event.
 This was rejected for two reasons.
 An event carries what changed, and the project did not change.
@@ -806,7 +806,7 @@ This is what stops anyone from wiring a double publish, or a missing publish, by
 Nothing above the port knows which way it is done.
 
 Work across aggregates of different features stays eventually consistent through the outbox, by choice.
-An example is unlinking an idea from its scenes when the idea is discarded.
+An example is unlinking an idea from its scenes when the idea is deleted.
 A transaction never crosses a feature line.
 There is no transaction across two databases that we could use.
 
@@ -919,7 +919,7 @@ tx.finish().await?;
   - The follow-up is delivered only after the write has committed.
   - The follow-up then reads and acts, in a separate handling of its own.
 
-  This is how boards and outline remove a discarded idea or a deleted scene.
+  This is how boards and outline remove a deleted idea or a deleted scene.
   It is also how invitations withdraw an invitation into a deleted project.
   There, the sweep itself waits for the follow-up of the tombstone.
   No separate transaction is begun under `Inboxed`.

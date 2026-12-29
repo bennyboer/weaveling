@@ -303,7 +303,7 @@ pub async fn writing_enqueues_nothing(bench: &impl Workbench) {
     // then: nothing is told
     assert!(
         super::told_after_creating(bench.enqueued().await).is_empty(),
-        "every keystroke is an edit, so text is announced by what is counted from it, not edit          by edit; and unlinking a discarded idea tells nothing, as the discard was told already"
+        "every keystroke is an edit, so text is announced by what is counted from it, not edit          by edit; and unlinking a deleted idea tells nothing, as the deletion was told already"
     );
 }
 

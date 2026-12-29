@@ -87,12 +87,12 @@ mod told_about_tests {
     }
 
     #[test]
-    fn a_discard_of_an_idea_held_or_not_lets_it_go() {
-        // when: a discard is told of a held idea and of one not held
-        let of_held = told_about(Some(&held(1)), a_frame(2, json!({ "name": "DISCARDED" })));
-        let of_none = told_about(None, a_frame(2, json!({ "name": "DISCARDED" })));
+    fn a_delete_of_an_idea_held_or_not_lets_it_go() {
+        // when: a delete is told of a held idea and of one not held
+        let of_held = told_about(Some(&held(1)), a_frame(2, json!({ "name": "DELETED" })));
+        let of_none = told_about(None, a_frame(2, json!({ "name": "DELETED" })));
 
-        // then: both are discarded
+        // then: both are deleted
         assert_eq!(of_held, Some(Told::Gone));
         assert_eq!(of_none, Some(Told::Gone));
     }
@@ -182,7 +182,7 @@ mod told_about_tests {
                     of: None,
                     version: 2,
                     at: None,
-                    event: json!({ "name": "DISCARDED" }),
+                    event: json!({ "name": "DELETED" }),
                 },
             ),
         ];
@@ -241,10 +241,10 @@ mod awaited_tests {
     }
 
     #[test]
-    fn a_discard_told_awaits_the_idea_gone() {
-        // when: a discard is told
+    fn a_delete_told_awaits_the_idea_gone() {
+        // when: a delete is told
         let awaited =
-            awaited(&a_frame(2, json!({ "name": "DISCARDED" }))).expect("a discard is awaited");
+            awaited(&a_frame(2, json!({ "name": "DELETED" }))).expect("a delete is awaited");
 
         // then: the idea still held does not hold it
         assert!(!awaited.holds(&held(1)));
@@ -285,7 +285,7 @@ mod awaited_tests {
             of: None,
             version: 2,
             at: None,
-            event: json!({ "name": "DISCARDED" }),
+            event: json!({ "name": "DELETED" }),
         };
 
         // then: neither it nor an unknown event awaits anything

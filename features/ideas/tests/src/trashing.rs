@@ -164,18 +164,18 @@ async fn deleting_an_idea_again_from_the_version_seen_before_is_harmless() {
 }
 
 #[tokio::test]
-async fn an_idea_in_the_trash_discarded_with_its_project_leaves_the_trash() {
+async fn an_idea_in_the_trash_deleted_with_its_project_leaves_the_trash() {
     // given: an idea in the trash
     let bench = bench();
     let id = bench.an_idea("The Loom").await;
     bench.trashed(&id).await;
 
-    // when: it is discarded as its project is swept
+    // when: it is deleted as its project is swept
     bench
         .ideas()
-        .discard(&id, None, &Agent::System)
+        .delete(&id, None, &Agent::System)
         .await
-        .expect("discarding should succeed");
+        .expect("deleting should succeed");
 
     // then: the trash is empty
     bench.assert_empty().await;
@@ -252,7 +252,7 @@ async fn an_idea_is_deleted_only_from_the_version_its_author_saw() {
 }
 
 #[tokio::test]
-async fn an_idea_purged_from_the_trash_is_discarded_for_good() {
+async fn an_idea_purged_from_the_trash_is_deleted_for_good() {
     // given: an idea in the trash
     let bench = bench();
     let id = bench.an_idea("The Loom").await;
@@ -273,7 +273,7 @@ async fn an_idea_purged_from_the_trash_is_discarded_for_good() {
             .ideas()
             .restore(&id, &eventsourcing::an_author())
             .await,
-        IdeaError::Discarded,
+        IdeaError::Deleted,
     );
 }
 
@@ -299,12 +299,12 @@ async fn an_idea_due_is_purged_and_one_already_swept_or_restored_counts_as_done(
     let bench = bench();
     let due = bench.an_idea("Due").await;
     bench.trashed(&due).await;
-    // and: one discarded with its project while in the trash
+    // and: one deleted with its project while in the trash
     let swept = bench.an_idea("Swept").await;
     bench.trashed(&swept).await;
     bench
         .ideas()
-        .discard(&swept, None, &Agent::System)
+        .delete(&swept, None, &Agent::System)
         .await
         .expect("sweeping should succeed");
     // and: one restored meanwhile
@@ -328,13 +328,13 @@ async fn an_idea_due_is_purged_and_one_already_swept_or_restored_counts_as_done(
 
     // then: the trash is empty
     bench.assert_empty().await;
-    // and: the one due is discarded
+    // and: the one due is deleted
     refused_as(
         bench
             .ideas()
             .retitle(&due, "Too late", None, &eventsourcing::an_author())
             .await,
-        IdeaError::Discarded,
+        IdeaError::Deleted,
     );
     // and: the one restored is left alone
     bench
@@ -403,12 +403,12 @@ async fn the_chore_purges_an_idea_once_its_thirty_days_are_over() {
     bench
         .assert_holds_just(&later, bench.clock.now() + Duration::days(1))
         .await;
-    // and: it is discarded
+    // and: it is deleted
     refused_as(
         bench
             .ideas()
             .restore(&due, &eventsourcing::an_author())
             .await,
-        IdeaError::Discarded,
+        IdeaError::Deleted,
     );
 }

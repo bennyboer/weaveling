@@ -95,7 +95,7 @@ async fn whoever_follows_a_project_is_told_each_change_to_its_ideas_by_the_idea_
     let (wired, server) = served();
     let mut socket = a_follower_of(&server, "project_1").await;
 
-    // when: an idea of the project is captured, retitled and discarded
+    // when: an idea of the project is captured, retitled and deleted
     let idea = captured(&server, "project_1", "The Loom").await;
     server
         .patch(&format!("/ideas/{}", idea.id))

@@ -143,7 +143,7 @@ pub async fn unlinking_an_idea_everywhere_reaches_every_scene(
         assert_eq!(
             found.ideas(),
             &[super::an_idea("idea_kept")],
-            "a discarded idea is unlinked from every scene that linked it, and only that idea is"
+            "a deleted idea is unlinked from every scene that linked it, and only that idea is"
         );
     }
 }

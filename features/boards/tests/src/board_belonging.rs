@@ -3,7 +3,7 @@ use std::sync::Arc;
 use boards_core::{BoardId, BoardsError, IdeaLink, Size, Spot};
 use clock::FixedClock;
 use eventsourcing::{Agent, Standing};
-use ideas_contract::{CAPTURED, DISCARDED};
+use ideas_contract::{CAPTURED, DELETED};
 use messaging::Message;
 use serde_json::json;
 
@@ -34,12 +34,8 @@ fn captured(idea: &str, project: &str) -> Message {
     )
 }
 
-fn discarded(idea: &str) -> Message {
-    from_the_ideas(
-        DISCARDED,
-        idea,
-        json!({ "version": 1, "name": "DISCARDED" }),
-    )
+fn deleted(idea: &str) -> Message {
+    from_the_ideas(DELETED, idea, json!({ "version": 1, "name": "DELETED" }))
 }
 
 async fn the_board_of_project_1(wired: &Wired) -> BoardId {
@@ -124,17 +120,17 @@ async fn an_idea_of_the_project_of_the_board_or_not_heard_of_yet_is_pinned() {
 }
 
 #[tokio::test]
-async fn the_project_of_a_discarded_idea_is_forgotten() {
+async fn the_project_of_a_deleted_idea_is_forgotten() {
     // given: a board of one project
     let wired = a_workbench();
     let board = the_board_of_project_1(&wired).await;
-    // and: an idea of another project, heard captured and then discarded
+    // and: an idea of another project, heard captured and then deleted
     heard(
         &wired.remembering_projects_of_ideas,
         captured("idea_gone", "project_2"),
     )
     .await;
-    heard(&wired.on_idea_discarded, discarded("idea_gone")).await;
+    heard(&wired.on_idea_deleted, deleted("idea_gone")).await;
 
     // when: it is pinned to the board
     let pinning = pinned(&wired, &board, "idea_gone").await;
@@ -142,6 +138,6 @@ async fn the_project_of_a_discarded_idea_is_forgotten() {
     // then: its project is no longer known to refuse it by
     assert!(
         !matches!(pinning, Err(BoardsError::IdeaNotThere)),
-        "nothing of a discarded idea, nor of a deleted project's ideas, stays with the boards"
+        "nothing of a deleted idea, nor of a deleted project's ideas, stays with the boards"
     );
 }

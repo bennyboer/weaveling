@@ -410,7 +410,7 @@ fn the_board_does_not_ask_whether_the_idea_exists() {
     // when: an idea that may no longer exist is pinned
     let pinned = board.decide(
         BoardCommand::Pin {
-            idea: an_idea("idea_that_was_discarded"),
+            idea: an_idea("idea_that_was_deleted"),
             at: Spot::ORIGIN,
             size: Size::CARD,
         },

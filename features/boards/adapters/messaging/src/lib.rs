@@ -6,8 +6,8 @@ mod sweeping;
 
 pub use access::{RememberRolesListener, RememberStandingListener};
 pub use discarding::{
-    LET_GO_EVERYWHERE, LetGoEverywhereDTO, LetGoOfDiscardedIdeaListener,
-    RememberProjectsOfIdeasListener, UnpinOnDiscardListener,
+    LET_GO_EVERYWHERE, LetGoEverywhereDTO, LetGoOfDeletedIdeaListener,
+    RememberProjectsOfIdeasListener, UnpinOnDeleteListener,
 };
 pub use pinning::{
     LET_GO_OF_THE_GONE, LetGoOfGoneIdeasListener, LetGoOfTheGoneDTO, ProjectPinnedIdeasListener,

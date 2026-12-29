@@ -16,7 +16,7 @@ pub use memory::InMemoryBoardCatalog;
 /// The kind of the tombstone laid for a board that was discarded.
 pub const BOARD_TOMBSTONE_KIND: &str = "board";
 
-/// The kind of the tombstone laid for an idea that was discarded, as boards heard it.
+/// The kind of the tombstone laid for an idea that was deleted, as boards heard it.
 pub const IDEA_TOMBSTONE_KIND: &str = "idea";
 
 #[cfg(feature = "postgres")]

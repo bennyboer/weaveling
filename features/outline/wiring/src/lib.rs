@@ -10,7 +10,7 @@ use outline_contract::EVERY_OUTLINE;
 use outline_core::{OutlineCatalog, OutlineEvent, OutlineStores, OutlinesCore, Remembered};
 use outline_messaging::{
     CatalogueOutlinesListener, DetachEverywhereListener, DetachGoneAttachmentsListener,
-    DetachOnDiscardListener, DetachOnSceneDeletedListener, DiscardOutlinesOnProjectDeletedListener,
+    DetachOnDeleteListener, DetachOnSceneDeletedListener, DiscardOutlinesOnProjectDeletedListener,
     IndexAttachmentsListener, RememberDeletedProjectsListener, RememberProjectsOfIdeasListener,
     RememberProjectsOfScenesListener, RememberRolesListener, RememberStandingListener,
     TellStateListener,
@@ -66,7 +66,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ports.outbox.clone(),
         context.clock.clone(),
     ));
-    let detach_discarded_ideas = hearing.inboxed(DetachOnDiscardListener::new(
+    let detach_deleted_ideas = hearing.inboxed(DetachOnDeleteListener::new(
         outlines.clone(),
         ports.outbox.clone(),
         context.clock.clone(),
@@ -110,7 +110,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(broadcast),
             Arc::new(catalogue),
             Arc::new(index),
-            Arc::new(detach_discarded_ideas),
+            Arc::new(detach_deleted_ideas),
             Arc::new(detach_deleted_scenes),
             Arc::new(detach_everywhere),
             Arc::new(detach_gone),

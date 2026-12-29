@@ -22,7 +22,7 @@ fn to_event_dto(event: &IdeaEvent) -> Option<IdeaEventDTO> {
             until: text::serialize(*until),
         },
         IdeaEvent::Restored => IdeaEventDTO::Restored,
-        IdeaEvent::Discarded => IdeaEventDTO::Discarded,
+        IdeaEvent::Deleted => IdeaEventDTO::Deleted,
         IdeaEvent::Snapshotted { .. } => return None,
     })
 }
@@ -33,7 +33,7 @@ mod tests {
         AccountId, Agent, AggregateContext, AggregateId, Event, EventMetadata, Recorded, Version,
     };
     use ideas_contract::{
-        CAPTURED, DISCARDED, EVERY_IDEA, MORE_TO_SWEEP, RESTORED, RETITLED, TRASHED,
+        CAPTURED, DELETED, EVERY_IDEA, MORE_TO_SWEEP, RESTORED, RETITLED, TRASHED,
     };
     use ideas_core::{IdeaId, IdeaTitle, KIND, ProjectLink};
     use inbox::KeptHandler;
@@ -83,7 +83,7 @@ mod tests {
                 TRASHED,
             ),
             (IdeaEvent::Restored, RESTORED),
-            (IdeaEvent::Discarded, DISCARDED),
+            (IdeaEvent::Deleted, DELETED),
         ]
     }
 
@@ -195,7 +195,7 @@ mod tests {
         let snapshot = IdeaEvent::Snapshotted {
             project: ProjectLink::from("project_1"),
             title: a_title(),
-            discarded: false,
+            deleted: false,
             trashed_until: None,
         };
 

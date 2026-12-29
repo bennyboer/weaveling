@@ -188,7 +188,7 @@ export async function uncatalogued(page: Page, titles: string[]) {
         ),
       {
         message:
-          "the ideas catalog is a projection, so a discard leaves a fresh page only once it has caught up",
+          "the ideas catalog is a projection, so a deletion leaves a fresh page only once it has caught up",
       },
     )
     .toEqual([]);

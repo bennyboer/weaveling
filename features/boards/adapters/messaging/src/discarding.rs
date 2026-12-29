@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use boards_core::BoardsCore;
 use clock::Clock;
-use ideas_contract::{DISCARDED, IdeaEventDTO};
+use ideas_contract::{DELETED, IdeaEventDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use outbox::{Origin, Outbox};
@@ -17,13 +17,13 @@ pub struct LetGoEverywhereDTO {
     pub idea: String,
 }
 
-pub struct UnpinOnDiscardListener {
+pub struct UnpinOnDeleteListener {
     boards: BoardsCore,
     outbox: Arc<dyn Outbox>,
     clock: Arc<dyn Clock>,
 }
 
-impl UnpinOnDiscardListener {
+impl UnpinOnDeleteListener {
     pub fn new(boards: BoardsCore, outbox: Arc<dyn Outbox>, clock: Arc<dyn Clock>) -> Self {
         Self {
             boards,
@@ -34,17 +34,17 @@ impl UnpinOnDiscardListener {
 }
 
 #[async_trait]
-impl KeptHandler for UnpinOnDiscardListener {
-    const NAME: &'static str = "unpin-discarded-idea";
-    const LISTENS_TO: &'static [&'static str] = &[DISCARDED];
+impl KeptHandler for UnpinOnDeleteListener {
+    const NAME: &'static str = "unpin-deleted-idea";
+    const LISTENS_TO: &'static [&'static str] = &[DELETED];
 
     async fn take_in(
         &self,
         transaction: &mut Transaction,
         message: &Message,
     ) -> Result<(), Failure> {
-        let discarded = eventpublishing::published_in::<IdeaEventDTO>(message)?;
-        let idea = discarded.aggregate.id;
+        let deleted = eventpublishing::published_in::<IdeaEventDTO>(message)?;
+        let idea = deleted.aggregate.id;
 
         self.boards
             .lay_tombstone(Some(&mut *transaction), &idea, message.occurred_at)
@@ -64,19 +64,19 @@ impl KeptHandler for UnpinOnDiscardListener {
     }
 }
 
-pub struct LetGoOfDiscardedIdeaListener {
+pub struct LetGoOfDeletedIdeaListener {
     boards: BoardsCore,
 }
 
-impl LetGoOfDiscardedIdeaListener {
+impl LetGoOfDeletedIdeaListener {
     pub fn new(boards: BoardsCore) -> Self {
         Self { boards }
     }
 }
 
 #[async_trait]
-impl KeptHandler for LetGoOfDiscardedIdeaListener {
-    const NAME: &'static str = "let-go-of-discarded-idea-everywhere";
+impl KeptHandler for LetGoOfDeletedIdeaListener {
+    const NAME: &'static str = "let-go-of-deleted-idea-everywhere";
     const LISTENS_TO: &'static [&'static str] = &[LET_GO_EVERYWHERE];
 
     async fn take_in(

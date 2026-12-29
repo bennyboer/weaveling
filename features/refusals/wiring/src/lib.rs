@@ -256,7 +256,7 @@ mod tests {
             for (id, routing, occurred_at) in [
                 (1, "idea.captured", old),
                 (2, "idea.retitled", old),
-                (3, "idea.discarded", NOW),
+                (3, "idea.deleted", NOW),
                 (4, "idea.restored", long_ago),
             ] {
                 ports
@@ -328,7 +328,7 @@ mod tests {
             left,
             vec![
                 (
-                    "idea.discarded".to_owned(),
+                    "idea.deleted".to_owned(),
                     json!({ "email": "ada@example.com" })
                 ),
                 ("idea.retitled".to_owned(), serde_json::Value::Null),

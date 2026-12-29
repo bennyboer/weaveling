@@ -105,20 +105,20 @@ async fn hearing_the_same_message_twice_leaves_one_idea() {
 }
 
 #[tokio::test]
-async fn a_stale_message_cannot_resurrect_a_discarded_idea() {
-    // given: a discarded idea
+async fn a_stale_message_cannot_resurrect_a_deleted_idea() {
+    // given: a deleted idea
     let wired = a_workbench();
     let id = a_captured_idea(&wired).await;
     wired
         .ideas
-        .discard(&id.to_string(), None, &an_author())
+        .delete(&id.to_string(), None, &an_author())
         .await
-        .expect("discarding should succeed");
+        .expect("deleting should succeed");
     wired.settle().await;
     // and: it is no longer listed
     assert!(
         titles_listed(&wired).await.is_empty(),
-        "the discard was projected"
+        "the delete was projected"
     );
 
     // when: its capture is heard again

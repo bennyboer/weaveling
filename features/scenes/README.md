@@ -55,14 +55,14 @@ Every adapter goes through it: the REST routes, both live topics, the editing so
 **A scene links only ideas of its own project.**
 `scenes-remember-projects-of-ideas`, laid out by [`ideas-support`](../../libraries/ideas-support/README.md), receives `idea.captured`.
 It stores the idea's project in the [`belongings`](../../libraries/belongings/README.md) store.
-`unlink-discarded-idea` forgets it when it unlinks the idea everywhere.
+`unlink-deleted-idea` forgets it when it unlinks the idea everywhere.
 So nothing of a deleted project's ideas stays.
 `link` refuses an idea that is known to be of another project, as if it were not there: 404 `not-found`. It reveals nothing about it.
 An idea the feature has not received yet is linked.
 That is because an idea captured a moment ago may be linked before its capture message arrives (*13c-2c, 2026-11-11*).
 
 **Heard once.**
-`catalogue-scene`, `unlink-discarded-idea` and `scenes-remember-projects-of-ideas` are `KeptHandler`s run through [`inbox::Inboxed`](../../libraries/inbox/README.md).
+`catalogue-scene`, `unlink-deleted-idea` and `scenes-remember-projects-of-ideas` are `KeptHandler`s run through [`inbox::Inboxed`](../../libraries/inbox/README.md).
 It begins the transaction, skips a message the feature's inbox has received before, and hands the transaction on.
 `catalogue_scene`, `catalogue_title`, `catalogue_opening`, `forget_scene` and `unlink_everywhere` take it as `within` and join it.
 So the change and the record of having received the message commit together.

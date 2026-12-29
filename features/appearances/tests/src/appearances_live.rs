@@ -185,7 +185,7 @@ async fn a_place_forgotten_is_told_to_every_idea_that_appeared_there_and_no_othe
 }
 
 #[tokio::test]
-async fn a_discarded_idea_is_told_it_appears_nowhere() {
+async fn a_deleted_idea_is_told_it_appears_nowhere() {
     // given: a followed idea placed in a scene
     let mut followed = followed(&["idea_1"]).await;
     followed
@@ -195,7 +195,7 @@ async fn a_discarded_idea_is_told_it_appears_nowhere() {
         .expect("remembering should succeed");
     told(&mut followed.sockets[0]).await;
 
-    // when: the idea is discarded
+    // when: the idea is deleted
     followed
         .catalog
         .forget_subject_committed(&an_idea("idea_1"), LAID)
@@ -213,7 +213,7 @@ async fn a_discarded_idea_is_told_it_appears_nowhere() {
 async fn an_appearance_written_in_a_transaction_that_is_dropped_tells_nothing() {
     // given: a followed idea
     let mut followed = followed(&["idea_1"]).await;
-    // and: a transaction placing it and discarding it
+    // and: a transaction placing it and deleting it
     let mut transaction = InMemoryTransactions::new()
         .begin()
         .await

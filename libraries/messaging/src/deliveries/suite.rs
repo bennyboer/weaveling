@@ -50,8 +50,8 @@ pub async fn an_enqueued_delivery_is_claimed_when_it_is_due(deliveries: &impl De
 
 pub async fn one_message_becomes_one_delivery_per_listener(deliveries: &impl Deliveries) {
     // given: one message enqueued for two listeners
-    let message = a_message("idea.discarded");
-    for listener in ["unpin-discarded-idea", "detach-discarded-idea"] {
+    let message = a_message("idea.deleted");
+    for listener in ["unpin-deleted-idea", "detach-deleted-idea"] {
         deliveries
             .enqueue(&a_listener(listener), &message)
             .await
@@ -60,7 +60,7 @@ pub async fn one_message_becomes_one_delivery_per_listener(deliveries: &impl Del
 
     // when: what is due is claimed for each of them
     let mut claimed = Vec::new();
-    for listener in ["unpin-discarded-idea", "detach-discarded-idea"] {
+    for listener in ["unpin-deleted-idea", "detach-deleted-idea"] {
         claimed.push(
             deliveries
                 .claim_due(&a_listener(listener), clock::at(1_000), 16)
@@ -74,16 +74,16 @@ pub async fn one_message_becomes_one_delivery_per_listener(deliveries: &impl Del
         claimed.iter().all(|own| own.len() == 1),
         "each listener has its own queue, so one failing must not redeliver to the other"
     );
-    assert_eq!(claimed[0][0].listener, a_listener("unpin-discarded-idea"));
-    assert_eq!(claimed[1][0].listener, a_listener("detach-discarded-idea"));
+    assert_eq!(claimed[0][0].listener, a_listener("unpin-deleted-idea"));
+    assert_eq!(claimed[1][0].listener, a_listener("detach-deleted-idea"));
 }
 
 pub async fn a_listener_claims_none_of_another_listeners_deliveries(deliveries: &impl Deliveries) {
     // given: a delivery due for one listener
     deliveries
         .enqueue(
-            &a_listener("unpin-discarded-idea"),
-            &a_message("idea.discarded"),
+            &a_listener("unpin-deleted-idea"),
+            &a_message("idea.deleted"),
         )
         .await
         .expect("enqueuing should succeed");

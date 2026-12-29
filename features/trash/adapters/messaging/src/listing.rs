@@ -23,7 +23,7 @@ impl ListTheTrashListener {
 
     async fn list(&self, transaction: &mut Transaction, message: &Message) -> Result<(), Failure> {
         match message.routing.to_string().as_str() {
-            ideas_contract::TRASHED | ideas_contract::RESTORED | ideas_contract::DISCARDED => {
+            ideas_contract::TRASHED | ideas_contract::RESTORED | ideas_contract::DELETED => {
                 self.list_idea(transaction, message).await
             }
             scenes_contract::TRASHED => {
@@ -109,7 +109,7 @@ impl ListTheTrashListener {
                     .remember_restored(Some(transaction), Kind::Idea, &id, &project()?, version)
                     .await?;
             }
-            IdeaEventDTO::Discarded => {
+            IdeaEventDTO::Deleted => {
                 self.trash
                     .forget(Some(transaction), Kind::Idea, &id, message.occurred_at)
                     .await?;
@@ -131,7 +131,7 @@ impl KeptHandler for ListTheTrashListener {
     const LISTENS_TO: &'static [&'static str] = &[
         ideas_contract::TRASHED,
         ideas_contract::RESTORED,
-        ideas_contract::DISCARDED,
+        ideas_contract::DELETED,
         scenes_contract::TRASHED,
         scenes_contract::RESTORED,
         scenes_contract::DELETED,

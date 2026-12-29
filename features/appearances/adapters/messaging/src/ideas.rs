@@ -1,36 +1,36 @@
 use appearances_core::AppearancesCore;
-use ideas_contract::{DISCARDED, IdeaEventDTO};
+use ideas_contract::{DELETED, IdeaEventDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use transactions::Transaction;
 
-pub struct ForgetDiscardedIdeaListener {
+pub struct ForgetDeletedIdeaListener {
     appearances: AppearancesCore,
 }
 
-impl ForgetDiscardedIdeaListener {
+impl ForgetDeletedIdeaListener {
     pub fn new(appearances: AppearancesCore) -> Self {
         Self { appearances }
     }
 }
 
 #[async_trait::async_trait]
-impl KeptHandler for ForgetDiscardedIdeaListener {
-    const NAME: &'static str = "forget-appearances-of-discarded-idea";
-    const LISTENS_TO: &'static [&'static str] = &[DISCARDED];
+impl KeptHandler for ForgetDeletedIdeaListener {
+    const NAME: &'static str = "forget-appearances-of-deleted-idea";
+    const LISTENS_TO: &'static [&'static str] = &[DELETED];
 
     async fn take_in(
         &self,
         transaction: &mut Transaction,
         message: &Message,
     ) -> Result<(), Failure> {
-        let discarded = eventpublishing::published_in::<IdeaEventDTO>(message)?;
+        let deleted = eventpublishing::published_in::<IdeaEventDTO>(message)?;
 
         Ok(self
             .appearances
             .forget_idea(
                 Some(transaction),
-                &discarded.aggregate.id,
+                &deleted.aggregate.id,
                 message.occurred_at,
             )
             .await?)

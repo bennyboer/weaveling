@@ -31,7 +31,7 @@ impl CatalogError {
 /// Kept to show where an idea or an asset appears.
 /// Cleaned up: `index-scene-appearances` forgets a deleted scene.
 /// `index-outline-appearances` forgets a removed section.
-/// `forget-appearances-of-discarded-idea` forgets a discarded idea.
+/// `forget-appearances-of-deleted-idea` forgets a deleted idea.
 /// `follow-assets-for-appearances` forgets a deleted asset.
 /// `forget-appearances-of-deleted-project` forgets every place of a deleted project.
 /// It leaves a tombstone of the project, so places of it heard late are not kept.

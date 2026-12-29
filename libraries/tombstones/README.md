@@ -30,7 +30,7 @@ ForgetOldTombstones::of(
 The chore runs hourly. It forgets the tombstones laid more than `TOMBSTONES_KEPT_FOR` ago. That is one day longer than `messaging::RETRIABLE_FOR`. The reasons:
 
 - A refused change older than `messaging::RETRIABLE_FOR` is not retried.
-- The extra day covers a change that happened a little after the tombstone was laid. An example is a scene that links an idea which was just discarded.
+- The extra day covers a change that happened a little after the tombstone was laid. An example is a scene that links an idea which was just deleted.
 - So no message about a forgotten tombstone can still arrive.
 
 A tombstone's time is when the thing went away, the `occurred_at` of the message that told it. Where a deletion may be heard late, as with projects, the tombstone is laid at the later of that and the time it was heard, so it is still kept long enough.

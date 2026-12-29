@@ -438,7 +438,7 @@ impl ScenesCore {
         Ok(batch)
     }
 
-    /// Unlinks a discarded idea from every scene, and forgets which project it belonged to.
+    /// Unlinks a deleted idea from every scene, and forgets which project it belonged to.
     pub async fn unlink_everywhere(
         &self,
         within: Option<&mut Transaction>,

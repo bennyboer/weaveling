@@ -134,14 +134,14 @@ impl IdeaService {
             .await
     }
 
-    pub async fn discard(
+    pub async fn delete(
         &self,
         transaction: &mut Transaction,
         id: &IdeaId,
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Version, IdeasError> {
-        self.carry_out(transaction, id, IdeaCommand::Discard, expected, agent)
+        self.carry_out(transaction, id, IdeaCommand::Delete, expected, agent)
             .await
     }
 

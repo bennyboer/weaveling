@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use clock::FixedClock;
 use eventsourcing::Agent;
-use ideas_contract::{CAPTURED, DISCARDED};
+use ideas_contract::CAPTURED;
 use messaging::{Listener, Message, RoutingKey};
 use outline_core::{Attachment, OutlineId, OutlinesError, SectionId, SectionTitle};
 use scenes_contract::{CREATED, DELETED, SceneCreatedDTO, SceneDeletedDTO};
@@ -38,11 +38,11 @@ fn captured(idea: &str, project: &str) -> Message {
     )
 }
 
-fn discarded(idea: &str) -> Message {
+fn idea_deleted(idea: &str) -> Message {
     from_the_ideas(
-        DISCARDED,
+        ideas_contract::DELETED,
         idea,
-        json!({ "version": 1, "name": "DISCARDED" }),
+        json!({ "version": 1, "name": "DELETED" }),
     )
 }
 
@@ -196,7 +196,7 @@ async fn an_idea_or_a_scene_of_the_project_of_the_book_or_not_heard_of_yet_is_at
 }
 
 #[tokio::test]
-async fn the_projects_of_a_discarded_idea_and_a_deleted_scene_are_forgotten() {
+async fn the_projects_of_a_deleted_idea_and_a_deleted_scene_are_forgotten() {
     // given: a book of one project
     let wired = a_workbench();
     let book = a_book(&wired).await;
@@ -211,7 +211,7 @@ async fn the_projects_of_a_discarded_idea_and_a_deleted_scene_are_forgotten() {
         created("scene_gone", ANOTHER),
     )
     .await;
-    heard(&wired.on_idea_discarded, discarded("idea_gone")).await;
+    heard(&wired.on_idea_deleted, idea_deleted("idea_gone")).await;
     heard(&wired.on_scene_deleted, deleted("scene_gone")).await;
 
     // when: each is attached to the book
@@ -221,7 +221,7 @@ async fn the_projects_of_a_discarded_idea_and_a_deleted_scene_are_forgotten() {
     // then: their projects are no longer known to refuse them by
     assert!(
         !matches!(idea, Err(OutlinesError::AttachmentNotThere)),
-        "nothing of a discarded idea, nor of a deleted project's ideas, stays with the outline"
+        "nothing of a deleted idea, nor of a deleted project's ideas, stays with the outline"
     );
     assert!(
         !matches!(scene, Err(OutlinesError::AttachmentNotThere)),

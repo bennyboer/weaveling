@@ -88,7 +88,7 @@ test("an idea another author captures joins the pool without the ideas asked for
   expect(asks()).toBe(1);
 });
 
-test("an idea another author renames or discards changes in the pool as it happens", async ({
+test("an idea another author renames or deletes changes in the pool as it happens", async ({
   page,
 }) => {
   // given: a pool with an idea, followed live
@@ -102,7 +102,7 @@ test("an idea another author renames or discards changes in the pool as it happe
   await anotherAuthor(page, "patch", `/ideas/${loom}`, { title: "The weft" });
   // then: it is renamed in the pool
   await expect(ideas(page).getByText("The weft")).toBeVisible();
-  // when: they discard it
+  // when: they delete it
   await anotherAuthor(page, "delete", `/ideas/${loom}`);
 
   // then: it leaves the pool

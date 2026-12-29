@@ -27,7 +27,7 @@ use wiring::{Context, Heard, Messaging, Secrets};
 
 const CATALOGUING: &str = "catalogue-outline";
 const INDEXING: &str = "index-attachments";
-const DETACHING_DISCARDED_IDEAS: &str = "detach-discarded-idea";
+const DETACHING_DELETED_IDEAS: &str = "detach-deleted-idea";
 const DETACHING_DELETED_SCENES: &str = "detach-deleted-scene";
 const DETACHING_EVERYWHERE: &str = "detach-everywhere";
 const DETACHING_THE_GONE: &str = "detach-gone-attachments";
@@ -269,7 +269,7 @@ pub struct Wired {
     pub projects: Arc<InMemoryKnownProjects>,
     pub projector: Arc<dyn Listener>,
     pub indexer: Arc<dyn Listener>,
-    pub on_idea_discarded: Arc<dyn Listener>,
+    pub on_idea_deleted: Arc<dyn Listener>,
     pub on_scene_deleted: Arc<dyn Listener>,
     pub detaching_everywhere: Arc<dyn Listener>,
     pub detaching_the_gone: Arc<dyn Listener>,
@@ -395,7 +395,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
     };
     let projector = named(CATALOGUING);
     let indexer = named(INDEXING);
-    let on_idea_discarded = named(DETACHING_DISCARDED_IDEAS);
+    let on_idea_deleted = named(DETACHING_DELETED_IDEAS);
     let on_scene_deleted = named(DETACHING_DELETED_SCENES);
     let detaching_everywhere = named(DETACHING_EVERYWHERE);
     let detaching_the_gone = named(DETACHING_THE_GONE);
@@ -420,7 +420,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         projects,
         projector,
         indexer,
-        on_idea_discarded,
+        on_idea_deleted,
         on_scene_deleted,
         detaching_everywhere,
         detaching_the_gone,

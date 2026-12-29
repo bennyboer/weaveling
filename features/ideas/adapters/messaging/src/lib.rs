@@ -6,10 +6,10 @@ mod sweeping;
 pub use access::{RememberRolesListener, RememberStandingListener};
 pub use broadcasting::{BroadcastIdeaChangesListener, LIVE};
 pub use publishing::message_for;
-pub use sweeping::{AT_MOST, DiscardOnProjectDeletedListener};
+pub use sweeping::{AT_MOST, DeleteOnProjectDeletedListener};
 
 use async_trait::async_trait;
-use ideas_contract::{CAPTURED, DISCARDED, RESTORED, RETITLED, TRASHED};
+use ideas_contract::{CAPTURED, DELETED, RESTORED, RETITLED, TRASHED};
 use ideas_core::{IdeaId, IdeasCore};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
@@ -28,7 +28,7 @@ impl CatalogueIdeasListener {
 #[async_trait]
 impl KeptHandler for CatalogueIdeasListener {
     const NAME: &'static str = "catalogue-idea";
-    const LISTENS_TO: &'static [&'static str] = &[CAPTURED, RETITLED, TRASHED, RESTORED, DISCARDED];
+    const LISTENS_TO: &'static [&'static str] = &[CAPTURED, RETITLED, TRASHED, RESTORED, DELETED];
 
     async fn take_in(
         &self,

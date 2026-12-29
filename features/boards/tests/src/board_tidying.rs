@@ -8,10 +8,10 @@ use boards_contract::{IDEA_MOVED, IDEA_PINNED, IDEA_UNPINNED, STARTED};
 use boards_core::{BoardCatalog, BoardEvent, BoardId, IdeaLink, KIND, Size, Spot};
 use boards_messaging::{
     LET_GO_EVERYWHERE, LET_GO_OF_THE_GONE, LetGoEverywhereDTO, LetGoOfTheGoneDTO,
-    UnpinOnDiscardListener,
+    UnpinOnDeleteListener,
 };
 use clock::FixedClock;
-use ideas_contract::{DISCARDED, IdeaEventDTO};
+use ideas_contract::{DELETED, IdeaEventDTO};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use serde_json::json;
@@ -46,13 +46,13 @@ fn an_idea(named: &str) -> IdeaLink {
     IdeaLink::from(named)
 }
 
-fn discarded(idea: &str) -> Message {
+fn deleted(idea: &str) -> Message {
     eventpublishing::published(
-        DISCARDED,
+        DELETED,
         "idea",
         idea,
         4,
-        json!({ "version": 0, "name": "DISCARDED" }),
+        json!({ "version": 0, "name": "DELETED" }),
         &Agent::Local,
         clock::at(1_000),
     )
@@ -122,7 +122,7 @@ async fn pinned_on(wired: &Wired, board: &BoardId) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn an_idea_discarded_before_its_pin_was_indexed_still_leaves_the_board() {
+async fn an_idea_deleted_before_its_pin_was_indexed_still_leaves_the_board() {
     // given: an idea pinned to a board
     let wired = a_workbench().await;
     let board = wired
@@ -144,10 +144,10 @@ async fn an_idea_discarded_before_its_pin_was_indexed_still_leaves_the_board() {
         .await
         .expect("pinning should succeed");
 
-    // when: the idea's discard is heard before the pin is indexed
+    // when: the idea's deletion is heard before the pin is indexed
     wired
-        .on_idea_discarded
-        .handle(&discarded("idea_1"))
+        .on_idea_deleted
+        .handle(&deleted("idea_1"))
         .await
         .expect("hearing the discard first should succeed");
     wired.settle().await;
@@ -199,15 +199,15 @@ async fn unpinning_an_idea_takes_it_out_of_the_index() {
 }
 
 #[tokio::test]
-async fn a_discarded_idea_is_taken_off_the_board() {
+async fn a_deleted_idea_is_taken_off_the_board() {
     // given: a board holding two ideas
     let wired = a_workbench().await;
     let board = a_board_holding(&wired, &["idea_1", "idea_2"]).await;
 
     // when: one of them is discarded
     wired
-        .on_idea_discarded
-        .handle(&discarded("idea_1"))
+        .on_idea_deleted
+        .handle(&deleted("idea_1"))
         .await
         .expect("tidying should succeed");
     wired.settle().await;
@@ -216,7 +216,7 @@ async fn a_discarded_idea_is_taken_off_the_board() {
     assert_eq!(
         pinned_on(&wired, &board).await,
         ["idea_2"],
-        "a discarded idea leaves, and the others stay where they were"
+        "a deleted idea leaves, and the others stay where they were"
     );
 }
 
@@ -229,8 +229,8 @@ async fn hearing_the_same_discard_twice_is_harmless() {
     // when: its discard is heard twice
     for _ in 0..2 {
         wired
-            .on_idea_discarded
-            .handle(&discarded("idea_1"))
+            .on_idea_deleted
+            .handle(&deleted("idea_1"))
             .await
             .expect("a redelivery is not a failure");
     }
@@ -244,15 +244,15 @@ async fn hearing_the_same_discard_twice_is_harmless() {
 }
 
 #[tokio::test]
-async fn discarding_an_idea_nobody_pinned_is_harmless() {
+async fn deleting_an_idea_nobody_pinned_is_harmless() {
     // given: a board holding an idea
     let wired = a_workbench().await;
     a_board_holding(&wired, &["idea_1"]).await;
 
-    // then: hearing of the discard of an idea nobody pinned succeeds
+    // then: hearing of the deletion of an idea nobody pinned succeeds
     wired
-        .on_idea_discarded
-        .handle(&discarded("idea_never_pinned"))
+        .on_idea_deleted
+        .handle(&deleted("idea_never_pinned"))
         .await
         .expect("an idea that was never on a board is not a failure");
 }
@@ -271,15 +271,15 @@ async fn pinned_as_published(wired: &Wired, board: &BoardId) -> Message {
 }
 
 #[tokio::test]
-async fn a_discarded_idea_is_let_go_of_in_the_name_of_the_system() {
+async fn a_deleted_idea_is_let_go_of_in_the_name_of_the_system() {
     // given: a board holding an idea
     let wired = a_workbench().await;
     let board = a_board_holding(&wired, &["idea_1"]).await;
 
-    // when: the idea is discarded
+    // when: the idea is deleted
     wired
-        .on_idea_discarded
-        .handle(&discarded("idea_1"))
+        .on_idea_deleted
+        .handle(&deleted("idea_1"))
         .await
         .expect("tidying should succeed");
     wired.settle().await;
@@ -327,7 +327,7 @@ async fn letting_go_in_the_name_of_the_system_does_not_wait_on_knowing_whom_to_l
     // then: the index finds no board holding it
     assert!(
         boards_holding(&wired, "idea_1").await.is_empty(),
-        "a discarded idea left pinned for good would wait on a list it never needed"
+        "a deleted idea left pinned for good would wait on a list it never needed"
     );
 }
 
@@ -359,7 +359,7 @@ async fn a_late_pin_does_not_bring_back_the_ideas_of_a_discarded_board() {
 }
 
 #[tokio::test]
-async fn discarding_an_idea_still_indexed_on_a_discarded_board_is_harmless() {
+async fn deleting_an_idea_still_indexed_on_a_discarded_board_is_harmless() {
     // given: a discarded board the index still says holds an idea
     let wired = a_workbench().await;
     let board = a_board_holding(&wired, &["idea_1"]).await;
@@ -383,10 +383,10 @@ async fn discarding_an_idea_still_indexed_on_a_discarded_board_is_harmless() {
         .await
         .expect("finishing should succeed");
 
-    // then: hearing of the idea's discard succeeds
+    // then: hearing of the idea's deletion succeeds
     wired
-        .on_idea_discarded
-        .handle(&discarded("idea_1"))
+        .on_idea_deleted
+        .handle(&deleted("idea_1"))
         .await
         .expect("laying the tombstone should succeed");
     // and: letting go of it everywhere succeeds
@@ -404,14 +404,14 @@ async fn a_discard_that_is_not_a_published_event_is_refused() {
     // given: a discard that is not a published event
     let wired = a_workbench().await;
     let nonsense = Message::opening(
-        RoutingKey::parse(DISCARDED).expect("a declared routing key is fine"),
+        RoutingKey::parse(DELETED).expect("a declared routing key is fine"),
         json!({ "nothing": "useful" }),
         clock::at(1_000),
     );
 
     // then: hearing it is refused
     assert!(
-        wired.on_idea_discarded.handle(&nonsense).await.is_err(),
+        wired.on_idea_deleted.handle(&nonsense).await.is_err(),
         "a message the listener cannot act on belongs among the refusals"
     );
 }
@@ -449,13 +449,13 @@ async fn the_discard_listener_hears_only_discards() {
     // then: it hears discards
     assert!(
         wired
-            .on_idea_discarded
-            .hears(&RoutingKey::parse(DISCARDED).expect("a plain key is fine"))
+            .on_idea_deleted
+            .hears(&RoutingKey::parse(DELETED).expect("a plain key is fine"))
     );
     // and: nothing else an idea does
     assert!(
         !wired
-            .on_idea_discarded
+            .on_idea_deleted
             .hears(&RoutingKey::parse("idea.retitled").expect("a plain key is fine")),
         "nothing else an idea does should move it off a board"
     );
@@ -463,25 +463,25 @@ async fn the_discard_listener_hears_only_discards() {
 
 #[tokio::test]
 async fn what_the_discard_message_says_matches_the_published_shape() {
-    // when: the discard message is read as a published idea event
-    let read: IdeaEventDTO = serde_json::from_value(discarded("idea_1").payload["event"].clone())
+    // when: the deletion message is read as a published idea event
+    let read: IdeaEventDTO = serde_json::from_value(deleted("idea_1").payload["event"].clone())
         .expect("the fixture should parse as a published idea event");
 
     // then: it is a discard
     assert_eq!(
         read,
-        IdeaEventDTO::Discarded,
+        IdeaEventDTO::Deleted,
         "if this stops parsing, the ideas contract moved and this listener is deaf"
     );
 }
 
 #[tokio::test]
-async fn the_tombstone_of_a_discarded_idea_is_laid_when_it_was_discarded() {
-    // given: an idea's discard heard
+async fn the_tombstone_of_a_deleted_idea_is_laid_when_it_was_deleted() {
+    // given: an idea's deletion heard
     let wired = a_workbench().await;
     wired
-        .on_idea_discarded
-        .handle(&discarded("idea_1"))
+        .on_idea_deleted
+        .handle(&deleted("idea_1"))
         .await
         .expect("the listener should take this message");
 
@@ -509,10 +509,10 @@ async fn a_discard_lays_the_tombstone_and_leaves_letting_go_to_a_follow_up() {
     let wired = a_workbench().await;
     let board = a_board_holding(&wired, &["idea_1"]).await;
 
-    // when: the idea's discard is heard
+    // when: the idea's deletion is heard
     wired
-        .on_idea_discarded
-        .handle(&discarded("idea_1"))
+        .on_idea_deleted
+        .handle(&deleted("idea_1"))
         .await
         .expect("the listener should take this message");
 
@@ -535,7 +535,7 @@ async fn a_discard_whose_hearing_does_not_commit_lays_no_tombstone_and_asks_noth
     // given: a hearing that does not commit
     let wired = a_workbench().await;
     let listener = Inboxed::new(
-        UnpinOnDiscardListener::new(
+        UnpinOnDeleteListener::new(
             wired.boards.clone(),
             wired.outbox.clone(),
             wired.clock.clone(),
@@ -544,9 +544,9 @@ async fn a_discard_whose_hearing_does_not_commit_lays_no_tombstone_and_asks_noth
         Arc::new(InMemoryInbox::new(wired.clock.clone())),
     );
 
-    // when: an idea's discard is heard in it
+    // when: an idea's deletion is heard in it
     listener
-        .handle(&discarded("idea_1"))
+        .handle(&deleted("idea_1"))
         .await
         .expect_err("a hearing that does not commit is not handled");
 

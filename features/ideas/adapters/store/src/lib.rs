@@ -18,11 +18,11 @@ enum StoredIdeaEvent {
         until: OffsetDateTime,
     },
     Restored,
-    Discarded,
+    Deleted,
     Snapshotted {
         project: String,
         title: String,
-        discarded: bool,
+        deleted: bool,
         #[serde(with = "time::serde::rfc3339::option")]
         trashed_until: Option<OffsetDateTime>,
     },
@@ -57,16 +57,16 @@ impl From<&IdeaEvent> for StoredIdeaEvent {
                 until: *until,
             },
             IdeaEvent::Restored => Self::Restored,
-            IdeaEvent::Discarded => Self::Discarded,
+            IdeaEvent::Deleted => Self::Deleted,
             IdeaEvent::Snapshotted {
                 project,
                 title,
-                discarded,
+                deleted,
                 trashed_until,
             } => Self::Snapshotted {
                 project: project.as_str().to_owned(),
                 title: title.as_str().to_owned(),
-                discarded: *discarded,
+                deleted: *deleted,
                 trashed_until: *trashed_until,
             },
         }
@@ -88,16 +88,16 @@ impl TryFrom<StoredIdeaEvent> for IdeaEvent {
                 until,
             },
             StoredIdeaEvent::Restored => Self::Restored,
-            StoredIdeaEvent::Discarded => Self::Discarded,
+            StoredIdeaEvent::Deleted => Self::Deleted,
             StoredIdeaEvent::Snapshotted {
                 project,
                 title,
-                discarded,
+                deleted,
                 trashed_until,
             } => Self::Snapshotted {
                 project: ProjectLink::from(project),
                 title: IdeaTitle::new(&title)?,
-                discarded,
+                deleted,
                 trashed_until,
             },
         })
@@ -132,17 +132,17 @@ mod tests {
                 until: clock::at(3_000),
             },
             IdeaEvent::Restored,
-            IdeaEvent::Discarded,
+            IdeaEvent::Deleted,
             IdeaEvent::Snapshotted {
                 project: ProjectLink::from("project_1"),
                 title: a_title("A crown of straw"),
-                discarded: true,
+                deleted: true,
                 trashed_until: None,
             },
             IdeaEvent::Snapshotted {
                 project: ProjectLink::from("project_1"),
                 title: a_title("Unwritten"),
-                discarded: false,
+                deleted: false,
                 trashed_until: Some(clock::at(3_000)),
             },
         ] {
@@ -187,7 +187,7 @@ mod tests {
         let written = (codec().body)(&IdeaEvent::Snapshotted {
             project: ProjectLink::from("project_1"),
             title: a_title("A crown of straw"),
-            discarded: true,
+            deleted: true,
             trashed_until: None,
         });
 
@@ -198,7 +198,7 @@ mod tests {
                 "Snapshotted": {
                     "project": "project_1",
                     "title": "A crown of straw",
-                    "discarded": true,
+                    "deleted": true,
                     "trashed_until": null,
                 }
             })

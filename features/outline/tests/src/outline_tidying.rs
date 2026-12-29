@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 
 use clock::FixedClock;
 use eventsourcing::{Agent, AggregateId, EventStore, Version};
-use ideas_contract::DISCARDED as IDEA_DISCARDED;
+use ideas_contract::DELETED as IDEA_DELETED;
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use outline_contract::{
@@ -48,13 +48,13 @@ fn an_idea(named: &str) -> Attachment {
     Attachment::idea(named)
 }
 
-fn discarded(idea: &str) -> Message {
+fn deleted(idea: &str) -> Message {
     eventpublishing::published(
-        IDEA_DISCARDED,
+        IDEA_DELETED,
         "idea",
         idea,
         2,
-        json!({ "version": 0, "name": "DISCARDED" }),
+        json!({ "version": 0, "name": "DELETED" }),
         &Agent::System,
         clock::at(1_000),
     )
@@ -285,15 +285,15 @@ async fn a_note_is_in_the_index_so_its_idea_can_find_it_again() {
 }
 
 #[tokio::test]
-async fn a_discarded_idea_leaves_the_book() {
+async fn a_deleted_idea_leaves_the_book() {
     // given: a book noting an idea beside a scene
     let wired = a_workbench().await;
     let (outline, chapter) = a_book_noting(&wired, "idea_1").await;
 
-    // when: the idea's discard is heard
+    // when: the idea's deletion is heard
     wired
-        .on_idea_discarded
-        .handle(&discarded("idea_1"))
+        .on_idea_deleted
+        .handle(&deleted("idea_1"))
         .await
         .expect("tidying should succeed");
     wired.settle().await;
@@ -312,15 +312,15 @@ async fn a_discarded_idea_leaves_the_book() {
 }
 
 #[tokio::test]
-async fn discarding_an_idea_leaves_the_scenes_alone() {
+async fn deleting_an_idea_leaves_the_scenes_alone() {
     // given: a book noting an idea beside a scene
     let wired = a_workbench().await;
     let (outline, chapter) = a_book_noting(&wired, "idea_1").await;
 
-    // when: the idea's discard is heard
+    // when: the idea's deletion is heard
     wired
-        .on_idea_discarded
-        .handle(&discarded("idea_1"))
+        .on_idea_deleted
+        .handle(&deleted("idea_1"))
         .await
         .expect("tidying should succeed");
     wired.settle().await;
@@ -350,23 +350,23 @@ async fn hearing_the_same_discard_twice_is_harmless() {
     // then: hearing its discard twice succeeds each time
     for _ in 0..2 {
         wired
-            .on_idea_discarded
-            .handle(&discarded("idea_1"))
+            .on_idea_deleted
+            .handle(&deleted("idea_1"))
             .await
             .expect("a redelivery is not a failure");
     }
 }
 
 #[tokio::test]
-async fn discarding_an_idea_no_book_ever_noted_is_harmless() {
+async fn deleting_an_idea_no_book_ever_noted_is_harmless() {
     // given: a book noting an idea
     let wired = a_workbench().await;
     a_book_noting(&wired, "idea_1").await;
 
-    // then: hearing the discard of another idea succeeds
+    // then: hearing the deletion of another idea succeeds
     wired
-        .on_idea_discarded
-        .handle(&discarded("idea_elsewhere"))
+        .on_idea_deleted
+        .handle(&deleted("idea_elsewhere"))
         .await
         .expect("an idea in no book is nothing to do");
 }
@@ -473,7 +473,7 @@ async fn a_late_attachment_does_not_bring_back_what_a_discarded_book_held() {
 }
 
 #[tokio::test]
-async fn discarding_an_idea_still_indexed_in_a_discarded_book_is_harmless() {
+async fn deleting_an_idea_still_indexed_in_a_discarded_book_is_harmless() {
     // given: a discarded book
     let wired = a_workbench().await;
     let (outline, _) = a_book_holding(&wired, &[]).await;
@@ -498,10 +498,10 @@ async fn discarding_an_idea_still_indexed_in_a_discarded_book_is_harmless() {
         .await
         .expect("finishing should succeed");
 
-    // then: hearing the idea's discard and letting go of it everywhere succeed
+    // then: hearing the idea's deletion and letting go of it everywhere succeed
     wired
-        .on_idea_discarded
-        .handle(&discarded("idea_1"))
+        .on_idea_deleted
+        .handle(&deleted("idea_1"))
         .await
         .expect("laying the tombstone should succeed");
     wired
@@ -520,14 +520,14 @@ async fn a_discard_that_is_not_a_published_event_is_refused() {
     // given: a discard that is no published event
     let wired = a_workbench().await;
     let nonsense = Message::opening(
-        RoutingKey::parse(IDEA_DISCARDED).expect("a declared routing key is fine"),
+        RoutingKey::parse(IDEA_DELETED).expect("a declared routing key is fine"),
         json!({ "nothing": "useful" }),
         clock::at(1_000),
     );
 
     // then: hearing it fails
     assert!(
-        wired.on_idea_discarded.handle(&nonsense).await.is_err(),
+        wired.on_idea_deleted.handle(&nonsense).await.is_err(),
         "a message the listener cannot act on belongs among the refusals, not silently dropped"
     );
 }
@@ -621,15 +621,15 @@ async fn a_scene_deleted_before_its_placement_was_indexed_still_leaves_the_book(
 }
 
 #[tokio::test]
-async fn an_idea_discarded_before_its_placement_was_indexed_still_leaves_the_book() {
+async fn an_idea_deleted_before_its_placement_was_indexed_still_leaves_the_book() {
     // given: an idea placed in a book before the index heard of it
     let wired = a_workbench().await;
     let (outline, chapter) = placed_but_not_yet_indexed(&wired, an_idea("idea_1")).await;
 
     // when: its discard is heard
     wired
-        .on_idea_discarded
-        .handle(&discarded("idea_1"))
+        .on_idea_deleted
+        .handle(&deleted("idea_1"))
         .await
         .expect("hearing the discard first should succeed");
     wired.settle().await;
@@ -710,12 +710,12 @@ async fn the_scene_deletion_listener_hears_only_deletions() {
 }
 
 #[tokio::test]
-async fn a_tombstone_is_laid_when_the_idea_was_discarded_or_the_scene_deleted() {
-    // given: a discarded idea and a deleted scene
+async fn a_tombstone_is_laid_when_the_idea_was_deleted_or_the_scene_deleted() {
+    // given: a deleted idea and a deleted scene
     let wired = a_workbench().await;
     wired
-        .on_idea_discarded
-        .handle(&discarded("idea_1"))
+        .on_idea_deleted
+        .handle(&deleted("idea_1"))
         .await
         .expect("the listener should take this message");
     wired

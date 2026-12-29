@@ -5,7 +5,7 @@ use appearances_core::{
     AppearanceCatalog, AssetLink, IdeaLink, Place, ProjectLink, SceneLink, SectionLink, Subject,
 };
 use appearances_messaging::{
-    AssetAppearancesListener, ForgetDeletedProjectListener, ForgetDiscardedIdeaListener,
+    AssetAppearancesListener, ForgetDeletedIdeaListener, ForgetDeletedProjectListener,
     ProjectOutlineAppearancesListener, ProjectSceneAppearancesListener,
     RememberIdeaProjectListener,
 };
@@ -28,7 +28,7 @@ struct Wired {
     tombstones: InMemoryTombstones,
     outline: Inboxed<ProjectOutlineAppearancesListener>,
     scenes: Inboxed<ProjectSceneAppearancesListener>,
-    ideas: Inboxed<ForgetDiscardedIdeaListener>,
+    ideas: Inboxed<ForgetDeletedIdeaListener>,
     projects: Inboxed<RememberIdeaProjectListener>,
     deletions: Inboxed<ForgetDeletedProjectListener>,
     assets: Inboxed<AssetAppearancesListener>,
@@ -56,7 +56,7 @@ fn a_workbench() -> Wired {
             inbox.clone(),
         ),
         ideas: Inboxed::new(
-            ForgetDiscardedIdeaListener::new(appearances.clone()),
+            ForgetDeletedIdeaListener::new(appearances.clone()),
             transactions.clone(),
             inbox.clone(),
         ),
@@ -262,12 +262,12 @@ fn captured(idea: &str, project: &str) -> Message {
     )
 }
 
-fn discarded(idea: &str) -> Message {
+fn idea_deleted(idea: &str) -> Message {
     published(
-        ideas_contract::DISCARDED,
+        ideas_contract::DELETED,
         idea,
         "idea",
-        json!({ "name": "DISCARDED" }),
+        json!({ "name": "DELETED" }),
     )
 }
 
@@ -461,7 +461,7 @@ fn the_scenes_listener_hears_links_assets_the_trash_and_deletions() {
 }
 
 #[tokio::test]
-async fn a_discarded_idea_appears_nowhere() {
+async fn a_deleted_idea_appears_nowhere() {
     // given: an idea noted in a section and linked from a scene
     let wired = a_workbench();
     wired
@@ -476,7 +476,7 @@ async fn a_discarded_idea_appears_nowhere() {
         .await;
 
     // when: the first is discarded
-    wired.hears(&wired.ideas, discarded("idea_1")).await;
+    wired.hears(&wired.ideas, idea_deleted("idea_1")).await;
 
     // then: it appears nowhere
     assert!(wired.places_of_idea("idea_1").await.is_empty());
@@ -484,7 +484,7 @@ async fn a_discarded_idea_appears_nowhere() {
     assert_eq!(
         wired.places_of_idea("idea_2").await,
         vec![a_section("section_1")],
-        "one idea being discarded leaves every other idea where it was"
+        "one idea being deleted leaves every other idea where it was"
     );
 }
 
@@ -572,11 +572,11 @@ async fn a_note_tried_again_after_its_section_was_removed_stays_gone() {
 }
 
 #[tokio::test]
-async fn a_note_tried_again_after_its_idea_was_discarded_stays_gone() {
-    // given: an idea discarded after a note of it failed
+async fn a_note_tried_again_after_its_idea_was_deleted_stays_gone() {
+    // given: an idea deleted after a note of it failed
     let wired = a_workbench();
     let late = noted("idea_1", "section_1");
-    wired.hears(&wired.ideas, discarded("idea_1")).await;
+    wired.hears(&wired.ideas, idea_deleted("idea_1")).await;
 
     // when: the note is tried again
     wired.hears(&wired.outline, late).await;
@@ -584,7 +584,7 @@ async fn a_note_tried_again_after_its_idea_was_discarded_stays_gone() {
     // then: the idea appears nowhere
     assert!(
         wired.places_of_idea("idea_1").await.is_empty(),
-        "the discard comes from the idea's stream, so no outline version can outrank it"
+        "the deletion comes from the idea's stream, so no outline version can outrank it"
     );
 }
 
@@ -658,7 +658,7 @@ async fn a_message_no_listener_can_read_is_refused() {
     assert!(
         wired
             .ideas
-            .handle(&nonsense(ideas_contract::DISCARDED))
+            .handle(&nonsense(ideas_contract::DELETED))
             .await
             .is_err(),
         "a message a listener cannot act on belongs among the refusals, not silently dropped"
@@ -780,9 +780,9 @@ async fn a_deleted_project_takes_its_sections_and_scenes_along() {
 
 #[tokio::test]
 async fn a_tombstone_is_laid_when_what_it_marks_went() {
-    // given: an idea discarded, a section removed and a scene deleted, all at one moment
+    // given: an idea deleted, a section removed and a scene deleted, all at one moment
     let wired = a_workbench();
-    wired.hears(&wired.ideas, discarded("idea_1")).await;
+    wired.hears(&wired.ideas, idea_deleted("idea_1")).await;
     wired.hears(&wired.outline, removed("section_1")).await;
     wired.hears(&wired.scenes, deleted("scene_1")).await;
 

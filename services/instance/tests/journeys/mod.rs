@@ -432,7 +432,7 @@ impl<B: Backend> Journey<B> {
     }
 
     /// Deletes an idea, which puts it into the trash, and purges it from there at once.
-    pub async fn discard_idea(&self, idea: &str) {
+    pub async fn delete_idea(&self, idea: &str) {
         self.delete(&format!("/api/ideas/{idea}")).await;
         self.server
             .post(&format!("/api/ideas/{idea}/purge"))
@@ -759,7 +759,7 @@ pub async fn deleting_a_project_sweeps_away_everything_it_held<B: Backend>() {
     journey.end().await;
 }
 
-pub async fn discarding_an_idea_unlinks_it_from_every_scene<B: Backend>() {
+pub async fn deleting_an_idea_unlinks_it_from_every_scene<B: Backend>() {
     // given: an idea linked to a scene
     let journey = Journey::<B>::relayed().await;
     let project = journey.project("Linking").await;
@@ -768,7 +768,7 @@ pub async fn discarding_an_idea_unlinks_it_from_every_scene<B: Backend>() {
     journey.link(&scene, &idea).await;
 
     // when: the idea is deleted and purged from the trash
-    journey.discard_idea(&idea).await;
+    journey.delete_idea(&idea).await;
 
     // then: the scene no longer links it
     assert!(
@@ -929,7 +929,7 @@ pub async fn linking_an_idea_is_announced_and_relayed<B: Backend>() {
     journey.end().await;
 }
 
-pub async fn an_idea_appears_wherever_it_was_noted_or_linked_until_discarded<B: Backend>() {
+pub async fn an_idea_appears_wherever_it_was_noted_or_linked_until_deleted<B: Backend>() {
     // given: an idea noted in an outline
     let journey = Journey::<B>::relayed().await;
     let project = journey.project("Appearing").await;
@@ -962,7 +962,7 @@ pub async fn an_idea_appears_wherever_it_was_noted_or_linked_until_discarded<B: 
     );
 
     // when: the idea is deleted and purged from the trash
-    journey.discard_idea(&idea).await;
+    journey.delete_idea(&idea).await;
 
     // then: it appears nowhere
     assert!(
@@ -974,7 +974,7 @@ pub async fn an_idea_appears_wherever_it_was_noted_or_linked_until_discarded<B: 
                 .is_some_and(Vec::is_empty)
         })
         .await,
-        "a discarded idea appears nowhere, however many places it was in"
+        "a deleted idea appears nowhere, however many places it was in"
     );
     journey.end().await;
 }
@@ -2891,12 +2891,12 @@ macro_rules! journeys {
             without_accounts_nothing_is_written_in_a_project_never_started_or_in_the_trash,
             a_relay_carries_what_was_captured_all_the_way_to_its_catalog,
             deleting_a_project_sweeps_away_everything_it_held,
-            discarding_an_idea_unlinks_it_from_every_scene,
+            deleting_an_idea_unlinks_it_from_every_scene,
             purging_a_scene_takes_it_out_of_the_book,
             a_project_trash_lists_what_was_deleted_until_it_is_restored_or_purged,
             a_book_is_read_as_its_project_and_its_outline_tell_it,
             linking_an_idea_is_announced_and_relayed,
-            an_idea_appears_wherever_it_was_noted_or_linked_until_discarded,
+            an_idea_appears_wherever_it_was_noted_or_linked_until_deleted,
             whoever_starts_a_project_owns_it,
             the_appearances_of_an_idea_are_there_only_for_whoever_may_read_its_project,
             the_board_of_a_project_is_there_only_for_whoever_may_read_its_project,

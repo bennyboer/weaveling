@@ -1,36 +1,36 @@
-use ideas_contract::{DISCARDED, IdeaEventDTO};
+use ideas_contract::{DELETED, IdeaEventDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use scenes_core::ScenesCore;
 use transactions::Transaction;
 
-pub struct UnlinkOnDiscardListener {
+pub struct UnlinkOnDeleteListener {
     scenes: ScenesCore,
 }
 
-impl UnlinkOnDiscardListener {
+impl UnlinkOnDeleteListener {
     pub fn new(scenes: ScenesCore) -> Self {
         Self { scenes }
     }
 }
 
 #[async_trait::async_trait]
-impl KeptHandler for UnlinkOnDiscardListener {
-    const NAME: &'static str = "unlink-discarded-idea";
-    const LISTENS_TO: &'static [&'static str] = &[DISCARDED];
+impl KeptHandler for UnlinkOnDeleteListener {
+    const NAME: &'static str = "unlink-deleted-idea";
+    const LISTENS_TO: &'static [&'static str] = &[DELETED];
 
     async fn take_in(
         &self,
         transaction: &mut Transaction,
         message: &Message,
     ) -> Result<(), Failure> {
-        let discarded = eventpublishing::published_in::<IdeaEventDTO>(message)?;
+        let deleted = eventpublishing::published_in::<IdeaEventDTO>(message)?;
 
         Ok(self
             .scenes
             .unlink_everywhere(
                 Some(transaction),
-                &discarded.aggregate.id,
+                &deleted.aggregate.id,
                 message.occurred_at,
             )
             .await?)
