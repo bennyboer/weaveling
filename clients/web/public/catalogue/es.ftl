@@ -843,6 +843,9 @@ toast-undo = Deshacer
 toast-open-trash = Abrir la papelera
 scene-trashed = «{ $scene }» está en la papelera. Puedes restaurarla allí durante 30 días.
 scene-trashed-unnamed = La escena está en la papelera. Puedes restaurarla allí durante 30 días.
+idea-delete = Eliminar la idea
+idea-trashed = «{ $idea }» está en la papelera. Puedes restaurarla allí durante 30 días.
+idea-trashed-unnamed = La idea está en la papelera. Puedes restaurarla allí durante 30 días.
 scenes-trashed = { $count ->
         [one] 1 escena está en la papelera. Puedes restaurarla allí durante 30 días.
        *[other] { $count } escenas están en la papelera. Puedes restaurarlas allí durante 30 días.

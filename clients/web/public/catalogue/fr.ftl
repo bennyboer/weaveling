@@ -840,6 +840,9 @@ toast-undo = Annuler
 toast-open-trash = Ouvrir la corbeille
 scene-trashed = « { $scene } » est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
 scene-trashed-unnamed = La scène est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
+idea-delete = Supprimer l’idée
+idea-trashed = « { $idea } » est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
+idea-trashed-unnamed = L’idée est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
 scenes-trashed = { $count ->
         [one] 1 scène est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
        *[other] { $count } scènes sont dans la corbeille. Vous pouvez les y restaurer pendant 30 jours.

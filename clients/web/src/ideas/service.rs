@@ -76,3 +76,11 @@ pub async fn get(id: &IdeaId) -> Result<Idea, ApiError> {
 
     Ok(crate::ideas::service::to_idea(found))
 }
+
+/// Deletes an idea, which puts it into the project's trash.
+pub async fn delete(id: &IdeaId, on: u64) -> Result<(), ApiError> {
+    let response = http::sent(http::made_on(Request::delete(&format!("{IDEAS}/{id}")), on)).await?;
+    http::checked(response, SUBJECT).await?;
+
+    Ok(())
+}

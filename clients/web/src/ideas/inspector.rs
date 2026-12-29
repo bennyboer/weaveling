@@ -1,18 +1,28 @@
+use std::sync::Arc;
+
 use leptos::html;
 use leptos::prelude::*;
+use leptos::task;
 use leptos::{IntoView, ev, view};
+use leptos_router::NavigateOptions;
 use leptos_router::components::A;
+use leptos_router::hooks;
+use leptos_router::location::State;
 
 use crate::ideas::idea_inspector::IdeaInspector;
+use crate::ideas::service as idea_service;
 use crate::members::roles::Roles;
 use crate::shared::browser::route;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
+use crate::shared::components::toasts::Toasts;
 use crate::speech;
+use crate::trash::model::TrashedKind;
+use crate::trash::told::WentIntoTheTrash;
 
 impl IdeaInspector {
     pub fn view(self) -> impl IntoView {
-        (self.name_field(), self.appears_in())
+        (self.name_field(), self.appears_in(), self.deleting())
     }
 
     /// The inspector docked beside the board, once the idea selected is open, with what was refused above it.
@@ -78,6 +88,71 @@ impl IdeaInspector {
             .attr("aria-label", speech::said("inspector-appears-in"))
             .child(in_sections.chain(in_scenes).collect::<Vec<_>>())
             .into_any()
+    }
+}
+
+impl IdeaInspector {
+    /// The way to delete the idea, for whoever may change it. It goes into the project's trash at once,
+    /// and a toast says so, with the way to undo it and the way to the trash.
+    fn deleting(self) -> impl IntoView {
+        let roles = expect_context::<Roles>();
+        let toasts = expect_context::<Toasts>();
+        let navigate = StoredValue::new_local(hooks::use_navigate());
+        let open_trash = StoredValue::new(crate::trash::told::opening_the_trash(
+            &route::project_id(&untrack(|| self.project())),
+        ));
+        let busy = RwSignal::new(false);
+        let delete = move || {
+            let Some(idea) = self.opened() else {
+                return;
+            };
+            busy.set(true);
+            task::spawn_local(async move {
+                let deleted = idea_service::delete(&idea.id, idea.version).await;
+                _ = busy.try_set(false);
+                if let Err(failure) = deleted {
+                    return self.refusals().tell(failure);
+                }
+                let named = idea.title.trim().to_owned();
+                crate::trash::told::tell(
+                    toasts,
+                    WentIntoTheTrash {
+                        saying: Arc::new(move || match named.as_str() {
+                            "" => speech::say("idea-trashed-unnamed"),
+                            named => speech::say_with("idea-trashed", &[("idea", named.into())]),
+                        }),
+                        kind: TrashedKind::Idea,
+                        ids: vec![idea.id.to_string()],
+                        open_trash: open_trash.get_value(),
+                        refused: self.refusals(),
+                    },
+                );
+                if let Some(to) = self.gone_to() {
+                    let left = State::new(Some(idea.id.to_string().into()));
+                    navigate.with_value(|navigate| {
+                        navigate(
+                            &to,
+                            NavigateOptions {
+                                state: left,
+                                ..NavigateOptions::default()
+                            },
+                        )
+                    });
+                }
+            });
+        };
+
+        move || {
+            roles.may_write(&self.project()).then(|| {
+                html::div().class("idea-deleting").child(
+                    html::button()
+                        .r#type("button")
+                        .attr("aria-busy", move || busy.get().to_string())
+                        .on(ev::click, move |_| delete())
+                        .child((icons::mark(Icon::Trash), speech::said("idea-delete"))),
+                )
+            })
+        }
     }
 }
 

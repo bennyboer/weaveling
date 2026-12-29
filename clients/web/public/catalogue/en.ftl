@@ -843,6 +843,9 @@ toast-undo = Undo
 toast-open-trash = Open trash
 scene-trashed = “{ $scene }” went into the trash. You can restore it there for 30 days.
 scene-trashed-unnamed = The scene went into the trash. You can restore it there for 30 days.
+idea-delete = Delete idea
+idea-trashed = “{ $idea }” went into the trash. You can restore it there for 30 days.
+idea-trashed-unnamed = The idea went into the trash. You can restore it there for 30 days.
 scenes-trashed = { $count ->
         [one] 1 scene went into the trash. You can restore it there for 30 days.
        *[other] { $count } scenes went into the trash. You can restore them there for 30 days.

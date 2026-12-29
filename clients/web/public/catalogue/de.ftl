@@ -840,6 +840,9 @@ toast-undo = Rückgängig
 toast-open-trash = Papierkorb öffnen
 scene-trashed = „{ $scene }“ liegt jetzt im Papierkorb. Dort kannst du die Szene 30 Tage lang wiederherstellen.
 scene-trashed-unnamed = Die Szene liegt jetzt im Papierkorb. Dort kannst du sie 30 Tage lang wiederherstellen.
+idea-delete = Idee löschen
+idea-trashed = „{ $idea }“ liegt jetzt im Papierkorb. Dort kannst du die Idee 30 Tage lang wiederherstellen.
+idea-trashed-unnamed = Die Idee liegt jetzt im Papierkorb. Dort kannst du sie 30 Tage lang wiederherstellen.
 scenes-trashed = { $count ->
         [one] 1 Szene liegt jetzt im Papierkorb. Dort kannst du sie 30 Tage lang wiederherstellen.
        *[other] { $count } Szenen liegen jetzt im Papierkorb. Dort kannst du sie 30 Tage lang wiederherstellen.

@@ -843,6 +843,9 @@ toast-undo = Desfazer
 toast-open-trash = Abrir a lixeira
 scene-trashed = “{ $scene }” está na lixeira. Você pode restaurá-la lá por 30 dias.
 scene-trashed-unnamed = A cena está na lixeira. Você pode restaurá-la lá por 30 dias.
+idea-delete = Excluir a ideia
+idea-trashed = “{ $idea }” está na lixeira. Você pode restaurá-la lá por 30 dias.
+idea-trashed-unnamed = A ideia está na lixeira. Você pode restaurá-la lá por 30 dias.
 scenes-trashed = { $count ->
         [one] 1 cena está na lixeira. Você pode restaurá-la lá por 30 dias.
        *[other] { $count } cenas estão na lixeira. Você pode restaurá-las lá por 30 dias.

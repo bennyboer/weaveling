@@ -3,9 +3,10 @@ use leptos::html::Input;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, view};
 use leptos_router::components::A;
+use leptos_router::hooks;
 
 use crate::ideas::followed::FollowedIdeas;
-use crate::ideas::model::Idea;
+use crate::ideas::model::{Idea, IdeaId};
 use crate::ideas::service;
 use crate::members::roles::Roles;
 use crate::shared::browser::route;
@@ -32,7 +33,11 @@ impl IdeaPool {
         let project = StoredValue::new(project);
         let refused = Refused::new();
         let title: NodeRef<Input> = NodeRef::new();
-        let followed = FollowedIdeas::follow(&id, move |failure| refused.tell(failure));
+        let failed = move |failure| refused.tell(failure);
+        let followed = match just_deleted() {
+            Some(idea) => FollowedIdeas::follow_without(&id, &idea, failed),
+            None => FollowedIdeas::follow(&id, failed),
+        };
 
         Self {
             project,
@@ -127,4 +132,14 @@ impl IdeaPool {
             </A>
         },))
     }
+}
+
+/// The idea that was deleted on the page this one was reached from, if any.
+fn just_deleted() -> Option<IdeaId> {
+    hooks::use_location()
+        .state
+        .get_untracked()
+        .to_js_value()
+        .as_string()
+        .map(IdeaId::from)
 }

@@ -40,6 +40,7 @@ pub struct IdeaInspector {
     listing_sections: Action<String, ()>,
     following: StoredValue<Option<Subscription>, LocalStorage>,
     scenes_followed: StoredValue<ScenesFollowed, LocalStorage>,
+    gone_to: StoredValue<Option<String>>,
 }
 
 impl IdeaInspector {
@@ -83,6 +84,7 @@ impl IdeaInspector {
             listing_sections: crate::ideas::idea_inspector::listing_sections(sections, refused),
             following: StoredValue::new_local(None),
             scenes_followed: StoredValue::new_local(None),
+            gone_to: StoredValue::new(None),
         };
         inspector.follow_what_is_inspected();
         inspector.list_the_sections();
@@ -162,9 +164,23 @@ impl IdeaInspector {
         self.project.get()
     }
 
+    /// Where to go once the idea inspected is deleted, for a page that shows nothing else.
+    /// Beside the board nothing is left; the inspector closes once the idea is gone.
+    pub fn after_deleting_go_to(self, to: String) {
+        self.gone_to.set_value(Some(to));
+    }
+
+    pub fn gone_to(self) -> Option<String> {
+        self.gone_to.get_value()
+    }
+
     /// What was refused last, shown while it is there.
     pub fn refused(self) -> impl IntoView {
         self.refused.shown()
+    }
+
+    pub fn refusals(self) -> Refused {
+        self.refused
     }
 
     pub fn opened(self) -> Option<Idea> {

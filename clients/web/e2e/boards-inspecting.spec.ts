@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./support/test";
 
-import { cardNamed, corkboard, select } from "./support/board";
+import { cardNamed, corkboard, openTheIdea, select } from "./support/board";
 import { anOpenProject, API, captureIdea, openTheBoard } from "./support/shell";
 
 const inspector = (page: Page) =>
@@ -173,4 +173,47 @@ test("selecting another card does not show the last one's places while its own a
     inspector(page).getByRole("link", { name: "The clearing" }),
     "the loom's places are not the shuttle's",
   ).toHaveCount(0);
+});
+
+test("an idea deleted in the inspector goes from the board and is told to be in the trash", async ({
+  page,
+}) => {
+  // given: a selected card, inspected
+  await aBoardWith(page, "DeleteDocked", ["The loom remembers", "She never returned"]);
+  await select(page, "The loom remembers");
+  await expect(nameField(page)).toHaveValue("The loom remembers");
+
+  // when: the idea is deleted in the inspector
+  await inspector(page).getByRole("button", { name: "Delete idea" }).click();
+
+  // then: its card goes, and the inspector with it
+  await expect(cardNamed(page, "The loom remembers")).toHaveCount(0);
+  await expect(inspector(page)).toHaveCount(0);
+  // and: the other card stays
+  await expect(cardNamed(page, "She never returned")).toBeVisible();
+  // and: a toast says where it went
+  const told = page.locator(".toast.info");
+  await expect(told).toContainText(
+    "“The loom remembers” went into the trash. You can restore it there for 30 days.",
+  );
+  await expect(told.locator(".answer")).toHaveText(["Open trash", "Undo"]);
+});
+
+test("an idea deleted on its own page leads back to the ideas", async ({ page }) => {
+  // given: an idea open on its own page
+  await aBoardWith(page, "DeletePage", ["The loom remembers"]);
+  await openTheIdea(page, "The loom remembers");
+  await expect(page.getByRole("textbox", { name: "Idea name" })).toHaveValue(
+    "The loom remembers",
+  );
+
+  // when: it is deleted
+  await page.getByRole("button", { name: "Delete idea" }).click();
+
+  // then: the ideas show again, without it
+  await expect(page).toHaveURL(/\/ideas$/);
+  await expect(page.getByRole("heading", { name: "Ideas", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Ideas" }).getByText("The loom remembers")).toHaveCount(0);
+  // and: a toast says where it went
+  await expect(page.locator(".toast.info")).toContainText("“The loom remembers” went into the trash.");
 });

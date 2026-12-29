@@ -21,6 +21,7 @@ pub fn IdeaPage() -> impl IntoView {
             .map(|segment| route::idea_id(&segment))
     });
     let inspector = IdeaInspector::of(project, asked);
+    inspector.after_deleting_go_to(route::pool(&project.get_untracked()));
     let ready = Memo::new(move |_| inspector.opened().is_some());
 
     move || project_page::unless_gone(&project.get(), move || idea_page(inspector, ready))

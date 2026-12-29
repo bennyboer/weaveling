@@ -141,7 +141,7 @@ impl WritingDesk {
             sharing: Sharing::nothing(),
             connection: StoredValue::new_local(SyncConnection::new()),
             toasts: expect_context::<Toasts>(),
-            open_trash: StoredValue::new(crate::writing::trashed::opening_the_trash(project)),
+            open_trash: StoredValue::new(crate::trash::told::opening_the_trash(project)),
         };
         drawer::keep_apart(desk.book_rail.drawer(), desk.inspector.drawer());
         desk.tell_the_connection_who_is_here();

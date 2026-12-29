@@ -7,7 +7,6 @@ const SOON: Duration = Duration::days(3);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TrashedKind {
     Scene,
-    #[expect(dead_code, reason = "made once T4 deletes ideas")]
     Idea,
 }
 

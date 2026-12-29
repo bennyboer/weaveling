@@ -171,3 +171,25 @@ img.ProseMirror-separator {
     color: var(--muted);
   }
 }
+
+/* At the foot of an idea's inspector: the way to delete it, into the project's trash. */
+.idea-deleting {
+  margin-top: 2rem;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.85rem;
+    color: var(--muted);
+
+    svg {
+      width: 1rem;
+      height: 1rem;
+    }
+
+    &:hover {
+      color: var(--ink);
+    }
+  }
+}

@@ -25,6 +25,24 @@ pub struct FollowedIdeas {
 
 impl FollowedIdeas {
     pub fn follow(project: &ProjectId, failed: impl Fn(ApiError) + 'static) -> Self {
+        Self::start(project, None, failed)
+    }
+
+    /// Follows the ideas like `follow`, but repeats each reading until `idea` is no longer listed.
+    /// This is needed right after an idea was deleted, because the list can still hold it for a moment.
+    pub fn follow_without(
+        project: &ProjectId,
+        idea: &IdeaId,
+        failed: impl Fn(ApiError) + 'static,
+    ) -> Self {
+        Self::start(project, Some(Awaited::Gone(idea.clone())), failed)
+    }
+
+    fn start(
+        project: &ProjectId,
+        awaited: Option<Awaited<IdeaId>>,
+        failed: impl Fn(ApiError) + 'static,
+    ) -> Self {
         let followed = Self {
             project: StoredValue::new(project.clone()),
             copies: working::copies(failed),
@@ -33,7 +51,7 @@ impl FollowedIdeas {
             "ideas",
             &[("project", project.to_string().as_str())],
             move |told: FrameDTO| followed.heard(told),
-            move || followed.read(None),
+            move || followed.read(awaited.clone()),
         ));
 
         followed
