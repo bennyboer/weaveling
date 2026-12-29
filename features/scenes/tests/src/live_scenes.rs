@@ -86,6 +86,45 @@ async fn joining_a_scene_brings_its_stored_prose_back() {
 }
 
 #[tokio::test]
+async fn a_scene_restored_after_its_room_found_it_gone_is_joined_again_as_it_stands() {
+    // given: a live scene with prose, its room still held
+    let (service, live) = a_workbench();
+    let scene = service
+        .create(A_PROJECT, &Agent::Local)
+        .await
+        .expect("should create");
+    let id = scene.id().to_string();
+    service
+        .apply(&id, &a_paragraph("The loom stood silent."))
+        .await
+        .expect("should apply");
+    let held = live.join(scene.id()).await.expect("should join");
+    // and: the scene put into the trash, so the room finds it gone when it stores an edit
+    service
+        .trash(&id, None, &Agent::Local)
+        .await
+        .expect("should trash");
+    assert!(held.persist(&a_paragraph("Lost.")).await.is_err());
+    // and: it is not found while it lies in the trash
+    assert!(live.join(scene.id()).await.is_err());
+
+    // when: it is restored and joined again
+    service
+        .restore(&id, &Agent::Local)
+        .await
+        .expect("should restore");
+    let joined = live
+        .join(scene.id())
+        .await
+        .expect("a restored scene is found again");
+
+    // then: it holds its stored prose
+    assert_eq!(joined.text(), "The loom stood silent.");
+    // and: it is a new room, not the one found gone
+    assert!(!Arc::ptr_eq(joined.scene(), held.scene()));
+}
+
+#[tokio::test]
 async fn two_peers_joining_the_same_scene_share_one_document() {
     // given: a scene
     let (service, live) = a_workbench();

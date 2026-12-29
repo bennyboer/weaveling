@@ -580,15 +580,18 @@ impl LiveScenes {
         }
     }
 
+    /// Joins the scene's room, opening it from the store if it is not live.
+    /// A room whose scene was found gone, as when it went into the trash, is let go and the scene read anew,
+    /// so a scene restored meanwhile comes back as it stands, and one still gone is not found.
     pub async fn join(&self, id: SceneId) -> Result<Presence, ScenesError> {
         self.start_sweeping();
 
         loop {
             if let Some(entered) = self.enter(id, None) {
-                if entered.scene.gone.load(Ordering::Acquire) {
-                    return Err(ScenesError::Store(StoreError::NotFound(id)));
+                if !entered.scene.gone.load(Ordering::Acquire) {
+                    return Ok(entered);
                 }
-                return Ok(entered);
+                self.let_go_of_gone(&entered.scene);
             }
 
             let let_go = self.shared.rooms_let_go.load(Ordering::Acquire);
@@ -676,6 +679,20 @@ impl LiveScenes {
                 && !scene.unsaved.load(Ordering::Acquire)
         });
         if still_idle {
+            rooms.remove(&scene.id());
+            self.shared.rooms_let_go.fetch_add(1, Ordering::AcqRel);
+        }
+    }
+
+    /// Lets the room of a scene found gone go, so the next join reads the scene from the store.
+    /// Whoever is still in it stays with the old room, which stores nothing more.
+    fn let_go_of_gone(&self, scene: &Arc<LiveScene>) {
+        let mut rooms = self.shared.write();
+
+        if rooms
+            .get(&scene.id())
+            .is_some_and(|room| Arc::ptr_eq(&room.scene, scene))
+        {
             rooms.remove(&scene.id());
             self.shared.rooms_let_go.fetch_add(1, Ordering::AcqRel);
         }

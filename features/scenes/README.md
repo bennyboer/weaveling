@@ -97,6 +97,8 @@ The task then stays `finished = false`, with its count where it stood.
 `GET /scenes/quotation-restylings/{project}` and the live topic show this.
 If the refusal is tried again, the restyle continues from the cursor.
 
+**A live room whose scene went into the trash is let go.** Once the room finds its scene gone, as when it stores an edit, the next join reads the scene anew from the store. So a scene still in the trash is not found, and a restored one opens as it stands. Whoever was still in the old room loses what they wrote since; the client does not put a scene into the trash while it sees someone else writing in it.
+
 **A scene in the trash is restyled too.** The restyler asks first whether the scene lies in the trash. If it does, `restyle_in_the_trash` restyles it straight in the store, as nobody writes in it live, and it comes back with the project's marks once restored. If it does not, it is restyled in its room.
 
 **A scene restyled for a newer change stays in that style.**
