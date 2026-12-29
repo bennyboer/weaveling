@@ -3,6 +3,7 @@ mod error;
 mod id;
 mod idea;
 mod ideas;
+mod purging;
 mod service;
 mod title;
 

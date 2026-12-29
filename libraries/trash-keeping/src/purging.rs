@@ -15,9 +15,10 @@ const PURGED_EVERY: Duration = Duration::from_secs(60 * 60);
 
 /// What a feature does with something whose time in the trash is over.
 /// It deletes the thing for good, according to its kind, and takes it out of the trash, in one transaction.
+/// A feature's core purges its own trash, and refuses a kind it does not keep.
 #[async_trait]
 pub trait Purge: Send + Sync {
-    async fn purge(&self, trashed: &Trashed) -> Result<(), Box<dyn Error + Send + Sync>>;
+    async fn purge_due(&self, trashed: &Trashed) -> Result<(), Box<dyn Error + Send + Sync>>;
 }
 
 pub struct PurgeTheTrash {
@@ -69,7 +70,7 @@ impl Chore for PurgeTheTrash {
                     )
                     .into());
                 }
-                match self.purge.purge(trashed).await {
+                match self.purge.purge_due(trashed).await {
                     Ok(()) => purged += 1,
                     Err(why) => {
                         tracing::warn!(
@@ -118,7 +119,7 @@ mod tests {
 
     #[async_trait]
     impl Purge for Purging {
-        async fn purge(&self, trashed: &Trashed) -> Result<(), Box<dyn Error + Send + Sync>> {
+        async fn purge_due(&self, trashed: &Trashed) -> Result<(), Box<dyn Error + Send + Sync>> {
             if self.refusing == Some(trashed.id.as_str()) {
                 return Err(format!("{} could not be removed", trashed.id).into());
             }

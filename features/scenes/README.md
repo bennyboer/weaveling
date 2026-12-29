@@ -29,7 +29,7 @@ A test sends two hundred updates and fifty compactions at once, and finds every 
 - Owners and authors restore it with `POST /scenes/{id}/restore`, which sends `scene.restored` and takes it out of the trash in one transaction, and delete it for good at once with `POST /scenes/{id}/purge`. Either answers `scene-not-in-the-trash` for a scene not there.
 - The outline keeps a scene in the trash where it was placed, so a restored scene goes back to its place. If its section was removed meanwhile, it went back to the pool with the section's other scenes.
 
-**The purge is today's deletion, thirty days late.** The chore `purge-the-scenes-trash` is `PurgeTheTrash` with `ScenesPurge`. It hands each scene whose time is over to `ScenesCore::purge`, which deletes the scene and takes it out of the trash, in one transaction. So `scene.deleted` is sent as before, and the outline, the catalog and the appearances let go of it as before. A scene deleted with its project meanwhile, or restored, counts as done. The sweep after a project is deleted takes its scenes out of the trash too.
+**The purge is today's deletion, thirty days late.** The chore `purge-the-scenes-trash` is `PurgeTheTrash` with `ScenesCore` as its `Purge`. It hands each scene whose time is over to `ScenesCore::purge`, which deletes the scene and takes it out of the trash, in one transaction. So `scene.deleted` is sent as before, and the outline, the catalog and the appearances let go of it as before. A scene deleted with its project meanwhile, or restored, counts as done. The sweep after a project is deleted takes its scenes out of the trash too.
 
 **A scene counts its changes.**
 It has no event stream to number them.

@@ -31,7 +31,7 @@ The members feature says who is in which project. The projects feature stores th
 
 **The purge is today's deletion, thirty days late:**
 
-- The chore `purge-the-projects-trash` is `PurgeTheTrash` with `ProjectsPurge`. It hands each project whose time is over to `ProjectsCore::purge`.
+- The chore `purge-the-projects-trash` is `PurgeTheTrash` with `ProjectsCore` as its `Purge`. It hands each project whose time is over to `ProjectsCore::purge`.
 - `ProjectsCore::purge` appends `Deleted` as the system and takes the project out of the trash, in one transaction. So `project.deleted` is sent as before, and every feature that receives it sweeps as before.
 - If a project was restored in the meantime, it is left alone. Only its trash entry is removed.
 - `Delete` is refused for a project that is not in the trash. So a project is only deleted by its purge, or when nobody is left in it.

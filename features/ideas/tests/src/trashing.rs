@@ -5,7 +5,7 @@ use clock::{Clock, FixedClock};
 use eventsourcing::{Agent, ServiceError};
 use ideas_core::{IdeaError, IdeasCore, IdeasError, KIND};
 use time::{Duration, OffsetDateTime};
-use trash_keeping::{KEPT_IN_THE_TRASH_FOR, Trash, Trashed};
+use trash_keeping::{KEPT_IN_THE_TRASH_FOR, Purge, Trash, Trashed};
 
 use crate::wiring;
 use crate::wiring::Wired;
@@ -410,5 +410,26 @@ async fn the_chore_purges_an_idea_once_its_thirty_days_are_over() {
             .restore(&due, &eventsourcing::an_author())
             .await,
         IdeaError::Deleted,
+    );
+}
+
+#[tokio::test]
+async fn the_ideas_purge_refuses_a_kind_the_ideas_do_not_keep() {
+    // given: the ideas' core
+    let bench = bench();
+
+    // when: something of another kind falls due to it
+    let purged = bench
+        .ideas()
+        .purge_due(&Trashed {
+            kind: "scene".to_owned(),
+            id: "scene_1".to_owned(),
+        })
+        .await;
+
+    // then: it is refused
+    assert!(
+        purged.is_err(),
+        "a feature purges only what its own trash keeps"
     );
 }

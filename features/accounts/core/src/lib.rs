@@ -15,6 +15,7 @@ mod name;
 mod operator;
 mod password;
 mod picture;
+mod purging;
 mod recovery_code;
 mod second_factor;
 mod secrets;

@@ -16,7 +16,7 @@ use serde_json::Value;
 use time::{Duration, OffsetDateTime};
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
-use trash_keeping::{InMemoryTrash, KEPT_IN_THE_TRASH_FOR, Trash, Trashed};
+use trash_keeping::{InMemoryTrash, KEPT_IN_THE_TRASH_FOR, Purge, Trash, Trashed};
 
 use crate::wiring;
 use crate::wiring::Wired;
@@ -569,4 +569,26 @@ async fn restoring_a_project_nobody_started_is_not_found() {
         .post("/projects/project_0000000000000000000000/restore")
         .await
         .assert_status(StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn the_projects_purge_refuses_a_kind_the_projects_do_not_keep() {
+    // given: the projects' core
+    let bench = bench();
+
+    // when: something of another kind falls due to it
+    let purged = bench
+        .wired
+        .projects
+        .purge_due(&Trashed {
+            kind: "scene".to_owned(),
+            id: "scene_1".to_owned(),
+        })
+        .await;
+
+    // then: it is refused
+    assert!(
+        purged.is_err(),
+        "a feature purges only what its own trash keeps"
+    );
 }

@@ -1,5 +1,3 @@
-mod purging;
-
 use std::sync::Arc;
 
 use chores::{ChoreLeases, InMemoryChoreLeases};
@@ -18,8 +16,6 @@ use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
 use trash_keeping::{InMemoryTrash, PurgeTheTrash, Trash};
 use wiring::{Context, EventSourced, Feature, Heard, Snapshots, Wired};
-
-use crate::purging::IdeasPurge;
 
 pub struct Ports {
     /// The leases its chores take, kept beside its own tables.
@@ -81,7 +77,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(PurgeTheTrash::new(
                 "purge-the-ideas-trash",
                 ports.trash.clone(),
-                Arc::new(IdeasPurge::of(ideas.clone())),
+                Arc::new(ideas.clone()),
                 context.clock.clone(),
             )),
             Arc::new(ForgetEndedStreams::of(

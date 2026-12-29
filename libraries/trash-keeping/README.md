@@ -28,7 +28,7 @@ transaction.finish().await?;
 
 **`PurgeTheTrash` is the chore that purges.** There is one per feature. *It is called purging, not sweeping. Decided on 2026-11-02: the user chose the word. It also keeps it apart from the sweeps that follow a project's deletion.*
 
-It is named the way the feature wires it. It runs hourly. It asks what is due, `PURGED_AT_MOST` at a time, and hands each `Trashed` to the feature's **`Purge`**. It continues until a batch comes back with fewer than that.
+It is named the way the feature wires it. It runs hourly. It asks what is due, `PURGED_AT_MOST` at a time, and hands each `Trashed` to the feature's **`Purge`**, which the feature's core implements as `purge_due`. It continues until a batch comes back with fewer than that.
 
 A purge removes the thing for good, according to its kind. In the same transaction, which is its own, it takes the thing out of the trash. So a purge that is done is never done again. And a thing that was restored in the meantime has nothing left to purge.
 

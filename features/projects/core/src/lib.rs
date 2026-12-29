@@ -5,6 +5,7 @@ mod id;
 mod name;
 mod project;
 mod projects;
+mod purging;
 mod service;
 
 #[cfg(test)]

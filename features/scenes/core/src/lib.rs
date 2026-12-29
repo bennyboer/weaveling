@@ -4,6 +4,7 @@ mod error;
 mod id;
 mod link;
 mod projection;
+mod purging;
 mod quotation_restyling_tasks;
 mod readable;
 #[cfg(test)]

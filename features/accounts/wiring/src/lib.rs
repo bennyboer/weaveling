@@ -1,10 +1,8 @@
 mod forgetting;
-mod purging;
 
 use std::sync::Arc;
 
 use crate::forgetting::ForgetRunOutSessionsAndCodes;
-use crate::purging::AccountsPurge;
 use accounts_catalog::InMemoryAccountCatalog;
 use accounts_core::{
     AccountCatalog, AccountEvent, AccountStores, AccountTries, AccountsCore, InMemoryKnownProjects,
@@ -101,7 +99,7 @@ fn chores(ports: &Ports, context: &Context) -> Vec<Arc<dyn Chore>> {
         Arc::new(PurgeTheTrash::new(
             "sweep-deleted-accounts",
             ports.trash.clone(),
-            Arc::new(AccountsPurge::of(core(ports, context))),
+            Arc::new(core(ports, context)),
             context.clock.clone(),
         )),
     ]

@@ -1,5 +1,3 @@
-mod purging;
-
 use std::sync::Arc;
 
 use authorizing::{AllowingEverything, Authorizer};
@@ -20,8 +18,6 @@ use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
 use trash_keeping::{InMemoryTrash, PurgeTheTrash, Trash};
 use wiring::{Context, EventSourced, Feature, Heard, Snapshots, Wired};
-
-use crate::purging::ProjectsPurge;
 
 pub const LIVE: &str = "broadcast-project-changes";
 
@@ -103,7 +99,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(PurgeTheTrash::new(
                 "purge-the-projects-trash",
                 ports.trash.clone(),
-                Arc::new(ProjectsPurge::of(projects.clone())),
+                Arc::new(projects.clone()),
                 context.clock.clone(),
             )),
             Arc::new(ForgetOldTombstones::of(

@@ -1,4 +1,3 @@
-mod purging;
 mod telling;
 
 use std::sync::Arc;
@@ -26,7 +25,6 @@ use transactions::Transactions;
 use trash_keeping::{InMemoryTrash, PurgeTheTrash, Trash};
 use wiring::{Context, Feature, Heard, Settling, Snapshots, Unprepared, Wired};
 
-use crate::purging::ScenesPurge;
 use crate::telling::TellTheUntold;
 
 pub struct Ports {
@@ -127,7 +125,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
             Arc::new(PurgeTheTrash::new(
                 "purge-the-scenes-trash",
                 ports.trash.clone(),
-                Arc::new(ScenesPurge::of(core.clone())),
+                Arc::new(core.clone()),
                 context.clock.clone(),
             )),
             Arc::new(TellTheUntold::of(live)),

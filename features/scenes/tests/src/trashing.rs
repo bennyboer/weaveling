@@ -12,7 +12,7 @@ use scenes_store::InMemorySceneStore;
 use time::{Duration, OffsetDateTime};
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
-use trash_keeping::{InMemoryTrash, KEPT_IN_THE_TRASH_FOR, Trash, Trashed};
+use trash_keeping::{InMemoryTrash, KEPT_IN_THE_TRASH_FOR, Purge, Trash, Trashed};
 
 const A_PROJECT: &str = "project_1";
 
@@ -372,4 +372,25 @@ async fn sweeping_a_project_takes_its_scenes_out_of_the_trash() {
     refused_as(bench.scenes.open(&kept).await, not_found);
     // and: the trash is empty
     bench.assert_empty().await;
+}
+
+#[tokio::test]
+async fn the_scenes_purge_refuses_a_kind_the_scenes_do_not_keep() {
+    // given: the scenes' core
+    let bench = bench();
+
+    // when: something of another kind falls due to it
+    let purged = bench
+        .scenes
+        .purge_due(&Trashed {
+            kind: "idea".to_owned(),
+            id: "idea_1".to_owned(),
+        })
+        .await;
+
+    // then: it is refused
+    assert!(
+        purged.is_err(),
+        "a feature purges only what its own trash keeps"
+    );
 }
