@@ -128,7 +128,7 @@ pub trait KnownBooks: Send + Sync {
 /// A scene whose text is not kept yet is missing from what it answers.
 /// Personal data: what the author wrote in each scene.
 /// `scene_texts` keeps each scene's text.
-/// `scenes_in_the_trash` keeps whether each scene lies in the trash, and the scene's version that was told at.
+/// `known_trash`, of the kind `scene`, keeps whether each scene lies in the trash, and the scene's version that was told at.
 /// A deleted scene's tombstone, of the kind `scene`, keeps only that it is gone, and since when.
 /// Kept so that readers can read the live book.
 /// Cleaned up: `readings-keep-scene-texts` forgets a scene's text once the scene is deleted.

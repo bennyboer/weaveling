@@ -318,6 +318,7 @@ impl Feature for ReadingsFeature {
             accounts_support::postgres::migrations(),
             guests_support::postgres::migrations(),
             tombstones::postgres::migrations(),
+            trash_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -376,6 +377,7 @@ impl Feature for ReadingsFeature {
             accounts_support::sqlite::migrations(),
             guests_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
+            trash_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

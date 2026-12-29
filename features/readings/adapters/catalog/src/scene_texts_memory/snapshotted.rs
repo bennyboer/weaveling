@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use snapshots::{Snapshotted, Unreadable};
 
-use super::{InMemoryKnownSceneTexts, Kept, Texts, Trashing};
+use super::{InMemoryKnownSceneTexts, Kept, Texts};
 use crate::kept::blocks::{self, KeptBlock};
 
 #[derive(Serialize, Deserialize)]
@@ -14,16 +14,9 @@ struct Written {
 }
 
 #[derive(Serialize, Deserialize)]
-struct WrittenTrashing {
-    scene: String,
-    in_the_trash: bool,
-    version: u64,
-}
-
-#[derive(Serialize, Deserialize)]
 struct WrittenTexts {
     texts: Vec<Written>,
-    trashing: Vec<WrittenTrashing>,
+    trashing: Value,
 }
 
 /// Every scene's text known, with the version it was kept at.
@@ -41,17 +34,11 @@ impl Snapshotted for InMemoryKnownSceneTexts {
                 version: kept.version,
             })
             .collect();
-        let trashing: Vec<WrittenTrashing> = held
-            .trashing
-            .iter()
-            .map(|(scene, trashing)| WrittenTrashing {
-                scene: scene.to_string(),
-                in_the_trash: trashing.in_the_trash,
-                version: trashing.version,
-            })
-            .collect();
 
-        snapshots::written(&WrittenTexts { texts, trashing })
+        snapshots::written(&WrittenTexts {
+            texts,
+            trashing: self.trash.held(),
+        })
     }
 
     fn put_back(&self, held: Value) -> Result<(), Unreadable> {
@@ -69,20 +56,8 @@ impl Snapshotted for InMemoryKnownSceneTexts {
                 )
             })
             .collect();
-        let trashing = written
-            .trashing
-            .into_iter()
-            .map(|each| {
-                (
-                    SceneLink::from(each.scene),
-                    Trashing {
-                        in_the_trash: each.in_the_trash,
-                        version: each.version,
-                    },
-                )
-            })
-            .collect();
-        *self.write() = Texts { blocks, trashing };
+        self.trash.put_back(written.trashing)?;
+        *self.write() = Texts { blocks };
 
         Ok(())
     }

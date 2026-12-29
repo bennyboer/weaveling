@@ -19,7 +19,11 @@ impl<C> OnSqlite<C> {
     async fn over(catalog: fn(SqlitePool) -> C) -> Self {
         let fixture = SqliteFixture::setup();
         let pool: SqlitePool = fixture.create_database("readings").await;
-        for migrations in [sqlite::migrations(), tombstones::sqlite::migrations()] {
+        for migrations in [
+            sqlite::migrations(),
+            tombstones::sqlite::migrations(),
+            trash_support::sqlite::migrations(),
+        ] {
             migrations
                 .run(&pool)
                 .await

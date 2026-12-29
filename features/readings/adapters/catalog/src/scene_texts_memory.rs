@@ -6,6 +6,7 @@ use readings_core::{Block, CatalogError, KnownSceneTexts, SceneLink};
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transaction;
+use trash_support::{InMemoryKnownTrash, KnownTrash};
 
 mod snapshotted;
 #[cfg(test)]
@@ -17,16 +18,9 @@ struct Kept {
     version: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Trashing {
-    in_the_trash: bool,
-    version: u64,
-}
-
 #[derive(Debug, Clone, Default)]
 struct Texts {
     blocks: BTreeMap<SceneLink, Kept>,
-    trashing: BTreeMap<SceneLink, Trashing>,
 }
 
 const SCENE: &str = "scene";
@@ -35,6 +29,7 @@ const SCENE: &str = "scene";
 pub struct InMemoryKnownSceneTexts {
     texts: Arc<RwLock<Texts>>,
     tombstones: InMemoryTombstones,
+    trash: InMemoryKnownTrash,
 }
 
 impl InMemoryKnownSceneTexts {
@@ -42,6 +37,7 @@ impl InMemoryKnownSceneTexts {
     pub fn new(tombstones: InMemoryTombstones) -> Self {
         Self {
             texts: Arc::default(),
+            trash: InMemoryKnownTrash::new(tombstones.clone()),
             tombstones,
         }
     }
@@ -117,10 +113,12 @@ impl KnownSceneTexts for InMemoryKnownSceneTexts {
             .lay(transaction, SCENE, scene.as_str(), at)
             .await
             .map_err(CatalogError::backend)?;
+        self.trash
+            .forget(transaction, SCENE, scene.as_str())
+            .await
+            .map_err(CatalogError::backend)?;
         self.undo_on_rollback(transaction)?;
-        let mut texts = self.write();
-        texts.blocks.remove(scene);
-        texts.trashing.remove(scene);
+        self.write().blocks.remove(scene);
 
         Ok(())
     }
@@ -132,33 +130,10 @@ impl KnownSceneTexts for InMemoryKnownSceneTexts {
         in_the_trash: bool,
         version: u64,
     ) -> Result<bool, CatalogError> {
-        if self
-            .tombstones
-            .is_laid(Some(&mut *transaction), SCENE, scene.as_str())
+        self.trash
+            .note(transaction, SCENE, scene.as_str(), in_the_trash, version)
             .await
-            .map_err(CatalogError::backend)?
-        {
-            return Ok(false);
-        }
-        self.undo_on_rollback(transaction)?;
-        let mut texts = self.write();
-
-        if texts
-            .trashing
-            .get(scene)
-            .is_some_and(|held| held.version >= version)
-        {
-            return Ok(false);
-        }
-        texts.trashing.insert(
-            scene.clone(),
-            Trashing {
-                in_the_trash,
-                version,
-            },
-        );
-
-        Ok(true)
+            .map_err(CatalogError::backend)
     }
 
     async fn texts_of(
@@ -182,18 +157,14 @@ impl KnownSceneTexts for InMemoryKnownSceneTexts {
         &self,
         scenes: &[SceneLink],
     ) -> Result<HashSet<SceneLink>, CatalogError> {
-        let texts = self.read();
+        let asked: Vec<&str> = scenes.iter().map(SceneLink::as_str).collect();
+        let found = self
+            .trash
+            .in_the_trash_among(None, SCENE, &asked)
+            .await
+            .map_err(CatalogError::backend)?;
 
-        Ok(scenes
-            .iter()
-            .filter(|scene| {
-                texts
-                    .trashing
-                    .get(*scene)
-                    .is_some_and(|held| held.in_the_trash)
-            })
-            .cloned()
-            .collect())
+        Ok(found.into_iter().map(SceneLink::from).collect())
     }
 }
 

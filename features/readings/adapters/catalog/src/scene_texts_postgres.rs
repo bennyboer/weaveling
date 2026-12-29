@@ -5,6 +5,7 @@ use readings_core::{Block, CatalogError, KnownSceneTexts, SceneLink};
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transactions::Transaction;
+use trash_support::{KnownTrash, PostgresKnownTrash};
 
 use crate::kept;
 
@@ -24,29 +25,21 @@ const LAY_TOMBSTONE: &str = "
 
 const FORGET: &str = "DELETE FROM scene_texts WHERE scene = $1";
 
-const FORGET_TRASHING: &str = "DELETE FROM scenes_in_the_trash WHERE scene = $1";
-
-const NOTE_TRASHING: &str = "
-    INSERT INTO scenes_in_the_trash (scene, in_the_trash, version)
-    SELECT $1, $2, $3
-    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'scene' AND id = $1)
-    ON CONFLICT (scene) DO UPDATE
-    SET in_the_trash = excluded.in_the_trash, version = excluded.version
-    WHERE scenes_in_the_trash.version < excluded.version
-";
-
-const IN_THE_TRASH_AMONG: &str =
-    "SELECT scene FROM scenes_in_the_trash WHERE in_the_trash AND scene = ANY($1)";
+const SCENE: &str = "scene";
 
 const TEXTS_OF: &str = "SELECT scene, blocks FROM scene_texts WHERE scene = ANY($1)";
 
 pub struct PostgresKnownSceneTexts {
     pool: PgPool,
+    trash: PostgresKnownTrash,
 }
 
 impl PostgresKnownSceneTexts {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            trash: PostgresKnownTrash::new(pool.clone()),
+            pool,
+        }
     }
 }
 
@@ -86,11 +79,8 @@ impl KnownSceneTexts for PostgresKnownSceneTexts {
             )
             .await
             .map_err(CatalogError::backend)?;
-        sqlx::query(FORGET_TRASHING)
-            .bind(scene.as_str())
-            .execute(
-                transactions::postgres::connection(transaction).map_err(CatalogError::backend)?,
-            )
+        self.trash
+            .forget(transaction, SCENE, scene.as_str())
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
@@ -111,17 +101,10 @@ impl KnownSceneTexts for PostgresKnownSceneTexts {
         in_the_trash: bool,
         version: u64,
     ) -> Result<bool, CatalogError> {
-        let noted = sqlx::query(NOTE_TRASHING)
-            .bind(scene.as_str())
-            .bind(in_the_trash)
-            .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(
-                transactions::postgres::connection(transaction).map_err(CatalogError::backend)?,
-            )
+        self.trash
+            .note(transaction, SCENE, scene.as_str(), in_the_trash, version)
             .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(noted.rows_affected() > 0)
+            .map_err(CatalogError::backend)
     }
 
     async fn in_the_trash_among(
@@ -129,9 +112,9 @@ impl KnownSceneTexts for PostgresKnownSceneTexts {
         scenes: &[SceneLink],
     ) -> Result<HashSet<SceneLink>, CatalogError> {
         let asked: Vec<&str> = scenes.iter().map(SceneLink::as_str).collect();
-        let found: Vec<String> = sqlx::query_scalar(IN_THE_TRASH_AMONG)
-            .bind(asked)
-            .fetch_all(&self.pool)
+        let found = self
+            .trash
+            .in_the_trash_among(None, SCENE, &asked)
             .await
             .map_err(CatalogError::backend)?;
 

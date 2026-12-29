@@ -4,12 +4,6 @@ CREATE TABLE scene_texts (
     blocks   TEXT             NOT NULL
 );
 
-CREATE TABLE scenes_in_the_trash (
-    scene         TEXT COLLATE "C" PRIMARY KEY,
-    in_the_trash  BOOLEAN          NOT NULL,
-    version       BIGINT           NOT NULL
-);
-
 CREATE TABLE books (
     project          TEXT COLLATE "C" PRIMARY KEY,
     title            TEXT,

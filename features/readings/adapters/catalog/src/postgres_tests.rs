@@ -19,7 +19,11 @@ impl<C> OnPostgres<C> {
     async fn over(catalog: fn(PgPool) -> C) -> Self {
         let fixture = PostgresFixture::setup().await;
         let pool: PgPool = fixture.create_schema("readings").await;
-        for migrations in [postgres::migrations(), tombstones::postgres::migrations()] {
+        for migrations in [
+            postgres::migrations(),
+            tombstones::postgres::migrations(),
+            trash_support::postgres::migrations(),
+        ] {
             migrations
                 .run(&pool)
                 .await
