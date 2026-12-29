@@ -293,7 +293,8 @@ async fn a_scene_due_is_purged_and_one_already_swept_or_restored_counts_as_done(
         .await
         .expect("purging should succeed");
 
-    // when: each is purged
+    // when: their time is over, and each is purged
+    bench.clock.set(bench.clock.now() + KEPT_IN_THE_TRASH_FOR);
     for id in [&due, &swept, &restored] {
         bench
             .scenes
@@ -312,6 +313,36 @@ async fn a_scene_due_is_purged_and_one_already_swept_or_restored_counts_as_done(
         .read(&restored, &Agent::Local)
         .await
         .expect("a restored scene stays");
+}
+
+#[tokio::test]
+async fn a_scene_put_into_the_trash_again_after_it_fell_due_is_not_purged() {
+    // given: a scene whose time in the trash is over
+    let bench = bench();
+    let id = bench.a_scene().await;
+    bench.trashed(&id).await;
+    bench.clock.set(bench.clock.now() + KEPT_IN_THE_TRASH_FOR);
+    // and: restored and put into the trash again before the chore came to it
+    bench.restored(&id).await;
+    bench.trashed(&id).await;
+
+    // when: the chore purges it, as it was due when the chore looked
+    bench
+        .scenes
+        .purge(&id)
+        .await
+        .expect("purging should succeed");
+
+    // then: it stays in the trash until its new time is over
+    bench
+        .assert_holds_just(&id, bench.clock.now() + KEPT_IN_THE_TRASH_FOR)
+        .await;
+    refused_as(bench.scenes.open(&id).await, not_found);
+    bench
+        .scenes
+        .restore(&id, &Agent::Local)
+        .await
+        .expect("it can still be restored");
 }
 
 #[tokio::test]

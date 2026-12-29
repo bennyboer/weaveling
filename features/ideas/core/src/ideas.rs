@@ -249,10 +249,17 @@ impl IdeasCore {
 
     /// Deletes an idea for good once its time in the trash is over, and takes it out of the trash.
     /// An idea already discarded with its project, or restored meanwhile, counts as done.
+    /// An idea put into the trash again since it fell due is left there, until its new time is over.
     pub async fn purge(&self, id: &str) -> Result<(), IdeasError> {
         let id: IdeaId = id.parse()?;
+        let now = self.clock.now();
 
         transactions::retrying!(&*self.transactions, |transaction| {
+            if let Ok(idea) = self.service.latest(Some(&mut *transaction), &id).await
+                && idea.state.trashed_until().is_some_and(|until| until > now)
+            {
+                return Ok(());
+            }
             match self.service.purge(transaction, &id, &Agent::System).await {
                 Ok(_)
                 | Err(IdeasError::Events(ServiceError::Refused(

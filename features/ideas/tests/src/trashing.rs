@@ -268,7 +268,8 @@ async fn an_idea_due_is_purged_and_one_already_swept_or_restored_counts_as_done(
         .await
         .expect("restoring should succeed");
 
-    // when: each is purged
+    // when: their time is over, and each is purged
+    bench.clock.set(bench.clock.now() + KEPT_IN_THE_TRASH_FOR);
     for id in [&due, &swept, &restored] {
         bench
             .ideas()
@@ -293,6 +294,39 @@ async fn an_idea_due_is_purged_and_one_already_swept_or_restored_counts_as_done(
         .read(&restored, &eventsourcing::an_author())
         .await
         .expect("a restored idea stays");
+}
+
+#[tokio::test]
+async fn an_idea_put_into_the_trash_again_after_it_fell_due_is_not_purged() {
+    // given: an idea whose time in the trash is over
+    let bench = bench();
+    let id = bench.an_idea("Again").await;
+    bench.trashed(&id).await;
+    bench.clock.set(bench.clock.now() + KEPT_IN_THE_TRASH_FOR);
+    // and: restored and put into the trash again before the chore came to it
+    bench
+        .ideas()
+        .restore(&id, &eventsourcing::an_author())
+        .await
+        .expect("restoring should succeed");
+    bench.trashed(&id).await;
+
+    // when: the chore purges it, as it was due when the chore looked
+    bench
+        .ideas()
+        .purge(&id)
+        .await
+        .expect("purging should succeed");
+
+    // then: it stays in the trash until its new time is over
+    bench
+        .assert_holds_just(&id, bench.clock.now() + KEPT_IN_THE_TRASH_FOR)
+        .await;
+    bench
+        .ideas()
+        .restore(&id, &eventsourcing::an_author())
+        .await
+        .expect("it can still be restored");
 }
 
 #[tokio::test]

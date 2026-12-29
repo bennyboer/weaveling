@@ -262,14 +262,22 @@ impl ScenesCore {
 
     /// Deletes a scene for good once its time in the trash is over, and takes it out of the trash.
     /// A scene already deleted with its project, or restored meanwhile, counts as done.
+    /// A scene put into the trash again since it fell due is left there, until its new time is over.
     pub async fn purge(&self, id: &str) -> Result<(), ScenesError> {
+        let now = self.clock.now();
+
         transactions::retrying!(&*self.transactions, |transaction| {
             match self
                 .service
                 .trashed_until(Some(&mut *transaction), id)
                 .await
             {
-                Ok(Some(_)) => self.service.delete(transaction, id).await?,
+                Ok(Some(until)) => {
+                    if until > now {
+                        return Ok(());
+                    }
+                    self.service.delete(transaction, id).await?;
+                }
                 Ok(None) | Err(ScenesError::Store(StoreError::NotFound(_))) => {}
                 Err(failure) => return Err(failure),
             }
