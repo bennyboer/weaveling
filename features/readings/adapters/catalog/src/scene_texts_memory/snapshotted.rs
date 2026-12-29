@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use snapshots::{Snapshotted, Unreadable};
 
-use super::{InMemoryKnownSceneTexts, Kept, Texts};
+use super::{InMemoryKnownSceneTexts, Kept, Texts, Trashing};
 use crate::kept::blocks::{self, KeptBlock};
 
 #[derive(Serialize, Deserialize)]
@@ -13,12 +13,27 @@ struct Written {
     version: u64,
 }
 
+#[derive(Serialize, Deserialize)]
+struct WrittenTrashing {
+    scene: String,
+    in_the_trash: bool,
+    version: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+struct WrittenTexts {
+    texts: Vec<Written>,
+    trashing: Vec<WrittenTrashing>,
+}
+
 /// Every scene's text known, with the version it was kept at.
+/// Whether each scene lies in the trash, with the version that was told at.
 /// The tombstones of deleted scenes are written with the feature's tombstones.
 impl Snapshotted for InMemoryKnownSceneTexts {
     fn held(&self) -> Value {
-        let written: Vec<Written> = self
-            .read()
+        let held = self.read();
+        let texts: Vec<Written> = held
+            .blocks
             .iter()
             .map(|(scene, kept)| Written {
                 scene: scene.to_string(),
@@ -26,13 +41,23 @@ impl Snapshotted for InMemoryKnownSceneTexts {
                 version: kept.version,
             })
             .collect();
+        let trashing: Vec<WrittenTrashing> = held
+            .trashing
+            .iter()
+            .map(|(scene, trashing)| WrittenTrashing {
+                scene: scene.to_string(),
+                in_the_trash: trashing.in_the_trash,
+                version: trashing.version,
+            })
+            .collect();
 
-        snapshots::written(&written)
+        snapshots::written(&WrittenTexts { texts, trashing })
     }
 
     fn put_back(&self, held: Value) -> Result<(), Unreadable> {
-        let written: Vec<Written> = snapshots::read(held)?;
-        let texts: Texts = written
+        let written: WrittenTexts = snapshots::read(held)?;
+        let blocks = written
+            .texts
             .into_iter()
             .map(|each| {
                 (
@@ -44,7 +69,20 @@ impl Snapshotted for InMemoryKnownSceneTexts {
                 )
             })
             .collect();
-        *self.write() = texts;
+        let trashing = written
+            .trashing
+            .into_iter()
+            .map(|each| {
+                (
+                    SceneLink::from(each.scene),
+                    Trashing {
+                        in_the_trash: each.in_the_trash,
+                        version: each.version,
+                    },
+                )
+            })
+            .collect();
+        *self.write() = Texts { blocks, trashing };
 
         Ok(())
     }

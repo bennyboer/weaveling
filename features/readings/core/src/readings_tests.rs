@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use access::{AccessAuthorizer, InMemoryAccess};
@@ -176,6 +176,23 @@ impl KnownSceneTexts for Texts {
             .iter()
             .filter_map(|scene| self.0.get(scene).map(|text| (scene.clone(), text.clone())))
             .collect())
+    }
+
+    async fn note_trashing(
+        &self,
+        _transaction: &mut Transaction,
+        _scene: &SceneLink,
+        _in_the_trash: bool,
+        _version: u64,
+    ) -> Result<bool, CatalogError> {
+        Ok(false)
+    }
+
+    async fn in_the_trash_among(
+        &self,
+        _scenes: &[SceneLink],
+    ) -> Result<HashSet<SceneLink>, CatalogError> {
+        Ok(HashSet::new())
     }
 }
 

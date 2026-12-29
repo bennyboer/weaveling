@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
@@ -17,7 +17,17 @@ struct Kept {
     version: u64,
 }
 
-type Texts = BTreeMap<SceneLink, Kept>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Trashing {
+    in_the_trash: bool,
+    version: u64,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Texts {
+    blocks: BTreeMap<SceneLink, Kept>,
+    trashing: BTreeMap<SceneLink, Trashing>,
+}
 
 const SCENE: &str = "scene";
 
@@ -79,10 +89,14 @@ impl KnownSceneTexts for InMemoryKnownSceneTexts {
         self.undo_on_rollback(transaction)?;
         let mut texts = self.write();
 
-        if texts.get(scene).is_some_and(|held| held.version >= version) {
+        if texts
+            .blocks
+            .get(scene)
+            .is_some_and(|held| held.version >= version)
+        {
             return Ok(false);
         }
-        texts.insert(
+        texts.blocks.insert(
             scene.clone(),
             Kept {
                 blocks: blocks.to_vec(),
@@ -104,9 +118,47 @@ impl KnownSceneTexts for InMemoryKnownSceneTexts {
             .await
             .map_err(CatalogError::backend)?;
         self.undo_on_rollback(transaction)?;
-        self.write().remove(scene);
+        let mut texts = self.write();
+        texts.blocks.remove(scene);
+        texts.trashing.remove(scene);
 
         Ok(())
+    }
+
+    async fn note_trashing(
+        &self,
+        transaction: &mut Transaction,
+        scene: &SceneLink,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<bool, CatalogError> {
+        if self
+            .tombstones
+            .is_laid(Some(&mut *transaction), SCENE, scene.as_str())
+            .await
+            .map_err(CatalogError::backend)?
+        {
+            return Ok(false);
+        }
+        self.undo_on_rollback(transaction)?;
+        let mut texts = self.write();
+
+        if texts
+            .trashing
+            .get(scene)
+            .is_some_and(|held| held.version >= version)
+        {
+            return Ok(false);
+        }
+        texts.trashing.insert(
+            scene.clone(),
+            Trashing {
+                in_the_trash,
+                version,
+            },
+        );
+
+        Ok(true)
     }
 
     async fn texts_of(
@@ -119,9 +171,28 @@ impl KnownSceneTexts for InMemoryKnownSceneTexts {
             .iter()
             .filter_map(|scene| {
                 texts
+                    .blocks
                     .get(scene)
                     .map(|held| (scene.clone(), held.blocks.clone()))
             })
+            .collect())
+    }
+
+    async fn in_the_trash_among(
+        &self,
+        scenes: &[SceneLink],
+    ) -> Result<HashSet<SceneLink>, CatalogError> {
+        let texts = self.read();
+
+        Ok(scenes
+            .iter()
+            .filter(|scene| {
+                texts
+                    .trashing
+                    .get(*scene)
+                    .is_some_and(|held| held.in_the_trash)
+            })
+            .cloned()
             .collect())
     }
 }

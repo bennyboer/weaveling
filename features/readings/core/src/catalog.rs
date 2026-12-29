@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 
 use async_trait::async_trait;
@@ -34,6 +34,24 @@ pub struct BookOutline {
     /// The language tag the project's details name, if any.
     pub language: Option<String>,
     pub sections: Vec<OutlinedSection>,
+}
+
+impl BookOutline {
+    /// The outline without the scenes that lie in the trash, each section kept.
+    pub fn leaving_out(mut self, in_the_trash: &HashSet<SceneLink>) -> Self {
+        for section in &mut self.sections {
+            section.scenes.retain(|scene| !in_the_trash.contains(scene));
+        }
+
+        self
+    }
+
+    pub fn scenes(&self) -> Vec<SceneLink> {
+        self.sections
+            .iter()
+            .flat_map(|section| section.scenes.iter().cloned())
+            .collect()
+    }
 }
 
 /// A section, how deep it is nested, and the scenes it holds in their order.
@@ -136,10 +154,27 @@ pub trait KnownSceneTexts: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
+    /// Notes whether a scene lies in the trash, as told at the scene's version.
+    /// What was told at an older version than the last, or of a scene already deleted, is not noted.
+    /// Returns whether it was.
+    async fn note_trashing(
+        &self,
+        transaction: &mut Transaction,
+        scene: &SceneLink,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<bool, CatalogError>;
+
     async fn texts_of(
         &self,
         scenes: &[SceneLink],
     ) -> Result<HashMap<SceneLink, Vec<Block>>, CatalogError>;
+
+    /// Returns those of the scenes asked about that lie in the trash.
+    async fn in_the_trash_among(
+        &self,
+        scenes: &[SceneLink],
+    ) -> Result<HashSet<SceneLink>, CatalogError>;
 }
 
 /// A reading copy as the list of its project's copies keeps it.

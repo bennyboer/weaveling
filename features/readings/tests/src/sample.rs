@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
 use readings_core::{
@@ -110,6 +110,23 @@ impl KnownSceneTexts for SampleBook {
             .iter()
             .filter_map(|scene| text_of(scene.as_str()).map(|text| (scene.clone(), text)))
             .collect())
+    }
+
+    async fn note_trashing(
+        &self,
+        _transaction: &mut Transaction,
+        _scene: &SceneLink,
+        _in_the_trash: bool,
+        _version: u64,
+    ) -> Result<bool, CatalogError> {
+        Ok(false)
+    }
+
+    async fn in_the_trash_among(
+        &self,
+        _scenes: &[SceneLink],
+    ) -> Result<HashSet<SceneLink>, CatalogError> {
+        Ok(HashSet::new())
     }
 }
 
