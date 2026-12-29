@@ -9811,6 +9811,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-trash-support"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.24",
+ "tokio",
+ "weaveling-clock",
+ "weaveling-snapshots",
+ "weaveling-test-harness",
+ "weaveling-tombstones",
+ "weaveling-transactions",
+]
+
+[[package]]
 name = "weaveling-trash-tests"
 version = "0.1.0"
 dependencies = [
