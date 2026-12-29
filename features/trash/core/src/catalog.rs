@@ -1,0 +1,63 @@
+use std::error::Error;
+
+use async_trait::async_trait;
+use thiserror::Error;
+use time::OffsetDateTime;
+use transactions::Transaction;
+
+use crate::listed::{Kind, Listed, ProjectLink};
+
+#[derive(Debug, Error)]
+pub enum CatalogError {
+    #[error("the list of the trash could not be reached")]
+    Backend(#[source] Box<dyn Error + Send + Sync>),
+}
+
+impl CatalogError {
+    /// The list's backend failed, for whatever reason it gives.
+    pub fn backend(failure: impl Error + Send + Sync + 'static) -> Self {
+        Self::Backend(Box::new(failure))
+    }
+}
+
+/// Personal data: what the author wrote, as the title of each thing in the trash, and the account that deleted it.
+/// `trash_list` keeps each scene and idea put into the trash, with its project, title, who deleted it,
+/// when and until when, and the version of the thing it was told at.
+/// A thing restored keeps only its version, so a late, older message cannot list it again.
+/// A thing deleted for good leaves a tombstone of its kind, `scene` or `idea`, in the feature's `tombstones` table.
+/// Kept to list a project's trash.
+/// Cleaned up: `list-the-trash` forgets a thing once it is deleted for good, by its feature's purge
+/// or with its project, and lays a tombstone.
+/// `forget-old-trash-tombstones` forgets old tombstones.
+#[async_trait]
+pub trait TrashList: Send + Sync {
+    /// Lists a thing put into the trash as of its version; a version older than the one kept changes nothing.
+    async fn put_in(
+        &self,
+        transaction: &mut Transaction,
+        listed: &Listed,
+        version: u64,
+    ) -> Result<(), CatalogError>;
+
+    /// Takes a restored thing off the list as of its version; a version older than the one kept changes nothing.
+    async fn take_out(
+        &self,
+        transaction: &mut Transaction,
+        kind: Kind,
+        id: &str,
+        project: &ProjectLink,
+        version: u64,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets a thing deleted for good, and lays its tombstone, so nothing told late lists it again.
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        kind: Kind,
+        id: &str,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
+
+    /// The things in the project's trash, the newest first.
+    async fn in_project(&self, project: &ProjectLink) -> Result<Vec<Listed>, CatalogError>;
+}

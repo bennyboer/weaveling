@@ -9717,6 +9717,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-trash-contract"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "weaveling-trash-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "thiserror 2.0.24",
+ "time",
+ "weaveling-access",
+ "weaveling-authorizing",
+ "weaveling-clock",
+ "weaveling-eventsourcing",
+ "weaveling-tombstones",
+ "weaveling-transactions",
+]
+
+[[package]]
 name = "weaveling-trash-keeping"
 version = "0.1.0"
 dependencies = [
