@@ -36,6 +36,13 @@ pub enum OutboxError {
     Transacting(#[from] Failure),
 }
 
+impl OutboxError {
+    /// The outbox could not be reached, for the reason given.
+    pub fn unreachable(failure: impl std::fmt::Display) -> Self {
+        Self::Unreachable(failure.to_string())
+    }
+}
+
 /// What an outbox still holds that was never published: how many messages, and when the oldest of them happened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Backlog {

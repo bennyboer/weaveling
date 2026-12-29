@@ -33,7 +33,7 @@ pub async fn forget_published(
         .bind(kind)
         .execute(transactions::postgres::connection(transaction)?)
         .await
-        .map_err(unreachable)?;
+        .map_err(OutboxError::unreachable)?;
 
     Ok(())
 }
@@ -52,7 +52,7 @@ pub async fn enqueue(
             .bind(message.routing.to_string())
             .execute(&mut *connection)
             .await
-            .map_err(unreachable)?;
+            .map_err(OutboxError::unreachable)?;
     }
     sqlx::query(ENQUEUE)
         .bind(origin.aggregate)
@@ -66,16 +66,12 @@ pub async fn enqueue(
         .bind(clock::in_microseconds(message.occurred_at))
         .execute(&mut *connection)
         .await
-        .map_err(unreachable)?;
+        .map_err(OutboxError::unreachable)?;
 
     sqlx::query(NOTIFY)
         .execute(&mut *connection)
         .await
-        .map_err(unreachable)?;
+        .map_err(OutboxError::unreachable)?;
 
     Ok(())
-}
-
-fn unreachable(failure: sqlx::Error) -> OutboxError {
-    OutboxError::Unreachable(failure.to_string())
 }

@@ -96,7 +96,7 @@ impl SqliteOutbox {
             .bind(written_claim(claim))
             .execute(&self.pool)
             .await
-            .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+            .map_err(OutboxError::unreachable)?;
 
         Ok(())
     }
@@ -141,7 +141,7 @@ impl Outbox for SqliteOutbox {
             .bind(written_claim(claim))
             .fetch_all(&self.pool)
             .await
-            .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+            .map_err(OutboxError::unreachable)?;
 
         let mut waiting = claimed
             .into_iter()
@@ -176,7 +176,7 @@ impl Outbox for SqliteOutbox {
             .bind(at_most)
             .execute(&self.pool)
             .await
-            .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+            .map_err(OutboxError::unreachable)?;
 
         Ok(gone.rows_affected())
     }
@@ -191,7 +191,7 @@ impl Outbox for SqliteOutbox {
             .bind(at_most)
             .execute(&self.pool)
             .await
-            .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+            .map_err(OutboxError::unreachable)?;
 
         Ok(gone.rows_affected())
     }
@@ -200,13 +200,9 @@ impl Outbox for SqliteOutbox {
         let row = sqlx::query(BACKLOG)
             .fetch_one(&self.pool)
             .await
-            .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
-        let entries: i64 = row
-            .try_get("entries")
-            .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
-        let oldest: Option<i64> = row
-            .try_get("oldest")
-            .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+            .map_err(OutboxError::unreachable)?;
+        let entries: i64 = row.try_get("entries").map_err(OutboxError::unreachable)?;
+        let oldest: Option<i64> = row.try_get("oldest").map_err(OutboxError::unreachable)?;
 
         Ok(Backlog {
             entries: u64::try_from(entries).unwrap_or(0),

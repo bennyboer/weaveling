@@ -89,7 +89,7 @@ impl PostgresOutbox {
                 .execute(&self.pool)
         })
         .await
-        .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+        .map_err(OutboxError::unreachable)?;
 
         Ok(())
     }
@@ -134,7 +134,7 @@ impl Outbox for PostgresOutbox {
                 .fetch_all(&self.pool)
         })
         .await
-        .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+        .map_err(OutboxError::unreachable)?;
 
         let mut waiting = claimed
             .into_iter()
@@ -171,7 +171,7 @@ impl Outbox for PostgresOutbox {
                 .execute(&self.pool)
         })
         .await
-        .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+        .map_err(OutboxError::unreachable)?;
 
         Ok(gone.rows_affected())
     }
@@ -188,7 +188,7 @@ impl Outbox for PostgresOutbox {
                 .execute(&self.pool)
         })
         .await
-        .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+        .map_err(OutboxError::unreachable)?;
 
         Ok(gone.rows_affected())
     }
@@ -196,7 +196,7 @@ impl Outbox for PostgresOutbox {
     async fn backlog(&self) -> Result<Backlog, OutboxError> {
         let row = transactions::postgres::retried(|| sqlx::query(BACKLOG).fetch_one(&self.pool))
             .await
-            .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+            .map_err(OutboxError::unreachable)?;
         let entries: i64 = column(&row, "entries", 0)?;
         let oldest: Option<i64> = column(&row, "oldest", 0)?;
 
@@ -209,7 +209,7 @@ impl Outbox for PostgresOutbox {
     async fn notifications(&self) -> Result<Box<dyn Notifications>, OutboxError> {
         let listening = messaging::listening_to(&self.pool, CHANNEL)
             .await
-            .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+            .map_err(OutboxError::unreachable)?;
 
         Ok(Box::new(listening))
     }

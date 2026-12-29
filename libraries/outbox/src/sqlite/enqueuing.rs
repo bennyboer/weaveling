@@ -54,7 +54,7 @@ pub async fn forget_published(
         .bind(kind)
         .execute(transactions::sqlite::connection(transaction)?)
         .await
-        .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+        .map_err(OutboxError::unreachable)?;
 
     Ok(())
 }
@@ -72,7 +72,7 @@ pub async fn enqueue(
             .bind(message.routing.to_string())
             .execute(transactions::sqlite::connection(transaction)?)
             .await
-            .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+            .map_err(OutboxError::unreachable)?;
     }
     sqlx::query(ENQUEUE)
         .bind(origin.aggregate)
@@ -97,7 +97,7 @@ pub async fn enqueue(
         .bind(clock::in_microseconds(message.occurred_at))
         .execute(transactions::sqlite::connection(transaction)?)
         .await
-        .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
+        .map_err(OutboxError::unreachable)?;
     let rung = crate::sqlite::enqueuing::ringing(&transactions::sqlite::file(transaction)?);
     transaction.after_commit(async move { rung.send_modify(|rung| *rung = rung.wrapping_add(1)) });
 
