@@ -7727,6 +7727,7 @@ dependencies = [
  "weaveling-projects-support",
  "weaveling-tombstones",
  "weaveling-transactions",
+ "weaveling-trash-keeping",
  "weaveling-words",
 ]
 
@@ -7773,6 +7774,8 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "time",
+ "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-ideas-core",
 ]
@@ -7819,6 +7822,7 @@ dependencies = [
  "weaveling-projects-support",
  "weaveling-tombstones",
  "weaveling-transactions",
+ "weaveling-trash-keeping",
  "weaveling-wiring",
 ]
 
@@ -7841,6 +7845,7 @@ dependencies = [
  "weaveling-projects-support",
  "weaveling-tombstones",
  "weaveling-transactions",
+ "weaveling-trash-keeping",
  "weaveling-wiring",
 ]
 

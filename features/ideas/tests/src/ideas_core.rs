@@ -11,6 +11,7 @@ use eventsourcing::{
 use ideas_catalog::InMemoryIdeaCatalog;
 use tombstones::InMemoryTombstones;
 use transactions::{InMemoryTransactions, Transactions};
+use trash_keeping::InMemoryTrash;
 
 use ideas_core::{
     IdeaError, IdeaEvent, IdeaId, IdeaStores, IdeaTitle, IdeasCore, IdeasError, KIND, ProjectLink,
@@ -430,6 +431,7 @@ async fn an_idea_retitled_while_failing(
                 transactions: Arc::new(InMemoryTransactions::new()),
                 catalog: Arc::new(InMemoryIdeaCatalog::new(tombstones.clone())),
                 tombstones: Arc::new(tombstones.clone()),
+                trash: Arc::new(InMemoryTrash::new()),
             },
             Remembered {
                 projects: Arc::new(InMemoryKnownProjects::new(tombstones)),

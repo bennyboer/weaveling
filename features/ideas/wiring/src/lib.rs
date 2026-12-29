@@ -14,6 +14,7 @@ use projects_support::{InMemoryKnownProjects, KnownProjects};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
+use trash_keeping::{InMemoryTrash, Trash};
 use wiring::{Context, EventSourced, Feature, Heard, Snapshots, Wired};
 
 pub struct Ports {
@@ -23,6 +24,7 @@ pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn IdeaCatalog>,
     pub tombstones: Arc<dyn Tombstones>,
+    pub trash: Arc<dyn Trash>,
     pub projects: Arc<dyn KnownProjects>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
@@ -35,6 +37,7 @@ pub fn core(ports: &Ports, context: &Context) -> IdeasCore {
             transactions: ports.transactions.clone(),
             catalog: ports.catalog.clone(),
             tombstones: ports.tombstones.clone(),
+            trash: ports.trash.clone(),
         },
         Remembered {
             projects: ports.projects.clone(),
@@ -117,6 +120,7 @@ impl Feature for IdeaFeature {
         let catalog = Arc::new(InMemoryIdeaCatalog::new(tombstones.clone()));
         let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
         let tombstones = Arc::new(tombstones);
+        let trash = Arc::new(InMemoryTrash::new());
         wiring::snapshots::join(
             snapshots,
             &format!("{}/catalog", Self::NAME),
@@ -132,6 +136,7 @@ impl Feature for IdeaFeature {
             &format!("{}/tombstones", Self::NAME),
             tombstones.clone(),
         )?;
+        wiring::snapshots::join(snapshots, &format!("{}/trash", Self::NAME), trash.clone())?;
 
         Ok(Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
@@ -140,6 +145,7 @@ impl Feature for IdeaFeature {
             catalog,
             projects,
             tombstones,
+            trash,
             heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
         })
@@ -168,6 +174,7 @@ impl Feature for IdeaFeature {
             catalog: Arc::new(ideas_catalog::PostgresIdeaCatalog::new(pool.clone())),
             projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
+            trash: Arc::new(trash_keeping::PostgresTrash::new(pool.clone())),
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
         })
@@ -182,6 +189,7 @@ impl Feature for IdeaFeature {
             ideas_catalog::postgres::migrations(),
             projects_support::postgres::migrations(),
             tombstones::postgres::migrations(),
+            trash_keeping::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -211,6 +219,7 @@ impl Feature for IdeaFeature {
             catalog: Arc::new(ideas_catalog::SqliteIdeaCatalog::new(pool.clone())),
             projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
+            trash: Arc::new(trash_keeping::SqliteTrash::new(pool.clone())),
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
         })
@@ -225,6 +234,7 @@ impl Feature for IdeaFeature {
             ideas_catalog::sqlite::migrations(),
             projects_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
+            trash_keeping::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

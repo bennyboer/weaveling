@@ -430,6 +430,15 @@ impl<B: Backend> Journey<B> {
             .assert_status(StatusCode::NO_CONTENT);
     }
 
+    /// Deletes an idea, which puts it into the trash, and purges it from there at once.
+    pub async fn discard_idea(&self, idea: &str) {
+        self.delete(&format!("/api/ideas/{idea}")).await;
+        self.server
+            .post(&format!("/api/ideas/{idea}/purge"))
+            .await
+            .assert_status(StatusCode::NO_CONTENT);
+    }
+
     /// A reading copy of the whole of a project, open and kept without end.
     pub async fn reading_copy(&self, project: &str) -> String {
         id_in(
@@ -748,8 +757,8 @@ pub async fn discarding_an_idea_unlinks_it_from_every_scene<B: Backend>() {
     let scene = journey.scene(&project).await;
     journey.link(&scene, &idea).await;
 
-    // when: the idea is discarded
-    journey.delete(&format!("/api/ideas/{idea}")).await;
+    // when: the idea is deleted and purged from the trash
+    journey.discard_idea(&idea).await;
 
     // then: the scene no longer links it
     assert!(
@@ -885,8 +894,8 @@ pub async fn an_idea_appears_wherever_it_was_noted_or_linked_until_discarded<B: 
         "appearances hear both the outline and scenes, each through its own outbox"
     );
 
-    // when: the idea is discarded
-    journey.delete(&format!("/api/ideas/{idea}")).await;
+    // when: the idea is deleted and purged from the trash
+    journey.discard_idea(&idea).await;
 
     // then: it appears nowhere
     assert!(

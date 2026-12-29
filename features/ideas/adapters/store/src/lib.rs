@@ -1,6 +1,7 @@
 use eventsourcing::Codec;
 use ideas_core::{IdeaEvent, IdeaTitle, ProjectLink};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 
 #[derive(Serialize, Deserialize)]
 enum StoredIdeaEvent {
@@ -11,11 +12,19 @@ enum StoredIdeaEvent {
     Retitled {
         title: String,
     },
+    Trashed {
+        title: String,
+        #[serde(with = "time::serde::rfc3339")]
+        until: OffsetDateTime,
+    },
+    Restored,
     Discarded,
     Snapshotted {
         project: String,
         title: String,
         discarded: bool,
+        #[serde(with = "time::serde::rfc3339::option")]
+        trashed_until: Option<OffsetDateTime>,
     },
 }
 
@@ -43,15 +52,22 @@ impl From<&IdeaEvent> for StoredIdeaEvent {
             IdeaEvent::Retitled(title) => Self::Retitled {
                 title: title.as_str().to_owned(),
             },
+            IdeaEvent::Trashed { title, until } => Self::Trashed {
+                title: title.as_str().to_owned(),
+                until: *until,
+            },
+            IdeaEvent::Restored => Self::Restored,
             IdeaEvent::Discarded => Self::Discarded,
             IdeaEvent::Snapshotted {
                 project,
                 title,
                 discarded,
+                trashed_until,
             } => Self::Snapshotted {
                 project: project.as_str().to_owned(),
                 title: title.as_str().to_owned(),
                 discarded: *discarded,
+                trashed_until: *trashed_until,
             },
         }
     }
@@ -67,15 +83,22 @@ impl TryFrom<StoredIdeaEvent> for IdeaEvent {
                 title: IdeaTitle::new(&title)?,
             },
             StoredIdeaEvent::Retitled { title } => Self::Retitled(IdeaTitle::new(&title)?),
+            StoredIdeaEvent::Trashed { title, until } => Self::Trashed {
+                title: IdeaTitle::new(&title)?,
+                until,
+            },
+            StoredIdeaEvent::Restored => Self::Restored,
             StoredIdeaEvent::Discarded => Self::Discarded,
             StoredIdeaEvent::Snapshotted {
                 project,
                 title,
                 discarded,
+                trashed_until,
             } => Self::Snapshotted {
                 project: ProjectLink::from(project),
                 title: IdeaTitle::new(&title)?,
                 discarded,
+                trashed_until,
             },
         })
     }
@@ -104,16 +127,23 @@ mod tests {
                 title: a_title("A girl in a wood"),
             },
             IdeaEvent::Retitled(a_title("The fox who lied")),
+            IdeaEvent::Trashed {
+                title: a_title("The fox who lied"),
+                until: clock::at(3_000),
+            },
+            IdeaEvent::Restored,
             IdeaEvent::Discarded,
             IdeaEvent::Snapshotted {
                 project: ProjectLink::from("project_1"),
                 title: a_title("A crown of straw"),
                 discarded: true,
+                trashed_until: None,
             },
             IdeaEvent::Snapshotted {
                 project: ProjectLink::from("project_1"),
                 title: a_title("Unwritten"),
                 discarded: false,
+                trashed_until: Some(clock::at(3_000)),
             },
         ] {
             assert_eq!(round_trip(event.clone()), event);
@@ -158,6 +188,7 @@ mod tests {
             project: ProjectLink::from("project_1"),
             title: a_title("A crown of straw"),
             discarded: true,
+            trashed_until: None,
         });
 
         // then: its body is named for its variant
@@ -168,6 +199,7 @@ mod tests {
                     "project": "project_1",
                     "title": "A crown of straw",
                     "discarded": true,
+                    "trashed_until": null,
                 }
             })
         );

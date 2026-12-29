@@ -6,9 +6,10 @@ use clock::Clock;
 use eventsourcing::{Agent, AggregateId, EventStore, ServiceError, Standing, Version};
 use limits::Limit;
 use projects_support::{KeepsProjects, KnownProjects};
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 use tombstones::Tombstones;
 use transactions::{Transaction, Transactions};
+use trash_keeping::Trash;
 
 use crate::catalog::{IdeaCatalog, IdeaSummary};
 use crate::error::IdeasError;
@@ -19,12 +20,17 @@ use crate::service::IdeaService;
 /// The ideas of one project.
 pub const IDEAS_PER_PROJECT: Limit = Limit::of("ideas in one project", 10_000);
 
-/// What ideas keeps of its own: its events, its list, the tombstones of what died, and the transactions they are written in.
+/// How long a deleted idea stays in the trash, from where it can be restored.
+pub const KEPT_IN_THE_TRASH_FOR: Duration = Duration::days(30);
+
+/// What ideas keeps of its own: its events, its list, the tombstones of what died,
+/// the trash deleted ideas wait in, and the transactions they are written in.
 pub struct IdeaStores {
     pub store: Arc<dyn EventStore<IdeaEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn IdeaCatalog>,
     pub tombstones: Arc<dyn Tombstones>,
+    pub trash: Arc<dyn Trash>,
 }
 
 /// What ideas keeps from other features' messages: which projects were deleted, and access.
@@ -40,6 +46,7 @@ pub struct IdeasCore {
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn IdeaCatalog>,
     tombstones: Arc<dyn Tombstones>,
+    trash: Arc<dyn Trash>,
     projects: Arc<dyn KnownProjects>,
     access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
@@ -57,6 +64,7 @@ impl IdeasCore {
             transactions,
             catalog,
             tombstones,
+            trash,
         } = stores;
         let Remembered { projects, access } = remembered;
 
@@ -66,6 +74,7 @@ impl IdeasCore {
             clock,
             catalog,
             tombstones,
+            trash,
             projects,
             access,
             authorizer,
@@ -127,6 +136,11 @@ impl IdeasCore {
             not_found(&id)
         })
         .await?;
+        if standing.state.is_trashed() {
+            return Err(IdeasError::Events(ServiceError::Refused(
+                IdeaError::Trashed,
+            )));
+        }
 
         Ok(standing)
     }
@@ -172,34 +186,82 @@ impl IdeasCore {
     }
 
     /// Puts an idea into the project's trash, from where it can be restored for a while.
+    /// An idea already in the trash stays there until the time it was given first.
     pub async fn trash(
         &self,
         id: &str,
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<(), IdeasError> {
-        // TODO T5b
-        self.discard(id, expected, agent).await.map(|_| ())
+        let id = self.writable_idea(id, agent).await?;
+        let until = self.clock.now() + KEPT_IN_THE_TRASH_FOR;
+
+        transactions::retrying!(
+            &*self.transactions,
+            eventsourcing::tries_for(expected),
+            |transaction| {
+                self.service
+                    .trash(transaction, &id, until, expected, agent)
+                    .await?;
+                let trashed = self.service.latest(Some(&mut *transaction), &id).await?;
+                let until = trashed.state.trashed_until().unwrap_or(until);
+
+                Ok::<_, IdeasError>(
+                    self.trash
+                        .put_into(transaction, KIND.as_str(), &id.to_string(), until)
+                        .await?,
+                )
+            }
+        )
     }
 
     /// Takes an idea out of the trash, back into its project.
     pub async fn restore(&self, id: &str, agent: &Agent) -> Result<(), IdeasError> {
-        // TODO T5b
-        self.writable_idea(id, agent).await?;
+        let id = self.writable_idea(id, agent).await?;
 
-        Err(IdeasError::Events(ServiceError::Refused(
-            IdeaError::NotTrashed,
-        )))
+        transactions::retrying!(&*self.transactions, |transaction| {
+            self.service.restore(transaction, &id, agent).await?;
+            self.trash
+                .take_out(transaction, KIND.as_str(), &id.to_string())
+                .await?;
+
+            Ok::<_, IdeasError>(())
+        })
     }
 
     /// Deletes an idea in the trash for good, before its time there is over.
     pub async fn purge_now(&self, id: &str, agent: &Agent) -> Result<(), IdeasError> {
-        // TODO T5d
-        self.writable_idea(id, agent).await?;
+        let id = self.writable_idea(id, agent).await?;
 
-        Err(IdeasError::Events(ServiceError::Refused(
-            IdeaError::NotTrashed,
-        )))
+        transactions::retrying!(&*self.transactions, |transaction| {
+            self.service.purge(transaction, &id, agent).await?;
+            self.trash
+                .take_out(transaction, KIND.as_str(), &id.to_string())
+                .await?;
+
+            Ok::<_, IdeasError>(())
+        })
+    }
+
+    /// Deletes an idea for good once its time in the trash is over, and takes it out of the trash.
+    /// An idea already discarded with its project, or restored meanwhile, counts as done.
+    pub async fn purge(&self, id: &str) -> Result<(), IdeasError> {
+        let id: IdeaId = id.parse()?;
+
+        transactions::retrying!(&*self.transactions, |transaction| {
+            match self.service.purge(transaction, &id, &Agent::System).await {
+                Ok(_)
+                | Err(IdeasError::Events(ServiceError::Refused(
+                    IdeaError::Discarded | IdeaError::NotTrashed,
+                ))) => {}
+                Err(failure) => return Err(failure),
+            }
+            self.trash
+                .take_out(transaction, KIND.as_str(), &id.to_string())
+                .await?;
+
+            Ok(())
+        })
     }
 
     pub async fn may_follow(&self, project: &str, agent: &Agent) -> Result<bool, IdeasError> {

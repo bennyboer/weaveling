@@ -12,6 +12,7 @@ use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Liste
 use outbox::{InMemoryOutbox, Outbox};
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
+use trash_keeping::InMemoryTrash;
 use wiring::{Context, Heard, Messaging, Secrets};
 
 const CATALOGUING: &str = "catalogue-idea";
@@ -23,6 +24,7 @@ pub struct Wired {
     pub outbox: Arc<InMemoryOutbox>,
     pub consuming: DeliveryConsumer,
     pub catalog: Arc<InMemoryIdeaCatalog>,
+    pub trash: Arc<InMemoryTrash>,
     pub projector: Arc<dyn Listener>,
 }
 
@@ -57,12 +59,14 @@ pub fn a_workbench_keeping(
     ));
     let tombstones = InMemoryTombstones::new();
     let catalog = Arc::new(InMemoryIdeaCatalog::new(tombstones.clone()));
+    let trash = Arc::new(InMemoryTrash::new());
     let ports = ideas_wiring::Ports {
         chore_leases: Arc::new(InMemoryChoreLeases::new()),
         events: store.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         catalog: catalog.clone(),
         tombstones: Arc::new(tombstones.clone()),
+        trash: trash.clone(),
         projects: Arc::new(projects_support::InMemoryKnownProjects::new(tombstones)),
         heard: Heard {
             access: AccessAuthorizer::new(access),
@@ -98,6 +102,7 @@ pub fn a_workbench_keeping(
         outbox,
         consuming: DeliveryConsumer::new(dispatcher.clone(), deliveries, context.clock.clone()),
         catalog,
+        trash,
         projector,
     }
 }

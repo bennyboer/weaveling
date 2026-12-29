@@ -1,0 +1,296 @@
+use std::sync::Arc;
+
+use clock::{Clock, FixedClock};
+use eventsourcing::ServiceError;
+use ideas_core::{IdeaError, IdeasCore, IdeasError, KEPT_IN_THE_TRASH_FOR, KIND};
+use time::{Duration, OffsetDateTime};
+use trash_keeping::{Trash, Trashed};
+
+use crate::wiring;
+use crate::wiring::Wired;
+
+struct Bench {
+    wired: Wired,
+    clock: Arc<FixedClock>,
+}
+
+fn bench() -> Bench {
+    let clock = Arc::new(FixedClock::new(clock::at(1_000)));
+
+    Bench {
+        wired: wiring::a_workbench(clock.clone()),
+        clock,
+    }
+}
+
+fn refused_as(outcome: Result<impl std::fmt::Debug, IdeasError>, expected: IdeaError) {
+    match outcome {
+        Err(IdeasError::Events(ServiceError::Refused(refusal))) => assert_eq!(refusal, expected),
+        other => panic!("expected {expected:?}, got {other:?}"),
+    }
+}
+
+impl Bench {
+    fn ideas(&self) -> &IdeasCore {
+        &self.wired.ideas
+    }
+
+    async fn an_idea(&self, title: &str) -> String {
+        self.ideas()
+            .capture("project_1", title, &eventsourcing::an_author())
+            .await
+            .expect("capturing should succeed")
+            .0
+            .to_string()
+    }
+
+    async fn trashed(&self, id: &str) {
+        self.ideas()
+            .trash(id, None, &eventsourcing::an_author())
+            .await
+            .expect("trashing should succeed");
+    }
+
+    async fn due_at(&self, at: OffsetDateTime) -> Vec<Trashed> {
+        self.wired
+            .trash
+            .due(at, 1_000)
+            .await
+            .expect("asking the trash should succeed")
+    }
+
+    /// Asserts that the trash holds just the idea, due at the time given and not a moment before.
+    async fn assert_holds_just(&self, id: &str, until: OffsetDateTime) {
+        assert_eq!(self.due_at(until - Duration::seconds(1)).await, []);
+        assert_eq!(self.due_at(until).await, [an_idea_named(id)]);
+    }
+
+    async fn assert_empty(&self) {
+        assert_eq!(
+            self.due_at(self.clock.now() + Duration::days(400)).await,
+            []
+        );
+    }
+}
+
+fn an_idea_named(id: &str) -> Trashed {
+    Trashed {
+        kind: KIND.as_str().to_owned(),
+        id: id.to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn a_deleted_idea_goes_into_the_trash_for_thirty_days() {
+    // given: an idea
+    let bench = bench();
+    let id = bench.an_idea("The Loom").await;
+
+    // when: it is deleted
+    bench.trashed(&id).await;
+
+    // then: it lies in the trash, due once thirty days are over
+    bench
+        .assert_holds_just(&id, bench.clock.now() + KEPT_IN_THE_TRASH_FOR)
+        .await;
+}
+
+#[tokio::test]
+async fn an_idea_in_the_trash_is_neither_read_nor_changed() {
+    // given: an idea in the trash
+    let bench = bench();
+    let id = bench.an_idea("The Loom").await;
+    bench.trashed(&id).await;
+
+    // then: reading it is refused as in the trash
+    refused_as(
+        bench.ideas().read(&id, &eventsourcing::an_author()).await,
+        IdeaError::Trashed,
+    );
+    // and: so is retitling it
+    refused_as(
+        bench
+            .ideas()
+            .retitle(&id, "Too late", None, &eventsourcing::an_author())
+            .await,
+        IdeaError::Trashed,
+    );
+}
+
+#[tokio::test]
+async fn deleting_an_idea_twice_keeps_it_until_the_first_time_was_over() {
+    // given: an idea deleted
+    let bench = bench();
+    let id = bench.an_idea("The Loom").await;
+    bench.trashed(&id).await;
+    let until = bench.clock.now() + KEPT_IN_THE_TRASH_FOR;
+
+    // when: it is deleted again a day later
+    bench.clock.set(bench.clock.now() + Duration::days(1));
+    bench.trashed(&id).await;
+
+    // then: it stays until the first time was over
+    bench.assert_holds_just(&id, until).await;
+}
+
+#[tokio::test]
+async fn a_restored_idea_leaves_the_trash_and_takes_changes_again() {
+    // given: an idea in the trash
+    let bench = bench();
+    let id = bench.an_idea("The Loom").await;
+    bench.trashed(&id).await;
+
+    // when: it is restored
+    bench
+        .ideas()
+        .restore(&id, &eventsourcing::an_author())
+        .await
+        .expect("restoring should succeed");
+
+    // then: the trash is empty
+    bench.assert_empty().await;
+    // and: it reads and retitles again
+    let retitled = bench
+        .ideas()
+        .retitle(&id, "The Silent Loom", None, &eventsourcing::an_author())
+        .await
+        .expect("retitling should succeed");
+    assert_eq!(retitled.state.title().as_str(), "The Silent Loom");
+}
+
+#[tokio::test]
+async fn an_idea_not_in_the_trash_cannot_be_restored() {
+    // given: an idea not in the trash
+    let bench = bench();
+    let id = bench.an_idea("The Loom").await;
+
+    // then: restoring it is refused
+    refused_as(
+        bench
+            .ideas()
+            .restore(&id, &eventsourcing::an_author())
+            .await,
+        IdeaError::NotTrashed,
+    );
+}
+
+#[tokio::test]
+async fn an_idea_is_deleted_only_from_the_version_its_author_saw() {
+    // given: an idea retitled since its author saw it
+    let bench = bench();
+    let id = bench.an_idea("The Loom").await;
+    let seen = bench
+        .ideas()
+        .read(&id, &eventsourcing::an_author())
+        .await
+        .expect("reading should succeed")
+        .version;
+    bench
+        .ideas()
+        .retitle(&id, "Changed meanwhile", None, &eventsourcing::an_author())
+        .await
+        .expect("retitling should succeed");
+
+    // when: it is deleted from the version seen
+    let deleted = bench
+        .ideas()
+        .trash(&id, Some(seen), &eventsourcing::an_author())
+        .await;
+
+    // then: the deleting is refused
+    assert!(deleted.is_err(), "a change from a stale version is refused");
+    // and: nothing went into the trash
+    bench.assert_empty().await;
+}
+
+#[tokio::test]
+async fn an_idea_purged_from_the_trash_is_discarded_for_good() {
+    // given: an idea in the trash
+    let bench = bench();
+    let id = bench.an_idea("The Loom").await;
+    bench.trashed(&id).await;
+
+    // when: it is purged at once
+    bench
+        .ideas()
+        .purge_now(&id, &eventsourcing::an_author())
+        .await
+        .expect("purging should succeed");
+
+    // then: it has left the trash
+    bench.assert_empty().await;
+    // and: it can no longer be restored
+    refused_as(
+        bench
+            .ideas()
+            .restore(&id, &eventsourcing::an_author())
+            .await,
+        IdeaError::Discarded,
+    );
+}
+
+#[tokio::test]
+async fn only_an_idea_in_the_trash_can_be_purged_at_once() {
+    // given: an idea not in the trash
+    let bench = bench();
+    let id = bench.an_idea("The Loom").await;
+
+    // then: purging it is refused
+    refused_as(
+        bench
+            .ideas()
+            .purge_now(&id, &eventsourcing::an_author())
+            .await,
+        IdeaError::NotTrashed,
+    );
+}
+
+#[tokio::test]
+async fn an_idea_due_is_purged_and_one_already_swept_or_restored_counts_as_done() {
+    // given: an idea in the trash
+    let bench = bench();
+    let due = bench.an_idea("Due").await;
+    bench.trashed(&due).await;
+    // and: one discarded with its project while in the trash
+    let swept = bench.an_idea("Swept").await;
+    bench.trashed(&swept).await;
+    bench
+        .ideas()
+        .discard(&swept, None, &eventsourcing::Agent::System)
+        .await
+        .expect("sweeping should succeed");
+    // and: one restored meanwhile
+    let restored = bench.an_idea("Restored").await;
+    bench.trashed(&restored).await;
+    bench
+        .ideas()
+        .restore(&restored, &eventsourcing::an_author())
+        .await
+        .expect("restoring should succeed");
+
+    // when: each is purged
+    for id in [&due, &swept, &restored] {
+        bench
+            .ideas()
+            .purge(id)
+            .await
+            .expect("purging should succeed");
+    }
+
+    // then: the trash is empty
+    bench.assert_empty().await;
+    // and: the one due is discarded
+    refused_as(
+        bench
+            .ideas()
+            .retitle(&due, "Too late", None, &eventsourcing::an_author())
+            .await,
+        IdeaError::Discarded,
+    );
+    // and: the one restored is left alone
+    bench
+        .ideas()
+        .read(&restored, &eventsourcing::an_author())
+        .await
+        .expect("a restored idea stays");
+}

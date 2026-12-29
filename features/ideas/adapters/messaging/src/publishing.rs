@@ -1,3 +1,4 @@
+use clock::text;
 use eventsourcing::Recorded;
 use ideas_contract::IdeaEventDTO;
 use ideas_core::IdeaEvent;
@@ -16,6 +17,11 @@ fn to_event_dto(event: &IdeaEvent) -> Option<IdeaEventDTO> {
         IdeaEvent::Retitled(title) => IdeaEventDTO::Retitled {
             title: title.to_string(),
         },
+        IdeaEvent::Trashed { title, until } => IdeaEventDTO::Trashed {
+            title: title.to_string(),
+            until: text::serialize(*until),
+        },
+        IdeaEvent::Restored => IdeaEventDTO::Restored,
         IdeaEvent::Discarded => IdeaEventDTO::Discarded,
         IdeaEvent::Snapshotted { .. } => return None,
     })
@@ -26,7 +32,9 @@ mod tests {
     use eventsourcing::{
         AccountId, Agent, AggregateContext, AggregateId, Event, EventMetadata, Recorded, Version,
     };
-    use ideas_contract::{CAPTURED, DISCARDED, EVERY_IDEA, MORE_TO_SWEEP, RETITLED};
+    use ideas_contract::{
+        CAPTURED, DISCARDED, EVERY_IDEA, MORE_TO_SWEEP, RESTORED, RETITLED, TRASHED,
+    };
     use ideas_core::{IdeaId, IdeaTitle, KIND, ProjectLink};
     use inbox::KeptHandler;
     use messaging::{RoutingKey, Subscription};
@@ -67,6 +75,14 @@ mod tests {
         vec![
             (a_capture(), CAPTURED),
             (IdeaEvent::Retitled(a_title()), RETITLED),
+            (
+                IdeaEvent::Trashed {
+                    title: a_title(),
+                    until: clock::at(3_000),
+                },
+                TRASHED,
+            ),
+            (IdeaEvent::Restored, RESTORED),
             (IdeaEvent::Discarded, DISCARDED),
         ]
     }
@@ -180,6 +196,7 @@ mod tests {
             project: ProjectLink::from("project_1"),
             title: a_title(),
             discarded: false,
+            trashed_until: None,
         };
 
         // then: the snapshot is not published

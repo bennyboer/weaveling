@@ -283,6 +283,8 @@ async fn the_ideas_of_a_project_are_not_there_for_whoever_may_not_read_it() {
             .json(&json!({ "title": "Theirs" }))
             .await,
         guarded.grace.delete(&at).await,
+        guarded.grace.post(&format!("{at}/restore")).await,
+        guarded.grace.post(&format!("{at}/purge")).await,
     ] {
         answered.assert_status(StatusCode::NOT_FOUND);
         assert_eq!(answered.json::<Value>()["type"], "not-found");
@@ -332,6 +334,8 @@ async fn a_reader_reads_and_follows_the_ideas_and_is_told_only_an_author_may_cha
             .json(&json!({ "title": "Theirs" }))
             .await,
         guarded.grace.delete(&at).await,
+        guarded.grace.post(&format!("{at}/restore")).await,
+        guarded.grace.post(&format!("{at}/purge")).await,
     ] {
         refused.assert_status(StatusCode::FORBIDDEN);
         assert_eq!(refused.json::<Value>()["type"], "not-an-author");
@@ -341,7 +345,7 @@ async fn a_reader_reads_and_follows_the_ideas_and_is_told_only_an_author_may_cha
 }
 
 #[tokio::test]
-async fn an_author_captures_retitles_and_discards() {
+async fn an_author_captures_retitles_deletes_and_restores() {
     // given: an idea in a project grace may write in
     let guarded = an_idea_in_a_project_of_ada().await;
     guarded.give("account_grace", Some(Role::Author)).await;
@@ -362,12 +366,19 @@ async fn an_author_captures_retitles_and_discards() {
         .await
         .assert_status_ok();
     assert_eq!(title_of(&guarded).await, "A boy in a wood");
-    // and: discard one
+    // and: delete one
     guarded
         .grace
         .delete(&at)
         .await
         .assert_status(StatusCode::NO_CONTENT);
+    // and: restore it
+    guarded
+        .grace
+        .post(&format!("{at}/restore"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    assert_eq!(title_of(&guarded).await, "A boy in a wood");
 }
 
 #[tokio::test]

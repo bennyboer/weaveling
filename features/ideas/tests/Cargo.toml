@@ -13,6 +13,7 @@ access = { version = "0.1.0", path = "../../../libraries/access", package = "wea
 projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
+trash-keeping = { version = "0.1.0", path = "../../../libraries/trash-keeping", package = "weaveling-trash-keeping" }
 authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }
 axum = { workspace = true }
 axum-test = { workspace = true, features = ["ws"] }

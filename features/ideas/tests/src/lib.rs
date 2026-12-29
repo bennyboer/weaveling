@@ -20,4 +20,7 @@ mod ideas_live;
 mod roles_heard;
 
 #[cfg(test)]
+mod trashing;
+
+#[cfg(test)]
 mod wiring;

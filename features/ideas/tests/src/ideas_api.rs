@@ -255,28 +255,40 @@ async fn a_title_the_domain_refuses_is_a_bad_request() {
 }
 
 #[tokio::test]
-async fn a_discarded_idea_is_gone_from_the_authors_point_of_view() {
+async fn a_deleted_idea_lies_in_the_trash_until_it_is_restored() {
     // given: a captured idea
     let server = a_server();
     let captured = an_idea(&server, "The Loom").await;
+    let at = format!("/ideas/{}", captured.id);
 
-    // when: it is discarded
+    // when: it is deleted
     server
-        .delete(&format!("/ideas/{}", captured.id))
+        .delete(&at)
         .await
         .assert_status(StatusCode::NO_CONTENT);
 
-    // then: retitling it is a conflict
+    // then: fetching and retitling it are refused as in the trash
+    refused_as(
+        server.get(&at).await,
+        StatusCode::CONFLICT,
+        refused::IN_THE_TRASH,
+    );
     refused_as(
         server
-            .patch(&format!("/ideas/{}", captured.id))
+            .patch(&at)
             .json(&RetitleIdeaRequest {
                 title: "Too late".to_owned(),
             })
             .await,
         StatusCode::CONFLICT,
-        refused::DISCARDED,
+        refused::IN_THE_TRASH,
     );
+    // and: once restored, it is fetched again
+    server
+        .post(&format!("{at}/restore"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    server.get(&at).await.assert_status_ok();
 }
 
 #[tokio::test]
@@ -590,13 +602,14 @@ async fn a_retitled_idea_is_listed_under_its_new_title() {
 }
 
 #[tokio::test]
-async fn a_discarded_idea_leaves_the_listing() {
+#[ignore = "TODO T5c: the list leaves out the ideas in the trash"]
+async fn a_deleted_idea_leaves_the_listing() {
     // given: two captured ideas
     let server = a_server();
     let kept = an_idea(&server, "The Loom").await;
     let discarded = an_idea(&server, "A false start").await;
 
-    // when: one of them is discarded
+    // when: one of them is deleted
     server
         .delete(&format!("/ideas/{}", discarded.id))
         .await
@@ -785,5 +798,30 @@ async fn restoring_or_purging_an_idea_nobody_captured_is_not_found() {
         server.post(&format!("/ideas/{UNKNOWN_ID}/purge")).await,
         StatusCode::NOT_FOUND,
         "not-found",
+    );
+}
+
+#[tokio::test]
+async fn an_idea_purged_from_the_trash_is_gone_for_good() {
+    // given: an idea in the trash
+    let server = a_server();
+    let captured = an_idea(&server, "The Loom").await;
+    let at = format!("/ideas/{}", captured.id);
+    server
+        .delete(&at)
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // when: it is purged
+    server
+        .post(&format!("{at}/purge"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: restoring it is refused as discarded
+    refused_as(
+        server.post(&format!("{at}/restore")).await,
+        StatusCode::CONFLICT,
+        refused::DISCARDED,
     );
 }

@@ -7,6 +7,7 @@ use projects_support::ProjectsError;
 use thiserror::Error;
 use tombstones::TombstonesError;
 use transactions::{Failure, LostRace};
+use trash_keeping::TrashError;
 
 use crate::catalog::CatalogError;
 use crate::idea::IdeaError;
@@ -30,6 +31,8 @@ pub enum IdeasError {
     Projects(#[from] ProjectsError),
     #[error(transparent)]
     Tombstones(#[from] TombstonesError),
+    #[error(transparent)]
+    Trash(#[from] TrashError),
     #[error("there is no such project")]
     ProjectNotThere,
     #[error("only an author of the project may do this")]

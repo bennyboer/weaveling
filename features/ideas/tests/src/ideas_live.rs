@@ -120,11 +120,11 @@ async fn whoever_follows_a_project_is_told_each_change_to_its_ideas_by_the_idea_
         told(&mut socket).await,
         json!({ "of": idea.id, "version": 2, "at": "1970-01-01T00:00:00Z", "event": { "name": "RETITLED", "title": "The Weft" } })
     );
-    // and: the discarding
+    // and: the deleting, which put it into the trash
     assert_eq!(
         told(&mut socket).await,
-        json!({ "of": idea.id, "version": 3, "at": "1970-01-01T00:00:00Z", "event": { "name": "DISCARDED" } }),
-        "a discarded idea still belongs to its project, so its followers hear it go"
+        json!({ "of": idea.id, "version": 3, "at": "1970-01-01T00:00:00Z", "event": { "name": "TRASHED", "title": "The Weft", "until": "1970-01-31T00:00:00Z" } }),
+        "an idea in the trash still belongs to its project, so its followers hear it go"
     );
 }
 

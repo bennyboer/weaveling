@@ -17,6 +17,7 @@ use projects_support::InMemoryKnownProjects;
 use serde_json::json;
 use tombstones::InMemoryTombstones;
 use transactions::{InMemoryTransactions, Transaction, Transactions};
+use trash_keeping::InMemoryTrash;
 
 use crate::wiring;
 
@@ -68,6 +69,7 @@ fn a_workbench(at_most: usize) -> Wired {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: catalog.clone(),
             tombstones: Arc::new(tombstones.clone()),
+            trash: Arc::new(InMemoryTrash::new()),
         },
         Remembered {
             projects: Arc::new(InMemoryKnownProjects::new(tombstones)),

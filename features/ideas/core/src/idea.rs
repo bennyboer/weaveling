@@ -5,6 +5,7 @@ use eventsourcing::{
     EventName, Version,
 };
 use thiserror::Error;
+use time::OffsetDateTime;
 
 use crate::id::IdeaId;
 use crate::title::IdeaTitle;
@@ -20,6 +21,8 @@ impl From<&IdeaId> for AggregateId {
 const CAPTURED: EventName = EventName::of("CAPTURED");
 const RETITLED: EventName = EventName::of("RETITLED");
 const DISCARDED: EventName = EventName::of("DISCARDED");
+const TRASHED: EventName = EventName::of("TRASHED");
+const RESTORED: EventName = EventName::of("RESTORED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -32,6 +35,11 @@ pub enum IdeaCommand {
         title: IdeaTitle,
     },
     Retitle(IdeaTitle),
+    Trash {
+        until: OffsetDateTime,
+    },
+    Restore,
+    Purge,
     Discard,
 }
 
@@ -42,17 +50,26 @@ pub enum IdeaEvent {
         title: IdeaTitle,
     },
     Retitled(IdeaTitle),
+    /// The idea went into the trash until the time given. It keeps the title it had,
+    /// so that whoever lists the trash can tell what lies there.
+    Trashed {
+        title: IdeaTitle,
+        until: OffsetDateTime,
+    },
+    Restored,
     Discarded,
     Snapshotted {
         project: ProjectLink,
         title: IdeaTitle,
         discarded: bool,
+        trashed_until: Option<OffsetDateTime>,
     },
 }
 
 /// Personal data: its title, which someone wrote.
 /// Kept to show the idea in its project.
-/// Cleaned up: someone discards it.
+/// Cleaned up: someone deletes it, which puts it into the trash.
+/// `purge-the-ideas-trash` discards it once its time in the trash is over.
 /// `discard-ideas-of-deleted-project` discards it when its project is deleted.
 /// `forget-ended-ideas` forgets its events, and with them its title, 90 days after it was discarded.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +77,7 @@ pub struct Idea {
     project: ProjectLink,
     title: IdeaTitle,
     discarded: bool,
+    trashed_until: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -112,6 +130,14 @@ impl Idea {
     pub fn is_discarded(&self) -> bool {
         self.discarded
     }
+
+    pub fn is_trashed(&self) -> bool {
+        self.trashed_until.is_some()
+    }
+
+    pub fn trashed_until(&self) -> Option<OffsetDateTime> {
+        self.trashed_until
+    }
 }
 
 impl Event for IdeaEvent {
@@ -119,7 +145,9 @@ impl Event for IdeaEvent {
         match self {
             Self::Captured { .. } => CAPTURED,
             Self::Retitled { .. } => RETITLED,
-            Self::Discarded { .. } => DISCARDED,
+            Self::Trashed { .. } => TRASHED,
+            Self::Restored => RESTORED,
+            Self::Discarded => DISCARDED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
     }
@@ -159,15 +187,18 @@ impl Aggregate for Idea {
                 project: project.clone(),
                 title: title.clone(),
                 discarded: false,
+                trashed_until: None,
             }),
             IdeaEvent::Snapshotted {
                 project,
                 title,
                 discarded,
+                trashed_until,
             } => Some(Self {
                 project: project.clone(),
                 title: title.clone(),
                 discarded: *discarded,
+                trashed_until: *trashed_until,
             }),
             _ => None,
         }
@@ -176,6 +207,14 @@ impl Aggregate for Idea {
     fn decide(&self, command: IdeaCommand, _agent: &Agent) -> Result<Vec<IdeaEvent>, IdeaError> {
         if self.discarded {
             return Err(IdeaError::Discarded);
+        }
+        if self.is_trashed() {
+            return match command {
+                IdeaCommand::Trash { .. } => Ok(vec![]),
+                IdeaCommand::Restore => Ok(vec![IdeaEvent::Restored]),
+                IdeaCommand::Purge | IdeaCommand::Discard => Ok(vec![IdeaEvent::Discarded]),
+                IdeaCommand::Capture { .. } | IdeaCommand::Retitle(_) => Err(IdeaError::Trashed),
+            };
         }
 
         match command {
@@ -187,6 +226,11 @@ impl Aggregate for Idea {
 
                 Ok(vec![IdeaEvent::Retitled(to)])
             }
+            IdeaCommand::Trash { until } => Ok(vec![IdeaEvent::Trashed {
+                title: self.title.clone(),
+                until,
+            }]),
+            IdeaCommand::Restore | IdeaCommand::Purge => Err(IdeaError::NotTrashed),
             IdeaCommand::Discard => Ok(vec![IdeaEvent::Discarded]),
         }
     }
@@ -195,15 +239,19 @@ impl Aggregate for Idea {
         match event {
             IdeaEvent::Captured { .. } => {}
             IdeaEvent::Retitled(to) => self.title = to.clone(),
+            IdeaEvent::Trashed { until, .. } => self.trashed_until = Some(*until),
+            IdeaEvent::Restored => self.trashed_until = None,
             IdeaEvent::Discarded => self.discarded = true,
             IdeaEvent::Snapshotted {
                 project,
                 title,
                 discarded,
+                trashed_until,
             } => {
                 self.project = project.clone();
                 self.title = title.clone();
                 self.discarded = *discarded;
+                self.trashed_until = *trashed_until;
             }
         }
     }
@@ -217,6 +265,7 @@ impl Aggregate for Idea {
             project: self.project.clone(),
             title: self.title.clone(),
             discarded: self.discarded,
+            trashed_until: self.trashed_until,
         }
     }
 }

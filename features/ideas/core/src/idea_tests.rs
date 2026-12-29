@@ -1,5 +1,7 @@
 use context::PROJECT;
-use eventsourcing::{Aggregate, AggregateContext, AggregateId, Event, EventMetadata, Version};
+use eventsourcing::{
+    Agent, Aggregate, AggregateContext, AggregateId, Event, EventMetadata, Version,
+};
 use time::OffsetDateTime;
 
 use crate::idea::*;
@@ -179,6 +181,136 @@ fn a_discarded_idea_accepts_nothing_further() {
     );
 }
 
+fn until() -> OffsetDateTime {
+    OffsetDateTime::UNIX_EPOCH + time::Duration::days(30)
+}
+
+fn a_trashed_idea() -> Idea {
+    let mut idea = a_captured_idea();
+    let trashed = idea
+        .decide(
+            IdeaCommand::Trash { until: until() },
+            &eventsourcing::an_author(),
+        )
+        .expect("trashing should succeed");
+    for event in &trashed {
+        idea.apply(event, &stamped(2));
+    }
+
+    idea
+}
+
+#[test]
+fn a_trashed_idea_keeps_its_title_and_until_when() {
+    // when: an idea is put into the trash
+    let trashed = a_captured_idea()
+        .decide(
+            IdeaCommand::Trash { until: until() },
+            &eventsourcing::an_author(),
+        )
+        .expect("trashing should succeed");
+
+    // then: the trashing keeps its title and until when it stays
+    assert_eq!(
+        trashed,
+        vec![IdeaEvent::Trashed {
+            title: a_title("The Loom"),
+            until: until(),
+        }]
+    );
+    // and: the idea is in the trash, but has not ended
+    let idea = a_trashed_idea();
+    assert!(idea.is_trashed());
+    assert!(!idea.has_ended());
+}
+
+#[test]
+fn an_idea_in_the_trash_takes_no_changes_and_is_not_trashed_twice() {
+    // given: an idea in the trash
+    let idea = a_trashed_idea();
+
+    // then: it refuses a retitling
+    assert_eq!(
+        idea.decide(
+            IdeaCommand::Retitle(a_title("Too late")),
+            &eventsourcing::an_author()
+        ),
+        Err(IdeaError::Trashed)
+    );
+    // and: trashing it again records nothing
+    assert_eq!(
+        idea.decide(
+            IdeaCommand::Trash { until: until() },
+            &eventsourcing::an_author()
+        ),
+        Ok(vec![])
+    );
+}
+
+#[test]
+fn an_idea_in_the_trash_is_restored_or_purged() {
+    // given: an idea in the trash
+    let idea = a_trashed_idea();
+
+    // then: restoring it records the restore
+    assert_eq!(
+        idea.decide(IdeaCommand::Restore, &eventsourcing::an_author()),
+        Ok(vec![IdeaEvent::Restored])
+    );
+    // and: purging or sweeping it discards it
+    for ending in [IdeaCommand::Purge, IdeaCommand::Discard] {
+        assert_eq!(
+            idea.decide(ending, &Agent::System),
+            Ok(vec![IdeaEvent::Discarded])
+        );
+    }
+}
+
+#[test]
+fn a_restored_idea_is_out_of_the_trash_and_takes_changes_again() {
+    // given: an idea restored from the trash
+    let mut idea = a_trashed_idea();
+    idea.apply(&IdeaEvent::Restored, &stamped(3));
+
+    // then: it is no longer in the trash
+    assert!(!idea.is_trashed());
+    // and: it can be retitled again
+    assert_eq!(
+        idea.decide(
+            IdeaCommand::Retitle(a_title("Back again")),
+            &eventsourcing::an_author()
+        ),
+        Ok(vec![IdeaEvent::Retitled(a_title("Back again"))])
+    );
+}
+
+#[test]
+fn an_idea_not_in_the_trash_is_neither_restored_nor_purged() {
+    // given: an idea not in the trash
+    let idea = a_captured_idea();
+
+    // then: restoring and purging it are refused
+    for asked in [IdeaCommand::Restore, IdeaCommand::Purge] {
+        assert_eq!(
+            idea.decide(asked, &eventsourcing::an_author()),
+            Err(IdeaError::NotTrashed)
+        );
+    }
+}
+
+#[test]
+fn a_snapshot_keeps_until_when_an_idea_is_in_the_trash() {
+    // given: an idea in the trash
+    let idea = a_trashed_idea();
+
+    // when: it is grown again from its snapshot
+    let grown = Idea::from_first(&idea.snapshot(), &stamped(3)).expect("a snapshot gives birth");
+
+    // then: it is still in the trash
+    assert_eq!(grown, idea);
+    assert!(grown.is_trashed());
+}
+
 #[test]
 fn a_snapshot_replays_into_exactly_the_idea_it_came_from() {
     // given: an idea that was retitled and discarded
@@ -222,6 +354,12 @@ fn every_event_has_a_name_of_its_own() {
         }
         .name(),
         IdeaEvent::Retitled(a_title("a")).name(),
+        IdeaEvent::Trashed {
+            title: a_title("a"),
+            until: OffsetDateTime::UNIX_EPOCH,
+        }
+        .name(),
+        IdeaEvent::Restored.name(),
         IdeaEvent::Discarded.name(),
         a_captured_idea().snapshot().name(),
     ]
@@ -231,7 +369,7 @@ fn every_event_has_a_name_of_its_own() {
     // then: no two are the same
     assert_eq!(
         named.len(),
-        4,
+        6,
         "two events sharing a name could not be told apart in storage"
     );
 }

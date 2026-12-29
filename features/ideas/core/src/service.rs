@@ -84,6 +84,44 @@ impl IdeaService {
         .await
     }
 
+    pub async fn trash(
+        &self,
+        transaction: &mut Transaction,
+        id: &IdeaId,
+        until: OffsetDateTime,
+        expected: Option<Version>,
+        agent: &Agent,
+    ) -> Result<Version, IdeasError> {
+        self.carry_out(
+            transaction,
+            id,
+            IdeaCommand::Trash { until },
+            expected,
+            agent,
+        )
+        .await
+    }
+
+    pub async fn restore(
+        &self,
+        transaction: &mut Transaction,
+        id: &IdeaId,
+        agent: &Agent,
+    ) -> Result<Version, IdeasError> {
+        self.carry_out(transaction, id, IdeaCommand::Restore, None, agent)
+            .await
+    }
+
+    pub async fn purge(
+        &self,
+        transaction: &mut Transaction,
+        id: &IdeaId,
+        agent: &Agent,
+    ) -> Result<Version, IdeasError> {
+        self.carry_out(transaction, id, IdeaCommand::Purge, None, agent)
+            .await
+    }
+
     pub async fn discard(
         &self,
         transaction: &mut Transaction,
