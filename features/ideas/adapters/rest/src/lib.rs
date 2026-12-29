@@ -74,7 +74,23 @@ pub fn router(ideas: IdeasCore) -> Routes {
         )
         .route(
             "/ideas/{id}",
-            routing::get(find).patch(retitle).delete(discard),
+            routing::get(find).patch(retitle).delete(trash),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/ideas/{id}/restore",
+            routing::post(restore),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/ideas/{id}/purge",
+            routing::post(purge),
             RouteOptions {
                 admitted: &[SignedIn],
                 limit: TimeLimit::default(),
@@ -150,16 +166,36 @@ async fn retitle(
     Ok(to_response(StatusCode::OK, &id, &retitled))
 }
 
-async fn discard(
+async fn trash(
     State(ideas): State<IdeasCore>,
     Extension(acting): Extension<Agent>,
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<StatusCode, Problem> {
     ideas
-        .discard(&id, serving::demanded(&headers)?, &acting)
+        .trash(&id, serving::demanded(&headers)?, &acting)
         .await
         .map_err(problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn restore(
+    State(ideas): State<IdeasCore>,
+    Extension(acting): Extension<Agent>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Problem> {
+    ideas.restore(&id, &acting).await.map_err(problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn purge(
+    State(ideas): State<IdeasCore>,
+    Extension(acting): Extension<Agent>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Problem> {
+    ideas.purge_now(&id, &acting).await.map_err(problem_of)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -196,6 +232,8 @@ fn problem_of(refusal: IdeasError) -> Problem {
         },
         IdeasError::Events(events) => Problem::of(&events, |refusal| match refusal {
             IdeaError::Discarded => Problem::refused(refused::DISCARDED, refusal),
+            IdeaError::Trashed => Problem::refused(refused::IN_THE_TRASH, refusal),
+            IdeaError::NotTrashed => Problem::refused(refused::NOT_IN_THE_TRASH, refusal),
             beyond_reach => Problem::unexpected(beyond_reach),
         }),
         IdeasError::ProjectNotThere => {

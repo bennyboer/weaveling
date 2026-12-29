@@ -29,6 +29,8 @@ pub struct IdeaPageDTO {
 pub const CAPTURED: &str = "idea.captured";
 pub const RETITLED: &str = "idea.retitled";
 pub const DISCARDED: &str = "idea.discarded";
+pub const TRASHED: &str = "idea.trashed";
+pub const RESTORED: &str = "idea.restored";
 pub const EVERY_IDEA: &str = "idea.#";
 pub const MORE_TO_SWEEP: &str = "idea.sweep-more";
 
@@ -47,6 +49,11 @@ pub enum IdeaEventDTO {
     Retitled { title: String },
     #[serde(rename = "DISCARDED")]
     Discarded,
+    /// The idea went into the trash, with the title it had, until the time given in RFC 3339.
+    #[serde(rename = "TRASHED")]
+    Trashed { title: String, until: String },
+    #[serde(rename = "RESTORED")]
+    Restored,
 }
 
 pub mod refused {
@@ -54,15 +61,19 @@ pub mod refused {
     pub const TITLE_CONTROL_CHARACTER: &str = "idea-title-control-character";
     pub const TITLE_TOO_LONG: &str = "idea-title-too-long";
     pub const DISCARDED: &str = "idea-discarded";
+    pub const IN_THE_TRASH: &str = "idea-in-the-trash";
+    pub const NOT_IN_THE_TRASH: &str = "idea-not-in-the-trash";
     pub const NOT_AN_AUTHOR: &str = "not-an-author";
 
     pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
 
-    pub const EVERY: [&str; 6] = [
+    pub const EVERY: [&str; 8] = [
         ID_INVALID,
         TITLE_CONTROL_CHARACTER,
         TITLE_TOO_LONG,
         DISCARDED,
+        IN_THE_TRASH,
+        NOT_IN_THE_TRASH,
         NOT_AN_AUTHOR,
         LIMIT_REACHED,
     ];

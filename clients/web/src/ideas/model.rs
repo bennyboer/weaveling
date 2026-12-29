@@ -35,7 +35,7 @@ pub fn awaited(told: &FrameDTO) -> Option<Awaited<IdeaId>> {
 
     Some(
         match serde_json::from_value::<IdeaEventDTO>(told.event.clone()).ok()? {
-            IdeaEventDTO::Discarded => Awaited::Gone(id),
+            IdeaEventDTO::Discarded | IdeaEventDTO::Trashed { .. } => Awaited::Gone(id),
             _ => Awaited::Held {
                 id,
                 at_least: told.version,
@@ -45,7 +45,8 @@ pub fn awaited(told: &FrameDTO) -> Option<Awaited<IdeaId>> {
 }
 
 /// What an event does to one idea, held or not: a capture is the idea at its first version,
-/// a retitle changes the idea held, and a discard lets it go.
+/// a retitle changes the idea held, and a discard or a trashing lets it go.
+/// A restored idea is not told whole, so the ideas are read again to hold it.
 pub fn changed_by(held: Option<&Idea>, heard: Heard<IdeaId, IdeaEventDTO>) -> Option<Told<Idea>> {
     let Some(held) = held else {
         return match heard.event {
@@ -57,8 +58,8 @@ pub fn changed_by(held: Option<&Idea>, heard: Heard<IdeaId, IdeaEventDTO>) -> Op
                     title,
                 })
             }),
-            IdeaEventDTO::Discarded => Some(Told::Gone),
-            IdeaEventDTO::Retitled { .. } => None,
+            IdeaEventDTO::Discarded | IdeaEventDTO::Trashed { .. } => Some(Told::Gone),
+            IdeaEventDTO::Retitled { .. } | IdeaEventDTO::Restored => None,
         };
     };
     match heard.event {
@@ -67,7 +68,7 @@ pub fn changed_by(held: Option<&Idea>, heard: Heard<IdeaId, IdeaEventDTO>) -> Op
             version: heard.version,
             ..held.clone()
         })),
-        IdeaEventDTO::Discarded => Some(Told::Gone),
-        IdeaEventDTO::Captured { .. } => None,
+        IdeaEventDTO::Discarded | IdeaEventDTO::Trashed { .. } => Some(Told::Gone),
+        IdeaEventDTO::Captured { .. } | IdeaEventDTO::Restored => None,
     }
 }

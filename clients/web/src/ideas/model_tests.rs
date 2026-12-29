@@ -98,6 +98,30 @@ mod told_about_tests {
     }
 
     #[test]
+    fn an_idea_put_into_the_trash_held_or_not_lets_it_go() {
+        // given: the trashing of an idea
+        let trashed =
+            json!({ "name": "TRASHED", "title": "The loom", "until": "2027-01-28T00:00:00Z" });
+
+        // when: it is told of a held idea and of one not held
+        let of_held = told_about(Some(&held(1)), a_frame(2, trashed.clone()));
+        let of_none = told_about(None, a_frame(2, trashed));
+
+        // then: both are let go
+        assert_eq!(of_held, Some(Told::Gone));
+        assert_eq!(of_none, Some(Told::Gone));
+    }
+
+    #[test]
+    fn a_restored_idea_cannot_be_told_about_so_the_ideas_are_read_again() {
+        // when: a restore is told of an idea not held
+        let next = told_about(None, a_frame(3, json!({ "name": "RESTORED" })));
+
+        // then: it cannot be made out from the event alone
+        assert_eq!(next, None);
+    }
+
+    #[test]
     fn a_change_already_held_leaves_the_idea_unchanged() {
         // when: a change at the version held is told
         let next = told_about(
@@ -226,6 +250,32 @@ mod awaited_tests {
         assert!(!awaited.holds(&held(1)));
         // and: the idea gone does
         assert!(awaited.holds(&none_held()));
+    }
+
+    #[test]
+    fn a_trashing_told_awaits_the_idea_gone() {
+        // when: a trashing is told
+        let awaited = awaited(&a_frame(
+            2,
+            json!({ "name": "TRASHED", "title": "The loom", "until": "2027-01-28T00:00:00Z" }),
+        ))
+        .expect("a trashing is awaited");
+
+        // then: only the idea gone holds it
+        assert!(!awaited.holds(&held(1)));
+        assert!(awaited.holds(&none_held()));
+    }
+
+    #[test]
+    fn a_restore_told_awaits_the_idea_back_at_its_version() {
+        // when: a restore is told
+        let awaited =
+            awaited(&a_frame(3, json!({ "name": "RESTORED" }))).expect("a restore is awaited");
+
+        // then: the ideas without it do not hold it
+        assert!(!awaited.holds(&none_held()));
+        // and: the idea back at its version does
+        assert!(awaited.holds(&held(3)));
     }
 
     #[test]

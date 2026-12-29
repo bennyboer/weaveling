@@ -171,6 +171,37 @@ impl IdeasCore {
         )
     }
 
+    /// Puts an idea into the project's trash, from where it can be restored for a while.
+    pub async fn trash(
+        &self,
+        id: &str,
+        expected: Option<Version>,
+        agent: &Agent,
+    ) -> Result<(), IdeasError> {
+        // TODO T5b
+        self.discard(id, expected, agent).await.map(|_| ())
+    }
+
+    /// Takes an idea out of the trash, back into its project.
+    pub async fn restore(&self, id: &str, agent: &Agent) -> Result<(), IdeasError> {
+        // TODO T5b
+        self.writable_idea(id, agent).await?;
+
+        Err(IdeasError::Events(ServiceError::Refused(
+            IdeaError::NotTrashed,
+        )))
+    }
+
+    /// Deletes an idea in the trash for good, before its time there is over.
+    pub async fn purge_now(&self, id: &str, agent: &Agent) -> Result<(), IdeasError> {
+        // TODO T5d
+        self.writable_idea(id, agent).await?;
+
+        Err(IdeasError::Events(ServiceError::Refused(
+            IdeaError::NotTrashed,
+        )))
+    }
+
     pub async fn may_follow(&self, project: &str, agent: &Agent) -> Result<bool, IdeasError> {
         Ok(self.authorizer.may(None, agent, Act::Read, project).await?)
     }

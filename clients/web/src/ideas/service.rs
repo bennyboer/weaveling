@@ -84,3 +84,19 @@ pub async fn delete(id: &IdeaId, on: u64) -> Result<(), ApiError> {
 
     Ok(())
 }
+
+/// Takes an idea out of the trash, back into its project.
+pub async fn restore(id: &str) -> Result<(), ApiError> {
+    let response = http::sent(Request::post(&format!("{IDEAS}/{id}/restore"))).await?;
+    http::checked(response, SUBJECT).await?;
+
+    Ok(())
+}
+
+/// Deletes an idea in the trash for good.
+pub async fn purge(id: &str) -> Result<(), ApiError> {
+    let response = http::sent(Request::post(&format!("{IDEAS}/{id}/purge"))).await?;
+    http::checked(response, SUBJECT).await?;
+
+    Ok(())
+}

@@ -70,6 +70,10 @@ pub enum IdeaError {
     AlreadyCaptured,
     #[error("a discarded idea accepts no changes")]
     Discarded,
+    #[error("an idea in the trash accepts no changes but being restored or purged")]
+    Trashed,
+    #[error("an idea not in the trash cannot be restored or purged")]
+    NotTrashed,
 }
 
 impl ProjectLink {

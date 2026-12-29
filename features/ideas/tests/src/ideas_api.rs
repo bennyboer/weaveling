@@ -746,3 +746,44 @@ async fn a_page_asked_for_after_something_that_is_no_idea_is_refused() {
     // then: it is refused as a bad request
     response.assert_status(StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn an_idea_not_in_the_trash_cannot_be_restored_or_purged() {
+    // given: a captured idea, not in the trash
+    let server = a_server();
+    let captured = an_idea(&server, "The Loom").await;
+
+    // then: restoring it is refused
+    refused_as(
+        server
+            .post(&format!("/ideas/{}/restore", captured.id))
+            .await,
+        StatusCode::CONFLICT,
+        refused::NOT_IN_THE_TRASH,
+    );
+    // and: so is purging it
+    refused_as(
+        server.post(&format!("/ideas/{}/purge", captured.id)).await,
+        StatusCode::CONFLICT,
+        refused::NOT_IN_THE_TRASH,
+    );
+}
+
+#[tokio::test]
+async fn restoring_or_purging_an_idea_nobody_captured_is_not_found() {
+    // given: a server
+    let server = a_server();
+
+    // then: restoring an idea nobody captured is not found
+    refused_as(
+        server.post(&format!("/ideas/{UNKNOWN_ID}/restore")).await,
+        StatusCode::NOT_FOUND,
+        "not-found",
+    );
+    // and: so is purging one
+    refused_as(
+        server.post(&format!("/ideas/{UNKNOWN_ID}/purge")).await,
+        StatusCode::NOT_FOUND,
+        "not-found",
+    );
+}
