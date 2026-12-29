@@ -15,7 +15,6 @@ use crate::writing::side::Side;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Question {
-    DeleteScene(SceneId),
     RemoveSection(SectionId),
     RemoveChosen {
         scenes: Vec<SceneId>,
@@ -43,7 +42,7 @@ pub struct RenamedTitles {
 enum Answer {
     Confirmed,
     TakenOut,
-    DeletedForGood,
+    Trashed,
     KeptMine,
     TakenTheirs,
     ShownElsewhere,
@@ -80,7 +79,6 @@ pub fn asking(desk: WritingDesk) -> impl IntoView {
                         .into_iter()
                         .map(|(label, answer)| {
                             html::button()
-                                .class(("danger", answer == Answer::DeletedForGood))
                                 .on(ev::click, move |_| {
                                     desk.margin.return_to_writing();
                                     answered(question.get_value(), answer, desk, |to| {
@@ -128,7 +126,6 @@ fn loose_and_at(scene: &SceneId) -> String {
 
 fn offered(question: &Question, desk: WritingDesk) -> Vec<(&'static str, Answer)> {
     match question {
-        Question::DeleteScene(_) => vec![("answer-delete", Answer::DeletedForGood)],
         Question::RemoveSection(_) => vec![("answer-remove", Answer::Confirmed)],
         Question::RemovedMeanwhile { .. } => vec![("answer-show-it", Answer::ShownElsewhere)],
         Question::PlaceGone(_) => vec![
@@ -142,24 +139,15 @@ fn offered(question: &Question, desk: WritingDesk) -> Vec<(&'static str, Answer)
         Question::RemoveChosen { .. } => match desk.side {
             Side::Book => vec![
                 ("answer-take-out", Answer::TakenOut),
-                ("answer-delete-for-good", Answer::DeletedForGood),
+                ("answer-move-to-trash", Answer::Trashed),
             ],
-            Side::Loose => vec![("answer-delete-for-good", Answer::DeletedForGood)],
+            Side::Loose => vec![("answer-move-to-trash", Answer::Trashed)],
         },
     }
 }
 
 fn worded(question: &Question, desk: WritingDesk) -> (&'static str, String) {
     match question {
-        Question::DeleteScene(scene) => {
-            let shown = untrack(|| desk.labels.of_scene(scene)).shown;
-            let told = match shown.trim() {
-                "" => speech::say("asked-delete-scene-told-unnamed"),
-                shown => speech::say_with("asked-delete-scene-told", &[("scene", shown.into())]),
-            };
-
-            ("asked-delete-scene", told)
-        }
         Question::RemovedMeanwhile { title, scene } => (
             "removed-meanwhile",
             removed_meanwhile_told(title, scene, desk),
@@ -245,10 +233,6 @@ fn chosen_told(scenes: usize, sections: usize, side: Side) -> Vec<&'static str> 
 
 fn answered(question: Question, answer: Answer, desk: WritingDesk, go_to: impl Fn(&str)) {
     match question {
-        Question::DeleteScene(scene) => match desk.side {
-            Side::Book => desk.structure.delete(scene),
-            Side::Loose => desk.loose.delete(scene),
-        },
         Question::RemovedMeanwhile { scene, .. } => go_to(&loose_and_at(&scene)),
         Question::PlaceGone(unplaced) => match answer {
             Answer::PutAtTheEnd => desk.beginnings.put_at_the_end(unplaced),
@@ -287,7 +271,8 @@ fn renamed(titles: RenamedTitles, answer: Answer, desk: WritingDesk) {
     }
 }
 
-/// The chosen scenes taken out of the book or deleted, and the chosen sections removed, the last first.
+/// The chosen scenes taken out of the book or moved into the trash, and the chosen sections removed,
+/// the last first.
 fn removed_chosen(
     scenes: Vec<SceneId>,
     sections: Vec<SectionId>,
@@ -295,23 +280,13 @@ fn removed_chosen(
     desk: WritingDesk,
 ) {
     desk.choosing.let_go();
-    match (answer, desk.side) {
-        (Answer::TakenOut, _) => {
-            desk.loose.include(scenes.clone());
-            for scene in scenes {
-                desk.structure.take_out(scene);
-            }
+    if answer == Answer::TakenOut {
+        desk.loose.include(scenes.clone());
+        for scene in scenes {
+            desk.structure.take_out(scene);
         }
-        (_, Side::Book) => {
-            for scene in scenes {
-                desk.structure.delete(scene);
-            }
-        }
-        (_, Side::Loose) => {
-            for scene in scenes {
-                desk.loose.delete(scene);
-            }
-        }
+    } else {
+        crate::writing::trashed::trash(desk, scenes);
     }
     for section in sections.into_iter().rev() {
         desk.structure.remove(section);

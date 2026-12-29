@@ -334,18 +334,17 @@ test("a scene outside the book is brought into the section chosen, and the curso
   ).toHaveCount(0);
 });
 
-test("a scene outside the book is deleted after asking", async ({ page }) => {
-  // given: deleting a scene outside the book asked
+test("a scene outside the book is deleted at once", async ({ page }) => {
+  // given: a scene outside the book
   await aNewProject(page, "LooseDelete");
   await aBookWithScenes(page, { "Part One": 1 });
   const loose = await aLooseScene(page);
   await openTheWritingView(page);
   await openTheLooseSide(page);
-  await sceneActions(page, loose).click();
-  await menuItem(page, "Delete scene").click();
 
   // when: it is deleted
-  await asked(page).getByRole("button", { name: "Delete" }).click();
+  await sceneActions(page, loose).click();
+  await menuItem(page, "Delete scene").click();
 
   // then: it is gone
   await expect(scene(page, loose)).toHaveCount(0);

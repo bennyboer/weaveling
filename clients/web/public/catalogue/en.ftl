@@ -406,10 +406,7 @@ answer-show-it = Show it
 answer-discard = Discard
 answer-put-at-end = Put it at the end of the work
 answer-take-out = Take out of the work
-answer-delete-for-good = Delete for good
-asked-delete-scene = Delete this scene?
-asked-delete-scene-told-unnamed = This scene and everything written in it will be gone for good. Deleting cannot be undone.
-asked-delete-scene-told = “{ $scene }” and everything written in it will be gone for good. Deleting cannot be undone.
+answer-move-to-trash = Move to trash
 removed-meanwhile = Removed in the meantime
 removed-meanwhile-told-unnamed = Someone else removed “{ $section }”. Your scene is now among the scenes not in the work.
 removed-meanwhile-told = Someone else removed “{ $section }”. Your scene “{ $scene }” is now among the scenes not in the work.
@@ -439,8 +436,8 @@ chosen-both =
        *[other] { $sections } sections
     } are chosen.
 chosen-whole = Each section is removed together with the sections inside it and all their scenes.
-chosen-ways-book = If you take them out of the work, the scenes move to the scenes not in the work. If you delete them, they and everything written in them are gone for good. This cannot be undone.
-chosen-ways-loose = If you delete them, they and everything written in them are gone for good. This cannot be undone.
+chosen-ways-book = If you take them out of the work, the scenes move to the scenes not in the work. If you move them to the trash, you can restore them there for 30 days.
+chosen-ways-loose = If you move them to the trash, you can restore them there for 30 days.
 placing = Bring into the work
 placing-told-unnamed = The scene goes at the end of the section you choose.
 placing-told = “{ $scene }” goes at the end of the section you choose.
@@ -842,6 +839,14 @@ refusal-acknowledge = Acknowledge
 alarm-note = Some changes could not be applied.
 alarm-show = Show
 toast-later = Later
+toast-undo = Undo
+toast-open-trash = Open trash
+scene-trashed = “{ $scene }” went into the trash. You can restore it there for 30 days.
+scene-trashed-unnamed = The scene went into the trash. You can restore it there for 30 days.
+scenes-trashed = { $count ->
+        [one] 1 scene went into the trash. You can restore it there for 30 days.
+       *[other] { $count } scenes went into the trash. You can restore them there for 30 days.
+    }
 updated-note = Weaveling was updated.
 updated-reload = Reload
 updated-view-hint = This tab still runs the version before. Reload the page to open this view.

@@ -5,9 +5,9 @@ const SOON: Duration = Duration::days(3);
 
 /// What kind of thing lies in a project's trash, which decides which feature restores it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[expect(dead_code, reason = "made once T7 lists the trash")]
 pub enum TrashedKind {
     Scene,
+    #[expect(dead_code, reason = "made once T4 deletes ideas")]
     Idea,
 }
 

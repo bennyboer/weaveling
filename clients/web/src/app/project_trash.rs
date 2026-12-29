@@ -75,7 +75,7 @@ impl ProjectTrash {
         task::spawn_local(async move {
             let settled = match for_good {
                 true => service::delete_now(&trashed).await,
-                false => service::restore(&trashed).await,
+                false => service::restore(trashed.kind, &trashed.id).await,
             };
             _ = self.busy.try_update(|busy| busy.remove(&trashed.id));
             match settled {

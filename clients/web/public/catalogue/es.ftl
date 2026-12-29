@@ -406,10 +406,7 @@ answer-show-it = Mostrarla
 answer-discard = Descartar
 answer-put-at-end = Ponerla al final de la obra
 answer-take-out = Sacar de la obra
-answer-delete-for-good = Eliminar para siempre
-asked-delete-scene = ¿Eliminar esta escena?
-asked-delete-scene-told-unnamed = Esta escena y todo lo escrito en ella desaparecerán para siempre. Eliminarla no se puede deshacer.
-asked-delete-scene-told = «{ $scene }» y todo lo escrito en ella desaparecerán para siempre. Eliminarla no se puede deshacer.
+answer-move-to-trash = Mover a la papelera
 removed-meanwhile = Quitada mientras tanto
 removed-meanwhile-told-unnamed = Alguien más quitó «{ $section }». Tu escena está ahora entre las escenas que no están en la obra.
 removed-meanwhile-told = Alguien más quitó «{ $section }». Tu escena «{ $scene }» está ahora entre las escenas que no están en la obra.
@@ -439,8 +436,8 @@ chosen-both =
        *[other] { $sections } secciones
     } elegidas.
 chosen-whole = Cada sección se quita junto con las secciones que contiene y todas sus escenas.
-chosen-ways-book = Si las sacas de la obra, las escenas pasan a las escenas que no están en la obra. Si las eliminas, ellas y todo lo escrito en ellas desaparecen para siempre. Esto no se puede deshacer.
-chosen-ways-loose = Si las eliminas, ellas y todo lo escrito en ellas desaparecen para siempre. Esto no se puede deshacer.
+chosen-ways-book = Si las sacas de la obra, las escenas pasan a las escenas que no están en la obra. Si las mueves a la papelera, puedes restaurarlas allí durante 30 días.
+chosen-ways-loose = Si las mueves a la papelera, puedes restaurarlas allí durante 30 días.
 placing = Llevar a la obra
 placing-told-unnamed = La escena va al final de la sección que elijas.
 placing-told = «{ $scene }» va al final de la sección que elijas.
@@ -842,6 +839,14 @@ refusal-acknowledge = Confirmar
 alarm-note = Algunos cambios no se pudieron aplicar.
 alarm-show = Mostrar
 toast-later = Más tarde
+toast-undo = Deshacer
+toast-open-trash = Abrir la papelera
+scene-trashed = «{ $scene }» está en la papelera. Puedes restaurarla allí durante 30 días.
+scene-trashed-unnamed = La escena está en la papelera. Puedes restaurarla allí durante 30 días.
+scenes-trashed = { $count ->
+        [one] 1 escena está en la papelera. Puedes restaurarla allí durante 30 días.
+       *[other] { $count } escenas están en la papelera. Puedes restaurarlas allí durante 30 días.
+    }
 updated-note = Weaveling se ha actualizado.
 updated-reload = Recargar
 updated-view-hint = Esta pestaña aún usa la versión anterior. Recarga la página para abrir esta vista.

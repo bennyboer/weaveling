@@ -112,10 +112,10 @@ impl Alarm {
         let raised = self.toasts.raise(
             Kind::Urgent,
             Arc::new(move || speech.say("alarm-note")),
-            Some(Answer {
+            vec![Answer {
                 label: Arc::new(move || speech.say("alarm-show")),
                 chosen: Arc::new(move || self.start_looking()),
-            }),
+            }],
         );
         self.noted.set_value(Some(raised));
     }

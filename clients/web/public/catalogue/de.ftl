@@ -406,10 +406,7 @@ answer-show-it = Zeigen
 answer-discard = Verwerfen
 answer-put-at-end = Ans Ende des Werks stellen
 answer-take-out = Aus dem Werk nehmen
-answer-delete-for-good = Endgültig löschen
-asked-delete-scene = Diese Szene löschen?
-asked-delete-scene-told-unnamed = Diese Szene und alles, was darin steht, ist dann für immer weg. Löschen lässt sich nicht rückgängig machen.
-asked-delete-scene-told = „{ $scene }“ und alles, was darin steht, ist dann für immer weg. Löschen lässt sich nicht rückgängig machen.
+answer-move-to-trash = In den Papierkorb
 removed-meanwhile = Inzwischen entfernt
 removed-meanwhile-told-unnamed = Jemand anderes hat „{ $section }“ entfernt. Deine Szene findest du jetzt bei den Szenen, die nicht im Werk stehen.
 removed-meanwhile-told = Jemand anderes hat „{ $section }“ entfernt. Deine Szene „{ $scene }“ findest du jetzt bei den Szenen, die nicht im Werk stehen.
@@ -439,8 +436,8 @@ chosen-both =
        *[other] { $sections } Abschnitte
     } sind gewählt.
 chosen-whole = Jeder Abschnitt wird zusammen mit den Abschnitten darin und all ihren Szenen entfernt.
-chosen-ways-book = Nimmst du sie aus dem Werk, kommen die Szenen zu denen, die nicht im Werk stehen. Löschst du sie, sind sie und alles, was darin steht, endgültig weg. Das lässt sich nicht rückgängig machen.
-chosen-ways-loose = Löschst du sie, sind sie und alles, was darin steht, endgültig weg. Das lässt sich nicht rückgängig machen.
+chosen-ways-book = Nimmst du sie aus dem Werk, kommen die Szenen zu denen, die nicht im Werk stehen. Legst du sie in den Papierkorb, kannst du sie dort 30 Tage lang wiederherstellen.
+chosen-ways-loose = Legst du sie in den Papierkorb, kannst du sie dort 30 Tage lang wiederherstellen.
 placing = Ins Werk holen
 placing-told-unnamed = Die Szene kommt ans Ende des Abschnitts, den du wählst.
 placing-told = „{ $scene }“ kommt ans Ende des Abschnitts, den du wählst.
@@ -839,6 +836,14 @@ refusal-acknowledge = Als gesehen markieren
 alarm-note = Einige Änderungen konnten nicht übernommen werden.
 alarm-show = Anzeigen
 toast-later = Später
+toast-undo = Rückgängig
+toast-open-trash = Papierkorb öffnen
+scene-trashed = „{ $scene }“ liegt jetzt im Papierkorb. Dort kannst du die Szene 30 Tage lang wiederherstellen.
+scene-trashed-unnamed = Die Szene liegt jetzt im Papierkorb. Dort kannst du sie 30 Tage lang wiederherstellen.
+scenes-trashed = { $count ->
+        [one] 1 Szene liegt jetzt im Papierkorb. Dort kannst du sie 30 Tage lang wiederherstellen.
+       *[other] { $count } Szenen liegen jetzt im Papierkorb. Dort kannst du sie 30 Tage lang wiederherstellen.
+    }
 updated-note = Weaveling wurde aktualisiert.
 updated-reload = Neu laden
 updated-view-hint = Dieser Tab läuft noch mit der Version davor. Lade die Seite neu, um diese Ansicht zu öffnen.

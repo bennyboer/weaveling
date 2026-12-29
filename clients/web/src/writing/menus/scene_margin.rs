@@ -13,7 +13,6 @@ use crate::writing::margin::{Marked, Menu};
 use crate::writing::menus::feedback_flag;
 use crate::writing::menus::margin_menu;
 use crate::writing::menus::margin_menu::{Face, MarginMenu};
-use crate::writing::question::Question;
 use crate::writing::side::Side;
 
 pub fn scene_margin(scene: SceneId, desk: WritingDesk) -> impl IntoView {
@@ -52,7 +51,8 @@ fn grip(scene: StoredValue<SceneId>, desk: WritingDesk) -> impl IntoView {
         .child(icons::mark(Icon::Grip))
 }
 
-/// What may be done with a scene: renamed, taken out of the book or brought in, shared, deleted.
+/// What may be done with a scene: renamed, taken out of the book or brought in, shared,
+/// moved into the trash.
 fn scene_actions(scene: StoredValue<SceneId>, desk: WritingDesk) -> AnyView {
     (
         margin_menu::item("menu-rename", false, move || {
@@ -77,7 +77,8 @@ fn scene_actions(scene: StoredValue<SceneId>, desk: WritingDesk) -> AnyView {
             })
         }),
         margin_menu::item("menu-delete-scene", true, move || {
-            desk.margin.ask(Question::DeleteScene(scene.get_value()))
+            desk.margin.close();
+            crate::writing::trashed::trash(desk, vec![scene.get_value()]);
         }),
     )
         .into_any()

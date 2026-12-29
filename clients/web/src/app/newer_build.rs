@@ -42,10 +42,10 @@ pub fn offering_a_newer_build() {
         toasts.raise(
             Kind::Update,
             Arc::new(move || speech.say("updated-note")),
-            Some(Answer {
+            vec![Answer {
                 label: Arc::new(move || speech.say("updated-reload")),
                 chosen: Arc::new(move || crate::app::newer_build::reloaded_once_settled(unsent)),
-            }),
+            }],
         );
     });
 }

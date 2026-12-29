@@ -172,9 +172,9 @@ test("a scene taken out of the work leaves the flow but is kept", async ({
   expect((await sceneOnServer(page, first)).status()).toBe(200);
 });
 
-test("deleting a scene asks first, and Cancel keeps it", async ({ page }) => {
+test("deleting a scene asks nothing and tells it went into the trash", async ({ page }) => {
   // given: a named scene open in the writing view
-  await aNewProject(page, "DeleteCancel");
+  await aNewProject(page, "DeleteTold");
   const scenes = await aBookWithScenes(page, { "Part One": 1 });
   const [only] = scenes["Part One"];
   await titled(page, only, "The arrival");
@@ -183,16 +183,22 @@ test("deleting a scene asks first, and Cancel keeps it", async ({ page }) => {
   // when: deleting it is chosen
   await sceneActions(page, only).click();
   await menuItem(page, "Delete scene").click();
-  // then: the question names it
-  await expect(asked(page)).toContainText("“The arrival”");
-  // when: it is cancelled
-  await asked(page).getByRole("button", { name: "Cancel" }).click();
 
-  // then: the question goes
+  // then: nothing is asked
   await expect(asked(page)).toHaveCount(0);
-  // and: the scene is kept
-  await expect(scene(page, only)).toBeVisible();
-  expect((await sceneOnServer(page, only)).status()).toBe(200);
+  // and: a toast names it, and where it went
+  const told = page.locator(".toast.info");
+  await expect(told).toContainText(
+    "“The arrival” went into the trash. You can restore it there for 30 days.",
+  );
+  await expect(told.locator(".answer")).toHaveText(["Open trash", "Undo"]);
+
+  // when: the trash is opened from it
+  await told.getByRole("button", { name: "Open trash" }).click();
+
+  // then: the trash of the project shows
+  await expect(page).toHaveURL(/\/projects\/[^/]+\/trash$/);
+  await expect(page.getByRole("heading", { name: "Trash", exact: true })).toBeVisible();
 });
 
 test("a deleted scene is gone from the book and for good", async ({ page }) => {
@@ -206,7 +212,6 @@ test("a deleted scene is gone from the book and for good", async ({ page }) => {
   // when: the first is deleted
   await sceneActions(page, first).click();
   await menuItem(page, "Delete scene").click();
-  await asked(page).getByRole("button", { name: "Delete" }).click();
 
   // then: it is gone from the book
   await expect(scene(page, first)).toHaveCount(0);
@@ -532,12 +537,12 @@ test("an open margin menu lies above the titles beside the scenes", async ({
 test("the writing view's dialogs speak in the same type as every other dialog", async ({
   page,
 }) => {
-  // given: a scene open in the writing view
-  const scenes = await aBookInTheWritingView(page, "SameType", { "Part One": 1 });
+  // given: a section with a scene open in the writing view
+  await aBookInTheWritingView(page, "SameType", { "Part One": 1 });
 
-  // when: deleting it is asked
-  await sceneActions(page, scenes["Part One"][0]).click();
-  await menuItem(page, "Delete scene").click();
+  // when: removing the section is asked
+  await sectionActions(page, "Part One").click();
+  await menuItem(page, "Remove section").click();
   const told = asked(page).locator("p");
   await expect(told).toBeVisible();
 

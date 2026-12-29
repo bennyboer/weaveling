@@ -408,7 +408,7 @@ test("Delete asks first, naming what is chosen, and Cancel keeps it chosen", asy
   await expect(removing(page).locator(".dialog-actions").getByRole("button")).toHaveText([
     "Cancel",
     "Take out of the work",
-    "Delete for good",
+    "Move to trash",
   ]);
   // when: the question is cancelled
   await removing(page).getByRole("button", { name: "Cancel" }).click();
@@ -467,7 +467,7 @@ test("taken out of the work, the chosen scenes wait among those not in it", asyn
   ).toContainText("2");
 });
 
-test("deleted for good, the chosen scenes are gone", async ({ page }) => {
+test("moved to the trash, the chosen scenes are gone from the book", async ({ page }) => {
   // given: two of three scenes chosen and asked about
   const [first, second, third] = await aBook(page, "ForGood", 3);
   await written(page, second, "Two.");
@@ -475,8 +475,8 @@ test("deleted for good, the chosen scenes are gone", async ({ page }) => {
   await page.keyboard.press("Shift+ArrowDown");
   await page.keyboard.press("Delete");
 
-  // when: they are deleted for good
-  await removing(page).getByRole("button", { name: "Delete for good" }).click();
+  // when: they are moved to the trash
+  await removing(page).getByRole("button", { name: "Move to trash" }).click();
 
   // then: the book keeps only the first
   await expect.poll(() => theBook(page)).toEqual([["Part One", [first]]]);
@@ -523,7 +523,7 @@ test("a chosen heading removes its section with the sections inside it and all t
   await page.keyboard.press("Delete");
   // then: the question names the scenes and sections chosen
   await expect(removing(page).locator("p")).toHaveText(
-    "2 scenes and 2 sections are chosen. Each section is removed together with the sections inside it and all their scenes. If you take them out of the work, the scenes move to the scenes not in the work. If you delete them, they and everything written in them are gone for good. This cannot be undone.",
+    "2 scenes and 2 sections are chosen. Each section is removed together with the sections inside it and all their scenes. If you take them out of the work, the scenes move to the scenes not in the work. If you move them to the trash, you can restore them there for 30 days.",
   );
   // when: they are taken out of the work
   await removing(page)
@@ -559,11 +559,11 @@ test("headings chosen without a scene among them are asked about as sections alo
 
   // then: the question names the sections alone
   await expect(removing(page).locator("p")).toHaveText(
-    "2 sections are chosen. Each section is removed together with the sections inside it and all their scenes. If you take them out of the work, the scenes move to the scenes not in the work. If you delete them, they and everything written in them are gone for good. This cannot be undone.",
+    "2 sections are chosen. Each section is removed together with the sections inside it and all their scenes. If you take them out of the work, the scenes move to the scenes not in the work. If you move them to the trash, you can restore them there for 30 days.",
   );
 });
 
-test("outside the book, chosen scenes can only be deleted for good", async ({
+test("outside the book, chosen scenes can only be moved to the trash", async ({
   page,
 }) => {
   // given: a scene outside the book, chosen
@@ -580,16 +580,16 @@ test("outside the book, chosen scenes can only be deleted for good", async ({
   // when: Delete is pressed
   await page.keyboard.press("Delete");
 
-  // then: the question offers only deleting for good
+  // then: the question offers only moving them to the trash
   await expect(removing(page).locator("p")).toHaveText(
-    "1 scene is chosen. If you delete them, they and everything written in them are gone for good. This cannot be undone.",
+    "1 scene is chosen. If you move them to the trash, you can restore them there for 30 days.",
   );
   await expect(removing(page).locator(".dialog-actions").getByRole("button")).toHaveText([
     "Cancel",
-    "Delete for good",
+    "Move to trash",
   ]);
-  // when: it is deleted for good
-  await removing(page).getByRole("button", { name: "Delete for good" }).click();
+  // when: it is moved to the trash
+  await removing(page).getByRole("button", { name: "Move to trash" }).click();
   // then: the scene is gone
   await expect.poll(() => sceneExists(page, first)).toBe(false);
 });

@@ -406,10 +406,7 @@ answer-show-it = Mostrar
 answer-discard = Descartar
 answer-put-at-end = Colocar no fim da obra
 answer-take-out = Tirar da obra
-answer-delete-for-good = Excluir para sempre
-asked-delete-scene = Excluir esta cena?
-asked-delete-scene-told-unnamed = Esta cena e tudo o que está escrito nela serão apagados para sempre. A exclusão não pode ser desfeita.
-asked-delete-scene-told = “{ $scene }” e tudo o que está escrito nela serão apagados para sempre. A exclusão não pode ser desfeita.
+answer-move-to-trash = Mover para a lixeira
 removed-meanwhile = Removida nesse meio-tempo
 removed-meanwhile-told-unnamed = Outra pessoa removeu “{ $section }”. Sua cena agora está entre as cenas que não estão na obra.
 removed-meanwhile-told = Outra pessoa removeu “{ $section }”. Sua cena “{ $scene }” agora está entre as cenas que não estão na obra.
@@ -439,8 +436,8 @@ chosen-both =
        *[other] { $sections } seções
     } escolhidas.
 chosen-whole = Cada seção é removida junto com as seções dentro dela e todas as suas cenas.
-chosen-ways-book = Se você tirá-las da obra, as cenas vão para as cenas que não estão na obra. Se você excluí-las, elas e tudo o que está escrito nelas somem de vez. Isso não pode ser desfeito.
-chosen-ways-loose = Se você excluí-las, elas e tudo o que está escrito nelas somem de vez. Isso não pode ser desfeito.
+chosen-ways-book = Se você tirá-las da obra, as cenas vão para as cenas que não estão na obra. Se você movê-las para a lixeira, pode restaurá-las lá por 30 dias.
+chosen-ways-loose = Se você movê-las para a lixeira, pode restaurá-las lá por 30 dias.
 placing = Levar para a obra
 placing-told-unnamed = A cena vai para o fim da seção que você escolher.
 placing-told = “{ $scene }” vai para o fim da seção que você escolher.
@@ -842,6 +839,14 @@ refusal-acknowledge = Confirmar
 alarm-note = Algumas alterações não puderam ser aplicadas.
 alarm-show = Mostrar
 toast-later = Depois
+toast-undo = Desfazer
+toast-open-trash = Abrir a lixeira
+scene-trashed = “{ $scene }” está na lixeira. Você pode restaurá-la lá por 30 dias.
+scene-trashed-unnamed = A cena está na lixeira. Você pode restaurá-la lá por 30 dias.
+scenes-trashed = { $count ->
+        [one] 1 cena está na lixeira. Você pode restaurá-la lá por 30 dias.
+       *[other] { $count } cenas estão na lixeira. Você pode restaurá-las lá por 30 dias.
+    }
 updated-note = O Weaveling foi atualizado.
 updated-reload = Recarregar
 updated-view-hint = Esta aba ainda usa a versão anterior. Recarregue a página para abrir esta tela.

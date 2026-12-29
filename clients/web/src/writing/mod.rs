@@ -53,6 +53,7 @@ mod sharing;
 pub mod side;
 mod status_note;
 mod structure;
+mod trashed;
 mod typewriter;
 mod viewport;
 mod walk;

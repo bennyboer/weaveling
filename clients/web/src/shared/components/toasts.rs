@@ -27,7 +27,7 @@ pub enum Kind {
 /// What a toast or its button says, in the language read now.
 pub type Said = Arc<dyn Fn() -> String + Send + Sync>;
 
-/// The button of a toast that does what it tells of, beside the one that dismisses it.
+/// A button of a toast that does what it tells of, beside the one that dismisses it.
 #[derive(Clone)]
 pub struct Answer {
     pub label: Said,
@@ -43,7 +43,7 @@ struct Toast {
     raised: Raised,
     kind: Kind,
     saying: Said,
-    answer: Option<Answer>,
+    answers: Vec<Answer>,
 }
 
 /// The toasts at the foot of the page, the newest last, at most two at once.
@@ -70,12 +70,18 @@ impl Toasts {
 
     /// Tells something in passing, as an info toast.
     pub fn tell(self, saying: String) {
-        let raised = self.raise(Kind::Info, Arc::new(move || saying.clone()), None);
+        self.tell_answerable(Arc::new(move || saying.clone()), Vec::new());
+    }
+
+    /// Tells something in passing that may still be acted on, as an info toast with its buttons,
+    /// the last of them the one most likely chosen.
+    pub fn tell_answerable(self, saying: Said, answers: Vec<Answer>) {
+        let raised = self.raise(Kind::Info, saying, answers);
         self.fading(raised);
     }
 
     /// Shows a toast that stays until it is dismissed or taken back.
-    pub fn raise(self, kind: Kind, saying: Said, answer: Option<Answer>) -> Raised {
+    pub fn raise(self, kind: Kind, saying: Said, answers: Vec<Answer>) -> Raised {
         self.raised.update_value(|raised| *raised += 1);
         let raised = Raised(self.raised.get_value());
         self.shown.update(|shown| {
@@ -86,7 +92,7 @@ impl Toasts {
                 raised,
                 kind,
                 saying,
-                answer,
+                answers,
             });
             while shown.len() > AT_MOST {
                 let oldest = shown
@@ -150,7 +156,7 @@ fn toast(toasts: Toasts, toast: Toast) -> impl IntoView {
         raised,
         kind,
         saying,
-        answer,
+        answers,
     } = toast;
     let (class, icon) = match kind {
         Kind::Info => ("toast info", Icon::Info),
@@ -178,14 +184,16 @@ fn toast(toasts: Toasts, toast: Toast) -> impl IntoView {
         .child((
             icons::mark(icon),
             html::span().class("saying").child(move || saying()),
-            crate::shared::components::toasts::answers(toasts, raised, kind, answer),
+            crate::shared::components::toasts::answers(toasts, raised, kind, answers),
         ))
 }
 
-/// The buttons of a toast: the one that does what it tells of, if any, and the one that puts it away.
+/// The buttons of a toast: those that do what it tells of, if any, the last of them marked
+/// as the one most likely chosen, and the one that puts it away.
 /// An update is put off for later, by a button that says so; any other toast is dismissed.
-fn answers(toasts: Toasts, raised: Raised, kind: Kind, answer: Option<Answer>) -> impl IntoView {
+fn answers(toasts: Toasts, raised: Raised, kind: Kind, answers: Vec<Answer>) -> impl IntoView {
     let later = kind == Kind::Update;
+    let last = answers.len().saturating_sub(1);
 
     html::div().class("answers").child((
         later.then(|| {
@@ -195,16 +203,21 @@ fn answers(toasts: Toasts, raised: Raised, kind: Kind, answer: Option<Answer>) -
                 .on(ev::click, move |_| toasts.take_back(raised))
                 .child(speech::said("toast-later"))
         }),
-        answer.map(|answer| {
-            html::button()
-                .r#type("button")
-                .class("answer primary")
-                .on(ev::click, move |_| {
-                    toasts.take_back(raised);
-                    (answer.chosen)();
-                })
-                .child(move || (answer.label)())
-        }),
+        answers
+            .into_iter()
+            .enumerate()
+            .map(|(at, answer)| {
+                html::button()
+                    .r#type("button")
+                    .class("answer")
+                    .class(("primary", at == last))
+                    .on(ev::click, move |_| {
+                        toasts.take_back(raised);
+                        (answer.chosen)();
+                    })
+                    .child(move || (answer.label)())
+            })
+            .collect::<Vec<_>>(),
         (!later).then(|| {
             html::button()
                 .r#type("button")
@@ -232,12 +245,12 @@ mod tests {
 
     fn info(toasts: Toasts, saying: &str) -> Raised {
         let saying = saying.to_owned();
-        toasts.raise(Kind::Info, Arc::new(move || saying.clone()), None)
+        toasts.raise(Kind::Info, Arc::new(move || saying.clone()), Vec::new())
     }
 
     fn urgent(toasts: Toasts, saying: &str) -> Raised {
         let saying = saying.to_owned();
-        toasts.raise(Kind::Urgent, Arc::new(move || saying.clone()), None)
+        toasts.raise(Kind::Urgent, Arc::new(move || saying.clone()), Vec::new())
     }
 
     #[test]

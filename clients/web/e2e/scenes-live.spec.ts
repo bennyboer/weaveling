@@ -10,7 +10,6 @@ import {
   sceneCatalogued,
 } from "./support/shell";
 import {
-  asked,
   flow,
   label,
   menuItem,
@@ -488,7 +487,6 @@ test("a scene deleted in another window goes from the book and is not offered ou
   // when: the first scene is deleted there
   await sceneActions(elsewhere, first).click();
   await menuItem(elsewhere, "Delete scene").click();
-  await asked(elsewhere).getByRole("button", { name: "Delete" }).click();
   await expect(scene(elsewhere, first)).toHaveCount(0);
 
   // then: it goes from the book here

@@ -1,6 +1,6 @@
 use crate::projects::model::ProjectId;
 use crate::shared::networking::http::ApiError;
-use crate::trash::model::Trashed;
+use crate::trash::model::{Trashed, TrashedKind};
 
 /// The scenes and ideas in a project's trash, the newest first.
 pub async fn in_project(_project: &ProjectId) -> Result<Vec<Trashed>, ApiError> {
@@ -9,7 +9,7 @@ pub async fn in_project(_project: &ProjectId) -> Result<Vec<Trashed>, ApiError> 
 }
 
 /// Takes a scene or an idea out of the trash, back where it was.
-pub async fn restore(_trashed: &Trashed) -> Result<(), ApiError> {
+pub async fn restore(_kind: TrashedKind, _id: &str) -> Result<(), ApiError> {
     // TODO T5 T6
     Ok(())
 }

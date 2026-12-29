@@ -406,10 +406,7 @@ answer-show-it = La montrer
 answer-discard = Abandonner
 answer-put-at-end = La mettre à la fin de l’œuvre
 answer-take-out = Retirer de l’œuvre
-answer-delete-for-good = Supprimer définitivement
-asked-delete-scene = Supprimer cette scène ?
-asked-delete-scene-told-unnamed = Cette scène et tout ce qui y est écrit disparaîtront pour de bon. La suppression est irréversible.
-asked-delete-scene-told = « { $scene } » et tout ce qui y est écrit disparaîtront pour de bon. La suppression est irréversible.
+answer-move-to-trash = Mettre à la corbeille
 removed-meanwhile = Supprimé entre-temps
 removed-meanwhile-told-unnamed = Quelqu’un d’autre a supprimé « { $section } ». Votre scène est maintenant parmi les scènes hors de l’œuvre.
 removed-meanwhile-told = Quelqu’un d’autre a supprimé « { $section } ». Votre scène « { $scene } » est maintenant parmi les scènes hors de l’œuvre.
@@ -439,8 +436,8 @@ chosen-both =
        *[other] { $sections } sections
     } sont choisies.
 chosen-whole = Chaque section est retirée avec les sections qu’elle contient et toutes leurs scènes.
-chosen-ways-book = Si vous les retirez de l’œuvre, les scènes rejoignent les scènes hors de l’œuvre. Si vous les supprimez, elles et tout ce qui y est écrit disparaissent pour de bon. C’est irréversible.
-chosen-ways-loose = Si vous les supprimez, elles et tout ce qui y est écrit disparaissent pour de bon. C’est irréversible.
+chosen-ways-book = Si vous les retirez de l’œuvre, les scènes rejoignent les scènes hors de l’œuvre. Si vous les mettez à la corbeille, vous pouvez les y restaurer pendant 30 jours.
+chosen-ways-loose = Si vous les mettez à la corbeille, vous pouvez les y restaurer pendant 30 jours.
 placing = Mettre dans l’œuvre
 placing-told-unnamed = La scène va à la fin de la section que vous choisissez.
 placing-told = « { $scene } » va à la fin de la section que vous choisissez.
@@ -839,6 +836,14 @@ refusal-acknowledge = Confirmer
 alarm-note = Certaines modifications n’ont pas pu être appliquées.
 alarm-show = Afficher
 toast-later = Plus tard
+toast-undo = Annuler
+toast-open-trash = Ouvrir la corbeille
+scene-trashed = « { $scene } » est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
+scene-trashed-unnamed = La scène est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
+scenes-trashed = { $count ->
+        [one] 1 scène est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
+       *[other] { $count } scènes sont dans la corbeille. Vous pouvez les y restaurer pendant 30 jours.
+    }
 updated-note = Weaveling a été mis à jour.
 updated-reload = Recharger
 updated-view-hint = Cet onglet utilise encore la version précédente. Rechargez la page pour ouvrir cette vue.

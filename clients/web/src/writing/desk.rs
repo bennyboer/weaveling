@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use leptos::prelude::*;
 use leptos::task;
 use statistics_contract::WordCountDTO;
@@ -79,6 +81,8 @@ pub struct WritingDesk {
     pub sharing: Sharing,
     pub connection: StoredValue<SyncConnection, LocalStorage>,
     pub toasts: Toasts,
+    /// Leads to the project's trash, from wherever in the view it is asked for.
+    pub open_trash: StoredValue<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl WritingDesk {
@@ -137,6 +141,7 @@ impl WritingDesk {
             sharing: Sharing::nothing(),
             connection: StoredValue::new_local(SyncConnection::new()),
             toasts: expect_context::<Toasts>(),
+            open_trash: StoredValue::new(crate::writing::trashed::opening_the_trash(project)),
         };
         drawer::keep_apart(desk.book_rail.drawer(), desk.inspector.drawer());
         desk.tell_the_connection_who_is_here();
