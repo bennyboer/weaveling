@@ -20,6 +20,18 @@ pub struct Wired {
     pub list: Arc<InMemoryTrashList>,
     pub transactions: Arc<dyn Transactions>,
     pub listing: Arc<dyn Listener>,
+    pub listeners: Vec<Arc<dyn Listener>>,
+}
+
+impl Wired {
+    /// The listener wired under the name given.
+    pub fn listener(&self, named: &str) -> Arc<dyn Listener> {
+        self.listeners
+            .iter()
+            .find(|listener| listener.named().as_str() == named)
+            .cloned()
+            .expect("the feature should wire this listener")
+    }
 }
 
 /// The trash with accounts, where who may read a project is what its access heard.
@@ -61,5 +73,6 @@ pub async fn a_workbench(access: InMemoryAccess) -> Wired {
         list,
         transactions,
         listing,
+        listeners: wired.listeners,
     }
 }

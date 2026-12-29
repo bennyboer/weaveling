@@ -622,6 +622,29 @@ async fn a_deleted_idea_leaves_the_listing() {
 }
 
 #[tokio::test]
+async fn a_restored_idea_is_listed_again() {
+    // given: a captured idea, deleted
+    let server = a_server();
+    let restored = an_idea(&server, "The Loom").await;
+    server
+        .delete(&format!("/ideas/{}", restored.id))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // when: it is restored
+    server
+        .post(&format!("/ideas/{}/restore", restored.id))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: it is listed again
+    let listed = server.listed("project_1").await;
+
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, restored.id);
+}
+
+#[tokio::test]
 async fn a_refused_change_leaves_the_listing_alone() {
     // given: a captured idea
     let server = a_server();

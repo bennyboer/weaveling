@@ -190,13 +190,19 @@ async fn a_scene_is_listed_until_it_is_restored_or_deleted_for_good() {
     // when: a scene's trashing is heard
     hearing.hears(scene_trashed(4, 1_000)).await;
 
-    // then: it is listed with who deleted it
-    let listed = hearing.listed().await;
+    // then: it is listed as the scenes feature told it, with who deleted it
     assert_eq!(
-        (listed[0].kind, listed[0].title.as_str()),
-        (Kind::Scene, "Chapter One")
+        hearing.listed().await,
+        vec![Listed {
+            kind: Kind::Scene,
+            id: "scene_1".to_owned(),
+            project: ProjectLink::from(PROJECT),
+            title: "Chapter One".to_owned(),
+            deleted_by: Some("account_ada".to_owned()),
+            trashed_at: clock::at(1_000),
+            until: clock::at(31_000),
+        }]
     );
-    assert_eq!(listed[0].deleted_by.as_deref(), Some("account_ada"));
 
     // when: its restoring is heard
     hearing

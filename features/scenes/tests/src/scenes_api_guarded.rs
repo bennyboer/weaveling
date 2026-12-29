@@ -232,6 +232,60 @@ async fn an_author_creates_retitles_links_unlinks_and_deletes() {
 }
 
 #[tokio::test]
+async fn only_an_author_restores_or_purges_a_scene_in_the_trash() {
+    // given: a scene ada deleted, and a reader and an outsider of its project
+    let wired = a_workbench().await;
+    wired
+        .ada
+        .delete(&format!("/scenes/{}", wired.scene))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    let outsider = TestServer::new(
+        scenes_rest::router(wired.scenes.clone())
+            .served_as(Agent::Account(AccountId::from("account_bo"))),
+    );
+    wired
+        .kept
+        .give(&wired.scenes, PROJECT, "account_grace", Some(Role::Reader))
+        .await;
+
+    // when: the reader restores it and purges it
+    let restored = wired
+        .grace
+        .post(&format!("/scenes/{}/restore", wired.scene))
+        .await;
+    let purged = wired
+        .grace
+        .post(&format!("/scenes/{}/purge", wired.scene))
+        .await;
+
+    // then: both are refused as needing an author
+    for refused in [restored, purged] {
+        refused.assert_status(StatusCode::FORBIDDEN);
+        assert_eq!(refused.json::<Value>()["type"], "not-an-author");
+    }
+
+    // when: the outsider tries the same
+    let restored = outsider
+        .post(&format!("/scenes/{}/restore", wired.scene))
+        .await;
+    let purged = outsider
+        .post(&format!("/scenes/{}/purge", wired.scene))
+        .await;
+
+    // then: the scene is not there for them
+    for refused in [restored, purged] {
+        refused.assert_status(StatusCode::NOT_FOUND);
+    }
+    // and: the scene still lies in the trash
+    wired
+        .ada
+        .get(&format!("/scenes/{}", wired.scene))
+        .await
+        .assert_status(StatusCode::CONFLICT);
+}
+
+#[tokio::test]
 async fn whom_to_let_in_not_being_known_is_a_failure_not_a_no() {
     // given: a project whose roles cannot be learned
     let wired = a_workbench().await;

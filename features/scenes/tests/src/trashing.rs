@@ -159,6 +159,18 @@ async fn a_scene_in_the_trash_is_neither_read_nor_changed_nor_written_in() {
     // and: it is not there to be written in live
     refused_as(bench.scenes.open(&id).await, not_found);
     refused_as(bench.scenes.apply(&id, &[0, 0]).await, not_found);
+    // and: no idea is linked to it or unlinked from it
+    refused_as(
+        bench.scenes.link(&id, "idea_1", None, &Agent::Local).await,
+        in_the_trash,
+    );
+    refused_as(
+        bench
+            .scenes
+            .unlink(&id, "idea_1", None, &Agent::Local)
+            .await,
+        in_the_trash,
+    );
 }
 
 #[tokio::test]
