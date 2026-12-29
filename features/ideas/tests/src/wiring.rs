@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use access::{AccessAuthorizer, InMemoryAccess, KnownAccess};
 use admission::Routes;
-use chores::InMemoryChoreLeases;
+use chores::{Chore, InMemoryChoreLeases};
 use clock::Clock;
 use eventsourcing::InMemoryEventStore;
 use ideas_catalog::InMemoryIdeaCatalog;
@@ -16,6 +16,7 @@ use trash_keeping::InMemoryTrash;
 use wiring::{Context, Heard, Messaging, Secrets};
 
 const CATALOGUING: &str = "catalogue-idea";
+const PURGING: &str = "purge-the-ideas-trash";
 
 pub struct Wired {
     pub ideas: IdeasCore,
@@ -25,6 +26,7 @@ pub struct Wired {
     pub consuming: DeliveryConsumer,
     pub catalog: Arc<InMemoryIdeaCatalog>,
     pub trash: Arc<InMemoryTrash>,
+    pub purging: Arc<dyn Chore>,
     pub projector: Arc<dyn Listener>,
 }
 
@@ -92,6 +94,12 @@ pub fn a_workbench_keeping(
         .find(|listener| listener.named().as_str() == CATALOGUING)
         .cloned()
         .expect("the feature should wire a catalog projector");
+    let purging = wired
+        .chores
+        .iter()
+        .find(|chore| chore.named() == PURGING)
+        .cloned()
+        .expect("the feature should wire the purge of its trash");
 
     Wired {
         ideas: ideas_wiring::core(&ports, &context),
@@ -103,6 +111,7 @@ pub fn a_workbench_keeping(
         consuming: DeliveryConsumer::new(dispatcher.clone(), deliveries, context.clock.clone()),
         catalog,
         trash,
+        purging,
         projector,
     }
 }

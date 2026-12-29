@@ -7830,6 +7830,7 @@ dependencies = [
 name = "weaveling-ideas-wiring"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "sqlx",
  "time",
  "weaveling-chores",

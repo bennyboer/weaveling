@@ -9,7 +9,7 @@ mod title;
 #[cfg(test)]
 mod idea_tests;
 
-pub use catalog::{CatalogError, IdeaCatalog, IdeaSummary};
+pub use catalog::{CatalogError, IdeaCatalog, IdeaSummary, InTheTrash};
 pub use error::IdeasError;
 pub use id::IdeaId;
 pub use idea::{Idea, IdeaCommand, IdeaError, IdeaEvent, KIND, ProjectLink};

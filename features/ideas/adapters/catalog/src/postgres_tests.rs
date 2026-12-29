@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use ideas_core::{IdeaCatalog, IdeaId, ProjectLink};
+use ideas_core::{IdeaCatalog, IdeaId, InTheTrash, ProjectLink};
 use projects_support::{KnownProjects, PostgresKnownProjects};
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
@@ -109,8 +109,8 @@ async fn a_batch_is_read_straight_out_of_the_index() {
     }
 
     sqlx::query(
-        "INSERT INTO idea_summaries (idea, version, project, title)
-         SELECT held, 1, 'project_' || (ordinality % 8), 'An idea'
+        "INSERT INTO idea_summaries (idea, version, project, title, in_the_trash)
+         SELECT held, 1, 'project_' || (ordinality % 8), 'An idea', false
          FROM unnest($1::text[]) WITH ORDINALITY AS held",
     )
     .bind(&written)
@@ -269,7 +269,7 @@ async fn a_cataloguing_that_found_no_tombstone_loses_to_one_laid_and_swept_befor
     // and: the project is swept before the cataloguing commits
     let swept = bench
         .store
-        .in_project_after(&project, None, 10)
+        .in_project_after(&project, None, 10, InTheTrash::Included)
         .await
         .expect("the sweep should read the catalog");
 

@@ -602,7 +602,6 @@ async fn a_retitled_idea_is_listed_under_its_new_title() {
 }
 
 #[tokio::test]
-#[ignore = "TODO T5c: the list leaves out the ideas in the trash"]
 async fn a_deleted_idea_leaves_the_listing() {
     // given: two captured ideas
     let server = a_server();

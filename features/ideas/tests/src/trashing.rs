@@ -294,3 +294,39 @@ async fn an_idea_due_is_purged_and_one_already_swept_or_restored_counts_as_done(
         .await
         .expect("a restored idea stays");
 }
+
+#[tokio::test]
+async fn the_chore_purges_an_idea_once_its_thirty_days_are_over() {
+    // given: an idea in the trash, and one deleted a day later
+    let bench = bench();
+    let due = bench.an_idea("Due").await;
+    bench.trashed(&due).await;
+    bench.clock.set(bench.clock.now() + Duration::days(1));
+    let later = bench.an_idea("Later").await;
+    bench.trashed(&later).await;
+
+    // when: the chore comes round once the first one's thirty days are over
+    bench
+        .clock
+        .set(bench.clock.now() + KEPT_IN_THE_TRASH_FOR - Duration::days(1));
+    let purged = bench
+        .wired
+        .purging
+        .carry_out()
+        .await
+        .expect("purging should succeed");
+
+    // then: only the one due is purged
+    assert_eq!(purged, 1);
+    bench
+        .assert_holds_just(&later, bench.clock.now() + Duration::days(1))
+        .await;
+    // and: it is discarded
+    refused_as(
+        bench
+            .ideas()
+            .restore(&due, &eventsourcing::an_author())
+            .await,
+        IdeaError::Discarded,
+    );
+}

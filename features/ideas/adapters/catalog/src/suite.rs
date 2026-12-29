@@ -1,7 +1,9 @@
 use std::ops::Deref;
 
 use eventsourcing::Version;
-use ideas_core::{CatalogError, IdeaCatalog, IdeaId, IdeaSummary, IdeaTitle, ProjectLink};
+use ideas_core::{
+    CatalogError, IdeaCatalog, IdeaId, IdeaSummary, IdeaTitle, InTheTrash, ProjectLink,
+};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
 use transactions::{Transaction, Transactions, Tried};
@@ -107,7 +109,106 @@ pub fn a_summary(id: IdeaId, project: &str, title: &str) -> IdeaSummary {
         version: Version::of(1),
         project: ProjectLink::from(project),
         title: IdeaTitle::new(title).expect("a plain title is fine"),
+        in_the_trash: false,
     }
+}
+
+fn in_the_trash(summary: &IdeaSummary, version: u64) -> IdeaSummary {
+    IdeaSummary {
+        version: Version::of(version),
+        in_the_trash: true,
+        ..summary.clone()
+    }
+}
+
+pub async fn an_idea_in_the_trash_is_left_out_of_the_listing_but_swept_and_counted(
+    catalog: &Committing<'_, impl IdeaCatalog>,
+) {
+    // given: two ideas of a project
+    let kept = a_summary(IdeaId::generate(clock::at(1_000)), "project_1", "Kept");
+    let trashed = a_summary(IdeaId::generate(clock::at(2_000)), "project_1", "Trashed");
+    for summary in [&kept, &trashed] {
+        catalog
+            .remember(summary)
+            .await
+            .expect("remembering should succeed");
+    }
+
+    // when: one of them goes into the trash
+    catalog
+        .remember(&in_the_trash(&trashed, 2))
+        .await
+        .expect("remembering should succeed");
+
+    // then: the listing leaves it out
+    let project = ProjectLink::from("project_1");
+    assert_eq!(
+        catalog
+            .in_project_after(&project, None, 10, InTheTrash::LeftOut)
+            .await
+            .expect("listing should succeed"),
+        vec![kept.clone()]
+    );
+    // and: a sweep still finds it
+    assert_eq!(
+        catalog
+            .in_project_after(&project, None, 10, InTheTrash::Included)
+            .await
+            .expect("listing should succeed"),
+        vec![kept, in_the_trash(&trashed, 2)],
+        "a project deleted takes the ideas in its trash along"
+    );
+    // and: it still counts towards what the project holds
+    assert_eq!(
+        catalog
+            .count_in_project(&project, InTheTrash::Included)
+            .await
+            .expect("counting should succeed"),
+        2
+    );
+    // and: it is not among those not in the trash
+    assert_eq!(
+        catalog
+            .count_in_project(&project, InTheTrash::LeftOut)
+            .await
+            .expect("counting should succeed"),
+        1
+    );
+}
+
+pub async fn an_idea_restored_from_the_trash_is_listed_again(
+    catalog: &Committing<'_, impl IdeaCatalog>,
+) {
+    // given: an idea in the trash
+    let idea = a_summary(IdeaId::generate(clock::at(1_000)), "project_1", "Back");
+    catalog
+        .remember(&in_the_trash(&idea, 2))
+        .await
+        .expect("remembering should succeed");
+
+    // when: it is restored
+    let restored = IdeaSummary {
+        version: Version::of(3),
+        ..idea
+    };
+    catalog
+        .remember(&restored)
+        .await
+        .expect("remembering should succeed");
+
+    // then: it is listed again
+    assert_eq!(
+        catalog
+            .in_project_after(
+                &ProjectLink::from("project_1"),
+                None,
+                10,
+                InTheTrash::LeftOut
+            )
+            .await
+            .expect("listing should succeed"),
+        vec![restored]
+    );
 }
 
 pub async fn a_remembered_idea_is_listed_in_its_project(
@@ -275,7 +376,12 @@ pub async fn a_batch_starts_at_the_oldest_idea(catalog: &Committing<'_, impl Ide
 
     // when: a first batch is taken
     let batch = catalog
-        .in_project_after(&ProjectLink::from("project_1"), None, 2)
+        .in_project_after(
+            &ProjectLink::from("project_1"),
+            None,
+            2,
+            InTheTrash::Included,
+        )
         .await
         .expect("listing should succeed");
 
@@ -303,7 +409,12 @@ pub async fn a_batch_after_a_cursor_takes_what_comes_next(
 
     // when: a batch is taken after one of them
     let batch = catalog
-        .in_project_after(&ProjectLink::from("project_1"), Some(captured[1]), 2)
+        .in_project_after(
+            &ProjectLink::from("project_1"),
+            Some(captured[1]),
+            2,
+            InTheTrash::Included,
+        )
         .await
         .expect("listing should succeed");
 
@@ -324,7 +435,12 @@ pub async fn a_batch_past_the_end_is_empty(catalog: &Committing<'_, impl IdeaCat
 
     // when: a batch is taken after it
     let batch = catalog
-        .in_project_after(&ProjectLink::from("project_1"), Some(only), 8)
+        .in_project_after(
+            &ProjectLink::from("project_1"),
+            Some(only),
+            8,
+            InTheTrash::Included,
+        )
         .await
         .expect("listing should succeed");
 
@@ -350,7 +466,12 @@ pub async fn a_batch_stays_inside_its_project(catalog: &Committing<'_, impl Idea
 
     // when: a batch of the first project is taken
     let batch = catalog
-        .in_project_after(&ProjectLink::from("project_mine"), None, 8)
+        .in_project_after(
+            &ProjectLink::from("project_mine"),
+            None,
+            8,
+            InTheTrash::Included,
+        )
         .await
         .expect("listing should succeed");
 
@@ -606,5 +727,13 @@ macro_rules! conformance_tests {
             forgetting_something_never_remembered_is_harmless
         );
         $crate::catalog_conformance_case!($workbench, the_newest_idea_is_listed_first);
+        $crate::catalog_conformance_case!(
+            $workbench,
+            an_idea_in_the_trash_is_left_out_of_the_listing_but_swept_and_counted
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            an_idea_restored_from_the_trash_is_listed_again
+        );
     };
 }

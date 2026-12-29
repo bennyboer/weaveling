@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
-use ideas_core::{CatalogError, IdeaCatalog, IdeaId, IdeaSummary, ProjectLink};
+use ideas_core::{CatalogError, IdeaCatalog, IdeaId, IdeaSummary, InTheTrash, ProjectLink};
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transaction;
@@ -33,6 +33,27 @@ impl InMemoryIdeaCatalog {
 
     fn write(&self) -> RwLockWriteGuard<'_, Listed> {
         self.listed.write().expect("idea catalog lock poisoned")
+    }
+
+    fn after(
+        &self,
+        project: &ProjectLink,
+        after: Option<IdeaId>,
+        at_most: usize,
+        taken: impl Fn(&IdeaSummary) -> bool,
+    ) -> Vec<IdeaSummary> {
+        let mut found: Vec<IdeaSummary> = self
+            .read()
+            .values()
+            .filter(|summary| &summary.project == project)
+            .filter(|summary| after.is_none_or(|last| summary.id > last))
+            .filter(|summary| taken(summary))
+            .cloned()
+            .collect();
+        found.sort_by_key(|summary| summary.id);
+        found.truncate(at_most);
+
+        found
     }
 
     fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
@@ -102,18 +123,9 @@ impl IdeaCatalog for InMemoryIdeaCatalog {
         project: &ProjectLink,
         after: Option<IdeaId>,
         at_most: usize,
+        trash: InTheTrash,
     ) -> Result<Vec<IdeaSummary>, CatalogError> {
-        let mut found: Vec<IdeaSummary> = self
-            .read()
-            .values()
-            .filter(|summary| &summary.project == project)
-            .filter(|summary| after.is_none_or(|last| summary.id > last))
-            .cloned()
-            .collect();
-        found.sort_by_key(|summary| summary.id);
-        found.truncate(at_most);
-
-        Ok(found)
+        Ok(self.after(project, after, at_most, |summary| trash.takes_in(summary)))
     }
 
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<IdeaSummary>, CatalogError> {
@@ -128,11 +140,15 @@ impl IdeaCatalog for InMemoryIdeaCatalog {
         Ok(found)
     }
 
-    async fn count_in_project(&self, project: &ProjectLink) -> Result<usize, CatalogError> {
+    async fn count_in_project(
+        &self,
+        project: &ProjectLink,
+        trash: InTheTrash,
+    ) -> Result<usize, CatalogError> {
         Ok(self
             .read()
             .values()
-            .filter(|summary| &summary.project == project)
+            .filter(|summary| &summary.project == project && trash.takes_in(summary))
             .count())
     }
 }

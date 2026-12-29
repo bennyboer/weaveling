@@ -4,9 +4,18 @@ An idea is one unit of an author's thinking — captured first, arranged later.
 
 This is where the model lives: **ideas are a pool, and every view is an arrangement of them**. An idea knows its project and its title, and nothing else. It does **not** know where it sits on a board or where it hangs in an outline — position belongs to the view, never to the idea. See [Ideas and views](../../ARCHITECTURE.md#ideas-scenes-and-views--the-non-linear-model).
 
-**`Idea` is an aggregate** — `Captured`, `Retitled`, `Discarded` — and it was the first one, where event sourcing debuted. An idea may be captured untitled, because an author mid-thought should not be stopped to name things.
+**`Idea` is an aggregate** — `Captured`, `Retitled`, `Trashed`, `Restored`, `Discarded` — and it was the first one, where event sourcing debuted. An idea may be captured untitled, because an author mid-thought should not be stopped to name things.
 
 Discarding is the interesting edge: it leaves the idea refusing everything and drops it from the listing, and `idea.discarded` is what the board listens for so it can unpin it. That stays housekeeping rather than correctness — a client must keep tolerating a dangling reference, because any transport leaves a window.
+
+**Deleting puts an idea in the trash, for thirty days.** *T5, decided with the user on 2026-12-29, like the projects' trash.*
+
+- `DELETE /ideas/{id}` calls `IdeasCore::trash`. In one transaction, this appends `Trashed { title, until }` and puts the idea into the feature's [trash](../../libraries/trash-keeping/README.md) with `put_into(transaction, "idea", id, until)`. `until` is now plus `KEPT_IN_THE_TRASH_FOR`, which is thirty days. `idea.trashed` carries the title, so the `trash` feature can list it without knowing ideas. Deleting an idea again is not a failure, and it does not extend the time.
+- In the trash, an idea is not listed, cannot be read, and refuses every change with `idea-in-the-trash`. The catalog keeps it, marked `in_the_trash`, so the sweep after a project is deleted still finds it, and it still counts towards the ideas a project may hold.
+- Owners and authors restore it with `POST /ideas/{id}/restore`, which appends `Restored` and takes it out of the trash in one transaction, and delete it for good at once with `POST /ideas/{id}/purge`. Either answers `idea-not-in-the-trash` for an idea not there.
+- Links to an idea in the trash, on boards, in outlines and in scenes, stay. The client hides them, as the idea is not listed.
+
+**The purge is today's discarding, thirty days late.** The chore `purge-the-ideas-trash` is `PurgeTheTrash` with `IdeasPurge`. It hands each idea whose time is over to `IdeasCore::purge`, which appends `Discarded` as the system and takes the idea out of the trash, in one transaction. So `idea.discarded` is sent as before, and boards, outlines, scenes and appearances let go of it as before. An idea discarded with its project meanwhile, or restored, counts as done.
 
 **A idea forgotten stays forgotten.** The catalog removes a discarded idea in one transaction: it lays a tombstone of kind `idea` in the shared [`tombstones`](../../libraries/tombstones/README.md) table and deletes the idea's summary. `remember` refuses an idea with a tombstone. It also replaces a summary only with a newer version. So a summary that arrives late cannot bring the idea back.
 

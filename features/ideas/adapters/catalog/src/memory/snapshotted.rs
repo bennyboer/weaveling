@@ -12,9 +12,10 @@ struct Written {
     version: u64,
     project: String,
     title: String,
+    in_the_trash: bool,
 }
 
-/// Every idea listed, with its version, its project and its title.
+/// Every idea listed, with its version, its project, its title and whether it is in the trash.
 impl Snapshotted for InMemoryIdeaCatalog {
     fn held(&self) -> Value {
         let mut written: Vec<Written> = self
@@ -25,6 +26,7 @@ impl Snapshotted for InMemoryIdeaCatalog {
                 version: summary.version.count(),
                 project: summary.project.as_str().to_owned(),
                 title: summary.title.as_str().to_owned(),
+                in_the_trash: summary.in_the_trash,
             })
             .collect();
         written.sort_by(|one, other| one.id.cmp(&other.id));
@@ -49,6 +51,7 @@ impl Snapshotted for InMemoryIdeaCatalog {
                     version: Version::of(each.version),
                     project: ProjectLink::from(each.project),
                     title,
+                    in_the_trash: each.in_the_trash,
                 },
             );
         }

@@ -11,7 +11,7 @@ use tombstones::Tombstones;
 use transactions::{Transaction, Transactions};
 use trash_keeping::Trash;
 
-use crate::catalog::{IdeaCatalog, IdeaSummary};
+use crate::catalog::{IdeaCatalog, IdeaSummary, InTheTrash};
 use crate::error::IdeasError;
 use crate::id::IdeaId;
 use crate::idea::{Idea, IdeaError, IdeaEvent, KIND, ProjectLink};
@@ -82,6 +82,7 @@ impl IdeasCore {
     }
 
     /// Lists at most so many of the project's ideas, those after the one named, in the order of their ids.
+    /// Ideas in the trash are left out.
     pub async fn list(
         &self,
         project: &str,
@@ -96,7 +97,7 @@ impl IdeasCore {
 
         Ok(self
             .catalog
-            .in_project_after(&project, after, at_most)
+            .in_project_after(&project, after, at_most, InTheTrash::LeftOut)
             .await?)
     }
 
@@ -124,7 +125,10 @@ impl IdeasCore {
     /// Refuses an idea more than a project may hold.
     /// The list counted is kept a moment after each change, so it may lag an idea or two behind.
     async fn assert_room_for_another(&self, project: &ProjectLink) -> Result<(), IdeasError> {
-        let held = self.catalog.count_in_project(project).await?;
+        let held = self
+            .catalog
+            .count_in_project(project, InTheTrash::Included)
+            .await?;
 
         Ok(IDEAS_PER_PROJECT.assert_room_for(1, held)?)
     }
@@ -356,7 +360,12 @@ impl IdeasCore {
         let after = after.map(str::parse).transpose()?;
         let batch = self
             .catalog
-            .in_project_after(&ProjectLink::from(project), after, at_most)
+            .in_project_after(
+                &ProjectLink::from(project),
+                after,
+                at_most,
+                InTheTrash::Included,
+            )
             .await?;
 
         for summary in &batch {
