@@ -162,11 +162,11 @@ The listener's name says which feature it belongs to, because members receives t
 It has `InvitationsCore::forget_person` forget the account's name and address.
 
 **And the projects' names**, because the person at an invitation's address may not be able to read its project yet.
-They are kept through [`projects-support`](../../libraries/projects-support/README.md), with its name part and its trash part.
+They are kept through [`projects-support`](../../libraries/projects-support/README.md), with its name part.
 `InvitationsCore` implements `KeepsProjects`, so it hears the projects through `HearsProjects` like every feature.
 A newer name replaces an older one. A name that arrives late changes nothing.
 A deleted project leaves a tombstone, laid as of the moment the project was deleted.
-It forgets the project's name and trash state, so nothing that arrives late brings them back.
+It forgets the project's name, so nothing that arrives late brings it back.
 The listener `remember-project-names` receives `project.started` and `project.renamed`, and keeps the name by the project's version.
 It also receives `project.deleted`, and forgets the project.
 The chore `forget-old-invitation-tombstones` forgets the old tombstones, with the [`ForgetOldTombstones`](../../libraries/chores) chore as in the other features.
@@ -271,19 +271,15 @@ Errors are one enum, `InvitationsError`.
 
 **An invitation into a project in the trash is not told.**
 *2026-11-02, slice 6d.*
-`remember-project-names` also receives `project.trashed` and `project.restored`.
-It keeps whether the project is in the trash, through the trash part of `projects-support`.
-It keeps this by the project's version and only ever moves forward.
-Each part keeps its own version, so a rename that arrives late is not lost to a newer trashing.
-A project's tombstone forgets its trash status together with its name.
-A trashing that arrives late does not bring it back.
+Whether the project is in the trash is read from [`access`](../../libraries/access/README.md), which `invitations-remember-standing` keeps by the project's version, as every feature with access does.
+*Until 2026-12-29 `remember-project-names` kept it a second time, through the trash part of `projects-support`; decided with the user that day to keep it once.*
 `GET /invitations/mine` leaves out an invitation into a project in the trash, because accounts refuses to take it up until the project is restored.
 Once the project is restored, the invitation is shown again.
 New invitations into a trashed project are already refused, because the `Authorizer` refuses `Manage` on a project in the trash.
 An invitation that is still open is withdrawn by the sweep after the purge, as before.
 The live `mine` topic is told when a project is trashed, restored or renamed.
 `open_into` names each address that has an open invitation into the project, once.
-`TellingProjects` wraps what is kept of the projects, and has `TellingInvitations` tell each of them after the commit, with a frame `of` the project.
+A rename reaches them through `TellingProjects`, which wraps what is kept of the projects. A trashing or a restoring reaches them through `KeepsAccess::trash_changed`, which the core answers with `InvitationCatalog::project_changed`. Either way `TellingInvitations` tells each of them after the commit, with a frame `of` the project.
 
 **Core owns each write's transaction.**
 `InvitationsCore` begins every write's transaction.

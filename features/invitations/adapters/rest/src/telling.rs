@@ -8,7 +8,7 @@ use crate::InvitationChanges;
 use eventsourcing::Version;
 use invitations_core::{
     CatalogError, InvitationCatalog, InvitationId, InvitationSummary, InvitationTokenDigest,
-    KnownProjects, ProjectLink, ProjectNames, ProjectParts, ProjectTrash, ProjectsError,
+    KnownProjects, ProjectLink, ProjectNames, ProjectParts, ProjectsError,
 };
 use live::Teller;
 use time::OffsetDateTime;
@@ -112,9 +112,17 @@ impl InvitationCatalog for TellingInvitations {
     async fn open_into(&self, project: &ProjectLink) -> Result<Vec<EmailAddress>, CatalogError> {
         self.kept.open_into(project).await
     }
+
+    async fn project_changed(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<(), CatalogError> {
+        self.tell_invited_into(transaction, project).await
+    }
 }
 
-/// What invitations keeps of the projects, telling those invited into a project once its name or trash state changes.
+/// What invitations keeps of the projects, telling those invited into a project once its name changes.
 /// So an invitation listed to them shows the project as it stands.
 pub struct TellingProjects {
     kept: ProjectParts,
@@ -164,8 +172,7 @@ impl KnownProjects for TellingProjects {
         self.kept
             .kept
             .remember_trash(transaction, project, in_the_trash, version)
-            .await?;
-        self.tell_invited_into(transaction, project).await
+            .await
     }
 
     async fn forget(
@@ -194,16 +201,5 @@ impl ProjectNames for TellingProjects {
         projects: &[&str],
     ) -> Result<HashMap<String, String>, ProjectsError> {
         self.kept.names.names_of(within, projects).await
-    }
-}
-
-#[async_trait]
-impl ProjectTrash for TellingProjects {
-    async fn in_the_trash_among(
-        &self,
-        within: Option<&mut Transaction>,
-        projects: &[&str],
-    ) -> Result<HashSet<String>, ProjectsError> {
-        self.kept.trash.in_the_trash_among(within, projects).await
     }
 }

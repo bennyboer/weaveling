@@ -9,7 +9,7 @@ use clock::Clock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, ServiceError, Version};
 use limits::{RateLimit, Throttles, TriesLimit};
-use projects_support::{KeepsProjects, KnownProjects, ProjectNames, ProjectTrash};
+use projects_support::{KeepsProjects, KnownProjects, ProjectNames};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
 use transactions::{Transaction, Transactions};
@@ -59,21 +59,20 @@ impl AccountParts {
     }
 }
 
-/// What invitations keeps of the projects: how it is written, and the names and trash states it reads.
+/// What invitations keeps of the projects: how it is written, and the names it reads.
+/// Whether a project is in the trash it reads from access, which keeps that already.
 #[derive(Clone)]
 pub struct ProjectParts {
     pub kept: Arc<dyn KnownProjects>,
     pub names: Arc<dyn ProjectNames>,
-    pub trash: Arc<dyn ProjectTrash>,
 }
 
 impl ProjectParts {
     /// One store of what is kept of the projects, handed over as each part invitations reads.
-    pub fn of<T: KnownProjects + ProjectNames + ProjectTrash + 'static>(store: Arc<T>) -> Self {
+    pub fn of<T: KnownProjects + ProjectNames + 'static>(store: Arc<T>) -> Self {
         Self {
             kept: store.clone(),
-            names: store.clone(),
-            trash: store,
+            names: store,
         }
     }
 }
@@ -241,11 +240,7 @@ impl InvitationsCore {
         let mut waiting = Vec::new();
         for (summary, project, role) in open {
             if !deleted.contains(project.as_str())
-                && !self
-                    .projects
-                    .trash
-                    .is_in_the_trash(None, project.as_str())
-                    .await?
+                && !self.access.lies_in_the_trash(project.as_str()).await?
                 && !self.blocks_inviting(&by.agent, &project).await?
             {
                 waiting.push((summary, project, role));
@@ -645,6 +640,7 @@ impl InvitationsCore {
 /// The stored roles decide who may invite people into the project.
 /// Nobody may invite people into a project in the trash.
 /// The list of invitations stores this separately.
+#[async_trait::async_trait]
 impl KeepsAccess for InvitationsCore {
     type Refused = InvitationsError;
 
@@ -658,6 +654,19 @@ impl KeepsAccess for InvitationsCore {
 
     fn clock(&self) -> &dyn Clock {
         &*self.clock
+    }
+
+    /// Tells those invited into the project, as their invitations into it show whether it is in the trash.
+    async fn trash_changed(
+        &self,
+        transaction: &mut Transaction,
+        project: &str,
+        _version: Version,
+    ) -> Result<(), InvitationsError> {
+        Ok(self
+            .catalog
+            .project_changed(transaction, &ProjectLink::from(project))
+            .await?)
     }
 }
 

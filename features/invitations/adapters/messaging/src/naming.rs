@@ -7,7 +7,7 @@ use inbox::KeptHandler;
 use invitations_core::{HearsProjects, InvitationsCore, ProjectLink};
 use messaging::{Failure, Message};
 use outbox::{Origin, Outbox};
-use projects_contract::{DELETED, ProjectEventDTO, RENAMED, RESTORED, STARTED, TRASHED};
+use projects_contract::{DELETED, ProjectEventDTO, RENAMED, STARTED};
 use transactions::Transaction;
 
 use crate::sweeping::{SWEEP_PROJECT, SweepProjectDTO};
@@ -35,7 +35,7 @@ impl RememberProjectNamesListener {
 #[async_trait]
 impl KeptHandler for RememberProjectNamesListener {
     const NAME: &'static str = "remember-project-names";
-    const LISTENS_TO: &'static [&'static str] = &[STARTED, RENAMED, TRASHED, RESTORED, DELETED];
+    const LISTENS_TO: &'static [&'static str] = &[STARTED, RENAMED, DELETED];
 
     async fn take_in(
         &self,
@@ -78,16 +78,10 @@ impl KeptHandler for RememberProjectNamesListener {
 
                 Ok(())
             }
-            ProjectEventDTO::Trashed { .. } | ProjectEventDTO::Restored => Ok(self
-                .invitations
-                .remember_project_trash(
-                    Some(transaction),
-                    project.as_str(),
-                    matches!(told.event.body, ProjectEventDTO::Trashed { .. }),
-                    Version::of(told.aggregate.version),
-                )
-                .await?),
-            ProjectEventDTO::DetailsChanged { .. } | ProjectEventDTO::QuotationChanged { .. } => {
+            ProjectEventDTO::Trashed { .. }
+            | ProjectEventDTO::Restored
+            | ProjectEventDTO::DetailsChanged { .. }
+            | ProjectEventDTO::QuotationChanged { .. } => {
                 Err("this tells neither a project's name nor that it was deleted".into())
             }
         }

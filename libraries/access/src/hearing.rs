@@ -87,6 +87,17 @@ pub trait KeepsAccess: Send + Sync {
     ) -> Result<(), Self::Refused> {
         Ok(())
     }
+
+    /// What the core does once a project is told in the trash or out of it at a version, in the transaction
+    /// that keeps it, such as telling whoever follows something of that project. Nothing, unless the core says.
+    async fn trash_changed(
+        &self,
+        _transaction: &mut Transaction,
+        _project: &str,
+        _version: Version,
+    ) -> Result<(), Self::Refused> {
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -152,6 +163,7 @@ impl<T: KeepsAccess> HearsAccess for T {
             self.kept_access()
                 .remember_trash(transaction, project, version, in_the_trash)
                 .await?;
+            self.trash_changed(transaction, project, version).await?;
 
             Ok::<_, T::Refused>(())
         })
@@ -182,12 +194,25 @@ mod tests {
         }
     }
 
-    /// A core that notes each membership it is told ended.
+    /// A core that notes each membership it is told ended, and each change of a project's trash.
     struct NotingCore {
         access: AccessAuthorizer,
         transactions: InMemoryTransactions,
         clock: FixedClock,
         ended: Mutex<Vec<(String, AccountId, u64)>>,
+        trash: Mutex<Vec<(String, u64)>>,
+    }
+
+    impl NotingCore {
+        fn new() -> Self {
+            Self {
+                access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
+                transactions: InMemoryTransactions::new(),
+                clock: FixedClock::new(time::OffsetDateTime::UNIX_EPOCH),
+                ended: Mutex::new(Vec::new()),
+                trash: Mutex::new(Vec::new()),
+            }
+        }
     }
 
     #[async_trait]
@@ -221,17 +246,57 @@ mod tests {
 
             Ok(())
         }
+
+        async fn trash_changed(
+            &self,
+            _transaction: &mut Transaction,
+            project: &str,
+            version: Version,
+        ) -> Result<(), Refused> {
+            self.trash
+                .lock()
+                .expect("a lock poisoned")
+                .push((project.to_owned(), version.count()));
+
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_core_hears_a_project_put_in_the_trash_and_taken_out_once_it_is_kept() {
+        // given: a core that keeps access
+        let core = NotingCore::new();
+
+        // when: the loom is put in the trash at 3 and restored at 4
+        core.remember_trash(None, "project_loom", Version::of(3), true)
+            .await
+            .expect("the trash is kept");
+        core.remember_trash(None, "project_loom", Version::of(4), false)
+            .await
+            .expect("the trash is kept");
+
+        // then: the core heard of both, once each was kept
+        assert_eq!(
+            *core.trash.lock().expect("a lock poisoned"),
+            vec![
+                ("project_loom".to_owned(), 3),
+                ("project_loom".to_owned(), 4)
+            ]
+        );
+        assert!(
+            !core
+                .access
+                .lies_in_the_trash("project_loom")
+                .await
+                .expect("reading succeeds"),
+            "what the core heard of was kept first"
+        );
     }
 
     #[tokio::test]
     async fn a_core_hears_each_leaving_even_one_heard_after_joining_again() {
         // given: a core that keeps access, and Bo an author of the loom
-        let core = NotingCore {
-            access: AccessAuthorizer::new(Arc::new(InMemoryAccess::new())),
-            transactions: InMemoryTransactions::new(),
-            clock: FixedClock::new(time::OffsetDateTime::UNIX_EPOCH),
-            ended: Mutex::new(Vec::new()),
-        };
+        let core = NotingCore::new();
         let bo = AccountId::from("account_bo");
         core.remember_role(
             None,

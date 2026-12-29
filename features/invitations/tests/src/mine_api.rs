@@ -1,3 +1,4 @@
+use access::HearsAccess;
 use acting::Acting;
 use axum::Extension;
 use axum_test::TestServer;
@@ -199,7 +200,7 @@ async fn an_invitation_into_a_project_in_the_trash_is_not_told_until_it_is_resto
         let invitations = wired.invitations.clone();
         async move {
             invitations
-                .remember_project_trash(None, "project_loom", in_the_trash, Version::of(version))
+                .remember_trash(None, "project_loom", Version::of(version), in_the_trash)
                 .await
                 .expect("remembering should succeed");
         }

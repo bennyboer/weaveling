@@ -1,3 +1,4 @@
+use access::HearsAccess;
 use std::sync::Arc;
 
 use access::{AccessAuthorizer, InMemoryAccess};
@@ -172,18 +173,18 @@ async fn an_invitee_is_told_when_the_project_they_are_invited_into_is_renamed_tr
         .expect("remembering should succeed");
     let renamed = socket.frame().await;
     told.invitations
-        .remember_project_trash(None, loom.as_str(), true, Version::of(3))
+        .remember_trash(None, loom.as_str(), Version::of(3), true)
         .await
         .expect("remembering should succeed");
     let trashed = socket.frame().await;
     told.invitations
-        .remember_project_trash(None, loom.as_str(), false, Version::of(4))
+        .remember_trash(None, loom.as_str(), Version::of(4), false)
         .await
         .expect("remembering should succeed");
     let restored = socket.frame().await;
     // and: another project is trashed
     told.invitations
-        .remember_project_trash(None, "project_other", true, Version::of(2))
+        .remember_trash(None, "project_other", Version::of(2), true)
         .await
         .expect("remembering should succeed");
 

@@ -101,6 +101,16 @@ pub trait InvitationCatalog: Send + Sync {
 
     async fn open_into(&self, project: &ProjectLink) -> Result<Vec<EmailAddress>, CatalogError>;
 
+    /// Lets whoever is invited into a project know that something they are shown of it changed,
+    /// once the transaction commits. Nothing, unless the catalog tells anyone.
+    async fn project_changed(
+        &self,
+        _transaction: &mut Transaction,
+        _project: &ProjectLink,
+    ) -> Result<(), CatalogError> {
+        Ok(())
+    }
+
     async fn with_digest(
         &self,
         digest: &InvitationTokenDigest,

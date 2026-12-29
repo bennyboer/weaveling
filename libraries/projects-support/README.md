@@ -2,7 +2,7 @@
 
 What a feature keeps of the projects, as it heard it from them: the name a project goes by, whether it is in the trash, and which projects were deleted.
 
-Many features need to know something about a project they do not own. Guests, invitations, notifications, blocks and assets show its name. Invitations, members and accounts need to know whether it is in the trash. Boards, ideas, outline, scenes and appearances only need to know that it was deleted, so a message heard late creates nothing for it. Each feature keeps its own copy in its own database, built from the events of the projects feature, as [accounts-support](../accounts-support/README.md) does for accounts.
+Many features need to know something about a project they do not own. Guests, invitations, notifications, blocks and assets show its name. Members and accounts need to know whether it is in the trash. A feature with [`access`](../access/README.md) reads that from there instead, as access keeps it for its own rules; so invitations keeps no trash here. Boards, ideas, outline, scenes and appearances only need to know that it was deleted, so a message heard late creates nothing for it. Each feature keeps its own copy in its own database, built from the events of the projects feature, as [accounts-support](../accounts-support/README.md) does for accounts.
 
 **The library shares the lifecycle, and a feature picks the parts.** This is decided in [ARCHITECTURE](../../ARCHITECTURE.md#a-support-library-shares-the-lifecycle-a-feature-picks-the-parts--decided). Every feature keeps what it heard in the same way: it keeps nothing of a deleted project, it keeps the newest it heard, and it forgets old tombstones later. A feature that needs no part still lays the tombstone through this library.
 

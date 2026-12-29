@@ -1,6 +1,6 @@
 use eventsourcing::{AccountId, Agent};
 use inbox::Inboxed;
-use invitations_core::{ProjectNames, ProjectTrash};
+use invitations_core::ProjectNames;
 use invitations_messaging::RememberProjectNamesListener;
 use messaging::{Listener, Message, RoutingKey};
 use projects_contract::{DELETED, DETAILS_CHANGED, RENAMED, RESTORED, STARTED, TRASHED};
@@ -47,32 +47,6 @@ fn a_deletion(version: u64, at: OffsetDateTime) -> Message {
         json!({ "version": 0, "name": "DELETED" }),
         at,
     )
-}
-
-fn a_trashing(version: u64) -> Message {
-    a_message(
-        TRASHED,
-        version,
-        json!({ "version": 0, "name": "TRASHED", "until": "2023-12-14T22:13:20Z" }),
-        OffsetDateTime::UNIX_EPOCH,
-    )
-}
-
-fn a_restoring(version: u64) -> Message {
-    a_message(
-        RESTORED,
-        version,
-        json!({ "version": 0, "name": "RESTORED" }),
-        OffsetDateTime::UNIX_EPOCH,
-    )
-}
-
-async fn in_the_trash(wired: &Wired) -> bool {
-    wired
-        .projects
-        .is_in_the_trash(None, "project_loom")
-        .await
-        .expect("asking should succeed")
 }
 
 async fn named(wired: &Wired) -> Option<String> {
@@ -209,7 +183,7 @@ async fn what_tells_no_name_nor_a_deletion_is_refused() {
 }
 
 #[tokio::test]
-async fn a_project_in_the_trash_is_known_so_until_it_is_restored_and_keeps_its_name() {
+async fn whether_a_project_is_in_the_trash_is_left_to_access() {
     // given: the listener remembering project names
     let wired = wiring::a_workbench();
     let listener = wiring::inboxed(RememberProjectNamesListener::new(
@@ -217,22 +191,11 @@ async fn a_project_in_the_trash_is_known_so_until_it_is_restored_and_keeps_its_n
         wired.outbox.clone(),
         wired.clock.clone(),
     ));
-    // then: it hears a project trashed and restored
-    assert!(listener.hears(&RoutingKey::parse(TRASHED).expect("a declared key")));
-    assert!(listener.hears(&RoutingKey::parse(RESTORED).expect("a declared key")));
 
-    // when: a project started is trashed and then restored
-    hearing(&listener, &[a_start(1, "The Loom"), a_trashing(2)]).await;
-    let then = in_the_trash(&wired).await;
-    hearing(&listener, &[a_restoring(3)]).await;
-
-    // then: it was in the trash until restored
-    assert!(then);
-    assert!(!in_the_trash(&wired).await);
-    // and: it keeps its name
-    assert_eq!(
-        named(&wired).await.as_deref(),
-        Some("The Loom"),
-        "the trash leaves the name as it was"
+    // expect: it hears neither a project trashed nor one restored
+    assert!(
+        !listener.hears(&RoutingKey::parse(TRASHED).expect("a declared key"))
+            && !listener.hears(&RoutingKey::parse(RESTORED).expect("a declared key")),
+        "access keeps whether a project is in the trash, as the standing listener hears it"
     );
 }
