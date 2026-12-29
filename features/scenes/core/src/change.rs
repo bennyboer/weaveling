@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
 
+use time::OffsetDateTime;
+
 use crate::{Block, IdeaLink, ProjectLink, SceneId, SceneTitle};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +38,19 @@ pub enum SceneChange {
         scene: SceneId,
         project: ProjectLink,
     },
+    /// The scene went into the trash until the time given, with the title it had.
+    Trashed {
+        scene: SceneId,
+        project: ProjectLink,
+        title: SceneTitle,
+        until: OffsetDateTime,
+        version: u64,
+    },
+    Restored {
+        scene: SceneId,
+        project: ProjectLink,
+        version: u64,
+    },
     WordsCounted {
         scene: SceneId,
         project: ProjectLink,
@@ -62,6 +77,8 @@ impl SceneChange {
             Self::IdeaLinked { scene, .. }
             | Self::IdeaUnlinked { scene, .. }
             | Self::Deleted { scene, .. }
+            | Self::Trashed { scene, .. }
+            | Self::Restored { scene, .. }
             | Self::Created { scene, .. }
             | Self::Retitled { scene, .. }
             | Self::OpeningChanged { scene, .. }
@@ -76,6 +93,8 @@ impl SceneChange {
             Self::IdeaLinked { project, .. }
             | Self::IdeaUnlinked { project, .. }
             | Self::Deleted { project, .. }
+            | Self::Trashed { project, .. }
+            | Self::Restored { project, .. }
             | Self::Created { project, .. }
             | Self::Retitled { project, .. }
             | Self::OpeningChanged { project, .. }

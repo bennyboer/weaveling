@@ -207,6 +207,31 @@ impl SceneStore for FalteringStore {
         self.held.delete(transaction, id).await
     }
 
+    async fn trash(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+        until: OffsetDateTime,
+    ) -> Result<OffsetDateTime, StoreError> {
+        self.held.trash(transaction, id, until).await
+    }
+
+    async fn restore(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+    ) -> Result<bool, StoreError> {
+        self.held.restore(transaction, id).await
+    }
+
+    async fn trashed_until(
+        &self,
+        within: Option<&mut Transaction>,
+        id: SceneId,
+    ) -> Result<Option<OffsetDateTime>, StoreError> {
+        self.held.trashed_until(within, id).await
+    }
+
     async fn in_project(
         &self,
         project: &ProjectLink,

@@ -23,6 +23,7 @@ mod storing;
 mod tables;
 mod telling;
 mod titles;
+mod trashing;
 
 pub use counts_and_versions::*;
 pub use idea_links::*;
@@ -31,6 +32,7 @@ pub use storing::*;
 pub use tables::*;
 pub use telling::*;
 pub use titles::*;
+pub use trashing::*;
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -184,6 +186,26 @@ impl<S: SceneStore> Committing<'_, S> {
         self.store.delete(&mut transaction, id).await?;
         transaction.finish().await.map_err(StoreError::backend)
     }
+
+    pub async fn trash(
+        &self,
+        id: SceneId,
+        until: OffsetDateTime,
+    ) -> Result<OffsetDateTime, StoreError> {
+        let mut transaction = self.begun().await?;
+        let kept = self.store.trash(&mut transaction, id, until).await?;
+        transaction.finish().await.map_err(StoreError::backend)?;
+
+        Ok(kept)
+    }
+
+    pub async fn restore(&self, id: SceneId) -> Result<bool, StoreError> {
+        let mut transaction = self.begun().await?;
+        let restored = self.store.restore(&mut transaction, id).await?;
+        transaction.finish().await.map_err(StoreError::backend)?;
+
+        Ok(restored)
+    }
 }
 
 impl<S> Deref for Committing<'_, S> {
@@ -227,6 +249,34 @@ pub fn message_for(change: &SceneChange, at: OffsetDateTime) -> Message {
         SceneChange::Deleted { scene, project } => (
             "scene.deleted",
             json!({ "scene": scene.to_string(), "project": project.to_string() }),
+        ),
+        SceneChange::Trashed {
+            scene,
+            project,
+            title,
+            until,
+            version,
+        } => (
+            "scene.trashed",
+            json!({
+                "scene": scene.to_string(),
+                "project": project.to_string(),
+                "title": title.to_string(),
+                "until": until.unix_timestamp(),
+                "version": version
+            }),
+        ),
+        SceneChange::Restored {
+            scene,
+            project,
+            version,
+        } => (
+            "scene.restored",
+            json!({
+                "scene": scene.to_string(),
+                "project": project.to_string(),
+                "version": version
+            }),
         ),
         SceneChange::Created { scene, project } => (
             "scene.created",
@@ -456,6 +506,30 @@ macro_rules! conformance_tests {
         $crate::suite::conformance_case!($workbench, listing_past_the_last_scene_is_empty);
         $crate::suite::conformance_case!($workbench, a_deleted_scene_leaves_the_listing);
         $crate::suite::conformance_case!($workbench, a_new_scene_starts_untitled);
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_trashed_scene_stays_in_the_trash_until_it_is_restored
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_scene_trashed_again_stays_until_the_first_time_was_over
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            restoring_a_scene_not_in_the_trash_changes_nothing
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            trashing_or_restoring_a_missing_scene_is_not_found
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_scene_in_the_trash_is_still_swept_and_deleted
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            trashing_in_a_dropped_transaction_leaves_the_scene_out_of_the_trash
+        );
         $crate::suite::conformance_case!($workbench, a_retitled_scene_keeps_its_title);
         $crate::suite::conformance_case!($workbench, retitling_a_missing_scene_is_not_found);
         $crate::suite::conformance_case!($workbench, retitling_leaves_the_text_as_it_was);
@@ -509,6 +583,7 @@ macro_rules! conformance_tests {
             announcing_a_word_count_is_not_a_change_to_the_scene
         );
         $crate::suite::bench_case!($workbench, deleting_a_scene_enqueues_a_message);
+        $crate::suite::bench_case!($workbench, trashing_and_restoring_are_told_once_each);
         $crate::suite::bench_case!(
             $workbench,
             a_text_told_again_leaves_only_its_newest_of_those_published

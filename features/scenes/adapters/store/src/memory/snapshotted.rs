@@ -15,9 +15,11 @@ struct Written {
     prose_version: u64,
     state: Bytes,
     untold: bool,
+    trashed_until: Option<i64>,
 }
 
-/// Every scene with its project, title, linked ideas, versions, whole text and whether it is told.
+/// Every scene with its project, title, linked ideas, versions, whole text, whether it is told,
+/// and until when it stays in the trash if it lies there.
 impl Snapshotted for InMemorySceneStore {
     fn held(&self) -> Value {
         let mut written: Vec<Written> = self
@@ -36,6 +38,7 @@ impl Snapshotted for InMemorySceneStore {
                 prose_version: stored.prose_version,
                 state: Bytes(stored.state.clone()),
                 untold: stored.untold,
+                trashed_until: stored.trashed_until.map(clock::in_microseconds),
             })
             .collect();
         written.sort_by(|one, other| one.scene.cmp(&other.scene));
@@ -53,6 +56,14 @@ impl Snapshotted for InMemorySceneStore {
             let title = SceneTitle::new(&each.title).map_err(|unfit| Unreadable {
                 why: format!("the title of {} is unfit: {unfit}", each.scene),
             })?;
+            let trashed_until = each
+                .trashed_until
+                .map(|kept| {
+                    clock::from_microseconds(kept).ok_or_else(|| Unreadable {
+                        why: format!("{} stays in the trash until no moment there is", each.scene),
+                    })
+                })
+                .transpose()?;
             scenes.insert(
                 id,
                 StoredScene {
@@ -63,6 +74,7 @@ impl Snapshotted for InMemorySceneStore {
                     prose_version: each.prose_version,
                     state: each.state.0,
                     untold: each.untold,
+                    trashed_until,
                 },
             );
         }

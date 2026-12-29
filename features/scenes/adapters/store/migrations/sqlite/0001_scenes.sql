@@ -4,7 +4,8 @@ CREATE TABLE scenes (
     title       TEXT    NOT NULL,
     version     INTEGER NOT NULL DEFAULT 0,
     prose_version INTEGER NOT NULL DEFAULT 0,
-    untold   INTEGER NOT NULL DEFAULT 0
+    untold   INTEGER NOT NULL DEFAULT 0,
+    trashed_until INTEGER
 );
 
 CREATE INDEX scenes_by_project ON scenes (project, scene);

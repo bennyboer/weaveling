@@ -13,6 +13,7 @@ use scenes_core::{
 };
 use sqlx::migrate::Migrator;
 use sqlx::{Row, SqliteConnection, SqlitePool};
+use time::OffsetDateTime;
 use transactions::{SqliteTransactions, Transaction, Transactions};
 
 const REMEMBER: &str = "INSERT INTO scenes (scene, project, title) VALUES (?1, ?2, ?3)";
@@ -38,6 +39,18 @@ const UNLINK_EVERYWHERE: &str = "DELETE FROM scene_ideas WHERE idea = ?1";
 
 const PROSE_MOVED: &str =
     "UPDATE scenes SET prose_version = prose_version + 1, untold = 1 WHERE scene = ?1";
+
+const TRASHED_HELD: &str = "SELECT project, title, trashed_until FROM scenes WHERE scene = ?1";
+
+const TRASH: &str = "UPDATE scenes SET trashed_until = ?2, version = version + 1 WHERE scene = ?1 RETURNING version";
+
+const RESTORE: &str = "
+    UPDATE scenes SET trashed_until = NULL, version = version + 1
+    WHERE scene = ?1 AND trashed_until IS NOT NULL
+    RETURNING project, version
+";
+
+const TRASHED_UNTIL: &str = "SELECT trashed_until FROM scenes WHERE scene = ?1";
 
 const TOLD: &str = "UPDATE scenes SET untold = 0 WHERE scene = ?1 AND prose_version = ?2";
 
@@ -679,4 +692,99 @@ impl SceneStore for SqliteSceneStore {
 
         Ok(())
     }
+    async fn trash(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+        until: OffsetDateTime,
+    ) -> Result<OffsetDateTime, StoreError> {
+        let held: Option<(String, String, Option<i64>)> = sqlx::query_as(TRASHED_HELD)
+            .bind(id.to_string())
+            .fetch_optional(connection(transaction)?)
+            .await
+            .map_err(StoreError::backend)?;
+        let Some((project, title, kept)) = held else {
+            return Err(StoreError::NotFound(id));
+        };
+        if let Some(kept) = kept {
+            return stored_moment(id, kept);
+        }
+        let until = clock::in_microseconds(until);
+        let version: i64 = sqlx::query_scalar(TRASH)
+            .bind(id.to_string())
+            .bind(until)
+            .fetch_one(connection(transaction)?)
+            .await
+            .map_err(StoreError::backend)?;
+        let until = stored_moment(id, until)?;
+
+        self.enqueue_change(
+            transaction,
+            SceneChange::Trashed {
+                scene: id,
+                project: ProjectLink::from(project),
+                title: SceneTitle::new(&title).map_err(StoreError::backend)?,
+                until,
+                version: u64::try_from(version).expect("a version counts up from zero"),
+            },
+        )
+        .await?;
+
+        Ok(until)
+    }
+
+    async fn restore(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+    ) -> Result<bool, StoreError> {
+        let restored: Option<(String, i64)> = sqlx::query_as(RESTORE)
+            .bind(id.to_string())
+            .fetch_optional(connection(transaction)?)
+            .await
+            .map_err(StoreError::backend)?;
+        let Some((project, version)) = restored else {
+            self.trashed_until(Some(transaction), id).await?;
+            return Ok(false);
+        };
+
+        self.enqueue_change(
+            transaction,
+            SceneChange::Restored {
+                scene: id,
+                project: ProjectLink::from(project),
+                version: u64::try_from(version).expect("a version counts up from zero"),
+            },
+        )
+        .await?;
+
+        Ok(true)
+    }
+
+    async fn trashed_until(
+        &self,
+        within: Option<&mut Transaction>,
+        id: SceneId,
+    ) -> Result<Option<OffsetDateTime>, StoreError> {
+        let query = sqlx::query_scalar(TRASHED_UNTIL).bind(id.to_string());
+        let found: Option<Option<i64>> = match within {
+            Some(transaction) => query.fetch_optional(connection(transaction)?).await,
+            None => query.fetch_optional(&self.pool).await,
+        }
+        .map_err(StoreError::backend)?;
+
+        found
+            .ok_or(StoreError::NotFound(id))?
+            .map(|kept| stored_moment(id, kept))
+            .transpose()
+    }
+}
+
+/// A moment as the store keeps it, or a failure for one no moment can be.
+fn stored_moment(id: SceneId, microseconds: i64) -> Result<OffsetDateTime, StoreError> {
+    clock::from_microseconds(microseconds).ok_or_else(|| {
+        StoreError::Backend(
+            format!("scene {id} stays in the trash until no moment there is").into(),
+        )
+    })
 }

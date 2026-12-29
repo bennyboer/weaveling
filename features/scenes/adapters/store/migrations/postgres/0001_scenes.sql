@@ -4,7 +4,8 @@ CREATE TABLE scenes (
     title       TEXT             NOT NULL,
     version     BIGINT           NOT NULL DEFAULT 0,
     prose_version BIGINT         NOT NULL DEFAULT 0,
-    untold   BOOLEAN          NOT NULL DEFAULT FALSE
+    untold   BOOLEAN          NOT NULL DEFAULT FALSE,
+    trashed_until BIGINT
 );
 
 CREATE INDEX scenes_by_project ON scenes (project, scene);

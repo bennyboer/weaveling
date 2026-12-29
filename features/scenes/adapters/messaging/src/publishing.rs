@@ -3,9 +3,9 @@ use messaging::{Message, RoutingKey};
 use projects_contract::context::PROJECT;
 use scenes_contract::{
     ASSETS_CHANGED, BlockDTO, CREATED, DELETED, IDEA_LINKED, IDEA_UNLINKED, IdeaLinkDTO, MarksDTO,
-    OPENING_CHANGED, OpeningChangedDTO, RETITLED, RunDTO, SceneAssetsChangedDTO, SceneCreatedDTO,
-    SceneDeletedDTO, SceneRetitledDTO, SceneTextStateDTO, TEXT_STATE_CHANGED, WORDS_COUNTED,
-    WordsCountedDTO,
+    OPENING_CHANGED, OpeningChangedDTO, RESTORED, RETITLED, RunDTO, SceneAssetsChangedDTO,
+    SceneCreatedDTO, SceneDeletedDTO, SceneRestoredDTO, SceneRetitledDTO, SceneTextStateDTO,
+    SceneTrashedDTO, TEXT_STATE_CHANGED, TRASHED, WORDS_COUNTED, WordsCountedDTO,
 };
 use scenes_core::{Block, FigureSize, Marks, Run, SceneChange};
 use serde_json::Value;
@@ -43,6 +43,34 @@ pub fn message_for(change: &SceneChange, at: OffsetDateTime) -> Message {
             DELETED,
             to_payload(&SceneDeletedDTO {
                 scene: scene.to_string(),
+            }),
+        ),
+        SceneChange::Trashed {
+            scene,
+            project,
+            title,
+            until,
+            version,
+        } => (
+            TRASHED,
+            to_payload(&SceneTrashedDTO {
+                scene: scene.to_string(),
+                project: project.to_string(),
+                title: title.to_string(),
+                until: clock::text::serialize(*until),
+                version: *version,
+            }),
+        ),
+        SceneChange::Restored {
+            scene,
+            project,
+            version,
+        } => (
+            RESTORED,
+            to_payload(&SceneRestoredDTO {
+                scene: scene.to_string(),
+                project: project.to_string(),
+                version: *version,
             }),
         ),
         SceneChange::Created { scene, project } => (
@@ -285,6 +313,54 @@ mod tests {
             told.payload,
             json!({ "scene": scene.to_string(), "context": { "project": "project_1" } })
         );
+    }
+
+    #[test]
+    fn a_trashing_and_a_restore_read_back_as_their_contract_shapes() {
+        // given: a scene
+        let scene = a_scene();
+        let project = ProjectLink::from("project_1");
+
+        // when: its trashing and its restore are announced
+        let trashed = message_for(
+            &SceneChange::Trashed {
+                scene,
+                project: project.clone(),
+                title: SceneTitle::new("Chapter One").expect("a plain title"),
+                until: clock::at(3_000),
+                version: 4,
+            },
+            clock::at(2_000),
+        );
+        let restored = message_for(
+            &SceneChange::Restored {
+                scene,
+                project,
+                version: 5,
+            },
+            clock::at(2_000),
+        );
+
+        // then: each goes under its own key
+        assert_eq!(trashed.routing.to_string(), TRASHED);
+        assert_eq!(restored.routing.to_string(), RESTORED);
+        // and: the trashing tells the title and until when
+        let told: SceneTrashedDTO =
+            serde_json::from_value(trashed.payload).expect("a trashing reads back");
+        assert_eq!(
+            told,
+            SceneTrashedDTO {
+                scene: scene.to_string(),
+                project: "project_1".to_owned(),
+                title: "Chapter One".to_owned(),
+                until: clock::text::serialize(clock::at(3_000)),
+                version: 4,
+            }
+        );
+        // and: the restore tells its version
+        let told: SceneRestoredDTO =
+            serde_json::from_value(restored.payload).expect("a restore reads back");
+        assert_eq!(told.version, 5);
     }
 
     #[test]
@@ -581,6 +657,18 @@ mod tests {
                 project: project.clone(),
                 assets: BTreeSet::from(["asset_loom".to_owned()]),
                 version: 5,
+            },
+            SceneChange::Trashed {
+                scene,
+                project: project.clone(),
+                title: SceneTitle::new("Chapter One").expect("a plain title"),
+                until: clock::at(3_000),
+                version: 6,
+            },
+            SceneChange::Restored {
+                scene,
+                project: project.clone(),
+                version: 7,
             },
             SceneChange::Deleted {
                 scene,

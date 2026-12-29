@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use thiserror::Error;
+use time::OffsetDateTime;
 use transactions::{Failure, LostRace, Transaction};
 
 use crate::{Block, IdeaLink, ProjectLink, Scene, SceneId, SceneTitle};
@@ -44,8 +45,10 @@ impl From<Failure> for StoreError {
 /// `scene_ideas` keeps which ideas each scene links.
 /// Its settled text also goes out whole, as a state message, and the outbox keeps the newest one published.
 /// Kept so that authors can write their scenes.
+/// `scenes` also keeps until when a scene in the trash stays there.
 /// Cleaned up: deleting a scene removes all three, and the outbox forgets what the scene published.
-/// A scene is deleted by hand, or by `delete-scenes-of-deleted-project`.
+/// A scene is deleted by `purge-the-scenes-trash` once its time in the trash is over, by hand from the trash,
+/// or by `delete-scenes-of-deleted-project`.
 /// `unlink-discarded-idea` drops the links to a discarded idea.
 #[async_trait]
 pub trait SceneStore: Send + Sync {
@@ -123,6 +126,28 @@ pub trait SceneStore: Send + Sync {
     ) -> Result<(), StoreError>;
 
     async fn delete(&self, transaction: &mut Transaction, id: SceneId) -> Result<(), StoreError>;
+
+    /// Puts a scene into the trash until the time given, moves its version on and tells it with its title.
+    /// A scene already in the trash stays until the time it was given first, and nothing is told.
+    /// Tells until when the scene stays in the trash.
+    async fn trash(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+        until: OffsetDateTime,
+    ) -> Result<OffsetDateTime, StoreError>;
+
+    /// Takes a scene out of the trash, moves its version on and tells it.
+    /// Tells whether the scene was in the trash; one that was not is left as it is.
+    async fn restore(&self, transaction: &mut Transaction, id: SceneId)
+    -> Result<bool, StoreError>;
+
+    /// Until when a scene in the trash stays there, or nothing for a scene not in the trash.
+    async fn trashed_until(
+        &self,
+        within: Option<&mut Transaction>,
+        id: SceneId,
+    ) -> Result<Option<OffsetDateTime>, StoreError>;
 
     async fn in_project(
         &self,

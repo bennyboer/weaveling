@@ -8,6 +8,7 @@ use outbox::{InMemoryOutbox, Origin};
 use scenes_core::{
     Block, IdeaLink, ProjectLink, Scene, SceneChange, SceneId, SceneStore, SceneTitle, StoreError,
 };
+use time::OffsetDateTime;
 use transactions::Transaction;
 
 mod snapshotted;
@@ -25,6 +26,7 @@ struct StoredScene {
     prose_version: u64,
     state: Vec<u8>,
     untold: bool,
+    trashed_until: Option<OffsetDateTime>,
 }
 
 #[derive(Default)]
@@ -109,6 +111,7 @@ impl SceneStore for InMemorySceneStore {
                 prose_version: 0,
                 state: scene.everything(),
                 untold: false,
+                trashed_until: None,
             },
         );
         self.enqueue_change(
@@ -155,6 +158,7 @@ impl SceneStore for InMemorySceneStore {
                 prose_version: stored.prose_version + 1,
                 state: scene.everything(),
                 untold: true,
+                trashed_until: stored.trashed_until,
             },
         );
 
@@ -444,6 +448,71 @@ impl SceneStore for InMemorySceneStore {
         );
 
         Ok(())
+    }
+
+    async fn trash(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+        until: OffsetDateTime,
+    ) -> Result<OffsetDateTime, StoreError> {
+        self.undo_on_rollback(transaction)?;
+        let trashed = {
+            let mut scenes = self.write();
+            let stored = scenes.get_mut(&id).ok_or(StoreError::NotFound(id))?;
+            if let Some(kept) = stored.trashed_until {
+                return Ok(kept);
+            }
+            stored.trashed_until = Some(until);
+            stored.version += 1;
+
+            SceneChange::Trashed {
+                scene: id,
+                project: stored.project.clone(),
+                title: stored.title.clone(),
+                until,
+                version: stored.version,
+            }
+        };
+        self.enqueue_change(transaction, trashed);
+
+        Ok(until)
+    }
+
+    async fn restore(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+    ) -> Result<bool, StoreError> {
+        self.undo_on_rollback(transaction)?;
+        let restored = {
+            let mut scenes = self.write();
+            let stored = scenes.get_mut(&id).ok_or(StoreError::NotFound(id))?;
+            if stored.trashed_until.take().is_none() {
+                return Ok(false);
+            }
+            stored.version += 1;
+
+            SceneChange::Restored {
+                scene: id,
+                project: stored.project.clone(),
+                version: stored.version,
+            }
+        };
+        self.enqueue_change(transaction, restored);
+
+        Ok(true)
+    }
+
+    async fn trashed_until(
+        &self,
+        _within: Option<&mut Transaction>,
+        id: SceneId,
+    ) -> Result<Option<OffsetDateTime>, StoreError> {
+        self.read()
+            .get(&id)
+            .map(|stored| stored.trashed_until)
+            .ok_or(StoreError::NotFound(id))
     }
 }
 
