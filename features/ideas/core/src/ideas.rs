@@ -263,7 +263,10 @@ impl IdeasCore {
         let now = self.clock.now();
 
         transactions::retrying!(&*self.transactions, |transaction| {
-            if let Ok(idea) = self.service.latest(Some(&mut *transaction), &id).await
+            if let Some(idea) = self
+                .service
+                .latest_if_any(Some(&mut *transaction), &id)
+                .await?
                 && idea.state.trashed_until().is_some_and(|until| until > now)
             {
                 return Ok(());

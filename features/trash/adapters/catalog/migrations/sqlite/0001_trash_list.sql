@@ -6,7 +6,7 @@ CREATE TABLE trash_list (
     title       TEXT,
     deleted_by  TEXT,
     trashed_at  INTEGER,
-    until       INTEGER,
+    kept_until  INTEGER,
     PRIMARY KEY (kind, id)
 );
 

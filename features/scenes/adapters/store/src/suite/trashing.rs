@@ -1,6 +1,6 @@
 use scenes_core::{SceneStore, StoreError};
 use serde_json::json;
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 
 use super::{Committing, Workbench};
 
@@ -100,7 +100,7 @@ pub async fn a_scene_trashed_again_stays_until_the_first_time_was_over(
         .expect("trash should succeed");
 
     // when: it is put into the trash again, for longer
-    let later = until() + time::Duration::days(1);
+    let later = until() + Duration::days(1);
     let kept = store.trash(id, later).await.expect("trash should succeed");
 
     // then: it stays until the first time

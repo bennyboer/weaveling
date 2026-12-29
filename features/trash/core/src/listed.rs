@@ -2,6 +2,7 @@ use std::fmt::{self, Display, Formatter};
 
 use time::OffsetDateTime;
 
+/// The project a thing in the trash belongs to.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ProjectLink(String);
 
@@ -37,6 +38,7 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// The kind as the messages and the API name it.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Scene => "scene",
@@ -44,6 +46,7 @@ impl Kind {
         }
     }
 
+    /// The kind of the name given, if it names one.
     pub fn named(named: &str) -> Option<Self> {
         match named {
             "scene" => Some(Self::Scene),

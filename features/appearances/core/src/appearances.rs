@@ -214,6 +214,8 @@ impl AppearancesCore {
         })
     }
 
+    /// Notes whether a place lies in the trash, as told at the place's version.
+    /// The subjects that appear there are left out of it, or shown there again, with it.
     pub async fn note_place_trashing(
         &self,
         within: Option<&mut Transaction>,

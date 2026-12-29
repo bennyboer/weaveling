@@ -50,8 +50,7 @@ pub enum IdeaEvent {
         title: IdeaTitle,
     },
     Retitled(IdeaTitle),
-    /// The idea went into the trash until the time given. It keeps the title it had,
-    /// so that whoever lists the trash can tell what lies there.
+    /// The idea went into the trash until the time given. It keeps the title it had.
     Trashed {
         title: IdeaTitle,
         until: OffsetDateTime,
@@ -131,10 +130,12 @@ impl Idea {
         self.discarded
     }
 
+    /// Whether the idea lies in the trash.
     pub fn is_trashed(&self) -> bool {
         self.trashed_until.is_some()
     }
 
+    /// Until when the idea lies in the trash, if it does.
     pub fn trashed_until(&self) -> Option<OffsetDateTime> {
         self.trashed_until
     }

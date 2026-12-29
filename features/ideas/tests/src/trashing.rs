@@ -1,3 +1,4 @@
+use std::fmt::Debug;
 use std::sync::Arc;
 
 use clock::{Clock, FixedClock};
@@ -23,7 +24,7 @@ fn bench() -> Bench {
     }
 }
 
-fn refused_as(outcome: Result<impl std::fmt::Debug, IdeasError>, expected: IdeaError) {
+fn refused_as(outcome: Result<impl Debug, IdeasError>, expected: IdeaError) {
     match outcome {
         Err(IdeasError::Events(ServiceError::Refused(refusal))) => assert_eq!(refusal, expected),
         other => panic!("expected {expected:?}, got {other:?}"),

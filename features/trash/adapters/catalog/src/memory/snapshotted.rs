@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use snapshots::{Snapshotted, Unreadable};
+use time::OffsetDateTime;
 use trash_core::{Kind, ProjectLink};
 
 use super::{InMemoryTrashList, InTheTrash, Kept, Things};
@@ -22,7 +23,7 @@ struct WrittenInTheTrash {
     until: i64,
 }
 
-fn moment(microseconds: i64, of: &str) -> Result<time::OffsetDateTime, Unreadable> {
+fn moment(microseconds: i64, of: &str) -> Result<OffsetDateTime, Unreadable> {
     clock::from_microseconds(microseconds).ok_or_else(|| Unreadable {
         why: format!("a moment of {of} is out of range"),
     })

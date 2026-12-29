@@ -130,6 +130,19 @@ impl SceneService {
         Ok(self.store.trashed_until(within, id).await?)
     }
 
+    /// Refuses a scene that does not lie in the trash.
+    pub async fn assert_in_the_trash(
+        &self,
+        transaction: &mut Transaction,
+        id: &str,
+    ) -> Result<(), ScenesError> {
+        if self.trashed_until(Some(transaction), id).await?.is_none() {
+            return Err(ScenesError::NotTrashed);
+        }
+
+        Ok(())
+    }
+
     /// Refuses a change to a scene in the trash.
     async fn assert_not_trashed(
         &self,

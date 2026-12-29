@@ -245,14 +245,7 @@ impl ScenesCore {
         self.assert_may_write(id, agent).await?;
 
         transactions::retrying!(&*self.transactions, |transaction| {
-            if self
-                .service
-                .trashed_until(Some(&mut *transaction), id)
-                .await?
-                .is_none()
-            {
-                return Err(ScenesError::NotTrashed);
-            }
+            self.service.assert_in_the_trash(transaction, id).await?;
             self.service.delete(transaction, id).await?;
             self.trash.take_out(transaction, KIND, id).await?;
 

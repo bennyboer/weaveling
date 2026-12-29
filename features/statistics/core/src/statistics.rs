@@ -103,6 +103,8 @@ impl StatisticsCore {
         })
     }
 
+    /// Notes whether a scene lies in the trash, as told at the scene's version.
+    /// Its count is left out of its project's counts while it lies there.
     pub async fn note_trashing(
         &self,
         within: Option<&mut Transaction>,

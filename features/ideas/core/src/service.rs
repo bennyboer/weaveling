@@ -66,6 +66,18 @@ impl IdeaService {
         Ok(self.events.latest(within, &AggregateId::from(id)).await?)
     }
 
+    /// The idea as it stands, or none if nothing was ever recorded of it.
+    pub async fn latest_if_any(
+        &self,
+        within: Option<&mut Transaction>,
+        id: &IdeaId,
+    ) -> Result<Option<Standing<Idea>>, IdeasError> {
+        Ok(self
+            .events
+            .latest_if_any(within, &AggregateId::from(id))
+            .await?)
+    }
+
     pub async fn retitle(
         &self,
         transaction: &mut Transaction,

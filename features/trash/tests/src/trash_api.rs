@@ -4,6 +4,7 @@ use axum_test::TestServer;
 use eventsourcing::{AccountId, Agent, Version};
 use transactions::{InMemoryTransactions, Transactions};
 use trash_contract::TrashedDTO;
+use trash_contract::kind::{IDEA, SCENE};
 use trash_core::{Kind, Listed, ProjectLink, TrashList};
 
 use crate::wiring::PROJECT;
@@ -91,14 +92,14 @@ async fn whoever_may_read_the_project_is_told_its_trash_the_newest_first() {
         response.json::<Vec<TrashedDTO>>(),
         vec![
             TrashedDTO {
-                kind: trash_contract::kind::IDEA.to_owned(),
+                kind: IDEA.to_owned(),
                 id: "idea_1".to_owned(),
                 title: "The idea_1".to_owned(),
                 deleted_by: None,
                 until: clock::text::serialize(clock::at(32_000)),
             },
             TrashedDTO {
-                kind: trash_contract::kind::SCENE.to_owned(),
+                kind: SCENE.to_owned(),
                 id: "scene_1".to_owned(),
                 title: "The scene_1".to_owned(),
                 deleted_by: Some("account_ada".to_owned()),

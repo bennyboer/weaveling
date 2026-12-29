@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use access::{AccessAuthorizer, KeepsAccess};
-use authorizing::{Act, Authorizer};
+use authorizing::{Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::Agent;
 use time::OffsetDateTime;
@@ -19,6 +19,7 @@ pub struct TrashStores {
     pub tombstones: Arc<dyn Tombstones>,
 }
 
+/// The one way into the trash list: listing a project's trash, and keeping the list as the owning features tell it.
 #[derive(Clone)]
 pub struct TrashCore {
     transactions: Arc<dyn Transactions>,
@@ -65,13 +66,17 @@ impl TrashCore {
 
     /// Refuses unless the agent may read the project, as if it were not there.
     async fn assert_may_read(&self, project: &str, agent: &Agent) -> Result<(), TrashError> {
-        if !self.authorizer.may(None, agent, Act::Read, project).await? {
-            return Err(TrashError::ProjectNotThere);
+        match self
+            .authorizer
+            .verdict(None, agent, Act::Read, project)
+            .await?
+        {
+            Verdict::Allowed | Verdict::ReadOnly => Ok(()),
+            Verdict::NotThere => Err(TrashError::ProjectNotThere),
         }
-
-        Ok(())
     }
 
+    /// Lists a thing put into the trash, as its feature told it at the thing's version.
     pub async fn remember_trashed(
         &self,
         within: Option<&mut Transaction>,
@@ -85,6 +90,7 @@ impl TrashCore {
         })
     }
 
+    /// Takes a restored thing off the list, as its feature told it at the thing's version.
     pub async fn remember_restored(
         &self,
         within: Option<&mut Transaction>,
@@ -102,6 +108,7 @@ impl TrashCore {
         })
     }
 
+    /// Forgets a thing deleted for good, and lays a tombstone so a late message does not list it again.
     pub async fn forget(
         &self,
         within: Option<&mut Transaction>,
@@ -116,6 +123,7 @@ impl TrashCore {
         })
     }
 
+    /// Forgets the tombstones laid before the moment given, at most so many, and those of the access kept.
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,

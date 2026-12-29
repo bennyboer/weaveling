@@ -1,9 +1,11 @@
+use std::fmt::Debug;
 use std::sync::Arc;
 
 use authorizing::AllowingEverything;
 use belongings::InMemoryBelongings;
 use clock::{Clock, FixedClock};
 use eventsourcing::Agent;
+use projects_support::InMemoryKnownProjects;
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
 use scenes_core::{
     KEPT_IN_THE_TRASH_FOR, KIND, Remembered, SceneStores, ScenesCore, ScenesError, StoreError,
@@ -37,9 +39,7 @@ fn bench() -> Bench {
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
-            projects: Arc::new(projects_support::InMemoryKnownProjects::new(
-                tombstones.clone(),
-            )),
+            projects: Arc::new(InMemoryKnownProjects::new(tombstones.clone())),
             access: crate::kept::heard_of_nobody(),
         },
         Arc::new(AllowingEverything),
@@ -53,10 +53,7 @@ fn bench() -> Bench {
     }
 }
 
-fn refused_as<T: std::fmt::Debug>(
-    outcome: Result<T, ScenesError>,
-    expected: fn(&ScenesError) -> bool,
-) {
+fn refused_as<T: Debug>(outcome: Result<T, ScenesError>, expected: fn(&ScenesError) -> bool) {
     match outcome {
         Err(refusal) if expected(&refusal) => {}
         other => panic!("expected another refusal, got {other:?}"),

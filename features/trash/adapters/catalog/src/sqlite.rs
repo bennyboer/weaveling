@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteRow;
-use sqlx::{Row, SqlitePool};
+use sqlx::{Error, Row, SqlitePool};
 use time::OffsetDateTime;
 use tombstones::{SqliteTombstones, Tombstones};
 use transactions::Transaction;
@@ -9,19 +9,19 @@ use transactions::sqlite;
 use trash_core::{CatalogError, Kind, Listed, ProjectLink, TrashList};
 
 const NOTE: &str = "
-    INSERT INTO trash_list (kind, id, project, version, title, deleted_by, trashed_at, until)
+    INSERT INTO trash_list (kind, id, project, version, title, deleted_by, trashed_at, kept_until)
     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
     WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = ?1 AND id = ?2)
     ON CONFLICT (kind, id) DO UPDATE
     SET project = excluded.project, version = excluded.version, title = excluded.title,
-        deleted_by = excluded.deleted_by, trashed_at = excluded.trashed_at, until = excluded.until
+        deleted_by = excluded.deleted_by, trashed_at = excluded.trashed_at, kept_until = excluded.kept_until
     WHERE trash_list.version < excluded.version
 ";
 
 const FORGET: &str = "DELETE FROM trash_list WHERE kind = ?1 AND id = ?2";
 
 const IN_PROJECT: &str = "
-    SELECT kind, id, project, title, deleted_by, trashed_at, until
+    SELECT kind, id, project, title, deleted_by, trashed_at, kept_until
     FROM trash_list
     WHERE project = ?1 AND trashed_at IS NOT NULL
     ORDER BY trashed_at DESC, id
@@ -53,7 +53,7 @@ fn moment(row: &SqliteRow, column: &str) -> Result<OffsetDateTime, CatalogError>
     let stored: i64 = row.try_get(column).map_err(CatalogError::backend)?;
 
     clock::from_microseconds(stored)
-        .ok_or_else(|| CatalogError::backend(sqlx::Error::Decode("a moment out of range".into())))
+        .ok_or_else(|| CatalogError::backend(Error::Decode("a moment out of range".into())))
 }
 
 fn listed_from(row: &SqliteRow) -> Result<Listed, CatalogError> {
@@ -62,7 +62,7 @@ fn listed_from(row: &SqliteRow) -> Result<Listed, CatalogError> {
 
     Ok(Listed {
         kind: Kind::named(&kind).ok_or_else(|| {
-            CatalogError::backend(sqlx::Error::Decode(
+            CatalogError::backend(Error::Decode(
                 format!("{kind} is no kind of thing in the trash").into(),
             ))
         })?,
@@ -71,7 +71,7 @@ fn listed_from(row: &SqliteRow) -> Result<Listed, CatalogError> {
         title: row.try_get("title").map_err(CatalogError::backend)?,
         deleted_by: row.try_get("deleted_by").map_err(CatalogError::backend)?,
         trashed_at: moment(row, "trashed_at")?,
-        until: moment(row, "until")?,
+        until: moment(row, "kept_until")?,
     })
 }
 

@@ -3,6 +3,7 @@ use eventsourcing::{AccountId, Agent};
 use ideas_contract::{DISCARDED, RESTORED, TRASHED};
 use messaging::{Message, RoutingKey};
 use scenes_contract::{SceneDeletedDTO, SceneRestoredDTO, SceneTrashedDTO};
+use serde::Serialize;
 use serde_json::{Value, json};
 use trash_core::{Kind, Listed, ProjectLink, TrashList};
 
@@ -60,7 +61,7 @@ fn idea_trashed(version: u64, agent: &Agent, at: i64) -> Message {
     )
 }
 
-fn of_a_scene(routing: &str, payload: impl serde::Serialize, at: i64) -> Message {
+fn of_a_scene(routing: &str, payload: impl Serialize, at: i64) -> Message {
     Message::opening(
         RoutingKey::parse(routing).expect("a declared key"),
         serde_json::to_value(payload).expect("a scene's message is plain data"),

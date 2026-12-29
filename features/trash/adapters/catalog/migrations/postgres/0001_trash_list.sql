@@ -6,7 +6,7 @@ CREATE TABLE trash_list (
     title       TEXT,
     deleted_by  TEXT COLLATE "C",
     trashed_at  BIGINT,
-    until       BIGINT,
+    kept_until  BIGINT,
     PRIMARY KEY (kind, id)
 );
 
