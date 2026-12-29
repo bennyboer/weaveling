@@ -160,10 +160,7 @@ fn placeholder(trash: ProjectTrash) -> Option<impl IntoView> {
 }
 
 fn shown_title(trashed: &Trashed) -> String {
-    match trashed.title.trim() {
-        "" => speech::say("untitled"),
-        title => title.to_owned(),
-    }
+    crate::trash::model::title_given(trashed).map_or_else(|| speech::say("untitled"), str::to_owned)
 }
 
 fn trashed_row(trashed: Trashed, trash: ProjectTrash, may_change: Memo<bool>) -> impl IntoView {

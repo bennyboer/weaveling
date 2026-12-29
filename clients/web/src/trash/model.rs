@@ -50,6 +50,15 @@ pub fn to_trashed(told: TrashedDTO) -> Result<Trashed, ApiError> {
     })
 }
 
+/// The title a thing in the trash was given, trimmed.
+/// Nothing when it had none, so the page names it as untitled.
+pub fn title_given(trashed: &Trashed) -> Option<&str> {
+    match trashed.title.trim() {
+        "" => None,
+        title => Some(title),
+    }
+}
+
 /// The name of whoever deleted a thing, as the project's members know them.
 /// Nothing when no account deleted it, or when that account is no longer a member or has no name.
 pub fn deleter_named(trashed: &Trashed, members: &[Member]) -> Option<String> {
@@ -127,6 +136,21 @@ mod tests {
     fn a_kind_not_known_is_unexpected() {
         // expect: a thing of a kind not known is refused
         assert!(to_trashed(told("board", None)).is_err());
+    }
+
+    #[test]
+    fn a_thing_without_a_title_is_told_as_having_none() {
+        // given: a scene with a title, one without, and one with only spaces
+        let titled = |title: &str| Trashed {
+            title: title.to_owned(),
+            ..to_trashed(told(kind::SCENE, None)).expect("it reads")
+        };
+
+        // expect: the title given, trimmed
+        assert_eq!(title_given(&titled(" Chapter One ")), Some("Chapter One"));
+        // and: none for an empty title or one of only spaces, which the page shows as untitled
+        assert_eq!(title_given(&titled("")), None);
+        assert_eq!(title_given(&titled("   ")), None);
     }
 
     #[test]
