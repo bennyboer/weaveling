@@ -8,6 +8,7 @@ belongings = { version = "0.1.0", path = "../../../libraries/belongings", packag
 projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
+trash-keeping = { version = "0.1.0", path = "../../../libraries/trash-keeping", package = "weaveling-trash-keeping" }
 async-trait = { workspace = true }
 time = { workspace = true }
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
@@ -29,8 +30,8 @@ scenes-sync = { version = "0.1.0", path = "../adapters/sync", package = "weaveli
 scenes-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-scenes-store" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "outbox/postgres", "scenes-store/postgres", "scenes-catalog/postgres", "transactions/postgres", "belongings/postgres", "projects-support/postgres", "tombstones/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "outbox/sqlite", "scenes-store/sqlite", "scenes-catalog/sqlite", "transactions/sqlite", "belongings/sqlite", "projects-support/sqlite", "tombstones/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "outbox/postgres", "scenes-store/postgres", "scenes-catalog/postgres", "transactions/postgres", "belongings/postgres", "projects-support/postgres", "tombstones/postgres", "trash-keeping/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "outbox/sqlite", "scenes-store/sqlite", "scenes-catalog/sqlite", "transactions/sqlite", "belongings/sqlite", "projects-support/sqlite", "tombstones/sqlite", "trash-keeping/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

@@ -22,6 +22,7 @@ use scenes_sync::LiveScenes;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
+use trash_keeping::{InMemoryTrash, Trash};
 use wiring::{Context, Feature, Heard, Settling, Snapshots, Unprepared, Wired};
 
 use crate::telling::TellTheUntold;
@@ -33,6 +34,7 @@ pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn SceneCatalog>,
     pub tombstones: Arc<dyn Tombstones>,
+    pub trash: Arc<dyn Trash>,
     pub quotation_restyling_tasks: Arc<dyn QuotationRestylingTasks>,
     pub belongings: Arc<dyn Belongings>,
     pub projects: Arc<dyn KnownProjects>,
@@ -69,6 +71,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
             catalog,
             tombstones: ports.tombstones.clone(),
             tasks,
+            trash: ports.trash.clone(),
         },
         Remembered {
             belongings: ports.belongings.clone(),
@@ -169,6 +172,7 @@ impl Feature for SceneFeature {
         let belongings = Arc::new(InMemoryBelongings::new(tombstones.clone()));
         let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
         let tombstones = Arc::new(tombstones);
+        let trash = Arc::new(InMemoryTrash::new());
         wiring::snapshots::join(snapshots, &format!("{}/outbox", Self::NAME), outbox.clone())?;
         wiring::snapshots::join(snapshots, &format!("{}/store", Self::NAME), store.clone())?;
         wiring::snapshots::join(
@@ -181,6 +185,7 @@ impl Feature for SceneFeature {
             &format!("{}/tombstones", Self::NAME),
             tombstones.clone(),
         )?;
+        wiring::snapshots::join(snapshots, &format!("{}/trash", Self::NAME), trash.clone())?;
         wiring::snapshots::join(
             snapshots,
             &format!("{}/quotation-restyling-tasks", Self::NAME),
@@ -203,6 +208,7 @@ impl Feature for SceneFeature {
             store,
             catalog,
             tombstones,
+            trash,
             quotation_restyling_tasks,
             belongings,
             projects,
@@ -226,6 +232,7 @@ impl Feature for SceneFeature {
             ),
             catalog: Arc::new(scenes_catalog::PostgresSceneCatalog::new(pool.clone())),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
+            trash: Arc::new(trash_keeping::PostgresTrash::new(pool.clone())),
             quotation_restyling_tasks: Arc::new(
                 scenes_catalog::PostgresQuotationRestylingTasks::new(pool.clone()),
             ),
@@ -249,6 +256,7 @@ impl Feature for SceneFeature {
             scenes_store::postgres::migrations(),
             scenes_catalog::postgres::migrations(),
             tombstones::postgres::migrations(),
+            trash_keeping::postgres::migrations(),
             belongings::postgres::migrations(),
             projects_support::postgres::migrations(),
         ]
@@ -271,6 +279,7 @@ impl Feature for SceneFeature {
             ),
             catalog: Arc::new(scenes_catalog::SqliteSceneCatalog::new(pool.clone())),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
+            trash: Arc::new(trash_keeping::SqliteTrash::new(pool.clone())),
             quotation_restyling_tasks: Arc::new(
                 scenes_catalog::SqliteQuotationRestylingTasks::new(pool.clone()),
             ),
@@ -294,6 +303,7 @@ impl Feature for SceneFeature {
             scenes_store::sqlite::migrations(),
             scenes_catalog::sqlite::migrations(),
             tombstones::sqlite::migrations(),
+            trash_keeping::sqlite::migrations(),
             belongings::sqlite::migrations(),
             projects_support::sqlite::migrations(),
         ]

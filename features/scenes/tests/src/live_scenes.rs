@@ -14,6 +14,7 @@ use scenes_store::InMemorySceneStore;
 use scenes_sync::{LiveScenes, Message};
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
+use trash_keeping::InMemoryTrash;
 use yrs::types::Attrs;
 use yrs::{
     Any, Doc, ReadTxn, StateVector, Text, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim,
@@ -30,6 +31,7 @@ fn a_workbench() -> (ScenesCore, LiveScenes) {
             catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+            trash: Arc::new(InMemoryTrash::new()),
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),

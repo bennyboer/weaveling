@@ -20,6 +20,7 @@ use time::{Duration, OffsetDateTime};
 use tokio::sync::Notify;
 use tombstones::InMemoryTombstones;
 use transactions::{Failure, InMemoryTransactions, Transaction, Transactions};
+use trash_keeping::InMemoryTrash;
 use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
 const A_PROJECT: &str = "project_1";
@@ -313,6 +314,7 @@ fn a_workbench() -> Workbench {
             catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+            trash: Arc::new(InMemoryTrash::new()),
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
@@ -623,9 +625,9 @@ async fn a_scene_deleted_while_live_is_let_go_even_with_an_unstored_edit() {
     // and: the scene deleted
     bench
         .service
-        .delete(&id.to_string(), None, &Agent::Local)
+        .trash(&id.to_string(), None, &Agent::Local)
         .await
-        .expect("should delete");
+        .expect("should trash");
 
     // when: live scenes are swept
     bench.live.sweep(Instant::now()).await;

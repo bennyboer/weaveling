@@ -9,6 +9,7 @@ use scenes_core::{FRAGMENT, Remembered, SceneStores, ScenesCore, ScenesError, St
 use scenes_store::InMemorySceneStore;
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
+use trash_keeping::InMemoryTrash;
 use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
 const A_PROJECT: &str = "project_1";
@@ -26,6 +27,7 @@ fn a_core_with(clock: Arc<FixedClock>) -> ScenesCore {
             catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+            trash: Arc::new(InMemoryTrash::new()),
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
@@ -159,9 +161,13 @@ async fn opening_a_scene_that_was_never_created_is_not_found() {
         .await
         .expect("should create");
     scenes
-        .delete(&never_created.id().to_string(), None, &Agent::Local)
+        .trash(&never_created.id().to_string(), None, &Agent::Local)
         .await
-        .expect("should delete");
+        .expect("should trash");
+    scenes
+        .purge_now(&never_created.id().to_string(), &Agent::Local)
+        .await
+        .expect("should purge");
 
     // when: it is opened
     let error = scenes
@@ -190,11 +196,15 @@ async fn a_deleted_scene_takes_its_prose_with_it() {
         .await
         .expect("should apply");
 
-    // when: it is deleted
+    // when: it is deleted and purged from the trash
     scenes
-        .delete(&id, None, &Agent::Local)
+        .trash(&id, None, &Agent::Local)
         .await
-        .expect("should delete");
+        .expect("should trash");
+    scenes
+        .purge_now(&id, &Agent::Local)
+        .await
+        .expect("should purge");
 
     // then: it cannot be opened
     let error = scenes.open(&id).await.expect_err("should be gone");
@@ -266,6 +276,7 @@ async fn an_edit_whose_commit_is_refused_is_not_kept() {
             catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+            trash: Arc::new(InMemoryTrash::new()),
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
@@ -286,6 +297,7 @@ async fn an_edit_whose_commit_is_refused_is_not_kept() {
             catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+            trash: Arc::new(InMemoryTrash::new()),
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),

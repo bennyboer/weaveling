@@ -15,6 +15,7 @@ use scenes_store::InMemorySceneStore;
 use serde_json::{Value, json};
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
+use trash_keeping::InMemoryTrash;
 
 use crate::kept::Kept;
 
@@ -47,6 +48,7 @@ fn a_workbench() -> Heard {
             catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+            trash: Arc::new(InMemoryTrash::new()),
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),

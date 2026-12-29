@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
+use trash_keeping::InMemoryTrash;
 
 use crate::kept::Kept;
 
@@ -39,6 +40,7 @@ async fn a_workbench() -> Wired {
             catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+            trash: Arc::new(InMemoryTrash::new()),
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
@@ -221,12 +223,12 @@ async fn an_author_creates_retitles_links_unlinks_and_deletes() {
     linked.assert_status_ok();
     unlinked.assert_status_ok();
     deleted.assert_status(StatusCode::NO_CONTENT);
-    // and: the scene is gone
+    // and: the scene lies in the trash
     wired
         .ada
         .get(&format!("/scenes/{}", wired.scene))
         .await
-        .assert_status(StatusCode::NOT_FOUND);
+        .assert_status(StatusCode::CONFLICT);
 }
 
 #[tokio::test]

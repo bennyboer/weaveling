@@ -18,6 +18,7 @@ use serde_json::json;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transactions::{InMemoryTransactions, Transaction};
+use trash_keeping::InMemoryTrash;
 
 use crate::committed::Committed;
 
@@ -50,6 +51,7 @@ fn a_listener_cataloguing_in(
                 catalog,
                 tombstones: Arc::new(tombstones.clone()),
                 tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+                trash: Arc::new(InMemoryTrash::new()),
             },
             Remembered {
                 belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
@@ -391,6 +393,7 @@ async fn the_tombstone_of_a_deleted_scene_is_laid_when_it_was_deleted() {
             catalog: bench.catalog.clone(),
             tombstones: Arc::new(bench.tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+            trash: Arc::new(InMemoryTrash::new()),
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new(bench.tombstones.clone())),

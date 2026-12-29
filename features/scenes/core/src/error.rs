@@ -8,6 +8,7 @@ use projects_support::ProjectsError;
 use thiserror::Error;
 use tombstones::TombstonesError;
 use transactions::{Failure, LostRace};
+use trash_keeping::TrashError;
 
 use crate::{CatalogError, InvalidSceneTitle, QuotationRestylingTaskError, SceneId, StoreError};
 
@@ -33,6 +34,8 @@ pub enum ScenesError {
     Projects(#[from] ProjectsError),
     #[error(transparent)]
     Tombstones(#[from] TombstonesError),
+    #[error(transparent)]
+    Trash(#[from] TrashError),
     #[error("there is no such project")]
     ProjectNotThere,
     #[error("there is no such idea in the scene's project")]

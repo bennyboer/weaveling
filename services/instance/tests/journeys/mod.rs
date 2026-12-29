@@ -439,6 +439,15 @@ impl<B: Backend> Journey<B> {
             .assert_status(StatusCode::NO_CONTENT);
     }
 
+    /// Deletes a scene, which puts it into the trash, and purges it from there at once.
+    pub async fn discard_scene(&self, scene: &str) {
+        self.delete(&format!("/api/scenes/{scene}")).await;
+        self.server
+            .post(&format!("/api/scenes/{scene}/purge"))
+            .await
+            .assert_status(StatusCode::NO_CONTENT);
+    }
+
     /// A reading copy of the whole of a project, open and kept without end.
     pub async fn reading_copy(&self, project: &str) -> String {
         id_in(
@@ -773,7 +782,7 @@ pub async fn discarding_an_idea_unlinks_it_from_every_scene<B: Backend>() {
     journey.end().await;
 }
 
-pub async fn deleting_a_scene_takes_it_out_of_the_book<B: Backend>() {
+pub async fn purging_a_scene_takes_it_out_of_the_book<B: Backend>() {
     // given: a scene placed in an outline
     let journey = Journey::<B>::relayed().await;
     let project = journey.project("Unplacing").await;
@@ -782,8 +791,8 @@ pub async fn deleting_a_scene_takes_it_out_of_the_book<B: Backend>() {
     let scene = journey.scene(&project).await;
     journey.attach(&outline, "scene", &scene, &section).await;
 
-    // when: the scene is deleted
-    journey.delete(&format!("/api/scenes/{scene}")).await;
+    // when: the scene is deleted and purged from the trash
+    journey.discard_scene(&scene).await;
 
     // then: the outline no longer holds it
     assert!(
@@ -2825,7 +2834,7 @@ macro_rules! journeys {
             a_relay_carries_what_was_captured_all_the_way_to_its_catalog,
             deleting_a_project_sweeps_away_everything_it_held,
             discarding_an_idea_unlinks_it_from_every_scene,
-            deleting_a_scene_takes_it_out_of_the_book,
+            purging_a_scene_takes_it_out_of_the_book,
             a_book_is_read_as_its_project_and_its_outline_tell_it,
             linking_an_idea_is_announced_and_relayed,
             an_idea_appears_wherever_it_was_noted_or_linked_until_discarded,

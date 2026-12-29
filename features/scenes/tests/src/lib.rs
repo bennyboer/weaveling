@@ -54,3 +54,6 @@ mod scene_unlinking;
 
 #[cfg(test)]
 mod scenes_live;
+
+#[cfg(test)]
+mod trashing;

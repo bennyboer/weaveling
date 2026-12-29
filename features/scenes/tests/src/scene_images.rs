@@ -14,6 +14,7 @@ use scenes_store::InMemorySceneStore;
 use scenes_sync::{LiveScenes, Message, Presence};
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
+use trash_keeping::InMemoryTrash;
 use yrs::types::xml::XmlOut;
 use yrs::{
     Doc, ReadTxn, Transact, TransactionMut, Xml, XmlElementPrelim, XmlFragment, XmlFragmentRef,
@@ -45,6 +46,7 @@ pub(crate) fn a_workbench() -> Wired {
             catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+            trash: Arc::new(InMemoryTrash::new()),
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),

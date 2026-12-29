@@ -24,6 +24,7 @@ use scenes_store::InMemorySceneStore;
 use serde_json::Value;
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
+use trash_keeping::InMemoryTrash;
 use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
 use crate::committed::{Committed, TasksCommitted};
@@ -55,6 +56,7 @@ fn a_core_of(
             catalog,
             tombstones: Arc::new(tombstones.clone()),
             tasks,
+            trash: Arc::new(InMemoryTrash::new()),
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
@@ -198,23 +200,61 @@ async fn an_unknown_scene_is_not_found() {
 }
 
 #[tokio::test]
-async fn a_deleted_scene_is_gone() {
+async fn a_deleted_scene_lies_in_the_trash_until_it_is_restored() {
     // given: a scene
     let server = a_server(a_core());
     let created = a_scene(&server).await;
+    let at = format!("/scenes/{}", created.id);
 
     // when: it is deleted
     server
-        .delete(&format!("/scenes/{}", created.id))
+        .delete(&at)
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: fetching and retitling it are refused as in the trash
+    refused_as(
+        server.get(&at).await,
+        StatusCode::CONFLICT,
+        refused::IN_THE_TRASH,
+    );
+    refused_as(
+        server
+            .patch(&at)
+            .json(&RetitleSceneRequest {
+                title: "Too late".to_owned(),
+            })
+            .await,
+        StatusCode::CONFLICT,
+        refused::IN_THE_TRASH,
+    );
+    // and: once restored, it is fetched again
+    server
+        .post(&format!("{at}/restore"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    server.get(&at).await.assert_status_ok();
+}
+
+#[tokio::test]
+async fn a_scene_purged_from_the_trash_is_gone_for_good() {
+    // given: a scene in the trash
+    let server = a_server(a_core());
+    let created = a_scene(&server).await;
+    let at = format!("/scenes/{}", created.id);
+    server
+        .delete(&at)
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // when: it is purged
+    server
+        .post(&format!("{at}/purge"))
         .await
         .assert_status(StatusCode::NO_CONTENT);
 
     // then: it is not found
-    refused_as(
-        server.get(&format!("/scenes/{}", created.id)).await,
-        StatusCode::NOT_FOUND,
-        "not-found",
-    );
+    refused_as(server.get(&at).await, StatusCode::NOT_FOUND, "not-found");
 }
 
 #[tokio::test]
@@ -1019,11 +1059,11 @@ async fn deleting_from_the_version_it_is_at_lands() {
 
     // then: it is deleted
     response.assert_status(StatusCode::NO_CONTENT);
-    // and: it is not found
+    // and: it lies in the trash
     refused_as(
         server.get(&format!("/scenes/{}", created.id)).await,
-        StatusCode::NOT_FOUND,
-        "not-found",
+        StatusCode::CONFLICT,
+        refused::IN_THE_TRASH,
     );
 }
 

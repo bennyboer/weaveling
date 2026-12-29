@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transactions::{InMemoryTransactions, Transactions};
+use trash_keeping::InMemoryTrash;
 
 use crate::committed::Committed;
 
@@ -40,6 +41,7 @@ async fn scenes_followed(project: &str) -> ScenesFollowed {
             catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+            trash: Arc::new(InMemoryTrash::new()),
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),

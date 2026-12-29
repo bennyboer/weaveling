@@ -9322,6 +9322,7 @@ dependencies = [
  "weaveling-quotation",
  "weaveling-tombstones",
  "weaveling-transactions",
+ "weaveling-trash-keeping",
  "weaveling-words",
  "yrs",
 ]
@@ -9455,6 +9456,7 @@ dependencies = [
  "weaveling-socket-ends",
  "weaveling-tombstones",
  "weaveling-transactions",
+ "weaveling-trash-keeping",
  "yrs",
 ]
 
@@ -9481,6 +9483,7 @@ dependencies = [
  "weaveling-scenes-sync",
  "weaveling-tombstones",
  "weaveling-transactions",
+ "weaveling-trash-keeping",
  "weaveling-wiring",
 ]
 

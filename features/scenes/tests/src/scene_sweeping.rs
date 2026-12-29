@@ -21,6 +21,7 @@ use serde_json::json;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transactions::{InMemoryTransactions, Transaction, Transactions};
+use trash_keeping::InMemoryTrash;
 
 use crate::kept::Kept;
 
@@ -246,6 +247,7 @@ async fn a_workbench(at_most: usize) -> Wired {
             catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones.clone()),
             tasks: tasks.clone(),
+            trash: Arc::new(InMemoryTrash::new()),
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),

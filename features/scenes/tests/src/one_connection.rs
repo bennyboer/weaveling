@@ -13,6 +13,7 @@ use time::{Duration, OffsetDateTime};
 use tokio::sync::mpsc::{self, UnboundedReceiver};
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
+use trash_keeping::InMemoryTrash;
 use yrs::updates::encoder::Encode;
 use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
@@ -27,6 +28,7 @@ fn a_workbench() -> (ScenesCore, LiveScenes) {
             catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones.clone()),
             tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
+            trash: Arc::new(InMemoryTrash::new()),
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
@@ -294,7 +296,7 @@ async fn an_edit_into_a_scene_deleted_while_live_refuses_it_and_nobody_joins_it_
     everything(&mut heard).await;
     // and: the scene deleted
     service
-        .delete(&scene, None, &Agent::Local)
+        .trash(&scene, None, &Agent::Local)
         .await
         .expect("deleting should succeed");
 

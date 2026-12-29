@@ -8,9 +8,10 @@ use clock::Clock;
 use eventsourcing::{Agent, Standing, Version};
 use limits::Limit;
 use projects_support::{KeepsProjects, KnownProjects};
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 use tombstones::Tombstones;
 use transactions::{Transaction, Transactions};
+use trash_keeping::Trash;
 
 use crate::service::SceneService;
 use crate::{
@@ -29,13 +30,21 @@ pub enum Access {
 /// The ideas one scene links to.
 pub const IDEA_LINKS_PER_SCENE: Limit = Limit::of("ideas linked to one scene", 500);
 
-/// What scenes keeps of its own: its scenes, its list, its restyling tasks, and the transactions they are written in.
+/// How long a deleted scene stays in the trash, from where it can be restored.
+pub const KEPT_IN_THE_TRASH_FOR: Duration = Duration::days(30);
+
+/// The kind scenes are kept in the trash as.
+pub const KIND: &str = "scene";
+
+/// What scenes keeps of its own: its scenes, its list, its restyling tasks,
+/// the trash deleted scenes wait in, and the transactions they are written in.
 pub struct SceneStores {
     pub store: Arc<dyn SceneStore>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn SceneCatalog>,
     pub tombstones: Arc<dyn Tombstones>,
     pub tasks: Arc<dyn QuotationRestylingTasks>,
+    pub trash: Arc<dyn Trash>,
 }
 
 /// What scenes keeps from other features' messages: what the scenes belong to, which projects were deleted, and access.
@@ -52,6 +61,7 @@ pub struct ScenesCore {
     catalog: Arc<dyn SceneCatalog>,
     tombstones: Arc<dyn Tombstones>,
     tasks: Arc<dyn QuotationRestylingTasks>,
+    trash: Arc<dyn Trash>,
     belongings: Arc<dyn Belongings>,
     projects: Arc<dyn KnownProjects>,
     access: AccessAuthorizer,
@@ -75,6 +85,7 @@ impl ScenesCore {
             catalog,
             tombstones,
             tasks,
+            trash,
         } = stores;
         let Remembered {
             belongings,
@@ -88,6 +99,7 @@ impl ScenesCore {
             catalog,
             tombstones,
             tasks,
+            trash,
             belongings,
             projects,
             access,
@@ -119,6 +131,9 @@ impl ScenesCore {
         let scene = self.service.open(id).await?;
         self.assert_may(agent, Act::Read, scene.project(), || not_there(&scene))
             .await?;
+        if self.service.trashed_until(None, id).await?.is_some() {
+            return Err(ScenesError::Trashed);
+        }
 
         Ok(Standing {
             state: scene,
@@ -188,42 +203,84 @@ impl ScenesCore {
     }
 
     /// Puts a scene into the project's trash, from where it can be restored for a while.
+    /// The outline keeps its place, so it goes back there when it is restored.
     pub async fn trash(
         &self,
         id: &str,
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<(), ScenesError> {
-        // TODO T6b
-        self.delete(id, expected, agent).await
+        self.assert_may_write(id, agent).await?;
+        let until = self.clock.now() + KEPT_IN_THE_TRASH_FOR;
+
+        transactions::retrying!(
+            &*self.transactions,
+            eventsourcing::tries_for(expected),
+            |transaction| {
+                let until = self.service.trash(transaction, id, until, expected).await?;
+                self.trash.put_into(transaction, KIND, id, until).await?;
+
+                Ok::<_, ScenesError>(())
+            }
+        )
     }
 
     /// Takes a scene out of the trash, back to its place in the outline.
     pub async fn restore(&self, id: &str, agent: &Agent) -> Result<(), ScenesError> {
-        // TODO T6b
         self.assert_may_write(id, agent).await?;
 
-        Err(ScenesError::NotTrashed)
+        transactions::retrying!(&*self.transactions, |transaction| {
+            self.service.restore(transaction, id).await?;
+            self.trash.take_out(transaction, KIND, id).await?;
+
+            Ok::<_, ScenesError>(())
+        })
     }
 
     /// Deletes a scene in the trash for good, before its time there is over.
     pub async fn purge_now(&self, id: &str, agent: &Agent) -> Result<(), ScenesError> {
-        // TODO T6b
-        self.assert_may_write(id, agent).await?;
-
-        Err(ScenesError::NotTrashed)
-    }
-
-    pub async fn delete(
-        &self,
-        id: &str,
-        expected: Option<Version>,
-        agent: &Agent,
-    ) -> Result<(), ScenesError> {
         self.assert_may_write(id, agent).await?;
 
         transactions::retrying!(&*self.transactions, |transaction| {
-            self.service.delete(transaction, id, expected).await?;
+            if self
+                .service
+                .trashed_until(Some(&mut *transaction), id)
+                .await?
+                .is_none()
+            {
+                return Err(ScenesError::NotTrashed);
+            }
+            self.service.delete(transaction, id).await?;
+            self.trash.take_out(transaction, KIND, id).await?;
+
+            Ok(())
+        })
+    }
+
+    /// Deletes a scene for good once its time in the trash is over, and takes it out of the trash.
+    /// A scene already deleted with its project, or restored meanwhile, counts as done.
+    pub async fn purge(&self, id: &str) -> Result<(), ScenesError> {
+        transactions::retrying!(&*self.transactions, |transaction| {
+            match self
+                .service
+                .trashed_until(Some(&mut *transaction), id)
+                .await
+            {
+                Ok(Some(_)) => self.service.delete(transaction, id).await?,
+                Ok(None) | Err(ScenesError::Store(StoreError::NotFound(_))) => {}
+                Err(failure) => return Err(failure),
+            }
+            self.trash.take_out(transaction, KIND, id).await?;
+
+            Ok(())
+        })
+    }
+
+    /// Deletes a scene for good, whether it lies in the trash or not.
+    async fn delete_for_good(&self, id: &str) -> Result<(), ScenesError> {
+        transactions::retrying!(&*self.transactions, |transaction| {
+            self.service.delete(transaction, id).await?;
+            self.trash.take_out(transaction, KIND, id).await?;
 
             Ok(())
         })
@@ -286,8 +343,14 @@ impl ScenesCore {
         }
     }
 
+    /// Opens a scene to be written in live. A scene in the trash is not there to be written in.
     pub async fn open(&self, id: &str) -> Result<Scene, ScenesError> {
-        self.service.open(id).await
+        let scene = self.service.open(id).await?;
+        if self.service.trashed_until(None, id).await?.is_some() {
+            return Err(ScenesError::Store(StoreError::NotFound(scene.id())));
+        }
+
+        Ok(scene)
     }
 
     pub async fn apply(&self, id: &str, update: &[u8]) -> Result<(), ScenesError> {
@@ -353,7 +416,7 @@ impl ScenesCore {
         let batch = self.service.in_project(project, after, at_most).await?;
 
         for scene in &batch {
-            match self.delete(&scene.to_string(), None, &Agent::System).await {
+            match self.delete_for_good(&scene.to_string()).await {
                 Ok(()) | Err(ScenesError::Store(StoreError::NotFound(_))) => {}
                 Err(refused) => return Err(refused),
             }

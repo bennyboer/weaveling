@@ -14,6 +14,7 @@ authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", pack
 belongings = { version = "0.1.0", path = "../../../libraries/belongings", package = "weaveling-belongings" }
 projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
+trash-keeping = { version = "0.1.0", path = "../../../libraries/trash-keeping", package = "weaveling-trash-keeping" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing", features = ["testing"] }
 async-trait = { workspace = true }
 axum = { workspace = true }

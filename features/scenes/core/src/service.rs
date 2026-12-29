@@ -4,9 +4,12 @@ use std::sync::Arc;
 use clock::Clock;
 use eventsourcing::Version;
 use limits::Limit;
+use time::OffsetDateTime;
 use transactions::Transaction;
 
-use crate::{Block, IdeaLink, ProjectLink, Scene, SceneId, SceneStore, SceneTitle, ScenesError};
+use crate::{
+    Block, IdeaLink, ProjectLink, Scene, SceneId, SceneStore, SceneTitle, ScenesError, StoreError,
+};
 
 /// The scenes of one project.
 /// The operator may set it otherwise, as `[limits] scenes_each_project`.
@@ -68,8 +71,80 @@ impl SceneService {
         update: &[u8],
     ) -> Result<(), ScenesError> {
         let id: SceneId = id.parse()?;
+        if self
+            .store
+            .trashed_until(Some(&mut *transaction), id)
+            .await?
+            .is_some()
+        {
+            return Err(ScenesError::Store(StoreError::NotFound(id)));
+        }
 
         Ok(self.store.apply(transaction, id, update).await?)
+    }
+
+    /// Puts a scene into the trash until the time given, and tells until when it stays there.
+    /// A scene already in the trash stays until the time it was given first, whatever version is asked for.
+    pub async fn trash(
+        &self,
+        transaction: &mut Transaction,
+        id: &str,
+        until: OffsetDateTime,
+        expected: Option<Version>,
+    ) -> Result<OffsetDateTime, ScenesError> {
+        let id: SceneId = id.parse()?;
+        if let Some(kept) = self
+            .store
+            .trashed_until(Some(&mut *transaction), id)
+            .await?
+        {
+            return Ok(kept);
+        }
+        self.assert_held_at(transaction, id, expected).await?;
+
+        Ok(self.store.trash(transaction, id, until).await?)
+    }
+
+    /// Takes a scene out of the trash, refusing one that is not there.
+    pub async fn restore(
+        &self,
+        transaction: &mut Transaction,
+        id: &str,
+    ) -> Result<(), ScenesError> {
+        let id: SceneId = id.parse()?;
+        if !self.store.restore(transaction, id).await? {
+            return Err(ScenesError::NotTrashed);
+        }
+
+        Ok(())
+    }
+
+    pub async fn trashed_until(
+        &self,
+        within: Option<&mut Transaction>,
+        id: &str,
+    ) -> Result<Option<OffsetDateTime>, ScenesError> {
+        let id: SceneId = id.parse()?;
+
+        Ok(self.store.trashed_until(within, id).await?)
+    }
+
+    /// Refuses a change to a scene in the trash.
+    async fn assert_not_trashed(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+    ) -> Result<(), ScenesError> {
+        if self
+            .store
+            .trashed_until(Some(transaction), id)
+            .await?
+            .is_some()
+        {
+            return Err(ScenesError::Trashed);
+        }
+
+        Ok(())
     }
 
     pub async fn untold(&self, at_most: usize) -> Result<Vec<SceneId>, ScenesError> {
@@ -99,6 +174,7 @@ impl SceneService {
     ) -> Result<Version, ScenesError> {
         let id: SceneId = id.parse()?;
         let title = SceneTitle::new(title)?;
+        self.assert_not_trashed(transaction, id).await?;
         self.assert_held_at(transaction, id, expected).await?;
         self.store.retitle(transaction, id, &title).await?;
 
@@ -185,6 +261,7 @@ impl SceneService {
         expected: Option<Version>,
     ) -> Result<Version, ScenesError> {
         let id: SceneId = id.parse()?;
+        self.assert_not_trashed(transaction, id).await?;
         self.assert_held_at(transaction, id, expected).await?;
         self.store
             .link(transaction, id, &IdeaLink::from(idea))
@@ -201,6 +278,7 @@ impl SceneService {
         expected: Option<Version>,
     ) -> Result<Version, ScenesError> {
         let id: SceneId = id.parse()?;
+        self.assert_not_trashed(transaction, id).await?;
         self.assert_held_at(transaction, id, expected).await?;
         self.store
             .unlink(transaction, id, &IdeaLink::from(idea))
@@ -220,14 +298,8 @@ impl SceneService {
             .await?)
     }
 
-    pub async fn delete(
-        &self,
-        transaction: &mut Transaction,
-        id: &str,
-        expected: Option<Version>,
-    ) -> Result<(), ScenesError> {
+    pub async fn delete(&self, transaction: &mut Transaction, id: &str) -> Result<(), ScenesError> {
         let id: SceneId = id.parse()?;
-        self.assert_held_at(transaction, id, expected).await?;
 
         Ok(self.store.delete(transaction, id).await?)
     }
