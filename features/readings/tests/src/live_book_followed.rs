@@ -194,6 +194,115 @@ async fn the_sections_without_a_scene_put_in_the_trash_are_told_to_whoever_follo
 }
 
 #[tokio::test]
+async fn a_restored_scene_is_told_back_in_its_place_with_its_text() {
+    // given: a reader following a book whose scene with a text lies in the trash
+    let mut followed = a_book_followed().await;
+    followed
+        .wired
+        .readings
+        .remember_outline(
+            None,
+            THE_LOOM,
+            &[ToldSection {
+                section: SectionLink::from("section_morning"),
+                parent: None,
+                title: "Morning".to_owned(),
+                scenes: vec![SceneLink::from("scene_harbour")],
+            }],
+            3,
+        )
+        .await
+        .expect("keeping the outline should succeed");
+    followed
+        .hears(settled(THE_LOOM, "scene_harbour", "The boats came in.", 1))
+        .await;
+    followed
+        .wired
+        .readings
+        .note_scene_trashing(None, THE_LOOM, "scene_harbour", true, 5)
+        .await
+        .expect("noting the trash should succeed");
+    followed.told().await;
+    followed.told().await;
+    followed.told().await;
+
+    // when: the scene is restored
+    followed
+        .wired
+        .readings
+        .note_scene_trashing(None, THE_LOOM, "scene_harbour", false, 6)
+        .await
+        .expect("noting the trash should succeed");
+
+    // then: the reader is told the section with it, and then its text
+    assert_eq!(
+        followed.told().await,
+        json!({ "kind": "outline", "sections": [
+            { "section": "section_morning", "depth": 0, "title": "Morning", "scenes": ["scene_harbour"] },
+        ] })
+    );
+    assert_eq!(
+        followed.told().await,
+        json!({ "kind": "text", "scene": "scene_harbour", "blocks": saying("The boats came in.") })
+    );
+}
+
+#[tokio::test]
+async fn a_scene_in_the_trash_tells_neither_its_text_nor_a_late_trashing() {
+    // given: a reader following a book with two scenes, one of them restored
+    let mut followed = a_book_followed().await;
+    followed
+        .wired
+        .readings
+        .remember_outline(
+            None,
+            THE_LOOM,
+            &[ToldSection {
+                section: SectionLink::from("section_morning"),
+                parent: None,
+                title: "Morning".to_owned(),
+                scenes: vec![
+                    SceneLink::from("scene_harbour"),
+                    SceneLink::from("scene_wall"),
+                ],
+            }],
+            3,
+        )
+        .await
+        .expect("keeping the outline should succeed");
+    followed.told().await;
+    followed
+        .wired
+        .readings
+        .note_scene_trashing(None, THE_LOOM, "scene_wall", false, 6)
+        .await
+        .expect("noting the trash should succeed");
+    followed.told().await;
+    // and: another scene in the trash
+    followed
+        .wired
+        .readings
+        .note_scene_trashing(None, THE_LOOM, "scene_harbour", true, 5)
+        .await
+        .expect("noting the trash should succeed");
+    followed.told().await;
+
+    // when: the first is told a late trashing, and the second a text
+    followed
+        .wired
+        .readings
+        .note_scene_trashing(None, THE_LOOM, "scene_wall", true, 5)
+        .await
+        .expect("noting the trash should succeed");
+    followed
+        .hears(settled(THE_LOOM, "scene_harbour", "The boats came in.", 1))
+        .await;
+
+    // then: the reader is told nothing
+    followed.reader.nothing().await;
+}
+
+#[tokio::test]
 async fn a_late_text_and_the_text_of_another_book_are_not_told() {
     // given: a reader following the book, told a scene's text
     let mut followed = a_book_followed().await;

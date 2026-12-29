@@ -34,7 +34,8 @@ impl ReadingsCore {
     }
 
     /// Notes whether a scene lies in the trash, as the scenes feature told it at the scene's version.
-    /// Whoever follows the book of the scene's project is told its sections anew, which leave out the scenes in the trash.
+    /// Whoever follows the book of the scene's project is told its sections anew, which leave out the scenes in the trash,
+    /// and the text of a scene restored, which they were not told while it lay there.
     pub async fn note_scene_trashing(
         &self,
         within: Option<&mut Transaction>,
@@ -43,14 +44,18 @@ impl ReadingsCore {
         in_the_trash: bool,
         version: u64,
     ) -> Result<(), ReadingsError> {
+        let (project, scene) = (ProjectLink::from(project), SceneLink::from(scene));
+
         transactions::joining!(&*self.transactions, within, |transaction| {
             let noted = self
                 .scene_texts
-                .note_trashing(transaction, &SceneLink::from(scene), in_the_trash, version)
+                .note_trashing(transaction, &scene, in_the_trash, version)
                 .await?;
             if noted {
-                self.followers
-                    .outline_kept(transaction, &ProjectLink::from(project));
+                self.followers.outline_kept(transaction, &project);
+            }
+            if noted && !in_the_trash {
+                self.followers.text_kept(transaction, &project, &scene);
             }
 
             Ok(())

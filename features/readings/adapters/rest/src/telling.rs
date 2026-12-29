@@ -38,7 +38,12 @@ impl BookFollowers for TellingFollowers {
         transaction.after_commit(async move {
             teller
                 .tell_latest(BookChanges(project.clone()), project.as_str(), async {
-                    let mut kept = texts.texts_of(std::slice::from_ref(&scene)).await.ok()?;
+                    let asked = std::slice::from_ref(&scene);
+                    let in_the_trash = texts.in_the_trash_among(asked).await.ok()?;
+                    if in_the_trash.contains(&scene) {
+                        return None;
+                    }
+                    let mut kept = texts.texts_of(asked).await.ok()?;
 
                     kept.remove(&scene).map(|blocks| BookChangeDTO::Text {
                         scene: scene.to_string(),

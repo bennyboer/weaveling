@@ -46,6 +46,7 @@ impl BookOutline {
         self
     }
 
+    /// Every scene the sections hold, in reading order.
     pub fn scenes(&self) -> Vec<SceneLink> {
         self.sections
             .iter()
@@ -127,10 +128,11 @@ pub trait KnownBooks: Send + Sync {
 /// A scene whose text is not kept yet is missing from what it answers.
 /// Personal data: what the author wrote in each scene.
 /// `scene_texts` keeps each scene's text.
+/// `scenes_in_the_trash` keeps whether each scene lies in the trash, and the scene's version that was told at.
 /// A deleted scene's tombstone, of the kind `scene`, keeps only that it is gone, and since when.
 /// Kept so that readers can read the live book.
 /// Cleaned up: `readings-keep-scene-texts` forgets a scene's text once the scene is deleted.
-/// It lays a tombstone.
+/// It lays a tombstone and forgets whether the scene lay in the trash.
 /// A deleted project's scenes are deleted too, so their texts go the same way.
 /// `forget-old-readings-tombstones` forgets old tombstones through the feature's `Tombstones`.
 #[async_trait]
