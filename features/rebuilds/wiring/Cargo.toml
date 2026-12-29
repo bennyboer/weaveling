@@ -1,0 +1,24 @@
+[package]
+name = "weaveling-rebuilds-wiring"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
+sqlx = { workspace = true, optional = true }
+
+chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
+live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live" }
+messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
+outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
+tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
+wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
+
+rebuilds-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-rebuilds-catalog" }
+rebuilds-core = { version = "0.1.0", path = "../core", package = "weaveling-rebuilds-core" }
+rebuilds-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-rebuilds-messaging" }
+rebuilds-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-rebuilds-rest" }
+
+[features]
+postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "rebuilds-catalog/postgres", "transactions/postgres", "outbox/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "rebuilds-catalog/sqlite", "transactions/sqlite", "outbox/sqlite"]

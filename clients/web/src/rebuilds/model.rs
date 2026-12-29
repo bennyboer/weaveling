@@ -3,7 +3,8 @@ use time::{Duration, OffsetDateTime};
 /// How the rebuild of one list stands, as the feature keeping the list tells it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rebuild {
-    pub listener: String,
+    /// The list, named on its own, such as `scene-catalog`.
+    pub list: String,
     pub feature: String,
     /// The shape the list was last rebuilt to, or none if it never was.
     pub shape_kept: Option<u32>,
@@ -23,7 +24,6 @@ pub struct Rebuild {
     pub stuck: bool,
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "told by the server from R3 on"))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Standing {
     UpToDate,
@@ -34,7 +34,6 @@ pub enum Standing {
     },
 }
 
-#[expect(dead_code, reason = "told by the server from R3 on")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartedBy {
     Nobody,
@@ -102,7 +101,7 @@ mod tests {
 
     fn running(done: u64, about: u64, started_at: i64) -> Rebuild {
         Rebuild {
-            listener: "catalogue-scene".to_owned(),
+            list: "scene-catalog".to_owned(),
             feature: "scenes".to_owned(),
             shape_kept: Some(3),
             shape_wanted: 4,
@@ -201,12 +200,12 @@ mod tests {
         // given: lists of scenes, ideas and scenes again
         let scenes = running(1, 2, 0);
         let ideas = Rebuild {
-            listener: "catalogue-idea".to_owned(),
+            list: "idea-catalog".to_owned(),
             feature: "ideas".to_owned(),
             ..running(1, 2, 0)
         };
         let copy = Rebuild {
-            listener: "scenes-remember-projects".to_owned(),
+            list: "scene-projects".to_owned(),
             ..running(1, 2, 0)
         };
 

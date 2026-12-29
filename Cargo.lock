@@ -6561,6 +6561,7 @@ dependencies = [
  "weaveling-projects-wiring",
  "weaveling-readings-core",
  "weaveling-readings-wiring",
+ "weaveling-rebuilds-wiring",
  "weaveling-refusals-wiring",
  "weaveling-runtime",
  "weaveling-scenes-core",
@@ -7196,6 +7197,7 @@ dependencies = [
  "weaveling-projects-contract",
  "weaveling-quotation",
  "weaveling-readings-contract",
+ "weaveling-rebuilds-contract",
  "weaveling-refusals-contract",
  "weaveling-scenes-contract",
  "weaveling-sockets",
@@ -9141,6 +9143,118 @@ dependencies = [
  "weaveling-tombstones",
  "weaveling-transactions",
  "weaveling-trash-support",
+ "weaveling-wiring",
+]
+
+[[package]]
+name = "weaveling-rebuilds-catalog"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "weaveling-rebuilds-core",
+ "weaveling-rebuilds-support",
+ "weaveling-test-harness",
+ "weaveling-transactions",
+]
+
+[[package]]
+name = "weaveling-rebuilds-contract"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "weaveling-rebuilds-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "thiserror 2.0.24",
+ "time",
+ "tokio",
+ "weaveling-access",
+ "weaveling-authorizing",
+ "weaveling-clock",
+ "weaveling-eventsourcing",
+ "weaveling-messaging",
+ "weaveling-rebuilds-support",
+ "weaveling-transactions",
+]
+
+[[package]]
+name = "weaveling-rebuilds-messaging"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde_json",
+ "time",
+ "tokio",
+ "weaveling-access",
+ "weaveling-clock",
+ "weaveling-eventpublishing",
+ "weaveling-eventsourcing",
+ "weaveling-inbox",
+ "weaveling-messaging",
+ "weaveling-rebuilds-catalog",
+ "weaveling-rebuilds-core",
+ "weaveling-rebuilds-support",
+ "weaveling-transactions",
+]
+
+[[package]]
+name = "weaveling-rebuilds-rest"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "axum-test",
+ "serde",
+ "serde_json",
+ "time",
+ "tokio",
+ "weaveling-access",
+ "weaveling-admission",
+ "weaveling-clock",
+ "weaveling-eventsourcing",
+ "weaveling-live",
+ "weaveling-messaging",
+ "weaveling-rebuilds-catalog",
+ "weaveling-rebuilds-contract",
+ "weaveling-rebuilds-core",
+ "weaveling-rebuilds-support",
+ "weaveling-serving",
+ "weaveling-transactions",
+]
+
+[[package]]
+name = "weaveling-rebuilds-support"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "time",
+ "weaveling-messaging",
+]
+
+[[package]]
+name = "weaveling-rebuilds-wiring"
+version = "0.1.0"
+dependencies = [
+ "sqlx",
+ "weaveling-chores",
+ "weaveling-live",
+ "weaveling-messaging",
+ "weaveling-outbox",
+ "weaveling-rebuilds-catalog",
+ "weaveling-rebuilds-core",
+ "weaveling-rebuilds-messaging",
+ "weaveling-rebuilds-rest",
+ "weaveling-tombstones",
+ "weaveling-transactions",
  "weaveling-wiring",
 ]
 

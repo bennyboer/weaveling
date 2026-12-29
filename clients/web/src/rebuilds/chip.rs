@@ -8,6 +8,7 @@ use crate::rebuilds::model::RebuildsSummary;
 use crate::rebuilds::service;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
+use crate::shared::networking::live::Subscription;
 use crate::speech;
 
 /// The rebuilds in the status bar of an operator: an icon while nothing is rebuilt,
@@ -20,6 +21,7 @@ pub struct Rebuilds {
     looking: RwSignal<bool>,
     let_in: Memo<bool>,
     account: Memo<Option<String>>,
+    following: StoredValue<Option<Subscription>, LocalStorage>,
 }
 
 impl Rebuilds {
@@ -40,13 +42,18 @@ impl Rebuilds {
             looking: RwSignal::new(false),
             let_in,
             account,
+            following: StoredValue::new_local(None),
         };
 
         Effect::new(move |_| {
-            if let_in.get() {
-                // TODO R3 follow the rebuilds live
-                rebuilds.ask();
-            }
+            rebuilds.following.set_value(let_in.get().then(|| {
+                Subscription::start(
+                    "rebuilds",
+                    &[],
+                    move |_| rebuilds.ask(),
+                    move || rebuilds.ask(),
+                )
+            }));
         });
 
         rebuilds
@@ -87,9 +94,9 @@ impl Rebuilds {
         self.looking.set(false);
     }
 
-    pub fn rebuild(self, listener: String) {
+    pub fn rebuild(self, list: String) {
         task::spawn_local(async move {
-            if service::rebuild(&listener).await.is_ok() {
+            if service::rebuild(&list).await.is_ok() {
                 self.ask();
             }
         });

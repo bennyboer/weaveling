@@ -46,6 +46,7 @@ use messaging::{
 use outline_wiring::OutlineFeature;
 use projects_wiring::ProjectFeature;
 use readings_wiring::ReadingsFeature;
+use rebuilds_wiring::RebuildFeature;
 use refusals_wiring::RefusalFeature;
 use scenes_wiring::SceneFeature;
 use statistics_wiring::StatisticsFeature;
@@ -212,6 +213,7 @@ impl Adapters {
             })
             .await?,
             wiring::assemble::<RefusalFeature>(&storage, &context).await?,
+            wiring::assemble::<RebuildFeature>(&storage, &context).await?,
             assets_wiring::assembled_assets(
                 &storage,
                 &context,

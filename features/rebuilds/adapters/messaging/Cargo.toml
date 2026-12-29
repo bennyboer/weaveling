@@ -1,0 +1,24 @@
+[package]
+name = "weaveling-rebuilds-messaging"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+time = { workspace = true }
+
+access = { version = "0.1.0", path = "../../../../libraries/access", package = "weaveling-access" }
+eventpublishing = { version = "0.1.0", path = "../../../../libraries/eventpublishing", package = "weaveling-eventpublishing" }
+eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+inbox = { version = "0.1.0", path = "../../../../libraries/inbox", package = "weaveling-inbox" }
+messaging = { version = "0.1.0", path = "../../../../libraries/messaging", package = "weaveling-messaging" }
+rebuilds-support = { version = "0.1.0", path = "../../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
+transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
+
+rebuilds-core = { version = "0.1.0", path = "../../core", package = "weaveling-rebuilds-core" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
+serde_json = { workspace = true }
+rebuilds-catalog = { version = "0.1.0", path = "../catalog", package = "weaveling-rebuilds-catalog" }

@@ -1,0 +1,208 @@
+use std::sync::Arc;
+
+use access::AccessAuthorizer;
+use authorizing::Authorizer;
+use clock::Clock;
+use eventsourcing::Agent;
+use rebuilds_support::{ListRebuild, Standing};
+use time::{Duration, OffsetDateTime};
+use transactions::{Transaction, Transactions};
+
+use crate::catalog::RebuildCatalog;
+use crate::error::RebuildsError;
+
+/// How long a rebuild may run without moving on before it counts as stuck.
+pub const STUCK_AFTER: Duration = Duration::minutes(10);
+
+/// What the rebuilds keep of their own: how each list's rebuild stands, and the transactions it is written in.
+pub struct RebuildsStores {
+    pub transactions: Arc<dyn Transactions>,
+    pub catalog: Arc<dyn RebuildCatalog>,
+}
+
+/// How the rebuild of one list stands, and whether it is stuck.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rebuild {
+    pub rebuild: ListRebuild,
+    pub stuck: bool,
+}
+
+impl Rebuild {
+    fn as_of(rebuild: ListRebuild, now: OffsetDateTime) -> Self {
+        let stuck = crate::rebuilds::is_stuck(&rebuild, now);
+
+        Self { rebuild, stuck }
+    }
+}
+
+/// Whether a rebuild runs but has not moved on for `STUCK_AFTER`.
+fn is_stuck(rebuild: &ListRebuild, now: OffsetDateTime) -> bool {
+    rebuild.standing == Standing::Running
+        && rebuild
+            .moved_at
+            .or(rebuild.started_at)
+            .is_some_and(|moved_at| now - moved_at >= STUCK_AFTER)
+}
+
+#[derive(Clone)]
+pub struct RebuildsCore {
+    pub(crate) transactions: Arc<dyn Transactions>,
+    catalog: Arc<dyn RebuildCatalog>,
+    pub(crate) access: AccessAuthorizer,
+    authorizer: Arc<dyn Authorizer>,
+    pub(crate) clock: Arc<dyn Clock>,
+}
+
+impl RebuildsCore {
+    pub fn new(
+        stores: RebuildsStores,
+        access: AccessAuthorizer,
+        authorizer: Arc<dyn Authorizer>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        let RebuildsStores {
+            transactions,
+            catalog,
+        } = stores;
+
+        Self {
+            transactions,
+            catalog,
+            access,
+            authorizer,
+            clock,
+        }
+    }
+
+    /// How the rebuild of every list stands, by the feature that keeps it.
+    pub async fn all(&self, agent: &Agent) -> Result<Vec<Rebuild>, RebuildsError> {
+        self.assert_operator(agent).await?;
+        let now = self.clock.now();
+
+        Ok(self
+            .catalog
+            .all()
+            .await?
+            .into_iter()
+            .map(|rebuild| Rebuild::as_of(rebuild, now))
+            .collect())
+    }
+
+    /// How many lists are rebuilt now or wait to be.
+    pub async fn running(&self, agent: &Agent) -> Result<u64, RebuildsError> {
+        self.assert_operator(agent).await?;
+
+        Ok(self.catalog.running().await?)
+    }
+
+    /// Keeps how a list's rebuild stands, as its feature told it; a change older than the one kept changes nothing.
+    pub async fn keep(
+        &self,
+        within: Option<&mut Transaction>,
+        rebuild: &ListRebuild,
+    ) -> Result<(), RebuildsError> {
+        transactions::joining!(&*self.transactions, within, |transaction| {
+            self.catalog.keep(transaction, rebuild).await?;
+
+            Ok::<_, RebuildsError>(())
+        })
+    }
+
+    /// Asks the feature keeping a list to rebuild it from the start.
+    /// A list no feature told of, or one rebuilt already, is refused.
+    pub async fn rebuild(&self, list: &str, agent: &Agent) -> Result<(), RebuildsError> {
+        self.assert_operator(agent).await?;
+        let rebuild = self
+            .catalog
+            .of(list)
+            .await?
+            .ok_or(RebuildsError::UnknownList)?;
+        if rebuild.is_running() {
+            return Err(RebuildsError::AlreadyRunning);
+        }
+        // TODO R7
+
+        Ok(())
+    }
+
+    /// Whether the agent may see the rebuilds: an operator, or anyone where there are no accounts.
+    pub async fn may_follow(&self, agent: &Agent) -> Result<bool, RebuildsError> {
+        Ok(self.authorizer.operates(agent).await?)
+    }
+
+    /// Refuses unless the agent may see and start the rebuilds.
+    async fn assert_operator(&self, agent: &Agent) -> Result<(), RebuildsError> {
+        if !self.may_follow(agent).await? {
+            return Err(RebuildsError::NotAnOperator);
+        }
+
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rebuilds_support::StartedBy;
+
+    use super::*;
+
+    fn at(minutes: i64) -> OffsetDateTime {
+        OffsetDateTime::UNIX_EPOCH + Duration::minutes(minutes)
+    }
+
+    fn running(moved_at: Option<OffsetDateTime>) -> ListRebuild {
+        ListRebuild {
+            list: "scene-catalog".to_owned(),
+            listeners: vec!["catalogue-scene".to_owned()],
+            feature: "scenes".to_owned(),
+            shape_kept: Some(1),
+            shape_wanted: 2,
+            standing: Standing::Running,
+            started_at: Some(at(0)),
+            started_by: StartedBy::Automatically,
+            finished_at: None,
+            moved_at,
+            done: 10,
+            about: 100,
+            failed: Vec::new(),
+            failures: 0,
+            changes: 1,
+        }
+    }
+
+    #[test]
+    fn a_rebuild_that_has_not_moved_on_for_ten_minutes_is_stuck() {
+        // given: a rebuild that last moved on at minute 5
+        let rebuild = running(Some(at(5)));
+
+        // expect: it is not stuck nine minutes later
+        assert!(!is_stuck(&rebuild, at(14)));
+        // and: it is ten minutes later
+        assert!(is_stuck(&rebuild, at(15)));
+    }
+
+    #[test]
+    fn a_rebuild_that_never_moved_on_counts_from_when_it_started() {
+        // expect: one started at minute 0 that never moved on is stuck at minute 10
+        assert!(is_stuck(&running(None), at(10)));
+    }
+
+    #[test]
+    fn only_a_running_rebuild_can_be_stuck() {
+        // given: a list up to date, and one waiting for a restatement, both long untouched
+        let up_to_date = ListRebuild {
+            standing: Standing::UpToDate,
+            ..running(Some(at(0)))
+        };
+        let waiting = ListRebuild {
+            standing: Standing::Waiting {
+                owner: "projects".to_owned(),
+            },
+            ..running(Some(at(0)))
+        };
+
+        // expect: neither is stuck
+        assert!(!is_stuck(&up_to_date, at(60)));
+        assert!(!is_stuck(&waiting, at(60)));
+    }
+}

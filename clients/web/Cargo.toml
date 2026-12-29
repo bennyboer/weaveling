@@ -82,6 +82,7 @@ time = { workspace = true, features = [
 ] }
 
 live-contract = { version = "0.1.0", path = "../../libraries/live-contract", package = "weaveling-live-contract" }
+rebuilds-contract = { version = "0.1.0", path = "../../features/rebuilds/contract", package = "weaveling-rebuilds-contract" }
 refusals-contract = { version = "0.1.0", path = "../../features/refusals/contract", package = "weaveling-refusals-contract" }
 invitations-contract = { version = "0.1.0", path = "../../features/invitations/contract", package = "weaveling-invitations-contract" }
 quotation = { version = "0.1.0", path = "../../libraries/quotation", package = "weaveling-quotation" }

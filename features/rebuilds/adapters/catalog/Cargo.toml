@@ -1,0 +1,22 @@
+[package]
+name = "weaveling-rebuilds-catalog"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true, optional = true }
+
+rebuilds-support = { version = "0.1.0", path = "../../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
+transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
+
+rebuilds-core = { version = "0.1.0", path = "../../core", package = "weaveling-rebuilds-core" }
+
+[features]
+postgres = ["dep:sqlx", "transactions/postgres"]
+sqlite = ["dep:sqlx", "sqlx/sqlite", "transactions/sqlite"]
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+test-harness = { version = "0.1.0", path = "../../../../libraries/test-harness", package = "weaveling-test-harness" }

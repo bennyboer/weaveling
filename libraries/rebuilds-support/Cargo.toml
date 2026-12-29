@@ -1,0 +1,14 @@
+[package]
+name = "weaveling-rebuilds-support"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true, features = ["serde-well-known"] }
+
+messaging = { version = "0.1.0", path = "../messaging", package = "weaveling-messaging" }
+
+[dev-dependencies]
+time = { workspace = true, features = ["macros"] }

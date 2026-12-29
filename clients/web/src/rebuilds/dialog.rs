@@ -163,14 +163,14 @@ fn worded(key: &str, fallback: &str) -> String {
 }
 
 fn list(rebuild: Rebuild, account: Option<&str>, rebuilds: Rebuilds) -> impl IntoView + use<> {
-    let listener = rebuild.listener.clone();
+    let list = rebuild.list.clone();
     let running = rebuild.standing != Standing::UpToDate;
 
     html::li().child((
         html::div().class("rebuilt-name").child((
             html::strong().child(crate::rebuilds::dialog::worded(
-                &format!("rebuild-of-{}", rebuild.listener),
-                &rebuild.listener,
+                &format!("rebuild-of-{}", rebuild.list),
+                &rebuild.list,
             )),
             html::span()
                 .class("shape")
@@ -186,7 +186,7 @@ fn list(rebuild: Rebuild, account: Option<&str>, rebuilds: Rebuilds) -> impl Int
             html::button()
                 .r#type("button")
                 .disabled(running)
-                .on(ev::click, move |_| rebuilds.rebuild(listener.clone()))
+                .on(ev::click, move |_| rebuilds.rebuild(list.clone()))
                 .child(speech::said("rebuild")),
         ),
     ))

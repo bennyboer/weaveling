@@ -45,6 +45,7 @@ scenes-core = { version = "0.1.0", path = "../../features/scenes/core", package 
 feedback-core = { version = "0.1.0", path = "../../features/feedback/core", package = "weaveling-feedback-core" }
 assets-core = { version = "0.1.0", path = "../../features/assets/core", package = "weaveling-assets-core" }
 accounts-rest = { version = "0.1.0", path = "../../features/accounts/adapters/rest", package = "weaveling-accounts-rest" }
+rebuilds-wiring = { version = "0.1.0", path = "../../features/rebuilds/wiring", package = "weaveling-rebuilds-wiring" }
 refusals-wiring = { version = "0.1.0", path = "../../features/refusals/wiring", package = "weaveling-refusals-wiring" }
 blocks-wiring = { version = "0.1.0", path = "../../features/blocks/wiring", package = "weaveling-blocks-wiring" }
 accounts-wiring = { version = "0.1.0", path = "../../features/accounts/wiring", package = "weaveling-accounts-wiring" }
@@ -75,6 +76,7 @@ postgres = [
     "transactions/postgres",
     "outbox/postgres",
     "wiring/postgres",
+    "rebuilds-wiring/postgres",
     "refusals-wiring/postgres",
     "blocks-wiring/postgres",
     "accounts-wiring/postgres",
@@ -99,6 +101,7 @@ sqlite = [
     "messaging/sqlite",
     "outbox/sqlite",
     "wiring/sqlite",
+    "rebuilds-wiring/sqlite",
     "refusals-wiring/sqlite",
     "blocks-wiring/sqlite",
     "accounts-wiring/sqlite",

@@ -1,0 +1,29 @@
+[package]
+name = "weaveling-rebuilds-rest"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+admission = { version = "0.1.0", path = "../../../../libraries/admission", package = "weaveling-admission" }
+async-trait = { workspace = true }
+axum = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
+eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+live = { version = "0.1.0", path = "../../../../libraries/live", package = "weaveling-live" }
+messaging = { version = "0.1.0", path = "../../../../libraries/messaging", package = "weaveling-messaging" }
+rebuilds-support = { version = "0.1.0", path = "../../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
+serving = { version = "0.1.0", path = "../../../../libraries/serving", package = "weaveling-serving" }
+transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
+
+rebuilds-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-rebuilds-contract" }
+rebuilds-core = { version = "0.1.0", path = "../../core", package = "weaveling-rebuilds-core" }
+
+[dev-dependencies]
+access = { version = "0.1.0", path = "../../../../libraries/access", package = "weaveling-access" }
+axum-test = { workspace = true, features = ["ws"] }
+time = { workspace = true, features = ["macros"] }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+rebuilds-catalog = { version = "0.1.0", path = "../catalog", package = "weaveling-rebuilds-catalog" }
