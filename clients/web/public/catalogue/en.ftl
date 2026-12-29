@@ -152,7 +152,6 @@ refused-book-language-not-a-tag = “{ $tag }” is not a language tag such as �
 refused-quotation-marks-unknown = Weaveling does not know the quotation marks “{ $name }”.
 refused-project-description-control-character = A description cannot hold control characters other than line breaks.
 refused-project-description-too-long = A description can be at most { $max } characters long; this one has { $actual }.
-refused-project-deleted = This project has been deleted in the meantime.
 refused-project-trashed = This project has been moved to the trash in the meantime.
 refused-project-not-trashed = This project is not in the trash.
 refused-not-an-owner = Only an owner of this project may do this.

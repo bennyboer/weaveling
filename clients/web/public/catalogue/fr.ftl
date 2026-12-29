@@ -152,7 +152,6 @@ refused-book-language-not-a-tag = « { $tag } » n’est pas une étiquette de
 refused-quotation-marks-unknown = Weaveling ne connaît pas les guillemets « { $name } ».
 refused-project-description-control-character = Une description ne peut pas contenir de caractères de contrôle, sauf des sauts de ligne.
 refused-project-description-too-long = Une description peut compter au plus { $max } caractères ; celle-ci en a { $actual }.
-refused-project-deleted = Ce projet a été supprimé entre-temps.
 refused-project-trashed = Ce projet a été mis à la corbeille entre-temps.
 refused-project-not-trashed = Ce projet n'est pas dans la corbeille.
 refused-not-an-owner = Seul un propriétaire de ce projet peut faire cela.

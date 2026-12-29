@@ -413,6 +413,37 @@ async fn a_project_in_the_trash_refuses_to_be_renamed() {
 }
 
 #[tokio::test]
+async fn a_project_purged_from_the_trash_is_gone_for_good() {
+    // given: a project put in the trash
+    let server = a_server();
+    let created = a_project_named(&server, "Forgotten").await;
+    let at = format!("/projects/{}", created.id);
+    server
+        .delete(&at)
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    // and: purged from it
+    server
+        .wired
+        .projects
+        .purge(&created.id)
+        .await
+        .expect("purged");
+
+    // when: it is restored
+    let response = server.post(&format!("{at}/restore")).await;
+
+    // then: it is not found, as it is no longer there
+    refused_as(&response, StatusCode::NOT_FOUND, "not-found");
+    // and: neither is renaming it
+    refused_as(
+        &server.patch(&at).json(&renamed("Too late")).await,
+        StatusCode::NOT_FOUND,
+        "not-found",
+    );
+}
+
+#[tokio::test]
 async fn deleting_an_unknown_project_answers_404() {
     // given: a server
     let server = a_server();

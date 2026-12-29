@@ -35,6 +35,7 @@ The members feature says who is in which project. The projects feature stores th
 - `ProjectsCore::purge` appends `Deleted` as the system and takes the project out of the trash, in one transaction. So `project.deleted` is sent as before, and every feature that receives it sweeps as before.
 - If a project was restored in the meantime, it is left alone. Only its trash entry is removed.
 - `Delete` is refused for a project that is not in the trash. So a project is only deleted by its purge, or when nobody is left in it.
+- A deleted project is answered as not found, the same as a project that never existed. Ideas and scenes answer the same way.
 
 **A project nobody is left in is deleted.** *Slice 9d-3b, 2026-11-10:* the listener `delete-abandoned-project` receives `members.abandoned`. The members send this once the account of the last member is deleted. The listener has `ProjectsCore::delete_abandoned` append `Deleted` as the system. `DeleteAbandoned` ignores the trash. In the same transaction, the project is taken out of the trash. A project that is already deleted is not a failure. `project.deleted` is then sent, just as after a purge.
 

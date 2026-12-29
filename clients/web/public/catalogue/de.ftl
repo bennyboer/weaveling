@@ -152,7 +152,6 @@ refused-book-language-not-a-tag = „{ $tag }“ ist kein Sprachkürzel wie „d
 refused-quotation-marks-unknown = Weaveling kennt die Anführungszeichen „{ $name }“ nicht.
 refused-project-description-control-character = Eine Beschreibung darf außer Zeilenumbrüchen keine Steuerzeichen enthalten.
 refused-project-description-too-long = Eine Beschreibung darf höchstens { $max } Zeichen lang sein, diese hat { $actual }.
-refused-project-deleted = Dieses Projekt wurde inzwischen gelöscht.
 refused-project-trashed = Dieses Projekt wurde inzwischen in den Papierkorb verschoben.
 refused-project-not-trashed = Dieses Projekt liegt nicht im Papierkorb.
 refused-not-an-owner = Das darf nur, wem dieses Projekt gehört.

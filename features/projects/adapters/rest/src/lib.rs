@@ -243,7 +243,7 @@ fn problem_of(refusal: ProjectsError) -> Problem {
             }
         },
         ProjectsError::Events(events) => Problem::of(&events, |refusal| match refusal {
-            ProjectError::Deleted => Problem::refused(refused::DELETED, refusal),
+            ProjectError::Deleted => Problem::not_found(serving::NOT_FOUND, refusal),
             ProjectError::Trashed => Problem::refused(refused::TRASHED, refusal),
             ProjectError::NotTrashed => Problem::refused(refused::NOT_TRASHED, refusal),
             beyond_reach => Problem::unexpected(beyond_reach),

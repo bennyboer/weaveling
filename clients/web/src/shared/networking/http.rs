@@ -237,7 +237,7 @@ mod tests {
     #[test]
     fn a_problem_without_a_detail_is_no_refusal() {
         // expect: a problem with a kind and no detail tells no refusal
-        assert_eq!(refusal_in(json!({ "type": "project-deleted" })), None);
+        assert_eq!(refusal_in(json!({ "type": "project-trashed" })), None);
     }
 
     #[test]

@@ -152,7 +152,6 @@ refused-book-language-not-a-tag = “{ $tag }” não é uma etiqueta de idioma 
 refused-quotation-marks-unknown = O Weaveling não conhece as aspas “{ $name }”.
 refused-project-description-control-character = Uma descrição não pode conter caracteres de controle além de quebras de linha.
 refused-project-description-too-long = Uma descrição pode ter no máximo { $max } caracteres; esta tem { $actual }.
-refused-project-deleted = Este projeto foi excluído nesse meio-tempo.
 refused-project-trashed = Este projeto foi movido para a lixeira nesse meio-tempo.
 refused-project-not-trashed = Este projeto não está na lixeira.
 refused-not-an-owner = Só quem é dono deste projeto pode fazer isso.

@@ -104,14 +104,13 @@ pub mod refused {
     pub const QUOTATION_UNKNOWN: &str = "quotation-marks-unknown";
     pub const DESCRIPTION_CONTROL_CHARACTER: &str = "project-description-control-character";
     pub const DESCRIPTION_TOO_LONG: &str = "project-description-too-long";
-    pub const DELETED: &str = "project-deleted";
     pub const TRASHED: &str = "project-trashed";
     pub const NOT_TRASHED: &str = "project-not-trashed";
     pub const NOT_AN_OWNER: &str = "not-an-owner";
     pub const TOO_OFTEN: &str = "too-often";
     pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
 
-    pub const EVERY: [&str; 14] = [
+    pub const EVERY: [&str; 13] = [
         ID_INVALID,
         NAME_BLANK,
         NAME_CONTROL_CHARACTER,
@@ -120,7 +119,6 @@ pub mod refused {
         QUOTATION_UNKNOWN,
         DESCRIPTION_CONTROL_CHARACTER,
         DESCRIPTION_TOO_LONG,
-        DELETED,
         TRASHED,
         NOT_TRASHED,
         NOT_AN_OWNER,
