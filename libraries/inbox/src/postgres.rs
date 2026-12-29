@@ -5,8 +5,8 @@ use clock::Clock;
 use messaging::{ListenerName, MessageId};
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 use crate::{Inbox, InboxError};
 
@@ -111,7 +111,7 @@ mod tests {
     use async_trait::async_trait;
     use clock::FixedClock;
     use test_harness::PostgresFixture;
-    use transacting::{PostgresTransactions, Transactions};
+    use transactions::{PostgresTransactions, Transactions};
 
     use super::PostgresInbox;
     use crate::suite::Workbench;

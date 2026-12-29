@@ -13,7 +13,7 @@ impl AccountsCore {
         account: &AccountId,
         language: Language,
     ) -> Result<(), AccountsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.carry_out_in(
                 transaction,
                 account,

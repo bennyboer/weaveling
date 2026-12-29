@@ -7,7 +7,7 @@ use ids::Uuid;
 use limits::{Admission, TriesLimit};
 use speech::Language;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::error::GuestsError;
 use crate::guest::{GuestCommand, Joiner, Joining, Through};
@@ -259,7 +259,7 @@ impl GuestsCore {
                 language: None,
             };
             let acting = Agent::Account(account.clone());
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 if self.has_joined(Some(&mut *transaction), &guest).await? {
                     return Ok(());
                 }
@@ -377,7 +377,7 @@ impl GuestsCore {
     ) -> Result<GuestSessionToken, GuestsError> {
         let acting = guest.acting();
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.admit(
                 transaction,
                 invitation,

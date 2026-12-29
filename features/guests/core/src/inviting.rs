@@ -324,7 +324,7 @@ impl GuestsCore {
     ) -> Result<(), GuestsError> {
         let key = AggregateId::from(invitation);
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.invitation_events
                 .execute(
                     transaction,
@@ -346,7 +346,7 @@ impl GuestsCore {
         agent: &Agent,
         pending: Option<&PendingInvitationId>,
     ) -> Result<Option<Vec<GuestInvitationSummary>>, GuestsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             if let Some(pending) = pending
                 && !self.pending.forget(transaction, pending).await?
             {

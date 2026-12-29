@@ -6,7 +6,7 @@ use scenes_contract::{
     ASSETS_CHANGED, DELETED, IDEA_LINKED, IDEA_UNLINKED, IdeaLinkDTO, SceneAssetsChangedDTO,
     SceneDeletedDTO,
 };
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct ProjectSceneAppearancesListener {
     appearances: AppearancesCore,

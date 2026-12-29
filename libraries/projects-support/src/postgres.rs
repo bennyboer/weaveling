@@ -5,8 +5,8 @@ use eventsourcing::Version;
 use sqlx::migrate::Migrator;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 use crate::{KnownProjects, ProjectNames, ProjectTrash, ProjectsError};
 
@@ -200,7 +200,7 @@ impl ProjectTrash for PostgresKnownProjects {
 mod tests {
     use async_trait::async_trait;
     use test_harness::PostgresFixture;
-    use transacting::{PostgresTransactions, Transactions, Tried};
+    use transactions::{PostgresTransactions, Transactions, Tried};
 
     use tombstones::{PostgresTombstones, Tombstones};
 
@@ -261,7 +261,7 @@ mod tests {
     async fn burying_while(bench: &OnPostgres, project: &str, remembering: Transaction) {
         tokio::join!(
             async {
-                transacting::retrying!(&bench.transactions, |burying| {
+                transactions::retrying!(&bench.transactions, |burying| {
                     bench
                         .store
                         .forget(burying, project, OffsetDateTime::UNIX_EPOCH)
@@ -273,7 +273,7 @@ mod tests {
             async move {
                 tokio::time::sleep(std::time::Duration::from_millis(300)).await;
                 match remembering.finish().await {
-                    Ok(()) | Err(transacting::Failure::LostRace) => {}
+                    Ok(()) | Err(transactions::Failure::LostRace) => {}
                     Err(failed) => panic!("committing should succeed or lose the race: {failed:?}"),
                 }
             }

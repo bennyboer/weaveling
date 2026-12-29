@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use sqlx::SqlitePool;
 use test_harness::SqliteFixture;
 
-use transacting::{SqliteTransactions, Transactions};
+use transactions::{SqliteTransactions, Transactions};
 
 use crate::Registry;
 use crate::sqlite;

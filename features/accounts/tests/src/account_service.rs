@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use eventsourcing::{AggregateId, AggregateType, EventStore, Recorded, StoreError, Version};
 use speech::Language;
 use time::{Duration, OffsetDateTime};
-use transacting::{InMemoryTransactions, Transaction, Transactions};
+use transactions::{InMemoryTransactions, Transaction, Transactions};
 
 use crate::wiring;
 use crate::wiring::{ADA, HER_PASSWORD, Wired};

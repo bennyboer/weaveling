@@ -418,7 +418,7 @@ mod tests {
     use messaging::{FakePublisher, Message, RoutingKey};
     use sqlx::PgPool;
     use test_harness::PostgresFixture;
-    use transacting::{PostgresTransactions, Transactions};
+    use transactions::{PostgresTransactions, Transactions};
 
     use super::*;
     use crate::outbox::Origin;

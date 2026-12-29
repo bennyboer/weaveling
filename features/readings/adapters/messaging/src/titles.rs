@@ -2,7 +2,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use projects_contract::{DELETED, ProjectEventDTO, RENAMED, STARTED};
 use readings_core::ReadingsCore;
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct KeepBookTitlesListener {
     readings: ReadingsCore,

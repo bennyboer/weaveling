@@ -8,7 +8,7 @@ use members_contract::{DISBANDED, FOUNDED, JOINED, ROLE_CHANGED, role};
 use messaging::{Listener, Message, RoutingKey};
 use serde_json::{Value, json};
 use speech::Language;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::wiring;
 use crate::wiring::{HER_PASSWORD, Wired};

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use accounts_core::{AccountId, KeyCredential, KeyCredentials, KeyId, SecretsError};
 use async_trait::async_trait;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use super::InMemorySecrets;
 

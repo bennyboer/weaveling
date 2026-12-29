@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use speech::Language;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 struct Naming {
     known_projects: Arc<InMemoryKnownProjects>,

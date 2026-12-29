@@ -3,7 +3,7 @@ use guests_contract::{GuestInvitationEventDTO, ISSUED, SHARED_AGAIN};
 use guests_core::{GuestInvitationId, GuestsCore};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Lets the project's known guest at the address an invitation is meant for know they were contacted again,
 /// as it is issued or shared again.

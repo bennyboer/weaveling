@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
 use tombstones::{PostgresTombstones, Tombstones};
-use transacting::{PostgresTransactions, Transactions, Tried};
+use transactions::{PostgresTransactions, Transactions, Tried};
 
 use crate::postgres;
 use crate::postgres::PostgresAppearanceCatalog;
@@ -84,7 +84,7 @@ async fn places_left_racing(gone: Gone) -> Vec<Place> {
         let (gone_subject, gone_place) = (subject.clone(), place);
         let (remembered, forgotten) = tokio::join!(
             tokio::spawn(async move {
-                transacting::retrying!(&*remembered_in, |transaction| {
+                transactions::retrying!(&*remembered_in, |transaction| {
                     remembering
                         .remember(transaction, &of, &at_place, 1)
                         .await
@@ -93,7 +93,7 @@ async fn places_left_racing(gone: Gone) -> Vec<Place> {
                 })
             }),
             tokio::spawn(async move {
-                transacting::retrying!(&*forgotten_in, |transaction| {
+                transactions::retrying!(&*forgotten_in, |transaction| {
                     match gone {
                         Gone::Subject => forgetting
                             .forget_subject(transaction, &gone_subject, clock::at(5_000))

@@ -19,7 +19,7 @@ use live::Broadcaster;
 use live::testing::Subscriber;
 use live_contract::ended;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use crate::wiring;
 

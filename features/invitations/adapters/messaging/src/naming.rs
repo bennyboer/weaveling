@@ -8,7 +8,7 @@ use invitations_core::{HearsProjects, InvitationsCore, ProjectLink};
 use messaging::{Failure, Message};
 use outbox::{Origin, Outbox};
 use projects_contract::{DELETED, ProjectEventDTO, RENAMED, RESTORED, STARTED, TRASHED};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::sweeping::{SWEEP_PROJECT, SweepProjectDTO};
 

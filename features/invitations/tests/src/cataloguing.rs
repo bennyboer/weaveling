@@ -19,7 +19,7 @@ use outbox::Outbox;
 use serde_json::json;
 use time::Duration;
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::wiring;
 use crate::wiring::Wired;

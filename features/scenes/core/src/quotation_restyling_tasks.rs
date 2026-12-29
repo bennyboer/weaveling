@@ -3,7 +3,7 @@ use std::error::Error;
 use async_trait::async_trait;
 use quotation::QuotationMarks;
 use thiserror::Error;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::ProjectLink;
 

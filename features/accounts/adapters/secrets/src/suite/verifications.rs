@@ -2,7 +2,7 @@ use accounts_core::{
     AccountId, Attempt, CodeDigest, CodePurpose, PendingVerification, SecretsError,
 };
 use futures_util::future;
-use transacting::Tried;
+use transactions::Tried;
 
 use super::{Committing, Secrets};
 
@@ -13,7 +13,7 @@ impl<S: Secrets> Committing<'_, S> {
         purpose: CodePurpose,
         pending: &PendingVerification,
     ) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .issue(transaction, account, purpose, pending)
                 .await
@@ -30,7 +30,7 @@ impl<S: Secrets> Committing<'_, S> {
         purpose: CodePurpose,
         within: u32,
     ) -> Result<Attempt, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let done = self
                 .store
                 .attempt(transaction, account, purpose, within)
@@ -48,7 +48,7 @@ impl<S: Secrets> Committing<'_, S> {
         purpose: CodePurpose,
         code: &str,
     ) -> Result<bool, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let closed = self
                 .store
                 .close(

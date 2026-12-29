@@ -3,7 +3,7 @@ use guests_contract::{FORGOTTEN, GuestEventDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::{GuestLink, NotificationsCore};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Forgets the notices kept for a guest without an account who asked to be forgotten,
 /// with the messages they published, so nothing of the guest's address or link stays behind.

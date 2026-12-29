@@ -4,7 +4,7 @@ use projects_support::PostgresKnownProjects;
 use test_harness::PostgresFixture;
 use time::OffsetDateTime;
 use tombstones::{PostgresTombstones, Tombstones};
-use transacting::{PostgresTransactions, Transactions, Tried};
+use transactions::{PostgresTransactions, Transactions, Tried};
 
 use crate::postgres;
 use crate::postgres::PostgresNoticeCatalog;
@@ -87,7 +87,7 @@ async fn a_notice_forgotten_while_its_cataloguing_is_under_way_stays_forgotten()
     // when: it is forgotten meanwhile
     tokio::join!(
         async {
-            transacting::retrying!(&bench.transactions, |forgetting| {
+            transactions::retrying!(&bench.transactions, |forgetting| {
                 bench
                     .store
                     .forget(forgetting, &notice.id, OffsetDateTime::UNIX_EPOCH)
@@ -99,7 +99,7 @@ async fn a_notice_forgotten_while_its_cataloguing_is_under_way_stays_forgotten()
         async move {
             tokio::time::sleep(std::time::Duration::from_millis(300)).await;
             match cataloguing.finish().await {
-                Ok(()) | Err(transacting::Failure::LostRace) => {}
+                Ok(()) | Err(transactions::Failure::LostRace) => {}
                 Err(failed) => panic!("committing should succeed or lose the race: {failed:?}"),
             }
         }

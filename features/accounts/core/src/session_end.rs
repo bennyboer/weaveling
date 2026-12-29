@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use ending::{Ending, SessionEnd};
+use socket_ends::{Ending, SessionEnd};
 use time::OffsetDateTime;
 
 use crate::accounts::AccountsCore;

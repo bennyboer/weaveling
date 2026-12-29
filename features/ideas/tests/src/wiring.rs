@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use access::{AccessAuthorizer, InMemoryAccess, KnownAccess};
-use admitting::Routes;
+use admission::Routes;
 use chores::InMemoryChoreLeases;
 use clock::Clock;
 use eventsourcing::InMemoryEventStore;
@@ -11,7 +11,7 @@ use inbox::InMemoryInbox;
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener};
 use outbox::{InMemoryOutbox, Outbox};
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 use wiring::{Context, Heard, Messaging, Secrets};
 
 const CATALOGUING: &str = "catalogue-idea";

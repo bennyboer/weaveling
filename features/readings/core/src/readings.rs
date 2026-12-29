@@ -10,7 +10,7 @@ use guests_support::KnownGuestAccess;
 use limits::{Limit, RateLimit, RateLimiter, Throttles};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::Transactions;
+use transactions::Transactions;
 
 use crate::catalog::{
     BookOutline, KnownBooks, KnownSceneTexts, OutlinedSection, ReadingCopyCatalog,
@@ -252,7 +252,7 @@ impl ReadingsCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, ReadingsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let laid = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)

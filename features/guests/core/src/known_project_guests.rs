@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use eventsourcing::{Agent, AggregateId, ServiceError};
 use limits::Limit;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::catalog::KnownProjectGuestSummary;
 use crate::error::GuestsError;
@@ -64,7 +64,7 @@ impl GuestsCore {
             KnownProjectGuestCommand::Withdraw(consent)
         };
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.known_project_guest_events
                 .execute_if_any(transaction, &key, consenting.clone(), &guest.acting())
                 .await?
@@ -165,7 +165,7 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         invitation: &GuestInvitationId,
     ) -> Result<(), GuestsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let Some(standing) = self
                 .invitation_events
                 .latest_if_any(Some(&mut *transaction), &AggregateId::from(invitation))
@@ -201,7 +201,7 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         guest: &GuestId,
     ) -> Result<(), GuestsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let Some(standing) = self
                 .guest_events
                 .latest_if_any(Some(&mut *transaction), &AggregateId::from(guest))
@@ -277,7 +277,7 @@ impl GuestsCore {
         let mut forgotten = 0;
         for known in &due {
             let key = AggregateId::from(known);
-            let let_go = transacting::retrying!(&*self.transactions, |transaction| {
+            let let_go = transactions::retrying!(&*self.transactions, |transaction| {
                 let Some(decided) = self
                     .known_project_guest_events
                     .execute_if_any(
@@ -318,7 +318,7 @@ impl GuestsCore {
     ) -> Result<(), GuestsError> {
         let now = self.clock.now();
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let standing = self
                 .known_project_guest_events
                 .latest_if_any(Some(&mut *transaction), &AggregateId::from(id))

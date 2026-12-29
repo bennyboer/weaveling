@@ -9,7 +9,7 @@ use guests_core::{
 };
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Keeps a copy of the addresses that block every mail from the instance, by their digests;
 /// settled by each block's newest version, and a block forgotten is not kept again by what is heard of it late.

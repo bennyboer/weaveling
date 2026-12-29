@@ -8,7 +8,7 @@ use feedback_core::{
     Pending, ProjectLink, Status, Subject, WithTheirComments,
 };
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -47,7 +47,7 @@ impl InMemoryFeedbackCatalog {
         let gone_writers = self.gone_writers().clone();
         let into_gone_writers = self.gone_writers.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_pieces.write().expect("feedback catalog lock poisoned") = pieces;
             *into_gone_writers
                 .write()
@@ -360,7 +360,7 @@ impl FeedbackCatalog for InMemoryFeedbackCatalog {
 mod tests {
     use async_trait::async_trait;
     use tombstones::{InMemoryTombstones, Tombstones};
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::workbench::Workbench;

@@ -18,13 +18,13 @@ uuid = { workspace = true, optional = true }
 
 clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
 messaging = { version = "0.1.0", path = "../messaging", package = "weaveling-messaging" }
-transacting = { version = "0.1.0", path = "../transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../transactions", package = "weaveling-transactions" }
 runtime = { version = "0.1.0", path = "../runtime", package = "weaveling-runtime" }
 snapshots = { version = "0.1.0", path = "../snapshots", package = "weaveling-snapshots" }
 
 [features]
-postgres = ["dep:sqlx", "dep:uuid", "messaging/postgres", "transacting/postgres"]
-sqlite = ["dep:sqlx", "dep:uuid", "sqlx/sqlite", "transacting/sqlite"]
+postgres = ["dep:sqlx", "dep:uuid", "messaging/postgres", "transactions/postgres"]
+sqlite = ["dep:sqlx", "dep:uuid", "sqlx/sqlite", "transactions/sqlite"]
 
 [dev-dependencies]
 metrics-exporter-prometheus = { workspace = true }

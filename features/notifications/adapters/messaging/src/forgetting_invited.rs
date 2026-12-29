@@ -3,7 +3,7 @@ use inbox::KeptHandler;
 use invitations_contract::{ACCEPTED, DECLINED, InvitationEventDTO, RETIRED, WITHDRAWN};
 use messaging::{Failure, Message};
 use notifications_core::{InvitationLink, NotificationsCore, Subject};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Forgets the notices about an invitation once its link leads nowhere new:
 /// it was taken up, withdrawn, declined or retired.
@@ -64,7 +64,7 @@ mod tests {
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use tombstones::InMemoryTombstones;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use super::*;
 

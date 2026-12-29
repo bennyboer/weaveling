@@ -21,7 +21,7 @@ use members_messaging::{
 use outbox::Outbox;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transactions;
+use transactions::Transactions;
 use wiring::snapshots::Snapshotted;
 use wiring::{
     Assembled, Context, EventSourced, Feature, Messaging, Secrets, Snapshots, Storage, Unprepared,

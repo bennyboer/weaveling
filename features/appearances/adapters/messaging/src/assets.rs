@@ -2,7 +2,7 @@ use appearances_core::AppearancesCore;
 use assets_contract::{AssetEventDTO, DELETED, OwnerDTO, UPLOADED};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Learns which project an asset belongs to when it is uploaded, and forgets a deleted asset everywhere it appeared.
 pub struct AssetAppearancesListener {

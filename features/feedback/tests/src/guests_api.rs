@@ -12,7 +12,7 @@ use inbox::{InMemoryInbox, InboxedEffect};
 use messaging::{Listener, Message, RoutingKey};
 use serde_json::json;
 use std::sync::Arc;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::support;
 use crate::support::READING_COPY;

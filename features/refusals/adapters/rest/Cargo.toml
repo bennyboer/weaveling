@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-admitting = { version = "0.1.0", path = "../../../../libraries/admitting", package = "weaveling-admitting" }
+admission = { version = "0.1.0", path = "../../../../libraries/admission", package = "weaveling-admission" }
 async-trait = { workspace = true }
 axum = { workspace = true }
 serde = { workspace = true }
@@ -16,7 +16,7 @@ eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing
 live = { version = "0.1.0", path = "../../../../libraries/live", package = "weaveling-live" }
 messaging = { version = "0.1.0", path = "../../../../libraries/messaging", package = "weaveling-messaging" }
 serving = { version = "0.1.0", path = "../../../../libraries/serving", package = "weaveling-serving" }
-transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
 
 refusals-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-refusals-contract" }
 refusals-core = { version = "0.1.0", path = "../../core", package = "weaveling-refusals-core" }

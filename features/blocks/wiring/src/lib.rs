@@ -19,7 +19,7 @@ use projects_support::InMemoryKnownProjects;
 use registry::{InMemoryRegistry, Registry};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transactions;
+use transactions::Transactions;
 use wiring::snapshots::Snapshotted;
 use wiring::{Assembled, Context, EventSourced, Feature, Snapshots, Storage, Unprepared, Wired};
 

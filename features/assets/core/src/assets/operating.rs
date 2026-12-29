@@ -20,7 +20,7 @@ impl AssetsCore {
         self.assert_countable(most)?;
         let account = AccountId::from(account);
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.account_limits
                 .give(transaction, &account, most)
                 .await?;
@@ -39,7 +39,7 @@ impl AssetsCore {
         self.assert_operator(agent).await?;
         let account = AccountId::from(account);
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.account_limits.take_back(transaction, &account).await?;
 
             Ok::<_, AssetsError>(())
@@ -51,7 +51,7 @@ impl AssetsCore {
     pub async fn instance_storage(&self, agent: &Agent) -> Result<InstanceStorage, AssetsError> {
         self.assert_operator(agent).await?;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let usage = self.catalog.usage_within(transaction, None, None).await?;
 
             Ok::<_, AssetsError>(InstanceStorage {
@@ -75,7 +75,7 @@ impl AssetsCore {
     ) -> Result<Listed<AccountStorage>, AssetsError> {
         self.assert_operator(agent).await?;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let held = self
                 .catalog
                 .held_by(
@@ -126,7 +126,7 @@ impl AssetsCore {
     ) -> Result<Listed<ProjectStorage>, AssetsError> {
         self.assert_operator(agent).await?;
 
-        let held = transacting::retrying!(&*self.transactions, |transaction| {
+        let held = transactions::retrying!(&*self.transactions, |transaction| {
             Ok::<_, AssetsError>(
                 self.catalog
                     .held_by(
@@ -147,7 +147,7 @@ impl AssetsCore {
             owners.push(self.access.owners_of(&holding.id).await?);
         }
         let everyone: Vec<AccountId> = owners.iter().flatten().cloned().collect();
-        let people = transacting::retrying!(&*self.transactions, |transaction| {
+        let people = transactions::retrying!(&*self.transactions, |transaction| {
             Ok::<_, AssetsError>(self.catalog.people(transaction, &everyone).await?)
         })?;
         let owner = |account: AccountId| {

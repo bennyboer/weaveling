@@ -1,5 +1,5 @@
 use eventsourcing::{AccountId, Agent, AggregateId};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::error::GuestsError;
 use crate::guests::{GuestsCore, INACTIVE_KEPT_FOR};
@@ -58,7 +58,7 @@ impl GuestsCore {
                 if !self.guests.joined_through(invitation).await?.is_empty() {
                     continue;
                 }
-                transacting::retrying!(&*self.transactions, |transaction| {
+                transactions::retrying!(&*self.transactions, |transaction| {
                     self.invitation_events
                         .execute(
                             transaction,

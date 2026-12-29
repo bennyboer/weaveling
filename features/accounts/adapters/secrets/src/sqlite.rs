@@ -1,8 +1,8 @@
 use accounts_core::{AccountId, SecretsError};
 use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 mod email_addresses;
 mod invitation_tickets;

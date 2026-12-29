@@ -7,7 +7,7 @@ use eventsourcing::{
 };
 use limits::{Admission, RateLimit, Throttles, TriesLimit};
 use time::OffsetDateTime;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::catalog::InvitationSummary;
 use crate::error::InvitationsError;

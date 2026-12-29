@@ -10,7 +10,7 @@ use outline_contract::AttachmentDTO;
 use outline_core::{Attachment, OutlinesCore};
 use scenes_contract::{DELETED, SceneDeletedDTO};
 use serde::{Deserialize, Serialize};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::publishing;
 

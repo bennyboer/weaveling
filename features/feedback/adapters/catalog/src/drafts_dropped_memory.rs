@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use feedback_core::{CatalogError, ClosedReadingCopy, DraftsDropped, ReadingCopyLink};
 use readings_support::ReadingCopyOpenings;
 use time::{Duration, OffsetDateTime};
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -41,7 +41,7 @@ impl InMemoryDraftsDropped {
         let dropped = self.read().clone();
         let into_dropped = self.dropped.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_dropped.write().expect("drafts dropped lock poisoned") = dropped;
         })
         .map_err(CatalogError::backend)
@@ -117,7 +117,7 @@ mod tests {
     use async_trait::async_trait;
     use readings_support::{InMemoryKnownReadingCopies, KnownReadingCopies};
     use tombstones::{InMemoryTombstones, Tombstones};
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::drafts_dropped_suite::BesideTheCopies;

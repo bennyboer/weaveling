@@ -6,7 +6,7 @@ use messaging::{FakePublisher, Message};
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
 use time::OffsetDateTime;
-use transacting::{PostgresTransactions, Transactions};
+use transactions::{PostgresTransactions, Transactions};
 
 use crate::outbox::{Origin, Outbox};
 use crate::postgres::PostgresOutbox;

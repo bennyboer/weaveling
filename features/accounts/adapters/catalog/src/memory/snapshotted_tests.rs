@@ -7,7 +7,7 @@ use accounts_core::{
 use eventsourcing::Version;
 use serde_json::json;
 use snapshots::Snapshotted;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use super::InMemoryAccountCatalog;
 

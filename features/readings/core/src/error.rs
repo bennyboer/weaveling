@@ -7,7 +7,7 @@ use limits::{LimitReached, ThrottlesError};
 use thiserror::Error;
 use time::Duration;
 use tombstones::TombstonesError;
-use transacting::{Failure, LostRace};
+use transactions::{Failure, LostRace};
 
 use crate::catalog::CatalogError;
 use crate::reading_copy::ReadingCopyError;

@@ -5,7 +5,7 @@ use clock::FixedClock;
 use sqlx::SqlitePool;
 use test_harness::SqliteFixture;
 use time::{Duration, OffsetDateTime};
-use transacting::{SqliteTransactions, Transactions};
+use transactions::{SqliteTransactions, Transactions};
 
 use crate::agent::Agent;
 use crate::aggregate::AggregateId;

@@ -1,6 +1,6 @@
 use std::ops::Deref;
 
-use transacting::Transactions;
+use transactions::Transactions;
 
 use crate::{Registry, RegistryError};
 

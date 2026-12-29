@@ -3,7 +3,7 @@ use notifications_core::KnownProjects;
 use projects_support::SqliteKnownProjects;
 use test_harness::SqliteFixture;
 use tombstones::{SqliteTombstones, Tombstones};
-use transacting::{SqliteTransactions, Transactions};
+use transactions::{SqliteTransactions, Transactions};
 
 use crate::sqlite;
 use crate::sqlite::SqliteNoticeCatalog;

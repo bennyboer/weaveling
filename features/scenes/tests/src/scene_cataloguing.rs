@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use authorizing::AllowingEverything;
-use belonging::InMemoryBelongings;
+use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
@@ -17,7 +17,7 @@ use scenes_store::InMemorySceneStore;
 use serde_json::json;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transaction};
+use transactions::{InMemoryTransactions, Transaction};
 
 use crate::committed::Committed;
 

@@ -1,6 +1,6 @@
 use eventsourcing::{AccountId, Agent};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::asset::Owner;
 use crate::assets::AssetsCore;
@@ -24,7 +24,7 @@ impl AssetsCore {
         self.assert_may_change(agent, asset.owner(), || crate::assets::not_found(&id))
             .await?;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.assert_not_in_use(transaction, &id).await?;
             self.record_deleted(transaction, &id, agent).await?;
 
@@ -44,7 +44,7 @@ impl AssetsCore {
     pub async fn sweep(&self, owner: &Owner) -> Result<u64, AssetsError> {
         let mut swept = 0;
         loop {
-            let deleted = transacting::retrying!(&*self.transactions, |transaction| {
+            let deleted = transactions::retrying!(&*self.transactions, |transaction| {
                 let owned = self
                     .catalog
                     .owned_by(transaction, owner, SWEPT_AT_ONCE)
@@ -72,7 +72,7 @@ impl AssetsCore {
 
     /// Forgets what is kept of a deleted account beyond its assets: who uploaded what, its usage and its own limit.
     async fn forget_account(&self, account: &AccountId) -> Result<(), AssetsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.catalog.forget_uploader(transaction, account).await?;
             self.account_limits.take_back(transaction, account).await?;
 
@@ -103,7 +103,7 @@ impl AssetsCore {
                 .filter(|id| made_at(id).is_some_and(|made| made < made_before))
                 .copied()
                 .collect();
-            let held = transacting::retrying!(&*self.transactions, |transaction| {
+            let held = transactions::retrying!(&*self.transactions, |transaction| {
                 Ok::<_, AssetsError>(self.catalog.held_of(transaction, &old).await?)
             })?;
             for stray in old.iter().filter(|id| !held.contains(id)) {

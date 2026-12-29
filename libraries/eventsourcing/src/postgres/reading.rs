@@ -1,4 +1,4 @@
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::aggregate::{AggregateId, AggregateType};
 use crate::event::Recorded;

@@ -2,8 +2,8 @@ use async_trait::async_trait;
 use eventsourcing::AccountId;
 use feedback_core::{CatalogError, Subject, WatchCatalog};
 use sqlx::{PgPool, Row};
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 use crate::kept;
 

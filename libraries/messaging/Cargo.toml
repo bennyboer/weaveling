@@ -17,13 +17,13 @@ uuid = { workspace = true, features = ["v5", "v7", "serde"] }
 sqlx = { workspace = true, optional = true, features = ["uuid"] }
 
 clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
-transacting = { version = "0.1.0", path = "../transacting", package = "weaveling-transacting", optional = true }
+transactions = { version = "0.1.0", path = "../transactions", package = "weaveling-transactions", optional = true }
 ids = { version = "0.1.0", path = "../ids", package = "weaveling-ids" }
 runtime = { version = "0.1.0", path = "../runtime", package = "weaveling-runtime" }
 snapshots = { version = "0.1.0", path = "../snapshots", package = "weaveling-snapshots" }
 
 [features]
-postgres = ["dep:sqlx", "dep:transacting", "transacting/postgres"]
+postgres = ["dep:sqlx", "dep:transactions", "transactions/postgres"]
 sqlite = ["dep:sqlx", "sqlx/sqlite"]
 
 [dev-dependencies]

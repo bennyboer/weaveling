@@ -4,7 +4,7 @@ use clock::FixedClock;
 use messaging::FakePublisher;
 use serde_json::json;
 use snapshots::Snapshotted;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use super::InMemoryOutbox;
 use crate::outbox::Outbox;

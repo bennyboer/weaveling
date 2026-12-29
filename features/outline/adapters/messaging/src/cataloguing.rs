@@ -3,7 +3,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use outline_contract::{DISCARDED, STARTED};
 use outline_core::{OutlineId, OutlinesCore};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct CatalogueOutlinesListener {
     outlines: OutlinesCore,

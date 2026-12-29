@@ -2,7 +2,7 @@ use accounts_core::{
     AccountId, KeptTotp, RecoveryCodeHash, SealedTotpSecret, SecondStepWay, SecretsError, TotpStep,
 };
 use futures_util::future;
-use transacting::Tried;
+use transactions::Tried;
 
 use super::{Committing, Secrets};
 
@@ -12,7 +12,7 @@ impl<S: Secrets> Committing<'_, S> {
         account: &AccountId,
         secret: &SealedTotpSecret,
     ) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .begin_setting_up(transaction, account, secret)
                 .await
@@ -29,7 +29,7 @@ impl<S: Secrets> Committing<'_, S> {
         being_set_up: &SealedTotpSecret,
         accepted: TotpStep,
     ) -> Result<bool, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let finished = self
                 .store
                 .finish_setting_up(transaction, account, being_set_up, accepted)
@@ -46,7 +46,7 @@ impl<S: Secrets> Committing<'_, S> {
         account: &AccountId,
         step: TotpStep,
     ) -> Result<bool, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let accepted = self
                 .store
                 .accept_step(transaction, account, step)
@@ -63,7 +63,7 @@ impl<S: Secrets> Committing<'_, S> {
         account: &AccountId,
         codes: &[RecoveryCodeHash],
     ) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .keep_recovery_codes(transaction, account, codes)
                 .await
@@ -79,7 +79,7 @@ impl<S: Secrets> Committing<'_, S> {
         account: &AccountId,
         code: &RecoveryCodeHash,
     ) -> Result<bool, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let used = self
                 .store
                 .use_recovery_code(transaction, account, code)
@@ -92,7 +92,7 @@ impl<S: Secrets> Committing<'_, S> {
     }
 
     pub async fn forget_totp(&self, account: &AccountId) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .forget_totp(transaction, account)
                 .await
@@ -104,7 +104,7 @@ impl<S: Secrets> Committing<'_, S> {
     }
 
     pub async fn forget_recovery_codes(&self, account: &AccountId) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .forget_recovery_codes(transaction, account)
                 .await
@@ -120,7 +120,7 @@ impl<S: Secrets> Committing<'_, S> {
         account: &AccountId,
         way: SecondStepWay,
     ) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .note_answered_by(transaction, account, way)
                 .await

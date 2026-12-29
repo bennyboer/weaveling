@@ -3,14 +3,14 @@ use std::sync::Arc;
 
 use access::{AccessAuthorizer, KeepsAccess};
 use authorizing::{AccessWatch, Act, Authorizer, Verdict};
-use belonging::Belongings;
+use belongings::Belongings;
 use clock::Clock;
 use eventsourcing::{Agent, Standing, Version};
 use limits::Limit;
 use projects_support::{KeepsProjects, KnownProjects};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::service::SceneService;
 use crate::{
@@ -108,7 +108,7 @@ impl ScenesCore {
         let link = ProjectLink::from(project);
         self.assert_may(agent, Act::Write, &link, || ScenesError::ProjectNotThere)
             .await?;
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.assert_project_still_there(transaction, &link).await?;
             self.service.create(transaction, project).await
         })
@@ -135,7 +135,7 @@ impl ScenesCore {
     ) -> Result<Standing<Scene>, ScenesError> {
         self.assert_may_write(id, agent).await?;
 
-        let version = transacting::retrying!(&*self.transactions, |transaction| {
+        let version = transactions::retrying!(&*self.transactions, |transaction| {
             self.service.retitle(transaction, id, title, expected).await
         })?;
 
@@ -153,7 +153,7 @@ impl ScenesCore {
         self.assert_idea_of_no_other_project(idea, &project).await?;
         self.assert_room_for_the_link(id, idea).await?;
 
-        let version = transacting::retrying!(&*self.transactions, |transaction| {
+        let version = transactions::retrying!(&*self.transactions, |transaction| {
             self.service.link(transaction, id, idea, expected).await
         })?;
 
@@ -180,7 +180,7 @@ impl ScenesCore {
     ) -> Result<Standing<Scene>, ScenesError> {
         self.assert_may_write(id, agent).await?;
 
-        let version = transacting::retrying!(&*self.transactions, |transaction| {
+        let version = transactions::retrying!(&*self.transactions, |transaction| {
             self.service.unlink(transaction, id, idea, expected).await
         })?;
 
@@ -195,7 +195,7 @@ impl ScenesCore {
     ) -> Result<(), ScenesError> {
         self.assert_may_write(id, agent).await?;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.service.delete(transaction, id, expected).await?;
 
             Ok(())
@@ -264,7 +264,7 @@ impl ScenesCore {
     }
 
     pub async fn apply(&self, id: &str, update: &[u8]) -> Result<(), ScenesError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.service.apply(transaction, id, update).await?;
 
             Ok(())
@@ -293,7 +293,7 @@ impl ScenesCore {
         blocks: Option<&[Block]>,
         as_of: u64,
     ) -> Result<(), ScenesError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.service
                 .announce_word_count(transaction, id, words, as_of)
                 .await?;
@@ -333,7 +333,7 @@ impl ScenesCore {
         }
         if batch.len() < at_most {
             let project = ProjectLink::from(project);
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 self.tasks.forget(transaction, &project).await?;
 
                 Ok::<_, ScenesError>(())
@@ -350,7 +350,7 @@ impl ScenesCore {
         idea: &str,
         project: &str,
     ) -> Result<(), ScenesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.belongings
                 .remember(transaction, IDEA, idea, PROJECT, project)
                 .await?;
@@ -366,7 +366,7 @@ impl ScenesCore {
         idea: &str,
         at: OffsetDateTime,
     ) -> Result<(), ScenesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.service.unlink_everywhere(transaction, idea).await?;
             self.belongings.forget(transaction, IDEA, idea, at).await?;
 
@@ -406,7 +406,7 @@ impl ScenesCore {
             .last()
             .map(ToString::to_string)
             .or_else(|| restyling.after.clone());
-        let counted = transacting::retrying!(&*self.transactions, |transaction| {
+        let counted = transactions::retrying!(&*self.transactions, |transaction| {
             Ok::<_, ScenesError>(
                 self.tasks
                     .progressed(
@@ -437,7 +437,7 @@ impl ScenesCore {
         scene: &str,
         project: &str,
     ) -> Result<(), ScenesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .remember(transaction, scene.parse()?, &ProjectLink::from(project))
                 .await?;
@@ -454,7 +454,7 @@ impl ScenesCore {
         title: &str,
         version: u64,
     ) -> Result<(), ScenesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .retitle(
                     transaction,
@@ -477,7 +477,7 @@ impl ScenesCore {
         opening: &str,
         version: u64,
     ) -> Result<(), ScenesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .note_opening(
                     transaction,
@@ -499,7 +499,7 @@ impl ScenesCore {
         project: &str,
         at: OffsetDateTime,
     ) -> Result<(), ScenesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .forget(transaction, scene.parse()?, &ProjectLink::from(project), at)
                 .await?;
@@ -513,7 +513,7 @@ impl ScenesCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, ScenesError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let forgotten = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)
@@ -539,7 +539,7 @@ impl ScenesCore {
         };
         let after = restyling.after.as_deref();
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let claimed = if self
                 .tasks
                 .begin(transaction, project, restyling.change, total, after)

@@ -7,7 +7,7 @@ use appearances_core::{
 use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions, Tried};
+use transactions::{Transaction, Transactions, Tried};
 
 const LAID: OffsetDateTime = datetime!(2026-10-25 12:00 UTC);
 
@@ -70,7 +70,7 @@ impl<C: AppearanceCatalog> Committing<'_, C> {
     ) -> Result<(), CatalogError> {
         let project = ProjectLink::from(PROJECT);
 
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember_project(transaction, subject, &project)
                 .await
@@ -95,7 +95,7 @@ impl<C: AppearanceCatalog> Committing<'_, C> {
         place: &Place,
         version: u64,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember(transaction, subject, place, version)
                 .await
@@ -111,7 +111,7 @@ impl<C: AppearanceCatalog> Committing<'_, C> {
         place: &Place,
         project: &ProjectLink,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember_place_project(transaction, place, project)
                 .await
@@ -128,7 +128,7 @@ impl<C: AppearanceCatalog> Committing<'_, C> {
         place: &Place,
         version: u64,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget(transaction, subject, place, version)
                 .await
@@ -144,7 +144,7 @@ impl<C: AppearanceCatalog> Committing<'_, C> {
         subject: &Subject,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget_subject(transaction, subject, at)
                 .await
@@ -160,7 +160,7 @@ impl<C: AppearanceCatalog> Committing<'_, C> {
         place: &Place,
         at: OffsetDateTime,
     ) -> Result<Vec<Subject>, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let done = self
                 .catalog
                 .forget_place(transaction, place, at)
@@ -177,7 +177,7 @@ impl<C: AppearanceCatalog> Committing<'_, C> {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let done = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)
@@ -198,7 +198,7 @@ impl<C: AppearanceCatalog> Committing<'_, C> {
         subject: &Subject,
         project: &ProjectLink,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember_project(transaction, subject, project)
                 .await
@@ -221,7 +221,7 @@ impl<C: AppearanceCatalog> Committing<'_, C> {
         let project = ProjectLink::from(PROJECT);
         let assets: Vec<AssetLink> = assets.iter().map(|asset| AssetLink::from(*asset)).collect();
 
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             for asset in &assets {
                 self.catalog
                     .remember_project(transaction, &Subject::Asset(asset.clone()), &project)

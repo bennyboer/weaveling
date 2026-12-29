@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use eventsourcing::Version;
 use thiserror::Error;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::account::Account;
 use crate::deletion::PendingDeletion;

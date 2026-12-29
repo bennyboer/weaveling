@@ -8,7 +8,7 @@ use outbox::{Origin, Outbox};
 use projects_contract::{DELETED, ProjectEventDTO};
 use readings_core::ReadingsCore;
 use serde::{Deserialize, Serialize};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub const SWEEP_PROJECT: &str = "follow-up.reading-copy.sweep-project";
 

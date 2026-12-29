@@ -4,7 +4,7 @@ use eventsourcing::Agent;
 use inbox::KeptHandler;
 use invitations_core::{InvitationId, InvitationsCore};
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct AcceptTakenUpInvitationListener {
     invitations: InvitationsCore,

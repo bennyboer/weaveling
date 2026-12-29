@@ -9,7 +9,7 @@ use outbox::{Origin, Outbox};
 use projects_contract::{DELETED, ProjectEventDTO};
 use projects_support::HearsProjects;
 use serde::{Deserialize, Serialize};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub const SWEEP_PROJECT: &str = "follow-up.board.sweep-project";
 

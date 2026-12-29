@@ -15,7 +15,7 @@ use accounts_messaging::{
     RememberTrashedProjectsListener,
 };
 use accounts_secrets::InMemorySecrets;
-use admitting::Routes;
+use admission::Routes;
 use chores::{Chore, ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::EventStore;
 use inbox::{Hearing, InMemoryInbox, Inbox};
@@ -24,7 +24,7 @@ use mailing::{LoggingMailer, Mailer};
 use messaging::Listener;
 use outbox::Outbox;
 use tombstones::ForgetOldTombstones;
-use transacting::Transactions;
+use transactions::Transactions;
 use trash::{InMemoryTrash, PurgeTheTrash, Trash};
 use wiring::{Context, EventSourced, Feature, Snapshots, Storage, Unprepared, Wired};
 

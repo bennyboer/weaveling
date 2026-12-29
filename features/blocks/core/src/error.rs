@@ -6,7 +6,7 @@ use registry::RegistryError;
 use thiserror::Error;
 use time::Duration;
 use tombstones::TombstonesError;
-use transacting::{Failure, LostRace};
+use transactions::{Failure, LostRace};
 
 use crate::block::BlockError;
 use crate::catalog::CatalogError;

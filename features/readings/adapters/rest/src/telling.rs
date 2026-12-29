@@ -3,7 +3,7 @@ use std::sync::Arc;
 use live::Teller;
 use readings_contract::BookChangeDTO;
 use readings_core::{BookFollowers, KnownBooks, KnownSceneTexts, ProjectLink, SceneLink};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::BookChanges;
 use crate::transformer;

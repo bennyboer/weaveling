@@ -2,8 +2,8 @@ use accounts_core::{AccountId, KeyCredential, KeyCredentials, KeyId, SecretsErro
 use async_trait::async_trait;
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 use super::SqliteSecrets;
 

@@ -3,7 +3,7 @@
 /// a project started as out of the trash, so the feature has heard of it, and a project deleted as disbanded.
 /// Where there are no accounts, this is all that says whether a project may be worked on.
 ///
-/// The feature's messaging crate must depend on `access`, `async-trait`, `eventpublishing`, `eventsourcing`, `inbox`, `messaging` and `transacting`, because the listener's code uses them.
+/// The feature's messaging crate must depend on `access`, `async-trait`, `eventpublishing`, `eventsourcing`, `inbox`, `messaging` and `transactions`, because the listener's code uses them.
 #[macro_export]
 macro_rules! access_standing_listener {
     ($listener:ident, $core:ty, $name:literal) => {
@@ -29,7 +29,7 @@ macro_rules! access_standing_listener {
 
             async fn take_in(
                 &self,
-                transaction: &mut transacting::Transaction,
+                transaction: &mut transactions::Transaction,
                 message: &messaging::Message,
             ) -> Result<(), messaging::Failure> {
                 let told = eventpublishing::published_in::<$crate::ProjectEventDTO>(message)?;

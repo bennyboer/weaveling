@@ -3,7 +3,7 @@ use ideas_core::{IdeaCatalog, IdeaId, ProjectLink};
 use sqlx::SqlitePool;
 use test_harness::SqliteFixture;
 use tombstones::{SqliteTombstones, Tombstones};
-use transacting::{SqliteTransactions, Transactions};
+use transactions::{SqliteTransactions, Transactions};
 
 use crate::sqlite;
 use crate::sqlite::SqliteIdeaCatalog;

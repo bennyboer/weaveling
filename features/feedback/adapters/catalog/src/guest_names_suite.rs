@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use eventsourcing::GuestId;
 use feedback_core::{CatalogError, KnownGuests};
 use time::OffsetDateTime;
-use transacting::Tried;
+use transactions::Tried;
 
 use crate::workbench::Committing;
 
@@ -14,7 +14,7 @@ impl<C: KnownGuests> Committing<'_, C> {
         name: &str,
         version: u64,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .keep_name(transaction, &GuestId::from(guest), name, version)
                 .await

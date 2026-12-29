@@ -4,8 +4,8 @@ use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 
-use admitting::Caller::SignedIn;
-use admitting::{RouteOptions, Routes, TimeLimit};
+use admission::Caller::SignedIn;
+use admission::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
 use axum::extract::{Query, State};
 use axum::routing;
@@ -20,7 +20,7 @@ use statistics_core::{
     WordCountCatalog,
 };
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub fn router(statistics: StatisticsCore) -> Routes {
     Routes::new()

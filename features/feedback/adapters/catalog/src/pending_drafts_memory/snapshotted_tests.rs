@@ -5,7 +5,7 @@ use feedback_core::{
 };
 use serde_json::json;
 use snapshots::Snapshotted;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use super::InMemoryPendingDraftCatalog;
 

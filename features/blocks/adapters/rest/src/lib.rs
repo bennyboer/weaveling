@@ -1,5 +1,5 @@
-use admitting::Caller::{Anyone, SignedIn};
-use admitting::{RouteOptions, Routes, TimeLimit};
+use admission::Caller::{Anyone, SignedIn};
+use admission::{RouteOptions, Routes, TimeLimit};
 use axum::Extension;
 use axum::Json;
 use axum::extract::{Path, Query, State};

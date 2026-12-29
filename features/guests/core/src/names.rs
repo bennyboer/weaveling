@@ -1,7 +1,7 @@
 use accounts_support::{KeepsAccountNames, KnownAccounts};
 use clock::Clock;
 use projects_support::{KeepsProjects, KnownProjects};
-use transacting::Transactions;
+use transactions::Transactions;
 
 use crate::error::GuestsError;
 use crate::guests::GuestsCore;

@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use clock::Clock;
 use eventsourcing::Version;
 use time::OffsetDateTime;
-use transacting::{Failure, LostRace, Transaction, Transactions};
+use transactions::{Failure, LostRace, Transaction, Transactions};
 
 use crate::{KnownReadingCopies, ReadingCopiesError};
 
@@ -80,7 +80,7 @@ impl<T: KeepsReadingCopies> HearsReadingCopies for T {
         open_until: Option<OffsetDateTime>,
         version: Version,
     ) -> Result<(), T::Refused> {
-        transacting::joining!(self.transactions(), within, |transaction| {
+        transactions::joining!(self.transactions(), within, |transaction| {
             self.kept_reading_copies()
                 .remember_opening(transaction, copy, project, open_until, version)
                 .await?;
@@ -98,7 +98,7 @@ impl<T: KeepsReadingCopies> HearsReadingCopies for T {
         name: &str,
         version: Version,
     ) -> Result<(), T::Refused> {
-        transacting::joining!(self.transactions(), within, |transaction| {
+        transactions::joining!(self.transactions(), within, |transaction| {
             self.kept_reading_copies()
                 .remember_name(transaction, copy, project, name, version)
                 .await?;
@@ -115,7 +115,7 @@ impl<T: KeepsReadingCopies> HearsReadingCopies for T {
         copy: &str,
         at: OffsetDateTime,
     ) -> Result<(), T::Refused> {
-        transacting::joining!(self.transactions(), within, |transaction| {
+        transactions::joining!(self.transactions(), within, |transaction| {
             self.kept_reading_copies()
                 .forget(transaction, copy, at.max(self.clock().now()))
                 .await?;
@@ -131,7 +131,7 @@ mod tests {
     use thiserror::Error;
     use time::Duration;
     use tombstones::{InMemoryTombstones, Tombstones};
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use super::*;
     use crate::{InMemoryKnownReadingCopies, ReadingCopyNames, ReadingCopyOpenings};

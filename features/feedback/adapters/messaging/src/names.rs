@@ -9,7 +9,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Handler, Message, WithoutInbox};
 use outbox::{Origin, Outbox};
 use serde::{Deserialize, Serialize};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub const DROP_ACCOUNT_DRAFTS: &str = "follow-up.feedback.drop-account-drafts";
 

@@ -8,7 +8,7 @@ use eventsourcing::{AccountId, Agent, EventStore, ServiceError, Standing, Versio
 use projects_support::KnownProjects;
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::catalog::{Membership, MembershipCatalog, ProjectMembers};
 use crate::error::MembersCoreError;
@@ -186,7 +186,7 @@ impl MembersCore {
         account: &str,
         role: Role,
     ) -> Result<(), MembersCoreError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let account = AccountId::from(account);
             if !self
                 .accounts
@@ -225,7 +225,7 @@ impl MembersCore {
         within: Option<&mut Transaction>,
         project: &str,
     ) -> Result<(), MembersCoreError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.service
                 .disband(transaction, &ProjectLink::from(project), &Agent::System)
                 .await?;
@@ -240,7 +240,7 @@ impl MembersCore {
         project: &str,
         owner: &str,
     ) -> Result<(), MembersCoreError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.service
                 .found(
                     transaction,
@@ -259,7 +259,7 @@ impl MembersCore {
         within: Option<&mut Transaction>,
         person: &Person,
     ) -> Result<(), MembersCoreError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.accounts
                 .kept
                 .remember_name(transaction, &person.account, &person.name)
@@ -283,7 +283,7 @@ impl MembersCore {
         version: Version,
         until: Option<OffsetDateTime>,
     ) -> Result<(), MembersCoreError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .remember_leaving(transaction, account, version, until, self.clock.now())
                 .await?;
@@ -302,7 +302,7 @@ impl MembersCore {
         version: Version,
         picture: Option<String>,
     ) -> Result<(), MembersCoreError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .remember_picture(
                     transaction,
@@ -329,7 +329,7 @@ impl MembersCore {
     ) -> Result<u64, MembersCoreError> {
         let due = self.service.ended_before(before, at_most).await?;
         for project in &due {
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 if self
                     .service
                     .forget_if_ended_before(transaction, project, before)
@@ -352,7 +352,7 @@ impl MembersCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, MembersCoreError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let leaving = self
                 .catalog
                 .forget_leaving_settled_before(transaction, before, at_most)
@@ -380,7 +380,7 @@ impl MembersCore {
         account: &AccountId,
         version: Version,
     ) -> Result<(), MembersCoreError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let memberships = self
                 .catalog
                 .memberships_of(Some(&mut *transaction), account)
@@ -441,7 +441,7 @@ impl MembersCore {
         within: Option<&mut Transaction>,
         project: &ProjectLink,
     ) -> Result<(), MembersCoreError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let mut standing = self
                 .service
                 .latest(Some(&mut *transaction), project)
@@ -490,7 +490,7 @@ impl MembersCore {
         version: Version,
         in_the_trash: bool,
     ) -> Result<(), MembersCoreError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.projects
                 .remember_trash(transaction, project.as_str(), in_the_trash, version)
                 .await?;
@@ -510,7 +510,7 @@ impl MembersCore {
         project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<(), MembersCoreError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.projects
                 .forget(transaction, project.as_str(), at.max(self.clock.now()))
                 .await?;
@@ -548,7 +548,7 @@ impl MembersCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Standing<Vec<Member>>, MembersCoreError> {
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {

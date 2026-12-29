@@ -4,8 +4,8 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use statistics_core::{CatalogError, ProjectLink, SceneLink, WordCount, WordCountCatalog};
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 const KEEP: &str = "
     INSERT INTO word_counts (scene, project, words, version)

@@ -4,7 +4,7 @@ use assets_core::{
 use eventsourcing::{AccountId, Version};
 use serde_json::json;
 use snapshots::Snapshotted;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use super::InMemoryAssetCatalog;
 

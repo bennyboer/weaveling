@@ -9,8 +9,8 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use tombstones::{SqliteTombstones, Tombstones};
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 use crate::TOMBSTONE_KIND;
 use crate::kept::{outcome, scope};

@@ -70,7 +70,7 @@ impl Backend for OnPostgres {
     }
 
     async fn read(&self, database: &str, query: &'static str) -> Vec<String> {
-        transacting::postgres::retried(|| {
+        transactions::postgres::retried(|| {
             sqlx::query_scalar(query).fetch_all(self.schemas.of(database))
         })
         .await
@@ -78,7 +78,7 @@ impl Backend for OnPostgres {
     }
 
     async fn count(&self, database: &str, query: &'static str) -> i64 {
-        transacting::postgres::retried(|| {
+        transactions::postgres::retried(|| {
             sqlx::query_scalar(query).fetch_one(self.schemas.of(database))
         })
         .await

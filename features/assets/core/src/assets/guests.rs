@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use eventsourcing::Agent;
 use guests_support::{HearsGuestAccess, Subject};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::assets::AssetsCore;
 use crate::error::AssetsError;
@@ -40,7 +40,7 @@ impl HearsGuestAccess for AssetsCore {
             return Ok(());
         }
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.guest_access
                 .let_in(transaction, guest, subject, version, told_at)
                 .await?;
@@ -63,7 +63,7 @@ impl HearsGuestAccess for AssetsCore {
             return Ok(());
         }
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.guest_access
                 .shut_out(transaction, guest, subject, version, told_at)
                 .await?;
@@ -85,7 +85,7 @@ impl HearsGuestAccess for AssetsCore {
             return Ok(());
         }
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.guest_access
                 .forget_guest(transaction, guest, subject, at)
                 .await?;

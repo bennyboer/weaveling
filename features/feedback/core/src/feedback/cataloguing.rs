@@ -1,5 +1,5 @@
 use eventsourcing::Agent;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::about::About;
 use crate::catalog::CataloguedFeedback;
@@ -32,7 +32,7 @@ impl FeedbackCore {
         within: Option<&mut Transaction>,
         piece: &FeedbackId,
     ) -> Result<Catalogued, FeedbackError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let Some(standing) = self
                 .service
                 .latest_if_any(Some(&mut *transaction), piece)

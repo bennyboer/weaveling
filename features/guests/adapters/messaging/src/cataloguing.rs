@@ -7,7 +7,7 @@ use guests_contract::{
 use guests_core::{GuestId, GuestInvitationId, GuestsCore, KnownProjectGuestId};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Keeps each invitation in the list of the invitations to its subject, read back as it stands,
 /// apart from the transaction it changed in.
@@ -153,7 +153,7 @@ mod tests {
     use messaging::{Listener, RoutingKey};
     use serde_json::json;
     use time::OffsetDateTime;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use tombstones::InMemoryTombstones;
 

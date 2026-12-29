@@ -6,7 +6,7 @@ use eventsourcing::GuestId;
 use feedback_core::{CatalogError, KnownGuests};
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -45,7 +45,7 @@ impl InMemoryKnownGuests {
         let names = self.read().clone();
         let into = self.names.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("guest names lock poisoned") = names;
         })
         .map_err(CatalogError::backend)
@@ -125,7 +125,7 @@ impl KnownGuests for InMemoryKnownGuests {
 mod tests {
     use async_trait::async_trait;
     use tombstones::{InMemoryTombstones, Tombstones};
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::workbench::Workbench;

@@ -9,9 +9,9 @@ use eventsourcing::{AccountId, Version};
 use sqlx::AssertSqlSafe;
 use sqlx::Row;
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::postgres;
-use transacting::postgres::Connection;
+use transactions::Transaction;
+use transactions::postgres;
+use transactions::postgres::Connection;
 
 use crate::kept::{ACCOUNT, INSTANCE, PROJECT};
 
@@ -533,7 +533,7 @@ mod tests {
     use sqlx::PgPool;
     use test_harness::PostgresFixture;
 
-    use transacting::{PostgresTransactions, Transactions};
+    use transactions::{PostgresTransactions, Transactions};
 
     use super::*;
     use crate::catalog_suite::Workbench;

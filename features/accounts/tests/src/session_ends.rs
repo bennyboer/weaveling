@@ -8,11 +8,11 @@ use accounts_core::{
 };
 use accounts_secrets::InMemorySecrets;
 use async_trait::async_trait;
-use ending::SessionEnd;
+use socket_ends::SessionEnd;
 use speech::Language;
 use time::OffsetDateTime;
 use tokio::task::JoinHandle;
-use transacting::{InMemoryTransactions, Transaction};
+use transactions::{InMemoryTransactions, Transaction};
 
 use crate::wiring;
 use crate::wiring::{ADA, HER_PASSWORD, Wired};

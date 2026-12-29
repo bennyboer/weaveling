@@ -8,7 +8,7 @@ use assets_core::{
 use async_trait::async_trait;
 use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
-use transacting::{Transaction, memory};
+use transactions::{Transaction, memory};
 
 mod snapshotted;
 #[cfg(test)]
@@ -416,7 +416,7 @@ impl AssetCatalog for InMemoryAssetCatalog {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::catalog_suite::Workbench;

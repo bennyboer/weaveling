@@ -6,7 +6,7 @@ use messaging::{FakePublisher, Message};
 use sqlx::SqlitePool;
 use test_harness::SqliteFixture;
 use time::OffsetDateTime;
-use transacting::{SqliteTransactions, Transactions};
+use transactions::{SqliteTransactions, Transactions};
 
 use crate::outbox::{Origin, Outbox};
 use crate::relaying::{Cadence, RelayTask};

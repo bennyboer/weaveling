@@ -5,7 +5,7 @@ use projects_support::ProjectsError;
 use thiserror::Error;
 use time::Duration;
 use tombstones::TombstonesError;
-use transacting::{Failure, LostRace};
+use transactions::{Failure, LostRace};
 use trash::TrashError;
 
 use crate::account::AccountError;

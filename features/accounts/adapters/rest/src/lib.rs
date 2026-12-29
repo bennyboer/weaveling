@@ -18,9 +18,9 @@ use accounts_core::{
     KeyId, KeyRole, PreferredWay, SecondStepWay, Session, SessionToken, SignedIn, SigningIn, Stage,
 };
 use acting::Acting;
-use admitting::Caller;
-use admitting::Recognised;
-use admitting::{RouteOptions, Routes, TimeLimit};
+use admission::Caller;
+use admission::Recognised;
+use admission::{RouteOptions, Routes, TimeLimit};
 use axum::Router;
 use axum::extract::{Path, Query, Request, State};
 use axum::http::header::{COOKIE, SET_COOKIE};
@@ -399,7 +399,7 @@ pub async fn recognised(accounts: &AccountsCore, request: &mut Request) -> Resul
         agent: account.acting(),
         operator: signed_in.account.is_operator(),
     });
-    admitting::recognise(request, Recognised::SignedIn, account.acting());
+    admission::recognise(request, Recognised::SignedIn, account.acting());
     request.extensions_mut().insert(account);
 
     Ok(true)

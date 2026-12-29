@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use email::EmailAddress;
 use eventsourcing::AccountId;
 use speech::Language;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::AccountsError;
 

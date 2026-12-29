@@ -5,13 +5,13 @@ use feedback_core::{
     ReadingCopyPlace, SceneLink, SectionLink, Status, Subject, WithTheirComments,
 };
 use time::OffsetDateTime;
-use transacting::Tried;
+use transactions::Tried;
 
 use crate::workbench::Committing;
 
 impl<C: FeedbackCatalog> Committing<'_, C> {
     pub async fn keep_piece(&self, piece: &CataloguedFeedback) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .keep(transaction, piece)
                 .await
@@ -23,7 +23,7 @@ impl<C: FeedbackCatalog> Committing<'_, C> {
     }
 
     pub async fn forget_piece(&self, piece: &FeedbackId) -> Result<Option<Subject>, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget(transaction, piece)
                 .await
@@ -38,7 +38,7 @@ impl<C: FeedbackCatalog> Committing<'_, C> {
         with_their_comments: WithTheirComments,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .lay_tombstone_of_writer(transaction, writer, with_their_comments, at)
                 .await
@@ -52,7 +52,7 @@ impl<C: FeedbackCatalog> Committing<'_, C> {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget_writer_tombstones_laid_before(transaction, before, at_most)
                 .await

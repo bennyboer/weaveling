@@ -8,7 +8,7 @@ use scenes_core::{Scene, SceneId, SceneStore, StoreError};
 use sqlx::{Row, SqlitePool};
 use test_harness::SqliteFixture;
 use tokio::task::JoinSet;
-use transacting::{SqliteTransactions, Transactions};
+use transactions::{SqliteTransactions, Transactions};
 
 use crate::sqlite;
 use crate::sqlite::SqliteSceneStore;

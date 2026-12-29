@@ -12,7 +12,7 @@ use invitations_core::{
 use invitations_rest::PAGE;
 use serde_json::Value;
 use time::Duration;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use crate::wiring;
 use crate::wiring::Wired;

@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
-use transacting::{PostgresTransactions, Transactions};
+use transactions::{PostgresTransactions, Transactions};
 
 use crate::postgres;
 use crate::postgres::PostgresRefusalCatalog;

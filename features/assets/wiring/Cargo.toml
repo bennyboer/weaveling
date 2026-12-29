@@ -18,7 +18,7 @@ wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "wea
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 limits = { version = "0.1.0", path = "../../../libraries/limits", package = "weaveling-limits" }
 

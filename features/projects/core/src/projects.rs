@@ -7,7 +7,7 @@ use eventsourcing::{Agent, EventStore, ServiceError, Standing, Version};
 use limits::{Admission, Limit, RateLimit, RateLimiter, Throttles};
 use time::{Duration, OffsetDateTime};
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 use trash::Trash;
 
 use crate::catalog::{ProjectCatalog, ProjectSummary};
@@ -123,7 +123,7 @@ impl ProjectsCore {
     ) -> Result<(ProjectId, Standing<Project>), ProjectsError> {
         self.assert_room_for_another(agent).await?;
         self.assert_may_start_another(agent).await?;
-        let id = transacting::retrying!(&*self.transactions, |transaction| {
+        let id = transactions::retrying!(&*self.transactions, |transaction| {
             self.service.start(transaction, name, details, agent).await
         })?;
         self.count_started(agent).await?;
@@ -188,7 +188,7 @@ impl ProjectsCore {
         let id: ProjectId = id.parse()?;
         self.assert_may(agent, Act::Manage, &id).await?;
         self.assert_not_in_the_trash(&id).await?;
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
@@ -211,7 +211,7 @@ impl ProjectsCore {
         let id: ProjectId = id.parse()?;
         self.assert_may(agent, Act::Manage, &id).await?;
         self.assert_not_in_the_trash(&id).await?;
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
@@ -234,7 +234,7 @@ impl ProjectsCore {
         self.assert_may(agent, Act::Manage, &id).await?;
         let until = self.clock.now() + KEPT_IN_THE_TRASH_FOR;
 
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
@@ -260,7 +260,7 @@ impl ProjectsCore {
         let id: ProjectId = id.parse()?;
         self.assert_may(agent, Act::Restore, &id).await?;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.service.restore(transaction, &id, agent).await?;
             self.trash
                 .take_out(transaction, KIND.as_str(), &id.to_string())
@@ -288,7 +288,7 @@ impl ProjectsCore {
     pub async fn purge(&self, project: &str) -> Result<(), ProjectsError> {
         let id: ProjectId = project.parse()?;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             match self
                 .service
                 .delete(transaction, &id, None, &Agent::System)
@@ -318,7 +318,7 @@ impl ProjectsCore {
     ) -> Result<(), ProjectsError> {
         let id: ProjectId = project.parse()?;
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             match self.service.delete_abandoned(transaction, &id).await {
                 Ok(_)
                 | Err(ProjectsError::Events(ServiceError::Refused(ProjectError::Deleted))) => {}
@@ -361,7 +361,7 @@ impl ProjectsCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, ProjectsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let forgotten = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)
@@ -380,7 +380,7 @@ impl ProjectsCore {
         within: Option<&mut Transaction>,
         id: &ProjectId,
     ) -> Result<(), ProjectsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let standing = self
                 .service
                 .latest_even_deleted(Some(&mut *transaction), id)

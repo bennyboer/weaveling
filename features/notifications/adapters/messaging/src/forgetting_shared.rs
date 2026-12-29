@@ -3,7 +3,7 @@ use guests_contract::{DELETED, GUEST_JOINED, GuestInvitationEventDTO, WITHDRAWN}
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::{GuestInvitationLink, NotificationsCore, Subject};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Forgets the notices about an invitation once it leads nowhere new: its person joined through it,
 /// or it was withdrawn, or deleted with what it invited to.
@@ -63,7 +63,7 @@ mod tests {
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use tombstones::InMemoryTombstones;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use super::*;
 

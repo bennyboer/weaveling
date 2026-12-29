@@ -1,8 +1,8 @@
 use accounts_core::{AccountId, CeremonyKind, KeyCeremoniesUnderWay, SecretsError, TokenDigest};
 use async_trait::async_trait;
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 use super::PostgresSecrets;
 

@@ -20,7 +20,7 @@ use messaging::{FakePublisher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transaction, Transactions};
+use transactions::{InMemoryTransactions, Transaction, Transactions};
 
 pub const ORIGIN: &str = "https://weaveling.example.com";
 

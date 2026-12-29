@@ -1,4 +1,4 @@
-# transacting
+# transactions
 
 Writes of one feature that belong together: either all of them are stored, or none is.
 
@@ -27,7 +27,7 @@ transaction.finish().await?;
 **Retrying a lost race.** The owner of a transaction retries it, as [ARCHITECTURE](../../ARCHITECTURE.md) describes, through one macro:
 
 ```rust
-transacting::retrying!(&*self.transactions, |transaction| {
+transactions::retrying!(&*self.transactions, |transaction| {
     self.service.execute(Some(transaction), &id, command, agent).await?;
     Ok(())
 })

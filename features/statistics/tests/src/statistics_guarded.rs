@@ -14,7 +14,7 @@ use statistics_catalog::InMemoryWordCountCatalog;
 use statistics_core::{StatisticsCore, StatisticsStores};
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transaction};
+use transactions::{InMemoryTransactions, Transaction};
 
 const PROJECT: &str = "project_1";
 

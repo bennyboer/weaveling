@@ -10,7 +10,7 @@ use invitations_core::{
     InvitationsCore, InvitationsError, KIND, ProjectParts, Remembered,
 };
 use limits::InMemoryThrottles;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::wiring;
 use crate::wiring::Wired;
@@ -105,7 +105,7 @@ async fn a_withdrawal_that_lost_a_race_is_tried_again_and_lands() {
 #[tokio::test]
 async fn a_withdrawal_that_lost_every_race_it_may_try_is_a_conflict() {
     // when: a withdrawal loses every race it may try
-    let (withdrawn, told) = withdrawing_while_losing_races(transacting::retrying::TRIES).await;
+    let (withdrawn, told) = withdrawing_while_losing_races(transactions::retrying::TRIES).await;
 
     // then: it is a conflict
     assert!(matches!(

@@ -15,13 +15,13 @@ eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing
 
 snapshots = { version = "0.1.0", path = "../../../../libraries/snapshots", package = "weaveling-snapshots" }
 tombstones = { version = "0.1.0", path = "../../../../libraries/tombstones", package = "weaveling-tombstones" }
-transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
 
 projects-core = { version = "0.1.0", path = "../../core", package = "weaveling-projects-core" }
 
 [features]
-postgres = ["dep:sqlx", "tombstones/postgres", "transacting/postgres"]
-sqlite = ["dep:sqlx", "sqlx/sqlite", "tombstones/sqlite", "transacting/sqlite"]
+postgres = ["dep:sqlx", "tombstones/postgres", "transactions/postgres"]
+sqlite = ["dep:sqlx", "sqlx/sqlite", "tombstones/sqlite", "transactions/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

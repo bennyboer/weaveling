@@ -43,7 +43,7 @@ impl AccountsCore {
                 CeremonyFailed::NothingUnderWay => AccountsError::NoKeyBeingAsked,
                 CeremonyFailed::Refused => AccountsError::KeyRefused,
             })?;
-        let first_use = transacting::retrying!(&*self.transactions, |transaction| {
+        let first_use = transactions::retrying!(&*self.transactions, |transaction| {
             Ok::<_, AccountsError>(
                 self.ceremonies_under_way
                     .first_use_of_sign_in(transaction, &sign_in, begun_at)
@@ -56,7 +56,7 @@ impl AccountsCore {
         self.assert_may_sign_in(&holder)?;
         let began = self.clock.now();
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             if !self
                 .key_credentials
                 .renew_credential(transaction, &account, &key, &renewed)

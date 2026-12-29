@@ -11,15 +11,15 @@ mod relays;
 mod setting;
 mod sign_up;
 
-use admitting::{RouteOptions, TimeLimit};
+use admission::{RouteOptions, TimeLimit};
 use limits::RateLimit;
 use std::sync::Arc;
 
 use accounts_contract::{AccountsModeDTO, ServiceModeDTO};
 use accounts_core::{AccountsCore, AccountsError, KeyCeremonies, OperatorCode, TotpKey};
 use accounts_wiring::AssembledAccounts;
-use admitting::Caller::Anyone;
-use admitting::{Recognised, Routes};
+use admission::Caller::Anyone;
+use admission::{Recognised, Routes};
 use appearances_wiring::AppearanceFeature;
 use assets_wiring::Keeping;
 use authorizing::{AllowingEverything, Authorizer};
@@ -521,7 +521,7 @@ async fn messaging_database(
                 deliveries,
                 leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
                 needed: Some(Arc::new(DatabaseNeeded::of(Arc::new(
-                    transacting::PostgresTransactions::new(pool),
+                    transactions::PostgresTransactions::new(pool),
                 )))),
             })
         }
@@ -709,7 +709,7 @@ async fn recognising_callers(
     next: Next,
 ) -> Response {
     let Some(accounts) = &recognising.accounts else {
-        admitting::recognise(&mut request, Recognised::SignedIn, Agent::Local);
+        admission::recognise(&mut request, Recognised::SignedIn, Agent::Local);
         return next.run(request).await;
     };
     let recognised = match accounts_rest::recognised(accounts, &mut request).await {

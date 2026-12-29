@@ -5,7 +5,7 @@ use guests_core::{
     Joiner, ProjectLink, Purpose, ReadingCopyLink, Subject, Through,
 };
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions, Tried};
+use transactions::{Transaction, Transactions, Tried};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -46,7 +46,7 @@ impl<C: GuestCatalog> Committing<'_, C> {
     }
 
     async fn try_remember(&self, summary: &GuestSummary) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember(transaction, summary)
                 .await
@@ -64,7 +64,7 @@ impl<C: GuestCatalog> Committing<'_, C> {
     }
 
     async fn mark_active(&self, guest: &GuestId, at: i64) {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .mark_active(transaction, guest, clock::at(at))
                 .await

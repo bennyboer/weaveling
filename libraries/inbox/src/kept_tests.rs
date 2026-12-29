@@ -6,7 +6,7 @@ use messaging::{Failure, Listener, Message, RoutingKey};
 use serde_json::json;
 use thiserror::Error;
 use time::OffsetDateTime;
-use transacting::{InMemoryTransactions, Transaction, Transactions, memory};
+use transactions::{InMemoryTransactions, Transaction, Transactions, memory};
 
 use crate::{EffectHandler, InMemoryInbox, Inboxed, InboxedEffect, KeptHandler};
 

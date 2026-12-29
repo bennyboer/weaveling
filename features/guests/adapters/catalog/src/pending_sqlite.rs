@@ -9,8 +9,8 @@ use speech::Language;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 const KEEP: &str = "
     INSERT INTO pending_guest_invitations
@@ -154,7 +154,7 @@ impl PendingGuestInvitations for SqlitePendingGuestInvitations {
 #[cfg(test)]
 mod tests {
     use test_harness::SqliteFixture;
-    use transacting::{SqliteTransactions, Transactions};
+    use transactions::{SqliteTransactions, Transactions};
 
     use crate::pending_suite::Workbench;
     use crate::sqlite;

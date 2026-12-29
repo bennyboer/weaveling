@@ -5,7 +5,7 @@ use messaging::Message;
 use outbox::{Origin, Outbox};
 use refusals_core::{Redelivering, RedeliveringError, Refusal};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 const REFUSAL: &str = "refusal";
 
@@ -48,7 +48,7 @@ mod tests {
     use messaging::{FakePublisher, ListenerName, RoutingKey};
     use outbox::InMemoryOutbox;
     use refusals_core::RefusalId;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
 

@@ -6,7 +6,7 @@ use eventsourcing::{
 };
 use registry::Registry;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::error::OutlinesError;
 use crate::id::{OutlineId, SectionId};

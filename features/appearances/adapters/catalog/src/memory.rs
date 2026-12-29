@@ -5,7 +5,7 @@ use appearances_core::{AppearanceCatalog, AssetLink, CatalogError, Place, Projec
 use async_trait::async_trait;
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -99,7 +99,7 @@ impl InMemoryAppearanceCatalog {
             .clone();
         let into_appearances = self.appearances.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_appearances
                 .write()
                 .expect("appearance catalog lock poisoned") = appearances;
@@ -405,7 +405,7 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;

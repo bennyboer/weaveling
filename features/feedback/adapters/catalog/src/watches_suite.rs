@@ -1,13 +1,13 @@
 use eventsourcing::AccountId;
 use feedback_core::{CatalogError, FeedbackId, ReadingCopyLink, Subject, WatchCatalog};
-use transacting::Tried;
+use transactions::Tried;
 
 use crate::workbench::Committing;
 
 impl<C: WatchCatalog> Committing<'_, C> {
     /// Keeps what an account watches as a whole, in a transaction of its own, as the listener does.
     async fn kept(&self, account: &str, watched: &[Subject]) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .keep(transaction, &AccountId::from(account), watched)
                 .await

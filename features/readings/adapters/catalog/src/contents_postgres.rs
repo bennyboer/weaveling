@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use readings_core::{CatalogError, Contents, ProjectLink, ReadingCopyContents, ReadingCopyId};
 use sqlx::{PgPool, Row};
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 use crate::kept;
 

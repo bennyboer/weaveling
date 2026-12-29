@@ -4,7 +4,7 @@ use scenes_core::{
     SceneCatalog, SceneId, SceneTitle,
 };
 use time::OffsetDateTime;
-use transacting::{InMemoryTransactions, Transaction, Transactions};
+use transactions::{InMemoryTransactions, Transaction, Transactions};
 
 async fn begun() -> Transaction {
     InMemoryTransactions::new()

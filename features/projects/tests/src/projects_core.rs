@@ -11,7 +11,7 @@ use projects_core::{
     ProjectsCore, ProjectsError, RawDetails,
 };
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 use trash::InMemoryTrash;
 
 use crate::wiring;
@@ -455,7 +455,7 @@ async fn a_rename_that_lost_a_race_is_tried_again_and_lands() {
 async fn a_rename_that_lost_every_race_it_may_try_is_a_conflict() {
     // when: a project is renamed while it loses more races than it may try
     let (renamed, name, left) = renaming_a_project_while(
-        |store| FailsAppending::losing_races(store, transacting::retrying::TRIES + 1),
+        |store| FailsAppending::losing_races(store, transactions::retrying::TRIES + 1),
         None,
     )
     .await;

@@ -8,7 +8,7 @@ use refusals_core::{
 };
 use serde_json::json;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Whatever changed among the refusals; whoever follows them asks for them again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

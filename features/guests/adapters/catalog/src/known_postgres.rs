@@ -8,8 +8,8 @@ use guests_core::{
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use tombstones::{PostgresTombstones, Tombstones};
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 use crate::kept;
 
@@ -210,7 +210,7 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
 mod tests {
     use async_trait::async_trait;
     use test_harness::PostgresFixture;
-    use transacting::{PostgresTransactions, Transactions};
+    use transactions::{PostgresTransactions, Transactions};
 
     use super::*;
     use crate::known_suite::Workbench;

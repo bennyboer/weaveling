@@ -3,8 +3,8 @@ use eventsourcing::{AccountId, Version};
 use sqlx::PgPool;
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 use crate::{AccessError, KnownAccess, Role};
 
@@ -490,7 +490,7 @@ impl KnownAccess for PostgresAccess {
 mod tests {
     use async_trait::async_trait;
     use test_harness::PostgresFixture;
-    use transacting::{PostgresTransactions, Transactions};
+    use transactions::{PostgresTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;

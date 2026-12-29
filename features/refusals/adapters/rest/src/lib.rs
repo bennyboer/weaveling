@@ -7,8 +7,8 @@ mod routes_tests;
 use std::str::FromStr;
 use std::sync::Arc;
 
-use admitting::Caller::SignedIn;
-use admitting::{RouteOptions, Routes, TimeLimit};
+use admission::Caller::SignedIn;
+use admission::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;

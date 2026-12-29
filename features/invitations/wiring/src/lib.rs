@@ -23,7 +23,7 @@ use live::Broadcaster;
 use outbox::Outbox;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transactions;
+use transactions::Transactions;
 use wiring::snapshots::Snapshotted;
 use wiring::{
     Assembled, Context, EventSourced, Feature, Heard, Snapshots, Storage, Unprepared, Wired,

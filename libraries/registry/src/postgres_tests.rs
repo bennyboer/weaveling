@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
 
-use transacting::{PostgresTransactions, Transactions, Tried};
+use transactions::{PostgresTransactions, Transactions, Tried};
 
 use crate::Registry;
 use crate::postgres;
@@ -64,7 +64,7 @@ async fn a_race_for_one_key_leaves_exactly_one_winner() {
             let transactions = PostgresTransactions::new(bench.pool.clone());
 
             tokio::spawn(async move {
-                transacting::retrying!(&transactions, |transaction| {
+                transactions::retrying!(&transactions, |transaction| {
                     registry
                         .claim(transaction, "board", "project_1", &format!("board_{nth}"))
                         .await

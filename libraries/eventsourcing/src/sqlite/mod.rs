@@ -11,7 +11,7 @@ pub use schema::migrations;
 use async_trait::async_trait;
 use sqlx::SqlitePool;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::aggregate::{AggregateId, AggregateType};
 use crate::codec::Codec;

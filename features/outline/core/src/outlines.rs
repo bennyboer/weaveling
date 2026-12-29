@@ -2,14 +2,14 @@ use std::sync::Arc;
 
 use access::{AccessAuthorizer, KeepsAccess};
 use authorizing::{AccessWatch, Act, Authorizer, Verdict};
-use belonging::Belongings;
+use belongings::Belongings;
 use clock::Clock;
 use eventsourcing::{Agent, EventStore, ServiceError, Standing, Version};
 use projects_support::{KeepsProjects, KnownProjects};
 use registry::Registry;
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::catalog::{OutlineCatalog, OutlineSummary};
 use crate::error::OutlinesError;
@@ -90,7 +90,7 @@ impl OutlinesCore {
             OutlinesError::ProjectNotThere
         })
         .await?;
-        let id = transacting::retrying!(&*self.transactions, |transaction| {
+        let id = transactions::retrying!(&*self.transactions, |transaction| {
             self.assert_project_not_deleted(transaction, &project)
                 .await?;
             self.service.claim(transaction, &project, agent).await
@@ -303,7 +303,7 @@ impl OutlinesCore {
         within: Option<&mut Transaction>,
         outline: &OutlineId,
     ) -> Result<(), OutlinesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let standing = self
                 .service
                 .latest(Some(&mut *transaction), outline)
@@ -327,7 +327,7 @@ impl OutlinesCore {
         within: Option<&mut Transaction>,
         outline: &OutlineId,
     ) -> Result<(), OutlinesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let standing = self
                 .service
                 .latest(Some(&mut *transaction), outline)
@@ -352,7 +352,7 @@ impl OutlinesCore {
         attachment: &Attachment,
         project: &str,
     ) -> Result<(), OutlinesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.belongings
                 .remember(
                     transaction,
@@ -373,7 +373,7 @@ impl OutlinesCore {
         gone: &Attachment,
         at: OffsetDateTime,
     ) -> Result<(), OutlinesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog.lay_tombstone(transaction, gone, at).await?;
             self.belongings
                 .forget(transaction, kind_of(gone), gone.as_str(), at)
@@ -388,7 +388,7 @@ impl OutlinesCore {
         within: Option<&mut Transaction>,
         gone: &Attachment,
     ) -> Result<(), OutlinesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             for outline in self.catalog.outlines_holding(transaction, gone).await? {
                 self.let_go(transaction, outline, gone).await?;
             }
@@ -402,7 +402,7 @@ impl OutlinesCore {
         within: Option<&mut Transaction>,
         outline: &OutlineId,
     ) -> Result<(), OutlinesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let still_attached = self
                 .service
                 .latest(Some(&mut *transaction), outline)
@@ -444,7 +444,7 @@ impl OutlinesCore {
             || service::not_found(outline),
         )
         .await?;
-        let discarded = transacting::retrying!(&*self.transactions, |transaction| {
+        let discarded = transactions::retrying!(&*self.transactions, |transaction| {
             self.service
                 .carry_out_if_any(
                     transaction,
@@ -471,7 +471,7 @@ impl OutlinesCore {
     ) -> Result<u64, OutlinesError> {
         let due = self.service.ended_before(before, at_most).await?;
         for outline in &due {
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 if self
                     .service
                     .forget_if_ended_before(transaction, *outline, before)
@@ -494,7 +494,7 @@ impl OutlinesCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, OutlinesError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let forgotten = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)
@@ -567,7 +567,7 @@ impl OutlinesCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Changed, OutlinesError> {
-        let landed = transacting::retrying!(
+        let landed = transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {

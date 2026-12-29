@@ -2,9 +2,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use access::{AccessAuthorizer, AccessError, HearsAccess, InMemoryAccess, KnownAccess, Role};
-use admitting::Routes;
+use admission::Routes;
 use async_trait::async_trait;
-use belonging::InMemoryBelongings;
+use belongings::InMemoryBelongings;
 use boards_catalog::InMemoryBoardCatalog;
 use boards_core::{BoardEvent, BoardsCore};
 use chores::InMemoryChoreLeases;
@@ -18,7 +18,7 @@ use projects_support::InMemoryKnownProjects;
 use registry::InMemoryRegistry;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transaction};
+use transactions::{InMemoryTransactions, Transaction};
 use wiring::{Context, Heard, Messaging, Secrets};
 
 const CATALOGUING: &str = "catalogue-board";

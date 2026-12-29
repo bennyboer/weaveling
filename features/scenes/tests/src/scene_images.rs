@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use authorizing::AllowingEverything;
-use belonging::InMemoryBelongings;
+use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::Agent;
 use messaging::FakePublisher;
@@ -13,7 +13,7 @@ use scenes_core::{FRAGMENT, Remembered, SceneId, SceneStores, ScenesCore};
 use scenes_store::InMemorySceneStore;
 use scenes_sync::{LiveScenes, Message, Presence};
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 use yrs::types::xml::XmlOut;
 use yrs::{
     Doc, ReadTxn, Transact, TransactionMut, Xml, XmlElementPrelim, XmlFragment, XmlFragmentRef,

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use belonging::{Belongings, InMemoryBelongings};
+use belongings::{Belongings, InMemoryBelongings};
 use chores::{ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::{EventStore, ForgetEndedStreams};
 use live::{BroadcastChangesListener, Broadcaster};
@@ -19,7 +19,7 @@ use projects_support::{InMemoryKnownProjects, KnownProjects};
 use registry::{InMemoryRegistry, Registry};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transactions;
+use transactions::Transactions;
 use wiring::{Context, EventSourced, Feature, Heard, Snapshots, Wired};
 
 pub const LIVE: &str = "broadcast-outline-changes";
@@ -234,7 +234,7 @@ impl Feature for OutlineFeature {
             catalog: Arc::new(outline_catalog::PostgresOutlineCatalog::new(pool.clone())),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             registry: Arc::new(registry::PostgresRegistry::new(pool.clone())),
-            belongings: Arc::new(belonging::PostgresBelongings::new(pool.clone())),
+            belongings: Arc::new(belongings::PostgresBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
@@ -250,7 +250,7 @@ impl Feature for OutlineFeature {
             outline_catalog::postgres::migrations(),
             tombstones::postgres::migrations(),
             registry::postgres::migrations(),
-            belonging::postgres::migrations(),
+            belongings::postgres::migrations(),
             projects_support::postgres::migrations(),
         ]
         .into_iter()
@@ -281,7 +281,7 @@ impl Feature for OutlineFeature {
             catalog: Arc::new(outline_catalog::SqliteOutlineCatalog::new(pool.clone())),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             registry: Arc::new(registry::SqliteRegistry::new(pool.clone())),
-            belongings: Arc::new(belonging::SqliteBelongings::new(pool.clone())),
+            belongings: Arc::new(belongings::SqliteBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
@@ -297,7 +297,7 @@ impl Feature for OutlineFeature {
             outline_catalog::sqlite::migrations(),
             tombstones::sqlite::migrations(),
             registry::sqlite::migrations(),
-            belonging::sqlite::migrations(),
+            belongings::sqlite::migrations(),
             projects_support::sqlite::migrations(),
         ]
         .into_iter()

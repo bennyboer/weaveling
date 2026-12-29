@@ -4,7 +4,7 @@ use authorizing::AllowingEverything;
 use axum::http::StatusCode;
 use axum::http::header::{CONTENT_TYPE, ETAG};
 use axum_test::{TestResponse, TestServer};
-use belonging::InMemoryBelongings;
+use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::Agent;
 use live::Broadcaster;
@@ -22,7 +22,7 @@ use scenes_rest::{PAGE, TellingRestylingTasks};
 use scenes_store::InMemorySceneStore;
 use serde_json::Value;
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
 use crate::committed::{Committed, TasksCommitted};

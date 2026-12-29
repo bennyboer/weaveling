@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use eventsourcing::{AccountId, AggregateId, Version};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::asset::{Owner, ProjectLink};
 use crate::assets::AssetsCore;
@@ -40,7 +40,7 @@ impl AssetsCore {
         let own = Owner::Account(account.clone());
         let holder = Holder::Account(account.clone());
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let shown: BTreeSet<AssetId> = self
                 .image_of(transaction, &own, picture)
                 .await?
@@ -80,7 +80,7 @@ impl AssetsCore {
     ) -> Result<(), AssetsError> {
         let holder = Holder::Account(account.clone());
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let dropped = match dropping {
                 Some(picture) => {
                     self.image_of(transaction, &Owner::Account(account.clone()), picture)
@@ -120,7 +120,7 @@ impl AssetsCore {
     ) -> Result<(), AssetsError> {
         let owner = Owner::Project(project.clone());
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let mut held = BTreeSet::new();
             for asset in assets {
                 if let Some(image) = self.image_of(transaction, &owner, asset).await? {
@@ -150,7 +150,7 @@ impl AssetsCore {
         scene: &SceneLink,
         at: OffsetDateTime,
     ) -> Result<(), AssetsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.uses
                 .keep_uses(
                     transaction,
@@ -175,7 +175,7 @@ impl AssetsCore {
     ) -> Result<(), AssetsError> {
         let owner = Owner::Project(made.project.clone());
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let mut shown = BTreeSet::new();
             for asset in made.assets {
                 if let Some(image) = self.image_of(transaction, &owner, asset).await? {
@@ -216,7 +216,7 @@ impl AssetsCore {
         copy: &ReadingCopyLink,
         at: OffsetDateTime,
     ) -> Result<(), AssetsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.uses
                 .keep_uses(
                     transaction,

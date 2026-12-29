@@ -1,7 +1,7 @@
 use accounts_core::{AccountId, EmailAddress, SecretsError};
 use futures_util::future;
 use time::OffsetDateTime;
-use transacting::Tried;
+use transactions::Tried;
 
 use super::{Committing, Secrets};
 
@@ -12,7 +12,7 @@ impl<S: Secrets> Committing<'_, S> {
         account: &AccountId,
         at: OffsetDateTime,
     ) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .claim(transaction, email, account, at)
                 .await
@@ -31,7 +31,7 @@ impl<S: Secrets> Committing<'_, S> {
         claimed_before: OffsetDateTime,
         at: OffsetDateTime,
     ) -> Result<bool, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let taken = self
                 .store
                 .take_over(transaction, email, from, to, claimed_before, at)
@@ -48,7 +48,7 @@ impl<S: Secrets> Committing<'_, S> {
         email: &EmailAddress,
         account: &AccountId,
     ) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .release(transaction, email, account)
                 .await

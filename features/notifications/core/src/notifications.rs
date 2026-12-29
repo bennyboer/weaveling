@@ -13,7 +13,7 @@ use projects_support::{KeepsProjects, KnownProjects, ProjectNames};
 use speech::Language;
 use time::{Duration, OffsetDateTime};
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use email::{AddressDigest, AddressKey};
 
@@ -201,7 +201,7 @@ impl NotificationsCore {
         about: About,
         id: NoticeId,
     ) -> Result<Option<NoticeId>, NotificationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             if self
                 .is_blocked_from_inviting(transaction, &recipient, &about)
                 .await?
@@ -280,7 +280,7 @@ impl NotificationsCore {
         let id: NoticeId = notice.parse()?;
         self.read(notice, agent).await?;
         let key = AggregateId::from(&id);
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
@@ -479,7 +479,7 @@ impl NotificationsCore {
                 (Channel::Mail, Some(standing)) => {
                     self.record_mail(notice, &standing.state, false).await?;
                 }
-                _ => transacting::retrying!(&*self.transactions, |transaction| {
+                _ => transactions::retrying!(&*self.transactions, |transaction| {
                     self.catalog
                         .forget_claim(transaction, notice, *channel)
                         .await?;
@@ -510,7 +510,7 @@ impl NotificationsCore {
             crate::notifications::told_instead(state.recipient(), state.about())
         };
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.catalog
                 .forget_claim(transaction, notice, Channel::Mail)
                 .await?;
@@ -554,7 +554,7 @@ impl NotificationsCore {
     /// A notice whose mail another sender claimed or tried already is not claimed again.
     /// The claim is listed with its time, so one never recorded is found.
     async fn claim_mail_of(&self, notice: &NoticeId) -> Result<bool, NotificationsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let claimed = self
                 .notice_events
                 .execute(
@@ -729,7 +729,7 @@ impl NotificationsCore {
         within: Option<&mut Transaction>,
         person: &Person,
     ) -> Result<(), NotificationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.accounts
                 .kept
                 .remember_name(transaction, &person.account, &person.name)
@@ -762,7 +762,7 @@ impl NotificationsCore {
         within: Option<&mut Transaction>,
         spoken: &SpokenLanguage,
     ) -> Result<(), NotificationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.accounts
                 .kept
                 .remember_language(
@@ -788,7 +788,7 @@ impl NotificationsCore {
             )
             .await?;
         for notice in &due {
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 self.forget_notice(transaction, notice, now).await?;
 
                 Ok::<_, NotificationsError>(())
@@ -807,7 +807,7 @@ impl NotificationsCore {
     ) -> Result<(), NotificationsError> {
         let now = self.clock.now();
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let notices = self.catalog.notices_of(transaction, account).await?;
             for notice in &notices {
                 self.forget_notice(transaction, notice, now).await?;
@@ -835,7 +835,7 @@ impl NotificationsCore {
     ) -> Result<(), NotificationsError> {
         let now = self.clock.now();
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .lay_tombstone_of(transaction, &Gone::Subject(subject.clone()), now)
                 .await?;
@@ -857,7 +857,7 @@ impl NotificationsCore {
     ) -> Result<(), NotificationsError> {
         let now = self.clock.now();
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .lay_tombstone_of(transaction, &Gone::Guest(guest.clone()), now)
                 .await?;
@@ -875,7 +875,7 @@ impl NotificationsCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, NotificationsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             Ok(self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)
@@ -888,7 +888,7 @@ impl NotificationsCore {
         within: Option<&mut Transaction>,
         notice: &NoticeId,
     ) -> Result<(), NotificationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let Some(standing) = self
                 .notice_events
                 .latest_if_any(Some(&mut *transaction), &AggregateId::from(notice))
@@ -949,7 +949,7 @@ impl NotificationsCore {
     ) -> Result<(), NotificationsError> {
         let key = AggregateId::from(account_of(agent)?.to_string());
 
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(None),
             |transaction| {

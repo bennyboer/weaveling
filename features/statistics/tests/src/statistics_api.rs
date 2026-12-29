@@ -6,7 +6,7 @@ use statistics_catalog::InMemoryWordCountCatalog;
 use statistics_contract::WordCountDTO;
 use statistics_core::{ProjectLink, SceneLink, WordCountCatalog};
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 #[tokio::test]
 async fn a_project_nobody_counted_answers_with_nothing() {

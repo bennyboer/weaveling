@@ -6,7 +6,7 @@ Many features need to know something about a project they do not own. Guests, in
 
 **The library shares the lifecycle, and a feature picks the parts.** This is decided in [ARCHITECTURE](../../ARCHITECTURE.md#a-support-library-shares-the-lifecycle-a-feature-picks-the-parts--decided). Every feature keeps what it heard in the same way: it keeps nothing of a deleted project, it keeps the newest it heard, and it forgets old tombstones later. A feature that needs no part still lays the tombstone through this library.
 
-- **`KnownProjects` is how the parts are written.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message.
+- **`KnownProjects` is how the parts are written.** It is written in the caller's [transaction](../transactions/README.md), when a feature's listener receives a message.
   - `remember_name(project, name, version)` and `remember_trash(project, in_the_trash, version)` each keep one part, unless the project is forgotten.
   - Each part keeps the version of the project it was heard at. A part older than the one kept changes nothing, so a rename or a trashing heard late does not undo a newer one.
   - `forget(project, at)` forgets everything of a deleted project, and lays a tombstone at `at` among the feature's own [tombstones](../tombstones/README.md), of the kind `project` (`TOMBSTONE_KIND`). A tombstone laid already keeps its first time.

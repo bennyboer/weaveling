@@ -4,7 +4,7 @@ use std::fmt::{self, Display, Formatter};
 use async_trait::async_trait;
 use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::catalog::CatalogError;
 use crate::id::AssetId;

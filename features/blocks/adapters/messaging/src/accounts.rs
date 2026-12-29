@@ -8,7 +8,7 @@ use eventsourcing::AccountId;
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use outbox::{Origin, Outbox};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::sweeping::{SWEEP_ACCOUNT, SweepAccountDTO};
 

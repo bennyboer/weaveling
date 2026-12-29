@@ -2,7 +2,7 @@ use std::str::FromStr;
 
 use eventsourcing::Agent;
 use time::Duration;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::about::{About, Subject};
 use crate::catalog::{KnownReadingCopy, PendingDraft};
@@ -40,7 +40,7 @@ impl FeedbackCore {
             written_by: agent.clone(),
             written_at: self.clock.now(),
         };
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             if self
                 .reading_copies
                 .kept
@@ -66,7 +66,7 @@ impl FeedbackCore {
             .await?
             .remove(&copy)
         {
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 self.settle_within(transaction, &draft, Some(&known)).await
             })?;
         }
@@ -141,7 +141,7 @@ impl FeedbackCore {
                     .remove(&copy),
                 None => None,
             };
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 self.settle_within(transaction, draft, known.as_ref()).await
             })?;
         }

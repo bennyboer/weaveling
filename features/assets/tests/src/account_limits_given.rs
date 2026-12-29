@@ -11,7 +11,7 @@ use eventsourcing::Agent;
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use serde_json::{Value, json};
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::wiring::{self, Wired};
 

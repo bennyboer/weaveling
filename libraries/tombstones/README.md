@@ -7,7 +7,7 @@ Listeners hear messages in any order. When a feature hears that something was de
 **One table for every kind.** Each feature creates the table `tombstones (kind, id, laid_at)` in its own database. The kind is the kind of thing that died, such as `idea`, `scene`, `reading-copy` or `project`. Within one database, two kinds must not share a name. The support libraries lay their tombstones in the same table, so a feature's tombstone chore forgets them all at once.
 
 - **`Tombstones` is how they are laid and read.**
-  - `lay(transaction, kind, id, at)` lays a tombstone in the caller's [transaction](../transacting/README.md). A tombstone laid already keeps its first time.
+  - `lay(transaction, kind, id, at)` lays a tombstone in the caller's [transaction](../transactions/README.md). A tombstone laid already keeps its first time.
   - `lay_again(transaction, kind, id, at)` lays a tombstone, or moves the time of one laid already to the later of the two. It is for what can be forgotten again after it came back, such as a guest who joins again, where a guard compares the tombstone's time with when the thing came back.
   - `laid_among(within, kind, ids)` and `is_laid(within, kind, id)` tell which ids of a kind died, while their tombstones last. A read takes the caller's transaction if it has one, so it sees what that transaction wrote.
   - `laid_at(within, kind, id)` tells when the tombstone of one id was laid, for a guard that compares it. A feature's SQL compares `laid_at` in its own statement instead.

@@ -14,7 +14,7 @@ use messaging::{Listener, Message, RoutingKey};
 use projects_contract::{RESTORED, TRASHED};
 use serde_json::{Value, json};
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::committed::Committed;
 

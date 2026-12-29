@@ -7,7 +7,7 @@ use messaging::{Failure, Message};
 use notifications_core::{HearsProjects, NotificationsCore, Person, SpokenLanguage};
 use projects_contract::{DELETED, ProjectEventDTO, RENAMED, STARTED};
 use speech::Language;
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct RememberWhoSignedUpListener {
     notifications: NotificationsCore,

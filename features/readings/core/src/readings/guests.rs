@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use eventsourcing::{Agent, AggregateId};
 use guests_support::{HearsGuestAccess, Subject};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::error::ReadingsError;
 use crate::id::ReadingCopyId;
@@ -37,7 +37,7 @@ impl HearsGuestAccess for ReadingsCore {
         let Ok(copy) = subject.id.parse::<ReadingCopyId>() else {
             return Ok(());
         };
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let Some(standing) = self
                 .events
                 .latest_if_any(Some(&mut *transaction), &AggregateId::from(&copy))
@@ -70,7 +70,7 @@ impl HearsGuestAccess for ReadingsCore {
             return Ok(());
         }
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.guest_access
                 .shut_out(transaction, guest, subject, version, told_at)
                 .await?;
@@ -92,7 +92,7 @@ impl HearsGuestAccess for ReadingsCore {
             return Ok(());
         }
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.guest_access
                 .forget_guest(transaction, guest, subject, at)
                 .await?;

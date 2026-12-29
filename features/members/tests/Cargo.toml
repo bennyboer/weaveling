@@ -6,7 +6,7 @@ edition.workspace = true
 [dev-dependencies]
 email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email" }
 eventpublishing = { version = "0.1.0", path = "../../../libraries/eventpublishing", package = "weaveling-eventpublishing", features = ["testing"] }
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 axum = { workspace = true }
 async-trait = { workspace = true }
 axum-test = { workspace = true, features = ["ws"] }

@@ -14,7 +14,7 @@ use notifications_core::{
 use notifications_rest::{NoticeChanges, NotificationsTopic, TellingNotices, TellingProjects};
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 struct Told {
     notifications: NotificationsCore,

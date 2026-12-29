@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use async_trait::async_trait;
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::{Transaction, memory};
+use transactions::{Transaction, memory};
 
 use crate::{Belongings, BelongingsError};
 
@@ -109,7 +109,7 @@ impl Belongings for InMemoryBelongings {
 
 #[cfg(test)]
 mod tests {
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
 

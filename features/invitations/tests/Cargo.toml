@@ -4,10 +4,10 @@ version.workspace = true
 edition.workspace = true
 
 [dev-dependencies]
-admitting = { version = "0.1.0", path = "../../../libraries/admitting", package = "weaveling-admitting" }
+admission = { version = "0.1.0", path = "../../../libraries/admission", package = "weaveling-admission" }
 eventpublishing = { version = "0.1.0", path = "../../../libraries/eventpublishing", package = "weaveling-eventpublishing", features = ["testing"] }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 async-trait = { workspace = true }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
 members-contract = { version = "0.1.0", path = "../../members/contract", package = "weaveling-members-contract" }

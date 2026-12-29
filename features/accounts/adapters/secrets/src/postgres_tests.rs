@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
 use time::{Duration, OffsetDateTime};
-use transacting::{PostgresTransactions, Transactions, Tried};
+use transactions::{PostgresTransactions, Transactions, Tried};
 
 use crate::postgres;
 use crate::postgres::PostgresSecrets;
@@ -89,7 +89,7 @@ async fn a_dismissal_and_an_appointment_under_way_end_as_if_one_went_first() {
     // when: the newcomer is dismissed while the appointment is finished
     let (dismissal, ()) = tokio::join!(
         async {
-            transacting::retrying!(&bench.transactions, |dismissing| {
+            transactions::retrying!(&bench.transactions, |dismissing| {
                 bench
                     .store
                     .dismiss(dismissing, &newcomer)

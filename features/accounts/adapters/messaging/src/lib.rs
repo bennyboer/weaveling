@@ -13,7 +13,7 @@ use accounts_core::{AccountId, AccountsCore};
 use async_trait::async_trait;
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct CatalogueAccountsListener {
     accounts: AccountsCore,

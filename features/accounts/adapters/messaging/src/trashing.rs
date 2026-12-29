@@ -3,7 +3,7 @@ use async_trait::async_trait;
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use projects_contract::{DELETED, ProjectEventDTO, RESTORED, TRASHED};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct RememberTrashedProjectsListener {
     accounts: AccountsCore,

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use access::{AccessAuthorizer, InMemoryAccess, KnownAccess};
 use accounts_support::InMemoryAccountPeople;
-use admitting::Routes;
+use admission::Routes;
 use axum_test::TestServer;
 use chores::InMemoryChoreLeases;
 use clock::Clock;
@@ -16,7 +16,7 @@ use outbox::{InMemoryOutbox, Outbox};
 use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
 use readings_core::{AccountParts, KnownBooks, KnownSceneTexts, ReadingCopyEvent, ReadingsCore};
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 use wiring::{Context, Heard, Messaging, Secrets};
 
 use crate::sample::SampleBook;

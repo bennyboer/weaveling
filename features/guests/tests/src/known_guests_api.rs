@@ -1325,7 +1325,7 @@ async fn a_guest_joining_a_project_knowing_as_many_guests_as_it_may_joins_but_is
     let guests = guests().await;
     let project = guests_core::ProjectLink::from("project_loom");
     let mut transaction =
-        transacting::Transactions::begin(&transacting::InMemoryTransactions::new())
+        transactions::Transactions::begin(&transactions::InMemoryTransactions::new())
             .await
             .expect("a transaction begins");
     for each in 0..guests_core::GUESTS_PER_PROJECT.most() {

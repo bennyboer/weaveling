@@ -94,7 +94,7 @@ pub(crate) async fn join_as_account(
 ) -> Result<(StatusCode, Json<JoinedDTO>), Problem> {
     let Agent::Account(account) = agent else {
         return Err(Problem::unauthorized(
-            admitting::NOT_SIGNED_IN,
+            admission::NOT_SIGNED_IN,
             "only an account joins as itself",
         ));
     };
@@ -124,7 +124,7 @@ pub(crate) async fn joined_by_account(
 ) -> Result<Json<Vec<JoinedSubjectDTO>>, Problem> {
     let Agent::Account(account) = agent else {
         return Err(Problem::unauthorized(
-            admitting::NOT_SIGNED_IN,
+            admission::NOT_SIGNED_IN,
             "only an account joins as itself",
         ));
     };

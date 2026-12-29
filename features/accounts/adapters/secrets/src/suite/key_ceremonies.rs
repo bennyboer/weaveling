@@ -1,7 +1,7 @@
 use accounts_core::{AccountId, CeremonyKind, SecretsError, TokenDigest};
 use futures_util::future;
 use time::OffsetDateTime;
-use transacting::Tried;
+use transactions::Tried;
 
 use super::{Committing, Secrets, a_digest};
 
@@ -14,7 +14,7 @@ impl<S: Secrets> Committing<'_, S> {
         written: &str,
         begun_at: OffsetDateTime,
     ) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .hold_ceremony(transaction, account, kind, owing, written, begun_at)
                 .await
@@ -31,7 +31,7 @@ impl<S: Secrets> Committing<'_, S> {
         kind: CeremonyKind,
         owing: Option<&TokenDigest>,
     ) -> Result<Option<(String, OffsetDateTime)>, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let taken = self
                 .store
                 .take_ceremony(transaction, account, kind, owing)
@@ -48,7 +48,7 @@ impl<S: Secrets> Committing<'_, S> {
         sign_in: &TokenDigest,
         begun_at: OffsetDateTime,
     ) -> Result<bool, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let first = self
                 .store
                 .first_use_of_sign_in(transaction, sign_in, begun_at)

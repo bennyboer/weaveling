@@ -1,7 +1,7 @@
 #![cfg_attr(not(any(feature = "postgres", feature = "sqlite")), allow(dead_code))]
 
 use time::{Duration, OffsetDateTime};
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::{Trash, Trashed};
 

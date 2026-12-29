@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use readings_core::{Block, CatalogError, KnownSceneTexts, SceneLink};
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::kept;
 
@@ -50,7 +50,7 @@ impl KnownSceneTexts for SqliteKnownSceneTexts {
             .bind(scene.as_str())
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
             .bind(kept::scene_texts::to_column(blocks))
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transactions::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -66,12 +66,12 @@ impl KnownSceneTexts for SqliteKnownSceneTexts {
         sqlx::query(LAY_TOMBSTONE)
             .bind(scene.as_str())
             .bind(clock::in_microseconds(at))
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transactions::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(scene.as_str())
-            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transactions::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 

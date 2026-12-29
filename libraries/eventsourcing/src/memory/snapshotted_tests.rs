@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 use snapshots::Snapshotted;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use crate::agent::{AccountId, Agent};
 use crate::aggregate::AggregateId;

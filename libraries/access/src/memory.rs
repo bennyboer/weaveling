@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use async_trait::async_trait;
 use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
-use transacting::{Transaction, memory};
+use transactions::{Transaction, memory};
 
 use crate::{AccessError, KnownAccess, Role};
 
@@ -386,7 +386,7 @@ impl KnownAccess for InMemoryAccess {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;

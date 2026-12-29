@@ -116,9 +116,9 @@ pub async fn connect(
         .after_connect(|connection, _| {
             Box::pin(async move {
                 for setting in [
-                    transacting::postgres::SERIALIZABLE,
-                    transacting::postgres::STATEMENT_TIME_LIMIT,
-                    transacting::postgres::IDLE_IN_TRANSACTION_TIME_LIMIT,
+                    transactions::postgres::SERIALIZABLE,
+                    transactions::postgres::STATEMENT_TIME_LIMIT,
+                    transactions::postgres::IDLE_IN_TRANSACTION_TIME_LIMIT,
                 ] {
                     connection.execute(setting).await?;
                 }

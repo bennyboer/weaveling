@@ -1,12 +1,12 @@
-use admitting::Caller::SignedIn;
-use admitting::{RouteOptions, Routes, TimeLimit};
+use admission::Caller::SignedIn;
+use admission::{RouteOptions, Routes, TimeLimit};
 use axum::Extension;
 use axum::extract::State;
 use axum::response::Response;
 use axum::routing;
-use ending::Ends;
 use eventsourcing::Agent;
 use futures_util::FutureExt;
+use socket_ends::Ends;
 use sockets::{Frame, Socket, Upgrade};
 use tokio::sync::mpsc;
 

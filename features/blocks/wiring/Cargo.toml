@@ -15,7 +15,7 @@ projects-support = { version = "0.1.0", path = "../../../libraries/projects-supp
 registry = { version = "0.1.0", path = "../../../libraries/registry", package = "weaveling-registry" }
 mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
 limits = { version = "0.1.0", path = "../../../libraries/limits", package = "weaveling-limits" }
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 
@@ -35,4 +35,4 @@ clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weave
 messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 time = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }

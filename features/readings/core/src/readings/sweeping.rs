@@ -1,5 +1,5 @@
 use eventsourcing::{AccountId, Agent, AggregateId, ServiceError};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::error::ReadingsError;
 use crate::id::ReadingCopyId;
@@ -49,7 +49,7 @@ impl ReadingsCore {
     ) -> Result<(), ReadingsError> {
         let made = self.copies.made_by(account).await?;
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             for copy in &made {
                 let aggregate = AggregateId::from(copy);
                 let Some(forgotten) = self
@@ -82,7 +82,7 @@ impl ReadingsCore {
 
     /// Deletes a copy as the system, with what it holds; whether it was there to delete.
     async fn delete_by_the_system(&self, copy: &ReadingCopyId) -> Result<bool, ReadingsError> {
-        let deleted = transacting::retrying!(&*self.transactions, |transaction| {
+        let deleted = transactions::retrying!(&*self.transactions, |transaction| {
             let Some(_) = self
                 .events
                 .execute_if_any(

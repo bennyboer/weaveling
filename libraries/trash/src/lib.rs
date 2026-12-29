@@ -21,7 +21,7 @@ pub use sqlite::SqliteTrash;
 use async_trait::async_trait;
 use thiserror::Error;
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transactions::{Failure, Transaction};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Trashed {

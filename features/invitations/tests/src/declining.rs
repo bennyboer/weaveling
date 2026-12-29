@@ -5,7 +5,7 @@ use invitations_core::{DeclineReason, InvitationEvent, InvitationId, KIND};
 use invitations_messaging::DeclineInvitationListener;
 use messaging::{Listener, Message, RoutingKey};
 use serde_json::{Value, json};
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::wiring;
 use crate::wiring::Wired;

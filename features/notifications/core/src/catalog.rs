@@ -5,7 +5,7 @@ use eventsourcing::{AccountId, Version};
 use speech::Language;
 use thiserror::Error;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::id::NoticeId;
 use crate::notice::{About, Gone, GuestLink, Notice, ProjectLink, Recipient, Subject};

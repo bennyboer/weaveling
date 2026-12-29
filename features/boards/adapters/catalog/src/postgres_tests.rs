@@ -5,7 +5,7 @@ use sqlx::PgPool;
 use test_harness::PostgresFixture;
 use time::OffsetDateTime;
 use tombstones::{PostgresTombstones, Tombstones};
-use transacting::{Failure, PostgresTransactions, Transactions, Tried};
+use transactions::{Failure, PostgresTransactions, Transactions, Tried};
 
 use boards_core::{BoardCatalog, BoardId, IdeaLink, KIND, ProjectLink};
 
@@ -176,7 +176,7 @@ async fn an_open_that_found_no_tombstone_loses_to_one_laid_and_swept_before_it_c
         .expect("claiming should succeed");
 
     // when: the project's tombstone is laid and its claims swept before the open commits
-    transacting::retrying!(&bench.transactions, |burying| {
+    transactions::retrying!(&bench.transactions, |burying| {
         projects
             .forget(burying, project.as_str(), OffsetDateTime::UNIX_EPOCH)
             .await

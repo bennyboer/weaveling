@@ -6,7 +6,7 @@ use std::error::Error;
 use async_trait::async_trait;
 use eventsourcing::Agent;
 use thiserror::Error;
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub use access::{AccessChanges, AccessWatch};
 
@@ -123,7 +123,7 @@ impl Authorizer for AllowingEverything {
 mod tests {
     use super::*;
 
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     #[tokio::test]
     async fn where_one_person_does_the_work_they_may_do_everything() {

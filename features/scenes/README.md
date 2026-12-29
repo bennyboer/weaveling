@@ -45,7 +45,7 @@ Every adapter goes through it: the REST routes, both live topics, the editing so
 
 **A scene links only ideas of its own project.**
 `scenes-remember-projects-of-ideas` receives `idea.captured`.
-It stores the idea's project in the [`belonging`](../../libraries/belonging/README.md) store.
+It stores the idea's project in the [`belongings`](../../libraries/belongingss/README.md) store.
 `unlink-discarded-idea` forgets it when it unlinks the idea everywhere.
 So nothing of a deleted project's ideas stays.
 `link` refuses an idea that is known to be of another project, as if it were not there: 404 `not-found`. It reveals nothing about it.

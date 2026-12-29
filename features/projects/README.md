@@ -55,7 +55,7 @@ On PostgreSQL, a `remember` may read no tombstone just before a forget commits o
 
 The chore `forget-old-project-tombstones` deletes the tombstones one day after a change about the project can no longer be retried. Every feature handles its tombstones this way.
 
-**Core owns each write's transaction.** Starting, renaming, changing details and deleting each begin a transaction in `ProjectsCore`, after it has asked for permission. `ProjectService` carries out the command in that transaction, and hands it to the event-sourcing service as `within`. `transacting::retrying!` tries a change again after a lost race: up to five times if the change names no version, and once if it names one (`eventsourcing::tries_for(expected)`). So that conflict is answered with a 412.
+**Core owns each write's transaction.** Starting, renaming, changing details and deleting each begin a transaction in `ProjectsCore`, after it has asked for permission. `ProjectService` carries out the command in that transaction, and hands it to the event-sourcing service as `within`. `transactions::retrying!` tries a change again after a lost race: up to five times if the change names no version, and once if it names one (`eventsourcing::tries_for(expected)`). So that conflict is answered with a 412.
 
 Cataloguing stores or removes summaries in the transaction of its listener, `catalogue-project`. This listener receives its messages through [`inbox::Inboxed`](../../libraries/inbox/README.md). The inbox begins the transaction and records in it that the message was received. So a message delivered twice is catalogued only once. A message whose cataloguing failed is taken in again on its next delivery. The catalog's writes use this transaction.
 

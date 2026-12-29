@@ -5,7 +5,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use speech::Language;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::AccountsError;
 

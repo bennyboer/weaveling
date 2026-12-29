@@ -5,7 +5,7 @@ use invitations_core::{CatalogError, InvitationCatalog, InvitationId, TokenKeys}
 use sqlx::SqlitePool;
 use test_harness::SqliteFixture;
 use tombstones::{SqliteTombstones, Tombstones};
-use transacting::{SqliteTransactions, Transactions};
+use transactions::{SqliteTransactions, Transactions};
 
 use crate::invitations_sqlite::SqliteInvitationCatalog;
 use crate::invitations_suite;

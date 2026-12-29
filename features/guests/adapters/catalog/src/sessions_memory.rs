@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use async_trait::async_trait;
 use guests_core::{CatalogError, GuestId, GuestSession, GuestSessionDigest, GuestSessions};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -32,7 +32,7 @@ impl InMemoryGuestSessions {
         let held = self.kept().clone();
         let into = self.kept.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into.lock().expect("the guests' sessions lock poisoned") = held;
         })
         .map_err(CatalogError::backend)
@@ -124,7 +124,7 @@ impl GuestSessions for InMemoryGuestSessions {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::InMemoryGuestSessions;
     use crate::sessions_suite::Workbench;

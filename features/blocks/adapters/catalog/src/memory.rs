@@ -9,7 +9,7 @@ use blocks_core::{
 use eventsourcing::AccountId;
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -34,7 +34,7 @@ impl InMemoryBlockCatalog {
             .clone();
         let into = self.active.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("block catalog lock poisoned") = before;
         })
         .map_err(CatalogError::backend)
@@ -90,7 +90,7 @@ impl InMemoryKnownAccounts {
             .clone();
         let into = self.known.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("known accounts lock poisoned") = before;
         })
         .map_err(CatalogError::backend)
@@ -221,7 +221,7 @@ impl BlockCatalog for InMemoryBlockCatalog {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;

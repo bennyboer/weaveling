@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use access::{AccessAuthorizer, InMemoryAccess};
 use authorizing::AllowingEverything;
-use belonging::InMemoryBelongings;
+use belongings::InMemoryBelongings;
 use boards_contract::{IDEA_MOVED, IDEA_PINNED, IDEA_UNPINNED, STARTED};
 use boards_core::{
     BoardError, BoardEvent, BoardId, BoardStores, BoardsCore, BoardsError, IdeaLink, KIND,
@@ -15,7 +15,7 @@ use eventsourcing::{
 };
 use messaging::RoutingKey;
 use registry::Registry;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use crate::wiring;
 use crate::wiring::Wired;
@@ -550,7 +550,7 @@ async fn a_pin_that_lost_a_race_is_tried_again_and_lands() {
 async fn a_pin_that_lost_every_race_it_may_try_is_a_conflict() {
     // when: an idea is pinned while losing every race it may try
     let (pinned, on_board) =
-        an_idea_pinned_while_losing_races(transacting::retrying::TRIES, None).await;
+        an_idea_pinned_while_losing_races(transactions::retrying::TRIES, None).await;
 
     // then: it is refused as outdated
     assert!(matches!(

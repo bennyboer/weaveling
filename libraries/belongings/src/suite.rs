@@ -2,7 +2,7 @@ use std::ops::Deref;
 
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::{Belongings, BelongingsError};
 
@@ -41,7 +41,7 @@ pub struct Committing<'a, B> {
     transactions: &'a dyn Transactions,
 }
 
-fn unreachable(failure: transacting::Failure) -> BelongingsError {
+fn unreachable(failure: transactions::Failure) -> BelongingsError {
     BelongingsError::Backend(Box::new(failure))
 }
 

@@ -17,7 +17,7 @@ use messaging::Listener;
 use projects_contract::DELETED;
 use serde_json::json;
 use time::{Duration, OffsetDateTime};
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 fn core_over(store: Arc<dyn EventStore<MembersEvent>>) -> MembersCore {
     let tombstones = InMemoryTombstones::new();
@@ -85,7 +85,7 @@ async fn a_change_of_role_that_lost_a_race_is_tried_again_and_lands() {
 async fn a_change_of_role_that_lost_every_race_it_may_try_is_a_conflict() {
     // when: a reader is made an author while every race it may try is lost
     let (changed, role) =
-        making_grace_an_author_while_losing_races(transacting::retrying::TRIES).await;
+        making_grace_an_author_while_losing_races(transactions::retrying::TRIES).await;
 
     // then: it is refused as outdated
     assert!(matches!(

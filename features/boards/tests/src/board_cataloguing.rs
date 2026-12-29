@@ -4,7 +4,7 @@ use boards_core::{BoardCatalog, BoardEvent, BoardId, KIND, ProjectLink};
 use clock::FixedClock;
 use eventsourcing::{AggregateContext, AggregateId, EventMetadata, EventStore, Recorded, Version};
 use messaging::Message;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use crate::wiring;
 use crate::wiring::Wired;

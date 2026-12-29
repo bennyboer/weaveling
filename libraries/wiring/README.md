@@ -72,4 +72,4 @@ Synchronous mode stays at SQLite's default, full, because these files hold an au
 
 **What may be followed live** is handed over as [`live`](../live) `Topic`s, through `Wired::followed_live`. The server serves all of them on its one socket, `/api/live`.
 
-**Every route names whom it admits.** A feature's routes are [`admitting::Routes`](../admitting/README.md), each route listing its callers: callers signed in, guests, or anyone. The server serves them all together, after recognising who calls; a route open to anyone, such as the link in an invitation to decline it, says so with `&[Anyone]`, and nothing is open that does not say so.
+**Every route names whom it admits.** A feature's routes are [`admission::Routes`](../admission/README.md), each route listing its callers: callers signed in, guests, or anyone. The server serves them all together, after recognising who calls; a route open to anyone, such as the link in an invitation to decline it, says so with `&[Anyone]`, and nothing is open that does not say so.

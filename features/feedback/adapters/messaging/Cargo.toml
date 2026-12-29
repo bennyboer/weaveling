@@ -17,7 +17,7 @@ eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing
 inbox = { version = "0.1.0", path = "../../../../libraries/inbox", package = "weaveling-inbox" }
 messaging = { version = "0.1.0", path = "../../../../libraries/messaging", package = "weaveling-messaging" }
 outbox = { version = "0.1.0", path = "../../../../libraries/outbox", package = "weaveling-outbox" }
-transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
 
 feedback-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-feedback-contract" }
 feedback-core = { version = "0.1.0", path = "../../core", package = "weaveling-feedback-core" }

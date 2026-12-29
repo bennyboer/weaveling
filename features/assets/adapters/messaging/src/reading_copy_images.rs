@@ -6,7 +6,7 @@ use messaging::{Failure, Message};
 use projects_contract::context::PROJECT;
 use readings_contract::{DELETED, EXTENDED, MADE, ReadingCopyEventDTO};
 use readings_support::HearsReadingCopies;
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Records which images each reading copy shows, so an image is not deleted while a copy shows it,
 /// and until when the copy is open, so a guest sees its images only while it is.

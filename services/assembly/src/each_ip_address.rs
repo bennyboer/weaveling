@@ -3,7 +3,7 @@ use std::net::IpAddr;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use admitting::Recognised;
+use admission::Recognised;
 #[cfg(not(target_arch = "wasm32"))]
 use axum::extract::ConnectInfo;
 use axum::extract::{Request, State};

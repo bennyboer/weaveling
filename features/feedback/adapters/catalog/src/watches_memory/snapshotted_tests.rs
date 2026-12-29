@@ -2,7 +2,7 @@ use eventsourcing::AccountId;
 use feedback_core::{FeedbackId, ReadingCopyLink, Subject, WatchCatalog};
 use serde_json::json;
 use snapshots::Snapshotted;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use super::InMemoryWatchCatalog;
 

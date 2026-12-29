@@ -1,7 +1,7 @@
 use std::convert::Infallible;
 
 use eventsourcing::{AccountId, Agent, AggregateId, ServiceError};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use std::collections::HashMap;
 
@@ -112,7 +112,7 @@ impl FeedbackCore {
         };
         let agent = Agent::Account(maker.clone());
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             if self
                 .reading_copies
                 .kept
@@ -149,7 +149,7 @@ impl FeedbackCore {
         account: &AccountId,
         project: &ProjectLink,
     ) -> Result<(), FeedbackError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             for subject in self.watched_within(transaction, account).await? {
                 if self
                     .projects_of(Some(&mut *transaction), std::slice::from_ref(&subject))
@@ -222,7 +222,7 @@ impl FeedbackCore {
         within: Option<&mut Transaction>,
         account: &AccountId,
     ) -> Result<(), FeedbackError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.watch_store
                 .forget(
                     transaction,
@@ -391,7 +391,7 @@ impl FeedbackCore {
         };
         let agent = Agent::Account(writer.clone());
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             if self.is_gone_within(transaction, &thread).await? {
                 return Ok(());
             }
@@ -441,7 +441,7 @@ impl FeedbackCore {
         command: WatchesCommand,
         agent: &Agent,
     ) -> Result<(), FeedbackError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.change_watches_within(transaction, account, command.clone(), agent)
                 .await
         })
@@ -476,7 +476,7 @@ impl FeedbackCore {
         within: Option<&mut Transaction>,
         account: &AccountId,
     ) -> Result<(), FeedbackError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let watched = self.watched_within(transaction, account).await?;
             self.watchers.keep(transaction, account, &watched).await?;
 

@@ -28,7 +28,7 @@ use readings_messaging::{
 use readings_rest::BookChanges;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transactions;
+use transactions::Transactions;
 use wiring::{Context, EventSourced, Feature, Heard, Snapshots, Unprepared, Wired};
 
 /// How many copies due for deletion are deleted together, before the chore asks for more.

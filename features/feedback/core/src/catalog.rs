@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use eventsourcing::{AccountId, Agent, GuestId};
 use thiserror::Error;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::about::{About, Subject};
 use crate::comment::{Comment, Mentioned};

@@ -3,8 +3,8 @@ use eventsourcing::{AccountId, Version};
 use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 use crate::{AccessError, KnownAccess, Role};
 
@@ -490,7 +490,7 @@ impl KnownAccess for SqliteAccess {
 mod tests {
     use async_trait::async_trait;
     use test_harness::SqliteFixture;
-    use transacting::{SqliteTransactions, Transactions};
+    use transactions::{SqliteTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;

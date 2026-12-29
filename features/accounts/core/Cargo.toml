@@ -21,7 +21,7 @@ tokio = { workspace = true, features = ["sync", "time", "macros", "rt"] }
 tracing = { workspace = true }
 
 acting = { version = "0.1.0", path = "../../../libraries/acting", package = "weaveling-acting" }
-ending = { version = "0.1.0", path = "../../../libraries/ending", package = "weaveling-ending" }
+socket_ends = { version = "0.1.0", path = "../../../libraries/socket-ends", package = "weaveling-socket-ends" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
@@ -31,7 +31,7 @@ speech = { version = "0.1.0", path = "../../../libraries/speech", package = "wea
 email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email" }
 words = { version = "0.1.0", path = "../../../libraries/words", package = "weaveling-words" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 trash = { version = "0.1.0", path = "../../../libraries/trash", package = "weaveling-trash" }
 runtime = { version = "0.1.0", path = "../../../libraries/runtime", package = "weaveling-runtime" }
 

@@ -13,7 +13,7 @@ use outbox::Outbox;
 use projects_support::{InMemoryKnownProjects, KnownProjects};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transactions;
+use transactions::Transactions;
 use wiring::{Context, EventSourced, Feature, Heard, Snapshots, Wired};
 
 pub struct Ports {

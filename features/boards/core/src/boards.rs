@@ -2,14 +2,14 @@ use std::sync::Arc;
 
 use access::{AccessAuthorizer, KeepsAccess};
 use authorizing::{AccessWatch, Act, Authorizer, Verdict};
-use belonging::Belongings;
+use belongings::Belongings;
 use clock::Clock;
 use eventsourcing::{Agent, EventStore, ServiceError, Standing, Version};
 use projects_support::{KeepsProjects, KnownProjects};
 use registry::Registry;
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::board::{Board, BoardCommand, BoardError, BoardEvent, IdeaLink, ProjectLink};
 use crate::catalog::{BoardCatalog, BoardSummary};
@@ -90,7 +90,7 @@ impl BoardsCore {
             BoardsError::ProjectNotThere
         })
         .await?;
-        let id = transacting::retrying!(&*self.transactions, |transaction| {
+        let id = transactions::retrying!(&*self.transactions, |transaction| {
             self.assert_project_still_there(transaction, &project)
                 .await?;
             self.service.claim(transaction, &project, agent).await
@@ -179,7 +179,7 @@ impl BoardsCore {
         within: Option<&mut Transaction>,
         board: &BoardId,
     ) -> Result<(), BoardsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let standing = self.service.latest(Some(&mut *transaction), board).await?;
             if standing.state.is_discarded() {
                 self.catalog
@@ -200,7 +200,7 @@ impl BoardsCore {
         within: Option<&mut Transaction>,
         board: &BoardId,
     ) -> Result<(), BoardsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let standing = self.service.latest(Some(&mut *transaction), board).await?;
             let holding: Vec<IdeaLink> = if standing.state.is_discarded() {
                 Vec::new()
@@ -220,7 +220,7 @@ impl BoardsCore {
         idea: &str,
         project: &str,
     ) -> Result<(), BoardsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.belongings
                 .remember(transaction, IDEA, idea, PROJECT, project)
                 .await?;
@@ -235,7 +235,7 @@ impl BoardsCore {
         idea: &str,
         at: OffsetDateTime,
     ) -> Result<(), BoardsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .lay_tombstone(transaction, &IdeaLink::from(idea), at)
                 .await?;
@@ -252,7 +252,7 @@ impl BoardsCore {
     ) -> Result<(), BoardsError> {
         let gone = IdeaLink::from(idea);
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             for board in self.catalog.boards_holding(transaction, &gone).await? {
                 self.let_go(transaction, board, &gone).await?;
             }
@@ -266,7 +266,7 @@ impl BoardsCore {
         within: Option<&mut Transaction>,
         board: &BoardId,
     ) -> Result<(), BoardsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let still_pinned = pinned(
                 &self
                     .service
@@ -309,7 +309,7 @@ impl BoardsCore {
             || service::not_found(board),
         )
         .await?;
-        let discarded = transacting::retrying!(&*self.transactions, |transaction| {
+        let discarded = transactions::retrying!(&*self.transactions, |transaction| {
             self.service
                 .carry_out_if_any(transaction, board, BoardCommand::Discard, &Agent::System)
                 .await
@@ -330,7 +330,7 @@ impl BoardsCore {
     ) -> Result<u64, BoardsError> {
         let due = self.service.ended_before(before, at_most).await?;
         for board in &due {
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 self.service
                     .forget_if_ended_before(transaction, *board, before)
                     .await?;
@@ -347,7 +347,7 @@ impl BoardsCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, BoardsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let forgotten = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)
@@ -415,7 +415,7 @@ impl BoardsCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Standing<Board>, BoardsError> {
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {

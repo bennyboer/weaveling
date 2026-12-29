@@ -3,7 +3,7 @@ use inbox::KeptHandler;
 use invitations_contract::{ACCEPTED, InvitationEventDTO, ScopeDTO, role};
 use members_core::{MembersCore, Role};
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 const AN_ACCOUNT: &str = "account";
 
@@ -69,7 +69,7 @@ mod tests {
     use messaging::{Listener, RoutingKey};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use inbox::{InMemoryInbox, Inboxed};
 

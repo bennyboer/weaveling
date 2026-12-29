@@ -13,8 +13,8 @@ use scenes_core::{
 };
 use sqlx::migrate::Migrator;
 use sqlx::{PgPool, Row};
-use transacting::postgres::Connection;
-use transacting::{PostgresTransactions, Transaction};
+use transactions::postgres::Connection;
+use transactions::{PostgresTransactions, Transaction};
 
 const REMEMBER: &str = "INSERT INTO scenes (scene, project, title) VALUES ($1, $2, $3)";
 
@@ -172,7 +172,7 @@ impl PostgresSceneStore {
     pub async fn compact(&self, id: SceneId) -> Result<bool, StoreError> {
         let transactions = PostgresTransactions::new(self.pool.clone());
 
-        transacting::retrying!(&transactions, |transaction| {
+        transactions::retrying!(&transactions, |transaction| {
             self.compacted(transaction, id).await
         })
     }
@@ -259,7 +259,7 @@ async fn bumped(
 }
 
 fn connection(transaction: &mut Transaction) -> Result<&mut Connection, StoreError> {
-    transacting::postgres::connection(transaction).map_err(StoreError::backend)
+    transactions::postgres::connection(transaction).map_err(StoreError::backend)
 }
 
 fn is_taken(failure: &sqlx::Error) -> bool {

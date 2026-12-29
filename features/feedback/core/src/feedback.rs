@@ -30,7 +30,7 @@ use guests_support::KnownGuestAccess;
 use limits::{RateLimit, RateLimiter, Throttles};
 use readings_support::{KnownReadingCopies, ReadingCopyOpenings};
 use tombstones::Tombstones;
-use transacting::Transactions;
+use transactions::Transactions;
 
 use crate::about::{About, Subject};
 use crate::catalog::{

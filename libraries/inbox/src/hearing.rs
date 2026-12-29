@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use clock::Clock;
 use tombstones::ForgetOldTombstones;
-use transacting::Transactions;
+use transactions::Transactions;
 
 use crate::{EffectHandler, HeardMessages, Inbox, Inboxed, InboxedEffect, KeptHandler};
 

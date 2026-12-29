@@ -3,7 +3,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_contract::{DELIVERED, DISMISSED, NOT_DELIVERED, NOTED};
 use notifications_core::{NoticeId, NotificationsCore};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct CatalogueNoticeListener {
     notifications: NotificationsCore,

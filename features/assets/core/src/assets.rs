@@ -22,7 +22,7 @@ use limits::{RateLimit, RateLimiter, Throttles};
 use projects_support::{KnownProjects, ProjectNames};
 use readings_support::{KeepsReadingCopies, KnownReadingCopies, ReadingCopyOpenings};
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::account_limits::AccountLimits;
 use crate::asset::{Asset, AssetCommand, AssetEvent, KIND, Owner, ProjectLink};
@@ -306,7 +306,7 @@ impl AssetsCore {
         }
         let now = self.clock.now();
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let asked: Vec<&str> = shown_by.iter().map(ReadingCopyLink::as_str).collect();
             let open: Vec<Holder> = self
                 .reading_copies

@@ -8,7 +8,7 @@ use feedback_contract::{
 use feedback_core::{FeedbackCore, FeedbackId};
 use inbox::KeptHandler;
 use messaging::{Failure, Handler, Message, WithoutInbox};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Keeps who watches what in the list as each account's watches leave it, read back from them,
 /// apart from the transaction they changed in.

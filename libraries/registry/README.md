@@ -2,7 +2,7 @@
 
 One authoritative answer to "which id owns this key". It is for the cases where a projection cannot be trusted to give that answer.
 
-`claim(transaction, kind, key, id)` writes the claim inside the caller's [transaction](../transacting/README.md), if the key is free. If the key is taken, it returns the id that already holds it. So **the loser of a race gets the winner's id instead of an error**, and can go and read that one. A claim never changes hands. `holder(kind, key)` reads a claim without making one.
+`claim(transaction, kind, key, id)` writes the claim inside the caller's [transaction](../transactions/README.md), if the key is free. If the key is taken, it returns the id that already holds it. So **the loser of a race gets the winner's id instead of an error**, and can go and read that one. A claim never changes hands. `holder(kind, key)` reads a claim without making one.
 
 The boards feature claims a project's board. If the claim is its own, it starts the board in the same transaction. So no claim ever points at a board that was never started:
 

@@ -1,5 +1,5 @@
 [package]
-name = "weaveling-ending"
+name = "weaveling-socket-ends"
 version.workspace = true
 edition.workspace = true
 

@@ -3,8 +3,8 @@ use eventsourcing::Version;
 use sqlx::PgPool;
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 use crate::columns;
 use crate::{Block, BlockLink, KnownBlocks, KnownBlocksError};
@@ -155,7 +155,7 @@ impl KnownBlocks for PostgresKnownBlocks {
 #[cfg(test)]
 mod tests {
     use test_harness::PostgresFixture;
-    use transacting::{PostgresTransactions, Transactions};
+    use transactions::{PostgresTransactions, Transactions};
 
     use tombstones::{PostgresTombstones, Tombstones};
 

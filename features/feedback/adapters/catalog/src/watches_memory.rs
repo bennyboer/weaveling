@@ -4,7 +4,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use eventsourcing::AccountId;
 use feedback_core::{CatalogError, Subject, WatchCatalog};
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -33,7 +33,7 @@ impl InMemoryWatchCatalog {
         let watches = self.read().clone();
         let into = self.watches.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("watches lock poisoned") = watches;
         })
         .map_err(CatalogError::backend)
@@ -74,7 +74,7 @@ impl WatchCatalog for InMemoryWatchCatalog {
 mod tests {
     use async_trait::async_trait;
     use tombstones::{InMemoryTombstones, Tombstones};
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::workbench::Workbench;

@@ -2,7 +2,7 @@ use std::error::Error;
 use std::sync::Arc;
 
 use time::OffsetDateTime;
-use transacting::Transactions;
+use transactions::Transactions;
 
 use crate::{Failed, Inbox};
 
@@ -28,7 +28,7 @@ impl HeardMessages {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, Box<dyn Error + Send + Sync>> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             Ok::<_, Failed>(
                 self.inbox
                     .forget_heard_before(transaction, before, at_most)
@@ -48,7 +48,7 @@ mod tests {
     use messaging::{ListenerName, MessageId};
     use time::{Duration, OffsetDateTime};
     use tombstones::{ForgetOldTombstones, TOMBSTONES_KEPT_FOR};
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::HeardMessages;
     use crate::{InMemoryInbox, Inbox};

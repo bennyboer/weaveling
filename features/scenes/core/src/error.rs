@@ -1,13 +1,13 @@
 use access::AccessError;
 use authorizing::AuthorizerError;
-use belonging::BelongingsError;
+use belongings::BelongingsError;
 use eventsourcing::Version;
 use ids::InvalidId;
 use limits::LimitReached;
 use projects_support::ProjectsError;
 use thiserror::Error;
 use tombstones::TombstonesError;
-use transacting::{Failure, LostRace};
+use transactions::{Failure, LostRace};
 
 use crate::{CatalogError, InvalidSceneTitle, QuotationRestylingTaskError, SceneId, StoreError};
 

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use clock::Clock;
 use thiserror::Error;
 use time::OffsetDateTime;
-use transacting::{Failure, LostRace, Transaction, Transactions};
+use transactions::{Failure, LostRace, Transaction, Transactions};
 
 use crate::agent::Agent;
 use crate::aggregate::{Aggregate, AggregateId, AggregateType};
@@ -57,7 +57,7 @@ pub struct EventSourcingService<A: Aggregate> {
 pub fn tries_for(expected: Option<Version>) -> u8 {
     match expected {
         Some(_) => 1,
-        None => transacting::retrying::TRIES,
+        None => transactions::retrying::TRIES,
     }
 }
 
@@ -360,7 +360,7 @@ where
     ) -> Result<u64, ServiceError<A::Error>> {
         let due = self.ended_before(before, at_most).await?;
         for aggregate in &due {
-            transacting::retrying!(transactions, |transaction| {
+            transactions::retrying!(transactions, |transaction| {
                 self.forget_if_ended_before(transaction, aggregate, before)
                     .await
             })?;

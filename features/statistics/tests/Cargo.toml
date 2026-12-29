@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dev-dependencies]
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 async-trait = { workspace = true }
 axum = { workspace = true }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }

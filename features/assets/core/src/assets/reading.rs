@@ -34,7 +34,7 @@ impl AssetsCore {
             .await?;
         let whose = UploadsOf::Project(project);
 
-        let assets = transacting::retrying!(&*self.transactions, |transaction| {
+        let assets = transactions::retrying!(&*self.transactions, |transaction| {
             Ok::<_, AssetsError>(
                 self.catalog
                     .uploads_of(
@@ -95,7 +95,7 @@ impl AssetsCore {
     ) -> Result<(Standing<Asset>, Vec<AssetUse>), AssetsError> {
         let id: AssetId = id.parse()?;
         let standing = self.seen_by(&id, agent).await?;
-        let uses = transacting::retrying!(&*self.transactions, |transaction| {
+        let uses = transactions::retrying!(&*self.transactions, |transaction| {
             Ok::<_, AssetsError>(self.uses.uses_of(transaction, &[id]).await?)
         })?;
 

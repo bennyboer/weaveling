@@ -11,7 +11,7 @@ use guests_support::InMemoryGuestAccess;
 use limits::InMemoryThrottles;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transaction};
+use transactions::{InMemoryTransactions, Transaction};
 
 use crate::catalog::{
     BookOutline, CatalogError, KnownBooks, KnownSceneTexts, OutlinedSection, ReadingCopyCatalog,

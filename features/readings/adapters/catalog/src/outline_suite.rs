@@ -2,7 +2,7 @@ use readings_core::{
     BookOutline, CatalogError, KnownBooks, OutlinedSection, ProjectLink, SceneLink, SectionLink,
 };
 use time::OffsetDateTime;
-use transacting::Tried;
+use transactions::Tried;
 
 use crate::suite::Committing;
 
@@ -13,7 +13,7 @@ impl<C: KnownBooks> Committing<'_, C> {
         sections: &[OutlinedSection],
         version: u64,
     ) -> Result<bool, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let kept = self
                 .catalog
                 .keep_outline(transaction, project, sections, version)
@@ -31,7 +31,7 @@ impl<C: KnownBooks> Committing<'_, C> {
         title: &str,
         version: u64,
     ) -> Result<bool, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let kept = self
                 .catalog
                 .keep_title(transaction, project, title, version)
@@ -49,7 +49,7 @@ impl<C: KnownBooks> Committing<'_, C> {
         language: Option<&str>,
         version: u64,
     ) -> Result<bool, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let kept = self
                 .catalog
                 .keep_language(transaction, project, language, version)
@@ -66,7 +66,7 @@ impl<C: KnownBooks> Committing<'_, C> {
         project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget_book(transaction, project, at)
                 .await

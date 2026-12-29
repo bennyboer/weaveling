@@ -26,9 +26,9 @@ chores = { version = "0.1.0", path = "../../libraries/chores", package = "weavel
 mailing = { version = "0.1.0", path = "../../libraries/mailing", package = "weaveling-mailing" }
 live = { version = "0.1.0", path = "../../libraries/live", package = "weaveling-live" }
 outbox = { version = "0.1.0", path = "../../libraries/outbox", package = "weaveling-outbox" }
-admitting = { version = "0.1.0", path = "../../libraries/admitting", package = "weaveling-admitting" }
+admission = { version = "0.1.0", path = "../../libraries/admission", package = "weaveling-admission" }
 serving = { version = "0.1.0", path = "../../libraries/serving", package = "weaveling-serving" }
-transacting = { version = "0.1.0", path = "../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../libraries/transactions", package = "weaveling-transactions" }
 
 ################
 ### FEATURES ###
@@ -71,7 +71,7 @@ axum = { workspace = true, features = ["tokio"] }
 default = ["postgres", "sqlite"]
 postgres = [
     "chores/postgres",
-    "transacting/postgres",
+    "transactions/postgres",
     "outbox/postgres",
     "wiring/postgres",
     "refusals-wiring/postgres",

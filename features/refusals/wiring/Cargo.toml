@@ -5,7 +5,7 @@ edition.workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 sqlx = { workspace = true, optional = true }
 
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
@@ -27,5 +27,5 @@ time = { workspace = true, features = ["macros"] }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "refusals-catalog/postgres", "transacting/postgres", "outbox/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "refusals-catalog/sqlite", "transacting/sqlite", "outbox/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "refusals-catalog/postgres", "transactions/postgres", "outbox/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "refusals-catalog/sqlite", "transactions/sqlite", "outbox/sqlite"]

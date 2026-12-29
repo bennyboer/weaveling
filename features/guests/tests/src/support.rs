@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use access::{AccessAuthorizer, InMemoryAccess};
 use accounts_support::{HearsAccountNames, InMemoryAccountPeople};
-use admitting::Routes;
+use admission::Routes;
 use async_trait::async_trait;
 use axum::http::StatusCode;
 use axum::http::header::SET_COOKIE;
@@ -35,7 +35,7 @@ use serde_json::{Value, json};
 use speech::Language;
 use time::{Duration, OffsetDateTime};
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 use wiring::{Context, Heard, Messaging, Secrets};
 
 /// When the tests' clock stands.

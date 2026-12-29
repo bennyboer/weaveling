@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use eventsourcing::{AccountId, Version};
 use thiserror::Error;
 use time::{Duration, OffsetDateTime};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::id::InvitationId;
 use crate::invitation::{DeclineReason, Invitation, Outcome};

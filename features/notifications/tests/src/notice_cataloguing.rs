@@ -14,7 +14,7 @@ use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use notifications_messaging::CatalogueNoticeListener;
 use time::{Duration, OffsetDateTime};
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 const NOTED_AT: OffsetDateTime = OffsetDateTime::UNIX_EPOCH;
 

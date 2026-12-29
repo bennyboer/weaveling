@@ -9,7 +9,7 @@ use messaging::{Failure, Message};
 use outbox::{Origin, Outbox};
 use projects_contract::{DELETED, ProjectEventDTO, RENAMED, STARTED};
 use projects_support::HearsProjects;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::sweeping::{SWEEP_PROJECT, SweepProjectDTO};
 

@@ -2,7 +2,7 @@ use messaging::{ListenerName, Message, RoutingKey};
 use refusals_core::{GivenUp, RefusalCatalog, RefusalFilter, RefusalId, RefusalsSummary};
 use serde_json::json;
 use snapshots::Snapshotted;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use super::InMemoryRefusalCatalog;
 

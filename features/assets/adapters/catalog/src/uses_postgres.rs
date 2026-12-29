@@ -5,8 +5,8 @@ use async_trait::async_trait;
 use eventsourcing::Version;
 use sqlx::Row;
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 const HOLD: &str = "
     INSERT INTO asset_use_holders (purpose, holder_kind, holder, version, gone_at)
@@ -143,7 +143,7 @@ mod tests {
     use async_trait::async_trait;
     use sqlx::PgPool;
     use test_harness::PostgresFixture;
-    use transacting::{PostgresTransactions, Transactions};
+    use transactions::{PostgresTransactions, Transactions};
 
     use super::*;
     use crate::postgres;

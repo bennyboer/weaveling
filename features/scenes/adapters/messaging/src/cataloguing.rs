@@ -6,7 +6,7 @@ use scenes_contract::{
     SceneDeletedDTO, SceneRetitledDTO,
 };
 use scenes_core::ScenesCore;
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct CatalogueScenesListener {
     scenes: ScenesCore,

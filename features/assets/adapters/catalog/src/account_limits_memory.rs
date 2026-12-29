@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use assets_core::{AccountLimits, CatalogError};
 use async_trait::async_trait;
 use eventsourcing::AccountId;
-use transacting::{Transaction, memory};
+use transactions::{Transaction, memory};
 
 mod snapshotted;
 #[cfg(test)]
@@ -76,7 +76,7 @@ impl AccountLimits for InMemoryAccountLimits {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::account_limits_suite::Workbench;

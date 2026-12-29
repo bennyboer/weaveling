@@ -5,8 +5,8 @@ use feedback_core::{CatalogError, FeedbackId, PendingDraft, PendingDraftCatalog,
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 use crate::kept;
 

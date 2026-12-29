@@ -8,7 +8,7 @@ use outbox::{Origin, Outbox};
 use outline_contract::{ATTACHED, DETACHED, SECTION_REMOVED};
 use outline_core::{KIND, OutlineId, OutlinesCore};
 use serde::{Deserialize, Serialize};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub const DETACH_THE_GONE: &str = "follow-up.outline.detach-gone";
 

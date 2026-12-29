@@ -1,4 +1,4 @@
-use admitting::{Recognised, Routes};
+use admission::{Recognised, Routes};
 use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::header::{COOKIE, SET_COOKIE};
@@ -48,7 +48,7 @@ async fn recognised(guests: &GuestsCore, request: &mut Request) -> Result<bool, 
 
     match guests.signed_in_guest(&token).await {
         Ok(here) => {
-            admitting::recognise(request, Recognised::Guest, here.guest.acting());
+            admission::recognise(request, Recognised::Guest, here.guest.acting());
             request.extensions_mut().insert(here);
             Ok(true)
         }

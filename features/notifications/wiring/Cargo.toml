@@ -27,7 +27,7 @@ notifications-messaging = { version = "0.1.0", path = "../adapters/messaging", p
 notifications-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-notifications-rest" }
 notifications-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-notifications-store" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 
 [features]
 postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "inbox/postgres", "notifications-catalog/postgres", "blocks-support/postgres", "accounts-support/postgres", "projects-support/postgres", "tombstones/postgres"]

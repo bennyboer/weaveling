@@ -72,7 +72,7 @@ impl AccountsCore {
 
         let hashed = password.hashed_aside().await;
         let id = AccountId::generate(self.clock.now());
-        let claimed = transacting::retrying!(&*self.transactions, |transaction| {
+        let claimed = transactions::retrying!(&*self.transactions, |transaction| {
             if !self.claim_address(transaction, &email, &id).await? {
                 return Ok(false);
             }
@@ -115,7 +115,7 @@ impl AccountsCore {
         self.assert_invitation_lets_sign_up(&found)?;
         self.assert_no_account_for(&found.to).await?;
         let hashed = password.hashed_aside().await;
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.assert_project_takes_invitations(transaction, &found.scope)
                 .await?;
             let ticket = self.take_invitation_ticket(transaction, &digest).await?;

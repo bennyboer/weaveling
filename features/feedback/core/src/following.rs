@@ -1,4 +1,4 @@
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::about::Subject;
 use crate::id::FeedbackId;

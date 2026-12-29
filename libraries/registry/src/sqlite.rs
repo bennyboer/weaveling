@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use sqlx::migrate::Migrator;
 use sqlx::{Row, SqlitePool};
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 use crate::{Registry, RegistryError};
 

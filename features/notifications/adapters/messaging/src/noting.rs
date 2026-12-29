@@ -4,7 +4,7 @@ use inbox::KeptHandler;
 use members_contract::{MembersEventDTO, ROLE_CHANGED, role};
 use messaging::{Failure, Message};
 use notifications_core::{About, NotificationsCore, ProjectLink, Recipient, Role};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub(crate) const AN_ACCOUNT: &str = "account";
 
@@ -79,7 +79,7 @@ mod tests {
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use tombstones::InMemoryTombstones;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use notifications_core::AddressKey;
 

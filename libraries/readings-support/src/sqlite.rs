@@ -6,8 +6,8 @@ use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 use crate::{
     KnownReadingCopies, Opening, ReadingCopiesError, ReadingCopyNames, ReadingCopyOpenings,
@@ -253,7 +253,7 @@ mod tests {
     use async_trait::async_trait;
     use test_harness::SqliteFixture;
     use tombstones::{SqliteTombstones, Tombstones};
-    use transacting::{SqliteTransactions, Transactions};
+    use transactions::{SqliteTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;

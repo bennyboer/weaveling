@@ -1,6 +1,6 @@
 use guests_core::{CatalogError, GuestId, GuestSession, GuestSessionToken, GuestSessions};
 use time::OffsetDateTime;
-use transacting::{Transaction, Transactions, Tried};
+use transactions::{Transaction, Transactions, Tried};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -37,7 +37,7 @@ impl<S: GuestSessions> Committing<'_, S> {
     }
 
     async fn open(&self, token: &str, session: &GuestSession) {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.sessions
                 .open(
                     transaction,
@@ -54,7 +54,7 @@ impl<S: GuestSessions> Committing<'_, S> {
     }
 
     async fn extend(&self, token: &str, until: OffsetDateTime) {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.sessions
                 .extend(
                     transaction,
@@ -71,7 +71,7 @@ impl<S: GuestSessions> Committing<'_, S> {
     }
 
     async fn end(&self, token: &str) {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.sessions
                 .end(transaction, &GuestSessionToken::sent_back(token).digest())
                 .await
@@ -85,7 +85,7 @@ impl<S: GuestSessions> Committing<'_, S> {
 
     async fn end_those_of(&self, guest: &GuestId, keeping: Option<&str>) {
         let keeping = keeping.map(|token| GuestSessionToken::sent_back(token).digest());
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.sessions
                 .end_those_of(transaction, guest, keeping.as_ref())
                 .await
@@ -98,7 +98,7 @@ impl<S: GuestSessions> Committing<'_, S> {
     }
 
     async fn forget_run_out_before(&self, before: OffsetDateTime, at_most: u64) -> u64 {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.sessions
                 .forget_run_out_before(transaction, before, at_most)
                 .await

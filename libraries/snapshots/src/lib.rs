@@ -8,7 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 use thiserror::Error;
 use tokio::sync::Notify;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 /// The shape a snapshot is written in. A snapshot of another shape is not put back,
 /// so a demo built anew starts empty rather than from what it cannot read.

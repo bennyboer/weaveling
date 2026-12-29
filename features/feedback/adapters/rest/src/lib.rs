@@ -7,8 +7,8 @@ use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 
-use admitting::Caller::{Guest, SignedIn};
-use admitting::{RouteOptions, Routes, TimeLimit};
+use admission::Caller::{Guest, SignedIn};
+use admission::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
 
 use axum::extract::{Path, Query, State};

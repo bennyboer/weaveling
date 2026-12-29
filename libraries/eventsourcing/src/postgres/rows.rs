@@ -2,7 +2,7 @@ use serde_json::Value;
 use sqlx::postgres::PgRow;
 use sqlx::{Postgres, Row};
 
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::aggregate::{AggregateId, AggregateType};
 use crate::context::AggregateContext;
@@ -81,7 +81,7 @@ impl<E> PostgresEventStore<E> {
         let query = query_for(statement, aggregate, kind, versions);
         let found = query
             .fetch_all(
-                transacting::postgres::reader(within, &self.pool)
+                transactions::postgres::reader(within, &self.pool)
                     .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
             )
             .await
@@ -104,7 +104,7 @@ impl<E> PostgresEventStore<E> {
         let query = query_for(statement, aggregate, kind, versions);
         let found = query
             .fetch_optional(
-                transacting::postgres::reader(within, &self.pool)
+                transactions::postgres::reader(within, &self.pool)
                     .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
             )
             .await

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use eventsourcing::{Agent, Version};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use super::AccountsCore;
 use crate::account::AccountCommand;
@@ -28,7 +28,7 @@ pub struct WaysIn {
 impl AccountsCore {
     pub async fn draw_operator_code(&self) -> Result<Option<OperatorCode>, AccountsError> {
         let code = OperatorCode::drawn();
-        let kept = transacting::retrying!(&*self.transactions, |transaction| {
+        let kept = transactions::retrying!(&*self.transactions, |transaction| {
             Ok::<_, AccountsError>(
                 self.operators
                     .keep_code(transaction, &code.digest())
@@ -46,7 +46,7 @@ impl AccountsCore {
         self.assert_verified(&self.get(None, id).await?.state)?;
         let digest = OperatorCode::presented(code).digest();
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             if !self.operators.take_code(transaction, &digest, id).await? {
                 return Err(AccountsError::OperatorCodeWrong);
             }
@@ -69,7 +69,7 @@ impl AccountsCore {
         reason: &str,
         expected: Option<Version>,
     ) -> Result<(), AccountsError> {
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
@@ -98,7 +98,7 @@ impl AccountsCore {
         account: &AccountId,
         expected: Option<Version>,
     ) -> Result<(), AccountsError> {
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
@@ -150,7 +150,7 @@ impl AccountsCore {
         key: &KeyId,
         expected: Option<Version>,
     ) -> Result<(), AccountsError> {
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
@@ -186,7 +186,7 @@ impl AccountsCore {
         account: &AccountId,
         expected: Option<Version>,
     ) -> Result<(), AccountsError> {
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
@@ -220,7 +220,7 @@ impl AccountsCore {
         account: &AccountId,
         expected: Option<Version>,
     ) -> Result<(), AccountsError> {
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
@@ -244,7 +244,7 @@ impl AccountsCore {
         account: &AccountId,
         expected: Option<Version>,
     ) -> Result<(), AccountsError> {
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {

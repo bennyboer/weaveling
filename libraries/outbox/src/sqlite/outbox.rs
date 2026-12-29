@@ -7,7 +7,7 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use tokio::sync::watch;
-use transacting::Transaction;
+use transactions::Transaction;
 use uuid::Uuid;
 
 use crate::outbox::{Backlog, CLAIM_FOR, Delivered, Origin, Outbox, OutboxError};

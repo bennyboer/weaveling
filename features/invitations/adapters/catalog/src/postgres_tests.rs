@@ -5,7 +5,7 @@ use invitations_core::{CatalogError, InvitationCatalog, InvitationId, TokenKeys}
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
 use tombstones::{PostgresTombstones, Tombstones};
-use transacting::{PostgresTransactions, Transactions, Tried};
+use transactions::{PostgresTransactions, Transactions, Tried};
 
 use crate::invitations_postgres::PostgresInvitationCatalog;
 use crate::invitations_suite;
@@ -109,7 +109,7 @@ async fn remembering_and_forgetting_at_once_never_leaves_a_forgotten_invitation_
         let id = summary.id;
         let (remembered, forgotten) = tokio::join!(
             tokio::spawn(async move {
-                transacting::retrying!(&*remembered_in, |transaction| {
+                transactions::retrying!(&*remembered_in, |transaction| {
                     remembering
                         .remember(transaction, &summary)
                         .await
@@ -118,7 +118,7 @@ async fn remembering_and_forgetting_at_once_never_leaves_a_forgotten_invitation_
                 })
             }),
             tokio::spawn(async move {
-                transacting::retrying!(&*forgotten_in, |transaction| {
+                transactions::retrying!(&*forgotten_in, |transaction| {
                     forgetting
                         .forget(transaction, &id, clock::at(5_000))
                         .await

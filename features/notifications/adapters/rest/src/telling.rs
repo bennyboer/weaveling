@@ -9,7 +9,7 @@ use notifications_core::{
     ProjectLink, ProjectNames, ProjectParts, ProjectsError, Subject,
 };
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::NoticeChanges;
 

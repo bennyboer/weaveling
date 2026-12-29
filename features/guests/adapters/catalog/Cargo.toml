@@ -14,7 +14,7 @@ email = { version = "0.1.0", path = "../../../../libraries/email", package = "we
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
 speech = { version = "0.1.0", path = "../../../../libraries/speech", package = "weaveling-speech" }
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
-transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
 blocks-support = { version = "0.1.0", path = "../../../../libraries/blocks-support", package = "weaveling-blocks-support" }
 snapshots = { version = "0.1.0", path = "../../../../libraries/snapshots", package = "weaveling-snapshots" }
 tombstones = { version = "0.1.0", path = "../../../../libraries/tombstones", package = "weaveling-tombstones" }
@@ -22,8 +22,8 @@ tombstones = { version = "0.1.0", path = "../../../../libraries/tombstones", pac
 guests-core = { version = "0.1.0", path = "../../core", package = "weaveling-guests-core" }
 
 [features]
-postgres = ["dep:sqlx", "transacting/postgres", "blocks-support/postgres", "tombstones/postgres"]
-sqlite = ["dep:sqlx", "sqlx/sqlite", "transacting/sqlite", "blocks-support/sqlite", "tombstones/sqlite"]
+postgres = ["dep:sqlx", "transactions/postgres", "blocks-support/postgres", "tombstones/postgres"]
+sqlite = ["dep:sqlx", "sqlx/sqlite", "transactions/sqlite", "blocks-support/sqlite", "tombstones/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }

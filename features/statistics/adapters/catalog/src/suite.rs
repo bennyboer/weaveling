@@ -3,7 +3,7 @@ use std::ops::Deref;
 use statistics_core::{CatalogError, ProjectLink, SceneLink, WordCount, WordCountCatalog};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions, Tried};
+use transactions::{Transaction, Transactions, Tried};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -57,7 +57,7 @@ impl<C: WordCountCatalog> Committing<'_, C> {
         words: u64,
         version: u64,
     ) -> Result<Option<u64>, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let kept = self
                 .catalog
                 .keep(transaction, scene, project, words, version)
@@ -74,7 +74,7 @@ impl<C: WordCountCatalog> Committing<'_, C> {
         scene: &SceneLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget_scene(transaction, scene, at)
                 .await
@@ -90,7 +90,7 @@ impl<C: WordCountCatalog> Committing<'_, C> {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let forgotten = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)

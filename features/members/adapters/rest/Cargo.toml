@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-admitting = { version = "0.1.0", path = "../../../../libraries/admitting", package = "weaveling-admitting" }
+admission = { version = "0.1.0", path = "../../../../libraries/admission", package = "weaveling-admission" }
 authorizing = { version = "0.1.0", path = "../../../../libraries/authorizing", package = "weaveling-authorizing" }
 async-trait = { workspace = true }
 serde = { workspace = true }
@@ -21,7 +21,7 @@ members-contract = { version = "0.1.0", path = "../../contract", package = "weav
 members-core = { version = "0.1.0", path = "../../core", package = "weaveling-members-core" }
 
 [dev-dependencies]
-transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
 live = { version = "0.1.0", path = "../../../../libraries/live", package = "weaveling-live", features = ["testing"] }
 axum-test = { workspace = true, features = ["ws"] }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }

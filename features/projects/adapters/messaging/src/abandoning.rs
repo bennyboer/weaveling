@@ -3,7 +3,7 @@ use inbox::KeptHandler;
 use members_contract::{ABANDONED, MembersEventDTO};
 use messaging::{Failure, Message};
 use projects_core::ProjectsCore;
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct DeleteAbandonedProjectListener {
     projects: ProjectsCore,

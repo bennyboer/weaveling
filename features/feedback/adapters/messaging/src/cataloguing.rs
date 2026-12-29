@@ -11,7 +11,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Handler, Message, WithoutInbox};
 use outbox::{Origin, Outbox};
 use serde::{Deserialize, Serialize};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub const ERASE_ORPHANED_FEEDBACK: &str = "follow-up.feedback.erase-orphaned";
 

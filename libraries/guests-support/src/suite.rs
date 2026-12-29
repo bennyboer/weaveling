@@ -1,7 +1,7 @@
 use eventsourcing::{AccountId, Agent, GuestId};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::{GuestAccessError, KnownGuestAccess, Subject};
 

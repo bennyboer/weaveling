@@ -3,7 +3,7 @@ use feedback_contract::{DELETED, ERASED, FeedbackEventDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::{FeedbackLink, NotificationsCore, Subject};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Forgets the notices about a deleted piece of feedback, however it went: deleted by its writer or an owner,
 /// swept with its reading copy, or dropped as a draft. So no mention leads to a comment that is gone.
@@ -61,7 +61,7 @@ mod tests {
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use tombstones::InMemoryTombstones;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use super::*;
 

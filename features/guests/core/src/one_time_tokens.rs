@@ -1,7 +1,7 @@
 use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId, Standing};
 use speech::Language;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::catalog::GuestSummary;
 use crate::coming_back::CameBack;
@@ -36,7 +36,7 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         guest: &GuestId,
     ) -> Result<Option<MentionMail>, GuestsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let key = AggregateId::from(guest);
             let Some(standing) = self
                 .guest_events
@@ -101,7 +101,7 @@ impl GuestsCore {
         let (guest, digest) = (*token.guest(), token.digest());
         let key = AggregateId::from(&guest);
 
-        let (summary, session) = transacting::retrying!(&*self.transactions, |transaction| {
+        let (summary, session) = transactions::retrying!(&*self.transactions, |transaction| {
             let standing = self.joined_guest(transaction, &key).await?;
             self.assert_one_time_token_valid(&standing.state, &digest)?;
             crate::guests::assert_not_shut_out(&standing.state)?;

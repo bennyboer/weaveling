@@ -5,7 +5,7 @@ use sqlx::PgPool;
 use test_harness::PostgresFixture;
 use time::OffsetDateTime;
 use tombstones::{PostgresTombstones, Tombstones};
-use transacting::{Failure, PostgresTransactions, Transactions, Tried};
+use transactions::{Failure, PostgresTransactions, Transactions, Tried};
 
 use crate::postgres;
 use crate::postgres::PostgresIdeaCatalog;
@@ -259,7 +259,7 @@ async fn a_cataloguing_that_found_no_tombstone_loses_to_one_laid_and_swept_befor
         .expect("remembering should succeed");
 
     // when: a tombstone is laid for the project
-    transacting::retrying!(&bench.transactions, |burying| {
+    transactions::retrying!(&bench.transactions, |burying| {
         projects
             .forget(burying, project.as_str(), OffsetDateTime::UNIX_EPOCH)
             .await

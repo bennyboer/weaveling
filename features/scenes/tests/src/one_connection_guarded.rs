@@ -7,9 +7,8 @@ use async_trait::async_trait;
 use authorizing::Authorizer;
 use axum::Extension;
 use axum_test::{TestServer, WsMessage};
-use belonging::InMemoryBelongings;
+use belongings::InMemoryBelongings;
 use clock::FixedClock;
-use ending::{Ending, SessionEnd};
 use eventsourcing::{AccountId, Agent};
 use live_contract::{SERVER_CLOSING, SESSION_ENDED};
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
@@ -17,12 +16,13 @@ use scenes_core::{FRAGMENT, Remembered, SceneStores, ScenesCore};
 use scenes_store::InMemorySceneStore;
 use scenes_sync::awareness::Said;
 use scenes_sync::{Connection, Envelope, LARGEST_SENT, LiveScenes, Message};
+use socket_ends::{Ending, SessionEnd};
 use time::OffsetDateTime;
 use tokio::sync::Notify;
 use tokio::sync::mpsc::{self, UnboundedReceiver};
 
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
 use crate::kept::Kept;
@@ -604,7 +604,7 @@ async fn the_socket_is_closed_as_such_when_its_session_ends() {
 async fn the_socket_stops_taking_edits_when_the_server_closes_and_is_waited_for_until_it_has() {
     // given: an open socket
     let guarded = a_guarded_scene().await;
-    let shutdown = ending::Shutdown::new();
+    let shutdown = socket_ends::Shutdown::new();
     let server = TestServer::builder().http_transport().build(
         scenes_sync::router(guarded.live.clone())
             .served_as(account("account_bo"))

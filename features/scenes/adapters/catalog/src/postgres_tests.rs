@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use test_harness::PostgresFixture;
 use time::{Duration, OffsetDateTime};
 use tombstones::{PostgresTombstones, Tombstones};
-use transacting::{PostgresTransactions, Transactions, Tried};
+use transactions::{PostgresTransactions, Transactions, Tried};
 
 use crate::postgres;
 use crate::postgres::{PostgresQuotationRestylingTasks, PostgresSceneCatalog};
@@ -87,7 +87,7 @@ async fn remembering_and_forgetting_at_once_never_leaves_a_forgotten_scene_stand
         let in_project = project.clone();
         let (remembered, forgotten) = tokio::join!(
             tokio::spawn(async move {
-                transacting::retrying!(&*remembered_in, |transaction| {
+                transactions::retrying!(&*remembered_in, |transaction| {
                     remembering
                         .remember(transaction, id, &in_project)
                         .await
@@ -96,7 +96,7 @@ async fn remembering_and_forgetting_at_once_never_leaves_a_forgotten_scene_stand
                 })
             }),
             tokio::spawn(async move {
-                transacting::retrying!(&*forgotten_in, |transaction| {
+                transactions::retrying!(&*forgotten_in, |transaction| {
                     forgetting
                         .forget(
                             transaction,

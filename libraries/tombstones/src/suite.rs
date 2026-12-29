@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use time::OffsetDateTime;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::Tombstones;
 

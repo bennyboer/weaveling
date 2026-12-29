@@ -5,7 +5,7 @@
 /// A guest without an account is let in as themselves (`Agent::Guest`), an account that joined as itself as the account.
 ///
 /// The feature's messaging crate must depend on `guests-support`, `async-trait`, `eventpublishing`, `eventsourcing`,
-/// `inbox`, `messaging` and `transacting`, because the listener's code uses them.
+/// `inbox`, `messaging` and `transactions`, because the listener's code uses them.
 #[macro_export]
 macro_rules! guest_access_listener {
     ($listener:ident, $core:ty, $name:literal) => {
@@ -31,7 +31,7 @@ macro_rules! guest_access_listener {
 
             async fn take_in(
                 &self,
-                transaction: &mut transacting::Transaction,
+                transaction: &mut transactions::Transaction,
                 message: &messaging::Message,
             ) -> Result<(), messaging::Failure> {
                 enum Word {

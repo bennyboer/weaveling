@@ -3,7 +3,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use feedback_core::{CatalogError, FeedbackId, PendingDraft, PendingDraftCatalog, ReadingCopyLink};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -32,7 +32,7 @@ impl InMemoryPendingDraftCatalog {
         let drafts = self.read().clone();
         let into = self.drafts.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("pending drafts lock poisoned") = drafts;
         })
         .map_err(CatalogError::backend)
@@ -108,7 +108,7 @@ impl PendingDraftCatalog for InMemoryPendingDraftCatalog {
 mod tests {
     use async_trait::async_trait;
     use tombstones::{InMemoryTombstones, Tombstones};
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::workbench::Workbench;

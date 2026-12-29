@@ -8,7 +8,7 @@ use notifications_core::{
     Sharable,
 };
 use projects_contract::context::PROJECT;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::noting::AN_ACCOUNT;
 
@@ -115,7 +115,7 @@ mod tests {
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use tombstones::InMemoryTombstones;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use notifications_core::AddressKey;
 

@@ -12,7 +12,7 @@ use projects_contract::{DELETED, RESTORED, TRASHED};
 use serde_json::json;
 use speech::Language;
 use time::Duration;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::wiring;
 use crate::wiring::{ADA, HER_PASSWORD, Wired};

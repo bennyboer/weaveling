@@ -76,7 +76,7 @@ A subscription waits only for the watch, next to its frames. Once the watch wake
 
 **Each subscription runs on its own.** A subscription that falls behind, loses its access, or cannot be filtered ends alone. It receives `ToldDTO::Ended` with the reason: `behind`, `access-lost`, `failed`, `not-there` or `unknown-topic`. The socket and the other subscriptions continue. Everything a subscription receives is sent as a `ToldDTO::Frame` under its id.
 
-**When the session ends or the server closes** (`ending::Ends`, taken from the request), the socket is closed:
+**When the session ends or the server closes** (`socket_ends::Ends`, taken from the request), the socket is closed:
 
 - with `SESSION_ENDED` (4401, in `live-contract`) when the session ends. The client then stops asking and signs out.
 - with `SERVER_CLOSING` (1001) when the server closes. The client then opens the socket again later.

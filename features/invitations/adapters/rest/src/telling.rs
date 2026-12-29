@@ -12,7 +12,7 @@ use invitations_core::{
 };
 use live::Teller;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct TellingInvitations {
     kept: Arc<dyn InvitationCatalog>,

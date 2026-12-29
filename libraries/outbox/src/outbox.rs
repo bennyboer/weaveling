@@ -3,7 +3,7 @@ use messaging::{Message, Notifications};
 use serde::Serialize;
 use thiserror::Error;
 use time::{Duration, OffsetDateTime};
-use transacting::{Failure, Transaction};
+use transactions::{Failure, Transaction};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Origin<'a> {

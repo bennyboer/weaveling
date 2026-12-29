@@ -8,7 +8,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use outbox::{Origin, Outbox};
 use serde::{Deserialize, Serialize};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub const LET_GO_OF_THE_GONE: &str = "follow-up.board.let-go-gone";
 

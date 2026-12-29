@@ -3,7 +3,7 @@ use async_trait::async_trait;
 use inbox::KeptHandler;
 use invitations_core::{DeclineReason, InvitationId, InvitationsCore};
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct DeclineInvitationListener {
     invitations: InvitationsCore,

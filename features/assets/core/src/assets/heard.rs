@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use clock::Clock;
 use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::asset::ProjectLink;
 use crate::assets::AssetsCore;
@@ -22,7 +22,7 @@ impl AssetsCore {
         person: &Person,
         version: Version,
     ) -> Result<(), AssetsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .remember_person(transaction, person, version)
                 .await?;
@@ -38,7 +38,7 @@ impl AssetsCore {
         account: &AccountId,
         version: Version,
     ) -> Result<(), AssetsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .forget_person(transaction, account, version, self.clock.now())
                 .await?;
@@ -68,7 +68,7 @@ impl AssetsCore {
         version: Version,
         name: &str,
     ) -> Result<(), AssetsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.projects
                 .kept
                 .remember_name(transaction, project.as_str(), name, version)
@@ -97,7 +97,7 @@ impl AssetsCore {
         project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<(), AssetsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.projects
                 .kept
                 .forget(transaction, project.as_str(), at.max(self.clock.now()))
@@ -133,7 +133,7 @@ impl AssetsCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, AssetsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let access = self
                 .access
                 .forget_tombstones_laid_before(transaction, before, at_most)
@@ -189,7 +189,7 @@ impl HearsOperators for AssetsCore {
         version: Version,
         operator: bool,
     ) -> Result<(), AssetsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.access
                 .remember_operator(transaction, account, version, operator, self.clock.now())
                 .await?;

@@ -5,7 +5,7 @@ use assets_core::{
 };
 use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {

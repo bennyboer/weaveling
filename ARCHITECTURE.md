@@ -30,9 +30,9 @@ weaveling/
 There are about thirty libraries. Each has a README that says what it holds. They fall into a few groups:
 
 - **Values with rules, and nothing else:** `clock`, `ids`, `email`, `context`, `units`, `words`, `quotation`, `speech` and `outline-tree`. They depend on no other library. Several are shared by the server and the WASM client, which must apply the same rule in exactly the same way: what counts as a word, how an outline's tree may change.
-- **Events and messages:** `eventsourcing`, `transacting`, `outbox`, `inbox`, `messaging`, and `eventpublishing`, which joins `eventsourcing` and `messaging` by turning a recorded event into a published message. `chores` runs a feature's background work.
-- **Serving a request:** `serving` (`If-Match` into a `Version`, a `Version` into an `ETag`, a `ServiceError` into a status code), `admitting`, `acting`, `authorizing`, `limits`, `live` and `live-contract`, `ending`, and `mailing`.
-- **What a feature keeps of what others tell:** `access` (who may do what), `belonging` (what another feature's things belong to), `trash`, and the `<feature>-support` libraries, each keeping a copy of what one feature tells: `accounts-support`, `blocks-support`, `guests-support`. None of them knows a feature's contract; the contracts hand out the listeners as macros (see [Each feature knows itself who may do what](#feature-anatomy--the-onion)).
+- **Events and messages:** `eventsourcing`, `transactions`, `outbox`, `inbox`, `messaging`, and `eventpublishing`, which joins `eventsourcing` and `messaging` by turning a recorded event into a published message. `chores` runs a feature's background work.
+- **Serving a request:** `serving` (`If-Match` into a `Version`, a `Version` into an `ETag`, a `ServiceError` into a status code), `admission`, `acting`, `authorizing`, `limits`, `live` and `live-contract`, `socket-ends`, and `mailing`.
+- **What a feature keeps of what others tell:** `access` (who may do what), `belongings` (what another feature's things belong to), `trash`, and the `<feature>-support` libraries, each keeping a copy of what one feature tells: `accounts-support`, `blocks-support`, `guests-support`. None of them knows a feature's contract; the contracts hand out the listeners as macros (see [Each feature knows itself who may do what](#feature-anatomy--the-onion)).
 - **Putting it together:** `wiring`, which a feature's wiring crate builds on, `registry`, and `test-harness` for the database suites.
 
 **`serving::refusal` maps a domain refusal to 409, and that is a default a feature may override.** 409 is right when the caller could resolve the conflict and then retry. An example is pinning an idea that is already pinned. 409 is wrong when the refusal means that the addressed thing simply does *not exist*. An example: `PATCH /boards/{board}/ideas/{idea}` for an idea that was never pinned is refused as `NotPinned`. The correct answer here is **404**, because the URL names a placement that does not exist. So the feature's adapter checks for that one refusal first, and only then hands the rest to the library. The rule is: the library knows HTTP, and the feature knows which of its own refusals mean *absent* rather than *conflicting*.
@@ -814,7 +814,7 @@ There is no transaction across two databases that we could use.
 
 *Decided on 2026-10-29.*
 *This replaces the earlier decision "No `Tx` in a port signature". Its three objections are answered here.*
-`libraries/transacting` holds the type, and nothing in it names a database:
+`libraries/transactions` holds the type, and nothing in it names a database:
 
 ```rust
 pub struct Transaction(Box<dyn Unit>);
@@ -893,7 +893,7 @@ tx.finish().await?;
   - It asks the feature's inbox `heard_before`.
   - It hands the transaction to the handler.
   - It finishes the transaction.
-  If the transaction loses a race, `Inboxed` tries it again inside the process, through `transacting::retrying!`.
+  If the transaction loses a race, `Inboxed` tries it again inside the process, through `transactions::retrying!`.
   *On 2026-11-02 the user first chose not to retry inside the process, because the delivery's retry seemed enough. That changed on 2026-11-04, when every PostgreSQL transaction became serializable and lost races became common; since then `Inboxed` retries like every other owner of a transaction.*
   A refusal by the handler itself is not retried here; the delivery offers the message again.
   The handler passes the transaction to core as `within`.
@@ -929,7 +929,7 @@ tx.finish().await?;
   *A kept listener is the exception: its delivery retries it (2026-11-02).*
   A write that loses a race (`Outdated`) is tried again as the whole unit, in a fresh transaction.
   It is tried up to eight times, with a growing, jittered pause between tries, never shorter than half its limit.
-  This goes through one helper in `transacting`: `retrying!(transactions, |transaction| { … })`.
+  This goes through one helper in `transactions`: `retrying!(transactions, |transaction| { … })`.
   The helper runs its block in a fresh transaction for each try.
 
   *It is a macro, not the async closure that was chosen first (2026-11-01).*
@@ -991,7 +991,7 @@ tx.finish().await?;
 - **The adapter downcasts** to its backend's transaction.
   For PostgreSQL this is `sqlx::Transaction<'static, Postgres>`.
   For SQLite it is SQLite's transaction, under `BEGIN IMMEDIATE`.
-  The adapter does this through `transacting::postgres::connection(&mut tx)` and its SQLite twin.
+  The adapter does this through `transactions::postgres::connection(&mut tx)` and its SQLite twin.
   These hand it the connection, not the transaction, because only core ends a transaction.
   Handing one feature's transaction to another feature's port is a runtime error, not a type error.
   A marker type per feature was considered.

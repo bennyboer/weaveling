@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use axum::Extension;
 use clock::SystemClock;
-use ending::Shutdown;
 use metrics_exporter_prometheus::PrometheusHandle;
+use socket_ends::Shutdown;
 use tokio::net::TcpListener;
 #[cfg(unix)]
 use tokio::signal::unix::SignalKind;

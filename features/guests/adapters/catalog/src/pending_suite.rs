@@ -6,7 +6,7 @@ use guests_core::{
 };
 use speech::Language;
 use time::OffsetDateTime;
-use transacting::{Transactions, Tried};
+use transactions::{Transactions, Tried};
 
 /// Where the conformance cases on the pending invitations run: the store on one backend, and its transactions.
 #[async_trait::async_trait]
@@ -45,7 +45,7 @@ fn an_invitation(copy: &str, emails: &[&str], asked_at: i64) -> PendingInvitatio
 
 /// Keeps the invitation, in a transaction of its own.
 async fn kept<W: Workbench>(bench: &W, pending: &PendingInvitation) {
-    transacting::retrying!(bench.transactions(), |transaction| {
+    transactions::retrying!(bench.transactions(), |transaction| {
         bench
             .store()
             .keep(transaction, pending)
@@ -60,7 +60,7 @@ async fn kept<W: Workbench>(bench: &W, pending: &PendingInvitation) {
 
 /// Lets go of the invitation, in a transaction of its own; answers whether it was still kept.
 async fn forgotten<W: Workbench>(bench: &W, id: &PendingInvitationId) -> bool {
-    transacting::retrying!(bench.transactions(), |transaction| {
+    transactions::retrying!(bench.transactions(), |transaction| {
         bench
             .store()
             .forget(transaction, id)
@@ -76,7 +76,7 @@ async fn asked_before_forgotten<W: Workbench>(
     before: OffsetDateTime,
     at_most: u64,
 ) -> u64 {
-    transacting::retrying!(bench.transactions(), |transaction| {
+    transactions::retrying!(bench.transactions(), |transaction| {
         bench
             .store()
             .forget_asked_before(transaction, before, at_most)

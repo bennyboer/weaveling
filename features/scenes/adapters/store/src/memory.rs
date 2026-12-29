@@ -8,7 +8,7 @@ use outbox::{InMemoryOutbox, Origin};
 use scenes_core::{
     Block, IdeaLink, ProjectLink, Scene, SceneChange, SceneId, SceneStore, SceneTitle, StoreError,
 };
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -64,7 +64,7 @@ impl InMemorySceneStore {
     fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), StoreError> {
         let (before, scenes) = (self.read().clone(), self.scenes.clone());
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *scenes.write().expect("scene store lock poisoned") = before;
         })
         .map_err(StoreError::backend)
@@ -452,7 +452,7 @@ mod tests {
     use clock::FixedClock;
     use messaging::{FakePublisher, Message};
     use outbox::Outbox;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::suite;

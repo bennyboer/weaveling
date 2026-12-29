@@ -1,6 +1,6 @@
 use eventsourcing::{Agent, AggregateId, Version};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use super::AccountsCore;
 use crate::account::AccountCommand;
@@ -109,7 +109,7 @@ impl AccountsCore {
         found: &InvitationTicket,
     ) -> Result<InvitationTicket, AccountsError> {
         self.assert_into_a_project(&found.scope)?;
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.assert_project_takes_invitations(transaction, &found.scope)
                 .await?;
             let ticket = self.take_invitation_ticket(transaction, digest).await?;
@@ -128,7 +128,7 @@ impl AccountsCore {
     }
 
     async fn turn_down(&self, id: &AccountId, digest: &TokenDigest) -> Result<(), AccountsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let ticket = self.take_invitation_ticket(transaction, digest).await?;
             self.events
                 .execute(
@@ -151,7 +151,7 @@ impl AccountsCore {
         digest: &TokenDigest,
         ticket: &InvitationTicket,
     ) -> Result<(), AccountsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let fresh = self
                 .invitation_tickets
                 .keep_ticket(transaction, digest, ticket)
@@ -249,7 +249,7 @@ impl AccountsCore {
         version: u64,
         in_the_trash: bool,
     ) -> Result<(), AccountsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.projects
                 .kept
                 .remember_trash(transaction, project, in_the_trash, Version::of(version))
@@ -267,7 +267,7 @@ impl AccountsCore {
         project: &str,
         at: OffsetDateTime,
     ) -> Result<(), AccountsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.projects
                 .kept
                 .forget(transaction, project, at.max(self.clock.now()))
@@ -282,7 +282,7 @@ impl AccountsCore {
         within: Option<&mut Transaction>,
         invitation: &str,
     ) -> Result<(), AccountsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.invitation_tickets
                 .forget_ticket(transaction, invitation)
                 .await?;
@@ -298,7 +298,7 @@ impl AccountsCore {
         invitation: &str,
         at: OffsetDateTime,
     ) -> Result<(), AccountsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.invitation_tickets
                 .retire_ticket(transaction, invitation, at)
                 .await?;

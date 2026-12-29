@@ -3,7 +3,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Agent};
 use speech::Language;
 use time::{Duration, OffsetDateTime};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::catalog::CatalogError;
 use crate::error::GuestsError;
@@ -101,7 +101,7 @@ impl GuestsCore {
             language: invitees.language,
             asked_at: self.clock.now(),
         };
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.pending.keep(transaction, &pending).await?;
 
             Ok::<_, GuestsError>(())
@@ -135,7 +135,7 @@ impl GuestsCore {
                         return Err(refused);
                     }
                     tracing::info!(%refused, "people invited to a subject not heard of yet were not invited");
-                    transacting::retrying!(&*self.transactions, |transaction| {
+                    transactions::retrying!(&*self.transactions, |transaction| {
                         self.pending.forget(transaction, &pending.id).await?;
 
                         Ok::<_, GuestsError>(())
@@ -152,7 +152,7 @@ impl GuestsCore {
     pub async fn drop_pending_invitations(&self, at_most: u64) -> Result<u64, GuestsError> {
         let before = self.clock.now() - PENDING_KEPT_FOR;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             Ok::<_, GuestsError>(
                 self.pending
                     .forget_asked_before(transaction, before, at_most)

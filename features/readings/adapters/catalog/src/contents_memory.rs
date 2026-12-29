@@ -3,7 +3,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
 use readings_core::{CatalogError, Contents, ProjectLink, ReadingCopyContents, ReadingCopyId};
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -35,7 +35,7 @@ impl InMemoryReadingCopyContents {
         let contents = self.read().clone();
         let into_contents = self.contents.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_contents
                 .write()
                 .expect("reading copy contents lock poisoned") = contents;
@@ -92,7 +92,7 @@ impl ReadingCopyContents for InMemoryReadingCopyContents {
 mod tests {
     use async_trait::async_trait;
     use tombstones::{InMemoryTombstones, Tombstones};
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;

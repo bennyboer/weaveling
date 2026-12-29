@@ -14,13 +14,13 @@ clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "we
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 snapshots = { version = "0.1.0", path = "../../../../libraries/snapshots", package = "weaveling-snapshots" }
 
-transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
 
 accounts-core = { version = "0.1.0", path = "../../core", package = "weaveling-accounts-core" }
 
 [features]
-postgres = ["dep:sqlx", "transacting/postgres"]
-sqlite = ["dep:sqlx", "sqlx/sqlite", "transacting/sqlite"]
+postgres = ["dep:sqlx", "transactions/postgres"]
+sqlite = ["dep:sqlx", "sqlx/sqlite", "transactions/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

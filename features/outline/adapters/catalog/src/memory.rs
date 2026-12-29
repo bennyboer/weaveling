@@ -7,7 +7,7 @@ use outline_core::{
 };
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -101,7 +101,7 @@ impl InMemoryOutlineCatalog {
         let into_listed = self.listed.clone();
         let into_attached = self.attached.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_listed.write().expect("outline catalog lock poisoned") = listed;
             *into_attached
                 .write()
@@ -273,7 +273,7 @@ impl OutlineCatalog for InMemoryOutlineCatalog {
 mod tests {
     use super::*;
 
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use crate::suite::Workbench;
 

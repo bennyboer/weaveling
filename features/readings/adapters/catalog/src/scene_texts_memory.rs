@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use readings_core::{Block, CatalogError, KnownSceneTexts, SceneLink};
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -50,7 +50,7 @@ impl InMemoryKnownSceneTexts {
         let texts = self.read().clone();
         let into_texts = self.texts.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_texts
                 .write()
                 .expect("scene text catalog lock poisoned") = texts;
@@ -129,7 +129,7 @@ impl KnownSceneTexts for InMemoryKnownSceneTexts {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;

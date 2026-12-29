@@ -1,4 +1,4 @@
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::aggregate::{AggregateId, AggregateType};
 use crate::event::Recorded;
@@ -58,7 +58,7 @@ impl<E> PostgresEventStore<E> {
             .bind(kind.as_str())
             .bind(postgres::as_bigint(through))
             .execute(
-                transacting::postgres::connection(transaction)
+                transactions::postgres::connection(transaction)
                     .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
             )
             .await
@@ -77,7 +77,7 @@ impl<E> PostgresEventStore<E> {
             .bind(aggregate.as_str())
             .bind(kind.as_str())
             .execute(
-                transacting::postgres::connection(transaction)
+                transactions::postgres::connection(transaction)
                     .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
             )
             .await

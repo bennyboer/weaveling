@@ -1,7 +1,7 @@
 use accounts_core::{AccountId, PasswordHash, Passwords, SecretsError};
 use async_trait::async_trait;
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 use super::SqliteSecrets;
 

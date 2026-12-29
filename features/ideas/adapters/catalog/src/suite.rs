@@ -4,7 +4,7 @@ use eventsourcing::Version;
 use ideas_core::{CatalogError, IdeaCatalog, IdeaId, IdeaSummary, IdeaTitle, ProjectLink};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions, Tried};
+use transactions::{Transaction, Transactions, Tried};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -52,7 +52,7 @@ impl<C: IdeaCatalog> Committing<'_, C> {
     }
 
     pub async fn remember(&self, summary: &IdeaSummary) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember(transaction, summary)
                 .await
@@ -64,7 +64,7 @@ impl<C: IdeaCatalog> Committing<'_, C> {
     }
 
     pub async fn forget(&self, id: &IdeaId, at: OffsetDateTime) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget(transaction, id, at)
                 .await
@@ -80,7 +80,7 @@ impl<C: IdeaCatalog> Committing<'_, C> {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let done = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)

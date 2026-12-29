@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use projects_core::{CatalogError, ProjectCatalog, ProjectId, ProjectSummary};
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::TOMBSTONE_KIND;
 
@@ -41,7 +41,7 @@ impl InMemoryProjectCatalog {
         let listed = self.read().clone();
         let into_listed = self.listed.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_listed.write().expect("project catalog lock poisoned") = listed;
         })
         .map_err(CatalogError::backend)
@@ -138,7 +138,7 @@ impl ProjectCatalog for InMemoryProjectCatalog {
 mod tests {
     use super::*;
 
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use crate::suite::Workbench;
 

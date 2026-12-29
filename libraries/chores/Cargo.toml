@@ -13,11 +13,11 @@ tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
 tracing = { workspace = true }
 
 clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
-transacting = { version = "0.1.0", path = "../transacting", package = "weaveling-transacting", optional = true }
+transactions = { version = "0.1.0", path = "../transactions", package = "weaveling-transactions", optional = true }
 runtime = { version = "0.1.0", path = "../runtime", package = "weaveling-runtime" }
 
 [features]
-postgres = ["dep:sqlx", "dep:transacting", "transacting/postgres"]
+postgres = ["dep:sqlx", "dep:transactions", "transactions/postgres"]
 sqlite = ["dep:sqlx", "sqlx/sqlite"]
 
 [dev-dependencies]

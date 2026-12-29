@@ -4,7 +4,7 @@ use serde_json::json;
 use snapshots::Snapshotted;
 use speech::Language;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use super::InMemoryAccountPeople;
 use crate::{AccountAddresses, AccountLanguages, AccountNames, KnownAccounts};

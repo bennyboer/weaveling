@@ -8,7 +8,7 @@ use readings_core::{
     CatalogError, ProjectLink, ReadingCopyCatalog, ReadingCopyId, ReadingCopySummary,
 };
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -40,7 +40,7 @@ impl InMemoryReadingCopyCatalog {
         let copies = self.read().clone();
         let into_copies = self.copies.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_copies
                 .write()
                 .expect("reading copy catalog lock poisoned") = copies;
@@ -129,7 +129,7 @@ impl ReadingCopyCatalog for InMemoryReadingCopyCatalog {
 mod tests {
     use async_trait::async_trait;
     use tombstones::{InMemoryTombstones, Tombstones};
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;

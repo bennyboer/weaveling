@@ -37,7 +37,7 @@ impl AssetsCore {
             return Err(AssetsError::NoAccount);
         };
 
-        let (uploads, uses) = transacting::retrying!(&*self.transactions, |transaction| {
+        let (uploads, uses) = transactions::retrying!(&*self.transactions, |transaction| {
             let uploads = self
                 .catalog
                 .uploads_of(
@@ -119,7 +119,7 @@ impl AssetsCore {
             return Err(AssetsError::NoAccount);
         };
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let usage = self
                 .catalog
                 .usage_within(transaction, Some(account), None)

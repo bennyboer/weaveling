@@ -21,7 +21,7 @@ metrics-exporter-prometheus = { workspace = true }
 ### LIBRARIES ###
 #################
 
-ending = { version = "0.1.0", path = "../../libraries/ending", package = "weaveling-ending" }
+socket_ends = { version = "0.1.0", path = "../../libraries/socket-ends", package = "weaveling-socket-ends" }
 clock = { version = "0.1.0", path = "../../libraries/clock", package = "weaveling-clock" }
 units = { version = "0.1.0", path = "../../libraries/units", package = "weaveling-units" }
 limits = { version = "0.1.0", path = "../../libraries/limits", package = "weaveling-limits" }
@@ -60,7 +60,7 @@ scenes-sync = { version = "0.1.0", path = "../../features/scenes/adapters/sync",
 time = { workspace = true, features = ["macros"] }
 sqlx = { workspace = true }
 test-harness = { version = "0.1.0", path = "../../libraries/test-harness", package = "weaveling-test-harness", features = ["nats"] }
-transacting = { version = "0.1.0", path = "../../libraries/transacting", package = "weaveling-transacting", features = ["postgres"] }
+transactions = { version = "0.1.0", path = "../../libraries/transactions", package = "weaveling-transactions", features = ["postgres"] }
 authorizing = { version = "0.1.0", path = "../../libraries/authorizing", package = "weaveling-authorizing" }
 eventsourcing = { version = "0.1.0", path = "../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 live-contract = { version = "0.1.0", path = "../../libraries/live-contract", package = "weaveling-live-contract" }

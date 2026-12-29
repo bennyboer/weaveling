@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::json;
-use transacting::Transactions;
+use transactions::Transactions;
 
 use super::*;
 

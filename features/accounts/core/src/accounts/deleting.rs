@@ -1,6 +1,6 @@
 use eventsourcing::{Agent, AggregateId, Version};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use super::{AccountsCore, SignedIn};
 use crate::account::{AccountCommand, KIND};
@@ -37,7 +37,7 @@ impl AccountsCore {
         self.assert_nothing_to_hand_over(account).await?;
         let until = self.clock.now() + KEPT_BEFORE_DELETION;
 
-        let pending = transacting::retrying!(&*self.transactions, |transaction| {
+        let pending = transactions::retrying!(&*self.transactions, |transaction| {
             self.deletion_asked_in(
                 transaction,
                 account,
@@ -68,7 +68,7 @@ impl AccountsCore {
         self.assert_nothing_to_hand_over(account).await?;
         let until = self.clock.now() + KEPT_BEFORE_DELETION;
 
-        let pending = transacting::retrying!(
+        let pending = transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
@@ -110,7 +110,7 @@ impl AccountsCore {
         };
         let account = signed_in.session.account;
 
-        let opened = transacting::retrying!(&*self.transactions, |transaction| {
+        let opened = transactions::retrying!(&*self.transactions, |transaction| {
             self.carry_out_in(
                 transaction,
                 &account,
@@ -148,7 +148,7 @@ impl AccountsCore {
         account: &AccountId,
         expected: Option<Version>,
     ) -> Result<(), AccountsError> {
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
@@ -186,7 +186,7 @@ impl AccountsCore {
         version: Version,
         held: Option<InProject>,
     ) -> Result<(), AccountsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             if self
                 .events
                 .latest_if_any(Some(&mut *transaction), &AggregateId::from(account))
@@ -218,7 +218,7 @@ impl AccountsCore {
         project: &str,
         version: Version,
     ) -> Result<(), AccountsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .remember_disbanded(transaction, project, version, self.clock.now())
                 .await?;
@@ -236,7 +236,7 @@ impl AccountsCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, AccountsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let forgotten = self
                 .catalog
                 .forget_tombstones_laid_before(transaction, before, at_most)
@@ -334,7 +334,7 @@ impl AccountsCore {
 
     /// Deletes an account for good, once its thirty days are over.
     pub async fn sweep(&self, account: &AccountId) -> Result<(), AccountsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let aggregate = AggregateId::from(account);
             let email = self
                 .events

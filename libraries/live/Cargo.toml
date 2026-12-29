@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-ending = { version = "0.1.0", path = "../ending", package = "weaveling-ending" }
+socket_ends = { version = "0.1.0", path = "../socket-ends", package = "weaveling-socket-ends" }
 async-trait = { workspace = true }
 axum = { workspace = true }
 metrics = { workspace = true }
@@ -14,7 +14,7 @@ tokio = { workspace = true, features = ["sync", "macros", "rt"] }
 tracing = { workspace = true }
 axum-test = { workspace = true, features = ["ws"], optional = true }
 
-admitting = { version = "0.1.0", path = "../admitting", package = "weaveling-admitting" }
+admission = { version = "0.1.0", path = "../admission", package = "weaveling-admission" }
 authorizing = { version = "0.1.0", path = "../authorizing", package = "weaveling-authorizing" }
 eventpublishing = { version = "0.1.0", path = "../eventpublishing", package = "weaveling-eventpublishing" }
 eventsourcing = { version = "0.1.0", path = "../eventsourcing", package = "weaveling-eventsourcing" }

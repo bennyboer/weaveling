@@ -4,7 +4,7 @@ The transactional outbox and its relay. They make sure that a change that commit
 
 **Enqueue inside the writer's transaction.** There are several ways to put a message into the outbox:
 
-- `postgres::enqueue(transaction, origin, message)` and `sqlite::enqueue(…)` put a message into the outbox table inside *any* writer's [`transacting::Transaction`](../transacting/README.md).
+- `postgres::enqueue(transaction, origin, message)` and `sqlite::enqueue(…)` put a message into the outbox table inside *any* writer's [`transactions::Transaction`](../transactions/README.md).
 - `InMemoryOutbox::enqueue_after_commit(transaction, message)` holds the message back until that transaction commits.
 - `Outbox::enqueue_within(transaction, origin, message)` does whatever its outbox's backend does. It is for a writer that does not know its backend, such as a feature's core that sends a follow-up to itself.
 

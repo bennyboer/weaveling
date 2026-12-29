@@ -7,10 +7,10 @@ use async_trait::async_trait;
 use authorizing::{AccessChanges, AccessWatch};
 use axum::Extension;
 use axum_test::TestServer;
-use ending::{Ending, SessionEnd};
 use eventsourcing::Agent;
 use live_contract::{ACCESS_CHANGED, FrameDTO, SERVER_CLOSING, SESSION_ENDED, ToldDTO, ended};
 use serde_json::{Value, json};
+use socket_ends::{Ending, SessionEnd};
 use tokio::sync::Notify;
 
 use crate::testing::Subscriber;
@@ -615,7 +615,7 @@ async fn a_change_told_while_the_gate_is_asked_reaches_the_follower() {
 async fn a_socket_is_closed_when_the_server_closes_and_is_waited_for_until_it_has() {
     // given: a subscription on an open socket
     let broadcaster = Broadcaster::new();
-    let shutdown = ending::Shutdown::new();
+    let shutdown = socket_ends::Shutdown::new();
     let server = TestServer::builder().http_transport().build(
         live_socket(Topics::of(vec![Arc::new(Open(broadcaster.clone()))]))
             .served_as(Agent::Local)

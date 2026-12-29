@@ -7,8 +7,8 @@ use members_core::{
 use sqlx::migrate::Migrator;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 use crate::role;
 

@@ -2,7 +2,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use readings_contract::{DELETED, EXTENDED, MADE, RENAMED};
 use readings_core::{ReadingCopyId, ReadingsCore};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct CatalogueReadingCopiesListener {
     readings: ReadingsCore,

@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use eventsourcing::Version;
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::{KnownReadingCopies, Opening, ReadingCopyNames, ReadingCopyOpenings};
 

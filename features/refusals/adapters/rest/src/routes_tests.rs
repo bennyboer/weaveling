@@ -19,7 +19,7 @@ use refusals_core::{
 use refusals_messaging::OutboxRedelivering;
 use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use crate::TellingRefusals;
 

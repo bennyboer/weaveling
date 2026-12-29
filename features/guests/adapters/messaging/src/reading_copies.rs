@@ -9,7 +9,7 @@ use outbox::{Origin, Outbox};
 use projects_contract::context::PROJECT;
 use readings_contract::{DELETED, EXTENDED, MADE, RENAMED, ReadingCopyEventDTO};
 use readings_support::HearsReadingCopies;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::pending::{SEND_PENDING, SendPendingDTO};
 
@@ -131,7 +131,7 @@ mod tests {
     use outbox::InMemoryOutbox;
     use serde_json::{Value, json};
     use time::OffsetDateTime;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use tombstones::InMemoryTombstones;
 

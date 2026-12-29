@@ -4,7 +4,7 @@ use access::{AccessError, InMemoryAccess, KnownAccess, Role};
 use async_trait::async_trait;
 use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Who is a member of which project in which role, kept in memory, counting how often a role is asked for,
 /// so a test tells how often whoever may read a project was asked.

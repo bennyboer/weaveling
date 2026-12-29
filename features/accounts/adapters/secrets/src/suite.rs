@@ -6,7 +6,7 @@ use accounts_core::{
 };
 use std::ops::Deref;
 
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 mod email_addresses;
 mod forgetting;

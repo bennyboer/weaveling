@@ -3,7 +3,7 @@ mod telling;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use belonging::{Belongings, InMemoryBelongings};
+use belongings::{Belongings, InMemoryBelongings};
 use chores::{ChoreLeases, InMemoryChoreLeases};
 use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};
@@ -21,7 +21,7 @@ use scenes_store::InMemorySceneStore;
 use scenes_sync::LiveScenes;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transactions;
+use transactions::Transactions;
 use wiring::{Context, Feature, Heard, Settling, Snapshots, Unprepared, Wired};
 
 use crate::telling::TellTheUntold;
@@ -219,7 +219,7 @@ impl Feature for SceneFeature {
     ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
             chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
-            transactions: Arc::new(transacting::PostgresTransactions::new(pool.clone())),
+            transactions: Arc::new(transactions::PostgresTransactions::new(pool.clone())),
             store: Arc::new(
                 scenes_store::PostgresSceneStore::new(pool.clone())
                     .enqueuing(context.clock.clone(), scenes_messaging::message_for),
@@ -229,7 +229,7 @@ impl Feature for SceneFeature {
             quotation_restyling_tasks: Arc::new(
                 scenes_catalog::PostgresQuotationRestylingTasks::new(pool.clone()),
             ),
-            belongings: Arc::new(belonging::PostgresBelongings::new(pool.clone())),
+            belongings: Arc::new(belongings::PostgresBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox: Arc::new(outbox::PostgresOutbox::new(
@@ -249,7 +249,7 @@ impl Feature for SceneFeature {
             scenes_store::postgres::migrations(),
             scenes_catalog::postgres::migrations(),
             tombstones::postgres::migrations(),
-            belonging::postgres::migrations(),
+            belongings::postgres::migrations(),
             projects_support::postgres::migrations(),
         ]
         .into_iter()
@@ -264,7 +264,7 @@ impl Feature for SceneFeature {
     ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
             chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
-            transactions: Arc::new(transacting::SqliteTransactions::new(pool.clone())),
+            transactions: Arc::new(transactions::SqliteTransactions::new(pool.clone())),
             store: Arc::new(
                 scenes_store::SqliteSceneStore::new(pool.clone())
                     .enqueuing(context.clock.clone(), scenes_messaging::message_for),
@@ -274,7 +274,7 @@ impl Feature for SceneFeature {
             quotation_restyling_tasks: Arc::new(
                 scenes_catalog::SqliteQuotationRestylingTasks::new(pool.clone()),
             ),
-            belongings: Arc::new(belonging::SqliteBelongings::new(pool.clone())),
+            belongings: Arc::new(belongings::SqliteBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox: Arc::new(outbox::SqliteOutbox::new(
@@ -294,7 +294,7 @@ impl Feature for SceneFeature {
             scenes_store::sqlite::migrations(),
             scenes_catalog::sqlite::migrations(),
             tombstones::sqlite::migrations(),
-            belonging::sqlite::migrations(),
+            belongings::sqlite::migrations(),
             projects_support::sqlite::migrations(),
         ]
         .into_iter()

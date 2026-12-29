@@ -1,6 +1,6 @@
 use std::ops::Deref;
 
-use transacting::{Transaction, Transactions, Tried};
+use transactions::{Transaction, Transactions, Tried};
 
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
@@ -89,7 +89,7 @@ impl<C: NoticeCatalog> Committing<'_, C> {
     }
 
     pub async fn remember(&self, summary: &NoticeSummary) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember(transaction, summary)
                 .await
@@ -106,7 +106,7 @@ impl<C: NoticeCatalog> Committing<'_, C> {
         project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.projects
                 .forget(transaction, project.as_str(), at)
                 .await
@@ -124,7 +124,7 @@ impl<C: NoticeCatalog> Committing<'_, C> {
         channel: Channel,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember_claim(transaction, notice, channel, at)
                 .await
@@ -140,7 +140,7 @@ impl<C: NoticeCatalog> Committing<'_, C> {
         notice: &NoticeId,
         channel: Channel,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget_claim(transaction, notice, channel)
                 .await
@@ -160,7 +160,7 @@ impl<C: NoticeCatalog> Committing<'_, C> {
         notice: &NoticeId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget(transaction, notice, at)
                 .await
@@ -177,7 +177,7 @@ impl<C: NoticeCatalog> Committing<'_, C> {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let done = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)
@@ -194,7 +194,7 @@ impl<C: NoticeCatalog> Committing<'_, C> {
         gone: &Gone,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .lay_tombstone_of(transaction, gone, at)
                 .await

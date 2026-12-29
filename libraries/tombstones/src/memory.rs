@@ -3,7 +3,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::{Tombstones, TombstonesError};
 
@@ -38,7 +38,7 @@ impl InMemoryTombstones {
         let laid = self.read().clone();
         let into_laid = self.laid.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_laid.write().expect("tombstones lock poisoned") = laid;
         })
         .map_err(TombstonesError::backend)
@@ -130,7 +130,7 @@ impl Tombstones for InMemoryTombstones {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;

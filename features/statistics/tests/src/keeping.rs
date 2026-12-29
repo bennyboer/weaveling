@@ -9,7 +9,7 @@ use statistics_core::{ProjectLink, SceneLink, WordCount, WordCountCatalog};
 use statistics_messaging::ProjectWordCountsListener;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 struct Wired {
     catalog: Arc<InMemoryWordCountCatalog>,

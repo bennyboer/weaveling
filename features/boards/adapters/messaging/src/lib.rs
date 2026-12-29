@@ -19,7 +19,7 @@ use boards_core::{BoardId, BoardsCore};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 pub use publishing::message_for;
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct CatalogueBoardsListener {
     boards: BoardsCore,

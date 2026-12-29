@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use async_trait::async_trait;
 use authorizing::AllowingEverything;
-use belonging::InMemoryBelongings;
+use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::Agent;
 use quotation::QuotationMarks;
@@ -19,7 +19,7 @@ use scenes_sync::{LiveScenes, Message, Presence};
 use time::{Duration, OffsetDateTime};
 use tokio::sync::Notify;
 use tombstones::InMemoryTombstones;
-use transacting::{Failure, InMemoryTransactions, Transaction, Transactions};
+use transactions::{Failure, InMemoryTransactions, Transaction, Transactions};
 use yrs::{Doc, ReadTxn, StateVector, Transact, XmlElementPrelim, XmlFragment, XmlTextPrelim};
 
 const A_PROJECT: &str = "project_1";

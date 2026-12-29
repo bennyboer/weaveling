@@ -4,7 +4,7 @@ use std::sync::Arc;
 use clock::Clock;
 use eventsourcing::Version;
 use limits::Limit;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::{Block, IdeaLink, ProjectLink, Scene, SceneId, SceneStore, SceneTitle, ScenesError};
 

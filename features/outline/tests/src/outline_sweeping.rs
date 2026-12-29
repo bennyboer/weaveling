@@ -13,7 +13,7 @@ use projects_contract::DELETED;
 use projects_support::{HearsProjects, KnownProjects};
 use registry::Registry;
 use serde_json::json;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::wiring;
 use crate::wiring::Wired;

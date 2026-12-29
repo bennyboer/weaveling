@@ -28,7 +28,7 @@ impl TokenKeys for PostgresTokenKeys {
             Some(kept) => kept,
             None => {
                 let drawn = TokenKey::drawn();
-                transacting::postgres::retried(|| {
+                transactions::postgres::retried(|| {
                     sqlx::query(DRAW_KEY)
                         .bind(drawn.as_bytes())
                         .execute(&self.pool)

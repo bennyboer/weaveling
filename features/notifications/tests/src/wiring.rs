@@ -20,7 +20,7 @@ use outbox::{InMemoryOutbox, Outbox};
 use serde_json::Value;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 use wiring::{Context, Messaging, Secrets};
 
 pub const ORIGIN: &str = "https://weaveling.example";

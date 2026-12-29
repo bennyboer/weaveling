@@ -4,7 +4,7 @@ use eventsourcing::AccountId;
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::NotificationsCore;
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct ForgetNoticesOfDeletedAccountListener {
     notifications: NotificationsCore,
@@ -57,7 +57,7 @@ mod tests {
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use tombstones::InMemoryTombstones;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
 

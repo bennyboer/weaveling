@@ -8,7 +8,7 @@ use members_core::{
     Role,
 };
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -60,7 +60,7 @@ impl InMemoryMembershipCatalog {
         let into_leaving = self.leaving.clone();
         let into_pictures = self.pictures.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_kept.write().expect("membership catalog lock poisoned") = kept;
             *into_leaving
                 .write()
@@ -298,7 +298,7 @@ mod tests {
     use async_trait::async_trait;
 
     use crate::InMemoryMembershipCatalog;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use crate::suite::Workbench;
 

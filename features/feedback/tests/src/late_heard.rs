@@ -10,7 +10,7 @@ use readings_support::{
 };
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// The reading copies heard of, kept in memory, which can be told to miss the next lookup.
 /// So a test lets a copy be heard of just after a request looked for it and found nothing.

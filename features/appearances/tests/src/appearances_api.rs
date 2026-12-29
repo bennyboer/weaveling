@@ -6,7 +6,7 @@ use appearances_core::{AssetLink, IdeaLink, Place, ProjectLink, SceneLink, Secti
 use axum_test::TestServer;
 use eventsourcing::Agent;
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::committed::Committed;
 

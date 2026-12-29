@@ -5,7 +5,7 @@ use eventsourcing::{AccountId, Version};
 use speech::Language;
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::{
     AccountAddresses, AccountLanguages, AccountNames, AccountPeople, KnownAccounts, Person,

@@ -12,7 +12,7 @@ use notifications_core::{
 };
 use projects_contract::context::PROJECT;
 use speech::Language;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::noting::AN_ACCOUNT;
 
@@ -155,7 +155,7 @@ mod tests {
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use tombstones::InMemoryTombstones;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use super::*;
 

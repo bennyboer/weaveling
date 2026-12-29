@@ -6,7 +6,7 @@ use scenes_core::{
     Page, ProjectLink, QuotationRestylingProgress, QuotationRestylingStanding,
     QuotationRestylingTaskError, QuotationRestylingTasks,
 };
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -40,7 +40,7 @@ impl InMemoryQuotationRestylingTasks {
     ) -> Result<(), QuotationRestylingTaskError> {
         let (before, latest) = (self.latest().clone(), self.latest.clone());
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *latest
                 .lock()
                 .expect("quotation restyling tasks lock poisoned") = before;

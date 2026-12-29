@@ -8,7 +8,7 @@ use invitations_core::{
     Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks, InvitationsCore,
 };
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Keeps a copy of the blocks accounts made, so that an invitation into a project an account blocks
 /// is not listed for it; settled by each block's newest version,

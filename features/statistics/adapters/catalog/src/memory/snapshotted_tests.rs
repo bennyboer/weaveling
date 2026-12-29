@@ -2,7 +2,7 @@ use serde_json::json;
 use snapshots::Snapshotted;
 use statistics_core::{ProjectLink, SceneLink, WordCount, WordCountCatalog};
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use super::InMemoryWordCountCatalog;
 

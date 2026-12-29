@@ -15,7 +15,7 @@ use projects_contract::DELETED;
 use projects_support::InMemoryKnownProjects;
 use serde_json::json;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transaction};
+use transactions::{InMemoryTransactions, Transaction};
 
 use crate::wiring;
 

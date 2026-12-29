@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use boards_core::{BoardCatalog, BoardId, BoardSummary, CatalogError, IdeaLink, ProjectLink};
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -65,7 +65,7 @@ impl InMemoryBoardCatalog {
         let into_listed = self.listed.clone();
         let into_pins = self.pins.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_listed.write().expect("board catalog lock poisoned") = listed;
             *into_pins.write().expect("board catalog lock poisoned") = pins;
         })
@@ -222,7 +222,7 @@ impl BoardCatalog for InMemoryBoardCatalog {
 mod tests {
     use super::*;
 
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use crate::suite::Workbench;
 

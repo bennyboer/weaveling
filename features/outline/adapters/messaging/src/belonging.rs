@@ -4,7 +4,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use outline_core::{Attachment, OutlinesCore};
 use scenes_contract::{CREATED, SceneCreatedDTO};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct RememberProjectsOfAttachmentsListener {
     outlines: OutlinesCore,

@@ -5,7 +5,7 @@ use eventsourcing::AccountId;
 use inbox::KeptHandler;
 use members_core::{MembersCore, Person};
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct RememberWhoSignedUpListener {
     members: MembersCore,
@@ -59,7 +59,7 @@ mod tests {
     use messaging::{Listener, RoutingKey};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use inbox::{InMemoryInbox, Inboxed};
 

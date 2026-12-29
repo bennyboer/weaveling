@@ -2,8 +2,8 @@ use async_trait::async_trait;
 use feedback_core::{CatalogError, ClosedReadingCopy, DraftsDropped, ReadingCopyLink};
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 use crate::kept;
 

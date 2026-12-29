@@ -9,7 +9,7 @@ use readings_support::ReadingCopiesError;
 use thiserror::Error;
 use time::Duration;
 use tombstones::TombstonesError;
-use transacting::{Failure, LostRace};
+use transactions::{Failure, LostRace};
 
 use crate::asset::AssetError;
 use crate::catalog::CatalogError;

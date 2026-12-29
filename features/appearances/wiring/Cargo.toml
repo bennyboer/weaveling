@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 sqlx = { workspace = true, optional = true }
 time = { workspace = true }
@@ -22,8 +22,8 @@ appearances-messaging = { version = "0.1.0", path = "../adapters/messaging", pac
 appearances-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-appearances-rest" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "appearances-catalog/postgres", "projects-support/postgres", "tombstones/postgres", "transacting/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "appearances-catalog/sqlite", "projects-support/sqlite", "tombstones/sqlite", "transacting/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "appearances-catalog/postgres", "projects-support/postgres", "tombstones/postgres", "transactions/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "appearances-catalog/sqlite", "projects-support/sqlite", "tombstones/sqlite", "transactions/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

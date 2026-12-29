@@ -25,7 +25,7 @@ projects-rest = { version = "0.1.0", path = "../adapters/rest", package = "weave
 projects-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-projects-catalog" }
 projects-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-projects-store" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 trash = { version = "0.1.0", path = "../../../libraries/trash", package = "weaveling-trash" }
 limits = { version = "0.1.0", path = "../../../libraries/limits", package = "weaveling-limits" }
 

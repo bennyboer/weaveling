@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use authorizing::AllowingEverything;
 use axum_test::TestServer;
-use belonging::InMemoryBelongings;
+use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::Agent;
 use live::Broadcaster;
@@ -16,7 +16,7 @@ use scenes_store::InMemorySceneStore;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use crate::committed::Committed;
 

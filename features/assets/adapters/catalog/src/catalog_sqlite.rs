@@ -9,8 +9,8 @@ use eventsourcing::{AccountId, Version};
 use sqlx::AssertSqlSafe;
 use sqlx::{Row, SqliteConnection};
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 use crate::kept::{ACCOUNT, INSTANCE, PROJECT};
 
@@ -553,7 +553,7 @@ mod tests {
     use sqlx::SqlitePool;
     use test_harness::SqliteFixture;
 
-    use transacting::{SqliteTransactions, Transactions};
+    use transactions::{SqliteTransactions, Transactions};
 
     use super::*;
     use crate::catalog_suite::Workbench;

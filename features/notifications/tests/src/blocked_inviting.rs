@@ -14,7 +14,7 @@ use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use speech::Language;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 const THE_LOOM: &str = "project_loom";
 const THE_SHED: &str = "project_shed";

@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use readings_core::{BookOutline, CatalogError, KnownBooks, OutlinedSection, ProjectLink};
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::kept;
 
@@ -65,7 +65,9 @@ impl KnownBooks for PostgresKnownBooks {
             .bind(project.as_str())
             .bind(kept::books::to_column(sections))
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(
+                transactions::postgres::connection(transaction).map_err(CatalogError::backend)?,
+            )
             .await
             .map_err(CatalogError::backend)?;
 
@@ -83,7 +85,9 @@ impl KnownBooks for PostgresKnownBooks {
             .bind(project.as_str())
             .bind(title)
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(
+                transactions::postgres::connection(transaction).map_err(CatalogError::backend)?,
+            )
             .await
             .map_err(CatalogError::backend)?;
 
@@ -101,7 +105,9 @@ impl KnownBooks for PostgresKnownBooks {
             .bind(project.as_str())
             .bind(language)
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(
+                transactions::postgres::connection(transaction).map_err(CatalogError::backend)?,
+            )
             .await
             .map_err(CatalogError::backend)?;
 
@@ -117,12 +123,16 @@ impl KnownBooks for PostgresKnownBooks {
         sqlx::query(LAY_TOMBSTONE)
             .bind(project.as_str())
             .bind(clock::in_microseconds(at))
-            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(
+                transactions::postgres::connection(transaction).map_err(CatalogError::backend)?,
+            )
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(project.as_str())
-            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .execute(
+                transactions::postgres::connection(transaction).map_err(CatalogError::backend)?,
+            )
             .await
             .map_err(CatalogError::backend)?;
 

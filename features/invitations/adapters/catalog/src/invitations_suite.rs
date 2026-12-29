@@ -8,7 +8,7 @@ use invitations_core::{
 };
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions, Tried};
+use transactions::{Transaction, Transactions, Tried};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -52,7 +52,7 @@ impl<C: InvitationCatalog> Committing<'_, C> {
     }
 
     pub async fn remember(&self, summary: &InvitationSummary) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember(transaction, summary)
                 .await
@@ -68,7 +68,7 @@ impl<C: InvitationCatalog> Committing<'_, C> {
         invitation: &InvitationId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget(transaction, invitation, at)
                 .await
@@ -84,7 +84,7 @@ impl<C: InvitationCatalog> Committing<'_, C> {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let done = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)

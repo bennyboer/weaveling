@@ -5,7 +5,7 @@ use guests_core::{
     CatalogError, PendingGuestInvitations, PendingInvitation, PendingInvitationId, Subject,
 };
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -30,7 +30,7 @@ impl InMemoryPendingGuestInvitations {
             .clone();
         let into = self.kept.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("pending invitations lock poisoned") = kept;
         })
         .map_err(CatalogError::backend)
@@ -112,7 +112,7 @@ impl PendingGuestInvitations for InMemoryPendingGuestInvitations {
 
 #[cfg(test)]
 mod tests {
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use crate::pending_suite::Workbench;
 

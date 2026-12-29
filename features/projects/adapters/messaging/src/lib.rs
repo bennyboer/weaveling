@@ -10,7 +10,7 @@ use messaging::{Failure, Message};
 use projects_contract::EVERY_PROJECT;
 use projects_core::{ProjectId, ProjectsCore};
 pub use publishing::message_for;
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct CatalogueProjectsListener {
     projects: ProjectsCore,

@@ -6,7 +6,7 @@ use outline_core::{
 };
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions, Tried};
+use transactions::{Transaction, Transactions, Tried};
 
 static INDEXED: AtomicU64 = AtomicU64::new(1);
 
@@ -56,7 +56,7 @@ impl<C: OutlineCatalog> Committing<'_, C> {
     }
 
     pub async fn remember(&self, summary: &OutlineSummary) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember(transaction, summary)
                 .await
@@ -72,7 +72,7 @@ impl<C: OutlineCatalog> Committing<'_, C> {
         outline: &OutlineId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget(transaction, outline, at)
                 .await
@@ -88,7 +88,7 @@ impl<C: OutlineCatalog> Committing<'_, C> {
         outline: OutlineId,
         attachments: &[Attachment],
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .holds(
                     transaction,
@@ -108,7 +108,7 @@ impl<C: OutlineCatalog> Committing<'_, C> {
         &self,
         attachment: &Attachment,
     ) -> Result<Vec<OutlineId>, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .outlines_holding(transaction, attachment)
                 .await
@@ -121,7 +121,7 @@ impl<C: OutlineCatalog> Committing<'_, C> {
         &self,
         outline: OutlineId,
     ) -> Result<Vec<Attachment>, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .held_though_tombstoned(transaction, outline)
                 .await
@@ -135,7 +135,7 @@ impl<C: OutlineCatalog> Committing<'_, C> {
         attachment: &Attachment,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .lay_tombstone(transaction, attachment, at)
                 .await
@@ -151,7 +151,7 @@ impl<C: OutlineCatalog> Committing<'_, C> {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let done = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)

@@ -6,7 +6,7 @@ use members_core::{
     ProjectMembers, Role,
 };
 use time::OffsetDateTime;
-use transacting::{Transaction, Transactions, Tried};
+use transactions::{Transaction, Transactions, Tried};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -46,7 +46,7 @@ impl<C: MembershipCatalog> Committing<'_, C> {
     }
 
     pub async fn remember(&self, members: &ProjectMembers) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember(transaction, members)
                 .await
@@ -74,7 +74,7 @@ impl<C: MembershipCatalog> Committing<'_, C> {
         until: Option<OffsetDateTime>,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember_leaving(transaction, account, Version::of(version), until, at)
                 .await
@@ -90,7 +90,7 @@ impl<C: MembershipCatalog> Committing<'_, C> {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let forgotten = self
                 .catalog
                 .forget_leaving_settled_before(transaction, before, at_most)
@@ -119,7 +119,7 @@ impl<C: MembershipCatalog> Committing<'_, C> {
         picture: Option<&str>,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember_picture(transaction, account, Version::of(version), picture, at)
                 .await
@@ -135,7 +135,7 @@ impl<C: MembershipCatalog> Committing<'_, C> {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let forgotten = self
                 .catalog
                 .forget_pictures_settled_before(transaction, before, at_most)

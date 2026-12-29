@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use crate::invitations_memory::InMemoryGuestInvitationCatalog;
 use crate::suite::Workbench;

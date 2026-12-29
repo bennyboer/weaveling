@@ -2,7 +2,7 @@ use email::AddressDigest;
 use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::{Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, KnownBlocks};
 

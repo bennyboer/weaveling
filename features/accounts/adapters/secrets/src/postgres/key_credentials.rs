@@ -2,8 +2,8 @@ use accounts_core::{AccountId, KeyCredential, KeyCredentials, KeyId, SecretsErro
 use async_trait::async_trait;
 use sqlx::Row;
 use sqlx::postgres::PgRow;
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 use super::PostgresSecrets;
 

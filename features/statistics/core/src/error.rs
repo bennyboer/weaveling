@@ -2,7 +2,7 @@ use access::AccessError;
 use authorizing::AuthorizerError;
 use thiserror::Error;
 use tombstones::TombstonesError;
-use transacting::{Failure, LostRace};
+use transactions::{Failure, LostRace};
 
 use crate::catalog::CatalogError;
 

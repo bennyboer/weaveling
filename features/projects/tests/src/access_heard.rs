@@ -9,7 +9,7 @@ use projects_contract::{DELETED, RENAMED, RESTORED, STARTED, TRASHED};
 use projects_core::{ProjectError, ProjectsError, RawDetails};
 use projects_messaging::{RememberRolesListener, RememberStandingListener};
 use serde_json::{Value, json};
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::wiring;
 use crate::wiring::Wired;

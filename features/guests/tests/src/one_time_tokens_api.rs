@@ -15,7 +15,7 @@ use messaging::{FakePublisher, Listener, Message, RoutingKey};
 use outbox::{InMemoryOutbox, Outbox};
 use serde_json::json;
 use time::Duration;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::support::{
     Guests, IssuingAnswer, an_invitation, guest_session_set, guests, named, refusal,

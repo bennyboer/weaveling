@@ -5,7 +5,7 @@ use eventsourcing::{AccountId, Version};
 use inbox::KeptHandler;
 use members_core::MembersCore;
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct RememberWhoIsLeavingListener {
     members: MembersCore,
@@ -63,7 +63,7 @@ mod tests {
     use messaging::{Listener, RoutingKey};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use super::*;
 

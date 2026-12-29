@@ -8,7 +8,7 @@ use notifications_core::{
     About, InvitationLink, InvitedInto, NotificationsCore, ProjectLink, Recipient, Role,
 };
 use speech::Language;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::noting::AN_ACCOUNT;
 
@@ -127,7 +127,7 @@ mod tests {
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use tombstones::InMemoryTombstones;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use super::*;
 

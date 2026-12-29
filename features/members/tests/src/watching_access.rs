@@ -10,7 +10,7 @@ use members_core::{
     MembersStores, ProjectLink, Role,
 };
 use time::OffsetDateTime;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 const PROJECT: &str = "project_1";
 

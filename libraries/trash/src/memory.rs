@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
 use time::OffsetDateTime;
-use transacting::{Transaction, memory};
+use transactions::{Transaction, memory};
 
 use crate::{Trash, TrashError, Trashed};
 
@@ -85,7 +85,7 @@ impl Trash for InMemoryTrash {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::InMemoryTrash;
     use crate::suite::Workbench;

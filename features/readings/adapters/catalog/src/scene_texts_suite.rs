@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use readings_core::{Block, CatalogError, KnownSceneTexts, Run, SceneLink};
 use time::OffsetDateTime;
-use transacting::Tried;
+use transactions::Tried;
 
 use crate::suite::Committing;
 
@@ -13,7 +13,7 @@ impl<C: KnownSceneTexts> Committing<'_, C> {
         blocks: &[Block],
         version: u64,
     ) -> Result<bool, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let kept = self
                 .catalog
                 .keep(transaction, scene, blocks, version)
@@ -30,7 +30,7 @@ impl<C: KnownSceneTexts> Committing<'_, C> {
         scene: &SceneLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget_scene(transaction, scene, at)
                 .await

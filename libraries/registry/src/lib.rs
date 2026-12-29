@@ -24,7 +24,7 @@ use std::error::Error;
 
 use async_trait::async_trait;
 use thiserror::Error;
-use transacting::Transaction;
+use transactions::Transaction;
 
 #[derive(Debug, Error)]
 pub enum RegistryError {

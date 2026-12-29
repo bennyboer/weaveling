@@ -6,7 +6,7 @@ use readings_core::{
 use serde_json::json;
 use snapshots::Snapshotted;
 use time::Duration;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use super::InMemoryReadingCopyCatalog;
 

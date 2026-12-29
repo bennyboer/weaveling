@@ -5,7 +5,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use projects_contract::context::PROJECT;
 use scenes_contract::{ASSETS_CHANGED, DELETED, SceneAssetsChangedDTO, SceneDeletedDTO};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Records which images each scene holds, so an image is not deleted while a scene shows it.
 /// Only the images of the scene's own project are recorded.

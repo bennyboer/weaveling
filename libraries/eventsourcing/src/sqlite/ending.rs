@@ -1,5 +1,5 @@
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::aggregate::{AggregateId, AggregateType};
 use crate::sqlite::SqliteEventStore;
@@ -36,7 +36,7 @@ impl<E> SqliteEventStore<E> {
             .bind(kind.as_str())
             .bind(clock::in_microseconds(at))
             .execute(
-                transacting::sqlite::connection(transaction)
+                transactions::sqlite::connection(transaction)
                     .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
             )
             .await
@@ -55,7 +55,7 @@ impl<E> SqliteEventStore<E> {
             .bind(aggregate.as_str())
             .bind(kind.as_str())
             .execute(
-                transacting::sqlite::connection(transaction)
+                transactions::sqlite::connection(transaction)
                     .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
             )
             .await
@@ -74,7 +74,7 @@ impl<E> SqliteEventStore<E> {
             .bind(aggregate.as_str())
             .bind(kind.as_str())
             .fetch_optional(
-                transacting::sqlite::reader(within, &self.pool)
+                transactions::sqlite::reader(within, &self.pool)
                     .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
             )
             .await

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use eventsourcing::{Codec, Event, EventStore, InMemoryEventStore, MessageMapping};
 use outbox::{InMemoryOutbox, Outbox};
 use snapshots::Snapshots;
-use transacting::Transactions;
+use transactions::Transactions;
 
 use crate::{Context, Unprepared};
 
@@ -16,9 +16,9 @@ use outbox::PostgresOutbox;
 #[cfg(feature = "sqlite")]
 use outbox::SqliteOutbox;
 #[cfg(feature = "postgres")]
-use transacting::PostgresTransactions;
+use transactions::PostgresTransactions;
 #[cfg(feature = "sqlite")]
-use transacting::SqliteTransactions;
+use transactions::SqliteTransactions;
 
 pub struct EventSourced<E> {
     pub events: Arc<dyn EventStore<E>>,

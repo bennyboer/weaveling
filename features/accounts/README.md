@@ -128,7 +128,7 @@ This is because the person who followed the link does not need to know which add
 **An invitation's ticket goes with what it lets in.**
 The invitations feature tells accounts about each invitation it issues.
 Accounts keeps a ticket for it, and stores its token only as a digest.
-Taking an invitation up or turning it down takes the ticket and appends to the account in one [transaction](../../libraries/transacting/README.md).
+Taking an invitation up or turning it down takes the ticket and appends to the account in one [transaction](../../libraries/transactions/README.md).
 So if the append fails, the ticket can be used again.
 When a ticket arrives for an address that already has an account, the ticket is forgotten and the account declines the invitation, in the same transaction.
 So if the decline fails, it is made again when the issue message is delivered again.
@@ -259,7 +259,7 @@ Members uses them to freeze the account's roles, and later to sweep it.
 `AccountsCore` begins every transaction from the feature's `Transactions`.
 
 - Signing up claims the address, begins the account and stores the password in one transaction. The Argon2 hash and the throttle happen before it, and the mail after it.
-- Every command on an account that already exists runs through `transacting::retrying!`. It gets five tries after a lost race. None of these commands names a version.
+- Every command on an account that already exists runs through `transactions::retrying!`. It gets five tries after a lost race. None of these commands names a version.
 - When taking up or turning down an invitation is retried, taking the ticket is retried with it. So a ticket taken in a lost try is given back.
 - The list's `remember` takes the transaction too.
 

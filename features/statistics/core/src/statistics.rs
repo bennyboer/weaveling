@@ -6,7 +6,7 @@ use clock::Clock;
 use eventsourcing::Agent;
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::catalog::WordCountCatalog;
 use crate::error::StatisticsError;
@@ -88,7 +88,7 @@ impl StatisticsCore {
         words: u64,
         version: u64,
     ) -> Result<(), StatisticsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .keep(
                     transaction,
@@ -109,7 +109,7 @@ impl StatisticsCore {
         scene: &str,
         at: OffsetDateTime,
     ) -> Result<(), StatisticsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .forget_scene(transaction, &SceneLink::from(scene), at)
                 .await?;
@@ -123,7 +123,7 @@ impl StatisticsCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, StatisticsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let forgotten = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)

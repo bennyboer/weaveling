@@ -5,8 +5,8 @@ use async_trait::async_trait;
 use eventsourcing::Version;
 use sqlx::{AssertSqlSafe, Row};
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 const HOLD: &str = "
     INSERT INTO asset_use_holders (purpose, holder_kind, holder, version, gone_at)
@@ -153,7 +153,7 @@ mod tests {
     use async_trait::async_trait;
     use sqlx::SqlitePool;
     use test_harness::SqliteFixture;
-    use transacting::{SqliteTransactions, Transactions};
+    use transactions::{SqliteTransactions, Transactions};
 
     use super::*;
     use crate::sqlite;

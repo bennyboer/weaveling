@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use authorizing::AllowingEverything;
-use belonging::InMemoryBelongings;
+use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::Agent;
 use ideas_contract::{CAPTURED, DISCARDED};
@@ -13,7 +13,7 @@ use scenes_messaging::{RememberProjectsOfIdeasListener, UnlinkOnDiscardListener}
 use scenes_store::InMemorySceneStore;
 use serde_json::json;
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 const A_PROJECT: &str = "project_1";
 

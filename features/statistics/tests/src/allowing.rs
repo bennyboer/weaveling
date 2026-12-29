@@ -5,7 +5,7 @@ use authorizing::AllowingEverything;
 use clock::FixedClock;
 use statistics_core::{StatisticsCore, StatisticsStores, WordCountCatalog};
 use tombstones::Tombstones;
-use transacting::Transactions;
+use transactions::Transactions;
 
 /// Builds the core as it runs without accounts, where everyone may do everything.
 /// This holds no matter what its own access records contain.

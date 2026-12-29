@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use ideas_core::{CatalogError, IdeaCatalog, IdeaId, IdeaSummary, ProjectLink};
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -43,7 +43,7 @@ impl InMemoryIdeaCatalog {
             .clone();
         let into_listed = self.listed.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_listed.write().expect("idea catalog lock poisoned") = listed;
         })
         .map_err(CatalogError::backend)
@@ -141,7 +141,7 @@ impl IdeaCatalog for InMemoryIdeaCatalog {
 mod tests {
     use super::*;
 
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use crate::suite::Workbench;
 

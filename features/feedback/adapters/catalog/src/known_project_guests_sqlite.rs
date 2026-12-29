@@ -6,8 +6,8 @@ use feedback_core::{CatalogError, KnownProjectGuestLink, KnownProjectGuests};
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use tombstones::{SqliteTombstones, Tombstones};
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 const JOINED_OR_LET_GO: &str = "
     INSERT INTO known_project_guest_guests (guest, known, known_since, version, let_go)

@@ -46,11 +46,11 @@ pub async fn answer(needed: &[Arc<dyn Needed>]) -> (StatusCode, String) {
 
 /// The database a feature keeps its work in, which answers when a transaction can be begun in it.
 pub struct DatabaseNeeded {
-    transactions: Arc<dyn transacting::Transactions>,
+    transactions: Arc<dyn transactions::Transactions>,
 }
 
 impl DatabaseNeeded {
-    pub fn of(transactions: Arc<dyn transacting::Transactions>) -> Self {
+    pub fn of(transactions: Arc<dyn transactions::Transactions>) -> Self {
         Self { transactions }
     }
 }

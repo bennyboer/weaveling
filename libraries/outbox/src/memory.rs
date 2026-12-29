@@ -5,7 +5,7 @@ use clock::Clock;
 use messaging::{Message, Publisher};
 use time::OffsetDateTime;
 use tokio::sync::Notify;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use messaging::Notifications;
 
@@ -287,7 +287,7 @@ mod tests {
     use clock::FixedClock;
     use messaging::{FakePublisher, Message};
     use time::OffsetDateTime;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::InMemoryOutbox;
     use crate::outbox::Outbox;

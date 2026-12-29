@@ -7,7 +7,7 @@ use eventsourcing::Agent;
 use projects_support::KnownProjects;
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::appearance::{Place, Subject};
 use crate::catalog::AppearanceCatalog;
@@ -115,7 +115,7 @@ impl AppearancesCore {
         idea: &str,
         project: &str,
     ) -> Result<(), AppearancesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .remember_project(transaction, &an_idea(idea), &ProjectLink::from(project))
                 .await?;
@@ -136,7 +136,7 @@ impl AppearancesCore {
         version: u64,
         project: Option<&str>,
     ) -> Result<(), AppearancesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             if self.is_of_a_deleted_project(transaction, project).await? {
                 return Ok(());
             }
@@ -161,7 +161,7 @@ impl AppearancesCore {
         asset: &str,
         project: &str,
     ) -> Result<(), AppearancesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .remember_project(transaction, &an_asset(asset), &ProjectLink::from(project))
                 .await?;
@@ -187,7 +187,7 @@ impl AppearancesCore {
             .map(|asset| AssetLink::from(asset.as_str()))
             .collect();
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             if self.is_of_a_deleted_project(transaction, project).await? {
                 return Ok(());
             }
@@ -223,7 +223,7 @@ impl AppearancesCore {
         place: &Place,
         version: u64,
     ) -> Result<(), AppearancesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .forget(transaction, &an_idea(idea), place, version)
                 .await?;
@@ -238,7 +238,7 @@ impl AppearancesCore {
         place: &Place,
         at: OffsetDateTime,
     ) -> Result<(), AppearancesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog.forget_place(transaction, place, at).await?;
 
             Ok(())
@@ -254,7 +254,7 @@ impl AppearancesCore {
         at: OffsetDateTime,
     ) -> Result<(), AppearancesError> {
         let laid = at.max(self.clock.now());
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.projects.forget(transaction, project, laid).await?;
             self.catalog
                 .forget_places_of_project(transaction, &ProjectLink::from(project), laid)
@@ -270,7 +270,7 @@ impl AppearancesCore {
         idea: &str,
         at: OffsetDateTime,
     ) -> Result<(), AppearancesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .forget_subject(transaction, &an_idea(idea), at)
                 .await?;
@@ -286,7 +286,7 @@ impl AppearancesCore {
         asset: &str,
         at: OffsetDateTime,
     ) -> Result<(), AppearancesError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .forget_subject(transaction, &an_asset(asset), at)
                 .await?;
@@ -300,7 +300,7 @@ impl AppearancesCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, AppearancesError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let forgotten = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)

@@ -1,13 +1,13 @@
 use access::AccessError;
 use authorizing::AuthorizerError;
-use belonging::BelongingsError;
+use belongings::BelongingsError;
 use eventsourcing::ServiceError;
 use ids::InvalidId;
 use projects_support::ProjectsError;
 use registry::RegistryError;
 use thiserror::Error;
 use tombstones::TombstonesError;
-use transacting::{Failure, LostRace};
+use transactions::{Failure, LostRace};
 
 use crate::board::BoardError;
 use crate::catalog::CatalogError;

@@ -6,7 +6,7 @@ use clock::FixedClock;
 use messaging::{ListenerName, MessageId};
 use time::{Duration, OffsetDateTime};
 use tokio::sync::oneshot;
-use transacting::{Transaction, Transactions, Tried};
+use transactions::{Transaction, Transactions, Tried};
 
 use crate::Inbox;
 
@@ -335,7 +335,7 @@ pub async fn two_handlers_hearing_one_message_at_once_hear_it_once<W: Workbench>
         async {
             hearing.await.expect("the first handler heard the message");
 
-            transacting::retrying!(bench.workbench.transactions(), |transaction| {
+            transactions::retrying!(bench.workbench.transactions(), |transaction| {
                 inbox
                     .heard_before(transaction, &listener, message)
                     .await

@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use inbox::KeptHandler;
 use messaging::{Failure, GIVEN_UP, Message};
 use refusals_core::{GivenUp, RefusalId, RefusalsCore};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Keeps each listener giving up on a message as a refusal, under the id of the message telling it.
 /// It hears through the inbox.
@@ -58,7 +58,7 @@ mod tests {
     use refusals_catalog::InMemoryRefusalCatalog;
     use refusals_core::{RefusalCatalog, RefusalFilter, RefusalsStores};
     use serde_json::json;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::OutboxRedelivering;

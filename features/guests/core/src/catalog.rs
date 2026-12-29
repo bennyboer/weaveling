@@ -5,7 +5,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use thiserror::Error;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::guest::Through;
 use crate::guest::{Guest, Joiner};

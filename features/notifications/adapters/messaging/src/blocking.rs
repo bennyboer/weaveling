@@ -9,7 +9,7 @@ use notifications_core::{
     AddressDigest, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks,
     NotificationsCore,
 };
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Keeps a copy of the blocks, so that nothing a project invites someone to, or shares with them,
 /// reaches whoever blocks it; settled by each block's newest version,
@@ -104,7 +104,7 @@ mod tests {
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use tombstones::InMemoryTombstones;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use super::*;
 

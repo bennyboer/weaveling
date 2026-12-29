@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use authorizing::{AccessChanges, AccessWatch, Act, Authorizer, AuthorizerError, Readable};
 use eventsourcing::Agent;
 use projects_support::{KnownProjects, ProjectTrash};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::catalog::MembershipCatalog;
 use crate::members::{ProjectLink, Role};
@@ -153,7 +153,7 @@ mod tests {
     use time::OffsetDateTime;
 
     use super::*;
-    use transacting::{InMemoryTransactions, Transaction, Transactions};
+    use transactions::{InMemoryTransactions, Transaction, Transactions};
 
     use crate::catalog::{Leaving, Membership, Pictured, ProjectMembers};
 

@@ -5,8 +5,8 @@ use clock::Clock;
 use messaging::{ListenerName, MessageId};
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 use crate::{Inbox, InboxError};
 
@@ -111,7 +111,7 @@ mod tests {
     use async_trait::async_trait;
     use clock::FixedClock;
     use test_harness::SqliteFixture;
-    use transacting::{SqliteTransactions, Transactions};
+    use transactions::{SqliteTransactions, Transactions};
 
     use super::SqliteInbox;
     use crate::suite::Workbench;

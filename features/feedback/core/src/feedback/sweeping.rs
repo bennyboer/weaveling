@@ -1,6 +1,6 @@
 use eventsourcing::{AccountId, Agent, GuestId, ServiceError};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::about::Subject;
 use crate::catalog::WithTheirComments;
@@ -58,7 +58,7 @@ impl FeedbackCore {
         with_their_comments: WithTheirComments,
         at: OffsetDateTime,
     ) -> Result<(), FeedbackError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.feedback
                 .lay_tombstone_of_writer(transaction, writer, with_their_comments, at)
                 .await?;
@@ -90,7 +90,7 @@ impl FeedbackCore {
             Some(Settling::Drop) => self.drop_draft(*piece).await,
             Some(Settling::Erase) => self.erase_words_of(*piece).await,
             Some(Settling::Collapse) => {
-                transacting::retrying!(&*self.transactions, |transaction| {
+                transactions::retrying!(&*self.transactions, |transaction| {
                     self.service
                         .collapse(transaction, *piece, &Agent::System)
                         .await
@@ -124,7 +124,7 @@ impl FeedbackCore {
         for copy in &closed {
             self.erase_in_batches(&Subject::ReadingCopy(copy.copy.clone()), Swept::Drafts)
                 .await?;
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 self.drafts_dropped
                     .mark_drafts_dropped(transaction, copy)
                     .await?;
@@ -201,7 +201,7 @@ impl FeedbackCore {
                 return Ok(());
             };
             for piece in batch {
-                transacting::retrying!(&*self.transactions, |transaction| {
+                transactions::retrying!(&*self.transactions, |transaction| {
                     self.service
                         .collapse(transaction, piece, &Agent::System)
                         .await
@@ -214,7 +214,7 @@ impl FeedbackCore {
     /// Takes a piece's words and its writer away and collapses its events into a snapshot without them,
     /// forgetting the messages already sent about it, all in one transaction.
     async fn erase_words_of(&self, piece: FeedbackId) -> Result<(), FeedbackError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.service
                 .erase(transaction, piece, FeedbackCommand::Erase, &Agent::System)
                 .await
@@ -236,7 +236,7 @@ impl FeedbackCore {
     /// The piece itself refuses then, and it is passed by, so a submission stays.
     /// A draft has no replies, so none are erased first.
     async fn drop_draft(&self, piece: FeedbackId) -> Result<(), FeedbackError> {
-        let dropped = transacting::retrying!(&*self.transactions, |transaction| {
+        let dropped = transactions::retrying!(&*self.transactions, |transaction| {
             self.service
                 .erase(
                     transaction,
@@ -307,7 +307,7 @@ impl FeedbackCore {
     ) -> Result<(), FeedbackError> {
         Box::pin(self.erase_in_batches(&Subject::Feedback(piece), Swept::Everything)).await?;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.service
                 .erase(transaction, piece, FeedbackCommand::Delete(deleter), agent)
                 .await

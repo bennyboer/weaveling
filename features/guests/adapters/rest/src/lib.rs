@@ -7,8 +7,8 @@ pub use guest_sessions::{RecognisingGuests, recognising};
 
 use std::collections::BTreeMap;
 
-use admitting::Caller::{Anyone, Guest, SignedIn};
-use admitting::{RouteOptions, Routes, TimeLimit};
+use admission::Caller::{Anyone, Guest, SignedIn};
+use admission::{RouteOptions, Routes, TimeLimit};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing;

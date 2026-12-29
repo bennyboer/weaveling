@@ -3,7 +3,7 @@ use std::sync::Arc;
 use feedback_contract::{GivenFeedbackChangeDTO, SubjectDTO};
 use feedback_core::{FeedbackFollowers, FeedbackId, ProjectLink, Subject};
 use live::Teller;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::GivenFeedbackChanges;
 

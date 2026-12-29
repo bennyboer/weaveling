@@ -10,7 +10,7 @@ use axum_test::{TestRequest, TestResponse, TestServer};
 use eventsourcing::{AggregateId, EventStore, Version};
 use serde_json::Value;
 use speech::Language;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use crate::wiring;
 use crate::wiring::{HER_PASSWORD, Wired};

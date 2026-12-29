@@ -10,7 +10,7 @@ use sqlx::PgPool;
 use test_harness::PostgresFixture;
 use time::OffsetDateTime;
 use tokio::task::JoinSet;
-use transacting::{Failure, PostgresTransactions, Transactions, Tried};
+use transactions::{Failure, PostgresTransactions, Transactions, Tried};
 
 use crate::postgres;
 use crate::postgres::PostgresSceneStore;
@@ -266,7 +266,7 @@ async fn an_edit_written_while_its_scene_is_compacted_is_never_lost() {
     let (editing, edits_in) = (store.clone(), transactions.clone());
     writing.spawn(async move {
         for nth in 0..200 {
-            transacting::retrying!(&*edits_in, |transaction| {
+            transactions::retrying!(&*edits_in, |transaction| {
                 editing
                     .apply(transaction, id, &suite::a_paragraph(&format!("[{nth}]")))
                     .await
@@ -338,7 +338,7 @@ async fn a_create_that_found_no_tombstone_loses_to_one_laid_and_swept_before_it_
         .expect("creating should succeed");
 
     // when: the project's tombstone is laid
-    transacting::retrying!(&transactions, |burying| {
+    transactions::retrying!(&transactions, |burying| {
         projects
             .forget(burying, project.as_str(), OffsetDateTime::UNIX_EPOCH)
             .await

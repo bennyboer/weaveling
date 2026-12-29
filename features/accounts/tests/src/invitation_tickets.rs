@@ -12,7 +12,7 @@ use messaging::{Listener, Message, Publisher, RoutingKey};
 use serde_json::{Value, json};
 use speech::Language;
 use time::Duration;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::wiring;
 use crate::wiring::{ADA, HER_PASSWORD, Wired};

@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use eventsourcing::Version;
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::{Block, BlockLink, KnownBlocks, KnownBlocksError};
 
@@ -46,7 +46,7 @@ impl InMemoryKnownBlocks {
         let kept = self.kept.read().expect("kept blocks lock poisoned").clone();
         let into = self.kept.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("kept blocks lock poisoned") = kept;
         })
         .map_err(KnownBlocksError::backend)
@@ -148,7 +148,7 @@ impl KnownBlocks for InMemoryKnownBlocks {
 
 #[cfg(test)]
 mod tests {
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use crate::suite::Workbench;
 

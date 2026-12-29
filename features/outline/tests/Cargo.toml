@@ -4,11 +4,11 @@ version.workspace = true
 edition.workspace = true
 
 [dev-dependencies]
-admitting = { version = "0.1.0", path = "../../../libraries/admitting", package = "weaveling-admitting" }
+admission = { version = "0.1.0", path = "../../../libraries/admission", package = "weaveling-admission" }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
 eventpublishing = { version = "0.1.0", path = "../../../libraries/eventpublishing", package = "weaveling-eventpublishing", features = ["testing"] }
 inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 async-trait = { workspace = true }
 authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }
 axum = { workspace = true }
@@ -21,7 +21,7 @@ clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weave
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing", features = ["testing"] }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
-belonging = { version = "0.1.0", path = "../../../libraries/belonging", package = "weaveling-belonging" }
+belongings = { version = "0.1.0", path = "../../../libraries/belongings", package = "weaveling-belongings" }
 projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }

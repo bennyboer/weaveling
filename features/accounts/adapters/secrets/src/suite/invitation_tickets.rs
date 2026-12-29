@@ -1,6 +1,6 @@
 use accounts_core::{InvitationScope, InvitationTicket, SecretsError, TokenDigest};
 use futures_util::future;
-use transacting::Tried;
+use transactions::Tried;
 
 use super::{Committing, Secrets};
 
@@ -10,7 +10,7 @@ impl<S: Secrets> Committing<'_, S> {
         digest: &TokenDigest,
         ticket: &InvitationTicket,
     ) -> Result<bool, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let kept = self
                 .store
                 .keep_ticket(transaction, digest, ticket)
@@ -26,7 +26,7 @@ impl<S: Secrets> Committing<'_, S> {
         &self,
         digest: &TokenDigest,
     ) -> Result<Option<InvitationTicket>, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let taken = self
                 .store
                 .take_ticket(transaction, digest)
@@ -39,7 +39,7 @@ impl<S: Secrets> Committing<'_, S> {
     }
 
     pub async fn forget_ticket(&self, invitation: &str) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .forget_ticket(transaction, invitation)
                 .await
@@ -51,7 +51,7 @@ impl<S: Secrets> Committing<'_, S> {
     }
 
     pub async fn retire_ticket(&self, invitation: &str, at: i64) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .retire_ticket(transaction, invitation, clock::at(at))
                 .await
@@ -67,7 +67,7 @@ impl<S: Secrets> Committing<'_, S> {
         before: i64,
         at_most: u64,
     ) -> Result<u64, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .forget_tombstones_of_tickets_retired_before(
                     transaction,

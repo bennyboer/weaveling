@@ -1,7 +1,7 @@
 use access::AccessError;
 use authorizing::AuthorizerError;
 use thiserror::Error;
-use transacting::{Failure, LostRace};
+use transactions::{Failure, LostRace};
 
 use crate::catalog::CatalogError;
 use crate::redelivering::RedeliveringError;

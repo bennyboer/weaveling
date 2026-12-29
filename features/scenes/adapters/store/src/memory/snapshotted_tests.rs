@@ -1,7 +1,7 @@
 use scenes_core::SceneStore;
 use serde_json::json;
 use snapshots::Snapshotted;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use super::InMemorySceneStore;
 use crate::suite;

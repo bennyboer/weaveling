@@ -4,8 +4,8 @@ use sqlx::migrate::Migrator;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use tombstones::{SqliteTombstones, Tombstones};
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 const REMEMBER: &str = "
     INSERT INTO board_summaries (board, project)

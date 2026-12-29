@@ -6,7 +6,7 @@ use members_contract::{
     DISBANDED, FOUNDED, JOINED, LEFT, MembersEventDTO, REMOVED, ROLE_CHANGED, role,
 };
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct RememberProjectMembersListener {
     accounts: AccountsCore,

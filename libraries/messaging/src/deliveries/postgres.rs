@@ -220,7 +220,7 @@ impl Deliveries for PostgresDeliveries {
             return Ok(());
         }
 
-        transacting::postgres::retried(|| self.enqueued_together(deliveries))
+        transactions::postgres::retried(|| self.enqueued_together(deliveries))
             .await
             .map_err(unreachable)
     }
@@ -232,7 +232,7 @@ impl Deliveries for PostgresDeliveries {
         at_most: i64,
     ) -> Result<Vec<Queued>, DeliveryError> {
         let claim = Claim::drawn();
-        let claimed = transacting::postgres::retried(|| {
+        let claimed = transactions::postgres::retried(|| {
             sqlx::query(CLAIM_DUE)
                 .bind(clock::in_microseconds(now))
                 .bind(clock::in_microseconds(now + CLAIM_FOR))
@@ -265,7 +265,7 @@ impl Deliveries for PostgresDeliveries {
     }
 
     async fn mark_as_handled(&self, queued: &Queued) -> Result<(), DeliveryError> {
-        transacting::postgres::retried(|| {
+        transactions::postgres::retried(|| {
             sqlx::query(HANDLED)
                 .bind(queued.id)
                 .bind(queued.claim.as_uuid())
@@ -283,7 +283,7 @@ impl Deliveries for PostgresDeliveries {
         why: &str,
         again_at: OffsetDateTime,
     ) -> Result<(), DeliveryError> {
-        transacting::postgres::retried(|| {
+        transactions::postgres::retried(|| {
             sqlx::query(REFUSED)
                 .bind(queued.id)
                 .bind(clock::in_microseconds(again_at))
@@ -302,7 +302,7 @@ impl Deliveries for PostgresDeliveries {
         queued: &Queued,
         announced: &[(ListenerName, Message)],
     ) -> Result<(), DeliveryError> {
-        transacting::postgres::retried(|| self.gave_up_together(queued, announced))
+        transactions::postgres::retried(|| self.gave_up_together(queued, announced))
             .await
             .map_err(unreachable)
     }

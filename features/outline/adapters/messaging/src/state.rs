@@ -12,7 +12,7 @@ use outline_contract::{
 };
 use outline_core::{KIND, Outline, OutlineId, OutlinesCore};
 use serde::de::IgnoredAny;
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct TellStateListener {
     outlines: OutlinesCore,

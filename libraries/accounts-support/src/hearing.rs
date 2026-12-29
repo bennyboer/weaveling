@@ -3,7 +3,7 @@ use std::error::Error;
 use async_trait::async_trait;
 use eventsourcing::AccountId;
 use time::OffsetDateTime;
-use transacting::{Failure, LostRace, Transaction, Transactions};
+use transactions::{Failure, LostRace, Transaction, Transactions};
 
 use crate::{AccountsError, KnownAccounts};
 
@@ -56,7 +56,7 @@ impl<T: KeepsAccountNames> HearsAccountNames for T {
         account: &AccountId,
         name: &str,
     ) -> Result<(), T::Refused> {
-        transacting::joining!(self.transactions(), within, |transaction| {
+        transactions::joining!(self.transactions(), within, |transaction| {
             self.kept_accounts()
                 .remember_name(transaction, account, name)
                 .await?;
@@ -72,7 +72,7 @@ impl<T: KeepsAccountNames> HearsAccountNames for T {
         account: &AccountId,
         at: OffsetDateTime,
     ) -> Result<(), T::Refused> {
-        transacting::joining!(self.transactions(), within, |transaction| {
+        transactions::joining!(self.transactions(), within, |transaction| {
             self.kept_accounts()
                 .forget(transaction, account, at)
                 .await?;

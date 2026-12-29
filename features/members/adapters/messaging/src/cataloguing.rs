@@ -3,7 +3,7 @@ use inbox::KeptHandler;
 use members_contract::EVERY_MEMBERS;
 use members_core::{MembersCore, ProjectLink};
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct CatalogueMembersListener {
     members: MembersCore,
@@ -52,7 +52,7 @@ mod tests {
     use messaging::{Listener, RoutingKey};
     use serde_json::json;
     use time::OffsetDateTime;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use inbox::{InMemoryInbox, Inboxed};
 

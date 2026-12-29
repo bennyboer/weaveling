@@ -1,4 +1,4 @@
-use transacting::{Transaction, Transactions, Tried};
+use transactions::{Transaction, Transactions, Tried};
 
 use guests_core::{
     CatalogError, GuestInvitationCatalog, GuestInvitationId, GuestInvitationSummary,
@@ -55,7 +55,7 @@ impl<I: GuestInvitationCatalog> Committing<'_, I> {
         &self,
         summary: &GuestInvitationSummary,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.invitations
                 .remember(transaction, summary)
                 .await
@@ -67,7 +67,7 @@ impl<I: GuestInvitationCatalog> Committing<'_, I> {
     }
 
     pub(crate) async fn forget(&self, invitation: &GuestInvitationId, at: OffsetDateTime) {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.invitations
                 .forget(transaction, invitation, at)
                 .await
@@ -80,7 +80,7 @@ impl<I: GuestInvitationCatalog> Committing<'_, I> {
     }
 
     pub(crate) async fn forget_tombstones(&self, before: OffsetDateTime, at_most: u64) -> u64 {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.tombstones
                 .forget_laid_before(transaction, before, at_most)
                 .await

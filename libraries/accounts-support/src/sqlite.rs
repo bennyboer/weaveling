@@ -7,8 +7,8 @@ use speech::Language;
 use sqlx::migrate::Migrator;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 use crate::{
     AccountAddresses, AccountLanguages, AccountNames, AccountPeople, AccountsError, KnownAccounts,
@@ -306,7 +306,7 @@ impl AccountPeople for SqliteAccountPeople {
 mod tests {
     use async_trait::async_trait;
     use test_harness::SqliteFixture;
-    use transacting::{SqliteTransactions, Transactions};
+    use transactions::{SqliteTransactions, Transactions};
 
     use tombstones::{SqliteTombstones, Tombstones};
 

@@ -9,7 +9,7 @@ use inbox::{InMemoryInbox, Inboxed, KeptHandler};
 use messaging::{Listener, Message, RoutingKey};
 use projects_contract::{RENAMED, STARTED};
 use serde_json::{Value, json};
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::wiring::{self, THE_LOOM, Wired};
 

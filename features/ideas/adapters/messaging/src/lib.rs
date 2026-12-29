@@ -13,7 +13,7 @@ use ideas_contract::{CAPTURED, DISCARDED, RETITLED};
 use ideas_core::{IdeaId, IdeasCore};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct CatalogueIdeasListener {
     ideas: IdeasCore,

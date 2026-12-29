@@ -1,8 +1,8 @@
 use assets_core::{AccountLimits, CatalogError};
 use async_trait::async_trait;
 use eventsourcing::AccountId;
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 const LIMIT_OF: &str = "SELECT most FROM asset_account_limits WHERE account = $1";
 
@@ -76,7 +76,7 @@ mod tests {
     use async_trait::async_trait;
     use sqlx::PgPool;
     use test_harness::PostgresFixture;
-    use transacting::{PostgresTransactions, Transactions};
+    use transactions::{PostgresTransactions, Transactions};
 
     use super::*;
     use crate::account_limits_suite::Workbench;

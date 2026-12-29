@@ -21,7 +21,7 @@ use notifications_core::{
 use serde_json::Value;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 struct Served {
     notifications: NotificationsCore,

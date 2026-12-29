@@ -17,17 +17,17 @@ inbox = { version = "0.1.0", path = "../inbox", package = "weaveling-inbox" }
 authorizing = { version = "0.1.0", path = "../authorizing", package = "weaveling-authorizing" }
 chores = { version = "0.1.0", path = "../chores", package = "weaveling-chores" }
 clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
-admitting = { version = "0.1.0", path = "../admitting", package = "weaveling-admitting" }
+admission = { version = "0.1.0", path = "../admission", package = "weaveling-admission" }
 eventsourcing = { version = "0.1.0", path = "../eventsourcing", package = "weaveling-eventsourcing" }
 live = { version = "0.1.0", path = "../live", package = "weaveling-live" }
 outbox = { version = "0.1.0", path = "../outbox", package = "weaveling-outbox" }
 snapshots = { version = "0.1.0", path = "../snapshots", package = "weaveling-snapshots" }
-transacting = { version = "0.1.0", path = "../transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../transactions", package = "weaveling-transactions" }
 messaging = { version = "0.1.0", path = "../messaging", package = "weaveling-messaging" }
 
 [features]
-postgres = ["dep:sqlx", "eventsourcing/postgres", "outbox/postgres", "transacting/postgres", "access/postgres", "inbox/postgres"]
-sqlite = ["dep:sqlx", "sqlx/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "transacting/sqlite", "access/sqlite", "inbox/sqlite"]
+postgres = ["dep:sqlx", "eventsourcing/postgres", "outbox/postgres", "transactions/postgres", "access/postgres", "inbox/postgres"]
+sqlite = ["dep:sqlx", "sqlx/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "transactions/sqlite", "access/sqlite", "inbox/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

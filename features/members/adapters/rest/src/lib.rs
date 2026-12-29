@@ -3,8 +3,8 @@ mod transformer;
 use std::error::Error;
 use std::sync::Arc;
 
-use admitting::Caller::SignedIn;
-use admitting::{RouteOptions, Routes, TimeLimit};
+use admission::Caller::SignedIn;
+use admission::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
 use authorizing::AccessWatch;
 use axum::extract::{Path, Query, State};
@@ -277,7 +277,7 @@ mod tests {
     use members_catalog::InMemoryMembershipCatalog;
     use serde_json::{Value, json};
     use time::OffsetDateTime;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use super::*;
 

@@ -27,7 +27,7 @@ use authorizing::Act;
 use eventsourcing::{AccountId, Version};
 use thiserror::Error;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 #[derive(Debug, Error)]
 pub enum AccessError {

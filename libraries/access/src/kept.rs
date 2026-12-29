@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use authorizing::{AccessChanges, AccessWatch, Act, Authorizer, AuthorizerError, Readable};
 use eventsourcing::{AccountId, Agent, Version};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::{AccessError, KnownAccess, Role};
 
@@ -308,7 +308,7 @@ mod tests {
     use std::time::Duration;
 
     use eventsourcing::GuestId;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::InMemoryAccess;

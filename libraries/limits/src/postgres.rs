@@ -70,7 +70,7 @@ impl PostgresThrottles {
                 .map(|before| i32::try_from(before.counted))
                 .transpose()
                 .map_err(unreachable)?;
-            let written = transacting::postgres::retried(|| {
+            let written = transactions::postgres::retried(|| {
                 match (before, counted_before) {
                     (Some(before), Some(counted_before)) => sqlx::query(NEXT)
                         .bind(guarded)
@@ -152,7 +152,7 @@ impl Throttles for PostgresThrottles {
     }
 
     async fn clear(&self, guarded: &str, about: &str) -> Result<(), ThrottlesError> {
-        transacting::postgres::retried(|| {
+        transactions::postgres::retried(|| {
             sqlx::query(CLEAR)
                 .bind(guarded)
                 .bind(about)

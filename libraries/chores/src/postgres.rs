@@ -47,7 +47,7 @@ impl ChoreLeases for PostgresChoreLeases {
         now: OffsetDateTime,
         until: OffsetDateTime,
     ) -> Result<Lease, ChoreLeasesError> {
-        let taken: Option<i64> = transacting::postgres::retried(|| {
+        let taken: Option<i64> = transactions::postgres::retried(|| {
             sqlx::query_scalar(TAKE)
                 .bind(lease)
                 .bind(clock::in_microseconds(now))
@@ -59,7 +59,7 @@ impl ChoreLeases for PostgresChoreLeases {
         if taken.is_some() {
             return Ok(Lease::Taken);
         }
-        let held_until: Option<i64> = transacting::postgres::retried(|| {
+        let held_until: Option<i64> = transactions::postgres::retried(|| {
             sqlx::query_scalar(HELD_UNTIL)
                 .bind(lease)
                 .fetch_optional(&self.pool)
@@ -71,7 +71,7 @@ impl ChoreLeases for PostgresChoreLeases {
     }
 
     async fn hand_back(&self, lease: &str) -> Result<bool, ChoreLeasesError> {
-        let handed_back = transacting::postgres::retried(|| {
+        let handed_back = transactions::postgres::retried(|| {
             sqlx::query(HAND_BACK).bind(lease).execute(&self.pool)
         })
         .await

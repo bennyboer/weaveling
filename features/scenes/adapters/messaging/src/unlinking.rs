@@ -2,7 +2,7 @@ use ideas_contract::{CAPTURED, DISCARDED, IdeaEventDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use scenes_core::ScenesCore;
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct UnlinkOnDiscardListener {
     scenes: ScenesCore,

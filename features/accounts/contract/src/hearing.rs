@@ -2,7 +2,7 @@
 ///
 /// The listener hears when an account becomes an operator, stops being one, or is deleted.
 /// It passes each change to the feature's core through `access::HearsOperators`.
-/// The listener's code uses `access`, `async-trait`, `eventpublishing`, `eventsourcing`, `inbox`, `messaging` and `transacting`.
+/// The listener's code uses `access`, `async-trait`, `eventpublishing`, `eventsourcing`, `inbox`, `messaging` and `transactions`.
 /// So the feature's messaging crate must depend on these crates.
 #[macro_export]
 macro_rules! access_operators_listener {
@@ -28,7 +28,7 @@ macro_rules! access_operators_listener {
 
             async fn take_in(
                 &self,
-                transaction: &mut transacting::Transaction,
+                transaction: &mut transactions::Transaction,
                 message: &messaging::Message,
             ) -> Result<(), messaging::Failure> {
                 let told = eventpublishing::published_in::<$crate::AccountEventDTO>(message)?;

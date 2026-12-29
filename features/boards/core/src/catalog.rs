@@ -3,7 +3,7 @@ use std::error::Error;
 use async_trait::async_trait;
 use thiserror::Error;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::board::{Board, IdeaLink, ProjectLink};
 use crate::id::BoardId;

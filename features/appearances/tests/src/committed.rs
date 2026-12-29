@@ -1,7 +1,7 @@
 use appearances_core::{AppearanceCatalog, CatalogError, Place, ProjectLink, Subject};
 use async_trait::async_trait;
 use time::OffsetDateTime;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 #[async_trait]
 pub trait Committed {

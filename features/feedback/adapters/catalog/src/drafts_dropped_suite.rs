@@ -2,7 +2,7 @@ use eventsourcing::Version;
 use feedback_core::{CatalogError, ClosedReadingCopy, DraftsDropped, ReadingCopyLink};
 use readings_support::KnownReadingCopies;
 use time::OffsetDateTime;
-use transacting::Tried;
+use transactions::Tried;
 
 use crate::workbench::Committing;
 
@@ -26,7 +26,7 @@ fn closed(copy: &str, closed_at: i64) -> ClosedReadingCopy {
 
 impl<C: BesideTheCopies> Committing<'_, C> {
     async fn opened(&self, copy: &str, until: Option<i64>, version: u64) {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .copies()
                 .remember_opening(
@@ -46,7 +46,7 @@ impl<C: BesideTheCopies> Committing<'_, C> {
     }
 
     async fn deleted(&self, copy: &str, when: i64) {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .copies()
                 .forget(transaction, copy, at(when))
@@ -65,7 +65,7 @@ impl<C: BesideTheCopies> Committing<'_, C> {
     }
 
     async fn tombstones_forgotten(&self) {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.tombstones
                 .forget_laid_before(transaction, at(1_000_000), 100)
                 .await
@@ -78,7 +78,7 @@ impl<C: BesideTheCopies> Committing<'_, C> {
     }
 
     async fn dropped(&self, closed: &ClosedReadingCopy) {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .drafts_dropped()
                 .mark_drafts_dropped(transaction, closed)

@@ -1,6 +1,6 @@
 use std::error::Error;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use async_trait::async_trait;
 use eventsourcing::Version;

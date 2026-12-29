@@ -8,8 +8,8 @@ use sqlx::migrate::Migrator;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use tombstones::{SqliteTombstones, Tombstones};
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 const LEDGER: &str = "_sqlx_migrations_scene_catalog";
 

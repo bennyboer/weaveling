@@ -4,7 +4,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use projects_contract::{DELETED, ProjectEventDTO, RENAMED, STARTED};
 use projects_support::HearsProjects;
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Hears the names projects go by, so an account finds what was shared with it by the name of the work;
 /// once a project is deleted, its name is forgotten.
@@ -68,7 +68,7 @@ mod tests {
     use projects_support::{InMemoryKnownProjects, ProjectNames};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use tombstones::InMemoryTombstones;
 

@@ -3,7 +3,7 @@ use clock::Clock;
 use eventsourcing::{GuestId, Version};
 use readings_support::{HearsReadingCopies, KeepsReadingCopies, KnownReadingCopies};
 use time::OffsetDateTime;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::catalog::KnownReadingCopy;
 use crate::error::FeedbackError;
@@ -51,7 +51,7 @@ impl FeedbackCore {
         name: &str,
         version: u64,
     ) -> Result<(), FeedbackError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.guests
                 .keep_name(transaction, guest, name, version)
                 .await?;
@@ -68,7 +68,7 @@ impl FeedbackCore {
         guest: &GuestId,
         at: OffsetDateTime,
     ) -> Result<(), FeedbackError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.guests.forget(transaction, guest, at).await?;
 
             Ok(())
@@ -84,7 +84,7 @@ impl FeedbackCore {
         known_since: OffsetDateTime,
         version: u64,
     ) -> Result<(), FeedbackError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.project_guests
                 .keep_joined_guest(transaction, known, guest, known_since, version)
                 .await?;
@@ -103,7 +103,7 @@ impl FeedbackCore {
         known_since: OffsetDateTime,
         version: u64,
     ) -> Result<(), FeedbackError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.project_guests
                 .keep_consent_to_mentions(transaction, known, consents, known_since, version)
                 .await?;
@@ -121,7 +121,7 @@ impl FeedbackCore {
         known_since: OffsetDateTime,
         version: u64,
     ) -> Result<(), FeedbackError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.project_guests
                 .let_go_of_guest(transaction, known, guest, known_since, version)
                 .await?;
@@ -137,7 +137,7 @@ impl FeedbackCore {
         known: &KnownProjectGuestLink,
         at: OffsetDateTime,
     ) -> Result<(), FeedbackError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.project_guests.forget(transaction, known, at).await?;
 
             Ok(())
@@ -155,7 +155,7 @@ impl FeedbackCore {
         known: &KnownReadingCopy,
         version: u64,
     ) -> Result<(), FeedbackError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             HearsReadingCopies::remember_reading_copy_opening(
                 self,
                 Some(&mut *transaction),
@@ -187,7 +187,7 @@ impl FeedbackCore {
         copy: &ReadingCopyLink,
         at: OffsetDateTime,
     ) -> Result<(), FeedbackError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             HearsReadingCopies::forget_reading_copy(
                 self,
                 Some(&mut *transaction),
@@ -227,7 +227,7 @@ impl FeedbackCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, FeedbackError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let laid = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)

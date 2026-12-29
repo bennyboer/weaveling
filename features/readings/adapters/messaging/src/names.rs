@@ -4,7 +4,7 @@ use eventsourcing::AccountId;
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use readings_core::ReadingsCore;
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct RememberAccountNamesListener {
     readings: ReadingsCore,

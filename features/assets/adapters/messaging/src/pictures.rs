@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use eventsourcing::{AccountId, Version};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Records which image each account shows as its picture, so that image is not deleted while in use.
 /// When the account asks for it, the picture shown before is deleted, if nothing else uses it.

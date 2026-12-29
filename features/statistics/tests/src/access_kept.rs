@@ -14,7 +14,7 @@ use statistics_catalog::InMemoryWordCountCatalog;
 use statistics_core::{StatisticsCore, StatisticsError, StatisticsStores};
 use statistics_messaging::{RememberRolesListener, RememberStandingListener};
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 const THE_LOOM: &str = "project_loom";
 

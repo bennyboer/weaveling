@@ -7,7 +7,7 @@ use authorizing::Authorizer;
 use eventsourcing::{AccountId, Version};
 use scenes_core::ScenesCore;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Who may do what, as the feature heard it.
 /// It fails while the list is down.

@@ -1,6 +1,6 @@
 use assets_core::AccountLimits;
 use eventsourcing::AccountId;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {

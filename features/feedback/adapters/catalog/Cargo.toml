@@ -13,15 +13,15 @@ time = { workspace = true, features = ["serde-well-known"] }
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 snapshots = { version = "0.1.0", path = "../../../../libraries/snapshots", package = "weaveling-snapshots" }
-transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
 readings-support = { version = "0.1.0", path = "../../../../libraries/readings-support", package = "weaveling-readings-support" }
 tombstones = { version = "0.1.0", path = "../../../../libraries/tombstones", package = "weaveling-tombstones" }
 
 feedback-core = { version = "0.1.0", path = "../../core", package = "weaveling-feedback-core" }
 
 [features]
-postgres = ["dep:sqlx", "transacting/postgres", "tombstones/postgres", "readings-support/postgres"]
-sqlite = ["dep:sqlx", "sqlx/sqlite", "transacting/sqlite", "tombstones/sqlite", "readings-support/sqlite"]
+postgres = ["dep:sqlx", "transactions/postgres", "tombstones/postgres", "readings-support/postgres"]
+sqlite = ["dep:sqlx", "sqlx/sqlite", "transactions/sqlite", "tombstones/sqlite", "readings-support/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

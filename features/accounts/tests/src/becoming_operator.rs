@@ -8,7 +8,7 @@ use accounts_core::{
 use accounts_secrets::InMemorySecrets;
 use async_trait::async_trait;
 use speech::Language;
-use transacting::{InMemoryTransactions, Transaction};
+use transactions::{InMemoryTransactions, Transaction};
 
 use crate::wiring;
 use crate::wiring::{HER_PASSWORD, Wired};

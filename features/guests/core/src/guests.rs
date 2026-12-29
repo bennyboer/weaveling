@@ -15,7 +15,7 @@ use projects_support::{KnownProjects, ProjectNames};
 use readings_support::HearsReadingCopies;
 use time::{Duration, OffsetDateTime};
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::catalog::{
     GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary, GuestSummary,
@@ -326,7 +326,7 @@ impl GuestsCore {
             known: None,
         };
 
-        let issued = transacting::retrying!(&*self.transactions, |transaction| {
+        let issued = transactions::retrying!(&*self.transactions, |transaction| {
             let key = AggregateId::from(&id);
             self.invitation_events
                 .begin(
@@ -365,7 +365,7 @@ impl GuestsCore {
         )
         .await?;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.invitation_events
                 .execute(transaction, &key, GuestInvitationCommand::Withdraw, agent)
                 .await?;
@@ -416,7 +416,7 @@ impl GuestsCore {
         subject: &Subject,
         at: OffsetDateTime,
     ) -> Result<(), GuestsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let invitations = self
                 .invitations
                 .invitations_on(Some(&mut *transaction), subject)
@@ -461,7 +461,7 @@ impl GuestsCore {
         }
         ended.truncate(at_most);
         for invitation in &ended {
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 self.invitation_events
                     .execute(
                         transaction,
@@ -486,7 +486,7 @@ impl GuestsCore {
             .shut_out_unsettled_before(self.clock.now() - SHUT_OUT_SETTLES_AFTER, at_most)
             .await?;
         for guest in &due {
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 self.guest_events
                     .execute(
                         transaction,
@@ -514,7 +514,7 @@ impl GuestsCore {
             for guest in self.guests.joined_through(invitation).await? {
                 self.forget_guest(&guest, false).await?;
             }
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 self.forget_invitation_whole(transaction, invitation).await
             })?;
         }
@@ -532,7 +532,7 @@ impl GuestsCore {
     ) -> Result<(), GuestsError> {
         let key = AggregateId::from(invitation);
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             if let Some(digest) = prevented_by {
                 let Some(_) = self
                     .invitation_events
@@ -591,7 +591,7 @@ impl GuestsCore {
         guest: &GuestId,
         delete_comments: bool,
     ) -> Result<(), GuestsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.forget_guest_within(transaction, guest, delete_comments)
                 .await
         })
@@ -644,7 +644,7 @@ impl GuestsCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, GuestsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let laid = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)
@@ -733,7 +733,7 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         id: &GuestInvitationId,
     ) -> Result<(), GuestsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let key = AggregateId::from(id);
             let Some(mut standing) = self
                 .invitation_events
@@ -800,7 +800,7 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         id: &GuestId,
     ) -> Result<(), GuestsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let Some(standing) = self
                 .guest_events
                 .latest_if_any(Some(&mut *transaction), &AggregateId::from(id))

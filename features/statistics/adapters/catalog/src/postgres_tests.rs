@@ -5,7 +5,7 @@ use sqlx::PgPool;
 use statistics_core::{CatalogError, ProjectLink, SceneLink, WordCountCatalog};
 use test_harness::PostgresFixture;
 use tombstones::{PostgresTombstones, Tombstones};
-use transacting::{PostgresTransactions, Transactions, Tried};
+use transactions::{PostgresTransactions, Transactions, Tried};
 
 use crate::postgres;
 use crate::postgres::PostgresWordCountCatalog;
@@ -77,7 +77,7 @@ async fn keeping_and_forgetting_a_scene_at_once_never_leaves_a_deleted_scene_cou
         let (kept_scene, forgotten_scene, of) = (scene.clone(), scene, project.clone());
         let (kept, forgotten) = tokio::join!(
             tokio::spawn(async move {
-                transacting::retrying!(&*kept_in, |transaction| {
+                transactions::retrying!(&*kept_in, |transaction| {
                     keeping
                         .keep(transaction, &kept_scene, &of, 42, 1)
                         .await
@@ -86,7 +86,7 @@ async fn keeping_and_forgetting_a_scene_at_once_never_leaves_a_deleted_scene_cou
                 })
             }),
             tokio::spawn(async move {
-                transacting::retrying!(&*forgotten_in, |transaction| {
+                transactions::retrying!(&*forgotten_in, |transaction| {
                     forgetting
                         .forget_scene(transaction, &forgotten_scene, clock::at(5_000))
                         .await

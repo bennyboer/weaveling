@@ -2,7 +2,7 @@ use readings_core::{
     Block, CatalogError, Contents, Marks, Part, ProjectLink, ReadingCopyContents, ReadingCopyId,
     Run, SceneLink, SectionLink,
 };
-use transacting::Tried;
+use transactions::Tried;
 
 use crate::suite::Committing;
 
@@ -12,7 +12,7 @@ impl<C: ReadingCopyContents> Committing<'_, C> {
         copy: &ReadingCopyId,
         contents: &Contents,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .keep(transaction, copy, contents)
                 .await
@@ -24,7 +24,7 @@ impl<C: ReadingCopyContents> Committing<'_, C> {
     }
 
     pub async fn forget_contents(&self, copy: &ReadingCopyId) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget(transaction, copy)
                 .await

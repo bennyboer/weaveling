@@ -4,7 +4,7 @@ use appearances_core::{
 use serde_json::json;
 use snapshots::Snapshotted;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use super::InMemoryAppearanceCatalog;
 

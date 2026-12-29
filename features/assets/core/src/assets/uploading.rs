@@ -1,7 +1,7 @@
 use authorizing::Act;
 use eventsourcing::{AccountId, Agent, AggregateId, Standing};
 use limits::{Admission, RateLimit};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::asset::{Asset, AssetCommand, Owner, ProjectLink};
 use crate::assets::AssetsCore;
@@ -126,7 +126,7 @@ impl AssetsCore {
         let prepared = preparing::aside(move || images.prepared(&uploaded)).await?;
         let counted_against = CountedAgainst::of(&owner, agent);
         let total_size = prepared.total_size();
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.assert_within_limits(transaction, &counted_against, total_size)
                 .await
         })?;
@@ -220,7 +220,7 @@ impl AssetsCore {
     ) -> Result<(), AssetsError> {
         let total_size = prepared.total_size();
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.assert_within_limits(transaction, counted_against, total_size)
                 .await?;
             self.events

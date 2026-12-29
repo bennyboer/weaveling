@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use access::Role;
 use async_trait::async_trait;
-use belonging::InMemoryBelongings;
+use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent};
 use messaging::{FakePublisher, Listener, Message, RoutingKey};
@@ -19,7 +19,7 @@ use scenes_messaging::DeleteOnProjectDeletedListener;
 use scenes_store::InMemorySceneStore;
 use serde_json::json;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transaction, Transactions};
+use transactions::{InMemoryTransactions, Transaction, Transactions};
 
 use crate::kept::Kept;
 

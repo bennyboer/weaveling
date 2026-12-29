@@ -3,8 +3,8 @@ use eventsourcing::Agent;
 use sqlx::migrate::Migrator;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 use crate::{GuestAccessError, KnownGuestAccess, Subject, kept_as};
 
@@ -257,7 +257,7 @@ impl KnownGuestAccess for PostgresGuestAccess {
 mod tests {
     use async_trait::async_trait;
     use test_harness::PostgresFixture;
-    use transacting::{PostgresTransactions, Transactions};
+    use transactions::{PostgresTransactions, Transactions};
 
     use tombstones::{PostgresTombstones, Tombstones};
 

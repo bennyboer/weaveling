@@ -48,7 +48,7 @@ impl AccountsCore {
             .checked_code(&id, &email, CodePurpose::ConfirmAddress, code)
             .await?;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             if !self
                 .verifications
                 .close(transaction, &id, CodePurpose::ConfirmAddress, &code)
@@ -102,7 +102,7 @@ impl AccountsCore {
         let hashed = password.hashed_aside().await;
 
         let reset: Result<(), AccountsError> =
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 if !self
                     .verifications
                     .close(transaction, &id, CodePurpose::ResetPassword, &code)
@@ -137,7 +137,7 @@ impl AccountsCore {
         purpose: CodePurpose,
         code: &str,
     ) -> Result<CodeDigest, AccountsError> {
-        let attempt = transacting::retrying!(&*self.transactions, |transaction| {
+        let attempt = transactions::retrying!(&*self.transactions, |transaction| {
             Ok::<_, AccountsError>(
                 self.verifications
                     .attempt(transaction, id, purpose, PendingVerification::MAX_TRIES)
@@ -185,7 +185,7 @@ impl AccountsCore {
         language: Language,
     ) -> Result<(), AccountsError> {
         let (code, pending) = PendingVerification::issued(self.clock.now());
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             Ok::<_, AccountsError>(
                 self.verifications
                     .issue(transaction, id, purpose, &pending)

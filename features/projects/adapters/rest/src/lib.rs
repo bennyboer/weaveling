@@ -1,7 +1,7 @@
 mod transformer;
 
-use admitting::Caller::SignedIn;
-use admitting::{RouteOptions, Routes, TimeLimit};
+use admission::Caller::SignedIn;
+use admission::{RouteOptions, Routes, TimeLimit};
 use axum::Extension;
 use axum::Json;
 use axum::extract::{Path, State};

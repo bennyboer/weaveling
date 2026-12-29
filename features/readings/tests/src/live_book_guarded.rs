@@ -10,7 +10,7 @@ use eventsourcing::{AccountId, Agent, Version};
 use live::testing::Subscriber;
 use serde_json::Value;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::wiring::{Bench, Wired};
 

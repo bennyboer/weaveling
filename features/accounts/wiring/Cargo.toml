@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-admitting = { version = "0.1.0", path = "../../../libraries/admitting", package = "weaveling-admitting" }
+admission = { version = "0.1.0", path = "../../../libraries/admission", package = "weaveling-admission" }
 axum = { workspace = true }
 sqlx = { workspace = true, optional = true }
 
@@ -25,7 +25,7 @@ accounts-rest = { version = "0.1.0", path = "../adapters/rest", package = "weave
 accounts-secrets = { version = "0.1.0", path = "../adapters/secrets", package = "weaveling-accounts-secrets" }
 accounts-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-accounts-store" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }

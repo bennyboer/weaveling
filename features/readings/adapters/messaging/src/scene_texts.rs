@@ -3,7 +3,7 @@ use messaging::{Failure, Message};
 use projects_contract::context::PROJECT;
 use readings_core::ReadingsCore;
 use scenes_contract::{DELETED, SceneDeletedDTO, SceneTextStateDTO, TEXT_STATE_CHANGED};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::transformer;
 

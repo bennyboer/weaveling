@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use clock::Clock;
 use messaging::{ListenerName, MessageId};
 use time::OffsetDateTime;
-use transacting::{Transaction, memory};
+use transactions::{Transaction, memory};
 
 use crate::{Inbox, InboxError};
 
@@ -108,7 +108,7 @@ mod tests {
 
     use async_trait::async_trait;
     use clock::FixedClock;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::InMemoryInbox;
     use crate::suite::Workbench;

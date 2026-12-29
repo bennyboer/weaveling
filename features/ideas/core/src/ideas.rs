@@ -8,7 +8,7 @@ use limits::Limit;
 use projects_support::{KeepsProjects, KnownProjects};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::catalog::{IdeaCatalog, IdeaSummary};
 use crate::error::IdeasError;
@@ -101,7 +101,7 @@ impl IdeasCore {
         self.assert_may(agent, Act::Write, &project, || IdeasError::ProjectNotThere)
             .await?;
         self.assert_room_for_another(&project).await?;
-        let id = transacting::retrying!(&*self.transactions, |transaction| {
+        let id = transactions::retrying!(&*self.transactions, |transaction| {
             self.assert_project_still_there(transaction, &project)
                 .await?;
             self.service
@@ -139,7 +139,7 @@ impl IdeasCore {
         agent: &Agent,
     ) -> Result<Standing<Idea>, IdeasError> {
         let id = self.writable_idea(id, agent).await?;
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
@@ -160,7 +160,7 @@ impl IdeasCore {
     ) -> Result<Version, IdeasError> {
         let id = self.writable_idea(id, agent).await?;
 
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
@@ -208,7 +208,7 @@ impl IdeasCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, IdeasError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let laid = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)
@@ -227,7 +227,7 @@ impl IdeasCore {
         within: Option<&mut Transaction>,
         id: &IdeaId,
     ) -> Result<(), IdeasError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let standing = self.service.latest(Some(&mut *transaction), id).await?;
             if standing.state.is_discarded() {
                 self.catalog

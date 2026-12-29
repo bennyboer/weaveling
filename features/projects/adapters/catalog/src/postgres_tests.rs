@@ -3,7 +3,7 @@ use projects_core::{ProjectCatalog, ProjectId};
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
 use tombstones::{PostgresTombstones, Tombstones};
-use transacting::{PostgresTransactions, Transactions};
+use transactions::{PostgresTransactions, Transactions};
 
 use crate::postgres;
 use crate::postgres::PostgresProjectCatalog;

@@ -28,7 +28,7 @@ use eventsourcing::{EventStore, ForgetEndedStreams};
 use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles};
 use outbox::Outbox;
 use tombstones::ForgetOldTombstones;
-use transacting::Transactions;
+use transactions::Transactions;
 use wiring::{
     Assembled, Context, EventSourced, Feature, Heard, Snapshots, Storage, Unprepared, Wired,
 };

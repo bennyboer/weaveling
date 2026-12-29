@@ -8,7 +8,7 @@ use guests_contract::{
 use inbox::{EffectHandler, KeptHandler};
 use messaging::{Failure, Message};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 guests_contract::guest_access_listener!(
     LetGuestsGiveFeedbackListener,

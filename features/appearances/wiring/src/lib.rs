@@ -13,7 +13,7 @@ use outbox::Outbox;
 use projects_support::{InMemoryKnownProjects, KnownProjects};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transactions;
+use transactions::Transactions;
 use wiring::{Context, Feature, Heard, Snapshots, Unprepared, Wired};
 
 pub struct Ports {
@@ -131,7 +131,7 @@ impl Feature for AppearanceFeature {
     ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
             chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
-            transactions: Arc::new(transacting::PostgresTransactions::new(pool.clone())),
+            transactions: Arc::new(transactions::PostgresTransactions::new(pool.clone())),
             catalog: Arc::new(appearances_catalog::PostgresAppearanceCatalog::new(
                 pool.clone(),
             )),
@@ -161,7 +161,7 @@ impl Feature for AppearanceFeature {
     ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
             chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
-            transactions: Arc::new(transacting::SqliteTransactions::new(pool.clone())),
+            transactions: Arc::new(transactions::SqliteTransactions::new(pool.clone())),
             catalog: Arc::new(appearances_catalog::SqliteAppearanceCatalog::new(
                 pool.clone(),
             )),

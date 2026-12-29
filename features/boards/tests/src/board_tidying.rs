@@ -15,7 +15,7 @@ use ideas_contract::{DISCARDED, IdeaEventDTO};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use serde_json::json;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use crate::wiring;
 use crate::wiring::{Faltering, Wired};

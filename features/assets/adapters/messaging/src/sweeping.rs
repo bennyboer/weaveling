@@ -8,7 +8,7 @@ use eventsourcing::AccountId;
 use messaging::{Failure, Handler, Message, WithoutInbox};
 use outbox::{Origin, Outbox};
 use serde::{Deserialize, Serialize};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub const SWEEP_OWNER: &str = "follow-up.asset.sweep-owner";
 

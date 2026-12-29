@@ -4,7 +4,7 @@ use std::sync::{LazyLock, Mutex};
 
 use messaging::Message;
 use tokio::sync::watch;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::outbox::{Origin, OutboxError};
 
@@ -52,7 +52,7 @@ pub async fn forget_published(
     sqlx::query(FORGET_PUBLISHED)
         .bind(aggregate)
         .bind(kind)
-        .execute(transacting::sqlite::connection(transaction)?)
+        .execute(transactions::sqlite::connection(transaction)?)
         .await
         .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
 
@@ -69,7 +69,7 @@ pub async fn enqueue(
             .bind(origin.aggregate)
             .bind(origin.kind)
             .bind(message.routing.to_string())
-            .execute(transacting::sqlite::connection(transaction)?)
+            .execute(transactions::sqlite::connection(transaction)?)
             .await
             .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
     }
@@ -94,10 +94,10 @@ pub async fn enqueue(
         .bind(message.routing.to_string())
         .bind(message.payload.to_string())
         .bind(clock::in_microseconds(message.occurred_at))
-        .execute(transacting::sqlite::connection(transaction)?)
+        .execute(transactions::sqlite::connection(transaction)?)
         .await
         .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
-    let rung = crate::sqlite::enqueuing::ringing(&transacting::sqlite::file(transaction)?);
+    let rung = crate::sqlite::enqueuing::ringing(&transactions::sqlite::file(transaction)?);
     transaction.after_commit(async move { rung.send_modify(|rung| *rung = rung.wrapping_add(1)) });
 
     Ok(())

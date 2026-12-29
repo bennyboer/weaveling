@@ -8,8 +8,8 @@ use guests_core::{
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use tombstones::{SqliteTombstones, Tombstones};
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 use crate::kept;
 
@@ -210,7 +210,7 @@ impl KnownProjectGuestCatalog for SqliteKnownProjectGuestCatalog {
 mod tests {
     use async_trait::async_trait;
     use test_harness::SqliteFixture;
-    use transacting::{SqliteTransactions, Transactions};
+    use transactions::{SqliteTransactions, Transactions};
 
     use super::*;
     use crate::known_suite::Workbench;

@@ -3,7 +3,7 @@ use eventsourcing::AccountId;
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use readings_core::ReadingsCore;
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Forgets, once an account is deleted, that it made the reading copies it made; the copies stay with their projects.
 pub struct ForgetMakersOfDeletedAccountsListener {

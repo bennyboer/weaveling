@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::catalog::OutlinedSection;
 use crate::error::ReadingsError;
@@ -30,7 +30,7 @@ impl ReadingsCore {
         let outlined = nested(sections);
         let project = ProjectLink::from(project);
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             if self
                 .books
                 .keep_outline(transaction, &project, &outlined, version)
@@ -53,7 +53,7 @@ impl ReadingsCore {
     ) -> Result<(), ReadingsError> {
         let project = ProjectLink::from(project);
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             if self
                 .books
                 .keep_title(transaction, &project, title, version)
@@ -76,7 +76,7 @@ impl ReadingsCore {
     ) -> Result<(), ReadingsError> {
         let project = ProjectLink::from(project);
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.books
                 .keep_language(transaction, &project, language, version)
                 .await?;
@@ -92,7 +92,7 @@ impl ReadingsCore {
         project: &str,
         at: OffsetDateTime,
     ) -> Result<(), ReadingsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.books
                 .forget_book(transaction, &ProjectLink::from(project), at)
                 .await?;

@@ -6,7 +6,7 @@ use readings_core::{
     ProjectLink, Run, SceneLink, SectionLink,
 };
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// The same small book for every project, for cases about something other than how the book is kept.
 /// It keeps nothing it is told.

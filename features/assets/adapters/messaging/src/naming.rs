@@ -10,7 +10,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use outbox::Outbox;
 use projects_contract::{ProjectEventDTO, RENAMED, STARTED};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::sweeping;
 

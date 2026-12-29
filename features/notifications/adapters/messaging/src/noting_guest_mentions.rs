@@ -8,7 +8,7 @@ use notifications_core::{
     About, FeedbackLink, GuestLink, NotificationsCore, ProjectLink, Quote, Quoted, Recipient,
 };
 use speech::Language;
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Notes a notice for the address a guest without an account left, each time the guests feature tells
 /// that a piece of feedback mentions them, with the one-time token their mail signs them in with.
@@ -94,7 +94,7 @@ mod tests {
     use serde_json::json;
     use time::OffsetDateTime;
     use tombstones::InMemoryTombstones;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use notifications_core::AddressKey;
 

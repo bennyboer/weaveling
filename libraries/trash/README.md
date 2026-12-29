@@ -11,7 +11,7 @@ A feature keeps its trash in its own database, as it does with its inbox. There 
 - `put_into(transaction, kind, id, until)` puts a thing in the trash, and keeps its entry until `until`. If the thing is already there, it changes the time it is kept until.
 - `take_out(transaction, kind, id)` takes it out, and returns whether it was there.
 
-So a feature trashes a thing together with the event that says so, in one [transaction](../transacting/README.md). It restores a thing together with the event that undoes it, also in one transaction. Neither one outlives the other.
+So a feature trashes a thing together with the event that says so, in one [transaction](../transactions/README.md). It restores a thing together with the event that undoes it, also in one transaction. Neither one outlives the other.
 
 `due(at, at_most)` returns everything of every kind that is due to be purged by then, oldest first. Each result is a **`Trashed`**, with its kind and its id. It reads from the pool. *The result includes the kind, instead of the caller asking for one kind. Decided on 2026-11-02: the user chose this, so that one chore purges everything a feature trashes.*
 

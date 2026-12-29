@@ -25,7 +25,7 @@ use serde_json::json;
 use speech::Language;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transaction};
+use transactions::{InMemoryTransactions, Transaction};
 
 const BO: &str = "bo@example.org";
 

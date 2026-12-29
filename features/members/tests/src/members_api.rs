@@ -22,7 +22,7 @@ use members_messaging::{LetGoOfDeletedAccountListener, RememberPicturesListener}
 use messaging::{Listener, Message};
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 const PROJECT: &str = "project_1";
 

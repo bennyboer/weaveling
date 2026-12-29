@@ -7,7 +7,7 @@ A message can reach a listener more than once:
 - The relay may publish it again, after a crash between publishing it and marking it as published.
 - A delivery is retried after a handler failed.
 
-A listener's effects must not happen twice. So a `Delivery::Kept` listener is a **`KeptHandler`**. Its `take_in` receives a [`Transaction`](../transacting/README.md). It is called through **`Inboxed`**, which wraps it with its feature's `Transactions` and `Inbox`. A feature holds those two together as a **`Hearing`**. The `Hearing` turns each kept handler into a listener:
+A listener's effects must not happen twice. So a `Delivery::Kept` listener is a **`KeptHandler`**. Its `take_in` receives a [`Transaction`](../transactions/README.md). It is called through **`Inboxed`**, which wraps it with its feature's `Transactions` and `Inbox`. A feature holds those two together as a **`Hearing`**. The `Hearing` turns each kept handler into a listener:
 
 ```rust
 let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
@@ -22,7 +22,7 @@ For each message, `Inboxed` does this:
 3. If not, it passes the transaction to the handler.
 4. It finishes the transaction, once.
 
-*Since 2026-11-04 this runs through `transacting::retrying!`.* So if the transaction itself lost a race, the whole step is retried at once, in a fresh transaction. This happens before the delivery would offer the message again.
+*Since 2026-11-04 this runs through `transactions::retrying!`.* So if the transaction itself lost a race, the whole step is retried at once, in a fresh transaction. This happens before the delivery would offer the message again.
 
 The handler passes the transaction on to the core as `within`. So the record that the message was received commits together with the handler's effects, or not at all. The handler returns a `messaging::Failure`, as a plain handler does.
 

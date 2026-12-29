@@ -1,7 +1,7 @@
 use std::ops::Deref;
 
 use std::collections::BTreeMap;
-use transacting::{Transaction, Transactions, Tried};
+use transactions::{Transaction, Transactions, Tried};
 
 use accounts_core::{
     AccountCatalog, AccountId, AccountName, AccountSummary, CatalogError, DeletionAskedBy,
@@ -57,7 +57,7 @@ impl<C: AccountCatalog> Committing<'_, C> {
         held: Option<InProject>,
         at: OffsetDateTime,
     ) {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember_holding(
                     transaction,
@@ -77,7 +77,7 @@ impl<C: AccountCatalog> Committing<'_, C> {
     }
 
     pub async fn forget(&self, account: &AccountId) {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget(transaction, account)
                 .await
@@ -94,7 +94,7 @@ impl<C: AccountCatalog> Committing<'_, C> {
     }
 
     pub async fn disbanded_at(&self, project: &str, version: u64, at: OffsetDateTime) {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember_disbanded(transaction, project, Version::of(version), at)
                 .await
@@ -107,7 +107,7 @@ impl<C: AccountCatalog> Committing<'_, C> {
     }
 
     pub async fn forget_tombstones_laid_before(&self, before: OffsetDateTime, at_most: u64) -> u64 {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let forgotten = self
                 .catalog
                 .forget_tombstones_laid_before(transaction, before, at_most)
@@ -132,7 +132,7 @@ impl<C: AccountCatalog> Committing<'_, C> {
     }
 
     pub async fn remember(&self, summary: &AccountSummary) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember(transaction, summary)
                 .await

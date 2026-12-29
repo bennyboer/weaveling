@@ -2,7 +2,7 @@ use std::sync::Mutex;
 
 use clock::FixedClock;
 use time::OffsetDateTime;
-use transacting::{InMemoryTransactions, Transaction, Transactions};
+use transactions::{InMemoryTransactions, Transaction, Transactions};
 
 use super::*;
 use crate::memory::InMemoryEventStore;
@@ -61,7 +61,7 @@ impl Committed for EventSourcingService<Sample> {
         command: SampleCommand,
         agent: &Agent,
     ) -> Outcome<Sample> {
-        transacting::retrying!(&InMemoryTransactions::new(), |transaction| {
+        transactions::retrying!(&InMemoryTransactions::new(), |transaction| {
             self.execute(transaction, aggregate, command.clone(), agent)
                 .await
         })
@@ -1578,7 +1578,7 @@ async fn a_command_whose_snapshot_lost_a_race_is_tried_again_whole() {
         "each try rolled back whole, the command with its snapshot"
     );
     // and: it was tried as often as tries allow
-    assert_eq!(overtaken.refused(), transacting::retrying::TRIES);
+    assert_eq!(overtaken.refused(), transactions::retrying::TRIES);
 }
 
 #[tokio::test]
@@ -1877,7 +1877,7 @@ async fn a_command_gives_up_once_it_has_run_out_of_tries() {
         .expect("the sample is created");
     // and: a store refusing every try as outdated
     let service = EventSourcingService::<Sample>::new(
-        BalksOnce::wrapping(store, transacting::retrying::TRIES),
+        BalksOnce::wrapping(store, transactions::retrying::TRIES),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
     );
 
@@ -2088,7 +2088,7 @@ async fn many_commands_on_one_aggregate_at_once_all_land_however_often_they_coll
     for nth in 0..8 {
         let (service, transactions) = (service.clone(), transactions.clone());
         commanded.spawn(async move {
-            let landed: Outcome<Sample> = transacting::retrying!(&*transactions, |transaction| {
+            let landed: Outcome<Sample> = transactions::retrying!(&*transactions, |transaction| {
                 service
                     .execute(
                         transaction,
@@ -2218,7 +2218,7 @@ fn a_write_aimed_at_a_version_is_tried_once_and_one_aimed_at_none_until_it_stops
     // expect: a write aimed at a version is tried once, one aimed at none as often as tries allow
     assert_eq!(
         (tries_for(Some(Version::of(3))), tries_for(None)),
-        (1, transacting::retrying::TRIES),
+        (1, transactions::retrying::TRIES),
         "a conflict with the version named is the answer, a 412, never papered over"
     );
 }

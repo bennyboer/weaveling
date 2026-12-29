@@ -2,7 +2,7 @@ use outline_core::{Attachment, OutlineCatalog, OutlineId, ProjectLink};
 use serde_json::json;
 use snapshots::Snapshotted;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use super::InMemoryOutlineCatalog;
 use crate::suite;

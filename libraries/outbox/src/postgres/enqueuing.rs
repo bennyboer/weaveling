@@ -1,5 +1,5 @@
 use messaging::Message;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::outbox::{Origin, OutboxError};
 use crate::postgres;
@@ -31,7 +31,7 @@ pub async fn forget_published(
     sqlx::query(FORGET_PUBLISHED)
         .bind(aggregate)
         .bind(kind)
-        .execute(transacting::postgres::connection(transaction)?)
+        .execute(transactions::postgres::connection(transaction)?)
         .await
         .map_err(unreachable)?;
 
@@ -43,7 +43,7 @@ pub async fn enqueue(
     origin: Origin<'_>,
     message: &Message,
 ) -> Result<(), OutboxError> {
-    let connection = transacting::postgres::connection(transaction)?;
+    let connection = transactions::postgres::connection(transaction)?;
     if message.routing.carries_a_state() {
         sqlx::query(FORGET_PUBLISHED_STATES)
             .bind(origin.aggregate)

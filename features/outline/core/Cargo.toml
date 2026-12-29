@@ -13,14 +13,14 @@ async-trait = { workspace = true }
 thiserror = { workspace = true }
 
 ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling-ids" }
-belonging = { version = "0.1.0", path = "../../../libraries/belonging", package = "weaveling-belonging" }
+belongings = { version = "0.1.0", path = "../../../libraries/belongings", package = "weaveling-belongings" }
 projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 registry = { version = "0.1.0", path = "../../../libraries/registry", package = "weaveling-registry" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 outline-tree = { version = "0.1.0", path = "../../../libraries/outline-tree", package = "weaveling-outline-tree" }
 words = { version = "0.1.0", path = "../../../libraries/words", package = "weaveling-words" }
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 
 [dev-dependencies]

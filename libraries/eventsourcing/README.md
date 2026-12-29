@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use clock::{Clock, SystemClock};
 use eventsourcing::{Agent, AggregateId, EventSourcingService, InMemoryEventStore, Standing};
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 let clock = Arc::new(SystemClock);
 let ideas = EventSourcingService::<Idea>::new(
@@ -34,7 +34,7 @@ ideas.execute(None, &idea, IdeaCommand::Discard, &Agent::Local).await?;
 let Standing { state, version } = ideas.latest(&idea).await?;
 ```
 
-**Writes go through a transaction.** `append`, `prune_through` and `forget` take a [`transacting::Transaction`](../transacting/README.md). So a feature's other ports can join the same transaction.
+**Writes go through a transaction.** `append`, `prune_through` and `forget` take a [`transactions::Transaction`](../transactions/README.md). So a feature's other ports can join the same transaction.
 
 *A command also reads through the transaction (decided on 2026-11-02, in the integrity audit).* `read_from_within` and `latest_snapshot_within` read the stream and its newest snapshot through the transaction they are given. The service does this for `execute`, `execute_at`, `compact` and for the snapshot that falls due. This has two effects:
 
@@ -43,7 +43,7 @@ let Standing { state, version } = ideas.latest(&idea).await?;
 
 Reads outside a command, `latest` and `as_of` for queries, take no transaction. They stay on the pool.
 
-The service opens no transaction of its own and holds no `Transactions`. `begin`, `execute`, `execute_at` and `compact` take the caller's `&mut Transaction` and append in it, together with the snapshot. The commit, and any retry after a lost race, are left to the core that owns the transaction. Only the core can retry the whole unit of work. It does so with [`transacting::retrying!`](../transacting/README.md) and `tries_for(expected)`. `ServiceError` is a `LostRace` when the store returns `Outdated`. A `Failure` becomes `ServiceError::Transaction`, so it can be retried unchanged.
+The service opens no transaction of its own and holds no `Transactions`. `begin`, `execute`, `execute_at` and `compact` take the caller's `&mut Transaction` and append in it, together with the snapshot. The commit, and any retry after a lost race, are left to the core that owns the transaction. Only the core can retry the whole unit of work. It does so with [`transactions::retrying!`](../transactions/README.md) and `tries_for(expected)`. `ServiceError` is a `LostRace` when the store returns `Outdated`. A `Failure` becomes `ServiceError::Transaction`, so it can be retried unchanged.
 
 A command inside a transaction reads the stream as committed. So it does not see what the same transaction appended before it. `compact` takes its snapshot and prunes in the one transaction it is given. In memory, a write registers how to undo itself, and its messages are enqueued only once the transaction commits.
 

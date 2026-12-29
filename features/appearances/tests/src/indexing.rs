@@ -21,7 +21,7 @@ use scenes_contract::{
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 struct Wired {
     catalog: Arc<InMemoryAppearanceCatalog>,

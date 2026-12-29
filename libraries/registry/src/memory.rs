@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use transacting::{Transaction, memory};
+use transactions::{Transaction, memory};
 
 use crate::{Registry, RegistryError};
 
@@ -86,7 +86,7 @@ impl Registry for InMemoryRegistry {
 
 #[cfg(test)]
 mod tests {
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
 

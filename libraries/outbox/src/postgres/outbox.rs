@@ -7,7 +7,7 @@ use serde_json::Value;
 use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 use uuid::Uuid;
 
 use crate::outbox::{Backlog, CLAIM_FOR, Delivered, Origin, Outbox, OutboxError};
@@ -78,7 +78,7 @@ impl PostgresOutbox {
         if entries.is_empty() {
             return Ok(());
         }
-        transacting::postgres::retried(|| {
+        transactions::postgres::retried(|| {
             sqlx::query(MARK_PUBLISHED)
                 .bind(entries)
                 .bind(clock::in_microseconds(self.clock.now()))
@@ -94,7 +94,7 @@ impl PostgresOutbox {
         if entries.is_empty() {
             return;
         }
-        let released = transacting::postgres::retried(|| {
+        let released = transactions::postgres::retried(|| {
             sqlx::query(RELEASE).bind(entries).execute(&self.pool)
         })
         .await;
@@ -118,7 +118,7 @@ impl Outbox for PostgresOutbox {
 
     async fn deliver(&self, at_most: i64) -> Result<Delivered, OutboxError> {
         let now = self.clock.now();
-        let claimed = transacting::postgres::retried(|| {
+        let claimed = transactions::postgres::retried(|| {
             sqlx::query(CLAIM)
                 .bind(clock::in_microseconds(now))
                 .bind(clock::in_microseconds(now + CLAIM_FOR))
@@ -153,7 +153,7 @@ impl Outbox for PostgresOutbox {
         before: OffsetDateTime,
         at_most: i64,
     ) -> Result<u64, OutboxError> {
-        let gone = transacting::postgres::retried(|| {
+        let gone = transactions::postgres::retried(|| {
             sqlx::query(DELETE_PUBLISHED)
                 .bind(clock::in_microseconds(before))
                 .bind(at_most)
@@ -170,7 +170,7 @@ impl Outbox for PostgresOutbox {
         happened_before: OffsetDateTime,
         at_most: i64,
     ) -> Result<u64, OutboxError> {
-        let gone = transacting::postgres::retried(|| {
+        let gone = transactions::postgres::retried(|| {
             sqlx::query(DELETE_NEVER_PUBLISHED)
                 .bind(clock::in_microseconds(happened_before))
                 .bind(at_most)
@@ -183,7 +183,7 @@ impl Outbox for PostgresOutbox {
     }
 
     async fn backlog(&self) -> Result<Backlog, OutboxError> {
-        let row = transacting::postgres::retried(|| sqlx::query(BACKLOG).fetch_one(&self.pool))
+        let row = transactions::postgres::retried(|| sqlx::query(BACKLOG).fetch_one(&self.pool))
             .await
             .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
         let entries: i64 = column(&row, "entries", 0)?;

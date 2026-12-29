@@ -1,5 +1,5 @@
 use accounts_core::{AccountId, PasswordHash, SecretsError};
-use transacting::Tried;
+use transactions::Tried;
 
 use super::{Committing, Secrets};
 
@@ -9,7 +9,7 @@ impl<S: Secrets> Committing<'_, S> {
         account: &AccountId,
         password: &PasswordHash,
     ) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .keep(transaction, account, password)
                 .await

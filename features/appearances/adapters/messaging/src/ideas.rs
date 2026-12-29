@@ -2,7 +2,7 @@ use appearances_core::AppearancesCore;
 use ideas_contract::{CAPTURED, DISCARDED, IdeaEventDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct ForgetDiscardedIdeaListener {
     appearances: AppearancesCore,

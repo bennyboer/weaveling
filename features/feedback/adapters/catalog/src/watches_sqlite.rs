@@ -2,8 +2,8 @@ use async_trait::async_trait;
 use eventsourcing::AccountId;
 use feedback_core::{CatalogError, Subject, WatchCatalog};
 use sqlx::{Row, SqlitePool};
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 use crate::kept;
 

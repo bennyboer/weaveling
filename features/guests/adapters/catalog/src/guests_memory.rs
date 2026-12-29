@@ -11,7 +11,7 @@ use guests_core::{
 };
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -47,7 +47,7 @@ impl InMemoryGuestCatalog {
         let held = self.kept().clone();
         let into = self.kept.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into.lock().expect("the guests list lock poisoned") = held;
         })
         .map_err(CatalogError::backend)
@@ -255,7 +255,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
 mod tests {
     use async_trait::async_trait;
     use tombstones::{InMemoryTombstones, Tombstones};
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::InMemoryGuestCatalog;
     use crate::guests_suite::Workbench;

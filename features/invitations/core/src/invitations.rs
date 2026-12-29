@@ -12,7 +12,7 @@ use limits::{RateLimit, Throttles, TriesLimit};
 use projects_support::{KeepsProjects, KnownProjects, ProjectNames, ProjectTrash};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::catalog::{
     InvitationCatalog, InvitationSummary, InvitationToYou, ListedInvitation, Status,
@@ -183,7 +183,7 @@ impl InvitationsCore {
         self.service.assert_admitted(to, agent).await?;
         let key = self.keys.key().await?;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let summary = self
                 .service
                 .issue(
@@ -309,7 +309,7 @@ impl InvitationsCore {
     ) -> Result<(), InvitationsError> {
         self.assert_may_withdraw(by, invitation).await?;
 
-        transacting::retrying!(
+        transactions::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
@@ -424,7 +424,7 @@ impl InvitationsCore {
         invitation: &InvitationId,
         by: &Agent,
     ) -> Result<(), InvitationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             settled(self.service.accept(transaction, invitation, by).await)?;
 
             Ok(())
@@ -437,7 +437,7 @@ impl InvitationsCore {
         invitation: &InvitationId,
         reason: DeclineReason,
     ) -> Result<(), InvitationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             settled(
                 self.service
                     .decline(transaction, invitation, reason, &Agent::System)
@@ -456,7 +456,7 @@ impl InvitationsCore {
             .ok_or(InvitationsError::InvitationInvalid)?;
         self.assert_not_expired(&summary)?;
 
-        match transacting::retrying!(&*self.transactions, |transaction| {
+        match transactions::retrying!(&*self.transactions, |transaction| {
             self.service
                 .decline(
                     transaction,
@@ -499,7 +499,7 @@ impl InvitationsCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, InvitationsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let laid = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)
@@ -518,7 +518,7 @@ impl InvitationsCore {
         within: Option<&mut Transaction>,
         person: &Person,
     ) -> Result<(), InvitationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.accounts
                 .kept
                 .remember_name(transaction, &person.account, &person.name)
@@ -538,7 +538,7 @@ impl InvitationsCore {
         within: Option<&mut Transaction>,
         account: &AccountId,
     ) -> Result<(), InvitationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.accounts
                 .kept
                 .forget(transaction, account, self.clock.now())
@@ -553,7 +553,7 @@ impl InvitationsCore {
         within: Option<&mut Transaction>,
         invitation: &InvitationId,
     ) -> Result<Option<ProjectLink>, InvitationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let standing = self
                 .service
                 .latest(Some(&mut *transaction), invitation)
@@ -577,7 +577,7 @@ impl InvitationsCore {
         invitation: &InvitationId,
         project: &ProjectLink,
     ) -> Result<(), InvitationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             if self
                 .projects
                 .kept
@@ -620,7 +620,7 @@ impl InvitationsCore {
             .due_for_retiring(self.clock.now(), at_most)
             .await?;
         for invitation in &due {
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 self.service
                     .retire(transaction, invitation, &Agent::System)
                     .await
@@ -634,7 +634,7 @@ impl InvitationsCore {
         &self,
         invitation: &InvitationId,
     ) -> Result<(), InvitationsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.service
                 .withdraw(transaction, invitation, None, &Agent::System)
                 .await

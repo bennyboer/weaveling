@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use access::{AccessAuthorizer, AccessError, HearsAccess, InMemoryAccess, KnownAccess, Role};
-use admitting::Routes;
+use admission::Routes;
 use async_trait::async_trait;
 use chores::{Chore, InMemoryChoreLeases};
 use clock::Clock;
@@ -16,7 +16,7 @@ use projects_catalog::InMemoryProjectCatalog;
 use projects_core::ProjectsCore;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transaction};
+use transactions::{InMemoryTransactions, Transaction};
 use trash::InMemoryTrash;
 use wiring::{Context, Heard, Messaging, Secrets};
 

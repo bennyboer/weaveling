@@ -5,7 +5,7 @@ use clock::FixedClock;
 use sqlx::PgPool;
 use test_harness::PostgresFixture;
 use time::OffsetDateTime;
-use transacting::{PostgresTransactions, Transaction, Transactions};
+use transactions::{PostgresTransactions, Transaction, Transactions};
 
 use crate::agent::Agent;
 use crate::aggregate::AggregateId;
@@ -360,19 +360,19 @@ async fn a_stream_forgotten_while_an_append_is_under_way_is_gone_either_way() {
     // when: the sample is forgotten while that transaction finishes
     tokio::join!(
         async {
-            transacting::retrying!(&bench.transactions, |forgetting| {
+            transactions::retrying!(&bench.transactions, |forgetting| {
                 bench
                     .store
                     .forget(forgetting, &aggregate, SAMPLE)
                     .await
-                    .map_err(transacting::Tried::Refused)
+                    .map_err(transactions::Tried::Refused)
             })
             .expect("forgetting should succeed");
         },
         async {
             tokio::time::sleep(std::time::Duration::from_millis(300)).await;
             match appending.finish().await {
-                Ok(()) | Err(transacting::Failure::LostRace) => {}
+                Ok(()) | Err(transactions::Failure::LostRace) => {}
                 Err(failed) => panic!("committing should succeed or lose the race: {failed:?}"),
             }
         }

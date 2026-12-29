@@ -1,6 +1,6 @@
 use eventsourcing::AggregateId;
 use serde_json::Value;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use super::{AccountsCore, SignedIn};
 use crate::account::{Account, AccountCommand};
@@ -32,7 +32,7 @@ impl AccountsCore {
         let (secret, last_accepted) = self.totp_secret_of(key, &account).await?;
         let step = self.accepted_step(&secret, code, Some(last_accepted))?;
 
-        let answered = transacting::retrying!(&*self.transactions, |transaction| {
+        let answered = transactions::retrying!(&*self.transactions, |transaction| {
             if !self
                 .second_factors
                 .accept_step(transaction, &account, step)
@@ -91,7 +91,7 @@ impl AccountsCore {
             return Err(AccountsError::RecoveryCodeWrong);
         };
 
-        let answered = transacting::retrying!(&*self.transactions, |transaction| {
+        let answered = transactions::retrying!(&*self.transactions, |transaction| {
             if !self
                 .second_factors
                 .use_recovery_code(transaction, &account, &hash)
@@ -133,7 +133,7 @@ impl AccountsCore {
             .map_err(|_| AccountsError::KeyRefused)?;
         let begun_at = self.clock.now();
         let owing = token.digest();
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.ceremonies_under_way
                 .hold_ceremony(
                     transaction,
@@ -176,7 +176,7 @@ impl AccountsCore {
                     CeremonyFailed::Refused => AccountsError::KeyRefused,
                 })?;
 
-        let answered = transacting::retrying!(&*self.transactions, |transaction| {
+        let answered = transactions::retrying!(&*self.transactions, |transaction| {
             if !self
                 .key_credentials
                 .renew_credential(transaction, &account, &key, &renewed)
@@ -249,7 +249,7 @@ impl AccountsCore {
         account: &AccountId,
         way: PreferredWay,
     ) -> Result<(), AccountsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.carry_out_in(
                 transaction,
                 account,

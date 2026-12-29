@@ -3,17 +3,17 @@ use std::error::Error;
 use std::future;
 use std::sync::Arc;
 
-use admitting::Caller::SignedIn;
-use admitting::{RouteOptions, Routes, TimeLimit};
+use admission::Caller::SignedIn;
+use admission::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, routing};
-use ending::Ends;
 use eventsourcing::Agent;
 use live_contract::{ACCESS_CHANGED, AskedDTO, FrameDTO, ToldDTO, ended};
 use runtime::Task;
 use serde_json::Value;
+use socket_ends::Ends;
 use sockets::{Frame, Socket, Upgrade};
 use tokio::sync::mpsc;
 

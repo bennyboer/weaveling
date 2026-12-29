@@ -6,8 +6,8 @@ use feedback_core::{CatalogError, KnownGuests};
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use tombstones::{SqliteTombstones, Tombstones};
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 const NAMED: &str = "
     INSERT INTO guest_names (guest, name, version)

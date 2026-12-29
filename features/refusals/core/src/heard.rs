@@ -2,7 +2,7 @@ use access::HearsOperators;
 use async_trait::async_trait;
 use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::error::RefusalsError;
 use crate::refusals::RefusalsCore;
@@ -21,7 +21,7 @@ impl HearsOperators for RefusalsCore {
     ) -> Result<(), RefusalsError> {
         let now = self.clock.now();
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.access
                 .remember_operator(transaction, account, version, operator, now)
                 .await?;
@@ -39,7 +39,7 @@ impl RefusalsCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, RefusalsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             Ok::<_, RefusalsError>(
                 self.access
                     .forget_tombstones_laid_before(transaction, before, at_most)

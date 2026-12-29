@@ -30,7 +30,7 @@ use projects_support::InMemoryKnownProjects;
 use readings_support::InMemoryKnownReadingCopies;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transactions;
+use transactions::Transactions;
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use wiring::EventSourced;
 

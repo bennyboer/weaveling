@@ -103,7 +103,7 @@ A name never spells an English possessive as `_s_`. Write `follow_the_language_o
 
 ### A library for one feature is named `<feature>-support`
 
-A library that helps the other features use what one feature tells, keeping a copy of it with its port, its tables and the listeners' trait, is named for that feature with `-support`: `accounts-support` keeps the names accounts signed up with, `blocks-support` the blocks, `guests-support` whom a guest was let in to. A library that serves no one feature is named for what it does: `access`, `belonging`, `outline-tree`. *Decided with the user 2026-12-20.*
+A library that helps the other features use what one feature tells, keeping a copy of it with its port, its tables and the listeners' trait, is named for that feature with `-support`: `accounts-support` keeps the names accounts signed up with, `blocks-support` the blocks, `guests-support` whom a guest was let in to. A library that serves no one feature is named for what it does: `access`, `belongings`, `outline-tree`. *Decided with the user 2026-12-20.*
 
 ### A contract crate has three suffixes and no fourth
 
@@ -292,7 +292,7 @@ Nothing is kept for ever by default. A store that is never cleaned up says why. 
 ## Rust
 
 - Import types instead of qualifying them. Write `use sqlx::postgres::PgListener;`, never `sqlx::postgres::PgListener` inline. The one exception is a one-off `std::time::Duration` next to a `time::Duration` that is already in scope. Traits, enums and constants are imported the same way.
-- Call a free function through its module. Never import the function by itself. Examples: `use crate::speech;` and then `speech::said("sign-out")`, `eventpublishing::message_for(happened, body)`, `routing::get(handler)`, `use transacting::postgres;` and then `postgres::connection(transaction)`.
+- Call a free function through its module. Never import the function by itself. Examples: `use crate::speech;` and then `speech::said("sign-out")`, `eventpublishing::message_for(happened, body)`, `routing::get(handler)`, `use transactions::postgres;` and then `postgres::connection(transaction)`.
   - The path shows where the function lives.
   - Two functions with the same name need no alias. An example is a feature's `message_for` and the library's `message_for` that it wraps.
   - Sometimes the module's own name clashes with something else: with a crate of that name (`tokio::time` next to `time`), or with another module (`outbox::postgres` next to `crate::postgres`). Then the call uses the longer path.
@@ -387,7 +387,7 @@ A feature's `adapters/catalog` crate that holds one port names its files for the
   - A button that starts a change shows `aria-busy` from `unanswered()` or `unanswered_on(&id)`.
   - Code that waits on a change awaits `intended(..)`. That resolves to `Ok` or to the refusal. The waiting code handles the refusal itself. `failed` only receives refusals of changes that nobody waits on.
   - A change may no longer fit what it was made for. Its intent's `still_fits` says so. Such a change is refused and is not tried again.
-  - A list is read with `read_all`. One item is read again with `read_again(&id)`. An item is ended with `ending`.
+  - A list is read with `read_all`. One item is read again with `read_again(&id)`. An item is ended with `socket-ends`.
   - One aggregate is followed with `following` and `heard`. A view that notes changes made by others does that in `noticing_others`. It never does it for answers to its own changes.
   - Every aggregate uses a working copy. An `Act` remains only for things that create something or change nothing the client holds: signing in, signing up, a code, a reset. An `Asking` remains for reading again what no working copy holds.
 - Some things are started once by a click or a key press and ask the server. Examples are saving, inviting, signing in, and writing in a section. Such a thing is an **`Act`** (`clients/web/src/shared/networking/act.rs`). An act is built once, with its body. It is started with `act.start(about)`. While it runs, starting it again does nothing. So a double click or a held key never runs it twice. Do not keep a flag of your own, and do not write `if busy { return }`. A run of small changes that are meant to add up is different. An example is a card moved by a held arrow key. Such changes are queued instead, not dropped.

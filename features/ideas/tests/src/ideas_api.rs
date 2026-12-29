@@ -131,7 +131,7 @@ async fn a_request_from_nobody_signed_in_is_refused() {
     refused.assert_status(StatusCode::UNAUTHORIZED);
     assert_eq!(
         refused.json::<serde_json::Value>()["type"],
-        admitting::NOT_SIGNED_IN
+        admission::NOT_SIGNED_IN
     );
 }
 

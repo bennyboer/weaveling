@@ -10,7 +10,7 @@ use eventsourcing::{
 };
 use ideas_catalog::InMemoryIdeaCatalog;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use ideas_core::{
     IdeaError, IdeaEvent, IdeaId, IdeaStores, IdeaTitle, IdeasCore, IdeasError, KIND, ProjectLink,
@@ -478,7 +478,7 @@ async fn a_retitling_that_lost_a_race_is_tried_again_and_lands() {
 async fn a_retitling_that_lost_every_race_it_may_try_is_a_conflict() {
     // when: an idea is retitled over a store that loses more races than it may try
     let (retitled, title, left) = an_idea_retitled_while_failing(
-        |store| FailsAppending::losing_races(store, transacting::retrying::TRIES + 1),
+        |store| FailsAppending::losing_races(store, transactions::retrying::TRIES + 1),
         None,
     )
     .await;

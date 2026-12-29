@@ -8,7 +8,7 @@ use guests_core::{GuestId, GuestsCore};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use outbox::{Origin, Outbox};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// How a published event names an account as its agent.
 const AN_ACCOUNT: &str = "account";

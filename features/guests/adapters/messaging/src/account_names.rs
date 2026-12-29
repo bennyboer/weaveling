@@ -4,7 +4,7 @@ use eventsourcing::AccountId;
 use guests_core::GuestsCore;
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Hears the names accounts sign up with, so whoever follows a link is told who shares it;
 /// once an account is deleted, its name is forgotten, and so is every guest it joined as.
@@ -69,7 +69,7 @@ mod tests {
     use messaging::{Listener, RoutingKey};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use tombstones::InMemoryTombstones;
 

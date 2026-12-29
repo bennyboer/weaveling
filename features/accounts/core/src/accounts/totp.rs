@@ -1,5 +1,5 @@
 use super::AccountsCore;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::account::{Account, AccountCommand};
 use crate::error::AccountsError;
@@ -45,7 +45,7 @@ impl AccountsCore {
         let secret = TotpSecret::drawn();
         let sealed = key.seal(&secret, account);
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.second_factors
                 .begin_setting_up(transaction, account, &sealed)
                 .await?;
@@ -76,7 +76,7 @@ impl AccountsCore {
         let (codes, hashes) = RecoveryCode::drawn_and_hashed().await;
         let holder = self.get(None, account).await?.state;
 
-        let (token, _) = transacting::retrying!(&*self.transactions, |transaction| {
+        let (token, _) = transactions::retrying!(&*self.transactions, |transaction| {
             if !self
                 .second_factors
                 .finish_setting_up(transaction, account, &sealed, step)
@@ -156,7 +156,7 @@ impl AccountsCore {
         self.assert_password_fits(account, password).await?;
         let (codes, hashes) = RecoveryCode::drawn_and_hashed().await;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.carry_out_in(
                 transaction,
                 account,
@@ -186,7 +186,7 @@ impl AccountsCore {
     ) -> Result<SessionToken, AccountsError> {
         self.assert_password_fits(account, password).await?;
 
-        let (token, _) = transacting::retrying!(&*self.transactions, |transaction| {
+        let (token, _) = transactions::retrying!(&*self.transactions, |transaction| {
             let standing = self.get(Some(&mut *transaction), account).await?;
             self.assert_totp_set_up(&standing.state)?;
             self.forget_totp(transaction, account, &standing.state)

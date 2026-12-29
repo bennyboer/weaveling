@@ -12,7 +12,7 @@ use live::Broadcaster;
 use live::testing::Subscriber;
 use serde_json::{Value, json};
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use crate::committed::Committed;
 

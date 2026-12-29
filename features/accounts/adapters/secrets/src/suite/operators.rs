@@ -1,12 +1,12 @@
 use accounts_core::{AccountId, Dismissal, SecretsError, TokenDigest};
 use futures_util::future;
-use transacting::Tried;
+use transactions::Tried;
 
 use super::{Committing, Secrets};
 
 impl<S: Secrets> Committing<'_, S> {
     pub async fn keep_code(&self, digest: &TokenDigest) -> Result<bool, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let kept = self
                 .store
                 .keep_code(transaction, digest)
@@ -19,7 +19,7 @@ impl<S: Secrets> Committing<'_, S> {
     }
 
     pub async fn is_appointed(&self, account: &AccountId) -> Result<bool, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let appointed = self
                 .store
                 .is_appointed(transaction, account)
@@ -41,7 +41,7 @@ impl<S: Secrets> Committing<'_, S> {
         digest: &TokenDigest,
         account: &AccountId,
     ) -> Result<bool, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let done = self
                 .store
                 .take_code(transaction, digest, account)
@@ -54,7 +54,7 @@ impl<S: Secrets> Committing<'_, S> {
     }
 
     pub async fn appoint(&self, account: &AccountId) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .appoint(transaction, account)
                 .await
@@ -66,7 +66,7 @@ impl<S: Secrets> Committing<'_, S> {
     }
 
     pub async fn dismiss(&self, account: &AccountId) -> Result<Dismissal, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let done = self
                 .store
                 .dismiss(transaction, account)
@@ -83,7 +83,7 @@ impl<S: Secrets> Committing<'_, S> {
         digest: &TokenDigest,
         account: &AccountId,
     ) -> Result<bool, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let held = self
                 .store
                 .hold_code(transaction, digest, account)

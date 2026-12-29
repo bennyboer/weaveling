@@ -24,7 +24,7 @@ pub use postgres::{Databases, ServerDatabases};
 
 use std::sync::Arc;
 
-use admitting::Routes;
+use admission::Routes;
 use async_trait::async_trait;
 use authorizing::AccessChanges;
 use chores::Chore;

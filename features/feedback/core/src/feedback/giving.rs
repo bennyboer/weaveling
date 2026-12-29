@@ -125,7 +125,7 @@ impl FeedbackCore {
         agent: &Agent,
     ) -> Result<ListedFeedback, FeedbackError> {
         let piece = FeedbackId::generate(self.clock.now());
-        let begun = transacting::retrying!(&*self.transactions, |transaction| {
+        let begun = transactions::retrying!(&*self.transactions, |transaction| {
             self.service
                 .begin(transaction, piece, command.clone(), agent)
                 .await
@@ -142,7 +142,7 @@ impl FeedbackCore {
         command: FeedbackCommand,
         agent: &Agent,
     ) -> Result<ListedFeedback, FeedbackError> {
-        let changed = transacting::retrying!(&*self.transactions, |transaction| {
+        let changed = transactions::retrying!(&*self.transactions, |transaction| {
             self.service
                 .carry_out(transaction, piece, command.clone(), agent)
                 .await
@@ -184,7 +184,7 @@ impl FeedbackCore {
 
         let submissions = self.submissions_of(&drafts, agent).await?;
 
-        let submitted = transacting::retrying!(&*self.transactions, |transaction| {
+        let submitted = transactions::retrying!(&*self.transactions, |transaction| {
             self.open_reading_copies(Some(&mut *transaction), &reading_copies)
                 .await?;
             let mut submitted = Vec::new();

@@ -5,7 +5,7 @@ use guests_core::{
     KnownProjectGuestSummary, ProjectLink, ReadingCopyLink, Subject,
 };
 use tombstones::Tombstones;
-use transacting::{Transactions, Tried};
+use transactions::{Transactions, Tried};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -65,7 +65,7 @@ fn known(
 
 /// Keeps a known guest, in a transaction of its own, as the listener does.
 async fn remembered<W: Workbench>(bench: &W, summary: &KnownProjectGuestSummary) {
-    transacting::retrying!(bench.transactions(), |transaction| {
+    transactions::retrying!(bench.transactions(), |transaction| {
         bench
             .catalog()
             .remember(transaction, summary)
@@ -80,7 +80,7 @@ async fn remembered<W: Workbench>(bench: &W, summary: &KnownProjectGuestSummary)
 
 /// Forgets a known guest at a time, in a transaction of its own.
 async fn forgotten<W: Workbench>(bench: &W, known: &KnownProjectGuestId, at: i64) {
-    transacting::retrying!(bench.transactions(), |transaction| {
+    transactions::retrying!(bench.transactions(), |transaction| {
         bench
             .catalog()
             .forget(transaction, known, clock::at(at))
@@ -233,7 +233,7 @@ pub async fn a_known_guest_forgotten_again_stays_forgotten_from_the_later_time_u
     assert!(reachable(bench).await.is_empty());
 
     // when: the tombstones laid before 2,500 are let go
-    let let_go = transacting::retrying!(bench.transactions(), |transaction| {
+    let let_go = transactions::retrying!(bench.transactions(), |transaction| {
         let let_go = bench
             .tombstones()
             .forget_laid_before(transaction, clock::at(2_500), 10)

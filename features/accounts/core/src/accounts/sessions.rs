@@ -1,8 +1,8 @@
-use ending::SessionEnd;
 use limits::Limit;
+use socket_ends::SessionEnd;
 use time::OffsetDateTime;
 use tokio::sync::watch;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use super::AccountsCore;
 use crate::account::Account;
@@ -87,7 +87,7 @@ impl AccountsCore {
             None => account.signs_in_to(),
         };
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.open_session_within(transaction, id, account.clone(), stage, began)
                 .await
         })
@@ -127,7 +127,7 @@ impl AccountsCore {
         };
         if let Some(until) = signed_in.session.extended_by_use(self.clock.now()) {
             let digest = token.digest();
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 self.sessions.extend(transaction, &digest, until).await?;
 
                 Ok::<_, AccountsError>(())
@@ -211,7 +211,7 @@ impl AccountsCore {
     }
 
     async fn end_session_by_digest(&self, digest: &TokenDigest) -> Result<(), AccountsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.sessions.end(transaction, digest).await?;
 
             Ok(())

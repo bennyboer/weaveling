@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use eventsourcing::GuestId;
 use feedback_core::{CatalogError, KnownProjectGuestLink, KnownProjectGuests};
-use transacting::Tried;
+use transactions::Tried;
 
 use crate::workbench::Committing;
 
@@ -17,7 +17,7 @@ enum Told {
 
 impl<C: KnownProjectGuests> Committing<'_, C> {
     async fn told_of_known(&self, told: &Told) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             match told {
                 Told::Joined(known, guest, since, version) => {
                     self.catalog

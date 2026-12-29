@@ -4,7 +4,7 @@ use access::{AccessAuthorizer, InMemoryAccess};
 use authorizing::Authorizer;
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use snapshots::Snapshots;
-use transacting::Transactions;
+use transactions::Transactions;
 
 use crate::{Context, Unprepared};
 

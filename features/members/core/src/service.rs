@@ -6,7 +6,7 @@ use eventsourcing::{
     StoreError, Version,
 };
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::error::MembersCoreError;
 use crate::members::{Members, MembersCommand, MembersEvent, ProjectLink};
@@ -164,7 +164,7 @@ mod tests {
     use clock::FixedClock;
     use eventsourcing::{AggregateType, InMemoryEventStore, Recorded, Version};
     use time::OffsetDateTime;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
 

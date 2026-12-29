@@ -1,8 +1,8 @@
 use accounts_contract::{SESSION_COOKIE, SignInRequest, refused};
 use accounts_core::{AccountId, Session, SessionToken, Stage};
 use acting::Acting;
-use admitting::{Caller, Routes};
-use admitting::{RouteOptions, TimeLimit};
+use admission::{Caller, Routes};
+use admission::{RouteOptions, TimeLimit};
 use axum::Extension;
 use axum::http::StatusCode;
 use axum::http::header::{COOKIE, SET_COOKIE};

@@ -1,7 +1,7 @@
 use serde_json::Value;
 use sqlx::sqlite::{SqliteArguments, SqliteRow};
 use sqlx::{Row, Sqlite};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::aggregate::{AggregateId, AggregateType};
 use crate::context::AggregateContext;
@@ -95,7 +95,7 @@ impl<E> SqliteEventStore<E> {
     ) -> Result<(), StoreError> {
         query_for(DISCARD, aggregate, kind, &[through])
             .execute(
-                transacting::sqlite::connection(transaction)
+                transactions::sqlite::connection(transaction)
                     .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
             )
             .await
@@ -112,7 +112,7 @@ impl<E> SqliteEventStore<E> {
     ) -> Result<(), StoreError> {
         query_for(FORGET, aggregate, kind, &[])
             .execute(
-                transacting::sqlite::connection(transaction)
+                transactions::sqlite::connection(transaction)
                     .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
             )
             .await
@@ -132,7 +132,7 @@ impl<E> SqliteEventStore<E> {
         let query = query_for(statement, aggregate, kind, versions);
         let found = query
             .fetch_all(
-                transacting::sqlite::reader(within, &self.pool)
+                transactions::sqlite::reader(within, &self.pool)
                     .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
             )
             .await
@@ -155,7 +155,7 @@ impl<E> SqliteEventStore<E> {
         let query = query_for(statement, aggregate, kind, versions);
         let found = query
             .fetch_optional(
-                transacting::sqlite::reader(within, &self.pool)
+                transactions::sqlite::reader(within, &self.pool)
                     .map_err(|failure| StoreError::backend(aggregate, kind, failure.to_string()))?,
             )
             .await

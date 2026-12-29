@@ -1,7 +1,7 @@
 use std::future::Future;
 use std::sync::Arc;
 
-use admitting::Routes;
+use admission::Routes;
 use live::Topic;
 use messaging::Listener;
 use outbox::Outbox;

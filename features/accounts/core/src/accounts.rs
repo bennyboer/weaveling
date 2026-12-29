@@ -22,7 +22,7 @@ use projects_support::{KnownProjects, ProjectTrash};
 use time::Duration;
 use tokio::sync::watch;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 use trash::Trash;
 
 use crate::account::{Account, AccountCommand, AccountEvent};
@@ -200,7 +200,7 @@ impl AccountsCore {
         within: Option<&mut Transaction>,
         id: &AccountId,
     ) -> Result<(), AccountsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let standing = self
                 .events
                 .latest(Some(&mut *transaction), &AggregateId::from(id))

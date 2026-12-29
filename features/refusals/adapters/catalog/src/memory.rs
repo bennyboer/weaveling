@@ -10,7 +10,7 @@ use refusals_core::{
 };
 use serde_json::Value;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -43,7 +43,7 @@ impl InMemoryRefusalCatalog {
         let kept = self.read().clone();
         let into_kept = self.kept.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_kept.write().expect("refusal catalog lock poisoned") = kept;
         })
         .map_err(CatalogError::backend)
@@ -239,7 +239,7 @@ impl RefusalCatalog for InMemoryRefusalCatalog {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;

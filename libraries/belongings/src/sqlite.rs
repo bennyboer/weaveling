@@ -1,46 +1,46 @@
 use async_trait::async_trait;
-use sqlx::PgPool;
+use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::sqlite;
 
 use crate::{Belongings, BelongingsError};
 
 const REMEMBER: &str = "
     INSERT INTO belongings (kind, id, owner_kind, owner)
-    SELECT $1, $2, $3, $4
-    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = $1 AND id = $2)
+    SELECT ?1, ?2, ?3, ?4
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = ?1 AND id = ?2)
     ON CONFLICT (kind, id, owner_kind) DO UPDATE SET owner = excluded.owner
 ";
 
-const FORGET: &str = "DELETE FROM belongings WHERE kind = $1 AND id = $2";
+const FORGET: &str = "DELETE FROM belongings WHERE kind = ?1 AND id = ?2";
 
 const LAY_TOMBSTONE: &str = "
-    INSERT INTO tombstones (kind, id, laid_at) VALUES ($1, $2, $3)
+    INSERT INTO tombstones (kind, id, laid_at) VALUES (?1, ?2, ?3)
     ON CONFLICT DO NOTHING
 ";
 
 const OWNER_OF: &str =
-    "SELECT owner FROM belongings WHERE kind = $1 AND id = $2 AND owner_kind = $3";
+    "SELECT owner FROM belongings WHERE kind = ?1 AND id = ?2 AND owner_kind = ?3";
 
 const LEDGER: &str = "_sqlx_migrations_belongings";
 
 /// The table of what belongs where, with a ledger of its own beside the feature's.
 /// The tombstones' own migrations lay their table beside it.
 pub fn migrations() -> Migrator {
-    let mut laying = sqlx::migrate!("./migrations/postgres");
+    let mut laying = sqlx::migrate!("./migrations/sqlite");
     laying.dangerous_set_table_name(LEDGER);
 
     laying
 }
 
-pub struct PostgresBelongings {
-    pool: PgPool,
+pub struct SqliteBelongings {
+    pool: SqlitePool,
 }
 
-impl PostgresBelongings {
-    pub fn new(pool: PgPool) -> Self {
+impl SqliteBelongings {
+    pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
 }
@@ -50,7 +50,7 @@ fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> Belon
 }
 
 #[async_trait]
-impl Belongings for PostgresBelongings {
+impl Belongings for SqliteBelongings {
     async fn remember(
         &self,
         transaction: &mut Transaction,
@@ -64,7 +64,7 @@ impl Belongings for PostgresBelongings {
             .bind(id)
             .bind(owner_kind)
             .bind(owner)
-            .execute(postgres::connection(transaction).map_err(unreachable)?)
+            .execute(sqlite::connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
 
@@ -78,7 +78,7 @@ impl Belongings for PostgresBelongings {
         id: &str,
         at: OffsetDateTime,
     ) -> Result<(), BelongingsError> {
-        let connection = postgres::connection(transaction).map_err(unreachable)?;
+        let connection = sqlite::connection(transaction).map_err(unreachable)?;
         sqlx::query(FORGET)
             .bind(kind)
             .bind(id)

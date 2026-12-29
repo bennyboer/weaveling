@@ -6,8 +6,8 @@ use feedback_core::{CatalogError, KnownGuests};
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use tombstones::{PostgresTombstones, Tombstones};
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 const NAMED: &str = "
     INSERT INTO guest_names (guest, name, version)

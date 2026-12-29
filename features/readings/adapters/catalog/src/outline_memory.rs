@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use readings_core::{BookOutline, CatalogError, KnownBooks, OutlinedSection, ProjectLink};
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -60,7 +60,7 @@ impl InMemoryKnownBooks {
         let books = self.read().clone();
         let into_books = self.books.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_books.write().expect("outline catalog lock poisoned") = books;
         })
         .map_err(CatalogError::backend)
@@ -175,7 +175,7 @@ impl KnownBooks for InMemoryKnownBooks {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;

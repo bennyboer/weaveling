@@ -3,7 +3,7 @@ use std::sync::Arc;
 use clock::Clock;
 use eventsourcing::{Agent, AggregateId, EventSourcingService, EventStore, Standing, Version};
 use time::OffsetDateTime;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::error::IdeasError;
 use crate::id::IdeaId;

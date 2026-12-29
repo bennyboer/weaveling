@@ -27,7 +27,7 @@ impl GuestsCore {
             .name_of(None, &guest.subject)
             .await?
             .unwrap_or_default();
-        let session = transacting::retrying!(&*self.transactions, |transaction| {
+        let session = transactions::retrying!(&*self.transactions, |transaction| {
             self.begin_session(transaction, guest.id).await
         })?;
 

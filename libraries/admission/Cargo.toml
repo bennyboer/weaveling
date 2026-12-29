@@ -1,5 +1,5 @@
 [package]
-name = "weaveling-admitting"
+name = "weaveling-admission"
 version.workspace = true
 edition.workspace = true
 

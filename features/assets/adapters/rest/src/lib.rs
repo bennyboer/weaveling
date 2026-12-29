@@ -1,7 +1,7 @@
 mod transformer;
 
-use admitting::Caller::{Guest, SignedIn};
-use admitting::{RouteOptions, Routes, TimeLimit};
+use admission::Caller::{Guest, SignedIn};
+use admission::{RouteOptions, Routes, TimeLimit};
 use assets_contract::{
     AccountLimitRequest, AccountStorageDTO, AccountsStorageDTO, AssetDTO, InstanceStorageDTO,
     ProjectAssetDTO, ProjectAssetsDTO, ProjectOwnerDTO, ProjectStorageDTO, ProjectsStorageDTO,

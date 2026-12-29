@@ -3,7 +3,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use projects_contract::context::PROJECT;
 use projects_contract::{DELETED, ProjectEventDTO};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub(crate) fn project_of(message: &Message) -> Option<String> {
     eventpublishing::context_in(message)

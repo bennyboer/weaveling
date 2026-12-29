@@ -3,7 +3,7 @@ use guests_contract::{GuestEventDTO, RENAMED};
 use guests_core::{GuestId, GuestsCore};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Lets whom a project knows a guest as go by the name the guest was renamed to.
 pub struct RenameKnownProjectGuestListener {

@@ -3,7 +3,7 @@ use appearances_core::{AppearancesCore, Place, SectionLink};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use outline_contract::{ATTACHED, AttachmentDTO, DETACHED, OutlineEventDTO, SECTION_REMOVED};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct ProjectOutlineAppearancesListener {
     appearances: AppearancesCore,

@@ -5,7 +5,7 @@ use blocks_core::{
 use eventsourcing::AccountId;
 use time::{Duration, OffsetDateTime};
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 /// Where the conformance cases run: the catalogs on one backend, and its transactions.
 #[async_trait::async_trait]

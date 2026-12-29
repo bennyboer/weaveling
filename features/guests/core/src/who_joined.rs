@@ -1,6 +1,6 @@
 use eventsourcing::{Agent, AggregateId};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::error::GuestsError;
 use crate::guest::Through;
@@ -89,7 +89,7 @@ impl GuestsCore {
         )
         .await?;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.guest_events
                 .execute(transaction, &AggregateId::from(&id), command.clone(), agent)
                 .await?;

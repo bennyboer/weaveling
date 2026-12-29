@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use test_harness::PostgresFixture;
 use tombstones::{PostgresTombstones, Tombstones};
-use transacting::{PostgresTransactions, Transactions};
+use transactions::{PostgresTransactions, Transactions};
 
 use crate::postgres;
 use crate::postgres::{PostgresBlockCatalog, PostgresKnownAccounts};

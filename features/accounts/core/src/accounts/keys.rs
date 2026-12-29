@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use eventsourcing::{ServiceError, Version};
 use serde_json::Value;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use super::AccountsCore;
 use crate::account::{Account, AccountCommand, AccountError};
@@ -83,7 +83,7 @@ impl AccountsCore {
             &held,
         );
         let begun_at = self.clock.now();
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.ceremonies_under_way
                 .hold_ceremony(
                     transaction,
@@ -117,7 +117,7 @@ impl AccountsCore {
         let key = KeyId::generate(self.clock.now());
         let (codes, hashes) = RecoveryCode::drawn_and_hashed().await;
 
-        let (first, token) = transacting::retrying!(&*self.transactions, |transaction| {
+        let (first, token) = transactions::retrying!(&*self.transactions, |transaction| {
             let standing = self.get(Some(&mut *transaction), account).await?;
             let first = role == KeyRole::SecondFactor && standing.state.second_factor().is_none();
             self.keep_new_credential(transaction, account, &key, &credential)
@@ -162,7 +162,7 @@ impl AccountsCore {
     ) -> Result<(), AccountsError> {
         let name = KeyName::new(name).map_err(AccountsError::InvalidKeyName)?;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.carry_out_in(
                 transaction,
                 account,
@@ -188,7 +188,7 @@ impl AccountsCore {
     ) -> Result<SessionToken, AccountsError> {
         self.assert_password_fits(account, password).await?;
 
-        let token = transacting::retrying!(&*self.transactions, |transaction| {
+        let token = transactions::retrying!(&*self.transactions, |transaction| {
             let standing = self.get(Some(&mut *transaction), account).await?;
             self.assert_holds_key(&standing.state, key)?;
             self.key_credentials
@@ -231,7 +231,7 @@ impl AccountsCore {
             .passkey_replacing(ceremonies, account, replaced, answer)
             .await?;
 
-        let token = transacting::retrying!(&*self.transactions, |transaction| {
+        let token = transactions::retrying!(&*self.transactions, |transaction| {
             let standing = self.get(Some(&mut *transaction), account).await?;
             self.assert_holds_key(&standing.state, replaced)?;
             self.replace_credential(transaction, account, &replacement)
@@ -273,7 +273,7 @@ impl AccountsCore {
         self.assert_password_fits(account, password).await?;
         let (codes, hashes) = RecoveryCode::drawn_and_hashed().await;
 
-        let (first, token) = transacting::retrying!(&*self.transactions, |transaction| {
+        let (first, token) = transactions::retrying!(&*self.transactions, |transaction| {
             let standing = self.get(Some(&mut *transaction), account).await?;
             let Some(held) = standing.state.keys().get(key) else {
                 return Err(AccountsError::NoSuchKey);
@@ -373,7 +373,7 @@ impl AccountsCore {
     ) -> Result<Option<AskedInCeremony>, AccountsError> {
         let now = self.clock.now();
 
-        let taken = transacting::retrying!(&*self.transactions, |transaction| {
+        let taken = transactions::retrying!(&*self.transactions, |transaction| {
             Ok::<_, AccountsError>(
                 self.ceremonies_under_way
                     .take_ceremony(transaction, account, kind, owing)

@@ -11,7 +11,7 @@ use invitations_messaging::{
 use messaging::{Listener, Message, RoutingKey};
 use projects_contract::DELETED;
 use serde_json::json;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::wiring;
 use crate::wiring::Wired;

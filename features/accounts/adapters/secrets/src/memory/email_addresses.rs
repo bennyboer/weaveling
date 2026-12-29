@@ -1,7 +1,7 @@
 use accounts_core::{AccountId, EmailAddress, EmailAddresses, SecretsError};
 use async_trait::async_trait;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use super::InMemorySecrets;
 

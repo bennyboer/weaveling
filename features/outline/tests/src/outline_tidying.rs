@@ -18,7 +18,7 @@ use outline_messaging::{
 };
 use scenes_contract::{DELETED as SCENE_DELETED, SceneDeletedDTO};
 use serde_json::json;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use crate::wiring;
 use crate::wiring::Wired;

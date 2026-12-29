@@ -16,7 +16,7 @@ use projects_core::{
 use serde_json::Value;
 use time::{Duration, OffsetDateTime};
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 use trash::{InMemoryTrash, Trash, Trashed};
 
 use crate::wiring;

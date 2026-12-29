@@ -7,7 +7,7 @@ pub mod suite;
 use std::ops::Deref;
 
 use async_trait::async_trait;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::aggregate::{AggregateId, AggregateType};
 use crate::codec::Codec;
@@ -72,15 +72,15 @@ impl<S: EventStore<SampleEvent>> Committing<'_, S> {
         expected: Version,
         events: &[Recorded<SampleEvent>],
     ) -> Result<(), StoreError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .append(transaction, aggregate, kind, expected, events)
                 .await
-                .map_err(transacting::Tried::Refused)?;
+                .map_err(transactions::Tried::Refused)?;
 
             Ok(())
         })
-        .map_err(|tried: transacting::Tried<_>| {
+        .map_err(|tried: transactions::Tried<_>| {
             tried.answered(|failure| StoreError::backend(aggregate, kind, failure.to_string()))
         })
     }

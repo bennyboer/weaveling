@@ -8,7 +8,7 @@ use eventsourcing::AccountId;
 use guests_contract::{GuestInvitationEventDTO, INVITING_AGAIN_PREVENTED};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 /// Keeps a project from inviting an address, as heard that the address asked so, by its digest alone.
 pub struct BlockProjectsForAddressesListener {
@@ -115,7 +115,7 @@ mod tests {
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use tombstones::InMemoryTombstones;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use super::*;
 

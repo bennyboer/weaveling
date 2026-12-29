@@ -3,7 +3,7 @@
 /// It handles these events: founded, joined, role changed, left, removed and disbanded.
 /// An abandoning, which follows the removal of the last member, changes nobody's membership.
 ///
-/// The feature's messaging crate must depend on `access`, `async-trait`, `eventpublishing`, `eventsourcing`, `inbox`, `messaging` and `transacting`, because the listener's code uses them.
+/// The feature's messaging crate must depend on `access`, `async-trait`, `eventpublishing`, `eventsourcing`, `inbox`, `messaging` and `transactions`, because the listener's code uses them.
 #[macro_export]
 macro_rules! access_roles_listener {
     ($listener:ident, $core:ty, $name:literal) => {
@@ -31,7 +31,7 @@ macro_rules! access_roles_listener {
 
             async fn take_in(
                 &self,
-                transaction: &mut transacting::Transaction,
+                transaction: &mut transactions::Transaction,
                 message: &messaging::Message,
             ) -> Result<(), messaging::Failure> {
                 let role_named = |named: &str| -> Result<access::Role, messaging::Failure> {

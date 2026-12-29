@@ -18,7 +18,7 @@ use live::Broadcaster;
 use live::testing::Subscriber;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transaction};
+use transactions::{InMemoryTransactions, Transaction};
 
 use crate::committed::Committed;
 

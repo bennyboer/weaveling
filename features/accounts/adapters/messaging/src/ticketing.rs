@@ -4,7 +4,7 @@ use clock::text;
 use inbox::KeptHandler;
 use invitations_contract::{DECLINED, ISSUED, InvitationEventDTO, RETIRED, ScopeDTO, WITHDRAWN};
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct KeepInvitationTicketsListener {
     accounts: AccountsCore,

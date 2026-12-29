@@ -3,8 +3,8 @@ use eventsourcing::Version;
 use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
-use transacting::Transaction;
-use transacting::sqlite;
+use transactions::Transaction;
+use transactions::sqlite;
 
 use crate::columns;
 use crate::{Block, BlockLink, KnownBlocks, KnownBlocksError};
@@ -155,7 +155,7 @@ impl KnownBlocks for SqliteKnownBlocks {
 #[cfg(test)]
 mod tests {
     use test_harness::SqliteFixture;
-    use transacting::{SqliteTransactions, Transactions};
+    use transactions::{SqliteTransactions, Transactions};
 
     use tombstones::{SqliteTombstones, Tombstones};
 

@@ -10,7 +10,7 @@ use notifications_core::{
 };
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -116,7 +116,7 @@ impl InMemoryNoticeCatalog {
             .clone();
         let into_claims = self.claims.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_kept.write().expect("notice catalog lock poisoned") = kept;
             *into_claims.write().expect("notice catalog lock poisoned") = claims;
         })
@@ -374,7 +374,7 @@ fn is_of_one_of(summary: &NoticeSummary, projects: &HashSet<String>) -> bool {
 mod tests {
     use async_trait::async_trait;
     use notifications_core::{InMemoryKnownProjects, KnownProjects};
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
 

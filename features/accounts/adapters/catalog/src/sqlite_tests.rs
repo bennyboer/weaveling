@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use test_harness::SqliteFixture;
-use transacting::{SqliteTransactions, Transactions};
+use transactions::{SqliteTransactions, Transactions};
 
 use crate::sqlite;
 use crate::sqlite::SqliteAccountCatalog;

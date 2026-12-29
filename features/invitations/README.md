@@ -291,7 +291,7 @@ Issuing checks the throttle first, outside the transaction, because an admitted 
 It then appends in its own transaction.
 Issuing sends no mail; the message it writes in the same transaction tells notifications.
 
-Withdrawing and retiring run through `transacting::retrying!`. They get five tries after a lost race. None of them names a version.
+Withdrawing and retiring run through `transactions::retrying!`. They get five tries after a lost race. None of them names a version.
 Forgetting the tombstones and what has ended in `access` shares one transaction.
 
 **Every listener but the sweep is run through its inbox.**

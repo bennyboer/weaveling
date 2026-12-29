@@ -19,7 +19,7 @@ use messaging::{FakePublisher, Message};
 use outbox::{InMemoryOutbox, Outbox};
 use readings_support::InMemoryKnownReadingCopies;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 pub const THE_LOOM: &str = "project_loom";
 pub const THE_WEFT: &str = "project_weft";

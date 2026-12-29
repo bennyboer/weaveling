@@ -15,15 +15,15 @@ email = { version = "0.1.0", path = "../../../../libraries/email", package = "we
 snapshots = { version = "0.1.0", path = "../../../../libraries/snapshots", package = "weaveling-snapshots" }
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 tombstones = { version = "0.1.0", path = "../../../../libraries/tombstones", package = "weaveling-tombstones" }
-transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
 blocks-support = { version = "0.1.0", path = "../../../../libraries/blocks-support", package = "weaveling-blocks-support" }
 projects-support = { version = "0.1.0", path = "../../../../libraries/projects-support", package = "weaveling-projects-support" }
 
 notifications-core = { version = "0.1.0", path = "../../core", package = "weaveling-notifications-core" }
 
 [features]
-postgres = ["dep:sqlx", "transacting/postgres", "blocks-support/postgres", "projects-support/postgres", "tombstones/postgres"]
-sqlite = ["dep:sqlx", "sqlx/sqlite", "transacting/sqlite", "blocks-support/sqlite", "projects-support/sqlite", "tombstones/sqlite"]
+postgres = ["dep:sqlx", "transactions/postgres", "blocks-support/postgres", "projects-support/postgres", "tombstones/postgres"]
+sqlite = ["dep:sqlx", "sqlx/sqlite", "transactions/sqlite", "blocks-support/sqlite", "projects-support/sqlite", "tombstones/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use messaging::{Failure, Listener, ListenerName, Message, NotHandled, Subscription};
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::{Failed, Inbox};
 
@@ -60,7 +60,7 @@ impl<H: KeptHandler> Inboxed<H> {
     }
 
     async fn hear(&self, listener: &ListenerName, message: &Message) -> Result<(), Failure> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             if self
                 .inbox
                 .heard_before(transaction, listener, message.id)
@@ -78,7 +78,7 @@ impl<H: KeptHandler> Inboxed<H> {
     }
 
     async fn hear_all(&self, listener: &ListenerName, messages: &[Message]) -> Result<(), Failure> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let mut unheard = Vec::with_capacity(messages.len());
             for message in messages {
                 if !self
@@ -171,7 +171,7 @@ impl<H: EffectHandler> InboxedEffect<H> {
     }
 
     async fn hear(&self, listener: &ListenerName, message: &Message) -> Result<(), Failure> {
-        let heard = transacting::retrying!(&*self.transactions, |asking| {
+        let heard = transactions::retrying!(&*self.transactions, |asking| {
             Ok::<_, Failed>(self.inbox.was_heard(asking, listener, message.id).await?)
         })
         .map_err(|unheard| unheard.0)?;
@@ -180,7 +180,7 @@ impl<H: EffectHandler> InboxedEffect<H> {
         }
         self.handler.take_in(message).await?;
 
-        transacting::retrying!(&*self.transactions, |noting| {
+        transactions::retrying!(&*self.transactions, |noting| {
             Ok::<_, Failed>(
                 self.inbox
                     .heard_before(noting, listener, message.id)

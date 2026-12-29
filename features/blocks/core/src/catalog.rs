@@ -5,7 +5,7 @@ use email::AddressDigest;
 use eventsourcing::AccountId;
 use thiserror::Error;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::block::{BlockedBy, BlockedFrom, BlockedSubject};
 use crate::id::BlockId;

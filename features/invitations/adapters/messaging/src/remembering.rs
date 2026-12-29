@@ -5,7 +5,7 @@ use eventsourcing::AccountId;
 use inbox::KeptHandler;
 use invitations_core::{InvitationsCore, Person};
 use messaging::{Failure, Message};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct RememberWhoSignedUpListener {
     invitations: InvitationsCore,

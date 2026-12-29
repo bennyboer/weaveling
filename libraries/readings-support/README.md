@@ -6,7 +6,7 @@ Several features need to know something about a reading copy they do not own. Gu
 
 **The library shares the lifecycle, and a feature picks the parts.** This is decided in [ARCHITECTURE](../../ARCHITECTURE.md#a-support-library-shares-the-lifecycle-a-feature-picks-the-parts--decided). Every feature keeps what it heard in the same way: it keeps nothing of a deleted copy, it keeps the newest it heard, and it forgets old tombstones later. What only one feature needs, such as feedback's drafts dropped, stays in that feature's own tables.
 
-- **`KnownReadingCopies` is how the parts are written.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message.
+- **`KnownReadingCopies` is how the parts are written.** It is written in the caller's [transaction](../transactions/README.md), when a feature's listener receives a message.
   - `remember_opening(copy, project, open_until, version)` keeps until when a copy is open, none if it is open with no end. A copy's making and each extension tell it.
   - `remember_name(copy, project, name, version)` keeps the name it goes by. A copy's making and each renaming tell it.
   - Every message about a copy tells its project, so each write carries it.

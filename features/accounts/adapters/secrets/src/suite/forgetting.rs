@@ -3,7 +3,7 @@ use accounts_core::{
     PendingVerification, RecoveryCodeHash, SealedTotpSecret, SecondStepWay, SecretsError, Session,
     Sessions, Stage, TokenDigest, TotpStep,
 };
-use transacting::{Transaction, Tried};
+use transactions::{Transaction, Tried};
 
 use super::{Committing, Secrets};
 
@@ -20,7 +20,7 @@ const EVERYTHING: [&str; 8] = [
 
 impl<S: Secrets> Committing<'_, S> {
     pub async fn forget_every_of(&self, account: &AccountId) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.forgetting(transaction, account)
                 .await
                 .map_err(Tried::Refused)?;

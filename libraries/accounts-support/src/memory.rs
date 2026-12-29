@@ -7,7 +7,7 @@ use eventsourcing::{AccountId, Version};
 use speech::Language;
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::{
     AccountAddresses, AccountLanguages, AccountNames, AccountPeople, AccountsError, KnownAccounts,
@@ -73,7 +73,7 @@ impl InMemoryAccountPeople {
         let kept = self.read().clone();
         let into_kept = self.kept.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_kept.write().expect("account people lock poisoned") = kept;
         })
         .map_err(AccountsError::backend)
@@ -268,7 +268,7 @@ impl AccountPeople for InMemoryAccountPeople {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;

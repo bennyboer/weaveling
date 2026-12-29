@@ -16,7 +16,7 @@ messaging = { version = "0.1.0", path = "../../../../libraries/messaging", packa
 notifications-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-notifications-contract" }
 notifications-core = { version = "0.1.0", path = "../../core", package = "weaveling-notifications-core" }
 notifications-wire = { version = "0.1.0", path = "../wire", package = "weaveling-notifications-wire" }
-transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
 
 # Foreign contracts: another feature's published events.
 accounts-contract = { version = "0.1.0", path = "../../../accounts/contract", package = "weaveling-accounts-contract" }

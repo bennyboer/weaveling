@@ -3,7 +3,7 @@ use accounts_core::{
     SecretsError, TotpStep,
 };
 use async_trait::async_trait;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use super::{InMemorySecrets, KeptTotpSecrets};
 

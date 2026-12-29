@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use scenes_core::{CatalogError, ProjectLink, SceneCatalog, SceneId, SceneSummary, SceneTitle};
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -93,7 +93,7 @@ impl InMemorySceneCatalog {
             .clone();
         let into_scenes = self.scenes.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_scenes.write().expect("scene catalog lock poisoned") = scenes;
         })
         .map_err(CatalogError::backend)
@@ -198,7 +198,7 @@ impl SceneCatalog for InMemorySceneCatalog {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::InMemoryQuotationRestylingTasks;

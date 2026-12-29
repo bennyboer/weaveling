@@ -6,7 +6,7 @@ use eventsourcing::{
 };
 use registry::Registry;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::board::{Board, BoardCommand, BoardEvent, KIND, ProjectLink};
 use crate::error::BoardsError;

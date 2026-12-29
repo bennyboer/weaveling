@@ -5,7 +5,7 @@ use appearances_core::{AppearanceCatalog, AppearanceStores, AppearancesCore, Rem
 use authorizing::AllowingEverything;
 use clock::FixedClock;
 use tombstones::InMemoryTombstones;
-use transacting::Transactions;
+use transactions::Transactions;
 
 /// Builds the core as it runs without accounts, where everyone may do everything.
 /// This holds no matter what its own access records contain.

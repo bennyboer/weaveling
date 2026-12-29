@@ -2,9 +2,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use access::{AccessAuthorizer, AccessError, HearsAccess, InMemoryAccess, KnownAccess, Role};
-use admitting::Routes;
+use admission::Routes;
 use async_trait::async_trait;
-use belonging::InMemoryBelongings;
+use belongings::InMemoryBelongings;
 use chores::InMemoryChoreLeases;
 use clock::Clock;
 use eventsourcing::{AccountId, InMemoryEventStore, Version};
@@ -22,7 +22,7 @@ use projects_support::InMemoryKnownProjects;
 use registry::InMemoryRegistry;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transaction};
+use transactions::{InMemoryTransactions, Transaction};
 use wiring::{Context, Heard, Messaging, Secrets};
 
 const CATALOGUING: &str = "catalogue-outline";

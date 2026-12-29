@@ -3,7 +3,7 @@ use std::ops::Deref;
 use boards_core::{BoardCatalog, BoardId, BoardSummary, CatalogError, IdeaLink, ProjectLink};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions, Tried};
+use transactions::{Transaction, Transactions, Tried};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -51,7 +51,7 @@ impl<C: BoardCatalog> Committing<'_, C> {
     }
 
     pub async fn remember(&self, summary: &BoardSummary) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember(transaction, summary)
                 .await
@@ -63,7 +63,7 @@ impl<C: BoardCatalog> Committing<'_, C> {
     }
 
     pub async fn forget(&self, board: &BoardId, at: OffsetDateTime) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget(transaction, board, at)
                 .await
@@ -75,7 +75,7 @@ impl<C: BoardCatalog> Committing<'_, C> {
     }
 
     pub async fn holds(&self, board: BoardId, ideas: &[IdeaLink]) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .holds(transaction, board, ideas)
                 .await
@@ -87,7 +87,7 @@ impl<C: BoardCatalog> Committing<'_, C> {
     }
 
     pub async fn boards_holding(&self, idea: &IdeaLink) -> Result<Vec<BoardId>, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .boards_holding(transaction, idea)
                 .await
@@ -100,7 +100,7 @@ impl<C: BoardCatalog> Committing<'_, C> {
         &self,
         board: BoardId,
     ) -> Result<Vec<IdeaLink>, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .held_though_tombstoned(transaction, board)
                 .await
@@ -114,7 +114,7 @@ impl<C: BoardCatalog> Committing<'_, C> {
         idea: &IdeaLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .lay_tombstone(transaction, idea, at)
                 .await
@@ -130,7 +130,7 @@ impl<C: BoardCatalog> Committing<'_, C> {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let done = self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)

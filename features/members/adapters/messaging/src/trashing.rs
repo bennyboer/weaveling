@@ -4,7 +4,7 @@ use inbox::KeptHandler;
 use members_core::{MembersCore, ProjectLink};
 use messaging::{Failure, Message};
 use projects_contract::{DELETED, ProjectEventDTO, RESTORED, TRASHED};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct RememberTrashedProjectsListener {
     members: MembersCore,
@@ -69,7 +69,7 @@ mod tests {
     use messaging::{Listener, RoutingKey};
     use serde_json::json;
     use time::OffsetDateTime;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
 

@@ -15,7 +15,7 @@ use members_core::{
 use members_rest::{MembersTopic, MembershipChanges};
 use serde_json::json;
 use time::OffsetDateTime;
-use transacting::{InMemoryTransactions, Transaction};
+use transactions::{InMemoryTransactions, Transaction};
 
 const PROJECT: &str = "project_1";
 

@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 use access::Role;
 use axum::http::StatusCode;
 use axum_test::{TestResponse, TestServer};
-use belonging::InMemoryBelongings;
+use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent};
 use live::Broadcaster;
@@ -15,7 +15,7 @@ use scenes_store::InMemorySceneStore;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::kept::Kept;
 

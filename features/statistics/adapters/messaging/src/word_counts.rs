@@ -2,7 +2,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use scenes_contract::{DELETED, SceneDeletedDTO, WORDS_COUNTED, WordsCountedDTO};
 use statistics_core::StatisticsCore;
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub struct ProjectWordCountsListener {
     statistics: StatisticsCore,

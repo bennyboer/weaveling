@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use eventsourcing::AccountId;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::catalog::CatalogError;
 

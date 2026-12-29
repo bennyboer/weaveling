@@ -4,13 +4,13 @@ use feedback_core::{
     PendingDraftCatalog, ReadingCopyLink, ReadingCopyPlace,
 };
 use time::OffsetDateTime;
-use transacting::Tried;
+use transactions::Tried;
 
 use crate::workbench::Committing;
 
 impl<C: PendingDraftCatalog> Committing<'_, C> {
     pub async fn keep_pending(&self, draft: &PendingDraft) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .keep(transaction, draft)
                 .await
@@ -22,7 +22,7 @@ impl<C: PendingDraftCatalog> Committing<'_, C> {
     }
 
     pub async fn forget_pending(&self, draft: &FeedbackId) -> Result<bool, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget(transaction, draft)
                 .await

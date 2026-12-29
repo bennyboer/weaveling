@@ -2,7 +2,7 @@ use ::access::{AccessAuthorizer, KeepsAccess};
 use async_trait::async_trait;
 use clock::Clock;
 use eventsourcing::{AccountId, Version};
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::error::GuestsError;
 use crate::guests::GuestsCore;

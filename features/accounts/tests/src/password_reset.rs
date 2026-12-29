@@ -13,7 +13,7 @@ use speech::Language;
 
 use time::Duration;
 use tokio::sync::{Barrier, Notify};
-use transacting::{Failure, InMemoryTransactions, Transaction, Transactions};
+use transactions::{Failure, InMemoryTransactions, Transaction, Transactions};
 
 use crate::session_ends;
 use crate::wiring;

@@ -4,8 +4,8 @@ use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 
-use admitting::Caller::SignedIn;
-use admitting::{RouteOptions, Routes, TimeLimit};
+use admission::Caller::SignedIn;
+use admission::{RouteOptions, Routes, TimeLimit};
 use async_trait::async_trait;
 
 use axum::Extension;
@@ -29,7 +29,7 @@ use scenes_core::{
 use serde::Deserialize;
 use serving::{NOT_FOUND, Problem};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 struct ScenesGate(ScenesCore);
 

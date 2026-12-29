@@ -1,5 +1,5 @@
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::contents::Block;
 use crate::error::ReadingsError;
@@ -19,7 +19,7 @@ impl ReadingsCore {
     ) -> Result<(), ReadingsError> {
         let scene = SceneLink::from(scene);
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let kept = self
                 .scene_texts
                 .keep(transaction, &scene, blocks, version)
@@ -40,7 +40,7 @@ impl ReadingsCore {
         scene: &str,
         at: OffsetDateTime,
     ) -> Result<(), ReadingsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.scene_texts
                 .forget_scene(transaction, &SceneLink::from(scene), at)
                 .await?;

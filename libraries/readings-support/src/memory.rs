@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use eventsourcing::Version;
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::{
     KnownReadingCopies, Opening, ReadingCopiesError, ReadingCopyNames, ReadingCopyOpenings,
@@ -67,7 +67,7 @@ impl InMemoryKnownReadingCopies {
         let rows = self.read().clone();
         let into_rows = self.rows.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_rows
                 .write()
                 .expect("known reading copies lock poisoned") = rows;
@@ -231,7 +231,7 @@ impl ReadingCopyNames for InMemoryKnownReadingCopies {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;

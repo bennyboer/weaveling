@@ -24,7 +24,7 @@ pub use sqlite::SqliteSecrets;
 #[cfg(test)]
 mod memory_tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use crate::InMemorySecrets;
     use crate::suite::Workbench;

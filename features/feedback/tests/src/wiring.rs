@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use access::{AccessAuthorizer, HearsAccess, Role};
 use accounts_support::{HearsAccountNames, InMemoryAccountPeople};
-use admitting::Routes;
+use admission::Routes;
 use axum::Router;
 use axum::extract::{Request, State};
 use axum::middleware::{self, Next};
@@ -27,7 +27,7 @@ use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Liste
 use outbox::{InMemoryOutbox, Outbox};
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 use wiring::{Context, Heard, Messaging, Secrets};
 
 use crate::counting::CountedAccess;

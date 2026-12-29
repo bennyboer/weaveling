@@ -3,7 +3,7 @@ use std::error::Error;
 use async_trait::async_trait;
 use clock::Clock;
 use eventsourcing::{AccountId, Version};
-use transacting::{Failure, LostRace, Transaction, Transactions};
+use transactions::{Failure, LostRace, Transaction, Transactions};
 
 use crate::{AccessAuthorizer, AccessError, Role};
 
@@ -103,7 +103,7 @@ impl<T: KeepsAccess> HearsAccess for T {
         version: Version,
         role: Option<Role>,
     ) -> Result<(), T::Refused> {
-        transacting::joining!(self.transactions(), within, |transaction| {
+        transactions::joining!(self.transactions(), within, |transaction| {
             self.kept_access()
                 .remember_role(
                     transaction,
@@ -131,7 +131,7 @@ impl<T: KeepsAccess> HearsAccess for T {
         project: &str,
         version: Version,
     ) -> Result<(), T::Refused> {
-        transacting::joining!(self.transactions(), within, |transaction| {
+        transactions::joining!(self.transactions(), within, |transaction| {
             self.kept_access()
                 .remember_disbanded(transaction, project, version, self.clock().now())
                 .await?;
@@ -148,7 +148,7 @@ impl<T: KeepsAccess> HearsAccess for T {
         version: Version,
         in_the_trash: bool,
     ) -> Result<(), T::Refused> {
-        transacting::joining!(self.transactions(), within, |transaction| {
+        transactions::joining!(self.transactions(), within, |transaction| {
             self.kept_access()
                 .remember_trash(transaction, project, version, in_the_trash)
                 .await?;
@@ -163,7 +163,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use clock::FixedClock;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use super::*;
     use crate::InMemoryAccess;

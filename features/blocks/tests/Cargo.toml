@@ -22,7 +22,7 @@ projects-contract = { version = "0.1.0", path = "../../projects/contract", packa
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing", features = ["testing"] }
 registry = { version = "0.1.0", path = "../../../libraries/registry", package = "weaveling-registry" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 
 mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }

@@ -28,7 +28,7 @@ use async_trait::async_trait;
 use messaging::{ListenerName, MessageId};
 use thiserror::Error;
 use time::OffsetDateTime;
-use transacting::{Failure, LostRace, Transaction};
+use transactions::{Failure, LostRace, Transaction};
 
 #[derive(Debug, Error)]
 pub enum InboxError {

@@ -8,7 +8,7 @@ use guests_core::{
 };
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -50,7 +50,7 @@ impl InMemoryKnownProjectGuestCatalog {
         let known = self.read().clone();
         let into = self.known.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("known project guests lock poisoned") = known;
         })
         .map_err(CatalogError::backend)
@@ -147,7 +147,7 @@ impl KnownProjectGuestCatalog for InMemoryKnownProjectGuestCatalog {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::known_suite::Workbench;

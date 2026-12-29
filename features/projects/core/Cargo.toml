@@ -18,7 +18,7 @@ clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weave
 quotation = { version = "0.1.0", path = "../../../libraries/quotation", package = "weaveling-quotation" }
 words = { version = "0.1.0", path = "../../../libraries/words", package = "weaveling-words" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 trash = { version = "0.1.0", path = "../../../libraries/trash", package = "weaveling-trash" }
 
 [dev-dependencies]

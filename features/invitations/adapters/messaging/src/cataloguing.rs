@@ -8,7 +8,7 @@ use invitations_core::{InvitationId, InvitationsCore, ProjectLink};
 use messaging::{Failure, Message};
 use outbox::{Origin, Outbox};
 use serde::{Deserialize, Serialize};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub const WITHDRAW_IF_PROJECT_GONE: &str = "follow-up.invitation.withdraw-if-project-gone";
 

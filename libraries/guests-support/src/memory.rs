@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use eventsourcing::Agent;
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::{Transaction, memory};
+use transactions::{Transaction, memory};
 
 use crate::{GuestAccessError, KnownGuestAccess, Subject, kept_as};
 
@@ -220,7 +220,7 @@ impl KnownGuestAccess for InMemoryGuestAccess {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;

@@ -6,10 +6,10 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use tombstones::{PostgresTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::TOMBSTONE_KIND;
-use transacting::postgres;
+use transactions::postgres;
 
 const REMEMBER: &str = "
     INSERT INTO project_summaries (project, version, name, created_at, updated_at, trashed_until)

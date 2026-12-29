@@ -12,7 +12,7 @@ use members_contract::REMOVED;
 use messaging::Listener;
 use readings_contract::MADE;
 use serde_json::json;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::support;
 use crate::support::{CLOSING_COPY, READING_COPY};

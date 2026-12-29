@@ -13,7 +13,7 @@ use scenes_core::{
 };
 use sqlx::migrate::Migrator;
 use sqlx::{Row, SqliteConnection, SqlitePool};
-use transacting::{SqliteTransactions, Transaction, Transactions};
+use transactions::{SqliteTransactions, Transaction, Transactions};
 
 const REMEMBER: &str = "INSERT INTO scenes (scene, project, title) VALUES (?1, ?2, ?3)";
 
@@ -256,7 +256,7 @@ async fn bumped(
 }
 
 fn connection(transaction: &mut Transaction) -> Result<&mut SqliteConnection, StoreError> {
-    transacting::sqlite::connection(transaction).map_err(StoreError::backend)
+    transactions::sqlite::connection(transaction).map_err(StoreError::backend)
 }
 
 fn is_taken(failure: &sqlx::Error) -> bool {

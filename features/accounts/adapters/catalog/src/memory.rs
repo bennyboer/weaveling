@@ -5,7 +5,7 @@ use accounts_core::{AccountCatalog, AccountId, AccountSummary, CatalogError, InP
 use async_trait::async_trait;
 use eventsourcing::Version;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -55,7 +55,7 @@ impl InMemoryAccountCatalog {
         let into_holdings = self.holdings.clone();
         let into_disbanded = self.disbanded.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_listed.write().expect("account catalog lock poisoned") = listed;
             *into_holdings
                 .write()
@@ -273,7 +273,7 @@ mod tests {
     use async_trait::async_trait;
 
     use crate::InMemoryAccountCatalog;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use crate::suite::Workbench;
 

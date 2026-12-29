@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use clock::Clock;
 use eventsourcing::Version;
 use time::OffsetDateTime;
-use transacting::{Failure, LostRace, Transaction, Transactions};
+use transactions::{Failure, LostRace, Transaction, Transactions};
 
 use crate::{KnownProjects, ProjectsError};
 
@@ -71,7 +71,7 @@ impl<T: KeepsProjects> HearsProjects for T {
         name: &str,
         version: Version,
     ) -> Result<(), T::Refused> {
-        transacting::joining!(self.transactions(), within, |transaction| {
+        transactions::joining!(self.transactions(), within, |transaction| {
             self.kept_projects()
                 .remember_name(transaction, project, name, version)
                 .await?;
@@ -88,7 +88,7 @@ impl<T: KeepsProjects> HearsProjects for T {
         in_the_trash: bool,
         version: Version,
     ) -> Result<(), T::Refused> {
-        transacting::joining!(self.transactions(), within, |transaction| {
+        transactions::joining!(self.transactions(), within, |transaction| {
             self.kept_projects()
                 .remember_trash(transaction, project, in_the_trash, version)
                 .await?;
@@ -105,7 +105,7 @@ impl<T: KeepsProjects> HearsProjects for T {
         project: &str,
         at: OffsetDateTime,
     ) -> Result<(), T::Refused> {
-        transacting::joining!(self.transactions(), within, |transaction| {
+        transactions::joining!(self.transactions(), within, |transaction| {
             self.kept_projects()
                 .forget(transaction, project, at.max(self.clock().now()))
                 .await?;
@@ -121,7 +121,7 @@ mod tests {
     use thiserror::Error;
     use time::Duration;
     use tombstones::Tombstones;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use tombstones::InMemoryTombstones;
 

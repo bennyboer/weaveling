@@ -99,7 +99,7 @@ mod tests {
 
     use clock::FixedClock;
     use time::OffsetDateTime;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::InMemoryTrash;

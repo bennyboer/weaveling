@@ -128,7 +128,7 @@ impl GuestsCore {
             .unwrap_or_default();
         let access_token = AccessToken::drawn();
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.guest_events
                 .execute(
                     transaction,

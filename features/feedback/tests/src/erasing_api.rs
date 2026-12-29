@@ -11,7 +11,7 @@ use inbox::{InMemoryInbox, Inboxed};
 use messaging::{InMemoryDeliveries, InProcessDispatcher, Listener, Message, RoutingKey};
 use outbox::{InMemoryOutbox, Outbox};
 use serde_json::json;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::support;
 use crate::support::READING_COPY;

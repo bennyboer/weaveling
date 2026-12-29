@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use statistics_core::{CatalogError, ProjectLink, SceneLink, WordCount, WordCountCatalog};
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 mod snapshotted;
 #[cfg(test)]
@@ -57,7 +57,7 @@ impl InMemoryWordCountCatalog {
             .clone();
         let into_counts = self.counts.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_counts
                 .write()
                 .expect("word count catalog lock poisoned") = counts;
@@ -133,7 +133,7 @@ impl WordCountCatalog for InMemoryWordCountCatalog {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
     use crate::suite::Workbench;

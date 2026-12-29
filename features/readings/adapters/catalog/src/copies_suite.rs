@@ -4,13 +4,13 @@ use readings_core::{
     ReadingCopySummary, Times,
 };
 use time::{Duration, OffsetDateTime};
-use transacting::Tried;
+use transactions::Tried;
 
 use crate::suite::Committing;
 
 impl<C: ReadingCopyCatalog> Committing<'_, C> {
     pub async fn remember(&self, summary: &ReadingCopySummary) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .remember(transaction, summary)
                 .await
@@ -22,7 +22,7 @@ impl<C: ReadingCopyCatalog> Committing<'_, C> {
     }
 
     pub async fn forget(&self, copy: &ReadingCopyId) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget(transaction, copy)
                 .await

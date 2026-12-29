@@ -33,7 +33,7 @@ use outbox::{InMemoryOutbox, Outbox};
 use readings_support::InMemoryKnownReadingCopies;
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transactions;
+use transactions::Transactions;
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use wiring::EventSourced;
 use wiring::snapshots::Snapshotted;

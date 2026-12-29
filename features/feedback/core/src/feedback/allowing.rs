@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use authorizing::{Act, Verdict};
 use eventsourcing::Agent;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::about::{About, Subject};
 use crate::catalog::{CataloguedFeedback, KnownReadingCopy};

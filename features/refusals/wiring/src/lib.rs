@@ -11,7 +11,7 @@ use outbox::{InMemoryOutbox, Outbox};
 use refusals_catalog::InMemoryRefusalCatalog;
 use refusals_core::{RefusalCatalog, RefusalsCore, RefusalsStores};
 use refusals_messaging::{KeepRefusalsListener, OutboxRedelivering, RememberOperatorsListener};
-use transacting::Transactions;
+use transactions::Transactions;
 use wiring::{Context, Feature, Heard, Snapshots, Unprepared, Wired};
 
 const REFUSALS_EACH_BATCH: u64 = 500;
@@ -142,7 +142,7 @@ impl Feature for RefusalFeature {
     ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
             chore_leases: Arc::new(chores::PostgresChoreLeases::new(pool.clone())),
-            transactions: Arc::new(transacting::PostgresTransactions::new(pool.clone())),
+            transactions: Arc::new(transactions::PostgresTransactions::new(pool.clone())),
             catalog: Arc::new(refusals_catalog::PostgresRefusalCatalog::new(pool.clone())),
             outbox: Arc::new(outbox::PostgresOutbox::new(
                 pool.clone(),
@@ -172,7 +172,7 @@ impl Feature for RefusalFeature {
     ) -> Result<Ports, wiring::Unprepared> {
         Ok(Ports {
             chore_leases: Arc::new(chores::SqliteChoreLeases::new(pool.clone())),
-            transactions: Arc::new(transacting::SqliteTransactions::new(pool.clone())),
+            transactions: Arc::new(transactions::SqliteTransactions::new(pool.clone())),
             catalog: Arc::new(refusals_catalog::SqliteRefusalCatalog::new(pool.clone())),
             outbox: Arc::new(outbox::SqliteOutbox::new(
                 pool.clone(),
@@ -252,7 +252,7 @@ mod tests {
         // and: an old refusal acknowledged, an old one not, one nobody acknowledged for long, and a recent one
         let old = NOW - refusals_core::RETRIABLE_FOR - time::Duration::DAY;
         let long_ago = NOW - refusals_core::UNACKNOWLEDGED_KEPT_FOR - time::Duration::DAY;
-        transacting::retrying!(&*ports.transactions, |transaction| {
+        transactions::retrying!(&*ports.transactions, |transaction| {
             for (id, routing, occurred_at) in [
                 (1, "idea.captured", old),
                 (2, "idea.retitled", old),
@@ -282,7 +282,7 @@ mod tests {
             .find(|refusal| refusal.message.routing.to_string() == "idea.captured")
             .expect("the first is kept")
             .id;
-        transacting::retrying!(&*ports.transactions, |transaction| {
+        transactions::retrying!(&*ports.transactions, |transaction| {
             ports
                 .catalog
                 .acknowledge(transaction, acknowledged, NOW)

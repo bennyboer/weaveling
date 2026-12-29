@@ -3,7 +3,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
 use time::OffsetDateTime;
-use transacting::{Transaction, memory};
+use transactions::{Transaction, memory};
 
 use crate::aggregate::{AggregateId, AggregateType};
 use crate::codec::Codec;
@@ -380,7 +380,7 @@ mod tests {
     use outbox::Outbox;
 
     use super::*;
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use crate::testing::Workbench;
     use crate::testing::sample;

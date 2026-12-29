@@ -10,7 +10,7 @@ tokio = { workspace = true, features = ["rt", "sync"] }
 
 messaging = { version = "0.1.0", path = "../messaging", package = "weaveling-messaging" }
 eventsourcing = { version = "0.1.0", path = "../eventsourcing", package = "weaveling-eventsourcing" }
-transacting = { version = "0.1.0", path = "../transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../transactions", package = "weaveling-transactions" }
 runtime = { version = "0.1.0", path = "../runtime", package = "weaveling-runtime" }
 
 [dev-dependencies]

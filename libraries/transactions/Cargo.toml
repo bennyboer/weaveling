@@ -1,5 +1,5 @@
 [package]
-name = "weaveling-transacting"
+name = "weaveling-transactions"
 version.workspace = true
 edition.workspace = true
 

@@ -12,7 +12,7 @@ impl GuestsCore {
     pub async fn rename_guest(&self, guest: &GuestId, name: &str) -> Result<(), GuestsError> {
         let name = GuestName::new(name)?;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.guest_events
                 .execute(
                     transaction,

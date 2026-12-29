@@ -13,7 +13,7 @@ use notifications_core::{
 use notifications_core::{HearsProjects, InMemoryKnownProjects, ProjectParts};
 use time::{Duration, OffsetDateTime};
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 const NOTED_AT: OffsetDateTime = OffsetDateTime::UNIX_EPOCH;
 

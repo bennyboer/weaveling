@@ -2,7 +2,7 @@ use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use outline_contract::{OutlineStateDTO, STATE_CHANGED};
 use readings_core::ReadingsCore;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::transformer;
 

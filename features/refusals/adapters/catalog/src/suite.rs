@@ -6,7 +6,7 @@ use refusals_core::{
     RefusalsSummary,
 };
 use time::OffsetDateTime;
-use transacting::{Transaction, Transactions, Tried};
+use transactions::{Transaction, Transactions, Tried};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -46,7 +46,7 @@ impl<C: RefusalCatalog> Committing<'_, C> {
     }
 
     pub async fn keep(&self, refusal: RefusalId, given_up: &GivenUp) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .keep(transaction, refusal, given_up)
                 .await
@@ -62,7 +62,7 @@ impl<C: RefusalCatalog> Committing<'_, C> {
         filter: &RefusalFilter,
         now: OffsetDateTime,
     ) -> Result<Vec<Refusal>, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let taken = self
                 .catalog
                 .take_back_all(transaction, filter, now)
@@ -75,7 +75,7 @@ impl<C: RefusalCatalog> Committing<'_, C> {
     }
 
     pub async fn take_back(&self, refusal: RefusalId) -> Result<Option<Refusal>, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let taken = self
                 .catalog
                 .take_back(transaction, refusal)
@@ -92,7 +92,7 @@ impl<C: RefusalCatalog> Committing<'_, C> {
         refusal: RefusalId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .acknowledge(transaction, refusal, at)
                 .await
@@ -108,7 +108,7 @@ impl<C: RefusalCatalog> Committing<'_, C> {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let forgotten = self
                 .catalog
                 .forget_old(transaction, before, at_most)
@@ -125,7 +125,7 @@ impl<C: RefusalCatalog> Committing<'_, C> {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let deleted = self
                 .catalog
                 .forget_unacknowledged(transaction, before, at_most)

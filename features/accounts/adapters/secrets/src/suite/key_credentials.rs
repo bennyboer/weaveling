@@ -1,6 +1,6 @@
 use accounts_core::{AccountId, KeyCredential, KeyId, SecretsError};
 use futures_util::future;
-use transacting::Tried;
+use transactions::Tried;
 
 use super::{Committing, Secrets};
 
@@ -11,7 +11,7 @@ impl<S: Secrets> Committing<'_, S> {
         key: &KeyId,
         credential: &KeyCredential,
     ) -> Result<bool, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let kept = self
                 .store
                 .keep_credential(transaction, account, key, credential)
@@ -29,7 +29,7 @@ impl<S: Secrets> Committing<'_, S> {
         key: &KeyId,
         written: &str,
     ) -> Result<bool, SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             let renewed = self
                 .store
                 .renew_credential(transaction, account, key, written)
@@ -46,7 +46,7 @@ impl<S: Secrets> Committing<'_, S> {
         account: &AccountId,
         key: &KeyId,
     ) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .forget_credential(transaction, account, key)
                 .await

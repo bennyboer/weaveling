@@ -10,7 +10,7 @@ use projects_support::{KeepsProjects, KnownProjects, ProjectNames};
 use registry::Registry;
 use time::OffsetDateTime;
 use tombstones::Tombstones;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::address_link::{ADDRESS_LINK_LASTS, AddressLinkToken};
 use crate::block::{
@@ -187,7 +187,7 @@ impl BlocksCore {
             }
             BlockedSubject::Instance => ListedSubject::Instance,
         };
-        let activated = transacting::retrying!(&*self.transactions, |transaction| {
+        let activated = transactions::retrying!(&*self.transactions, |transaction| {
             self.activate(transaction, &by, &subject, from, agent).await
         })?;
         let block = ListedBlock {
@@ -263,7 +263,7 @@ impl BlocksCore {
     ) -> Result<(), BlocksError> {
         let id: BlockId = block.parse().map_err(|_| BlocksError::BlockNotThere)?;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let aggregate = AggregateId::from(&id);
             let standing = self
                 .events
@@ -300,7 +300,7 @@ impl BlocksCore {
         let due = self.events.ended_before(before, at_most).await?;
         for aggregate in &due {
             let block: BlockId = aggregate.as_str().parse()?;
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 let state = self
                     .events
                     .latest_if_any(Some(&mut *transaction), aggregate)
@@ -336,7 +336,7 @@ impl BlocksCore {
     ) -> Result<(), BlocksError> {
         crate::blocks::assert_blockable(&subject, from)?;
 
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             if let BlockedSubject::Project(project) = &subject
                 && self
                     .projects
@@ -374,7 +374,7 @@ impl BlocksCore {
         account: &AccountId,
         address: &AddressDigest,
     ) -> Result<(), BlocksError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.accounts
                 .remember(transaction, account, address)
                 .await?;
@@ -392,7 +392,7 @@ impl BlocksCore {
         account: &AccountId,
         at: OffsetDateTime,
     ) -> Result<(), BlocksError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let Some(address) = self.accounts.forget(transaction, account, at).await? else {
                 return Ok(());
             };
@@ -472,7 +472,7 @@ impl BlocksCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, BlocksError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             Ok(self
                 .tombstones
                 .forget_laid_before(transaction, before, at_most)
@@ -519,7 +519,7 @@ impl BlocksCore {
 
     /// Forgets a block for good, as the system does once its blocker or its subject is gone.
     async fn forget_as_the_system(&self, block: &BlockId) -> Result<(), BlocksError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.forget_within(transaction, block).await
         })
     }

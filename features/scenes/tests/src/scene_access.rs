@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use belonging::InMemoryBelongings;
+use belongings::InMemoryBelongings;
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent};
 use inbox::{InMemoryInbox, Inboxed, KeptHandler};
@@ -14,7 +14,7 @@ use scenes_messaging::{RememberRolesListener, RememberStandingListener};
 use scenes_store::InMemorySceneStore;
 use serde_json::{Value, json};
 use tombstones::InMemoryTombstones;
-use transacting::InMemoryTransactions;
+use transactions::InMemoryTransactions;
 
 use crate::kept::Kept;
 

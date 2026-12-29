@@ -10,7 +10,7 @@ use statistics_core::{ProjectLink, SceneLink, WordCountCatalog};
 use statistics_rest::TellingWordCounts;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
-use transacting::{InMemoryTransactions, Transaction, Transactions};
+use transactions::{InMemoryTransactions, Transaction, Transactions};
 
 struct CountsFollowed {
     catalog: TellingWordCounts,

@@ -3,7 +3,7 @@ use std::error::Error;
 use async_trait::async_trait;
 use eventsourcing::Version;
 use time::OffsetDateTime;
-use transacting::{Failure, LostRace, Transaction, Transactions};
+use transactions::{Failure, LostRace, Transaction, Transactions};
 
 use crate::{Block, BlockLink, KnownBlocks, KnownBlocksError};
 
@@ -65,7 +65,7 @@ impl<T: KeepsBlocks> HearsBlocks for T {
         block: &Block,
         version: Version,
     ) -> Result<(), T::Refused> {
-        transacting::joining!(self.transactions(), within, |transaction| {
+        transactions::joining!(self.transactions(), within, |transaction| {
             self.blocks()
                 .remember_blocked(transaction, id, block, version)
                 .await?;
@@ -80,7 +80,7 @@ impl<T: KeepsBlocks> HearsBlocks for T {
         id: &BlockLink,
         version: Version,
     ) -> Result<(), T::Refused> {
-        transacting::joining!(self.transactions(), within, |transaction| {
+        transactions::joining!(self.transactions(), within, |transaction| {
             self.blocks()
                 .remember_lifted(transaction, id, version)
                 .await?;
@@ -95,7 +95,7 @@ impl<T: KeepsBlocks> HearsBlocks for T {
         id: &BlockLink,
         at: OffsetDateTime,
     ) -> Result<(), T::Refused> {
-        transacting::joining!(self.transactions(), within, |transaction| {
+        transactions::joining!(self.transactions(), within, |transaction| {
             self.blocks().forget(transaction, id, at).await?;
 
             Ok::<_, T::Refused>(())

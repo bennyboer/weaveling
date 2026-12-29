@@ -9,7 +9,7 @@ use outbox::{Origin, Outbox};
 use projects_contract::context::PROJECT;
 use readings_contract::{DELETED, EXTENDED, MADE, ReadingCopyEventDTO};
 use serde::{Deserialize, Serialize};
-use transacting::Transaction;
+use transactions::Transaction;
 
 pub const SWEEP_READING_COPY: &str = "follow-up.feedback.sweep-reading-copy";
 

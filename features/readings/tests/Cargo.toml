@@ -11,7 +11,7 @@ serde_json = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }
 accounts-support = { version = "0.1.0", path = "../../../libraries/accounts-support", package = "weaveling-accounts-support" }
-admitting = { version = "0.1.0", path = "../../../libraries/admitting", package = "weaveling-admitting" }
+admission = { version = "0.1.0", path = "../../../libraries/admission", package = "weaveling-admission" }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
 guests-support = { version = "0.1.0", path = "../../../libraries/guests-support", package = "weaveling-guests-support" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
@@ -24,7 +24,7 @@ outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "wea
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 limits = { version = "0.1.0", path = "../../../libraries/limits", package = "weaveling-limits" }
-transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 
 readings-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-readings-catalog" }

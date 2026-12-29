@@ -3,7 +3,7 @@ use inbox::KeptHandler;
 use members_core::MembersCore;
 use messaging::{Failure, Message};
 use projects_contract::{ProjectEventDTO, STARTED};
-use transacting::Transaction;
+use transactions::Transaction;
 
 const AN_ACCOUNT: &str = "account";
 
@@ -53,7 +53,7 @@ mod tests {
     use messaging::{Listener, RoutingKey};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
-    use transacting::InMemoryTransactions;
+    use transactions::InMemoryTransactions;
 
     use inbox::{InMemoryInbox, Inboxed};
 

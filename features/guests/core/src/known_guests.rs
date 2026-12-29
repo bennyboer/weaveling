@@ -106,7 +106,7 @@ impl GuestsCore {
     ) -> Result<(), GuestsError> {
         let key = AggregateId::from(known);
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let Some(_) = self
                 .known_project_guest_events
                 .execute_if_any(transaction, &key, KnownProjectGuestCommand::Forget, agent)

@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use thiserror::Error;
-use transacting::{Failure, LostRace, Transaction};
+use transactions::{Failure, LostRace, Transaction};
 
 use crate::{Block, IdeaLink, ProjectLink, Scene, SceneId, SceneTitle};
 

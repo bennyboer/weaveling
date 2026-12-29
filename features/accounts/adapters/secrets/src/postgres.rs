@@ -1,8 +1,8 @@
 use accounts_core::{AccountId, SecretsError};
 use sqlx::PgPool;
 use sqlx::migrate::Migrator;
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 mod email_addresses;
 mod invitation_tickets;

@@ -6,8 +6,8 @@ use feedback_core::{CatalogError, KnownProjectGuestLink, KnownProjectGuests};
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use tombstones::{PostgresTombstones, Tombstones};
-use transacting::Transaction;
-use transacting::postgres;
+use transactions::Transaction;
+use transactions::postgres;
 
 const JOINED_OR_LET_GO: &str = "
     INSERT INTO known_project_guest_guests (guest, known, known_since, version, let_go)

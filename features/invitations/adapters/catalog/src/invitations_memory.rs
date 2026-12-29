@@ -9,7 +9,7 @@ use invitations_core::{
 };
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::TOMBSTONE_KIND;
 
@@ -66,7 +66,7 @@ impl InMemoryInvitationCatalog {
             .clone();
         let into_kept = self.kept.clone();
 
-        transacting::memory::undo_on_rollback(transaction, move || {
+        transactions::memory::undo_on_rollback(transaction, move || {
             *into_kept.write().expect("invitation catalog lock poisoned") = kept;
         })
         .map_err(CatalogError::backend)
@@ -198,7 +198,7 @@ mod tests {
     use async_trait::async_trait;
 
     use tombstones::{InMemoryTombstones, Tombstones};
-    use transacting::{InMemoryTransactions, Transactions};
+    use transactions::{InMemoryTransactions, Transactions};
 
     use crate::InMemoryInvitationCatalog;
     use crate::invitations_suite::Workbench;

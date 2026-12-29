@@ -4,8 +4,8 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-admitting = { version = "0.1.0", path = "../../../../libraries/admitting", package = "weaveling-admitting" }
-transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
+admission = { version = "0.1.0", path = "../../../../libraries/admission", package = "weaveling-admission" }
+transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
 async-trait = { workspace = true }
 axum = { workspace = true }
 serde = { workspace = true }

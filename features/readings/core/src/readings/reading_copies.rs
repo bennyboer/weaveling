@@ -2,7 +2,7 @@ use authorizing::Act;
 use eventsourcing::{AccountId, Agent, AggregateId};
 use limits::{Admission, Limit, RateLimit};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::catalog::ReadingCopySummary;
 use crate::contents::Contents;
@@ -105,7 +105,7 @@ impl ReadingsCore {
         };
 
         let copy = ReadingCopyId::generate(self.clock.now());
-        let made = transacting::retrying!(&*self.transactions, |transaction| {
+        let made = transactions::retrying!(&*self.transactions, |transaction| {
             self.events
                 .begin(
                     transaction,
@@ -138,7 +138,7 @@ impl ReadingsCore {
         within: Option<&mut Transaction>,
         copy: &ReadingCopyId,
     ) -> Result<(), ReadingsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             let standing = self
                 .events
                 .latest(Some(&mut *transaction), &AggregateId::from(copy))
@@ -243,7 +243,7 @@ impl ReadingsCore {
     ) -> Result<Option<ReadingCopySummary>, ReadingsError> {
         let id = self.changeable_copy(copy, agent).await?;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.events
                 .execute(transaction, &AggregateId::from(&id), command.clone(), agent)
                 .await?;

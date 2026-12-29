@@ -4,7 +4,7 @@ use access::AccessAuthorizer;
 use authorizing::Authorizer;
 use clock::Clock;
 use eventsourcing::Agent;
-use transacting::{Transaction, Transactions};
+use transactions::{Transaction, Transactions};
 
 use crate::catalog::RefusalCatalog;
 use crate::error::RefusalsError;
@@ -81,7 +81,7 @@ impl RefusalsCore {
         refusal: RefusalId,
         given_up: &GivenUp,
     ) -> Result<(), RefusalsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
+        transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog.keep(transaction, refusal, given_up).await?;
 
             Ok::<_, RefusalsError>(())
@@ -96,7 +96,7 @@ impl RefusalsCore {
         let before = crate::refusal::retriable_since(now);
         let unacknowledged_before = now - crate::refusal::UNACKNOWLEDGED_KEPT_FOR;
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let forgotten = self
                 .catalog
                 .forget_old(transaction, before, at_most)
@@ -119,7 +119,7 @@ impl RefusalsCore {
         self.assert_operator(agent).await?;
         let now = self.clock.now();
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.catalog.acknowledge(transaction, refusal, now).await?;
 
             Ok::<_, RefusalsError>(())
@@ -132,7 +132,7 @@ impl RefusalsCore {
         self.assert_operator(agent).await?;
         let now = self.clock.now();
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             let Some(taken) = self.catalog.take_back(transaction, refusal).await? else {
                 return Ok(());
             };
@@ -157,7 +157,7 @@ impl RefusalsCore {
         self.assert_operator(agent).await?;
         let now = self.clock.now();
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             for taken in self.catalog.take_back_all(transaction, filter, now).await? {
                 self.redelivering
                     .redeliver(transaction, &taken, now)

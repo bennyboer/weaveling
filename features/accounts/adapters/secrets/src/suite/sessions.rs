@@ -1,12 +1,12 @@
 use accounts_core::{SecretsError, Session, SessionToken, Stage, TokenDigest};
 use time::{Duration, OffsetDateTime};
-use transacting::Tried;
+use transactions::Tried;
 
 use super::{Committing, Secrets};
 
 impl<S: Secrets> Committing<'_, S> {
     pub async fn open(&self, digest: &TokenDigest, session: &Session) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .open(transaction, digest, session)
                 .await
@@ -22,7 +22,7 @@ impl<S: Secrets> Committing<'_, S> {
         digest: &TokenDigest,
         until: OffsetDateTime,
     ) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .extend(transaction, digest, until)
                 .await
@@ -39,7 +39,7 @@ impl<S: Secrets> Committing<'_, S> {
         owing: bool,
         keep: usize,
     ) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .keep_newest_of(transaction, account, owing, keep)
                 .await
@@ -51,7 +51,7 @@ impl<S: Secrets> Committing<'_, S> {
     }
 
     pub async fn end(&self, digest: &TokenDigest) -> Result<(), SecretsError> {
-        transacting::retrying!(self.transactions, |transaction| {
+        transactions::retrying!(self.transactions, |transaction| {
             self.store
                 .end(transaction, digest)
                 .await

@@ -1,9 +1,9 @@
-# ending
+# socket-ends
 
 What tells a socket that it must end. There are two reasons: the session it was opened in has ended, or the server is stopping.
 
 ```rust
-use ending::Ends;
+use socket_ends::Ends;
 
 async fn attach(upgrade: WebSocketUpgrade, ends: Ends) -> Response {
     upgrade.on_upgrade(move |socket| serve(socket, ends))

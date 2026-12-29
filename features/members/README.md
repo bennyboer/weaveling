@@ -239,7 +239,7 @@ Joining is done by the system, carrying out an invitation that was taken up.
 
 **Core owns each write's transaction.**
 `MembersCore` begins every write's transaction, and `MembersService` carries out the command in it.
-A change of role, a removal and leaving run through `transacting::retrying!`.
+A change of role, a removal and leaving run through `transactions::retrying!`.
 They get five tries after a lost race, because none of them names a version.
 **Every listener is run through its inbox.**
 The five listeners are `KeptHandler`s run through [`inbox::Inboxed`](../../libraries/inbox/README.md).

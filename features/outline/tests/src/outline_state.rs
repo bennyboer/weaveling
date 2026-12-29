@@ -9,7 +9,7 @@ use outline_contract::{AttachmentDTO, SECTION_ADDED, SectionStateDTO};
 use outline_core::{Attachment, OutlineId, SectionId, SectionTitle};
 use outline_messaging::TellStateListener;
 use serde_json::json;
-use transacting::{InMemoryTransactions, Transactions};
+use transactions::{InMemoryTransactions, Transactions};
 
 use crate::wiring;
 use crate::wiring::Wired;

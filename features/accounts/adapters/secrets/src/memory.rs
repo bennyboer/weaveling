@@ -8,7 +8,7 @@ use accounts_core::{
     SecretsError, Session, TokenDigest,
 };
 use time::OffsetDateTime;
-use transacting::{Transaction, memory};
+use transactions::{Transaction, memory};
 
 mod email_addresses;
 mod invitation_tickets;

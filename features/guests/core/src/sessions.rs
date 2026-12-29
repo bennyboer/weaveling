@@ -1,6 +1,6 @@
 use eventsourcing::{Agent, AggregateId};
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transactions::Transaction;
 
 use crate::error::GuestsError;
 use crate::guest::{Guest, Joining};
@@ -60,7 +60,7 @@ impl GuestsCore {
         let guest = self.guest_of_session(&session).await?;
         crate::guests::assert_not_shut_out(&guest)?;
         if let Some(until) = session.extended_by_use(self.clock.now()) {
-            transacting::retrying!(&*self.transactions, |transaction| {
+            transactions::retrying!(&*self.transactions, |transaction| {
                 self.sessions.extend(transaction, &digest, until).await?;
                 self.guests
                     .mark_active(transaction, &session.guest, self.clock.now())
@@ -109,7 +109,7 @@ impl GuestsCore {
 
     /// Ends the session the token holds, the guest's others left as they are; the token lets nobody act any more.
     pub async fn end_session(&self, token: &GuestSessionToken) -> Result<(), GuestsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             self.sessions.end(transaction, &token.digest()).await?;
 
             Ok::<_, GuestsError>(())
@@ -122,7 +122,7 @@ impl GuestsCore {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, GuestsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transactions::retrying!(&*self.transactions, |transaction| {
             Ok::<_, GuestsError>(
                 self.sessions
                     .forget_run_out_before(transaction, before, at_most)
