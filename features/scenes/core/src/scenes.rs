@@ -217,7 +217,10 @@ impl ScenesCore {
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
-                let until = self.service.trash(transaction, id, until, expected).await?;
+                let until = self
+                    .service
+                    .trash(transaction, id, until, expected, agent.account())
+                    .await?;
                 self.trash.put_into(transaction, KIND, id, until).await?;
 
                 Ok::<_, ScenesError>(())

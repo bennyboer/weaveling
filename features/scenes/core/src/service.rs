@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use clock::Clock;
-use eventsourcing::Version;
+use eventsourcing::{AccountId, Version};
 use limits::Limit;
 use time::OffsetDateTime;
 use transactions::Transaction;
@@ -91,6 +91,7 @@ impl SceneService {
         id: &str,
         until: OffsetDateTime,
         expected: Option<Version>,
+        deleted_by: Option<&AccountId>,
     ) -> Result<OffsetDateTime, ScenesError> {
         let id: SceneId = id.parse()?;
         if let Some(kept) = self
@@ -102,7 +103,7 @@ impl SceneService {
         }
         self.assert_held_at(transaction, id, expected).await?;
 
-        Ok(self.store.trash(transaction, id, until).await?)
+        Ok(self.store.trash(transaction, id, until, deleted_by).await?)
     }
 
     /// Takes a scene out of the trash, refusing one that is not there.

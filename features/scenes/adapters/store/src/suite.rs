@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 use std::ops::Deref;
 
+use eventsourcing::AccountId;
 use messaging::{Message, RoutingKey};
 use scenes_core::{
     Block, FRAGMENT, IdeaLink, ProjectLink, Scene, SceneChange, SceneId, SceneStore, SceneTitle,
@@ -193,7 +194,10 @@ impl<S: SceneStore> Committing<'_, S> {
         until: OffsetDateTime,
     ) -> Result<OffsetDateTime, StoreError> {
         let mut transaction = self.begun().await?;
-        let kept = self.store.trash(&mut transaction, id, until).await?;
+        let kept = self
+            .store
+            .trash(&mut transaction, id, until, Some(&a_deleter()))
+            .await?;
         transaction.finish().await.map_err(StoreError::backend)?;
 
         Ok(kept)
@@ -255,6 +259,7 @@ pub fn message_for(change: &SceneChange, at: OffsetDateTime) -> Message {
             project,
             title,
             until,
+            deleted_by,
             version,
         } => (
             "scene.trashed",
@@ -263,6 +268,7 @@ pub fn message_for(change: &SceneChange, at: OffsetDateTime) -> Message {
                 "project": project.to_string(),
                 "title": title.to_string(),
                 "until": until.unix_timestamp(),
+                "deleted_by": deleted_by.as_ref().map(ToString::to_string),
                 "version": version
             }),
         ),
@@ -373,6 +379,11 @@ pub fn told(messages: Vec<Message>) -> Vec<(String, Value)> {
         .into_iter()
         .map(|message| (message.routing.to_string(), message.payload))
         .collect()
+}
+
+/// The account a test deletes scenes as.
+pub fn a_deleter() -> AccountId {
+    AccountId::from("account_deleter")
 }
 
 pub fn an_id(seconds: i64) -> SceneId {

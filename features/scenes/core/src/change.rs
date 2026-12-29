@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use eventsourcing::AccountId;
 use time::OffsetDateTime;
 
 use crate::{Block, IdeaLink, ProjectLink, SceneId, SceneTitle};
@@ -44,6 +45,7 @@ pub enum SceneChange {
         project: ProjectLink,
         title: SceneTitle,
         until: OffsetDateTime,
+        deleted_by: Option<AccountId>,
         version: u64,
     },
     Restored {

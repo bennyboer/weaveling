@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use async_trait::async_trait;
+use eventsourcing::AccountId;
 use thiserror::Error;
 use time::OffsetDateTime;
 use transactions::{Failure, LostRace, Transaction};
@@ -129,12 +130,13 @@ pub trait SceneStore: Send + Sync {
 
     /// Puts a scene into the trash until the time given, moves its version on and tells it with its title.
     /// A scene already in the trash stays until the time it was given first, and nothing is told.
-    /// Tells until when the scene stays in the trash.
+    /// Tells until when the scene stays in the trash. Who deleted it is only told, not kept.
     async fn trash(
         &self,
         transaction: &mut Transaction,
         id: SceneId,
         until: OffsetDateTime,
+        deleted_by: Option<&AccountId>,
     ) -> Result<OffsetDateTime, StoreError>;
 
     /// Takes a scene out of the trash, moves its version on and tells it.

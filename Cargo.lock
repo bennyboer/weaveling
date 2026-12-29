@@ -9380,6 +9380,7 @@ dependencies = [
  "tokio",
  "tracing",
  "weaveling-clock",
+ "weaveling-eventsourcing",
  "weaveling-messaging",
  "weaveling-outbox",
  "weaveling-projects-support",

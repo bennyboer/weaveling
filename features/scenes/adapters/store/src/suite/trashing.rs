@@ -154,7 +154,7 @@ pub async fn trashing_in_a_dropped_transaction_leaves_the_scene_out_of_the_trash
         let mut transaction = store.begun().await.expect("beginning should succeed");
         store
             .uncommitted()
-            .trash(&mut transaction, id, until())
+            .trash(&mut transaction, id, until(), None)
             .await
             .expect("trash should succeed");
     }
@@ -190,7 +190,7 @@ pub async fn trashing_and_restoring_are_told_once_each(bench: &impl Workbench) {
         store.restore(id).await.expect("restore should succeed");
     }
 
-    // then: one trashing with its title and one restore are told
+    // then: one trashing with its title and who deleted it, and one restore are told
     let told: Vec<_> = super::told_after_creating(bench.enqueued().await)
         .into_iter()
         .filter(|(routing, _)| routing != "scene.retitled")
@@ -205,6 +205,7 @@ pub async fn trashing_and_restoring_are_told_once_each(bench: &impl Workbench) {
                     "project": "project_1",
                     "title": "The loom",
                     "until": until().unix_timestamp(),
+                    "deleted_by": super::a_deleter().to_string(),
                     "version": 2
                 })
             ),

@@ -335,6 +335,7 @@ async fn a_scene_in_the_trash_is_left_out_until_it_is_restored() {
                 project: a_project(),
                 title: a_title("The loom"),
                 until: clock::at(9_000),
+                deleted_by: None,
                 version: 3,
             },
             3_000,

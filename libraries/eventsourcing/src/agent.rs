@@ -69,6 +69,16 @@ impl Display for GuestId {
     }
 }
 
+impl Agent {
+    /// The account that acts, when an account does.
+    pub fn account(&self) -> Option<&AccountId> {
+        match self {
+            Self::Account(id) => Some(id),
+            Self::Local | Self::System | Self::Guest(_) => None,
+        }
+    }
+}
+
 impl Display for Agent {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {

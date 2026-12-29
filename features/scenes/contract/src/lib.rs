@@ -29,6 +29,7 @@ pub struct SceneDeletedDTO {
 }
 
 /// A scene went into the trash, with the title it had, until the time given in RFC 3339.
+/// `deleted_by` is the account that deleted it, when an account did.
 /// `version` is the scene's version after the trashing, so a late, older message can be told apart.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct SceneTrashedDTO {
@@ -36,6 +37,7 @@ pub struct SceneTrashedDTO {
     pub project: String,
     pub title: String,
     pub until: String,
+    pub deleted_by: Option<String>,
     pub version: u64,
 }
 

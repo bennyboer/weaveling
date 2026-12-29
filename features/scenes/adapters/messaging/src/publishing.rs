@@ -50,6 +50,7 @@ pub fn message_for(change: &SceneChange, at: OffsetDateTime) -> Message {
             project,
             title,
             until,
+            deleted_by,
             version,
         } => (
             TRASHED,
@@ -58,6 +59,7 @@ pub fn message_for(change: &SceneChange, at: OffsetDateTime) -> Message {
                 project: project.to_string(),
                 title: title.to_string(),
                 until: clock::text::serialize(*until),
+                deleted_by: deleted_by.as_ref().map(ToString::to_string),
                 version: *version,
             }),
         ),
@@ -233,6 +235,7 @@ fn to_payload(dto: &impl serde::Serialize) -> Value {
 mod tests {
     use std::collections::BTreeSet;
 
+    use eventsourcing::AccountId;
     use scenes_core::{IdeaLink, ProjectLink, SceneId, SceneTitle};
     use serde_json::json;
 
@@ -328,6 +331,7 @@ mod tests {
                 project: project.clone(),
                 title: SceneTitle::new("Chapter One").expect("a plain title"),
                 until: clock::at(3_000),
+                deleted_by: Some(AccountId::from("account_ada")),
                 version: 4,
             },
             clock::at(2_000),
@@ -344,7 +348,7 @@ mod tests {
         // then: each goes under its own key
         assert_eq!(trashed.routing.to_string(), TRASHED);
         assert_eq!(restored.routing.to_string(), RESTORED);
-        // and: the trashing tells the title and until when
+        // and: the trashing tells the title, until when and who deleted it
         let told: SceneTrashedDTO =
             serde_json::from_value(trashed.payload).expect("a trashing reads back");
         assert_eq!(
@@ -354,6 +358,7 @@ mod tests {
                 project: "project_1".to_owned(),
                 title: "Chapter One".to_owned(),
                 until: clock::text::serialize(clock::at(3_000)),
+                deleted_by: Some("account_ada".to_owned()),
                 version: 4,
             }
         );
@@ -663,6 +668,7 @@ mod tests {
                 project: project.clone(),
                 title: SceneTitle::new("Chapter One").expect("a plain title"),
                 until: clock::at(3_000),
+                deleted_by: None,
                 version: 6,
             },
             SceneChange::Restored {

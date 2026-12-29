@@ -12,6 +12,7 @@ time = { workspace = true }
 tracing = { workspace = true }
 
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
+eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 outbox = { version = "0.1.0", path = "../../../../libraries/outbox", package = "weaveling-outbox" }
 snapshots = { version = "0.1.0", path = "../../../../libraries/snapshots", package = "weaveling-snapshots" }
 transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }

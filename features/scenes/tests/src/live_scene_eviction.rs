@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use authorizing::AllowingEverything;
 use belongings::InMemoryBelongings;
 use clock::FixedClock;
-use eventsourcing::Agent;
+use eventsourcing::{AccountId, Agent};
 use quotation::QuotationMarks;
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
 use scenes_core::{
@@ -213,8 +213,9 @@ impl SceneStore for FalteringStore {
         transaction: &mut Transaction,
         id: SceneId,
         until: OffsetDateTime,
+        deleted_by: Option<&AccountId>,
     ) -> Result<OffsetDateTime, StoreError> {
-        self.held.trash(transaction, id, until).await
+        self.held.trash(transaction, id, until, deleted_by).await
     }
 
     async fn restore(

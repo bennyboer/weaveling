@@ -155,8 +155,9 @@ impl SceneStore for Wavering {
         transaction: &mut Transaction,
         id: SceneId,
         until: OffsetDateTime,
+        deleted_by: Option<&AccountId>,
     ) -> Result<OffsetDateTime, StoreError> {
-        self.held.trash(transaction, id, until).await
+        self.held.trash(transaction, id, until, deleted_by).await
     }
 
     async fn restore(

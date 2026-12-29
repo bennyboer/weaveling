@@ -6,6 +6,7 @@ use crate::enqueuing::KIND;
 use crate::enqueuing::{Mapping, SceneMessageMapping};
 use async_trait::async_trait;
 use clock::Clock;
+use eventsourcing::AccountId;
 use outbox::Origin;
 use outbox::sqlite;
 use scenes_core::{
@@ -697,6 +698,7 @@ impl SceneStore for SqliteSceneStore {
         transaction: &mut Transaction,
         id: SceneId,
         until: OffsetDateTime,
+        deleted_by: Option<&AccountId>,
     ) -> Result<OffsetDateTime, StoreError> {
         let held: Option<(String, String, Option<i64>)> = sqlx::query_as(TRASHED_HELD)
             .bind(id.to_string())
@@ -725,6 +727,7 @@ impl SceneStore for SqliteSceneStore {
                 project: ProjectLink::from(project),
                 title: SceneTitle::new(&title).map_err(StoreError::backend)?,
                 until,
+                deleted_by: deleted_by.cloned(),
                 version: u64::try_from(version).expect("a version counts up from zero"),
             },
         )

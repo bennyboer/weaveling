@@ -4,6 +4,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use crate::enqueuing::{KIND, Mapping, SceneMessageMapping};
 use async_trait::async_trait;
 use clock::Clock;
+use eventsourcing::AccountId;
 use outbox::{InMemoryOutbox, Origin};
 use scenes_core::{
     Block, IdeaLink, ProjectLink, Scene, SceneChange, SceneId, SceneStore, SceneTitle, StoreError,
@@ -455,6 +456,7 @@ impl SceneStore for InMemorySceneStore {
         transaction: &mut Transaction,
         id: SceneId,
         until: OffsetDateTime,
+        deleted_by: Option<&AccountId>,
     ) -> Result<OffsetDateTime, StoreError> {
         self.undo_on_rollback(transaction)?;
         let trashed = {
@@ -471,6 +473,7 @@ impl SceneStore for InMemorySceneStore {
                 project: stored.project.clone(),
                 title: stored.title.clone(),
                 until,
+                deleted_by: deleted_by.cloned(),
                 version: stored.version,
             }
         };
