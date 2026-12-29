@@ -1,0 +1,167 @@
+use async_trait::async_trait;
+use sqlx::migrate::Migrator;
+use sqlx::postgres::PgRow;
+use sqlx::{PgPool, Row};
+use time::OffsetDateTime;
+use tombstones::{PostgresTombstones, Tombstones};
+use transactions::Transaction;
+use transactions::postgres;
+use trash_core::{CatalogError, Kind, Listed, ProjectLink, TrashList};
+
+const NOTE: &str = "
+    INSERT INTO trash_list (kind, id, project, version, title, deleted_by, trashed_at, until)
+    SELECT $1, $2, $3, $4, $5, $6, $7, $8
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = $1 AND id = $2)
+    ON CONFLICT (kind, id) DO UPDATE
+    SET project = excluded.project, version = excluded.version, title = excluded.title,
+        deleted_by = excluded.deleted_by, trashed_at = excluded.trashed_at, until = excluded.until
+    WHERE trash_list.version < excluded.version
+";
+
+const FORGET: &str = "DELETE FROM trash_list WHERE kind = $1 AND id = $2";
+
+const IN_PROJECT: &str = "
+    SELECT kind, id, project, title, deleted_by, trashed_at, until
+    FROM trash_list
+    WHERE project = $1 AND trashed_at IS NOT NULL
+    ORDER BY trashed_at DESC, id
+";
+
+pub fn migrations() -> Migrator {
+    sqlx::migrate!("./migrations/postgres")
+}
+
+pub struct PostgresTrashList {
+    pool: PgPool,
+    tombstones: PostgresTombstones,
+}
+
+impl PostgresTrashList {
+    pub fn new(pool: PgPool) -> Self {
+        Self {
+            tombstones: PostgresTombstones::new(pool.clone()),
+            pool,
+        }
+    }
+}
+
+fn in_column(version: u64) -> i64 {
+    i64::try_from(version).expect("a version fits a signed 64-bit column")
+}
+
+fn moment(row: &PgRow, column: &str) -> Result<OffsetDateTime, CatalogError> {
+    let stored: i64 = row.try_get(column).map_err(CatalogError::backend)?;
+
+    clock::from_microseconds(stored)
+        .ok_or_else(|| CatalogError::backend(sqlx::Error::Decode("a moment out of range".into())))
+}
+
+fn listed_from(row: &PgRow) -> Result<Listed, CatalogError> {
+    let kind: String = row.try_get("kind").map_err(CatalogError::backend)?;
+    let project: String = row.try_get("project").map_err(CatalogError::backend)?;
+
+    Ok(Listed {
+        kind: Kind::named(&kind).ok_or_else(|| {
+            CatalogError::backend(sqlx::Error::Decode(
+                format!("{kind} is no kind of thing in the trash").into(),
+            ))
+        })?,
+        id: row.try_get("id").map_err(CatalogError::backend)?,
+        project: ProjectLink::from(project),
+        title: row.try_get("title").map_err(CatalogError::backend)?,
+        deleted_by: row.try_get("deleted_by").map_err(CatalogError::backend)?,
+        trashed_at: moment(row, "trashed_at")?,
+        until: moment(row, "until")?,
+    })
+}
+
+impl PostgresTrashList {
+    async fn note(
+        &self,
+        transaction: &mut Transaction,
+        kind: Kind,
+        id: &str,
+        project: &ProjectLink,
+        version: u64,
+        listed: Option<&Listed>,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(NOTE)
+            .bind(kind.as_str())
+            .bind(id)
+            .bind(project.as_str())
+            .bind(in_column(version))
+            .bind(listed.map(|listed| listed.title.as_str()))
+            .bind(listed.and_then(|listed| listed.deleted_by.as_deref()))
+            .bind(listed.map(|listed| clock::in_microseconds(listed.trashed_at)))
+            .bind(listed.map(|listed| clock::in_microseconds(listed.until)))
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl TrashList for PostgresTrashList {
+    async fn put_in(
+        &self,
+        transaction: &mut Transaction,
+        listed: &Listed,
+        version: u64,
+    ) -> Result<(), CatalogError> {
+        self.note(
+            transaction,
+            listed.kind,
+            &listed.id,
+            &listed.project,
+            version,
+            Some(listed),
+        )
+        .await
+    }
+
+    async fn take_out(
+        &self,
+        transaction: &mut Transaction,
+        kind: Kind,
+        id: &str,
+        project: &ProjectLink,
+        version: u64,
+    ) -> Result<(), CatalogError> {
+        self.note(transaction, kind, id, project, version, None)
+            .await
+    }
+
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        kind: Kind,
+        id: &str,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        self.tombstones
+            .lay(transaction, kind.as_str(), id, at)
+            .await
+            .map_err(CatalogError::backend)?;
+        sqlx::query(FORGET)
+            .bind(kind.as_str())
+            .bind(id)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
+    }
+
+    async fn in_project(&self, project: &ProjectLink) -> Result<Vec<Listed>, CatalogError> {
+        sqlx::query(IN_PROJECT)
+            .bind(project.as_str())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?
+            .iter()
+            .map(listed_from)
+            .collect()
+    }
+}
