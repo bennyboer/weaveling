@@ -53,8 +53,16 @@ trash-project-confirm = In den Papierkorb
 trash-heading = Papierkorb
 trash-empty = Der Papierkorb ist leer.
 trash-kept-until = Wiederherstellbar bis { $moment }
+trash-gone-soon = { $days ->
+        [one] In 1 Tag für immer weg
+       *[other] In { $days } Tagen für immer weg
+    }
 trash-restore = Wiederherstellen
 project-trash-lead = Gelöschte Szenen und Ideen dieses Projekts bleiben 30 Tage hier. Danach sind sie für immer weg.
+project-trash-link = Papierkorb, { $count } { $count ->
+        [one] gelöschter Eintrag
+       *[other] gelöschte Einträge
+    }
 trashed-kind-scene = Szene
 trashed-kind-idea = Idee
 trashed-by = Gelöscht von { $who }

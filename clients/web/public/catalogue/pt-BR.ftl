@@ -53,8 +53,16 @@ trash-project-confirm = Mover para a lixeira
 trash-heading = Lixeira
 trash-empty = A lixeira está vazia.
 trash-kept-until = Pode ser restaurado até { $moment }
+trash-gone-soon = { $days ->
+        [one] Some para sempre em 1 dia
+       *[other] Some para sempre em { $days } dias
+    }
 trash-restore = Restaurar
 project-trash-lead = Cenas e ideias excluídas deste projeto ficam aqui por 30 dias. Depois disso, são apagadas para sempre.
+project-trash-link = Lixeira, { $count } { $count ->
+        [one] item excluído
+       *[other] itens excluídos
+    }
 trashed-kind-scene = Cena
 trashed-kind-idea = Ideia
 trashed-by = Excluída por { $who }

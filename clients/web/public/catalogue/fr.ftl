@@ -53,8 +53,16 @@ trash-project-confirm = Mettre à la corbeille
 trash-heading = Corbeille
 trash-empty = La corbeille est vide.
 trash-kept-until = Restaurable jusqu’au { $moment }
+trash-gone-soon = { $days ->
+        [one] Disparaît pour de bon dans 1 jour
+       *[other] Disparaît pour de bon dans { $days } jours
+    }
 trash-restore = Restaurer
 project-trash-lead = Les scènes et idées supprimées de ce projet restent ici 30 jours. Ensuite, elles disparaissent pour de bon.
+project-trash-link = Corbeille, { $count } { $count ->
+        [one] élément supprimé
+       *[other] éléments supprimés
+    }
 trashed-kind-scene = Scène
 trashed-kind-idea = Idée
 trashed-by = Supprimée par { $who }

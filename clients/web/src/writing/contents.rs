@@ -10,6 +10,7 @@ use crate::shared::components::drawer::{Edge, Inside};
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::speech;
+use crate::trash::link::Shown;
 use crate::writing::book_rail::Fold;
 use crate::writing::desk::WritingDesk;
 use crate::writing::viewport::SCENE_PLACE;
@@ -54,12 +55,20 @@ pub fn contents(desk: WritingDesk) -> impl IntoView {
                 html::p().class("tally").child(speech::said("contents")),
                 folding_everything(desk),
             ),
-            body: html::ol().class("rail-entries").child(move || {
-                entries(desk, not_done)
-                    .into_iter()
-                    .map(|entry| row(entry, desk))
-                    .collect::<Vec<_>>()
-            }),
+            body: (
+                html::ol().class("rail-entries").child(move || {
+                    entries(desk, not_done)
+                        .into_iter()
+                        .map(|entry| row(entry, desk))
+                        .collect::<Vec<_>>()
+                }),
+                html::div()
+                    .class("rail-foot")
+                    .child(crate::trash::link::link(
+                        desk.structure.project(),
+                        Shown::Named,
+                    )),
+            ),
         },
     )
 }

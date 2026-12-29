@@ -220,6 +220,7 @@ fn in_a_project(project: &str, rest: &[&str]) -> Vec<Crumb> {
             Crumb::said("members-heading", Some(route::members(project))),
             Crumb::said("members-invited", None),
         ],
+        ["trash"] => vec![Crumb::said("trash-heading", None)],
         _ => return vec![Crumb::missing()],
     };
 
@@ -438,6 +439,24 @@ mod tests {
         assert_eq!(
             labels(route::SHARED),
             vec![Label::Home, Label::Said("shared-with-you")]
+        );
+    }
+
+    #[test]
+    fn the_trash_of_a_project_lies_under_it_and_the_trash_of_projects_under_them() {
+        // expect: the trash of a project under that project
+        assert_eq!(
+            labels("/projects/loom-project_1/trash"),
+            vec![
+                Label::Home,
+                Label::Project("loom-project_1".to_owned()),
+                Label::Said("trash-heading"),
+            ]
+        );
+        // and: the trash of the projects right under them
+        assert_eq!(
+            labels(route::TRASH),
+            vec![Label::Home, Label::Said("trash-heading")]
         );
     }
 

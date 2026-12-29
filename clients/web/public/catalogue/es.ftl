@@ -53,8 +53,16 @@ trash-project-confirm = Mover a la papelera
 trash-heading = Papelera
 trash-empty = La papelera está vacía.
 trash-kept-until = Se puede restaurar hasta el { $moment }
+trash-gone-soon = { $days ->
+        [one] Desaparece para siempre en 1 día
+       *[other] Desaparece para siempre en { $days } días
+    }
 trash-restore = Restaurar
 project-trash-lead = Las escenas e ideas eliminadas de este proyecto se quedan aquí 30 días. Después desaparecen para siempre.
+project-trash-link = Papelera, { $count } { $count ->
+        [one] elemento eliminado
+       *[other] elementos eliminados
+    }
 trashed-kind-scene = Escena
 trashed-kind-idea = Idea
 trashed-by = Eliminada por { $who }

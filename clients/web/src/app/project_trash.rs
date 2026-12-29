@@ -162,18 +162,22 @@ fn shown_title(trashed: &Trashed) -> String {
 fn trashed_row(trashed: Trashed, trash: ProjectTrash, may_change: Memo<bool>) -> impl IntoView {
     let speech = expect_context::<Speech>();
     let kept_until = moment::human_time(trashed.until);
+    let days_left = crate::trash::model::days_left(trashed.until, moment::now());
     let deleted_by = trashed.deleted_by.clone();
     let kind = trashed.kind.message();
     let told = move || {
-        [
+        format!(
+            "{} · {} · ",
             speech.say(kind),
             speech.say_with("trashed-by", &[("who", deleted_by.as_str().into())]),
-            speech.say_with(
-                "trash-kept-until",
-                &[("moment", kept_until.as_str().into())],
-            ),
-        ]
-        .join(" · ")
+        )
+    };
+    let ending = move || match days_left {
+        Some(days) => speech.say_with("trash-gone-soon", &[("days", days.into())]),
+        None => speech.say_with(
+            "trash-kept-until",
+            &[("moment", kept_until.as_str().into())],
+        ),
     };
     let title = shown_title(&trashed);
     let trashed = StoredValue::new(trashed);
@@ -181,8 +185,15 @@ fn trashed_row(trashed: Trashed, trash: ProjectTrash, may_change: Memo<bool>) ->
         move || trashed.with_value(|trashed| trash.busy.with(|busy| busy.contains(&trashed.id)));
 
     html::li().child((
-        html::span().class("name").child(title),
-        html::span().class("stamp").child(told),
+        html::div().class("what").child((
+            html::span().class("name").child(title),
+            html::span().class("stamp").child((
+                told,
+                html::span()
+                    .class(("soon", days_left.is_some()))
+                    .child(ending),
+            )),
+        )),
         move || {
             may_change.get().then(|| {
                 html::div().class("actions").child((

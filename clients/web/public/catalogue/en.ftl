@@ -53,8 +53,16 @@ trash-project-confirm = Move to trash
 trash-heading = Trash
 trash-empty = Nothing is in the trash.
 trash-kept-until = Can be restored until { $moment }
+trash-gone-soon = { $days ->
+        [one] Gone for good in 1 day
+       *[other] Gone for good in { $days } days
+    }
 trash-restore = Restore
 project-trash-lead = Deleted scenes and ideas of this project stay here for 30 days. Then they are gone for good.
+project-trash-link = Trash, { $count } { $count ->
+        [one] deleted thing
+       *[other] deleted things
+    }
 trashed-kind-scene = Scene
 trashed-kind-idea = Idea
 trashed-by = Deleted by { $who }

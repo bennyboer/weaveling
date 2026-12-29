@@ -51,3 +51,14 @@
     outline: none;
   }
 }
+
+/* The way to the trash stays beside the heading, centred on its line, on a phone too,
+   as nothing else shares the row. */
+.ideas-page .page-head {
+  align-items: center;
+
+  @media (max-width: 44rem) {
+    flex-direction: row;
+    align-items: center;
+  }
+}

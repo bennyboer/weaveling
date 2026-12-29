@@ -40,6 +40,10 @@ pub fn board(project: &str) -> String {
     format!("/projects/{project}/board")
 }
 
+pub fn trash(project: &str) -> String {
+    format!("/projects/{project}/trash")
+}
+
 pub fn outline(project: &str) -> String {
     format!("/projects/{project}/outline")
 }

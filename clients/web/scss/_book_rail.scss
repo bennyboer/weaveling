@@ -109,3 +109,13 @@
 .reading-contents .rail-section .rail-entry {
   margin-left: 0;
 }
+
+/* At the foot of the contents: the way to the project's trash, while anything lies in it. */
+.book-rail .rail-foot:not(:empty) {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.book-rail .rail-foot .trash-link .name {
+  font-size: 0.85rem;
+}

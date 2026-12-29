@@ -304,3 +304,37 @@
     white-space: nowrap;
   }
 }
+
+/* A project's trash: each thing's title over what is known of it, its buttons beside them,
+   or below them where they would not fit, as on a phone.
+   One that is gone for good within days says so in the colour of alarm. */
+.trash-page .trash {
+  li {
+    flex-wrap: wrap;
+  }
+
+  .what {
+    display: flex;
+    flex: 1 1 16rem;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
+  .what .name {
+    overflow-wrap: anywhere;
+    cursor: default;
+
+    &:hover {
+      text-decoration: none;
+    }
+  }
+
+  .what .stamp {
+    white-space: normal;
+  }
+
+  .stamp .soon {
+    color: var(--alarm);
+  }
+}
