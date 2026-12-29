@@ -54,6 +54,13 @@ trash-heading = Papelera
 trash-empty = La papelera está vacía.
 trash-kept-until = Se puede restaurar hasta el { $moment }
 trash-restore = Restaurar
+project-trash-lead = Las escenas e ideas eliminadas de este proyecto se quedan aquí 30 días. Después desaparecen para siempre.
+trashed-kind-scene = Escena
+trashed-kind-idea = Idea
+trashed-by = Eliminada por { $who }
+trash-delete-now = Eliminar ya
+asked-delete-now = ¿Eliminar para siempre?
+asked-delete-now-told = «{ $title }» desaparecerá para siempre. No se puede deshacer.
 
 
 details-title = Título

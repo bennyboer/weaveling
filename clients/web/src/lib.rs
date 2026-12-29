@@ -22,6 +22,7 @@ mod shared;
 mod shell;
 mod speech;
 mod statistics;
+mod trash;
 mod writing;
 
 use leptos::prelude::*;

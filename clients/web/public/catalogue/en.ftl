@@ -54,6 +54,13 @@ trash-heading = Trash
 trash-empty = Nothing is in the trash.
 trash-kept-until = Can be restored until { $moment }
 trash-restore = Restore
+project-trash-lead = Deleted scenes and ideas of this project stay here for 30 days. Then they are gone for good.
+trashed-kind-scene = Scene
+trashed-kind-idea = Idea
+trashed-by = Deleted by { $who }
+trash-delete-now = Delete now
+asked-delete-now = Delete for good?
+asked-delete-now-told = “{ $title }” will be gone for good. This cannot be undone.
 
 
 details-title = Title

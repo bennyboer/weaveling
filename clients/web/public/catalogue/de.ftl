@@ -54,6 +54,13 @@ trash-heading = Papierkorb
 trash-empty = Der Papierkorb ist leer.
 trash-kept-until = Wiederherstellbar bis { $moment }
 trash-restore = Wiederherstellen
+project-trash-lead = Gelöschte Szenen und Ideen dieses Projekts bleiben 30 Tage hier. Danach sind sie für immer weg.
+trashed-kind-scene = Szene
+trashed-kind-idea = Idee
+trashed-by = Gelöscht von { $who }
+trash-delete-now = Jetzt löschen
+asked-delete-now = Für immer löschen?
+asked-delete-now-told = „{ $title }“ ist dann für immer weg. Das lässt sich nicht rückgängig machen.
 
 
 details-title = Titel

@@ -9,6 +9,7 @@ use crate::app::idea::IdeaPage;
 use crate::app::ideas::IdeasPage;
 use crate::app::members::{MembersInvitedPage, MembersPage};
 use crate::app::outline::OutlinePage;
+use crate::app::project_trash::ProjectTrashPage;
 use crate::app::read::ReadPage;
 use crate::app::trash::{TrashPage, TrashPageProps};
 use crate::app::write::{LooseScenesPage, ProjectPage, WritePage};
@@ -448,5 +449,20 @@ impl LazyRoute for BlockedRoute {
 
     fn view(_: Self) -> AnyView {
         BlockedPage().into_any()
+    }
+}
+
+/// The trash of one project: its deleted scenes and ideas.
+#[derive(Clone)]
+pub struct ProjectTrashRoute;
+
+#[lazy_route]
+impl LazyRoute for ProjectTrashRoute {
+    fn data() -> Self {
+        Self
+    }
+
+    fn view(_: Self) -> AnyView {
+        ProjectTrashPage().into_any()
     }
 }

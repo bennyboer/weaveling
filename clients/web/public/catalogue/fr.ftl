@@ -54,6 +54,13 @@ trash-heading = Corbeille
 trash-empty = La corbeille est vide.
 trash-kept-until = Restaurable jusqu’au { $moment }
 trash-restore = Restaurer
+project-trash-lead = Les scènes et idées supprimées de ce projet restent ici 30 jours. Ensuite, elles disparaissent pour de bon.
+trashed-kind-scene = Scène
+trashed-kind-idea = Idée
+trashed-by = Supprimée par { $who }
+trash-delete-now = Supprimer maintenant
+asked-delete-now = Supprimer pour de bon ?
+asked-delete-now-told = « { $title } » disparaîtra pour de bon. Impossible de revenir en arrière.
 
 
 details-title = Titre

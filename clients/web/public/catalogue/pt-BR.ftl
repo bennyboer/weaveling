@@ -54,6 +54,13 @@ trash-heading = Lixeira
 trash-empty = A lixeira está vazia.
 trash-kept-until = Pode ser restaurado até { $moment }
 trash-restore = Restaurar
+project-trash-lead = Cenas e ideias excluídas deste projeto ficam aqui por 30 dias. Depois disso, são apagadas para sempre.
+trashed-kind-scene = Cena
+trashed-kind-idea = Ideia
+trashed-by = Excluída por { $who }
+trash-delete-now = Excluir agora
+asked-delete-now = Excluir para sempre?
+asked-delete-now-told = “{ $title }” será apagada para sempre. Isso não pode ser desfeito.
 
 
 details-title = Título

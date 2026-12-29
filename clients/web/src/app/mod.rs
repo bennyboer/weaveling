@@ -13,6 +13,7 @@ mod missing;
 mod newer_build;
 mod outline;
 mod project_page;
+mod project_trash;
 mod read;
 mod trash;
 mod workspace;
@@ -33,9 +34,9 @@ use crate::app::lazy::{
     BlockedRoute, BoardRoute, FeedbackPieceRoute, FeedbackRoute, GuestReadingRoute, IdeaRoute,
     IdeasRoute, InstanceAccountsRoute, InstanceInvitationsRoute, InstanceRoute,
     InstanceStorageRoute, LooseScenesRoute, MembersInvitedRoute, MembersRoute,
-    NotificationSettingsRoute, OutlineRoute, PersonRoute, ProjectRoute, ReadRoute, SecurityRoute,
-    SharedSubjectRoute, SharedWithYouRoute, StorageRoute, TrashRoute, WorkspaceOpened, WriteRoute,
-    YourAccountRoute,
+    NotificationSettingsRoute, OutlineRoute, PersonRoute, ProjectRoute, ProjectTrashRoute,
+    ReadRoute, SecurityRoute, SharedSubjectRoute, SharedWithYouRoute, StorageRoute, TrashRoute,
+    WorkspaceOpened, WriteRoute, YourAccountRoute,
 };
 use crate::app::missing::MissingPage;
 use crate::app::workspace::{WorkspacePage, WorkspacePageProps};
@@ -218,6 +219,7 @@ fn work(overlays: Overlays, session: CurrentSession) -> impl IntoView {
             <Route path=path!("/projects/:project/read") view={Lazy::<ReadRoute>::new()} />
             <Route path=path!("/projects/:project/read/:copy") view={Lazy::<ReadRoute>::new()} />
             <Route path=path!("/projects/:project/ideas/:idea") view={Lazy::<IdeaRoute>::new()} />
+            <Route path=path!("/projects/:project/trash") view={Lazy::<ProjectTrashRoute>::new()} />
         </Routes>
     }
 }
