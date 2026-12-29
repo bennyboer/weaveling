@@ -1,6 +1,8 @@
 use std::ops::Deref;
 
-use statistics_core::{CatalogError, ProjectLink, SceneLink, WordCount, WordCountCatalog};
+use statistics_core::{
+    CatalogError, CountToTell, ProjectLink, SceneLink, WordCount, WordCountCatalog,
+};
 use time::OffsetDateTime;
 use tombstones::Tombstones;
 use transactions::{Transaction, Transactions, Tried};
@@ -90,14 +92,15 @@ impl<C: WordCountCatalog> Committing<'_, C> {
         scene: &SceneLink,
         in_the_trash: bool,
         version: u64,
-    ) -> Result<(), CatalogError> {
+    ) -> Result<Option<CountToTell>, CatalogError> {
         transactions::retrying!(self.transactions, |transaction| {
-            self.catalog
+            let told = self
+                .catalog
                 .note_trashing(transaction, scene, in_the_trash, version)
                 .await
                 .map_err(Tried::Refused)?;
 
-            Ok(())
+            Ok(told)
         })
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
@@ -177,18 +180,82 @@ async fn forgotten_at(catalog: &Committing<'_, impl WordCountCatalog>, scene: &s
         .expect("forgetting should succeed");
 }
 
-async fn trashed(catalog: &Committing<'_, impl WordCountCatalog>, scene: &str, version: u64) {
+async fn trashed(
+    catalog: &Committing<'_, impl WordCountCatalog>,
+    scene: &str,
+    version: u64,
+) -> Option<CountToTell> {
     catalog
         .note_trashing(&a_scene(scene), true, version)
         .await
-        .expect("noting should succeed");
+        .expect("noting should succeed")
 }
 
-async fn restored(catalog: &Committing<'_, impl WordCountCatalog>, scene: &str, version: u64) {
+async fn restored(
+    catalog: &Committing<'_, impl WordCountCatalog>,
+    scene: &str,
+    version: u64,
+) -> Option<CountToTell> {
     catalog
         .note_trashing(&a_scene(scene), false, version)
         .await
-        .expect("noting should succeed");
+        .expect("noting should succeed")
+}
+
+fn to_tell(words: u64) -> Option<CountToTell> {
+    Some(CountToTell {
+        project: a_project("project_1"),
+        words,
+    })
+}
+
+pub async fn trashing_tells_no_words_and_restoring_tells_the_kept_count(
+    catalog: &Committing<'_, impl WordCountCatalog>,
+) {
+    // given: a counted scene
+    kept(catalog, "scene_1", 42, 1).await;
+
+    // when: it goes into the trash and is restored
+    let on_trashing = trashed(catalog, "scene_1", 3).await;
+    let on_restoring = restored(catalog, "scene_1", 4).await;
+
+    // then: the trashing tells no words, the restoring the kept count
+    assert_eq!(on_trashing, to_tell(0));
+    assert_eq!(on_restoring, to_tell(42));
+}
+
+pub async fn a_late_or_uncounted_trashing_tells_nothing(
+    catalog: &Committing<'_, impl WordCountCatalog>,
+) {
+    // given: a counted scene restored
+    kept(catalog, "scene_1", 42, 1).await;
+    restored(catalog, "scene_1", 4).await;
+
+    // when: its older trashing arrives, and a scene never counted goes into the trash
+    let late = trashed(catalog, "scene_1", 3).await;
+    let uncounted = trashed(catalog, "scene_2", 3).await;
+
+    // then: neither tells anything
+    assert_eq!(late, None, "a late trashing changes nothing");
+    assert_eq!(uncounted, None, "there is no count to tell");
+}
+
+pub async fn a_count_kept_while_its_scene_lies_in_the_trash_is_not_told(
+    catalog: &Committing<'_, impl WordCountCatalog>,
+) {
+    // given: a scene in the trash
+    trashed(catalog, "scene_1", 3).await;
+
+    // when: a count of it is kept
+    let told = catalog
+        .keep(&a_scene("scene_1"), &a_project("project_1"), 42, 1)
+        .await
+        .expect("keeping should succeed");
+
+    // then: nothing is told
+    assert_eq!(told, None);
+    // and: it is told once the scene is restored
+    assert_eq!(restored(catalog, "scene_1", 4).await, to_tell(42));
 }
 
 pub async fn a_scene_in_the_trash_is_not_counted(catalog: &Committing<'_, impl WordCountCatalog>) {
@@ -559,6 +626,15 @@ macro_rules! conformance_tests {
         );
         $crate::suite::conformance_case!($workbench, a_project_nobody_counted_has_no_counts);
         $crate::suite::conformance_case!($workbench, a_scene_in_the_trash_is_not_counted);
+        $crate::suite::conformance_case!(
+            $workbench,
+            trashing_tells_no_words_and_restoring_tells_the_kept_count
+        );
+        $crate::suite::conformance_case!($workbench, a_late_or_uncounted_trashing_tells_nothing);
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_count_kept_while_its_scene_lies_in_the_trash_is_not_told
+        );
         $crate::suite::conformance_case!(
             $workbench,
             a_restored_scene_is_counted_again_with_what_it_held

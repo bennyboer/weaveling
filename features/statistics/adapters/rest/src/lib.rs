@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serving::Problem;
 use statistics_contract::WordCountDTO;
 use statistics_core::{
-    CatalogError, ProjectLink, SceneLink, StatisticsCore, StatisticsError, WordCount,
+    CatalogError, CountToTell, ProjectLink, SceneLink, StatisticsCore, StatisticsError, WordCount,
     WordCountCatalog,
 };
 use time::OffsetDateTime;
@@ -146,10 +146,16 @@ impl WordCountCatalog for TellingWordCounts {
         scene: &SceneLink,
         in_the_trash: bool,
         version: u64,
-    ) -> Result<(), CatalogError> {
-        self.kept
+    ) -> Result<Option<CountToTell>, CatalogError> {
+        let told = self
+            .kept
             .note_trashing(transaction, scene, in_the_trash, version)
-            .await
+            .await?;
+        if let Some(count) = &told {
+            self.tell_after(transaction, &count.project, scene, count.words);
+        }
+
+        Ok(told)
     }
 
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<WordCount>, CatalogError> {

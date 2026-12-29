@@ -2,7 +2,9 @@ use async_trait::async_trait;
 use sqlx::migrate::Migrator;
 use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
-use statistics_core::{CatalogError, ProjectLink, SceneLink, WordCount, WordCountCatalog};
+use statistics_core::{
+    CatalogError, CountToTell, ProjectLink, SceneLink, WordCount, WordCountCatalog,
+};
 use time::OffsetDateTime;
 use transactions::Transaction;
 use transactions::postgres;
@@ -24,7 +26,15 @@ const LAY_TOMBSTONE: &str = "
 
 const SCENE: &str = "scene";
 
-const COUNT_OF: &str = "SELECT words FROM word_counts WHERE scene = $1";
+const COUNT_OF: &str = "
+    SELECT words FROM word_counts
+    WHERE scene = $1
+    AND NOT EXISTS (
+        SELECT 1 FROM known_trash WHERE kind = 'scene' AND id = $1 AND in_the_trash
+    )
+";
+
+const PROJECT_AND_COUNT_OF: &str = "SELECT project, words FROM word_counts WHERE scene = $1";
 
 const FORGET: &str = "DELETE FROM word_counts WHERE scene = $1";
 
@@ -125,13 +135,36 @@ impl WordCountCatalog for PostgresWordCountCatalog {
         scene: &SceneLink,
         in_the_trash: bool,
         version: u64,
-    ) -> Result<(), CatalogError> {
-        self.trash
+    ) -> Result<Option<CountToTell>, CatalogError> {
+        let noted = self
+            .trash
             .note(transaction, SCENE, scene.as_str(), in_the_trash, version)
             .await
             .map_err(CatalogError::backend)?;
+        if !noted {
+            return Ok(None);
+        }
+        let kept: Option<PgRow> = sqlx::query(PROJECT_AND_COUNT_OF)
+            .bind(scene.as_str())
+            .fetch_optional(postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+        let Some(kept) = kept else {
+            return Ok(None);
+        };
+        let words: i64 = kept.try_get("words").map_err(CatalogError::backend)?;
 
-        Ok(())
+        Ok(Some(CountToTell {
+            project: ProjectLink::from(
+                kept.try_get::<String, _>("project")
+                    .map_err(CatalogError::backend)?,
+            ),
+            words: if in_the_trash {
+                0
+            } else {
+                u64::try_from(words).map_err(CatalogError::backend)?
+            },
+        }))
     }
 
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<WordCount>, CatalogError> {

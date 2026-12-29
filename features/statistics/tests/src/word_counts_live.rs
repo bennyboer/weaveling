@@ -104,6 +104,26 @@ async fn forgotten(catalog: &TellingWordCounts, scene: &str) {
         .expect("finishing should succeed");
 }
 
+async fn noted(catalog: &TellingWordCounts, scene: &str, in_the_trash: bool, version: u64) {
+    let mut transaction = InMemoryTransactions::new()
+        .begin()
+        .await
+        .expect("beginning should succeed");
+    catalog
+        .note_trashing(
+            &mut transaction,
+            &SceneLink::from(scene),
+            in_the_trash,
+            version,
+        )
+        .await
+        .expect("noting should succeed");
+    transaction
+        .finish()
+        .await
+        .expect("finishing should succeed");
+}
+
 async fn told(socket: &mut Subscriber) -> Value {
     socket.frame().await
 }
@@ -202,6 +222,40 @@ async fn a_count_kept_in_a_transaction_that_is_dropped_tells_nothing() {
 
     // when: the transaction is dropped
     drop(transaction);
+
+    // then: nothing is told
+    followed.socket.nothing().await;
+}
+
+#[tokio::test]
+async fn a_scene_going_into_the_trash_is_told_without_words_and_told_its_count_when_restored() {
+    // given: a project's counts followed
+    let mut followed = counts_followed("project_1").await;
+    // and: a counted scene
+    counted(&followed.catalog, "scene_1", "project_1", 42, 1).await;
+    told(&mut followed.socket).await;
+
+    // when: it goes into the trash and is restored
+    noted(&followed.catalog, "scene_1", true, 3).await;
+    let on_trashing = told(&mut followed.socket).await;
+    noted(&followed.catalog, "scene_1", false, 4).await;
+    let on_restoring = told(&mut followed.socket).await;
+
+    // then: the trashing tells no words
+    assert_eq!(count_in(&on_trashing), ("scene_1".to_owned(), 0));
+    // and: the restoring tells the count it held
+    assert_eq!(count_in(&on_restoring), ("scene_1".to_owned(), 42));
+}
+
+#[tokio::test]
+async fn a_count_kept_while_its_scene_lies_in_the_trash_tells_nothing() {
+    // given: a project's counts followed
+    let mut followed = counts_followed("project_1").await;
+    // and: a scene in the trash
+    noted(&followed.catalog, "scene_1", true, 3).await;
+
+    // when: a count of it is kept
+    counted(&followed.catalog, "scene_1", "project_1", 42, 1).await;
 
     // then: nothing is told
     followed.socket.nothing().await;
