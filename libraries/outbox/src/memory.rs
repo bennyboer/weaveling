@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
 use clock::Clock;
-use messaging::{Message, Publisher};
+use messaging::{Claim, Message, Publisher};
 use time::OffsetDateTime;
 use tokio::sync::Notify;
 use transactions::Transaction;
@@ -20,7 +20,15 @@ struct Entry {
     origin: Option<(String, String)>,
     message: Message,
     claimed_until: Option<OffsetDateTime>,
+    claim: Option<Claim>,
     published_at: Option<OffsetDateTime>,
+}
+
+impl Entry {
+    /// Whether it is one of the entries named and still held under the claim given.
+    fn is_held_under(&self, entries: &[i64], claim: Claim) -> bool {
+        entries.contains(&self.entry) && self.claim == Some(claim)
+    }
 }
 
 #[derive(Default)]
@@ -110,7 +118,7 @@ impl InMemoryOutbox {
         self.entries.lock().expect("outbox lock poisoned")
     }
 
-    fn claim(&self, at_most: i64, now: OffsetDateTime) -> Vec<(i64, Message)> {
+    fn claim(&self, at_most: i64, now: OffsetDateTime, claim: Claim) -> Vec<(i64, Message)> {
         self.entries()
             .held
             .iter_mut()
@@ -119,23 +127,25 @@ impl InMemoryOutbox {
             .take(at_most.max(0) as usize)
             .map(|entry| {
                 entry.claimed_until = Some(now + CLAIM_FOR);
+                entry.claim = Some(claim);
 
                 (entry.entry, entry.message.clone())
             })
             .collect()
     }
 
-    fn release(&self, entries: &[i64]) {
+    fn release(&self, entries: &[i64], claim: Claim) {
         for held in self.entries().held.iter_mut() {
-            if entries.contains(&held.entry) {
+            if held.is_held_under(entries, claim) && held.published_at.is_none() {
                 held.claimed_until = None;
+                held.claim = None;
             }
         }
     }
 
-    fn mark_published(&self, entries: &[i64], now: OffsetDateTime) {
+    fn mark_published(&self, entries: &[i64], claim: Claim, now: OffsetDateTime) {
         for held in self.entries().held.iter_mut() {
-            if entries.contains(&held.entry) {
+            if held.is_held_under(entries, claim) {
                 held.published_at = Some(now);
             }
         }
@@ -164,6 +174,7 @@ fn put(
         origin,
         message,
         claimed_until: None,
+        claim: None,
         published_at: None,
     });
     drop(entries);
@@ -185,7 +196,8 @@ impl Outbox for InMemoryOutbox {
     }
 
     async fn deliver(&self, at_most: i64) -> Result<Delivered, OutboxError> {
-        let claimed = self.claim(at_most, self.clock.now());
+        let claim = Claim::drawn();
+        let claimed = self.claim(at_most, self.clock.now(), claim);
 
         let (entries, messages): (Vec<i64>, Vec<Message>) = claimed.into_iter().unzip();
         let handed = match self.publisher.publish_all(messages).await {
@@ -195,8 +207,8 @@ impl Outbox for InMemoryOutbox {
                 stopped.at
             }
         };
-        self.mark_published(&entries[..handed], self.clock.now());
-        self.release(&entries[handed..]);
+        self.mark_published(&entries[..handed], claim, self.clock.now());
+        self.release(&entries[handed..], claim);
 
         Ok(Delivered {
             published: handed,

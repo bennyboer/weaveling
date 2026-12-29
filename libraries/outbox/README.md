@@ -40,7 +40,7 @@ relay.stop().await;
 - One delivers. It is woken by the notification, and polls only as a backstop.
 - One sweeps away published entries older than `KEPT_FOR`.
 
-A claimed entry is left alone for `CLAIM_FOR`. This stops a crashed relay from stranding a message. On PostgreSQL, `FOR UPDATE SKIP LOCKED` is what makes it possible to run two relays at all. A retry publishes the message with the id it was written with. So the receiving end can recognise a redelivery.
+A claimed entry is left alone for `CLAIM_FOR`. This stops a crashed relay from stranding a message. On PostgreSQL, `FOR UPDATE SKIP LOCKED` is what makes it possible to run two relays at all. Each pass claims under a `messaging::Claim` of its own, as a consumer of the deliveries does, and marks or gives up only what it still holds under it. So a relay whose claim ran out mid-pass settles nothing that another relay now holds. A retry publishes the message with the id it was written with. So the receiving end can recognise a redelivery.
 
 **An aggregate's published messages can be deleted sooner.** `outbox::postgres::forget_published` and `outbox::sqlite::forget_published` delete the published entries of one aggregate, in the caller's transaction. `InMemoryOutbox::forget_published_after_commit` does the same once its transaction commits. Entries that are still waiting are left to go out. The event stores call these through `EventStore::forget_published`. Two callers use that after compacting: the sweep of a deleted account, and an invitation that is retired. So a name or address that their messages carried is not kept for another `KEPT_FOR`. The in-memory outbox keeps each entry's origin for this, through `enqueue_after_commit`.
 

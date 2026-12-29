@@ -63,6 +63,7 @@ impl Snapshotted for InMemoryOutbox {
                 origin: each.origin,
                 message: each.message,
                 claimed_until: None,
+                claim: None,
                 published_at,
             });
         }

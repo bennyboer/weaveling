@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use clock::Clock;
 use messaging::postgres::MessageRow;
-use messaging::{Message, Notifications, Publisher};
+use messaging::{Claim, Message, Notifications, Publisher};
 use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
@@ -23,15 +23,19 @@ const CLAIM: &str = "
         FOR UPDATE SKIP LOCKED
     )
     UPDATE outbox
-    SET claimed_until = $2
+    SET claimed_until = $2, claim = $4
     WHERE entry IN (SELECT entry FROM waiting)
     RETURNING entry, message_id, conversation, caused_by, routing_key, payload, occurred_at
 ";
 
-const MARK_PUBLISHED: &str = "UPDATE outbox SET published_at = $2 WHERE entry = ANY($1)";
+const MARK_PUBLISHED: &str =
+    "UPDATE outbox SET published_at = $2 WHERE entry = ANY($1) AND claim = $3";
 
-const RELEASE: &str =
-    "UPDATE outbox SET claimed_until = NULL WHERE entry = ANY($1) AND published_at IS NULL";
+const RELEASE: &str = "
+    UPDATE outbox
+    SET claimed_until = NULL, claim = NULL
+    WHERE entry = ANY($1) AND claim = $2 AND published_at IS NULL
+";
 
 const DELETE_PUBLISHED: &str = "
     DELETE FROM outbox
@@ -73,7 +77,7 @@ impl PostgresOutbox {
         }
     }
 
-    async fn mark_published(&self, entries: &[i64]) -> Result<(), OutboxError> {
+    async fn mark_published(&self, entries: &[i64], claim: Claim) -> Result<(), OutboxError> {
         if entries.is_empty() {
             return Ok(());
         }
@@ -81,6 +85,7 @@ impl PostgresOutbox {
             sqlx::query(MARK_PUBLISHED)
                 .bind(entries)
                 .bind(clock::in_microseconds(self.clock.now()))
+                .bind(claim.as_uuid())
                 .execute(&self.pool)
         })
         .await
@@ -89,12 +94,15 @@ impl PostgresOutbox {
         Ok(())
     }
 
-    async fn release(&self, entries: &[i64]) {
+    async fn release(&self, entries: &[i64], claim: Claim) {
         if entries.is_empty() {
             return;
         }
         let released = transactions::postgres::retried(|| {
-            sqlx::query(RELEASE).bind(entries).execute(&self.pool)
+            sqlx::query(RELEASE)
+                .bind(entries)
+                .bind(claim.as_uuid())
+                .execute(&self.pool)
         })
         .await;
 
@@ -116,12 +124,13 @@ impl Outbox for PostgresOutbox {
     }
 
     async fn deliver(&self, at_most: i64) -> Result<Delivered, OutboxError> {
-        let now = self.clock.now();
+        let (now, claim) = (self.clock.now(), Claim::drawn());
         let claimed = transactions::postgres::retried(|| {
             sqlx::query_as::<_, Waiting>(CLAIM)
                 .bind(clock::in_microseconds(now))
                 .bind(clock::in_microseconds(now + CLAIM_FOR))
                 .bind(at_most)
+                .bind(claim.as_uuid())
                 .fetch_all(&self.pool)
         })
         .await
@@ -141,8 +150,8 @@ impl Outbox for PostgresOutbox {
                 stopped.at
             }
         };
-        self.mark_published(&entries[..handed]).await?;
-        self.release(&entries[handed..]).await;
+        self.mark_published(&entries[..handed], claim).await?;
+        self.release(&entries[handed..], claim).await;
 
         Ok(Delivered {
             published: handed,

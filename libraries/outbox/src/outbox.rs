@@ -22,7 +22,7 @@ impl<'a> Origin<'a> {
     }
 }
 
-pub const CLAIM_FOR: Duration = Duration::seconds(30);
+pub use messaging::CLAIM_FOR;
 
 pub const KEPT_FOR: Duration = Duration::days(90);
 

@@ -1,5 +1,6 @@
 #![cfg_attr(not(any(feature = "postgres", feature = "sqlite")), allow(dead_code))]
 
+use std::pin::pin;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -279,6 +280,61 @@ pub async fn a_claimed_message_is_left_alone_until_the_claim_runs_out<W: Workben
         "an expired claim is what stops a crashed relay from stranding a message"
     );
     bench.cleanup().await;
+}
+
+pub async fn a_relay_whose_claim_ran_out_settles_nothing<W: Workbench>() {
+    // given: a message claimed by a relay held while publishing it
+    let bench = Bench::<W>::setup().await;
+    {
+        let written = bench.waiting(1).await;
+        bench.publisher.holding(true);
+        let mut stale = pin!(bench.workbench.outbox().deliver(10));
+        still_publishing(&mut stale).await;
+        // and: a second relay holding it once the first claim ran out
+        bench
+            .clock
+            .set(clock::at(2_000) + CLAIM_FOR + Duration::seconds(1));
+        let mut holding = pin!(bench.workbench.outbox().deliver(10));
+        still_publishing(&mut holding).await;
+
+        // when: the first relay goes on and the broker refuses it
+        bench.publisher.refusing(true);
+        bench.publisher.holding(false);
+        let refused = stale.await.expect("a stale relay fails nothing");
+
+        // then: it counts the refusal
+        assert_eq!(refused, delivered(0, 1));
+        // and: a third relay finds the message still held
+        bench.publisher.refusing(false);
+        assert_eq!(
+            bench.deliver(10).await,
+            delivered(0, 0),
+            "whoever lost the claim must not give up a claim another relay now holds"
+        );
+
+        // when: the second relay goes on
+        let published = holding.await.expect("delivering should succeed");
+
+        // then: it publishes the message once
+        assert_eq!(published, delivered(1, 0));
+        assert_eq!(
+            bench.ids_heard(),
+            written,
+            "the one holding the claim settles it"
+        );
+        // and: nothing waits
+        assert_eq!(bench.unpublished().await, 0);
+    }
+    bench.cleanup().await;
+}
+
+async fn still_publishing(delivering: &mut (impl Future + Unpin)) {
+    let finished = tokio::time::timeout(std::time::Duration::from_millis(100), delivering).await;
+
+    assert!(
+        finished.is_err(),
+        "a relay held mid-publish does not finish"
+    );
 }
 
 pub async fn the_relay_takes_no_more_than_it_was_asked_for<W: Workbench>() {
@@ -656,6 +712,7 @@ macro_rules! outbox_conformance_tests {
             a_batch_refused_part_way_is_published_up_to_the_refusal,
             a_retried_message_keeps_the_id_it_was_written_with,
             a_claimed_message_is_left_alone_until_the_claim_runs_out,
+            a_relay_whose_claim_ran_out_settles_nothing,
             the_relay_takes_no_more_than_it_was_asked_for,
             an_entry_published_longer_ago_than_we_keep_them_is_deleted,
             an_entry_published_recently_is_kept,

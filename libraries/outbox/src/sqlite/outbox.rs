@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use clock::Clock;
 use messaging::sqlite::MessageRow;
-use messaging::{Message, Notifications, Publisher};
+use messaging::{Claim, Message, Notifications, Publisher};
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use tokio::sync::watch;
@@ -14,7 +14,7 @@ use crate::sqlite::enqueuing;
 
 const CLAIM: &str = "
     UPDATE outbox
-    SET claimed_until = ?2
+    SET claimed_until = ?2, claim = ?4
     WHERE entry IN (
         SELECT entry
         FROM outbox
@@ -25,10 +25,17 @@ const CLAIM: &str = "
     RETURNING entry, message_id, conversation, caused_by, routing_key, payload, occurred_at
 ";
 
-const MARK_PUBLISHED: &str =
-    "UPDATE outbox SET published_at = ?2 WHERE entry IN (SELECT value FROM json_each(?1))";
+const MARK_PUBLISHED: &str = "
+    UPDATE outbox
+    SET published_at = ?2
+    WHERE entry IN (SELECT value FROM json_each(?1)) AND claim = ?3
+";
 
-const RELEASE: &str = "UPDATE outbox SET claimed_until = NULL WHERE entry IN (SELECT value FROM json_each(?1)) AND published_at IS NULL";
+const RELEASE: &str = "
+    UPDATE outbox
+    SET claimed_until = NULL, claim = NULL
+    WHERE entry IN (SELECT value FROM json_each(?1)) AND claim = ?2 AND published_at IS NULL
+";
 
 const DELETE_PUBLISHED: &str = "
     DELETE FROM outbox
@@ -79,13 +86,14 @@ impl SqliteOutbox {
         }
     }
 
-    async fn mark_published(&self, entries: &[i64]) -> Result<(), OutboxError> {
+    async fn mark_published(&self, entries: &[i64], claim: Claim) -> Result<(), OutboxError> {
         if entries.is_empty() {
             return Ok(());
         }
         sqlx::query(MARK_PUBLISHED)
             .bind(serde_json::to_string(entries).expect("entry numbers are plain data"))
             .bind(clock::in_microseconds(self.clock.now()))
+            .bind(written_claim(claim))
             .execute(&self.pool)
             .await
             .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
@@ -93,12 +101,13 @@ impl SqliteOutbox {
         Ok(())
     }
 
-    async fn release(&self, entries: &[i64]) {
+    async fn release(&self, entries: &[i64], claim: Claim) {
         if entries.is_empty() {
             return;
         }
         let released = sqlx::query(RELEASE)
             .bind(serde_json::to_string(entries).expect("entry numbers are plain data"))
+            .bind(written_claim(claim))
             .execute(&self.pool)
             .await;
 
@@ -106,6 +115,10 @@ impl SqliteOutbox {
             tracing::warn!(error = %failure, "claims left after a refusal run out in their own time");
         }
     }
+}
+
+fn written_claim(claim: Claim) -> String {
+    claim.as_uuid().hyphenated().to_string()
 }
 
 #[async_trait]
@@ -120,11 +133,12 @@ impl Outbox for SqliteOutbox {
     }
 
     async fn deliver(&self, at_most: i64) -> Result<Delivered, OutboxError> {
-        let now = self.clock.now();
+        let (now, claim) = (self.clock.now(), Claim::drawn());
         let claimed = sqlx::query_as::<_, Waiting>(CLAIM)
             .bind(clock::in_microseconds(now))
             .bind(clock::in_microseconds(now + CLAIM_FOR))
             .bind(at_most)
+            .bind(written_claim(claim))
             .fetch_all(&self.pool)
             .await
             .map_err(|failure| OutboxError::Unreachable(failure.to_string()))?;
@@ -143,8 +157,8 @@ impl Outbox for SqliteOutbox {
                 stopped.at
             }
         };
-        self.mark_published(&entries[..handed]).await?;
-        self.release(&entries[handed..]).await;
+        self.mark_published(&entries[..handed], claim).await?;
+        self.release(&entries[handed..], claim).await;
 
         Ok(Delivered {
             published: handed,

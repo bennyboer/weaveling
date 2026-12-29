@@ -1,18 +1,28 @@
-use std::future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use async_trait::async_trait;
+use tokio::sync::watch;
 
 use crate::listening::{Publisher, Undelivered};
 use crate::message::Message;
 
-#[derive(Default)]
 pub struct FakePublisher {
     heard: Mutex<Vec<Message>>,
     refusing: AtomicBool,
     taken_before_refusing: Mutex<Option<usize>>,
-    holding: AtomicBool,
+    holding: watch::Sender<bool>,
+}
+
+impl Default for FakePublisher {
+    fn default() -> Self {
+        Self {
+            heard: Mutex::default(),
+            refusing: AtomicBool::default(),
+            taken_before_refusing: Mutex::default(),
+            holding: watch::Sender::new(false),
+        }
+    }
 }
 
 impl FakePublisher {
@@ -32,10 +42,10 @@ impl FakePublisher {
             .expect("the countdown is never poisoned")
     }
 
-    /// While holding, never answers a publish.
-    /// This acts like a broker that hangs, or a relay that dies mid-publish.
+    /// While holding, a publish waits until it is let go, and then goes on as it would have.
+    /// This acts like a broker that hangs, or a relay that dies mid-publish when the publish is dropped.
     pub fn holding(&self, holding: bool) {
-        self.holding.store(holding, Ordering::SeqCst);
+        self.holding.send_replace(holding);
     }
 
     pub fn heard(&self) -> Vec<Message> {
@@ -49,9 +59,7 @@ impl FakePublisher {
 #[async_trait]
 impl Publisher for FakePublisher {
     async fn publish(&self, message: Message) -> Result<(), Undelivered> {
-        if self.holding.load(Ordering::SeqCst) {
-            future::pending::<()>().await;
-        }
+        let _ = self.holding.subscribe().wait_for(|held| !held).await;
         if self.refusing.load(Ordering::SeqCst) {
             return Err(Undelivered::because(message.routing, Refused));
         }

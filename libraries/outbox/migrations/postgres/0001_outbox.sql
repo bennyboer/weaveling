@@ -11,6 +11,7 @@ CREATE TABLE outbox (
     occurred_at     BIGINT      NOT NULL,
     written_at      BIGINT      NOT NULL DEFAULT (EXTRACT(EPOCH FROM NOW()) * 1000000)::BIGINT,
     claimed_until   BIGINT,
+    claim           UUID,
     published_at    BIGINT
 );
 

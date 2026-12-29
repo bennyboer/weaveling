@@ -11,6 +11,7 @@ CREATE TABLE outbox (
     occurred_at     INTEGER NOT NULL,
     written_at      INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER) * 1000000 + CAST(substr(strftime('%f', 'now'), 4) AS INTEGER) * 1000),
     claimed_until   INTEGER,
+    claim           TEXT,
     published_at    INTEGER
 );
 

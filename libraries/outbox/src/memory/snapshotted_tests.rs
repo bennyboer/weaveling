@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use clock::FixedClock;
-use messaging::FakePublisher;
+use messaging::{Claim, FakePublisher};
 use serde_json::json;
 use snapshots::Snapshotted;
 use transactions::{InMemoryTransactions, Transactions};
@@ -66,7 +66,7 @@ async fn a_message_claimed_before_the_snapshot_waits_again_after_it() {
     // given: an outbox whose waiting message is claimed by a relay
     let outbox = an_outbox(Arc::new(FakePublisher::default()));
     enqueued(&outbox, "scene.idea.linked").await;
-    let claimed = outbox.claim(16, clock::at(3_000));
+    let claimed = outbox.claim(16, clock::at(3_000), Claim::drawn());
     assert_eq!(claimed.len(), 1);
 
     // when: what it holds is put back into an outbox begun anew
@@ -76,7 +76,10 @@ async fn a_message_claimed_before_the_snapshot_waits_again_after_it() {
         .expect("the outbox reads back what it wrote");
 
     // then: it can be claimed at once
-    assert_eq!(begun_anew.claim(16, clock::at(3_000)).len(), 1);
+    assert_eq!(
+        begun_anew.claim(16, clock::at(3_000), Claim::drawn()).len(),
+        1
+    );
 }
 
 #[tokio::test]
