@@ -107,11 +107,13 @@ impl IdeaInspector {
                 return;
             };
             busy.set(true);
+            let (open_trash, refused, gone_to) =
+                (open_trash.get_value(), self.refusals(), self.gone_to());
             task::spawn_local(async move {
                 let deleted = idea_service::delete(&idea.id, idea.version).await;
                 _ = busy.try_set(false);
                 if let Err(failure) = deleted {
-                    return self.refusals().tell(failure);
+                    return refused.tell(failure);
                 }
                 let named = idea.title.trim().to_owned();
                 crate::trash::told::tell(
@@ -123,13 +125,13 @@ impl IdeaInspector {
                         }),
                         kind: TrashedKind::Idea,
                         ids: vec![idea.id.to_string()],
-                        open_trash: open_trash.get_value(),
-                        refused: self.refusals(),
+                        open_trash,
+                        refused,
                     },
                 );
-                if let Some(to) = self.gone_to() {
+                if let Some(to) = gone_to {
                     let left = State::new(Some(idea.id.to_string().into()));
-                    navigate.with_value(|navigate| {
+                    _ = navigate.try_with_value(|navigate| {
                         navigate(
                             &to,
                             NavigateOptions {
