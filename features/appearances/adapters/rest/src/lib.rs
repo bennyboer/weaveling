@@ -187,6 +187,22 @@ impl AppearanceCatalog for TellingAppearances {
         Ok(appeared)
     }
 
+    async fn note_trashing(
+        &self,
+        transaction: &mut Transaction,
+        place: &Place,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<Vec<Subject>, CatalogError> {
+        let appearing = self
+            .kept
+            .note_trashing(transaction, place, in_the_trash, version)
+            .await?;
+        self.tell_after(transaction, appearing.clone());
+
+        Ok(appearing)
+    }
+
     async fn forget_projects_of_subjects_long_gone(
         &self,
         transaction: &mut Transaction,

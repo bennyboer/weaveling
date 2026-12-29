@@ -15,8 +15,8 @@ use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use outline_contract::{ATTACHED, AttachmentDTO, DETACHED, OutlineEventDTO, SECTION_REMOVED};
 use scenes_contract::{
-    ASSETS_CHANGED, DELETED, IDEA_LINKED, IDEA_UNLINKED, IdeaLinkDTO, SceneAssetsChangedDTO,
-    SceneDeletedDTO,
+    ASSETS_CHANGED, DELETED, IDEA_LINKED, IDEA_UNLINKED, IdeaLinkDTO, RESTORED,
+    SceneAssetsChangedDTO, SceneDeletedDTO, SceneRestoredDTO, SceneTrashedDTO, TRASHED,
 };
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -226,6 +226,33 @@ fn deleted(scene: &str) -> Message {
     )
 }
 
+fn trashed(scene: &str, version: u64) -> Message {
+    from_scenes(
+        TRASHED,
+        serde_json::to_value(SceneTrashedDTO {
+            scene: scene.to_owned(),
+            project: PROJECT.to_owned(),
+            title: "A scene".to_owned(),
+            until: "1970-01-31T00:00:00Z".to_owned(),
+            deleted_by: None,
+            version,
+        })
+        .expect("a trashing is plain data"),
+    )
+}
+
+fn restored(scene: &str, version: u64) -> Message {
+    from_scenes(
+        RESTORED,
+        serde_json::to_value(SceneRestoredDTO {
+            scene: scene.to_owned(),
+            project: PROJECT.to_owned(),
+            version,
+        })
+        .expect("a restoring is plain data"),
+    )
+}
+
 fn captured(idea: &str, project: &str) -> Message {
     published(
         ideas_contract::CAPTURED,
@@ -383,6 +410,54 @@ async fn a_deleted_scene_takes_every_link_with_it() {
     // then: neither appears anywhere
     assert!(wired.places_of_idea("idea_1").await.is_empty());
     assert!(wired.places_of_idea("idea_2").await.is_empty());
+}
+
+#[tokio::test]
+async fn a_scene_in_the_trash_hides_its_links_until_it_is_restored() {
+    // given: an idea linked from a scene
+    let wired = a_workbench();
+    wired
+        .hears(&wired.scenes, linked("idea_1", "scene_1", 1))
+        .await;
+
+    // when: the scene goes into the trash
+    wired.hears(&wired.scenes, trashed("scene_1", 2)).await;
+
+    // then: the idea appears nowhere
+    assert!(wired.places_of_idea("idea_1").await.is_empty());
+
+    // when: the scene is restored
+    wired.hears(&wired.scenes, restored("scene_1", 3)).await;
+
+    // then: the idea appears there again
+    assert_eq!(
+        wired.places_of_idea("idea_1").await,
+        vec![a_scene("scene_1")]
+    );
+}
+
+#[test]
+fn the_scenes_listener_hears_links_assets_the_trash_and_deletions() {
+    // when: what it listens to is asked
+    let keys: Vec<String> = a_workbench()
+        .scenes
+        .listens_to()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+
+    // then: it is links, assets, the trash and deletions
+    assert_eq!(
+        keys,
+        vec![
+            IDEA_LINKED,
+            IDEA_UNLINKED,
+            ASSETS_CHANGED,
+            TRASHED,
+            RESTORED,
+            DELETED
+        ]
+    );
 }
 
 #[tokio::test]

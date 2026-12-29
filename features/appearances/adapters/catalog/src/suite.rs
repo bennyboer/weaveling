@@ -122,6 +122,24 @@ impl<C: AppearanceCatalog> Committing<'_, C> {
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
+    pub async fn note_trashing(
+        &self,
+        place: &Place,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<Vec<Subject>, CatalogError> {
+        transactions::retrying!(self.transactions, |transaction| {
+            let appearing = self
+                .catalog
+                .note_trashing(transaction, place, in_the_trash, version)
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(appearing)
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
+
     pub async fn forget(
         &self,
         subject: &Subject,
@@ -578,6 +596,105 @@ pub async fn a_late_forgetting_does_not_undo_a_later_remembering(
         vec![a_section("section_1")],
         "a detachment tried again after the idea was attached anew must not take it away"
     );
+}
+
+async fn noted_trashing(
+    catalog: &Committing<'_, impl AppearanceCatalog>,
+    place: &Place,
+    in_the_trash: bool,
+    version: u64,
+) -> Vec<Subject> {
+    catalog
+        .note_trashing(place, in_the_trash, version)
+        .await
+        .expect("noting should succeed")
+}
+
+pub async fn an_idea_does_not_appear_in_a_scene_in_the_trash(
+    catalog: &Committing<'_, impl AppearanceCatalog>,
+) {
+    // given: an idea remembered in two scenes
+    remembered(catalog, "idea_1", &[a_scene("scene_1"), a_scene("scene_2")]).await;
+
+    // when: one scene goes into the trash
+    noted_trashing(catalog, &a_scene("scene_1"), true, 3).await;
+
+    // then: the idea appears only in the other
+    assert_eq!(
+        places_of_idea(catalog, "idea_1").await,
+        vec![a_scene("scene_2")]
+    );
+}
+
+pub async fn an_idea_appears_again_in_a_restored_scene(
+    catalog: &Committing<'_, impl AppearanceCatalog>,
+) {
+    // given: an idea remembered in a scene in the trash
+    remembered(catalog, "idea_1", &[a_scene("scene_1")]).await;
+    noted_trashing(catalog, &a_scene("scene_1"), true, 3).await;
+
+    // when: the scene is restored
+    noted_trashing(catalog, &a_scene("scene_1"), false, 4).await;
+
+    // then: the idea appears there again
+    assert_eq!(
+        places_of_idea(catalog, "idea_1").await,
+        vec![a_scene("scene_1")]
+    );
+}
+
+pub async fn a_late_trashing_does_not_undo_a_newer_restoring(
+    catalog: &Committing<'_, impl AppearanceCatalog>,
+) {
+    // given: an idea remembered in a restored scene
+    remembered(catalog, "idea_1", &[a_scene("scene_1")]).await;
+    noted_trashing(catalog, &a_scene("scene_1"), false, 4).await;
+
+    // when: the older trashing arrives
+    noted_trashing(catalog, &a_scene("scene_1"), true, 3).await;
+
+    // then: the idea still appears there
+    assert_eq!(
+        places_of_idea(catalog, "idea_1").await,
+        vec![a_scene("scene_1")],
+        "the scene's version tells which was told last"
+    );
+}
+
+pub async fn noting_the_trash_says_which_subjects_appear_in_the_place(
+    catalog: &Committing<'_, impl AppearanceCatalog>,
+) {
+    // given: two ideas remembered in a scene
+    remembered(catalog, "idea_2", &[a_scene("scene_1")]).await;
+    remembered(catalog, "idea_1", &[a_scene("scene_1")]).await;
+    // and: a third in another scene
+    remembered(catalog, "idea_3", &[a_scene("scene_2")]).await;
+
+    // when: the scene goes into the trash
+    let appearing = noted_trashing(catalog, &a_scene("scene_1"), true, 3).await;
+
+    // then: the ideas in it are named, in order
+    assert_eq!(appearing, vec![an_idea("idea_1"), an_idea("idea_2")]);
+}
+
+pub async fn a_forgotten_place_is_not_brought_back_by_a_late_restoring(
+    catalog: &Committing<'_, impl AppearanceCatalog>,
+) {
+    // given: an idea remembered in a scene in the trash
+    remembered(catalog, "idea_1", &[a_scene("scene_1")]).await;
+    noted_trashing(catalog, &a_scene("scene_1"), true, 3).await;
+    // and: the scene forgotten
+    catalog
+        .forget_place(&a_scene("scene_1"), LAID)
+        .await
+        .expect("forgetting should succeed");
+
+    // when: a restoring and a link arrive late
+    noted_trashing(catalog, &a_scene("scene_1"), false, 4).await;
+    seen(catalog, &a_scene("scene_1"), &[(true, 9)]).await;
+
+    // then: the idea appears nowhere
+    assert!(places_of_idea(catalog, "idea_1").await.is_empty());
 }
 
 pub async fn nothing_comes_back_to_a_forgotten_place(
@@ -1345,6 +1462,23 @@ macro_rules! conformance_tests {
         $crate::suite::conformance_case!(
             $workbench,
             a_forgotten_place_keeps_no_project_not_even_one_heard_late
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            an_idea_does_not_appear_in_a_scene_in_the_trash
+        );
+        $crate::suite::conformance_case!($workbench, an_idea_appears_again_in_a_restored_scene);
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_late_trashing_does_not_undo_a_newer_restoring
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            noting_the_trash_says_which_subjects_appear_in_the_place
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_forgotten_place_is_not_brought_back_by_a_late_restoring
         );
         $crate::suite::conformance_case!(
             $workbench,

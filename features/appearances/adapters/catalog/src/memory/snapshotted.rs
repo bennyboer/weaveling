@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use snapshots::{Snapshotted, Unreadable};
 
-use super::{Appearances, InMemoryAppearanceCatalog, Seen};
+use super::{Appearances, InMemoryAppearanceCatalog, Seen, Trashing};
 
 #[derive(Serialize, Deserialize)]
 struct Written {
@@ -12,6 +12,14 @@ struct Written {
     projects_gone: Vec<WrittenSubject>,
     place_projects: Vec<WrittenPlaceProject>,
     assets_told: Vec<WrittenAssetsTold>,
+    trashing: Vec<WrittenTrashing>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct WrittenTrashing {
+    place: WrittenPlace,
+    in_the_trash: bool,
+    version: u64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -53,7 +61,8 @@ enum WrittenPlace {
 }
 
 /// Where each idea and asset appears or no longer does, at which version,
-/// the projects of subjects and places, those of subjects gone, and the versions assets were told at.
+/// the projects of subjects and places, those of subjects gone, the versions assets were told at,
+/// and whether each place lies in the trash.
 /// The tombstones of what was forgotten are written by the feature's tombstones.
 impl Snapshotted for InMemoryAppearanceCatalog {
     fn held(&self) -> Value {
@@ -98,6 +107,15 @@ impl Snapshotted for InMemoryAppearanceCatalog {
                     version: *version,
                 })
                 .collect(),
+            trashing: appearances
+                .trashing
+                .iter()
+                .map(|(place, trashing)| WrittenTrashing {
+                    place: written_place(place),
+                    in_the_trash: trashing.in_the_trash,
+                    version: trashing.version,
+                })
+                .collect(),
         };
 
         snapshots::written(&written)
@@ -134,6 +152,19 @@ impl Snapshotted for InMemoryAppearanceCatalog {
                 .assets_told
                 .into_iter()
                 .map(|each| (place_of(each.place), each.version))
+                .collect(),
+            trashing: written
+                .trashing
+                .into_iter()
+                .map(|each| {
+                    (
+                        place_of(each.place),
+                        Trashing {
+                            in_the_trash: each.in_the_trash,
+                            version: each.version,
+                        },
+                    )
+                })
                 .collect(),
         };
         *self.write() = appearances;

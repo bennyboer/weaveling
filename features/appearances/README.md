@@ -99,7 +99,8 @@ Where an asset appears is not followed live yet: nothing shows it changing.
 **Who it hears.**
 
 - `index-outline-appearances` receives `ATTACHED` / `DETACHED` of ideas, and `SECTION_REMOVED`. A scene attached to a section is the book itself, not an appearance.
-- `index-scene-appearances` receives `scene.idea-linked`, `scene.idea-unlinked`, `scene.assets-changed` and `scene.deleted`.
+- `index-scene-appearances` receives `scene.idea-linked`, `scene.idea-unlinked`, `scene.assets-changed`, `scene.trashed`, `scene.restored` and `scene.deleted`.
+  A scene in the trash keeps its appearances, but they are left out of each subject's places until the scene is restored. Whether a scene lies in the trash is kept in `places_in_the_trash`, judged by the scene's version. The ideas that appear in it are told live, as for any other change of their places.
 - `follow-assets-for-appearances` receives `asset.uploaded` and `asset.deleted`.
 - `forget-appearances-of-discarded-idea` receives the idea's `DISCARDED`.
 - `remember-project-of-idea`, laid out by [`ideas-support`](../../libraries/ideas-support/README.md), receives the idea's `CAPTURED`.

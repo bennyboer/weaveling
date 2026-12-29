@@ -37,3 +37,12 @@ CREATE TABLE assets_told (
 
     PRIMARY KEY (place_type, place_id)
 );
+
+CREATE TABLE places_in_the_trash (
+    place_type    TEXT COLLATE "C" NOT NULL,
+    place_id      TEXT COLLATE "C" NOT NULL,
+    in_the_trash  BOOLEAN          NOT NULL,
+    version       BIGINT           NOT NULL,
+
+    PRIMARY KEY (place_type, place_id)
+);

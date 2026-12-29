@@ -214,6 +214,22 @@ impl AppearancesCore {
         })
     }
 
+    pub async fn note_place_trashing(
+        &self,
+        within: Option<&mut Transaction>,
+        place: &Place,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<(), AppearancesError> {
+        transactions::joining!(&*self.transactions, within, |transaction| {
+            self.catalog
+                .note_trashing(transaction, place, in_the_trash, version)
+                .await?;
+
+            Ok(())
+        })
+    }
+
     pub async fn forget_place(
         &self,
         within: Option<&mut Transaction>,

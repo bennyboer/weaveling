@@ -69,6 +69,12 @@ const PLACES_OF: &str = "
         AND place_projects.place_id = appearances.place_id
         AND place_projects.project = subject_projects.project
     WHERE appearances.subject_type = ?1 AND appearances.subject_id = ?2 AND appearances.present
+        AND NOT EXISTS (
+            SELECT 1 FROM places_in_the_trash
+            WHERE places_in_the_trash.place_type = appearances.place_type
+                AND places_in_the_trash.place_id = appearances.place_id
+                AND places_in_the_trash.in_the_trash
+        )
     ORDER BY appearances.place_type, appearances.place_id
 ";
 
@@ -95,6 +101,31 @@ const FORGET_APPEARANCES_OF_PROJECT: &str = "
 ";
 
 const FORGET_PLACE_PROJECTS_OF_PROJECT: &str = "DELETE FROM place_projects WHERE project = ?1";
+
+const NOTE_TRASHING: &str = "
+    INSERT INTO places_in_the_trash (place_type, place_id, in_the_trash, version)
+    SELECT ?1, ?2, ?3, ?4
+    WHERE NOT EXISTS (
+        SELECT 1 FROM tombstones WHERE kind = ?1 AND id = ?2
+    )
+    ON CONFLICT (place_type, place_id) DO UPDATE
+    SET in_the_trash = excluded.in_the_trash, version = excluded.version
+    WHERE places_in_the_trash.version < excluded.version
+";
+
+const APPEARING_IN: &str = "
+    SELECT subject_type, subject_id, present FROM appearances
+    WHERE place_type = ?1 AND place_id = ?2 AND present
+";
+
+const FORGET_TRASHING: &str =
+    "DELETE FROM places_in_the_trash WHERE place_type = ?1 AND place_id = ?2";
+
+const FORGET_TRASHING_OF_PROJECT: &str = "
+    DELETE FROM places_in_the_trash WHERE (place_type, place_id) IN (
+        SELECT place_type, place_id FROM place_projects WHERE project = ?1
+    )
+";
 
 const FORGET_PLACE_PROJECT: &str =
     "DELETE FROM place_projects WHERE place_type = ?1 AND place_id = ?2";
@@ -334,6 +365,12 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
+        sqlx::query(FORGET_TRASHING)
+            .bind(place_type)
+            .bind(place_id)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
 
         let mut appeared = Vec::new();
         for row in &forgotten {
@@ -342,6 +379,39 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
         appeared.sort();
 
         Ok(appeared)
+    }
+
+    async fn note_trashing(
+        &self,
+        transaction: &mut Transaction,
+        place: &Place,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<Vec<Subject>, CatalogError> {
+        let (place_type, place_id) = place_type_and_id(place);
+
+        sqlx::query(NOTE_TRASHING)
+            .bind(place_type)
+            .bind(place_id)
+            .bind(in_the_trash)
+            .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+        let appearing = sqlx::query(APPEARING_IN)
+            .bind(place_type)
+            .bind(place_id)
+            .fetch_all(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        let mut subjects = Vec::new();
+        for row in &appearing {
+            subjects.extend(to_subject(row)?);
+        }
+        subjects.sort();
+
+        Ok(subjects)
     }
 
     async fn forget_projects_of_subjects_long_gone(
@@ -420,6 +490,11 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_ASSETS_TOLD_OF_PROJECT)
+            .bind(project.as_str())
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+        sqlx::query(FORGET_TRASHING_OF_PROJECT)
             .bind(project.as_str())
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await

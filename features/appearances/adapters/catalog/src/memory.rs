@@ -17,6 +17,12 @@ struct Seen {
     present: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Trashing {
+    in_the_trash: bool,
+    version: u64,
+}
+
 #[derive(Debug, Clone, Default)]
 struct Appearances {
     seen: BTreeMap<(Subject, Place), Seen>,
@@ -24,6 +30,7 @@ struct Appearances {
     projects_gone: BTreeSet<Subject>,
     place_projects: BTreeMap<Place, ProjectLink>,
     assets_told: BTreeMap<Place, u64>,
+    trashing: BTreeMap<Place, Trashing>,
 }
 
 #[derive(Debug)]
@@ -264,6 +271,7 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
 
         appearances.place_projects.remove(place);
         appearances.assets_told.remove(place);
+        appearances.trashing.remove(place);
         appearances.seen.retain(|(subject, held), seen| {
             if held != place {
                 return true;
@@ -276,6 +284,37 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
         });
 
         Ok(appeared)
+    }
+
+    async fn note_trashing(
+        &self,
+        transaction: &mut Transaction,
+        place: &Place,
+        in_the_trash: bool,
+        version: u64,
+    ) -> Result<Vec<Subject>, CatalogError> {
+        let appearing: Vec<Subject> = self
+            .read()
+            .seen
+            .iter()
+            .filter(|((_, held), seen)| held == place && seen.present)
+            .map(|((subject, _), _)| subject.clone())
+            .collect();
+        if self.is_gone(transaction, place_kind_and_id(place)).await? {
+            return Ok(appearing);
+        }
+        self.undo_on_rollback(transaction)?;
+        let now = Trashing {
+            in_the_trash,
+            version,
+        };
+        let mut appearances = self.write();
+        let held = appearances.trashing.entry(place.clone()).or_insert(now);
+        if held.version < version {
+            *held = now;
+        }
+
+        Ok(appearing)
     }
 
     async fn forget_projects_of_subjects_long_gone(
@@ -311,6 +350,10 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
                 held == subject
                     && seen.present
                     && appearances.place_projects.get(place) == Some(project)
+                    && !appearances
+                        .trashing
+                        .get(place)
+                        .is_some_and(|trashing| trashing.in_the_trash)
             })
             .map(|((_, place), _)| place.clone())
             .collect())
@@ -368,6 +411,7 @@ impl AppearanceCatalog for InMemoryAppearanceCatalog {
         for place in &places {
             appearances.place_projects.remove(place);
             appearances.assets_told.remove(place);
+            appearances.trashing.remove(place);
         }
         appearances.seen.retain(|(subject, held), seen| {
             if !places.contains(held) {

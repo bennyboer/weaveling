@@ -3,8 +3,8 @@ use appearances_core::{AppearancesCore, Place, SceneLink};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use scenes_contract::{
-    ASSETS_CHANGED, DELETED, IDEA_LINKED, IDEA_UNLINKED, IdeaLinkDTO, SceneAssetsChangedDTO,
-    SceneDeletedDTO,
+    ASSETS_CHANGED, DELETED, IDEA_LINKED, IDEA_UNLINKED, IdeaLinkDTO, RESTORED,
+    SceneAssetsChangedDTO, SceneDeletedDTO, SceneRestoredDTO, SceneTrashedDTO, TRASHED,
 };
 use transactions::Transaction;
 
@@ -54,6 +54,28 @@ impl ProjectSceneAppearancesListener {
                     )
                     .await?;
             }
+            TRASHED => {
+                let trashed: SceneTrashedDTO = message.payload_as()?;
+                self.appearances
+                    .note_place_trashing(
+                        Some(transaction),
+                        &a_scene(trashed.scene),
+                        true,
+                        trashed.version,
+                    )
+                    .await?;
+            }
+            RESTORED => {
+                let restored: SceneRestoredDTO = message.payload_as()?;
+                self.appearances
+                    .note_place_trashing(
+                        Some(transaction),
+                        &a_scene(restored.scene),
+                        false,
+                        restored.version,
+                    )
+                    .await?;
+            }
             DELETED => {
                 let deleted: SceneDeletedDTO = message.payload_as()?;
                 self.appearances
@@ -78,8 +100,14 @@ fn a_scene(id: String) -> Place {
 #[async_trait::async_trait]
 impl KeptHandler for ProjectSceneAppearancesListener {
     const NAME: &'static str = "index-scene-appearances";
-    const LISTENS_TO: &'static [&'static str] =
-        &[IDEA_LINKED, IDEA_UNLINKED, ASSETS_CHANGED, DELETED];
+    const LISTENS_TO: &'static [&'static str] = &[
+        IDEA_LINKED,
+        IDEA_UNLINKED,
+        ASSETS_CHANGED,
+        TRASHED,
+        RESTORED,
+        DELETED,
+    ];
 
     async fn take_in(
         &self,
