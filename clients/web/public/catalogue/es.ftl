@@ -840,6 +840,46 @@ refusal-too-old = Este cambio tiene más de 30 días y no se vuelve a intentar, 
 refusal-acknowledge = Confirmar
 alarm-note = Algunos cambios no se pudieron aplicar.
 alarm-show = Mostrar
+rebuilds = Reconstrucciones
+rebuilds-told = Las listas se llevan a partir de lo que pasó. Cuando una lista cambia de forma, se reconstruye desde el principio. Mientras tanto se puede seguir usando.
+rebuilds-none = Todavía no se conoce ninguna lista.
+rebuilds-running = { $count ->
+    [one] Reconstruyendo { $count } lista
+   *[other] Reconstruyendo { $count } listas
+}
+rebuilds-all-up-to-date = { $count ->
+    [one] La única lista está al día. No se reconstruye nada.
+   *[other] Las { $count } listas están al día. No se reconstruye nada.
+}
+rebuilds-more-up-to-date = { $count ->
+    [one] { $count } lista más está al día
+   *[other] { $count } listas más están al día
+}
+rebuilds-show-them = Mostrarlas
+rebuilds-hide-them = Ocultarlas
+rebuild = Reconstruir
+rebuild-shape = Forma { $shape }
+rebuild-shape-changing = Forma { $kept } → { $wanted }
+rebuild-running = En curso
+rebuild-stuck = Atascada. Nada avanzó en 10 minutos.
+rebuild-waiting = Esperando a que { $owner } vuelva a contarlo todo
+rebuild-failures = { $count ->
+    [one] Terminada con { $count } fallo
+   *[other] Terminada con { $count } fallos
+}
+rebuild-up-to-date = Al día
+rebuild-started-automatically = iniciada sola el { $when }, porque esta versión tiene la forma { $shape }
+rebuild-started-by-you = iniciada por ti el { $when }
+rebuild-started-by-operator = iniciada por una persona que administra el { $when }
+rebuild-progress = { $done } de unas { $about }
+rebuild-left = { $minutes ->
+    [one] Queda alrededor de un minuto
+   *[other] Quedan alrededor de { $minutes } minutos
+}
+rebuild-failed = { $count ->
+    [one] { $count } entrada no se pudo reconstruir
+   *[other] { $count } entradas no se pudieron reconstruir
+}
 toast-later = Más tarde
 toast-undo = Deshacer
 toast-open-trash = Abrir la papelera

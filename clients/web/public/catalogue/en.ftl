@@ -840,6 +840,46 @@ refusal-too-old = This change is more than 30 days old and is not tried again, b
 refusal-acknowledge = Acknowledge
 alarm-note = Some changes could not be applied.
 alarm-show = Show
+rebuilds = Rebuilds
+rebuilds-told = Lists are kept from what happened. When a list changes its shape, it is rebuilt from the start. It stays usable meanwhile.
+rebuilds-none = No list is known yet.
+rebuilds-running = { $count ->
+    [one] Rebuilding { $count } list
+   *[other] Rebuilding { $count } lists
+}
+rebuilds-all-up-to-date = { $count ->
+    [one] The one list is up to date. Nothing is being rebuilt.
+   *[other] All { $count } lists are up to date. Nothing is being rebuilt.
+}
+rebuilds-more-up-to-date = { $count ->
+    [one] { $count } more list is up to date
+   *[other] { $count } more lists are up to date
+}
+rebuilds-show-them = Show them
+rebuilds-hide-them = Hide them
+rebuild = Rebuild
+rebuild-shape = Shape { $shape }
+rebuild-shape-changing = Shape { $kept } → { $wanted }
+rebuild-running = Running
+rebuild-stuck = Stuck. Nothing moved for 10 minutes.
+rebuild-waiting = Waiting for { $owner } to tell everything again
+rebuild-failures = { $count ->
+    [one] Done with { $count } failure
+   *[other] Done with { $count } failures
+}
+rebuild-up-to-date = Up to date
+rebuild-started-automatically = started automatically on { $when }, as this version has shape { $shape }
+rebuild-started-by-you = started by you on { $when }
+rebuild-started-by-operator = started by an operator on { $when }
+rebuild-progress = { $done } of about { $about }
+rebuild-left = { $minutes ->
+    [one] About a minute left
+   *[other] About { $minutes } minutes left
+}
+rebuild-failed = { $count ->
+    [one] { $count } entry could not be rebuilt
+   *[other] { $count } entries could not be rebuilt
+}
 toast-later = Later
 toast-undo = Undo
 toast-open-trash = Open trash

@@ -16,6 +16,7 @@ mod notifications;
 mod outline;
 mod projects;
 mod readings;
+mod rebuilds;
 mod refusals;
 mod scenes;
 mod shared;

@@ -20,6 +20,7 @@ use crate::members::sharing;
 use crate::notifications::bell;
 use crate::projects::open_project::OpenProject;
 use crate::projects::project_details;
+use crate::rebuilds::chip::Rebuilds;
 use crate::refusals::alarm::Alarm;
 use crate::shared::browser::route;
 use crate::shared::browser::theme;
@@ -147,7 +148,10 @@ pub fn status_bar() -> impl IntoView {
     html::footer()
         .class("status-bar")
         .attr("aria-label", speech::said("status-bar"))
-        .child(Alarm::in_the_masthead().view())
+        .child((
+            Rebuilds::in_the_status_bar().view(),
+            Alarm::in_the_masthead().view(),
+        ))
 }
 
 /// A project's views, the one open, and how much feedback is pending in it: for its tabs and for the path's switcher alike.

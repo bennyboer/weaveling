@@ -837,6 +837,46 @@ refusal-too-old = Cette modification date de plus de 30 jours et n’est plus r�
 refusal-acknowledge = Confirmer
 alarm-note = Certaines modifications n’ont pas pu être appliquées.
 alarm-show = Afficher
+rebuilds = Reconstructions
+rebuilds-told = Les listes sont tenues à partir de ce qui s’est passé. Quand une liste change de forme, elle est reconstruite depuis le début. Elle reste utilisable pendant ce temps.
+rebuilds-none = Aucune liste n’est encore connue.
+rebuilds-running = { $count ->
+    [one] { $count } liste en reconstruction
+   *[other] { $count } listes en reconstruction
+}
+rebuilds-all-up-to-date = { $count ->
+    [one] La seule liste est à jour. Rien n’est reconstruit.
+   *[other] Les { $count } listes sont à jour. Rien n’est reconstruit.
+}
+rebuilds-more-up-to-date = { $count ->
+    [one] { $count } liste de plus est à jour
+   *[other] { $count } listes de plus sont à jour
+}
+rebuilds-show-them = Les afficher
+rebuilds-hide-them = Les masquer
+rebuild = Reconstruire
+rebuild-shape = Forme { $shape }
+rebuild-shape-changing = Forme { $kept } → { $wanted }
+rebuild-running = En cours
+rebuild-stuck = Bloquée. Rien n’a avancé depuis 10 minutes.
+rebuild-waiting = En attente que { $owner } raconte tout à nouveau
+rebuild-failures = { $count ->
+    [one] Terminée avec { $count } échec
+   *[other] Terminée avec { $count } échecs
+}
+rebuild-up-to-date = À jour
+rebuild-started-automatically = lancée d’elle-même le { $when }, car cette version a la forme { $shape }
+rebuild-started-by-you = lancée par vous le { $when }
+rebuild-started-by-operator = lancée par une personne qui administre le { $when }
+rebuild-progress = { $done } sur environ { $about }
+rebuild-left = { $minutes ->
+    [one] Encore environ une minute
+   *[other] Encore environ { $minutes } minutes
+}
+rebuild-failed = { $count ->
+    [one] { $count } entrée n’a pas pu être reconstruite
+   *[other] { $count } entrées n’ont pas pu être reconstruites
+}
 toast-later = Plus tard
 toast-undo = Annuler
 toast-open-trash = Ouvrir la corbeille

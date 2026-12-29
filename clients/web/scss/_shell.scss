@@ -423,6 +423,30 @@
   cursor: pointer;
 }
 
+.rebuilds-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: auto;
+  padding: 0.15rem 0.35rem;
+  border: 1px solid transparent;
+  border-radius: 99px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.rebuilds-chip.running {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.rebuilds-chip ~ .alarm {
+  margin-left: 0;
+}
+
 .alarm.raised {
   color: var(--alarm);
 }
