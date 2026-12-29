@@ -17,7 +17,7 @@ use projects_support::InMemoryKnownProjects;
 use serde_json::json;
 use tombstones::InMemoryTombstones;
 use transactions::{InMemoryTransactions, Transaction, Transactions};
-use trash_keeping::InMemoryTrash;
+use trash_keeping::{InMemoryTrash, Trash};
 
 use crate::wiring;
 
@@ -54,6 +54,7 @@ struct Wired {
     authorizer: Arc<TheSystemOnly>,
     ideas: IdeasCore,
     catalog: Arc<InMemoryIdeaCatalog>,
+    trash: Arc<InMemoryTrash>,
     overheard: Arc<FakePublisher>,
 }
 
@@ -63,13 +64,14 @@ fn a_workbench(at_most: usize) -> Wired {
     let catalog = Arc::new(InMemoryIdeaCatalog::new(tombstones.clone()));
     let overheard = Arc::new(FakePublisher::default());
     let authorizer = Arc::new(TheSystemOnly::default());
+    let trash = Arc::new(InMemoryTrash::new());
     let ideas = IdeasCore::new(
         IdeaStores {
             store: Arc::new(InMemoryEventStore::new()),
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: catalog.clone(),
             tombstones: Arc::new(tombstones.clone()),
-            trash: Arc::new(InMemoryTrash::new()),
+            trash: trash.clone(),
         },
         Remembered {
             projects: Arc::new(InMemoryKnownProjects::new(tombstones)),
@@ -85,6 +87,7 @@ fn a_workbench(at_most: usize) -> Wired {
         authorizer,
         ideas,
         catalog,
+        trash,
         overheard,
     }
 }
@@ -203,6 +206,48 @@ async fn an_idea_discarded_before_the_sweep_reaches_it_is_passed_over() {
 
     // then: none of its ideas is listed
     assert_eq!(wired.still_listed().await, 0);
+}
+
+#[tokio::test]
+async fn an_idea_in_the_trash_is_discarded_with_its_project() {
+    // given: a project holding two ideas
+    let wired = a_workbench(4);
+    let held = wired.holding(2).await;
+    // and: one of them in the trash
+    wired
+        .ideas
+        .trash(&held[0].to_string(), None, &Agent::System)
+        .await
+        .expect("trashing should succeed");
+    wired
+        .ideas
+        .catalogue(None, &held[0])
+        .await
+        .expect("cataloguing should succeed");
+
+    // when: the project's deletion is heard
+    wired
+        .sweep
+        .handle(&a_deletion())
+        .await
+        .expect("sweeping succeeds");
+    wired.forget_what_was_discarded().await;
+
+    // then: none of its ideas is listed
+    assert_eq!(
+        wired.still_listed().await,
+        0,
+        "an idea in the trash belongs to the project as much as any other"
+    );
+    // and: nothing is left in the trash to be purged later
+    assert!(
+        wired
+            .trash
+            .due(clock::at(100_000_000), 10)
+            .await
+            .expect("reading the trash should succeed")
+            .is_empty()
+    );
 }
 
 #[tokio::test]

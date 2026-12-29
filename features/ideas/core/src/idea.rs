@@ -242,7 +242,10 @@ impl Aggregate for Idea {
             IdeaEvent::Retitled(to) => self.title = to.clone(),
             IdeaEvent::Trashed { until, .. } => self.trashed_until = Some(*until),
             IdeaEvent::Restored => self.trashed_until = None,
-            IdeaEvent::Discarded => self.discarded = true,
+            IdeaEvent::Discarded => {
+                self.discarded = true;
+                self.trashed_until = None;
+            }
             IdeaEvent::Snapshotted {
                 project,
                 title,

@@ -255,7 +255,7 @@ Two things to know before you write more of these tests:
 |---|---|
 | `cargo build` | Builds the server-side crates. The web client is excluded from `default-members`, because cargo-leptos builds it, for a different target. |
 | `cargo nextest run` | Runs the workspace test suite: every test of every crate at once ([cargo-nextest](https://nexte.st), `cargo install --locked cargo-nextest`). None of these tests needs a database. `cargo test` still works, but it is slower, because it runs one test binary after another. |
-| `cargo nextest run --workspace --all-features` | Adds every test that talks to a real PostgreSQL. Needs `docker compose up -d`. That PostgreSQL accepts 500 connections, because the tests run many at once. `.config/nextest.toml` lets only two of the API's journeys on PostgreSQL run at the same time, and only one test with a fleet of three instances, which alone takes 171 connections. This also keeps CI under its limit of 100 connections. |
+| `cargo nextest run --workspace --all-features` | Adds every test that talks to a real PostgreSQL. Needs `docker compose up -d`. That PostgreSQL accepts 500 connections, because the tests run many at once. `.config/nextest.toml` lets only two of the API's journeys on PostgreSQL run at the same time, and only one test with a fleet of three instances, which alone takes 171 connections. |
 | `cargo fmt --all` | Formats everything. |
 | `cargo clippy --workspace --all-targets` | Lints the server side. **Does not cover the client**, because `--workspace` does not build for `wasm32`. |
 | `cargo clippy -p weaveling-client-web --target wasm32-unknown-unknown` | Lints the client. It is needed as a separate command, because of the row above. |

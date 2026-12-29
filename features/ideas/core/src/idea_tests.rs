@@ -267,6 +267,20 @@ fn an_idea_in_the_trash_is_restored_or_purged() {
 }
 
 #[test]
+fn a_discarded_idea_no_longer_lies_in_the_trash() {
+    // given: an idea in the trash
+    let mut idea = a_trashed_idea();
+
+    // when: it is discarded
+    idea.apply(&IdeaEvent::Discarded, &stamped(3));
+
+    // then: it is gone
+    assert!(idea.is_discarded());
+    // and: no longer in the trash
+    assert!(!idea.is_trashed());
+}
+
+#[test]
 fn a_restored_idea_is_out_of_the_trash_and_takes_changes_again() {
     // given: an idea restored from the trash
     let mut idea = a_trashed_idea();

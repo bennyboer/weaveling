@@ -21,7 +21,7 @@ use serde_json::json;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transactions::{InMemoryTransactions, Transaction, Transactions};
-use trash_keeping::InMemoryTrash;
+use trash_keeping::{InMemoryTrash, Trash};
 
 use crate::kept::Kept;
 
@@ -223,6 +223,7 @@ struct Wired {
     sweep: DeleteOnProjectDeletedListener,
     scenes: ScenesCore,
     store: Arc<Wavering>,
+    trash: Arc<InMemoryTrash>,
     overheard: Arc<FakePublisher>,
     tasks: Arc<InMemoryQuotationRestylingTasks>,
 }
@@ -241,6 +242,7 @@ async fn a_workbench(at_most: usize) -> Wired {
     let kept = Kept::default();
     let tombstones = InMemoryTombstones::new();
     let tasks = Arc::new(InMemoryQuotationRestylingTasks::new());
+    let trash = Arc::new(InMemoryTrash::new());
     let scenes = ScenesCore::new(
         SceneStores {
             store: store.clone(),
@@ -248,7 +250,7 @@ async fn a_workbench(at_most: usize) -> Wired {
             catalog: Arc::new(InMemorySceneCatalog::new(tombstones.clone())),
             tombstones: Arc::new(tombstones.clone()),
             tasks: tasks.clone(),
-            trash: Arc::new(InMemoryTrash::new()),
+            trash: trash.clone(),
         },
         Remembered {
             belongings: Arc::new(InMemoryBelongings::new(tombstones.clone())),
@@ -270,6 +272,7 @@ async fn a_workbench(at_most: usize) -> Wired {
             .taking_at_most(at_most),
         scenes,
         store,
+        trash,
         overheard,
         tasks,
     }
@@ -376,6 +379,41 @@ async fn deleting_a_project_takes_its_prose_with_it() {
         wired.still_there(A_PROJECT).await.is_empty(),
         "the CRDT store is the only copy of the prose, so a deleted project has to reach it \
          or the words outlive everything that could ever find them again"
+    );
+}
+
+#[tokio::test]
+async fn a_scene_in_the_trash_is_deleted_with_its_project() {
+    // given: a project holding two scenes
+    let wired = a_workbench(4).await;
+    let held = wired.holding(A_PROJECT, 2).await;
+    // and: one of them in the trash
+    wired
+        .scenes
+        .trash(&held[0].to_string(), None, &ada())
+        .await
+        .expect("trashing should succeed");
+
+    // when: the project's deletion is heard
+    wired
+        .sweep
+        .handle(&deleted(A_PROJECT))
+        .await
+        .expect("sweeping succeeds");
+
+    // then: none of its scenes is left
+    assert!(
+        wired.still_there(A_PROJECT).await.is_empty(),
+        "a scene in the trash still holds its prose, so the sweep has to reach it too"
+    );
+    // and: nothing is left in the trash to be purged later
+    assert!(
+        wired
+            .trash
+            .due(clock::at(100_000_000), 10)
+            .await
+            .expect("reading the trash should succeed")
+            .is_empty()
     );
 }
 
