@@ -6187,7 +6187,7 @@ dependencies = [
  "weaveling-speech",
  "weaveling-tombstones",
  "weaveling-transactions",
- "weaveling-trash",
+ "weaveling-trash-keeping",
  "weaveling-words",
  "webauthn-rs",
 ]
@@ -6317,7 +6317,7 @@ dependencies = [
  "weaveling-socket-ends",
  "weaveling-speech",
  "weaveling-transactions",
- "weaveling-trash",
+ "weaveling-trash-keeping",
  "weaveling-wiring",
  "webauthn-authenticator-rs",
  "webauthn-rs",
@@ -6349,7 +6349,7 @@ dependencies = [
  "weaveling-projects-support",
  "weaveling-tombstones",
  "weaveling-transactions",
- "weaveling-trash",
+ "weaveling-trash-keeping",
  "weaveling-wiring",
 ]
 
@@ -8806,7 +8806,7 @@ dependencies = [
  "weaveling-quotation",
  "weaveling-tombstones",
  "weaveling-transactions",
- "weaveling-trash",
+ "weaveling-trash-keeping",
  "weaveling-words",
 ]
 
@@ -8906,7 +8906,7 @@ dependencies = [
  "weaveling-projects-wiring",
  "weaveling-tombstones",
  "weaveling-transactions",
- "weaveling-trash",
+ "weaveling-trash-keeping",
  "weaveling-wiring",
 ]
 
@@ -8932,7 +8932,7 @@ dependencies = [
  "weaveling-projects-store",
  "weaveling-tombstones",
  "weaveling-transactions",
- "weaveling-trash",
+ "weaveling-trash-keeping",
  "weaveling-wiring",
 ]
 
@@ -9707,7 +9707,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "weaveling-trash"
+name = "weaveling-trash-keeping"
 version = "0.1.0"
 dependencies = [
  "async-trait",

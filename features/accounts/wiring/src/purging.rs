@@ -2,7 +2,7 @@ use std::error::Error;
 
 use accounts_core::{AccountId, AccountsCore, KIND};
 use async_trait::async_trait;
-use trash::{Purge, Trashed};
+use trash_keeping::{Purge, Trashed};
 
 /// What the accounts feature does with an account whose thirty days are over: it deletes the account for good.
 pub struct AccountsPurge {

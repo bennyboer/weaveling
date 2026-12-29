@@ -7,7 +7,7 @@ use messaging::{Message, RoutingKey};
 use projects_core::{ProjectError, ProjectsError, RawDetails};
 use serde_json::json;
 use time::{Duration, OffsetDateTime};
-use trash::Trash;
+use trash_keeping::Trash;
 
 use crate::wiring::{self, Wired};
 

@@ -1,5 +1,5 @@
 [package]
-name = "weaveling-trash"
+name = "weaveling-trash-keeping"
 version.workspace = true
 edition.workspace = true
 

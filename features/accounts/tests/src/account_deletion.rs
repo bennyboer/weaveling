@@ -11,7 +11,7 @@ use eventsourcing::{AggregateId, Event, EventStore, ServiceError, Version};
 use outbox::Outbox;
 use speech::Language;
 use time::{Duration, OffsetDateTime};
-use trash::Trash;
+use trash_keeping::Trash;
 
 use crate::totp_bench;
 use crate::wiring;

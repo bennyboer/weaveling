@@ -23,7 +23,7 @@ use time::Duration;
 use tokio::sync::watch;
 use tombstones::Tombstones;
 use transactions::{Transaction, Transactions};
-use trash::Trash;
+use trash_keeping::Trash;
 
 use crate::account::{Account, AccountCommand, AccountEvent};
 use crate::catalog::{AccountCatalog, AccountSummary};

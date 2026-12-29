@@ -7,7 +7,7 @@ use thiserror::Error;
 use time::Duration;
 use tombstones::TombstonesError;
 use transactions::{Failure, LostRace};
-use trash::TrashError;
+use trash_keeping::TrashError;
 
 use crate::catalog::CatalogError;
 use crate::details::{InvalidBookLanguage, InvalidProjectDescription, InvalidQuotationMarks};

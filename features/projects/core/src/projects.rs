@@ -8,7 +8,7 @@ use limits::{Admission, Limit, RateLimit, RateLimiter, Throttles};
 use time::{Duration, OffsetDateTime};
 use tombstones::Tombstones;
 use transactions::{Transaction, Transactions};
-use trash::Trash;
+use trash_keeping::Trash;
 
 use crate::catalog::{ProjectCatalog, ProjectSummary};
 use crate::error::ProjectsError;

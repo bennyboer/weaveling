@@ -215,7 +215,7 @@ The chore `forget-old-account-tombstones` (`ForgetOldTombstones` over `AccountsC
 A disbanded project is forgotten together with everything held in it.
 This is eventually consistent: an owner made a moment ago may not be counted yet. The sweep makes up for that (slice 9d).
 
-Asking for deletion puts the account into the accounts' own trash (`libraries/trash`) until its day.
+Asking for deletion puts the account into the accounts' own trash (`libraries/trash-keeping`) until its day.
 Keeping the account takes it out again.
 The hourly chore `sweep-deleted-accounts` sweeps the accounts whose day has come (`AccountsCore::sweep`):
 

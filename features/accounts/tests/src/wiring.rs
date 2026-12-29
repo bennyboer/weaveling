@@ -24,7 +24,7 @@ use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher};
 use outbox::{InMemoryOutbox, Outbox};
 use time::OffsetDateTime;
 use transactions::{InMemoryTransactions, Transaction, Transactions};
-use trash::InMemoryTrash;
+use trash_keeping::InMemoryTrash;
 use wiring::{Context, Messaging, Secrets};
 
 pub const ADA: &str = "ada@example.com";

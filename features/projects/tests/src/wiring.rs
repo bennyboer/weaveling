@@ -17,7 +17,7 @@ use projects_core::ProjectsCore;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transactions::{InMemoryTransactions, Transaction};
-use trash::InMemoryTrash;
+use trash_keeping::InMemoryTrash;
 use wiring::{Context, Heard, Messaging, Secrets};
 
 const CATALOGUING: &str = "catalogue-project";

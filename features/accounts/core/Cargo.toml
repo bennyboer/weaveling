@@ -32,7 +32,7 @@ email = { version = "0.1.0", path = "../../../libraries/email", package = "weave
 words = { version = "0.1.0", path = "../../../libraries/words", package = "weaveling-words" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
-trash = { version = "0.1.0", path = "../../../libraries/trash", package = "weaveling-trash" }
+trash-keeping = { version = "0.1.0", path = "../../../libraries/trash-keeping", package = "weaveling-trash-keeping" }
 runtime = { version = "0.1.0", path = "../../../libraries/runtime", package = "weaveling-runtime" }
 
 [dev-dependencies]

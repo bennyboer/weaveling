@@ -6,7 +6,7 @@ use thiserror::Error;
 use time::Duration;
 use tombstones::TombstonesError;
 use transactions::{Failure, LostRace};
-use trash::TrashError;
+use trash_keeping::TrashError;
 
 use crate::account::AccountError;
 use crate::catalog::CatalogError;

@@ -7,7 +7,7 @@ edition.workspace = true
 admission = { version = "0.1.0", path = "../../../libraries/admission", package = "weaveling-admission" }
 inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
-trash = { version = "0.1.0", path = "../../../libraries/trash", package = "weaveling-trash" }
+trash-keeping = { version = "0.1.0", path = "../../../libraries/trash-keeping", package = "weaveling-trash-keeping" }
 limits = { version = "0.1.0", path = "../../../libraries/limits", package = "weaveling-limits" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }

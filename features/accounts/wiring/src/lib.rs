@@ -25,7 +25,7 @@ use messaging::Listener;
 use outbox::Outbox;
 use tombstones::ForgetOldTombstones;
 use transactions::Transactions;
-use trash::{InMemoryTrash, PurgeTheTrash, Trash};
+use trash_keeping::{InMemoryTrash, PurgeTheTrash, Trash};
 use wiring::{Context, EventSourced, Feature, Snapshots, Storage, Unprepared, Wired};
 
 pub struct Ports {
@@ -283,7 +283,7 @@ impl Feature for AccountFeature {
                 pool.clone(),
             ))),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
-            trash: Arc::new(trash::PostgresTrash::new(pool)),
+            trash: Arc::new(trash_keeping::PostgresTrash::new(pool)),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             mailer: Arc::new(LoggingMailer),
             outbox,
@@ -300,7 +300,7 @@ impl Feature for AccountFeature {
             accounts_catalog::postgres::migrations(),
             limits::postgres::migrations(),
             inbox::postgres::migrations(),
-            trash::postgres::migrations(),
+            trash_keeping::postgres::migrations(),
             projects_support::postgres::migrations(),
             tombstones::postgres::migrations(),
         ]
@@ -331,7 +331,7 @@ impl Feature for AccountFeature {
                 pool.clone(),
             ))),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
-            trash: Arc::new(trash::SqliteTrash::new(pool)),
+            trash: Arc::new(trash_keeping::SqliteTrash::new(pool)),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             mailer: Arc::new(LoggingMailer),
             outbox,
@@ -348,7 +348,7 @@ impl Feature for AccountFeature {
             accounts_catalog::sqlite::migrations(),
             limits::sqlite::migrations(),
             inbox::sqlite::migrations(),
-            trash::sqlite::migrations(),
+            trash_keeping::sqlite::migrations(),
             projects_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
         ]

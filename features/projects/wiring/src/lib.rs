@@ -18,7 +18,7 @@ use projects_messaging::{
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
-use trash::{InMemoryTrash, PurgeTheTrash, Trash};
+use trash_keeping::{InMemoryTrash, PurgeTheTrash, Trash};
 use wiring::{Context, EventSourced, Feature, Heard, Snapshots, Wired};
 
 use crate::purging::ProjectsPurge;
@@ -200,7 +200,7 @@ impl Feature for ProjectFeature {
             events,
             transactions,
             catalog: Arc::new(projects_catalog::PostgresProjectCatalog::new(pool.clone())),
-            trash: Arc::new(trash::PostgresTrash::new(pool.clone())),
+            trash: Arc::new(trash_keeping::PostgresTrash::new(pool.clone())),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
@@ -219,7 +219,7 @@ impl Feature for ProjectFeature {
             projects_catalog::postgres::migrations(),
             limits::postgres::migrations(),
             tombstones::postgres::migrations(),
-            trash::postgres::migrations(),
+            trash_keeping::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -247,7 +247,7 @@ impl Feature for ProjectFeature {
             events,
             transactions,
             catalog: Arc::new(projects_catalog::SqliteProjectCatalog::new(pool.clone())),
-            trash: Arc::new(trash::SqliteTrash::new(pool.clone())),
+            trash: Arc::new(trash_keeping::SqliteTrash::new(pool.clone())),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
@@ -266,7 +266,7 @@ impl Feature for ProjectFeature {
             projects_catalog::sqlite::migrations(),
             limits::sqlite::migrations(),
             tombstones::sqlite::migrations(),
-            trash::sqlite::migrations(),
+            trash_keeping::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

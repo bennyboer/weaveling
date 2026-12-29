@@ -12,7 +12,7 @@ use projects_core::{
 };
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
-use trash::InMemoryTrash;
+use trash_keeping::InMemoryTrash;
 
 use crate::wiring;
 use crate::wiring::Wired;

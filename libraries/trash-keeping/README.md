@@ -1,4 +1,6 @@
-# trash
+# trash-keeping
+
+*Renamed from `trash` on 2026-12-29. The user chose the name, so that “trash” is left for the feature that lists what is in a project's trash.*
 
 Things that are marked for removal. They can be restored until a deadline. Once the deadline has passed, a chore purges them for good. The mechanism is shared, but the domain is not. Each feature keeps its own state and events (for example, a project that is trashed and restored), and its own way of restoring.
 

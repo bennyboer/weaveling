@@ -2,7 +2,7 @@ use std::error::Error;
 
 use async_trait::async_trait;
 use projects_core::{KIND, ProjectsCore};
-use trash::{Purge, Trashed};
+use trash_keeping::{Purge, Trashed};
 
 pub struct ProjectsPurge {
     projects: ProjectsCore,
