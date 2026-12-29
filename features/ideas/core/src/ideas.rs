@@ -182,15 +182,21 @@ impl IdeasCore {
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
-                self.service
+                let discarded = self
+                    .service
                     .discard(transaction, &id, expected, agent)
-                    .await
+                    .await?;
+                self.trash
+                    .take_out(transaction, KIND.as_str(), &id.to_string())
+                    .await?;
+
+                Ok::<_, IdeasError>(discarded)
             }
         )
     }
 
     /// Puts an idea into the project's trash, from where it can be restored for a while.
-    /// An idea already in the trash stays there until the time it was given first.
+    /// An idea already in the trash stays there until the time it was given first, whatever version is asked for.
     pub async fn trash(
         &self,
         id: &str,
@@ -204,11 +210,13 @@ impl IdeasCore {
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
+                let current = self.service.latest(Some(&mut *transaction), &id).await?;
+                if current.state.is_trashed() {
+                    return Ok(());
+                }
                 self.service
                     .trash(transaction, &id, until, expected, agent)
                     .await?;
-                let trashed = self.service.latest(Some(&mut *transaction), &id).await?;
-                let until = trashed.state.trashed_until().unwrap_or(until);
 
                 Ok::<_, IdeasError>(
                     self.trash

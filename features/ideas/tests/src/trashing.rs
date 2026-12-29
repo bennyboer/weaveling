@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use clock::{Clock, FixedClock};
-use eventsourcing::ServiceError;
+use eventsourcing::{Agent, ServiceError};
 use ideas_core::{IdeaError, IdeasCore, IdeasError, KEPT_IN_THE_TRASH_FOR, KIND};
 use time::{Duration, OffsetDateTime};
 use trash_keeping::{Trash, Trashed};
@@ -134,6 +134,53 @@ async fn deleting_an_idea_twice_keeps_it_until_the_first_time_was_over() {
 }
 
 #[tokio::test]
+async fn deleting_an_idea_again_from_the_version_seen_before_is_harmless() {
+    // given: an idea deleted from the version its author saw
+    let bench = bench();
+    let id = bench.an_idea("The Loom").await;
+    let seen = bench
+        .ideas()
+        .read(&id, &eventsourcing::an_author())
+        .await
+        .expect("reading should succeed")
+        .version;
+    bench
+        .ideas()
+        .trash(&id, Some(seen), &eventsourcing::an_author())
+        .await
+        .expect("trashing should succeed");
+    let until = bench.clock.now() + KEPT_IN_THE_TRASH_FOR;
+
+    // when: it is deleted again from that same version, as a second tab would
+    bench
+        .ideas()
+        .trash(&id, Some(seen), &eventsourcing::an_author())
+        .await
+        .expect("deleting again is not a failure");
+
+    // then: it stays until the first time was over
+    bench.assert_holds_just(&id, until).await;
+}
+
+#[tokio::test]
+async fn an_idea_in_the_trash_discarded_with_its_project_leaves_the_trash() {
+    // given: an idea in the trash
+    let bench = bench();
+    let id = bench.an_idea("The Loom").await;
+    bench.trashed(&id).await;
+
+    // when: it is discarded as its project is swept
+    bench
+        .ideas()
+        .discard(&id, None, &Agent::System)
+        .await
+        .expect("discarding should succeed");
+
+    // then: the trash is empty
+    bench.assert_empty().await;
+}
+
+#[tokio::test]
 async fn a_restored_idea_leaves_the_trash_and_takes_changes_again() {
     // given: an idea in the trash
     let bench = bench();
@@ -256,7 +303,7 @@ async fn an_idea_due_is_purged_and_one_already_swept_or_restored_counts_as_done(
     bench.trashed(&swept).await;
     bench
         .ideas()
-        .discard(&swept, None, &eventsourcing::Agent::System)
+        .discard(&swept, None, &Agent::System)
         .await
         .expect("sweeping should succeed");
     // and: one restored meanwhile
