@@ -114,7 +114,9 @@ const PROSE_VERSION_OF: &str = "SELECT prose_version FROM scenes WHERE scene = $
 
 const HELD_VERSION: &str = "SELECT version FROM scenes WHERE scene = $1 FOR UPDATE";
 
-const UNTOLD: &str = "SELECT scene FROM scenes WHERE untold ORDER BY scene LIMIT $1";
+const UNTOLD: &str = "
+    SELECT scene FROM scenes WHERE untold AND trashed_until IS NULL ORDER BY scene LIMIT $1
+";
 
 pub fn migrations() -> Migrator {
     sqlx::migrate!("./migrations/postgres")

@@ -424,7 +424,7 @@ impl SceneStore for InMemorySceneStore {
         let mut found: Vec<SceneId> = self
             .read()
             .iter()
-            .filter(|(_, stored)| stored.untold)
+            .filter(|(_, stored)| stored.untold && stored.trashed_until.is_none())
             .map(|(id, _)| *id)
             .collect();
         found.sort();

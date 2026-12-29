@@ -523,6 +523,10 @@ macro_rules! conformance_tests {
         );
         $crate::suite::conformance_case!(
             $workbench,
+            a_scene_in_the_trash_owes_nothing_until_it_is_restored
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
             a_scene_trashed_again_stays_until_the_first_time_was_over
         );
         $crate::suite::conformance_case!(

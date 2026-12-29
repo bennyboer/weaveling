@@ -61,7 +61,9 @@ const PROSE_VERSION_OF: &str = "SELECT prose_version FROM scenes WHERE scene = ?
 
 const HELD_VERSION: &str = "SELECT version FROM scenes WHERE scene = ?1";
 
-const UNTOLD: &str = "SELECT scene FROM scenes WHERE untold ORDER BY scene LIMIT ?1";
+const UNTOLD: &str = "
+    SELECT scene FROM scenes WHERE untold AND trashed_until IS NULL ORDER BY scene LIMIT ?1
+";
 
 const LINKED_IDEAS: &str = "SELECT idea FROM scene_ideas WHERE scene = ?1 ORDER BY seq";
 

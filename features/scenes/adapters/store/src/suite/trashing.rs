@@ -54,6 +54,40 @@ pub async fn a_trashed_scene_stays_in_the_trash_until_it_is_restored(
     );
 }
 
+pub async fn a_scene_in_the_trash_owes_nothing_until_it_is_restored(
+    store: &Committing<'_, impl SceneStore>,
+) {
+    // given: a scene written in, whose count is owed
+    let id = super::an_id(1_000);
+    super::an_empty_scene(store, id).await;
+    store
+        .apply(id, &super::a_paragraph("The loom stood silent."))
+        .await
+        .expect("writing should succeed");
+
+    // when: it is put into the trash
+    store
+        .trash(id, until())
+        .await
+        .expect("trash should succeed");
+
+    // then: it is not among the scenes still to be told
+    assert_eq!(
+        store.untold(10).await.expect("asking should succeed"),
+        vec![],
+        "a scene in the trash cannot be told, so it must not hold back the others"
+    );
+
+    // when: it is restored
+    store.restore(id).await.expect("restore should succeed");
+
+    // then: its count is owed again
+    assert_eq!(
+        store.untold(10).await.expect("asking should succeed"),
+        vec![id]
+    );
+}
+
 pub async fn a_scene_trashed_again_stays_until_the_first_time_was_over(
     store: &Committing<'_, impl SceneStore>,
 ) {
