@@ -1,3 +1,4 @@
+use eventsourcing::AccountId;
 use serde_json::json;
 use snapshots::Snapshotted;
 use tombstones::InMemoryTombstones;
@@ -12,7 +13,7 @@ fn listed(kind: Kind, id: &str, trashed_at: i64) -> Listed {
         id: id.to_owned(),
         project: ProjectLink::from("project_1"),
         title: format!("The {id}"),
-        deleted_by: Some("account_ada".to_owned()),
+        deleted_by: Some(AccountId::from("account_ada")),
         trashed_at: clock::at(trashed_at),
         until: clock::at(trashed_at + 1_000),
     }

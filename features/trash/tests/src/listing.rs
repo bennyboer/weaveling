@@ -125,7 +125,7 @@ async fn an_idea_deleted_by_an_account_is_listed_with_its_title_who_deleted_it_a
             id: "idea_1".to_owned(),
             project: ProjectLink::from(PROJECT),
             title: "The Loom".to_owned(),
-            deleted_by: Some("account_ada".to_owned()),
+            deleted_by: Some(AccountId::from("account_ada")),
             trashed_at: clock::at(1_000),
             until: clock::at(31_000),
         }]
@@ -198,7 +198,7 @@ async fn a_scene_is_listed_until_it_is_restored_or_deleted_for_good() {
             id: "scene_1".to_owned(),
             project: ProjectLink::from(PROJECT),
             title: "Chapter One".to_owned(),
-            deleted_by: Some("account_ada".to_owned()),
+            deleted_by: Some(AccountId::from("account_ada")),
             trashed_at: clock::at(1_000),
             until: clock::at(31_000),
         }]

@@ -1,5 +1,6 @@
 use std::ops::Deref;
 
+use eventsourcing::AccountId;
 use time::OffsetDateTime;
 use tombstones::Tombstones;
 use transactions::{Transaction, Transactions};
@@ -106,7 +107,7 @@ fn a_thing(kind: Kind, id: &str, trashed_at: i64) -> Listed {
         id: id.to_owned(),
         project: a_project("project_1"),
         title: format!("The {id}"),
-        deleted_by: Some("account_ada".to_owned()),
+        deleted_by: Some(AccountId::from("account_ada")),
         trashed_at: clock::at(trashed_at),
         until: clock::at(trashed_at + 30_000),
     }

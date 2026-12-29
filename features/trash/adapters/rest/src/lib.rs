@@ -59,7 +59,7 @@ fn to_dto(listed: &Listed) -> TrashedDTO {
         kind: listed.kind.as_str().to_owned(),
         id: listed.id.clone(),
         title: listed.title.clone(),
-        deleted_by: listed.deleted_by.clone(),
+        deleted_by: listed.deleted_by.as_ref().map(ToString::to_string),
         until: clock::text::serialize(listed.until),
     }
 }

@@ -1,3 +1,4 @@
+use eventsourcing::AccountId;
 use ideas_contract::IdeaEventDTO;
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
@@ -32,7 +33,7 @@ impl ListTheTrashListener {
                     id: trashed.scene,
                     project: ProjectLink::from(trashed.project),
                     title: trashed.title,
-                    deleted_by: trashed.deleted_by,
+                    deleted_by: trashed.deleted_by.map(AccountId::from),
                     trashed_at: message.occurred_at,
                     until: until_in(&trashed.until)?,
                 };
@@ -94,7 +95,8 @@ impl ListTheTrashListener {
                     title,
                     deleted_by: (published.agent.kind == ACCOUNT)
                         .then_some(published.agent.id)
-                        .flatten(),
+                        .flatten()
+                        .map(AccountId::from),
                     trashed_at: message.occurred_at,
                     until: until_in(&until)?,
                 };

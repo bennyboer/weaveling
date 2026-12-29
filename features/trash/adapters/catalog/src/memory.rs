@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
+use eventsourcing::AccountId;
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transaction;
@@ -15,7 +16,7 @@ mod snapshotted_tests;
 #[derive(Debug, Clone)]
 struct InTheTrash {
     title: String,
-    deleted_by: Option<String>,
+    deleted_by: Option<AccountId>,
     trashed_at: OffsetDateTime,
     until: OffsetDateTime,
 }

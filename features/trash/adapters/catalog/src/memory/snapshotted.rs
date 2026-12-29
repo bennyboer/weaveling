@@ -1,3 +1,4 @@
+use eventsourcing::AccountId;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use snapshots::{Snapshotted, Unreadable};
@@ -43,7 +44,7 @@ impl Snapshotted for InMemoryTrashList {
                 version: kept.version,
                 in_the_trash: kept.in_the_trash.as_ref().map(|held| WrittenInTheTrash {
                     title: held.title.clone(),
-                    deleted_by: held.deleted_by.clone(),
+                    deleted_by: held.deleted_by.as_ref().map(ToString::to_string),
                     trashed_at: clock::in_microseconds(held.trashed_at),
                     until: clock::in_microseconds(held.until),
                 }),
@@ -63,7 +64,7 @@ impl Snapshotted for InMemoryTrashList {
             let in_the_trash = match each.in_the_trash {
                 Some(held) => Some(InTheTrash {
                     title: held.title,
-                    deleted_by: held.deleted_by,
+                    deleted_by: held.deleted_by.map(AccountId::from),
                     trashed_at: moment(held.trashed_at, &each.id)?,
                     until: moment(held.until, &each.id)?,
                 }),

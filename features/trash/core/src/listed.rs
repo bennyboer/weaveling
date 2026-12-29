@@ -1,6 +1,7 @@
 use std::fmt::{self, Display, Formatter};
 use std::str::FromStr;
 
+use eventsourcing::AccountId;
 use thiserror::Error;
 use time::OffsetDateTime;
 
@@ -66,7 +67,7 @@ pub struct Listed {
     pub id: String,
     pub project: ProjectLink,
     pub title: String,
-    pub deleted_by: Option<String>,
+    pub deleted_by: Option<AccountId>,
     pub trashed_at: OffsetDateTime,
     pub until: OffsetDateTime,
 }

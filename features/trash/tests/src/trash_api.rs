@@ -15,7 +15,7 @@ fn a_thing(kind: Kind, id: &str, deleted_by: Option<&str>, at: i64) -> Listed {
         id: id.to_owned(),
         project: ProjectLink::from(PROJECT),
         title: format!("The {id}"),
-        deleted_by: deleted_by.map(str::to_owned),
+        deleted_by: deleted_by.map(AccountId::from),
         trashed_at: clock::at(at),
         until: clock::at(at + 30_000),
     }

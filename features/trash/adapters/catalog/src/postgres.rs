@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use eventsourcing::AccountId;
 use sqlx::migrate::Migrator;
 use sqlx::postgres::PgRow;
 use sqlx::{Error, PgPool, Row};
@@ -75,7 +76,10 @@ fn listed_from(row: &PgRow) -> Result<Listed, CatalogError> {
         id: row.try_get("id").map_err(CatalogError::backend)?,
         project: ProjectLink::from(project),
         title: row.try_get("title").map_err(CatalogError::backend)?,
-        deleted_by: row.try_get("deleted_by").map_err(CatalogError::backend)?,
+        deleted_by: row
+            .try_get::<Option<String>, _>("deleted_by")
+            .map_err(CatalogError::backend)?
+            .map(AccountId::from),
         trashed_at: moment(row, "trashed_at")?,
         until: moment(row, "kept_until")?,
     })
@@ -97,7 +101,11 @@ impl PostgresTrashList {
             .bind(project.as_str())
             .bind(in_column(version))
             .bind(listed.map(|listed| listed.title.as_str()))
-            .bind(listed.and_then(|listed| listed.deleted_by.as_deref()))
+            .bind(
+                listed
+                    .and_then(|listed| listed.deleted_by.as_ref())
+                    .map(AccountId::as_str),
+            )
             .bind(listed.map(|listed| clock::in_microseconds(listed.trashed_at)))
             .bind(listed.map(|listed| clock::in_microseconds(listed.until)))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
