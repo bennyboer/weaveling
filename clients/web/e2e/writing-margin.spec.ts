@@ -201,7 +201,7 @@ test("deleting a scene asks nothing and tells it went into the trash", async ({ 
   await expect(page.getByRole("heading", { name: "Trash", exact: true })).toBeVisible();
 });
 
-test("a deleted scene is gone from the book and for good", async ({ page }) => {
+test("a deleted scene goes from the book into the trash", async ({ page }) => {
   // given: a book of two scenes open in the writing view
   await aNewProject(page, "DeleteScene");
   const scenes = await aBookWithScenes(page, { "Part One": 2 });
@@ -217,8 +217,14 @@ test("a deleted scene is gone from the book and for good", async ({ page }) => {
   await expect(scene(page, first)).toHaveCount(0);
   await expect(scene(page, second)).toBeVisible();
   expect(await theBook(page)).toEqual([["Part One", [second]]]);
-  // and: gone for good
-  expect((await sceneOnServer(page, first)).status()).toBe(404);
+  // and: a toast says it went into the trash
+  await expect(page.locator(".toast.info")).toContainText(
+    "went into the trash. You can restore it there for 30 days.",
+  );
+  // and: it lies in the trash on the server
+  await expect
+    .poll(async () => (await sceneOnServer(page, first)).status())
+    .toBe(409);
 });
 
 test("an empty section is removed at once", async ({ page }) => {

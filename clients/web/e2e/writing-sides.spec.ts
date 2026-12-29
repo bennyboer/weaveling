@@ -334,7 +334,7 @@ test("a scene outside the book is brought into the section chosen, and the curso
   ).toHaveCount(0);
 });
 
-test("a scene outside the book is deleted at once", async ({ page }) => {
+test("a scene outside the book goes into the trash at once", async ({ page }) => {
   // given: a scene outside the book
   await aNewProject(page, "LooseDelete");
   await aBookWithScenes(page, { "Part One": 1 });
@@ -352,10 +352,10 @@ test("a scene outside the book is deleted at once", async ({ page }) => {
   await expect(flow(page)).toContainText("Every scene is in the work.");
   // and: the switch still leads back
   await expect(sides(page)).toBeVisible();
-  // and: the scene is gone for good
+  // and: the scene lies in the trash on the server
   await expect
     .poll(async () => (await sceneOnServer(page, loose)).status())
-    .toBe(404);
+    .toBe(409);
 });
 
 test("Escape in the section dialog leaves the scene outside the book", async ({

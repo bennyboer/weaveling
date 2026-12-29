@@ -603,6 +603,7 @@ test("the writing view's menus and questions speak the language chosen", async (
   await aNewProject(page, "Rand");
   const made = await aBookWithScenes(page, { "Part One": 2, "Part Two": 1 });
   const [first, second] = made["Part One"];
+  const [third] = made["Part Two"];
   await openTheWritingView(page);
   // and: german chosen
   await picker(page, "Language").selectOption("de");
@@ -627,18 +628,19 @@ test("the writing view's menus and questions speak the language chosen", async (
     "Teilen…",
     "Szene löschen",
   ]);
-  // when: deleting the scene is chosen
+  await page.keyboard.press("Escape");
+  // when: the scene of the second section is deleted
+  await written(third).click();
+  await page.keyboard.press("Shift+F10");
   await book.getByRole("menuitem", { name: "Szene löschen" }).click();
-  // then: the question is asked in german
-  const deleting = page.getByRole("dialog", { name: "Diese Szene löschen?" });
-  await expect(deleting).toContainText(
-    "Diese Szene und alles, was darin steht, ist dann für immer weg. Löschen lässt sich nicht rückgängig machen.",
+  // then: the toast says in german that it went into the trash
+  await expect(page.locator(".toast.info")).toContainText(
+    "liegt jetzt im Papierkorb.",
   );
-  await expect(deleting.locator(".dialog-actions").getByRole("button")).toHaveText([
-    "Abbrechen",
-    "Löschen",
+  await expect(page.locator(".toast.info .answer")).toHaveText([
+    "Papierkorb öffnen",
+    "Rückgängig",
   ]);
-  await deleting.getByRole("button", { name: "Abbrechen" }).click();
 
   // when: a section heading's actions are opened
   await book.getByRole("heading", { name: "Part Two" }).click();
@@ -677,7 +679,7 @@ test("the writing view's menus and questions speak the language chosen", async (
   await expect(removing.locator(".dialog-actions").getByRole("button")).toHaveText([
     "Abbrechen",
     "Aus dem Werk nehmen",
-    "Endgültig löschen",
+    "In den Papierkorb",
   ]);
   // when: it is cancelled
   await removing.getByRole("button", { name: "Abbrechen" }).click();
