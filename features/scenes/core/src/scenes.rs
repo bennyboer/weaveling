@@ -9,10 +9,10 @@ use eventsourcing::{Agent, Standing, Version};
 use limits::Limit;
 use projects_support::{KeepsProjects, KnownProjects};
 use quotation::QuotationMarks;
-use time::{Duration, OffsetDateTime};
+use time::OffsetDateTime;
 use tombstones::Tombstones;
 use transactions::{Transaction, Transactions};
-use trash_keeping::Trash;
+use trash_keeping::{KEPT_IN_THE_TRASH_FOR, Trash};
 
 use crate::service::SceneService;
 use crate::{
@@ -30,9 +30,6 @@ pub enum Access {
 
 /// The ideas one scene links to.
 pub const IDEA_LINKS_PER_SCENE: Limit = Limit::of("ideas linked to one scene", 500);
-
-/// How long a deleted scene stays in the trash, from where it can be restored.
-pub const KEPT_IN_THE_TRASH_FOR: Duration = Duration::days(30);
 
 /// The kind scenes are kept in the trash as.
 pub const KIND: &str = "scene";

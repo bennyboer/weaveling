@@ -3,9 +3,9 @@ use std::sync::Arc;
 
 use clock::{Clock, FixedClock};
 use eventsourcing::{Agent, ServiceError};
-use ideas_core::{IdeaError, IdeasCore, IdeasError, KEPT_IN_THE_TRASH_FOR, KIND};
+use ideas_core::{IdeaError, IdeasCore, IdeasError, KIND};
 use time::{Duration, OffsetDateTime};
-use trash_keeping::{Trash, Trashed};
+use trash_keeping::{KEPT_IN_THE_TRASH_FOR, Trash, Trashed};
 
 use crate::wiring;
 use crate::wiring::Wired;

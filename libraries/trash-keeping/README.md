@@ -24,7 +24,7 @@ trash.put_into(&mut transaction, "project", project.as_str(), now + KEPT_FOR).aw
 transaction.finish().await?;
 ```
 
-**How long a thing stays is decided by the feature,** where it is wired. The library knows no period. It only knows until when each entry is kept.
+**How long a thing stays is `KEPT_IN_THE_TRASH_FOR`, thirty days, the same for every kind and feature.** The UI promises 30 days wherever something is deleted, so the period is kept in one place. A feature adds it to now when it puts a thing into the trash. The trash itself only knows until when each entry is kept. *Moved here on 2026-12-29, at the user's wish: ideas, scenes and projects each defined it before.*
 
 **`PurgeTheTrash` is the chore that purges.** There is one per feature. *It is called purging, not sweeping. Decided on 2026-11-02: the user chose the word. It also keeps it apart from the sweeps that follow a project's deletion.*
 

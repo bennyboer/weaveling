@@ -6,10 +6,10 @@ use clock::Clock;
 use eventsourcing::{Agent, AggregateId, EventStore, ServiceError, Standing, Version};
 use limits::Limit;
 use projects_support::{KeepsProjects, KnownProjects};
-use time::{Duration, OffsetDateTime};
+use time::OffsetDateTime;
 use tombstones::Tombstones;
 use transactions::{Transaction, Transactions};
-use trash_keeping::Trash;
+use trash_keeping::{KEPT_IN_THE_TRASH_FOR, Trash};
 
 use crate::catalog::{IdeaCatalog, IdeaSummary, InTheTrash};
 use crate::error::IdeasError;
@@ -19,9 +19,6 @@ use crate::service::IdeaService;
 
 /// The ideas of one project.
 pub const IDEAS_PER_PROJECT: Limit = Limit::of("ideas in one project", 10_000);
-
-/// How long a deleted idea stays in the trash, from where it can be restored.
-pub const KEPT_IN_THE_TRASH_FOR: Duration = Duration::days(30);
 
 /// What ideas keeps of its own: its events, its list, the tombstones of what died,
 /// the trash deleted ideas wait in, and the transactions they are written in.

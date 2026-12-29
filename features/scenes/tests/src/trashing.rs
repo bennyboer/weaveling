@@ -7,14 +7,12 @@ use clock::{Clock, FixedClock};
 use eventsourcing::Agent;
 use projects_support::InMemoryKnownProjects;
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
-use scenes_core::{
-    KEPT_IN_THE_TRASH_FOR, KIND, Remembered, SceneStores, ScenesCore, ScenesError, StoreError,
-};
+use scenes_core::{KIND, Remembered, SceneStores, ScenesCore, ScenesError, StoreError};
 use scenes_store::InMemorySceneStore;
 use time::{Duration, OffsetDateTime};
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
-use trash_keeping::{InMemoryTrash, Trash, Trashed};
+use trash_keeping::{InMemoryTrash, KEPT_IN_THE_TRASH_FOR, Trash, Trashed};
 
 const A_PROJECT: &str = "project_1";
 

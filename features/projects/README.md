@@ -24,7 +24,7 @@ The members feature says who is in which project. The projects feature stores th
 
 **Deleting puts a project in the trash, for thirty days.** *Slice 6b, decided on 2026-11-02: the user planned the trash this way.*
 
-- `DELETE /projects/{id}` calls `ProjectsCore::trash`. In one transaction, this appends `Trashed { until }` and puts the project into the feature's [trash](../../libraries/trash-keeping/README.md) with `put_into(transaction, "project", id, until)`. `until` is now plus `KEPT_IN_THE_TRASH_FOR`, which is thirty days. Because it is one transaction, neither outlives the other. Trashing a project again is not a failure, and it does not extend the time.
+- `DELETE /projects/{id}` calls `ProjectsCore::trash`. In one transaction, this appends `Trashed { until }` and puts the project into the feature's [trash](../../libraries/trash-keeping/README.md) with `put_into(transaction, "project", id, until)`. `until` is now plus `trash_keeping::KEPT_IN_THE_TRASH_FOR`, thirty days for every kind. Because it is one transaction, neither outlives the other. Trashing a project again is not a failure, and it does not extend the time.
 - In the trash, a project is gone: it is not listed, cannot be read, and refuses every change with `project-trashed`. But its owners find it in `GET /projects/trash`. Each entry is a `TrashedProjectDTO` that says until when the project is kept.
 - Any owner can restore it with `POST /projects/{id}/restore`. This appends `Restored` and calls `take_out`, in one transaction. If the project was not in the trash, the answer is `project-not-trashed`.
 - Only owners can trash, restore and see the trash, just as only owners could delete before.

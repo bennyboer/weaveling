@@ -5,18 +5,16 @@ use authorizing::{AccessWatch, Act, Authorizer, Readable, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, EventStore, ServiceError, Standing, Version};
 use limits::{Admission, Limit, RateLimit, RateLimiter, Throttles};
-use time::{Duration, OffsetDateTime};
+use time::OffsetDateTime;
 use tombstones::Tombstones;
 use transactions::{Transaction, Transactions};
-use trash_keeping::Trash;
+use trash_keeping::{KEPT_IN_THE_TRASH_FOR, Trash};
 
 use crate::catalog::{ProjectCatalog, ProjectSummary};
 use crate::error::ProjectsError;
 use crate::id::ProjectId;
 use crate::project::{KIND, Project, ProjectError, ProjectEvent};
 use crate::service::{self, ProjectService, RawDetails};
-
-pub const KEPT_IN_THE_TRASH_FOR: Duration = Duration::days(30);
 
 /// How many projects one account may start in each stretch of time, unless the operator
 /// says otherwise, so that an account taken over cannot fill the instance with projects.

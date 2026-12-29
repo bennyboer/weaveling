@@ -10,14 +10,13 @@ use limits::InMemoryThrottles;
 use projects_catalog::InMemoryProjectCatalog;
 use projects_contract::{TrashedProjectDTO, refused};
 use projects_core::{
-    KEPT_IN_THE_TRASH_FOR, ProjectError, ProjectStores, ProjectSummary, ProjectsCore,
-    ProjectsError, RawDetails,
+    ProjectError, ProjectStores, ProjectSummary, ProjectsCore, ProjectsError, RawDetails,
 };
 use serde_json::Value;
 use time::{Duration, OffsetDateTime};
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
-use trash_keeping::{InMemoryTrash, Trash, Trashed};
+use trash_keeping::{InMemoryTrash, KEPT_IN_THE_TRASH_FOR, Trash, Trashed};
 
 use crate::wiring;
 use crate::wiring::Wired;

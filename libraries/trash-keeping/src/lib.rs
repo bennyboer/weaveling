@@ -20,8 +20,12 @@ pub use sqlite::SqliteTrash;
 
 use async_trait::async_trait;
 use thiserror::Error;
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 use transactions::{Failure, Transaction};
+
+/// How long something lies in the trash before it is deleted for good.
+/// It is the same for every kind, as the UI promises 30 days wherever something is deleted.
+pub const KEPT_IN_THE_TRASH_FOR: Duration = Duration::days(30);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Trashed {
