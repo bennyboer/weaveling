@@ -264,6 +264,15 @@
     }
   }
 
+  .refusal-band.settled {
+    margin-bottom: 0.6rem;
+    background: color-mix(in srgb, var(--accent) 12%, var(--paper));
+  }
+
+  .refused .rebuilt-since {
+    color: var(--accent);
+  }
+
   .refusal-paging {
     display: flex;
     align-items: center;

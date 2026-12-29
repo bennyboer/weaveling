@@ -199,6 +199,7 @@ impl RefusalsDialog {
 
         Some(
             (
+                (found.settled > 0).then(|| self.settled(&found)),
                 self.band(&found, listener),
                 html::ul()
                     .class("refused")
@@ -250,6 +251,32 @@ impl RefusalsDialog {
                         &[("count", to_try_again.into())],
                     ))
             }),
+        ))
+    }
+
+    /// The refusals no longer needed, as the list their listener keeps was rebuilt since, let go all at once.
+    fn settled(self, found: &RefusalsFound) -> impl IntoView {
+        let alarm = self.alarm;
+
+        html::div().class("refusal-band settled").child((
+            html::p().child((
+                html::strong().child(speech::say_with(
+                    "refusals-settled",
+                    &[("count", found.settled.into())],
+                )),
+                " ",
+                speech::say("refusals-settled-why"),
+            )),
+            html::button()
+                .r#type("button")
+                .class("primary")
+                .on(ev::click, move |_| {
+                    alarm.let_go_settled(self.filter.get_untracked())
+                })
+                .child(speech::say_with(
+                    "refusals-let-go-all",
+                    &[("count", found.settled.into())],
+                )),
         ))
     }
 
@@ -326,8 +353,9 @@ fn plainly(listener: &str) -> String {
 }
 
 fn refused(refusal: Refusal, alarm: Alarm) -> impl IntoView {
-    let (retried, acknowledged) = (refusal.id.clone(), refusal.id.clone());
-    let may_be_tried_again = refusal.may_be_tried_again;
+    let rebuilt_since = refusal.rebuilt_since;
+    let may_be_tried_again = refusal.may_be_tried_again && !rebuilt_since;
+    let actions = crate::refusals::dialog::actions(&refusal, alarm);
 
     html::li()
         .class(("acknowledged", refusal.acknowledged))
@@ -335,9 +363,19 @@ fn refused(refusal: Refusal, alarm: Alarm) -> impl IntoView {
             html::p()
                 .class("plainly")
                 .child(crate::refusals::dialog::plainly(&refusal.listener)),
-            html::p().class("when").child(speech::say_with(
-                "refusal-given-up",
-                &[("when", moment::human_time(refusal.given_up_at).into())],
+            html::p().class("when").child((
+                speech::say_with(
+                    "refusal-given-up",
+                    &[("when", moment::human_time(refusal.given_up_at).into())],
+                ),
+                rebuilt_since.then(|| {
+                    (
+                        " · ",
+                        html::span()
+                            .class("rebuilt-since")
+                            .child(speech::said("refusal-rebuilt-since")),
+                    )
+                }),
             )),
             html::details().child((
                 html::summary().child(speech::said("refusal-details")),
@@ -352,24 +390,41 @@ fn refused(refusal: Refusal, alarm: Alarm) -> impl IntoView {
                     html::dd().child(html::code().child(refusal.why)),
                 )),
             )),
-            (!may_be_tried_again).then(|| {
+            (!may_be_tried_again && !rebuilt_since).then(|| {
                 html::p()
                     .class("hint")
                     .child(speech::said("refusal-too-old"))
             }),
-            html::div().class("dialog-actions").child((
-                may_be_tried_again.then(|| {
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| alarm.retry(retried.clone()))
-                        .child(speech::said("refusal-retry"))
-                }),
-                (!refusal.acknowledged).then(|| {
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| alarm.acknowledge(acknowledged.clone()))
-                        .child(speech::said("refusal-acknowledge"))
-                }),
-            )),
+            actions,
         ))
+}
+
+/// What can be done with a refusal: tried again while it may be, let go once its list was rebuilt since,
+/// and acknowledged otherwise.
+fn actions(refusal: &Refusal, alarm: Alarm) -> impl IntoView + use<> {
+    let (retried, acknowledged, let_go) =
+        (refusal.id.clone(), refusal.id.clone(), refusal.id.clone());
+    let rebuilt_since = refusal.rebuilt_since;
+    let may_be_tried_again = refusal.may_be_tried_again && !rebuilt_since;
+
+    html::div().class("dialog-actions").child((
+        may_be_tried_again.then(|| {
+            html::button()
+                .r#type("button")
+                .on(ev::click, move |_| alarm.retry(retried.clone()))
+                .child(speech::said("refusal-retry"))
+        }),
+        rebuilt_since.then(|| {
+            html::button()
+                .r#type("button")
+                .on(ev::click, move |_| alarm.let_go(let_go.clone()))
+                .child(speech::said("refusal-let-go"))
+        }),
+        (!refusal.acknowledged && !rebuilt_since).then(|| {
+            html::button()
+                .r#type("button")
+                .on(ev::click, move |_| alarm.acknowledge(acknowledged.clone()))
+                .child(speech::said("refusal-acknowledge"))
+        }),
+    ))
 }

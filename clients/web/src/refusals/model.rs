@@ -10,6 +10,8 @@ pub struct Refusal {
     pub given_up_at: OffsetDateTime,
     pub acknowledged: bool,
     pub may_be_tried_again: bool,
+    /// Whether the list the refusing listener keeps was rebuilt since, so the change is no longer needed.
+    pub rebuilt_since: bool,
 }
 
 /// What the alarm needs to know of the refusals: whether there are any,
@@ -43,12 +45,14 @@ pub struct RefusalsFound {
     pub refusals: Vec<Refusal>,
     pub matching: usize,
     pub too_old: usize,
+    /// How many of them are no longer needed, as their list was rebuilt since.
+    pub settled: usize,
     pub listeners: Vec<RefusingListener>,
 }
 
 impl RefusalsFound {
     pub fn to_try_again(&self) -> usize {
-        self.matching - self.too_old
+        self.matching - self.too_old - self.settled
     }
 }
 

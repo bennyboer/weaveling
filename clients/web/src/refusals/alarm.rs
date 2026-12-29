@@ -6,7 +6,7 @@ use leptos::{IntoView, ev, html};
 
 use crate::accounts::{CurrentSession, SignInState};
 use crate::refusals::dialog;
-use crate::refusals::model::RefusalsSummary;
+use crate::refusals::model::{RefusalsFilter, RefusalsSummary};
 use crate::refusals::service;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
@@ -142,6 +142,22 @@ impl Alarm {
     pub fn retry(self, refusal: String) {
         task::spawn_local(async move {
             if service::retry(&refusal).await.is_ok() {
+                self.ask();
+            }
+        });
+    }
+
+    pub fn let_go(self, refusal: String) {
+        task::spawn_local(async move {
+            if service::let_go(&refusal).await.is_ok() {
+                self.ask();
+            }
+        });
+    }
+
+    pub fn let_go_settled(self, filter: RefusalsFilter) {
+        task::spawn_local(async move {
+            if service::let_go_settled(&filter).await.is_ok() {
                 self.ask();
             }
         });

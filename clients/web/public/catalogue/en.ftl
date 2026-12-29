@@ -911,6 +911,14 @@ refusals-too-old = { $count ->
 refusals-try-all = Try all { $count } again
 refusals-showing = Showing { $shown } of { $count }
 refusals-more = Show 20 more
+refusals-settled = { $count ->
+    [one] { $count } is no longer needed.
+   *[other] { $count } are no longer needed.
+}
+refusals-settled-why = Their list was rebuilt since they were given up.
+refusals-let-go-all = Let go all { $count }
+refusal-rebuilt-since = the list was rebuilt since
+refusal-let-go = Let go
 refusals-try-all-asked = { $count ->
         [one] Try one change again?
        *[other] Try { $count } changes again?

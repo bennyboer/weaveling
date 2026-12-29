@@ -911,6 +911,14 @@ refusals-too-old = { $count ->
 refusals-try-all = Tentar todas as { $count } de novo
 refusals-showing = Mostrando { $shown } de { $count }
 refusals-more = Mostrar mais 20
+refusals-settled = { $count ->
+    [one] { $count } não é mais necessária.
+   *[other] { $count } não são mais necessárias.
+}
+refusals-settled-why = A lista delas foi reconstruída depois que foram abandonadas.
+refusals-let-go-all = Descartar as { $count }
+refusal-rebuilt-since = a lista foi reconstruída depois
+refusal-let-go = Descartar
 refusals-try-all-asked = { $count ->
         [one] Tentar uma alteração de novo?
        *[other] Tentar { $count } alterações de novo?

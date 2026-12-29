@@ -46,6 +46,18 @@ pub async fn acknowledge(refusal: &str) -> Result<(), ApiError> {
     act_on(refusal, "acknowledge").await
 }
 
+/// Lets go of a refusal that is no longer needed, as its list was rebuilt since.
+pub async fn let_go(_refusal: &str) -> Result<(), ApiError> {
+    // TODO R9
+    Ok(())
+}
+
+/// Lets go of every refusal the filter matches that is no longer needed.
+pub async fn let_go_settled(_filter: &RefusalsFilter) -> Result<(), ApiError> {
+    // TODO R9
+    Ok(())
+}
+
 async fn act_on(refusal: &str, deed: &str) -> Result<(), ApiError> {
     let response = http::sent(Request::post(&format!("{REFUSALS}/{refusal}/{deed}"))).await?;
     http::checked(response, SUBJECT).await?;
@@ -73,6 +85,8 @@ fn to_refusals_found(dto: RefusalsFoundDTO) -> Result<RefusalsFound, ApiError> {
             .collect::<Result<_, _>>()?,
         matching: dto.matching.max(0) as usize,
         too_old: dto.too_old.max(0) as usize,
+        // TODO R9
+        settled: 0,
         listeners: dto
             .listeners
             .into_iter()
@@ -106,6 +120,8 @@ fn to_refusal(dto: RefusalDTO) -> Result<Refusal, ApiError> {
             .map_err(|_| ApiError::Unexpected)?,
         acknowledged: dto.acknowledged_at.is_some(),
         may_be_tried_again: dto.may_be_tried_again,
+        // TODO R9
+        rebuilt_since: false,
     })
 }
 
