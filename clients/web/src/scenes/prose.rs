@@ -160,6 +160,18 @@ extern "C" {
     #[wasm_bindgen(method, js_name = onSelecting)]
     pub fn on_selecting(this: &ProseEditor, selecting: &Closure<dyn Fn(String) -> bool>);
 
+    #[wasm_bindgen(method, js_name = onStepTaken)]
+    pub fn on_step_taken(this: &ProseEditor, taken: &Closure<dyn Fn()>);
+
+    #[wasm_bindgen(method, js_name = undoStep)]
+    pub fn undo_step(this: &ProseEditor) -> bool;
+
+    #[wasm_bindgen(method, js_name = redoStep)]
+    pub fn redo_step(this: &ProseEditor) -> bool;
+
+    #[wasm_bindgen(method, js_name = stopCapturing)]
+    pub fn stop_capturing(this: &ProseEditor);
+
 }
 
 /// Fetches the editor code, ProseMirror and Yjs.

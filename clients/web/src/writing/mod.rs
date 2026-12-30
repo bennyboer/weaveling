@@ -16,6 +16,8 @@ mod formatting;
 mod formatting_toolbar;
 mod going_back;
 mod heading;
+/// The author's own steps in the book, which undo walks back and redo takes again.
+mod history;
 mod image_choice;
 mod images;
 mod inspecting;

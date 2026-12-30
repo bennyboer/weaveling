@@ -29,12 +29,13 @@ test("the status note sits in the status bar, at its right", async ({
   // when: the status note and the status bar are measured
   const note = (await statusNote(page).boundingBox())!;
   const bar = (await page.locator(".status-bar").boundingBox())!;
-  const wide = page.viewportSize()!.width;
+  const marks = (await page.locator(".status-bar .marks").boundingBox())!;
 
-  // then: the note sits in the bar, at its right
+  // then: the note sits in the bar, at its right, just before the bar's own marks
   expect(note.y).toBeGreaterThanOrEqual(bar.y);
   expect(note.y + note.height).toBeLessThanOrEqual(bar.y + bar.height + 0.5);
-  expect(wide - (note.x + note.width)).toBeLessThanOrEqual(16);
+  expect(note.x + note.width).toBeLessThanOrEqual(marks.x);
+  expect(marks.x - (note.x + note.width)).toBeLessThanOrEqual(16);
 });
 
 test("how the text looks while writing is set from the status note, and kept apart from how it reads", async ({

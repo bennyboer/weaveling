@@ -3,7 +3,13 @@ import { EditorState, Plugin, Selection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { baseKeymap, toggleMark } from "prosemirror-commands";
 import { keymap } from "prosemirror-keymap";
-import { redo, undo, ySyncPlugin, yUndoPlugin } from "y-prosemirror";
+import {
+  redo,
+  undo,
+  ySyncPlugin,
+  yUndoPlugin,
+  yUndoPluginKey,
+} from "y-prosemirror";
 
 import { SceneSync } from "../sync.js";
 import { copiedPicture, holdsAFigure, holdsText } from "./copying.js";
@@ -45,6 +51,8 @@ import {
 export { SyncConnection } from "../sync.js";
 
 const FRAGMENT = "prose";
+const SEEDER = 0;
+const SEEDED = "seeded";
 
 export class ProseEditor {
   constructor(host, scene, account, onConnected, connection) {
@@ -73,6 +81,7 @@ export class ProseEditor {
     this.linkAsked = () => {};
     this.figuresPasted = () => {};
     this.figuresCopied = () => {};
+    this.stepTaken = () => {};
     this.pressing = false;
     this.letGo = () => {
       if (this.pressing) {
@@ -119,6 +128,13 @@ export class ProseEditor {
         figure: (node) => new FigureView(node, () => editor.labels),
       },
       state: EditorState.create({ schema, plugins: this.plugins() }),
+    });
+    this.sync.whenSynced(() => this.seedAnEmptyScene());
+    const steps = this.steps();
+    steps.on("stack-item-added", ({ type }) => {
+      if (type === "undo" && !steps.redoing) {
+        this.stepTaken();
+      }
     });
     this.spelling = new MutationObserver((changes) => {
       if (
@@ -213,7 +229,6 @@ export class ProseEditor {
       ySyncPlugin(this.fragment),
       this.presence.cursors(),
       yUndoPlugin(),
-      keymap({ "Mod-z": undo, "Mod-y": redo, "Mod-Shift-z": redo }),
       keymap({
         "Mod-i": toggleMark(schema.marks.em),
         "Mod-b": toggleMark(schema.marks.strong),
@@ -292,6 +307,52 @@ export class ProseEditor {
 
   onToToolbar(toToolbar) {
     this.toToolbar = toToolbar;
+  }
+
+  /// Gives an empty scene its first paragraph outside any history, so undoing the first words leaves it.
+  /// Every editor writes the same one as the same writer, so writing it at once still makes one.
+  seedAnEmptyScene() {
+    if (this.fragment.length > 0) {
+      return;
+    }
+    const seeding = new Y.Doc();
+    seeding.clientID = SEEDER;
+    seeding.getXmlFragment(FRAGMENT).insert(0, [new Y.XmlElement("paragraph")]);
+    Y.applyUpdate(this.doc, Y.encodeStateAsUpdate(seeding), SEEDED);
+    seeding.destroy();
+  }
+
+  onStepTaken(taken) {
+    this.stepTaken = taken;
+  }
+
+  steps() {
+    return yUndoPluginKey.getState(this.view.state).undoManager;
+  }
+
+  undoStep() {
+    return this.walkedBack(undo);
+  }
+
+  redoStep() {
+    return this.walkedBack(redo);
+  }
+
+  walkedBack(walking) {
+    const walked = walking(this.view.state);
+    if (walked) {
+      this.view.dispatch(
+        this.view.state.tr.scrollIntoView().setMeta("addToHistory", false),
+      );
+      this.view.focus();
+      this.tellSelection();
+    }
+
+    return walked;
+  }
+
+  stopCapturing() {
+    this.steps().stopCapturing();
   }
 
   onSaving(saving) {

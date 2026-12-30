@@ -20,6 +20,7 @@ use crate::writing::copying::Copying;
 use crate::writing::editors::Editors;
 use crate::writing::focus::Focus;
 use crate::writing::formatting::Formatting;
+use crate::writing::history::History;
 use crate::writing::image_choice::ImageChoice;
 use crate::writing::inspector::Inspector;
 use crate::writing::labels::Labels;
@@ -56,6 +57,7 @@ pub struct WritingDesk {
     pub structure: Structure,
     pub walk: Walk,
     pub editors: Editors,
+    pub history: History,
     pub beginnings: Beginnings,
     pub labels: Labels,
     pub margin: Margin,
@@ -109,6 +111,7 @@ impl WritingDesk {
             structure,
             walk,
             editors,
+            history: History::empty(editors, viewport),
             beginnings: Beginnings::of(structure, scenes, viewport, problems),
             labels: Labels::of(scenes),
             margin: Margin::closed(),
@@ -144,11 +147,16 @@ impl WritingDesk {
             open_trash: StoredValue::new(crate::trash::told::opening_the_trash(project)),
         };
         drawer::keep_apart(desk.book_rail.drawer(), desk.inspector.drawer());
-        desk.tell_the_connection_who_is_here();
-        desk.follow_the_scenes(project);
-        desk.follow_the_word_counts(project);
+        desk.follow_the_project(project);
 
         desk
+    }
+
+    /// Follows who is writing here, the project's scenes and their word counts.
+    fn follow_the_project(self, project: &ProjectId) {
+        self.tell_the_connection_who_is_here();
+        self.follow_the_scenes(project);
+        self.follow_the_word_counts(project);
     }
 
     fn tell_the_connection_who_is_here(self) {

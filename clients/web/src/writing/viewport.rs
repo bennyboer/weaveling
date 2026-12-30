@@ -18,6 +18,7 @@ pub struct Viewport {
     heights: StoredValue<HashMap<SceneId, f64>>,
     leaving: StoredValue<HashSet<SceneId>>,
     landing: StoredValue<HashSet<SceneId>>,
+    kept: StoredValue<HashSet<SceneId>>,
     saving: Saving,
 }
 
@@ -35,6 +36,7 @@ impl Viewport {
             heights: StoredValue::new(HashMap::new()),
             leaving: StoredValue::new(HashSet::new()),
             landing: StoredValue::new(HashSet::new()),
+            kept: StoredValue::new(HashSet::new()),
             saving,
         };
 
@@ -85,7 +87,12 @@ impl Viewport {
             .try_with_value(|landing| landing.contains(&scene))
             .unwrap_or(false);
 
-        if holds_the_cursor || being_landed_in {
+        let kept = self
+            .kept
+            .try_with_value(|kept| kept.contains(&scene))
+            .unwrap_or(false);
+
+        if holds_the_cursor || being_landed_in || kept {
             return;
         }
         _ = self
@@ -99,6 +106,12 @@ impl Viewport {
         } else {
             self.let_go(&scene);
         }
+    }
+
+    /// Keeps these scenes drawn however far they are, and lets go of those kept before once they are far.
+    /// The history asks for it, as a scene's editor holds the history of its text.
+    pub fn keep_drawn(self, scenes: HashSet<SceneId>) {
+        self.kept.set_value(scenes);
     }
 
     pub fn saved(self, scene: &SceneId) {

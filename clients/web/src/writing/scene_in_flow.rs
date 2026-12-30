@@ -14,6 +14,7 @@ use crate::speech::Speech;
 use crate::writing::choosing;
 use crate::writing::desk::WritingDesk;
 use crate::writing::formatting;
+use crate::writing::history::Step;
 use crate::writing::images;
 use crate::writing::images::ImagesInto;
 use crate::writing::side::Side;
@@ -71,6 +72,7 @@ struct Listening {
     images_given: Closure<dyn Fn(Array, u32)>,
     figures_pasted: Closure<dyn Fn(Array)>,
     figures_copied: Closure<dyn Fn(Array)>,
+    step_taken: Closure<dyn Fn()>,
 }
 
 impl SceneInFlow {
@@ -188,6 +190,7 @@ impl SceneInFlow {
                 images::figures_pasted(scene.get_value(), desk, pasted);
             }),
             figures_copied: Closure::new(move |copied: Array| images::figures_copied(desk, copied)),
+            step_taken: Closure::new(move || desk.history.took(Step::Text(scene.get_value()))),
         }
     }
 
@@ -270,6 +273,7 @@ impl Listening {
         editor.on_images_given(&self.images_given);
         editor.on_figures_pasted(&self.figures_pasted);
         editor.on_figures_copied(&self.figures_copied);
+        editor.on_step_taken(&self.step_taken);
     }
 }
 

@@ -1,11 +1,15 @@
 use leptos::ev;
 use leptos::prelude::*;
-use web_sys::{Element, KeyboardEvent, PointerEvent, ScrollIntoViewOptions, ScrollLogicalPosition};
+use wasm_bindgen::JsCast;
+use web_sys::{
+    Element, HtmlElement, KeyboardEvent, PointerEvent, ScrollIntoViewOptions, ScrollLogicalPosition,
+};
 
 use crate::outline::model::SectionId;
 use crate::scenes::model::SceneId;
 use crate::scenes::prose::SyncConnection;
 use crate::writing::desk::WritingDesk;
+use crate::writing::history::Walking;
 use crate::writing::menus;
 use crate::writing::question;
 use crate::writing::question::Question;
@@ -102,6 +106,13 @@ fn typed(event: &KeyboardEvent, desk: WritingDesk) {
         }
         return;
     }
+    if let Some(walking) = walking_asked(event)
+        && in_the_book(event)
+    {
+        event.prevent_default();
+        crate::writing::history::walk(desk, walking);
+        return;
+    }
     match desk.choosing.is_active() && !desk.margin.asking_untracked() {
         true => {
             if !event.default_prevented() {
@@ -110,6 +121,43 @@ fn typed(event: &KeyboardEvent, desk: WritingDesk) {
         }
         false => writing(event, desk),
     }
+}
+
+/// Whether the keys ask to undo, with Ctrl+Z, or to redo, with Ctrl+Y or Ctrl+Shift+Z.
+fn walking_asked(event: &KeyboardEvent) -> Option<Walking> {
+    if !(event.ctrl_key() || event.meta_key()) || event.alt_key() {
+        return None;
+    }
+    match (event.key().as_str(), event.shift_key()) {
+        ("z" | "Z", false) => Some(Walking::Back),
+        ("z" | "Z", true) | ("y" | "Y", false) => Some(Walking::Forth),
+        _ => None,
+    }
+}
+
+/// Whether a key pressed is meant for the book: in a scene's text, or nowhere one writes.
+/// A field, a heading and a dialog keep the browser's own undo.
+fn in_the_book(event: &KeyboardEvent) -> bool {
+    let Some(target) = event
+        .target()
+        .and_then(|target| target.dyn_into::<Element>().ok())
+    else {
+        return true;
+    };
+    if target.closest(".ProseMirror").ok().flatten().is_some() {
+        return true;
+    }
+    let editable = target
+        .dyn_ref::<HtmlElement>()
+        .is_some_and(HtmlElement::is_content_editable);
+    let a_field = matches!(target.tag_name().as_str(), "INPUT" | "TEXTAREA" | "SELECT");
+    let in_a_dialog = target
+        .closest("dialog, [role=\"dialog\"]")
+        .ok()
+        .flatten()
+        .is_some();
+
+    !editable && !a_field && !in_a_dialog
 }
 
 fn writing(event: &KeyboardEvent, desk: WritingDesk) {
