@@ -880,6 +880,8 @@ rebuild-failed = { $count ->
     [one] { $count } entrada não pôde ser reconstruída
    *[other] { $count } entradas não puderam ser reconstruídas
 }
+rebuilds-feature-scenes = Cenas
+rebuild-of-scene-catalog = As cenas de cada projeto
 toast-later = Depois
 toast-undo = Desfazer
 toast-open-trash = Abrir a lixeira

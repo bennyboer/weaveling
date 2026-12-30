@@ -230,6 +230,14 @@ impl SceneService {
             .await?)
     }
 
+    pub async fn ids_after(
+        &self,
+        after: Option<SceneId>,
+        at_most: usize,
+    ) -> Result<Vec<SceneId>, ScenesError> {
+        Ok(self.store.ids_after(after, at_most).await?)
+    }
+
     pub async fn version_of(&self, id: &str) -> Result<u64, ScenesError> {
         let id: SceneId = id.parse()?;
 

@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
-use scenes_core::{CatalogError, ProjectLink, SceneCatalog, SceneId, SceneSummary, SceneTitle};
+use scenes_core::{
+    CatalogError, ProjectLink, SceneCatalog, SceneEntry, SceneId, SceneSummary, SceneTitle,
+};
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transaction;
@@ -194,6 +196,70 @@ impl SceneCatalog for InMemorySceneCatalog {
         self.write().kept.remove(&id);
 
         Ok(())
+    }
+
+    async fn rewrite(
+        &self,
+        transaction: &mut Transaction,
+        entry: &SceneEntry,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.change(transaction, entry.id, &entry.project, |kept| {
+            kept.project = entry.project.clone();
+            if kept.title_version <= entry.version {
+                kept.title = entry.title.clone();
+                kept.title_version = entry.version;
+            }
+            if kept
+                .opening_version
+                .is_none_or(|version| version <= entry.prose_version)
+            {
+                kept.opening = entry.opening.clone();
+                kept.opening_version = Some(entry.prose_version);
+            }
+            if kept.trash_version <= entry.version {
+                kept.in_the_trash = entry.in_the_trash;
+                kept.trash_version = entry.version;
+            }
+        })
+        .await
+    }
+
+    async fn forget_gone(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+        at: OffsetDateTime,
+    ) -> Result<Option<ProjectLink>, CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.tombstones
+            .lay(transaction, crate::TOMBSTONE_KIND, &id.to_string(), at)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(self.write().kept.remove(&id).map(|kept| kept.project))
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<SceneId>,
+        at_most: usize,
+    ) -> Result<Vec<SceneId>, CatalogError> {
+        let mut found: Vec<SceneId> = self
+            .read()
+            .kept
+            .keys()
+            .copied()
+            .filter(|id| after.is_none_or(|last| id.to_string() > last.to_string()))
+            .collect();
+        found.sort_by_key(SceneId::to_string);
+        found.truncate(at_most);
+
+        Ok(found)
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        Ok(self.read().kept.len() as u64)
     }
 
     async fn summary_of(&self, id: SceneId) -> Result<Option<SceneSummary>, CatalogError> {

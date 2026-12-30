@@ -16,7 +16,7 @@ mod service;
 mod store;
 mod title;
 
-pub use catalog::{CatalogError, SceneCatalog, SceneSummary};
+pub use catalog::{CatalogError, SceneCatalog, SceneEntry, SceneSummary};
 pub use change::SceneChange;
 pub use error::ScenesError;
 pub use id::SceneId;

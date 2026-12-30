@@ -24,7 +24,9 @@ tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "sync
 serde_json = { workspace = true }
 yrs = { workspace = true }
 
+chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
+rebuilds-support = { version = "0.1.0", path = "../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
 inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
 messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }

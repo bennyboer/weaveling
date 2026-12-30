@@ -15,6 +15,20 @@ pub struct SceneSummary {
     pub opening: String,
 }
 
+/// A scene's entry written whole, as its store holds it, with the versions it was read at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SceneEntry {
+    pub id: SceneId,
+    pub project: ProjectLink,
+    pub title: SceneTitle,
+    pub opening: String,
+    pub in_the_trash: bool,
+    /// The scene's version, which its title and its trashing are told at.
+    pub version: u64,
+    /// The version of the scene's prose, which its opening is told at.
+    pub prose_version: u64,
+}
+
 #[derive(Debug, Error)]
 pub enum CatalogError {
     #[error("the catalog of scenes could not be reached")]
@@ -81,6 +95,36 @@ pub trait SceneCatalog: Send + Sync {
         project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
+
+    /// Writes a scene's entry whole, for a rebuild.
+    /// Each part kept at a newer version than the one given stays as it is.
+    /// A part kept at the same version is written again, so a rebuild mends what went wrong.
+    /// A scene whose tombstone is laid is not written.
+    async fn rewrite(
+        &self,
+        transaction: &mut Transaction,
+        entry: &SceneEntry,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets a scene whose store holds it no longer, for a rebuild, and lays its tombstone.
+    /// Tells the project it was kept under, if it was kept.
+    async fn forget_gone(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+        at: OffsetDateTime,
+    ) -> Result<Option<ProjectLink>, CatalogError>;
+
+    /// The ids of every scene kept, those in the trash too, that come after `after`,
+    /// at most `at_most` of them, in the order of their ids' bytes.
+    async fn ids_after(
+        &self,
+        after: Option<SceneId>,
+        at_most: usize,
+    ) -> Result<Vec<SceneId>, CatalogError>;
+
+    /// How many scenes are kept, those in the trash too.
+    async fn count(&self) -> Result<u64, CatalogError>;
 
     /// The summary of a scene kept and not in the trash.
     async fn summary_of(&self, id: SceneId) -> Result<Option<SceneSummary>, CatalogError>;

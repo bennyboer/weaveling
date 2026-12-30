@@ -24,7 +24,8 @@ use scenes_contract::{
 use scenes_core::{
     CatalogError, InvalidSceneTitle, Page, ProjectLink, QuotationRestylingProgress,
     QuotationRestylingStanding, QuotationRestylingTaskError, QuotationRestylingTasks, Scene,
-    SceneCatalog, SceneId, SceneSummary, SceneTitle, ScenesCore, ScenesError, StoreError,
+    SceneCatalog, SceneEntry, SceneId, SceneSummary, SceneTitle, ScenesCore, ScenesError,
+    StoreError,
 };
 use serde::{Deserialize, Serialize};
 use serving::{NOT_FOUND, Problem};
@@ -252,6 +253,43 @@ impl SceneCatalog for TellingScenes {
         self.tell_gone_after(transaction, id, project.clone());
 
         Ok(())
+    }
+
+    async fn rewrite(
+        &self,
+        transaction: &mut Transaction,
+        entry: &SceneEntry,
+    ) -> Result<(), CatalogError> {
+        self.kept.rewrite(transaction, entry).await?;
+        self.tell_standing_after(transaction, entry.id, &entry.project);
+
+        Ok(())
+    }
+
+    async fn forget_gone(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+        at: OffsetDateTime,
+    ) -> Result<Option<ProjectLink>, CatalogError> {
+        let project = self.kept.forget_gone(transaction, id, at).await?;
+        if let Some(project) = &project {
+            self.tell_gone_after(transaction, id, project.clone());
+        }
+
+        Ok(project)
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<SceneId>,
+        at_most: usize,
+    ) -> Result<Vec<SceneId>, CatalogError> {
+        self.kept.ids_after(after, at_most).await
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        self.kept.count().await
     }
 
     async fn summary_of(&self, id: SceneId) -> Result<Option<SceneSummary>, CatalogError> {

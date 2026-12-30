@@ -386,6 +386,23 @@ impl SceneStore for InMemorySceneStore {
         Ok(found)
     }
 
+    async fn ids_after(
+        &self,
+        after: Option<SceneId>,
+        at_most: usize,
+    ) -> Result<Vec<SceneId>, StoreError> {
+        let mut found: Vec<SceneId> = self
+            .read()
+            .keys()
+            .copied()
+            .filter(|id| after.is_none_or(|last| id.to_string() > last.to_string()))
+            .collect();
+        found.sort_by_key(SceneId::to_string);
+        found.truncate(at_most);
+
+        Ok(found)
+    }
+
     async fn count_in_project(
         &self,
         _transaction: &mut Transaction,

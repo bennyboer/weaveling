@@ -515,6 +515,10 @@ macro_rules! conformance_tests {
         $crate::suite::conformance_case!($workbench, another_project_sees_none_of_them);
         $crate::suite::conformance_case!($workbench, listing_resumes_after_the_cursor);
         $crate::suite::conformance_case!($workbench, listing_past_the_last_scene_is_empty);
+        $crate::suite::conformance_case!(
+            $workbench,
+            every_scene_is_paged_through_in_order_whatever_its_project
+        );
         $crate::suite::conformance_case!($workbench, a_deleted_scene_leaves_the_listing);
         $crate::suite::conformance_case!($workbench, a_new_scene_starts_untitled);
         $crate::suite::conformance_case!(

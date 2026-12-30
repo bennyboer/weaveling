@@ -2,6 +2,9 @@
 mod building;
 
 #[cfg(test)]
+mod catalog_rebuilding;
+
+#[cfg(test)]
 mod committed;
 
 #[cfg(test)]

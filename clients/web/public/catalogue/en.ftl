@@ -880,6 +880,8 @@ rebuild-failed = { $count ->
     [one] { $count } entry could not be rebuilt
    *[other] { $count } entries could not be rebuilt
 }
+rebuilds-feature-scenes = Scenes
+rebuild-of-scene-catalog = The scenes of each project
 toast-later = Later
 toast-undo = Undo
 toast-open-trash = Open trash

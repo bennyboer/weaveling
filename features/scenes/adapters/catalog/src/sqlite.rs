@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use scenes_core::{
     CatalogError, Page, ProjectLink, QuotationRestylingProgress, QuotationRestylingStanding,
-    QuotationRestylingTaskError, QuotationRestylingTasks, SceneCatalog, SceneId, SceneSummary,
-    SceneTitle,
+    QuotationRestylingTaskError, QuotationRestylingTasks, SceneCatalog, SceneEntry, SceneId,
+    SceneSummary, SceneTitle,
 };
 use sqlx::migrate::Migrator;
 use sqlx::{Row, SqlitePool};
@@ -53,6 +53,30 @@ const SUMMARY_OF: &str = "
 ";
 
 const FORGET: &str = "DELETE FROM scene_catalog WHERE scene = ?1";
+
+const REWRITE: &str = "
+    INSERT INTO scene_catalog
+        (scene, project, title, title_version, opening, opening_version, in_the_trash, trash_version)
+    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?4
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'scene' AND id = ?1)
+    ON CONFLICT (scene) DO UPDATE
+    SET project = excluded.project,
+        title = CASE WHEN scene_catalog.title_version <= excluded.title_version
+            THEN excluded.title ELSE scene_catalog.title END,
+        title_version = MAX(scene_catalog.title_version, excluded.title_version),
+        opening = CASE WHEN scene_catalog.opening_version <= excluded.opening_version
+            THEN excluded.opening ELSE scene_catalog.opening END,
+        opening_version = MAX(scene_catalog.opening_version, excluded.opening_version),
+        in_the_trash = CASE WHEN scene_catalog.trash_version <= excluded.trash_version
+            THEN excluded.in_the_trash ELSE scene_catalog.in_the_trash END,
+        trash_version = MAX(scene_catalog.trash_version, excluded.trash_version)
+";
+
+const FORGET_GONE: &str = "DELETE FROM scene_catalog WHERE scene = ?1 RETURNING project";
+
+const IDS_AFTER: &str = "SELECT scene FROM scene_catalog WHERE scene > ?1 ORDER BY scene LIMIT ?2";
+
+const COUNT: &str = "SELECT count(*) FROM scene_catalog";
 
 const IN_PROJECT_AFTER: &str = "
     SELECT scene, project, title, opening
@@ -221,6 +245,74 @@ impl SceneCatalog for SqliteSceneCatalog {
             .map_err(CatalogError::backend)?;
 
         Ok(())
+    }
+
+    async fn rewrite(
+        &self,
+        transaction: &mut Transaction,
+        entry: &SceneEntry,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(REWRITE)
+            .bind(entry.id.to_string())
+            .bind(entry.project.to_string())
+            .bind(entry.title.as_str())
+            .bind(i64::try_from(entry.version).expect("a version fits a signed 64-bit column"))
+            .bind(&entry.opening)
+            .bind(
+                i64::try_from(entry.prose_version).expect("a version fits a signed 64-bit column"),
+            )
+            .bind(entry.in_the_trash)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
+    }
+
+    async fn forget_gone(
+        &self,
+        transaction: &mut Transaction,
+        id: SceneId,
+        at: OffsetDateTime,
+    ) -> Result<Option<ProjectLink>, CatalogError> {
+        self.tombstones
+            .lay(transaction, crate::TOMBSTONE_KIND, &id.to_string(), at)
+            .await
+            .map_err(CatalogError::backend)?;
+        let project: Option<String> = sqlx::query_scalar(FORGET_GONE)
+            .bind(id.to_string())
+            .fetch_optional(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(project.map(ProjectLink::from))
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<SceneId>,
+        at_most: usize,
+    ) -> Result<Vec<SceneId>, CatalogError> {
+        let found: Vec<String> = sqlx::query_scalar(IDS_AFTER)
+            .bind(after.map(|last| last.to_string()).unwrap_or_default())
+            .bind(at_most as i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        found
+            .iter()
+            .map(|scene| scene.parse().map_err(CatalogError::backend))
+            .collect()
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        let counted: i64 = sqlx::query_scalar(COUNT)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(counted.max(0) as u64)
     }
 
     async fn summary_of(&self, id: SceneId) -> Result<Option<SceneSummary>, CatalogError> {

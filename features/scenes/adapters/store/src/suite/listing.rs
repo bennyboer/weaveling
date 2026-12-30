@@ -112,3 +112,39 @@ pub async fn a_deleted_scene_leaves_the_listing(store: &Committing<'_, impl Scen
         .expect("listing should succeed");
     assert!(found.is_empty());
 }
+
+pub async fn every_scene_is_paged_through_in_order_whatever_its_project(
+    store: &Committing<'_, impl SceneStore>,
+) {
+    // given: three scenes of two projects, created out of order
+    let first = super::an_id(1_000);
+    let second = super::an_id(2_000);
+    let third = super::an_id(3_000);
+    for (id, project) in [
+        (third, super::a_project()),
+        (second, ProjectLink::from("project_2")),
+        (first, super::a_project()),
+    ] {
+        store
+            .create(&Scene::empty(id, project))
+            .await
+            .expect("create should succeed");
+    }
+
+    // when: the scenes are asked for, two at a time
+    let page = store
+        .ids_after(None, 2)
+        .await
+        .expect("paging should succeed");
+
+    // then: they come in order, whatever project they are of
+    assert_eq!(page, vec![first, second]);
+    // and: the rest comes after the last of them
+    assert_eq!(
+        store
+            .ids_after(Some(second), 2)
+            .await
+            .expect("paging should succeed"),
+        vec![third]
+    );
+}

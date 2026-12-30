@@ -8,6 +8,7 @@ use chores::{ChoreLeases, InMemoryChoreLeases};
 use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};
 use projects_support::{InMemoryKnownProjects, KnownProjects};
+use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
 use scenes_core::{
     QuotationRestylingTasks, Remembered, SceneCatalog, SceneStore, SceneStores, ScenesCore,
@@ -15,7 +16,7 @@ use scenes_core::{
 use scenes_messaging::{
     CatalogueScenesListener, DeleteOnProjectDeletedListener, RememberProjectsOfIdeasListener,
     RememberRolesListener, RememberStandingListener, RestyleOnQuotationChangedListener,
-    UnlinkOnDeleteListener,
+    SceneCatalogRebuild, UnlinkOnDeleteListener,
 };
 use scenes_store::InMemorySceneStore;
 use scenes_sync::LiveScenes;
@@ -40,6 +41,8 @@ pub struct Ports {
     pub projects: Arc<dyn KnownProjects>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
+    /// Where the rebuilds of its lists stand.
+    pub rebuilds: Arc<dyn RebuildRuns>,
     /// How many scenes one project may hold.
     pub scenes_each_project: usize,
 }
@@ -138,6 +141,17 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-scene-hearings", context.clock.clone())),
+            Arc::new(RebuildLists::of(
+                "rebuild-scene-lists",
+                SceneFeature::NAME,
+                vec![Arc::new(SceneCatalogRebuild::new(core.clone()))],
+                Keeping {
+                    runs: ports.rebuilds.clone(),
+                    transactions: ports.transactions.clone(),
+                    outbox: ports.outbox.clone(),
+                    clock: context.clock.clone(),
+                },
+            )),
         ]);
 
     Ok(wired)
@@ -220,6 +234,7 @@ impl Feature for SceneFeature {
             projects,
             heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
+            rebuilds: Arc::new(InMemoryRebuildRuns::new()),
             scenes_each_project: scenes_core::SCENES_PER_PROJECT.most(),
         })
     }
@@ -245,6 +260,7 @@ impl Feature for SceneFeature {
             belongings: Arc::new(belongings::PostgresBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
+            rebuilds: Arc::new(rebuilds_support::PostgresRebuildRuns::new(pool.clone())),
             outbox: Arc::new(outbox::PostgresOutbox::new(
                 pool,
                 context.messaging.publisher.clone(),
@@ -265,6 +281,7 @@ impl Feature for SceneFeature {
             trash_keeping::postgres::migrations(),
             belongings::postgres::migrations(),
             projects_support::postgres::migrations(),
+            rebuilds_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -292,6 +309,7 @@ impl Feature for SceneFeature {
             belongings: Arc::new(belongings::SqliteBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
+            rebuilds: Arc::new(rebuilds_support::SqliteRebuildRuns::new(pool.clone())),
             outbox: Arc::new(outbox::SqliteOutbox::new(
                 pool,
                 context.messaging.publisher.clone(),
@@ -312,6 +330,7 @@ impl Feature for SceneFeature {
             trash_keeping::sqlite::migrations(),
             belongings::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            rebuilds_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())
@@ -362,7 +381,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_feature_purges_its_trash_tells_what_is_left_untold_and_forgets_its_old_tombstones_and_hearings_as_chores()
+    async fn the_feature_purges_its_trash_tells_what_is_left_untold_forgets_old_tombstones_and_hearings_and_rebuilds_its_lists_as_chores()
      {
         // given: a wired feature
         let context = a_context();
@@ -396,15 +415,16 @@ mod tests {
         }
 
         // when: its chores are taken
-        let [purging, telling, tombstones, hearings] = wired.chores.as_slice() else {
-            panic!("the feature hands over four chores");
+        let [purging, telling, tombstones, hearings, rebuilding] = wired.chores.as_slice() else {
+            panic!("the feature hands over five chores");
         };
 
-        // then: they purge the trash, count, forget tombstones, their own and those of who may do what, and forget hearings
+        // then: they purge the trash, count, forget tombstones, their own and those of who may do what, forget hearings and rebuild the lists
         assert_eq!(purging.named(), "purge-the-scenes-trash");
         assert_eq!(telling.named(), "tell-scenes-left-untold");
         assert_eq!(tombstones.named(), "forget-old-scene-tombstones");
         assert_eq!(hearings.named(), "forget-old-scene-hearings");
+        assert_eq!(rebuilding.named(), "rebuild-scene-lists");
         // and: who may do what is heard from the members and the projects
         for listening in ["scenes-remember-roles", "scenes-remember-standing"] {
             assert!(

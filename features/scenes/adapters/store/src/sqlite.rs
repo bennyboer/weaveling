@@ -79,6 +79,8 @@ const IN_PROJECT: &str = "
     LIMIT ?3
 ";
 
+const IDS_AFTER: &str = "SELECT scene FROM scenes WHERE scene > ?1 ORDER BY scene LIMIT ?2";
+
 const WRITE_SNAPSHOT: &str = "
     INSERT INTO scene_updates (scene, is_snapshot, bytes)
     VALUES (?1, TRUE, ?2)
@@ -592,6 +594,24 @@ impl SceneStore for SqliteSceneStore {
     ) -> Result<Vec<SceneId>, StoreError> {
         let found: Vec<String> = sqlx::query_scalar(IN_PROJECT)
             .bind(project.to_string())
+            .bind(after.map(|last| last.to_string()).unwrap_or_default())
+            .bind(at_most as i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(StoreError::backend)?;
+
+        found
+            .iter()
+            .map(|scene| scene.parse().map_err(StoreError::backend))
+            .collect()
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<SceneId>,
+        at_most: usize,
+    ) -> Result<Vec<SceneId>, StoreError> {
+        let found: Vec<String> = sqlx::query_scalar(IDS_AFTER)
             .bind(after.map(|last| last.to_string()).unwrap_or_default())
             .bind(at_most as i64)
             .fetch_all(&self.pool)

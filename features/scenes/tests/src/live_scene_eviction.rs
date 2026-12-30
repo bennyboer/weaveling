@@ -278,6 +278,14 @@ impl SceneStore for FalteringStore {
     async fn untold(&self, at_most: usize) -> Result<Vec<SceneId>, StoreError> {
         self.held.untold(at_most).await
     }
+
+    async fn ids_after(
+        &self,
+        after: Option<SceneId>,
+        at_most: usize,
+    ) -> Result<Vec<SceneId>, StoreError> {
+        self.held.ids_after(after, at_most).await
+    }
 }
 
 struct Workbench {

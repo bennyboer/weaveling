@@ -17,8 +17,8 @@ use trash_keeping::{KEPT_IN_THE_TRASH_FOR, Trash};
 use crate::service::SceneService;
 use crate::{
     Block, Page, ProjectLink, QuotationRestyling, QuotationRestylingProgress,
-    QuotationRestylingTasks, Scene, SceneCatalog, SceneId, SceneRestyler, SceneStore, SceneSummary,
-    SceneTitle, ScenesError, StoreError,
+    QuotationRestylingTasks, Scene, SceneCatalog, SceneEntry, SceneId, SceneRestyler, SceneStore,
+    SceneSummary, SceneTitle, ScenesError, StoreError,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -632,6 +632,76 @@ impl ScenesCore {
                 .await?;
 
             Ok(())
+        })
+    }
+
+    /// The ids of every scene held, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn scene_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: usize,
+    ) -> Result<Vec<SceneId>, ScenesError> {
+        let after = after.map(str::parse).transpose()?;
+
+        self.service.ids_after(after, at_most).await
+    }
+
+    /// The ids of every scene catalogued, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn catalogued_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: usize,
+    ) -> Result<Vec<SceneId>, ScenesError> {
+        let after = after.map(str::parse).transpose()?;
+
+        Ok(self.catalog.ids_after(after, at_most).await?)
+    }
+
+    /// How many scenes are catalogued, for a rebuild to tell how far it is.
+    pub async fn catalogued_count(&self) -> Result<u64, ScenesError> {
+        Ok(self.catalog.count().await?)
+    }
+
+    /// Writes a scene's entry in the catalog whole again from what the store holds, for a rebuild.
+    /// A scene the store holds no longer is forgotten.
+    /// The versions are read before the scene, so a change made meanwhile is written at an older version
+    /// and its own message still writes it again.
+    pub async fn recatalogue(&self, scene: &str) -> Result<(), ScenesError> {
+        let id: SceneId = scene.parse()?;
+        let entry = match self.entry_of(id).await {
+            Ok(entry) => Some(entry),
+            Err(ScenesError::Store(StoreError::NotFound(_))) => None,
+            Err(other) => return Err(other),
+        };
+        let now = self.clock.now();
+
+        transactions::retrying!(&*self.transactions, |transaction| {
+            match &entry {
+                Some(entry) => self.catalog.rewrite(transaction, entry).await?,
+                None => {
+                    self.catalog.forget_gone(transaction, id, now).await?;
+                }
+            }
+
+            Ok(())
+        })
+    }
+
+    async fn entry_of(&self, id: SceneId) -> Result<SceneEntry, ScenesError> {
+        let scene = id.to_string();
+        let version = self.service.version_of(&scene).await?;
+        let prose_version = self.service.prose_version_of(&scene).await?;
+        let loaded = self.service.open(&scene).await?;
+        let in_the_trash = self.service.trashed_until(None, &scene).await?.is_some();
+
+        Ok(SceneEntry {
+            id,
+            project: loaded.project().clone(),
+            title: loaded.title().clone(),
+            opening: loaded.opening(),
+            in_the_trash,
+            version,
+            prose_version,
         })
     }
 

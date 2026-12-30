@@ -176,4 +176,12 @@ pub trait SceneStore: Send + Sync {
     ) -> Result<u64, StoreError>;
 
     async fn untold(&self, at_most: usize) -> Result<Vec<SceneId>, StoreError>;
+
+    /// The ids of every scene held, those in the trash too, that come after `after`,
+    /// at most `at_most` of them, in the order of their ids' bytes.
+    async fn ids_after(
+        &self,
+        after: Option<SceneId>,
+        at_most: usize,
+    ) -> Result<Vec<SceneId>, StoreError>;
 }

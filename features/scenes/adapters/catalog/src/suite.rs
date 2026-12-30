@@ -2,8 +2,8 @@ use std::ops::Deref;
 
 use scenes_core::{
     CatalogError, Page, ProjectLink, QuotationRestylingProgress, QuotationRestylingStanding,
-    QuotationRestylingTaskError, QuotationRestylingTasks, SceneCatalog, SceneId, SceneSummary,
-    SceneTitle,
+    QuotationRestylingTaskError, QuotationRestylingTasks, SceneCatalog, SceneEntry, SceneId,
+    SceneSummary, SceneTitle,
 };
 use time::OffsetDateTime;
 use tombstones::Tombstones;
@@ -70,6 +70,26 @@ impl<K> Committing<'_, K> {
 }
 
 impl<K: SceneCatalog> Committing<'_, K> {
+    async fn rewrite(&self, entry: &SceneEntry) -> Result<(), CatalogError> {
+        let mut transaction = self.begun().await;
+        self.kept.rewrite(&mut transaction, entry).await?;
+        Self::finished(transaction).await;
+
+        Ok(())
+    }
+
+    async fn forget_gone(
+        &self,
+        id: SceneId,
+        at: OffsetDateTime,
+    ) -> Result<Option<ProjectLink>, CatalogError> {
+        let mut transaction = self.begun().await;
+        let project = self.kept.forget_gone(&mut transaction, id, at).await?;
+        Self::finished(transaction).await;
+
+        Ok(project)
+    }
+
     async fn remember(&self, id: SceneId, project: &ProjectLink) -> Result<(), CatalogError> {
         let mut transaction = self.begun().await;
         self.kept.remember(&mut transaction, id, project).await?;
@@ -312,6 +332,154 @@ async fn listed(catalog: &Committing<'_, impl SceneCatalog>, project: &str) -> V
         .in_project_after(&a_project(project), None, 100)
         .await
         .expect("listing should succeed")
+}
+
+fn an_entry(id: SceneId, title: &str, opening: &str, version: u64) -> SceneEntry {
+    SceneEntry {
+        id,
+        project: a_project("project_1"),
+        title: a_title(title),
+        opening: opening.to_owned(),
+        in_the_trash: false,
+        version,
+        prose_version: version,
+    }
+}
+
+async fn rewritten(catalog: &Committing<'_, impl SceneCatalog>, entry: &SceneEntry) {
+    catalog
+        .rewrite(entry)
+        .await
+        .expect("rewriting should succeed");
+}
+
+pub async fn a_rewrite_writes_a_scene_never_kept_whole(
+    catalog: &Committing<'_, impl SceneCatalog>,
+) {
+    // given: a scene the catalog never heard of
+    let id = a_scene(1_000);
+
+    // when: it is written whole
+    rewritten(catalog, &an_entry(id, "The loom", "It hummed.", 3)).await;
+
+    // then: it is listed as written
+    assert_eq!(
+        listed(catalog, "project_1").await,
+        vec![a_summary(id, "The loom", "It hummed.")]
+    );
+}
+
+pub async fn a_rewrite_mends_what_is_kept_at_the_same_version(
+    catalog: &Committing<'_, impl SceneCatalog>,
+) {
+    // given: a scene kept with a title and an opening that went wrong, at version 3
+    let id = a_scene(1_000);
+    retitled(catalog, id, "Garbled", 3).await;
+    opened(catalog, id, "Garbled too.", 3).await;
+
+    // when: it is written whole at the same versions
+    rewritten(catalog, &an_entry(id, "The loom", "It hummed.", 3)).await;
+
+    // then: what went wrong is mended
+    assert_eq!(
+        listed(catalog, "project_1").await,
+        vec![a_summary(id, "The loom", "It hummed.")]
+    );
+}
+
+pub async fn a_rewrite_leaves_a_part_kept_at_a_newer_version(
+    catalog: &Committing<'_, impl SceneCatalog>,
+) {
+    // given: a scene whose newer title was heard while the rebuild read an older one
+    let id = a_scene(1_000);
+    retitled(catalog, id, "The loom, again", 4).await;
+
+    // when: it is written whole at an older version
+    rewritten(catalog, &an_entry(id, "The loom", "It hummed.", 3)).await;
+
+    // then: the newer title stands, and the opening is written
+    assert_eq!(
+        listed(catalog, "project_1").await,
+        vec![a_summary(id, "The loom, again", "It hummed.")]
+    );
+    // and: a title heard later at the older version changes nothing
+    retitled(catalog, id, "The loom", 3).await;
+    assert_eq!(
+        listed(catalog, "project_1").await,
+        vec![a_summary(id, "The loom, again", "It hummed.")]
+    );
+}
+
+pub async fn a_rewrite_of_a_scene_in_the_trash_keeps_it_out_of_the_list(
+    catalog: &Committing<'_, impl SceneCatalog>,
+) {
+    // given: a scene listed
+    let id = a_scene(1_000);
+    rewritten(catalog, &an_entry(id, "The loom", "", 1)).await;
+
+    // when: it is written whole as lying in the trash
+    let mut entry = an_entry(id, "The loom", "", 2);
+    entry.in_the_trash = true;
+    rewritten(catalog, &entry).await;
+
+    // then: it is not listed
+    assert!(listed(catalog, "project_1").await.is_empty());
+    // and: it is still kept, and counted
+    assert_eq!(catalog.ids_after(None, 10).await.expect("ids"), vec![id]);
+    assert_eq!(catalog.count().await.expect("a count"), 1);
+}
+
+pub async fn a_scene_gone_is_forgotten_and_tells_the_project_it_was_kept_under(
+    catalog: &Committing<'_, impl SceneCatalog>,
+) {
+    // given: a scene kept
+    let id = a_scene(1_000);
+    rewritten(catalog, &an_entry(id, "The loom", "", 1)).await;
+
+    // when: it is forgotten as gone
+    let project = catalog
+        .forget_gone(id, clock::at(5_000))
+        .await
+        .expect("forgetting should succeed");
+
+    // then: it tells the project it was kept under
+    assert_eq!(project, Some(a_project("project_1")));
+    // and: it is kept no longer
+    assert!(catalog.ids_after(None, 10).await.expect("ids").is_empty());
+    // and: a scene never kept tells none
+    assert_eq!(
+        catalog
+            .forget_gone(a_scene(2_000), clock::at(5_000))
+            .await
+            .expect("forgetting should succeed"),
+        None
+    );
+    // and: its tombstone keeps a later rewrite out
+    rewritten(catalog, &an_entry(id, "The loom", "", 2)).await;
+    assert!(listed(catalog, "project_1").await.is_empty());
+}
+
+pub async fn the_ids_kept_are_paged_through_in_order(catalog: &Committing<'_, impl SceneCatalog>) {
+    // given: three scenes of two projects
+    let (first, second, third) = (a_scene(1_000), a_scene(2_000), a_scene(3_000));
+    rewritten(catalog, &an_entry(third, "Third", "", 1)).await;
+    rewritten(catalog, &an_entry(first, "First", "", 1)).await;
+    let mut elsewhere = an_entry(second, "Second", "", 1);
+    elsewhere.project = a_project("project_2");
+    rewritten(catalog, &elsewhere).await;
+
+    // when: the ids are asked for, two at a time
+    let page = catalog.ids_after(None, 2).await.expect("ids");
+
+    // then: they come in order, whatever project they are of
+    assert_eq!(page, vec![first, second]);
+    // and: the rest comes after the last of them
+    assert_eq!(
+        catalog.ids_after(Some(second), 2).await.expect("ids"),
+        vec![third]
+    );
+    // and: all are counted
+    assert_eq!(catalog.count().await.expect("a count"), 3);
 }
 
 pub async fn a_project_nobody_wrote_in_lists_nothing(catalog: &Committing<'_, impl SceneCatalog>) {
@@ -1116,6 +1284,24 @@ macro_rules! conformance_tests {
             a_claim_made_in_a_transaction_that_is_dropped_was_never_made
         );
         $crate::suite::conformance_case!($workbench, a_project_nobody_wrote_in_lists_nothing);
+        $crate::suite::conformance_case!($workbench, a_rewrite_writes_a_scene_never_kept_whole);
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_rewrite_mends_what_is_kept_at_the_same_version
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_rewrite_leaves_a_part_kept_at_a_newer_version
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_rewrite_of_a_scene_in_the_trash_keeps_it_out_of_the_list
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_scene_gone_is_forgotten_and_tells_the_project_it_was_kept_under
+        );
+        $crate::suite::conformance_case!($workbench, the_ids_kept_are_paged_through_in_order);
         $crate::suite::conformance_case!(
             $workbench,
             a_remembered_scene_is_listed_untitled_and_without_an_opening

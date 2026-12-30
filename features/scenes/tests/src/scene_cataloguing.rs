@@ -7,7 +7,8 @@ use messaging::{Listener, Message, RoutingKey};
 use scenes_catalog::InMemorySceneCatalog;
 use scenes_contract::{CREATED, DELETED, OPENING_CHANGED, RESTORED, RETITLED, TRASHED};
 use scenes_core::{
-    CatalogError, ProjectLink, SceneCatalog, SceneChange, SceneId, SceneSummary, SceneTitle,
+    CatalogError, ProjectLink, SceneCatalog, SceneChange, SceneEntry, SceneId, SceneSummary,
+    SceneTitle,
 };
 use scenes_messaging::CatalogueScenesListener;
 use serde_json::json;
@@ -120,6 +121,35 @@ impl SceneCatalog for OutOfReach {
         _project: &ProjectLink,
         _at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
+        Err(out_of_reach())
+    }
+
+    async fn rewrite(
+        &self,
+        _transaction: &mut Transaction,
+        _entry: &SceneEntry,
+    ) -> Result<(), CatalogError> {
+        Err(out_of_reach())
+    }
+
+    async fn forget_gone(
+        &self,
+        _transaction: &mut Transaction,
+        _id: SceneId,
+        _at: OffsetDateTime,
+    ) -> Result<Option<ProjectLink>, CatalogError> {
+        Err(out_of_reach())
+    }
+
+    async fn ids_after(
+        &self,
+        _after: Option<SceneId>,
+        _at_most: usize,
+    ) -> Result<Vec<SceneId>, CatalogError> {
+        Err(out_of_reach())
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
         Err(out_of_reach())
     }
 
