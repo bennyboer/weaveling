@@ -409,12 +409,22 @@
   color: var(--muted);
   font-size: 0.75rem;
   flex-shrink: 0;
+
+  .marks {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    margin-left: auto;
+  }
+
+  .marks > :first-child {
+    margin-left: 1rem;
+  }
 }
 
 .alarm {
   display: grid;
   place-items: center;
-  margin-left: auto;
   padding: 0.15rem;
   border: none;
   border-radius: 4px;
@@ -427,7 +437,6 @@
   display: flex;
   align-items: center;
   gap: 0.3rem;
-  margin-left: auto;
   padding: 0.15rem 0.35rem;
   border: 1px solid transparent;
   border-radius: 99px;
@@ -437,14 +446,18 @@
   cursor: pointer;
 }
 
-.rebuilds-chip.running {
-  border-color: var(--accent);
-  color: var(--accent);
-  font-weight: 500;
+.rebuilds-chip:hover {
+  border-color: transparent;
 }
 
-.rebuilds-chip ~ .alarm {
-  margin-left: 0;
+.rebuilds-chip.running {
+  font-weight: 500;
+
+  &,
+  &:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
 }
 
 .alarm.raised {

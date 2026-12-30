@@ -402,7 +402,7 @@
 
 .status-note {
   position: fixed;
-  right: 0.75rem;
+  right: calc(0.75rem + var(--status-bar-marks, 0px));
   bottom: 0;
   z-index: 6;
   display: flex;
@@ -461,9 +461,6 @@
   }
 }
 
-body:has(.alarm) .status-note {
-  right: 2.5rem;
-}
 
 /* On a phone the note takes the status bar's width, its count shrinks, and whether all is saved is told by its mark alone. */
 @media (width <= 46rem) {

@@ -6,6 +6,8 @@ mod members_link;
 pub mod more_menu;
 /// Where in the work the page stands, shown in the masthead.
 pub mod path;
+/// How wide the status bar's own marks are, told to the page.
+mod status_bar_marks;
 
 use leptos::prelude::*;
 use leptos::{IntoView, view};
@@ -145,13 +147,16 @@ fn phone_sizing() -> RwSignal<bool> {
 }
 
 pub fn status_bar() -> impl IntoView {
+    let marks = NodeRef::<html::Span>::new();
+    crate::shell::status_bar_marks::told_to_the_page(marks);
+
     html::footer()
         .class("status-bar")
         .attr("aria-label", speech::said("status-bar"))
-        .child((
+        .child(html::span().node_ref(marks).class("marks").child((
             Rebuilds::in_the_status_bar().view(),
             Alarm::in_the_masthead().view(),
-        ))
+        )))
 }
 
 /// A project's views, the one open, and how much feedback is pending in it: for its tabs and for the path's switcher alike.

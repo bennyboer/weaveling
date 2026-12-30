@@ -59,6 +59,7 @@ web-sys = { workspace = true, features = [
     "PointerEvent",
     "ProgressEvent",
     "Range",
+    "ResizeObserver",
     "RequestCache",
     "ScrollIntoViewOptions",
     "ScrollLogicalPosition",
