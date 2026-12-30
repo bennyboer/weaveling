@@ -394,10 +394,12 @@ export class ProseEditor {
     this.figuresCopied = figuresCopied;
   }
 
+  /// Takes a pasted figure that may not come along out of the text. The author never put it in on purpose,
+  /// so it stays out of the history.
   leaveOut(asset) {
     const tr = leftOut(this.view.state, asset);
     if (tr.docChanged) {
-      this.view.dispatch(tr);
+      this.view.dispatch(tr.setMeta("addToHistory", false));
     }
   }
 
@@ -405,10 +407,12 @@ export class ProseEditor {
     this.figuresPasted = figuresPasted;
   }
 
+  /// Shows a pasted figure's copy in this project in place of the image it was copied from.
+  /// The paste was the author's step, and the swap is not one of its own, so undo never brings the other image back.
   replaceAsset(old, copy) {
     const tr = reassigned(this.view.state, old, copy);
     if (tr.docChanged) {
-      this.view.dispatch(tr);
+      this.view.dispatch(tr.setMeta("addToHistory", false));
     }
   }
 
@@ -424,13 +428,17 @@ export class ProseEditor {
     return this.uploads.waitFor(this.view.state.selection.from);
   }
 
+  /// Puts an image in where it was asked for, once it is uploaded or chosen. It comes whenever its upload ends,
+  /// so it is a step of its own, never one with the words typed just before or after it.
   insertFigure(asset, ticket) {
     const at = this.uploads.placeOf(ticket);
     if (at === undefined || !assetOf(asset)) {
       return;
     }
     const { tr, after } = placed(this.view.state, asset, at);
+    this.body.steps.stopCapturing();
     this.view.dispatch(tr);
+    this.body.steps.stopCapturing();
     this.uploads.movedTo(ticket, after);
   }
 

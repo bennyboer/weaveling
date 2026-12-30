@@ -964,3 +964,88 @@ test("text pasted with a picture of itself, as from a word processor, goes in as
   await expect(scene(page, only).locator("figure.figure, .uploading")).toHaveCount(0);
   expect(sent).toHaveLength(0);
 });
+
+test("an uploaded image is a step of its own, apart from the words typed around it", async ({ page }) => {
+  // given: a scene written in, and uploads held back until let go
+  const only = await aSceneToWriteIn(page, "UndoneUpload");
+  await page.keyboard.type("The harbour at dawn.");
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(/\/api\/assets\?project=/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  // and: an image pasted, still uploading
+  await pasted(scene(page, only), { image: A_PIXEL });
+  await expect(scene(page, only).locator(".uploading")).toHaveCount(1);
+  await page.waitForTimeout(700);
+
+  // when: the upload ends, and the author goes on typing at once
+  letGo();
+  const figure = scene(page, only).locator("figure.figure");
+  await expect(figure).toHaveAttribute("data-asset", /^asset_/);
+  await page.keyboard.type(" Gulls.");
+
+  // and: ctrl+z is pressed
+  await page.keyboard.press("Control+z");
+
+  // then: only the words typed after are undone, the image stays
+  await expect(scene(page, only)).not.toContainText("Gulls.");
+  await expect(figure).toHaveCount(1);
+
+  // when: ctrl+z is pressed again
+  await page.keyboard.press("Control+z");
+
+  // then: the image is undone, the words before it kept
+  await expect(figure).toHaveCount(0);
+  await expect(scene(page, only)).toContainText("The harbour at dawn.");
+
+  // when: it is redone
+  await page.keyboard.press("Control+y");
+
+  // then: the image is back
+  await expect(figure).toHaveAttribute("data-asset", /^asset_/);
+});
+
+test("an image copied from another project is undone in one step, never back to the other project's image", async ({
+  page,
+  context,
+}) => {
+  // given: an image in a scene of one project, chosen and copied
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const from = await aSceneToWriteIn(page, "UndoneCopyFrom");
+  await pasted(scene(page, from), { image: A_PIXEL });
+  const original = scene(page, from).locator("figure.figure");
+  await expect(original).toHaveAttribute("data-asset", /^asset_/);
+  const image = (await original.getAttribute("data-asset"))!;
+  await original.locator("img").click();
+  await expect(figureBar(page)).toBeVisible();
+  await page.keyboard.press("Control+c");
+  await expect
+    .poll(() => page.evaluate(async () => (await navigator.clipboard.read())[0]?.types ?? []))
+    .toContain("image/png");
+  // and: copies made slowly, so the copy comes well after the paste
+  await page.route(/\/copies/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await route.continue();
+  });
+  // and: it pasted into a scene of another project, shown there as that project's copy
+  const into = await aSceneToWriteIn(page, "UndoneCopyInto");
+  await page.keyboard.press("Control+v");
+  const figure = scene(page, into).locator("figure.figure");
+  await expect(figure).toHaveAttribute("data-asset", /^asset_/);
+  await expect(figure).not.toHaveAttribute("data-asset", image);
+  const copy = (await figure.getAttribute("data-asset"))!;
+
+  // when: ctrl+z is pressed once
+  await page.keyboard.press("Control+z");
+
+  // then: the pasted image is gone, not turned back into the other project's
+  await expect(figure).toHaveCount(0);
+
+  // when: it is redone
+  await page.keyboard.press("Control+y");
+
+  // then: it is back as this project's copy
+  await expect(figure).toHaveAttribute("data-asset", copy);
+});
