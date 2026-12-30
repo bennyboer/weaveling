@@ -295,6 +295,7 @@ async fn the_schema_carries_the_indexes_the_queries_rely_on() {
         vec![
             "ended_streams_by_time",
             "events_snapshots",
+            "events_streams",
             "outbox_published",
             "outbox_published_of",
             "outbox_waiting"

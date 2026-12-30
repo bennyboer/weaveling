@@ -329,6 +329,16 @@ where
         Ok(self.store.ended_before(A::KIND, before, at_most).await?)
     }
 
+    /// The aggregates whose ids come after `after`, at most `at_most` of them,
+    /// in the order of their ids' bytes.
+    pub async fn streams(
+        &self,
+        after: Option<&AggregateId>,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, ServiceError<A::Error>> {
+        Ok(self.store.streams(A::KIND, after, at_most).await?)
+    }
+
     /// Forgets the whole stream of the aggregate if it ended before the time given,
     /// and tells whether it did. One that came back since, or ended later, is left as it is.
     pub async fn forget_if_ended_before(

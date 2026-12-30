@@ -3,6 +3,7 @@ mod reading;
 mod rows;
 mod schema;
 mod snapshots;
+mod streams;
 mod writing;
 
 #[cfg(test)]
@@ -156,6 +157,15 @@ where
         at_most: u64,
     ) -> Result<Vec<AggregateId>, StoreError> {
         self.ended_before(kind, before, at_most).await
+    }
+
+    async fn streams(
+        &self,
+        kind: AggregateType,
+        after: Option<&AggregateId>,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError> {
+        self.streams(kind, after, at_most).await
     }
 
     async fn forget_published(

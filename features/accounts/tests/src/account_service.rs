@@ -580,6 +580,15 @@ impl EventStore<AccountEvent> for Refusing {
     ) -> Result<Vec<AggregateId>, StoreError> {
         Ok(Vec::new())
     }
+
+    async fn streams(
+        &self,
+        _kind: AggregateType,
+        _after: Option<&AggregateId>,
+        _at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError> {
+        Ok(Vec::new())
+    }
 }
 
 #[tokio::test]

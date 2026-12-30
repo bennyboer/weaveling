@@ -216,6 +216,7 @@ async fn the_schema_carries_the_indexes_the_queries_rely_on() {
             "ended_streams_pkey",
             "events_pkey",
             "events_snapshots",
+            "events_streams",
             "outbox_pkey",
             "outbox_published",
             "outbox_published_of",

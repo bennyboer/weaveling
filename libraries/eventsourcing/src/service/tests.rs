@@ -1311,6 +1311,15 @@ impl EventStore<SampleEvent> for BalksOnce {
     ) -> Result<Vec<AggregateId>, StoreError> {
         self.inner.ended_before(kind, before, at_most).await
     }
+
+    async fn streams(
+        &self,
+        kind: AggregateType,
+        after: Option<&AggregateId>,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError> {
+        self.inner.streams(kind, after, at_most).await
+    }
 }
 
 struct RefusesSnapshots {
@@ -1476,6 +1485,15 @@ impl EventStore<SampleEvent> for RefusesSnapshots {
         at_most: u64,
     ) -> Result<Vec<AggregateId>, StoreError> {
         self.inner.ended_before(kind, before, at_most).await
+    }
+
+    async fn streams(
+        &self,
+        kind: AggregateType,
+        after: Option<&AggregateId>,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError> {
+        self.inner.streams(kind, after, at_most).await
     }
 }
 
@@ -2064,6 +2082,15 @@ impl EventStore<SampleEvent> for Yielding {
         at_most: u64,
     ) -> Result<Vec<AggregateId>, StoreError> {
         self.inner.ended_before(kind, before, at_most).await
+    }
+
+    async fn streams(
+        &self,
+        kind: AggregateType,
+        after: Option<&AggregateId>,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError> {
+        self.inner.streams(kind, after, at_most).await
     }
 }
 

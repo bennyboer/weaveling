@@ -988,6 +988,63 @@ pub async fn streams_that_ended_before_a_time_are_found_those_that_ended_first_f
     );
 }
 
+pub async fn streams_are_paged_through_in_the_order_of_their_ids_bytes(bench: &impl Workbench) {
+    // given: streams of a kind, one with several events, written out of order
+    let committing = bench.committing();
+    let lower = AggregateId::from("sample_b");
+    let upper = AggregateId::from("sample_B");
+    let last = AggregateId::from("sample_c");
+    a_stream(&committing, &last, vec![a_creation()]).await;
+    a_stream(&committing, &lower, vec![a_creation(), a_snapshot()]).await;
+    a_stream(&committing, &upper, vec![a_creation()]).await;
+    // and: one of another kind between them
+    let elsewhere = AggregateId::from("sample_bb");
+    committing
+        .append(
+            &elsewhere,
+            ANOTHER_KIND,
+            Version::ZERO,
+            &sample::recorded(&elsewhere, vec![a_creation()]),
+        )
+        .await
+        .expect("appending a fresh event should succeed");
+    // and: one forgotten
+    let forgotten = AggregateId::from("sample_a");
+    a_stream(&committing, &forgotten, vec![a_creation()]).await;
+    committing
+        .forget(&forgotten, SAMPLE)
+        .await
+        .expect("forgetting should succeed");
+
+    // when: the streams of the kind are asked for from the start
+    let first = bench
+        .store()
+        .streams(SAMPLE, None, 2)
+        .await
+        .expect("reading should succeed");
+
+    // then: the first come in the order of their ids' bytes, each once
+    assert_eq!(first, vec![upper, lower.clone()]);
+    // and: asking after the last of them gives the rest
+    assert_eq!(
+        bench
+            .store()
+            .streams(SAMPLE, Some(&lower), 2)
+            .await
+            .expect("reading should succeed"),
+        vec![last.clone()]
+    );
+    // and: after the last stream there are none
+    assert!(
+        bench
+            .store()
+            .streams(SAMPLE, Some(&last), 2)
+            .await
+            .expect("reading should succeed")
+            .is_empty()
+    );
+}
+
 pub async fn a_stream_marked_as_ended_again_keeps_when_it_ended_first(bench: &impl Workbench) {
     // given: a stream that ended
     let aggregate = AggregateId::from("sample_ended_twice");
@@ -1435,6 +1492,10 @@ macro_rules! conformance_tests {
         $crate::bench_case!(
             $workbench,
             streams_that_ended_before_a_time_are_found_those_that_ended_first_first
+        );
+        $crate::bench_case!(
+            $workbench,
+            streams_are_paged_through_in_the_order_of_their_ids_bytes
         );
         $crate::bench_case!(
             $workbench,

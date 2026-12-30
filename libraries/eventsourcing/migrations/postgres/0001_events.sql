@@ -1,5 +1,5 @@
 CREATE TABLE events (
-    aggregate       TEXT        NOT NULL,
+    aggregate       TEXT        COLLATE "C" NOT NULL,
     kind            TEXT        NOT NULL,
     version         BIGINT      NOT NULL,
     name            TEXT        NOT NULL,
@@ -15,6 +15,8 @@ CREATE TABLE events (
 );
 
 CREATE INDEX events_snapshots ON events (aggregate, kind, version DESC) WHERE is_snapshot;
+
+CREATE INDEX events_streams ON events (kind, aggregate);
 
 CREATE TABLE ended_streams (
     aggregate   TEXT    NOT NULL,

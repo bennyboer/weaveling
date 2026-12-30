@@ -16,6 +16,8 @@ CREATE TABLE events (
 
 CREATE INDEX events_snapshots ON events (aggregate, kind, version DESC) WHERE is_snapshot;
 
+CREATE INDEX events_streams ON events (kind, aggregate);
+
 CREATE TABLE ended_streams (
     aggregate   TEXT    NOT NULL,
     kind        TEXT    NOT NULL,

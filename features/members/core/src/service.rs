@@ -344,6 +344,15 @@ mod tests {
         ) -> Result<Vec<AggregateId>, StoreError> {
             Err(down(&AggregateId::from(String::new()), kind))
         }
+
+        async fn streams(
+            &self,
+            kind: AggregateType,
+            _after: Option<&AggregateId>,
+            _at_most: u64,
+        ) -> Result<Vec<AggregateId>, StoreError> {
+            Err(down(&AggregateId::from(String::new()), kind))
+        }
     }
 
     #[tokio::test]

@@ -154,6 +154,16 @@ pub trait EventStore<E>: Send + Sync {
         at_most: u64,
     ) -> Result<Vec<AggregateId>, StoreError>;
 
+    /// The streams of this kind whose ids come after `after`, at most `at_most` of them.
+    /// They come in the order of their ids' bytes, so a caller can page through all of them.
+    /// A forgotten stream is not among them.
+    async fn streams(
+        &self,
+        kind: AggregateType,
+        after: Option<&AggregateId>,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError>;
+
     /// Deletes the outbox messages of this aggregate that were already published.
     /// After this, the content of its events exists only in its own event stream.
     /// Messages not yet published are kept and still sent.

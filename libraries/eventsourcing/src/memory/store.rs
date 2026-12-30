@@ -355,6 +355,27 @@ where
             .collect())
     }
 
+    async fn streams(
+        &self,
+        kind: AggregateType,
+        after: Option<&AggregateId>,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError> {
+        let streams = self.streams.read().expect("event store lock poisoned");
+        let after = after.map_or("", AggregateId::as_str);
+        let mut found: Vec<_> = streams
+            .iter()
+            .filter(|((aggregate, of), events)| {
+                *of == kind && aggregate.as_str() > after && !events.is_empty()
+            })
+            .map(|((aggregate, _), _)| aggregate.clone())
+            .collect();
+        found.sort_by(|left, right| left.as_str().cmp(right.as_str()));
+        found.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
+
+        Ok(found)
+    }
+
     async fn forget_published(
         &self,
         transaction: &mut Transaction,

@@ -132,6 +132,15 @@ impl<E: Send + Sync> EventStore<E> for RefusesAppending<E> {
     ) -> Result<Vec<AggregateId>, StoreError> {
         self.0.ended_before(kind, before, at_most).await
     }
+
+    async fn streams(
+        &self,
+        kind: AggregateType,
+        after: Option<&AggregateId>,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError> {
+        self.0.streams(kind, after, at_most).await
+    }
 }
 
 pub struct FailsAppending<E> {
@@ -300,5 +309,14 @@ impl<E: Send + Sync> EventStore<E> for FailsAppending<E> {
         at_most: u64,
     ) -> Result<Vec<AggregateId>, StoreError> {
         self.store.ended_before(kind, before, at_most).await
+    }
+
+    async fn streams(
+        &self,
+        kind: AggregateType,
+        after: Option<&AggregateId>,
+        at_most: u64,
+    ) -> Result<Vec<AggregateId>, StoreError> {
+        self.store.streams(kind, after, at_most).await
     }
 }
