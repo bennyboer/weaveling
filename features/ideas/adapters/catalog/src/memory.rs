@@ -94,7 +94,7 @@ impl IdeaCatalog for InMemoryIdeaCatalog {
         let mut listed = self.write();
         if listed
             .get(&summary.id)
-            .is_none_or(|known| known.version < summary.version)
+            .is_none_or(|known| known.version <= summary.version)
         {
             listed.insert(summary.id, summary.clone());
         }
@@ -126,6 +126,27 @@ impl IdeaCatalog for InMemoryIdeaCatalog {
         trash: InTheTrash,
     ) -> Result<Vec<IdeaSummary>, CatalogError> {
         Ok(self.after(project, after, at_most, |summary| trash.takes_in(summary)))
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<IdeaId>,
+        at_most: usize,
+    ) -> Result<Vec<IdeaId>, CatalogError> {
+        let mut found: Vec<IdeaId> = self
+            .read()
+            .keys()
+            .copied()
+            .filter(|id| after.is_none_or(|last| id.to_string() > last.to_string()))
+            .collect();
+        found.sort_by_key(IdeaId::to_string);
+        found.truncate(at_most);
+
+        Ok(found)
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        Ok(self.read().len() as u64)
     }
 
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<IdeaSummary>, CatalogError> {

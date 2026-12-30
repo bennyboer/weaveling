@@ -976,6 +976,7 @@ refusal-by-catalogue-reading-copy = Une copie de lecture n’est pas parvenue à
 refusal-by-catalogue-scene = Le nom d’une scène dans le plan n’a pas été mis à jour.
 refusal-by-start-project-rebuilds = La reconstruction des listes avec des données de projets a été demandée, mais n’a pas démarré. Demande-la à nouveau.
 refusal-by-start-scene-rebuilds = La reconstruction d’une liste de scènes a été demandée, mais n’a pas démarré. Demande-la à nouveau.
+refusal-by-start-idea-rebuilds = Une reconstruction de la liste des idées a été demandée, mais n’a pas commencé. Demande-la encore.
 refusal-by-start-guests-rebuilds = La reconstruction des noms de projets de la fonction des invités a été demandée, mais n’a pas démarré. Demande-la à nouveau.
 refusal-by-finish-guests-rebuilds = Tous les projets ont été renvoyés, mais les noms de projets de la fonction des invités ne sont pas marqués comme reconstruits. Demande à nouveau la reconstruction.
 refusal-by-start-invitation-rebuilds = La reconstruction des noms de projets de la fonction des invitations a été demandée, mais n’a pas démarré. Demande-la à nouveau.

@@ -7764,6 +7764,7 @@ dependencies = [
  "weaveling-messaging",
  "weaveling-projects-contract",
  "weaveling-projects-support",
+ "weaveling-rebuilds-support",
  "weaveling-transactions",
 ]
 
@@ -7834,6 +7835,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-projects-support",
+ "weaveling-rebuilds-support",
  "weaveling-tombstones",
  "weaveling-transactions",
  "weaveling-trash-keeping",
@@ -7858,6 +7860,7 @@ dependencies = [
  "weaveling-live",
  "weaveling-outbox",
  "weaveling-projects-support",
+ "weaveling-rebuilds-support",
  "weaveling-tombstones",
  "weaveling-transactions",
  "weaveling-trash-keeping",

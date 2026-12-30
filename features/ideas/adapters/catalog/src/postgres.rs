@@ -20,10 +20,14 @@ const REMEMBER: &str = "
         project      = EXCLUDED.project,
         title        = EXCLUDED.title,
         in_the_trash = EXCLUDED.in_the_trash
-    WHERE idea_summaries.version < EXCLUDED.version
+    WHERE idea_summaries.version <= EXCLUDED.version
 ";
 
 const FORGET: &str = "DELETE FROM idea_summaries WHERE idea = $1";
+
+const IDS_AFTER: &str = "SELECT idea FROM idea_summaries WHERE idea > $1 ORDER BY idea LIMIT $2";
+
+const COUNT: &str = "SELECT count(*) FROM idea_summaries";
 
 const IN_PROJECT_AFTER: &str = "
     SELECT idea, version, project, title, in_the_trash
@@ -145,6 +149,33 @@ impl IdeaCatalog for PostgresIdeaCatalog {
         trash: InTheTrash,
     ) -> Result<Vec<IdeaSummary>, CatalogError> {
         self.after(project, after, at_most, trash).await
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<IdeaId>,
+        at_most: usize,
+    ) -> Result<Vec<IdeaId>, CatalogError> {
+        let found: Vec<String> = sqlx::query_scalar(IDS_AFTER)
+            .bind(after.map(|last| last.to_string()).unwrap_or_default())
+            .bind(at_most as i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        found
+            .iter()
+            .map(|idea| idea.parse().map_err(CatalogError::backend))
+            .collect()
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        let counted: i64 = sqlx::query_scalar(COUNT)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(counted.max(0) as u64)
     }
 
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<IdeaSummary>, CatalogError> {

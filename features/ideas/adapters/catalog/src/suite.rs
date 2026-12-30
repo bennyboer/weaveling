@@ -274,6 +274,74 @@ pub async fn ideas_of_other_projects_are_not_listed(catalog: &Committing<'_, imp
     assert_eq!(found[0].title.as_str(), "Mine");
 }
 
+pub async fn remembering_at_the_version_kept_writes_it_again(
+    catalog: &Committing<'_, impl IdeaCatalog>,
+) {
+    // given: a remembered idea
+    let id = IdeaId::generate(clock::at(1_000));
+    catalog
+        .remember(&a_summary(id, "project_1", "The Loom"))
+        .await
+        .expect("remembering should succeed");
+
+    // when: it is remembered again at the same version, as a rebuild writing it anew does
+    let mended = a_summary(id, "project_1", "The Silent Loom");
+    catalog
+        .remember(&mended)
+        .await
+        .expect("remembering should succeed");
+
+    // then: what was written again is listed
+    let found = catalog
+        .in_project(&ProjectLink::from("project_1"))
+        .await
+        .expect("listing should succeed");
+    assert_eq!(
+        found,
+        vec![mended],
+        "a rebuild mends what is kept at the same version"
+    );
+}
+
+pub async fn every_idea_kept_is_walked_in_the_order_of_its_id_and_counted(
+    catalog: &Committing<'_, impl IdeaCatalog>,
+) {
+    // given: three ideas in two projects, one in the trash
+    let ids: Vec<IdeaId> = [3_000, 1_000, 2_000]
+        .into_iter()
+        .map(|at| IdeaId::generate(clock::at(at)))
+        .collect();
+    catalog
+        .remember(&a_summary(ids[0], "project_1", "An idea"))
+        .await
+        .expect("remembering should succeed");
+    catalog
+        .remember(&in_the_trash(&a_summary(ids[1], "project_1", "An idea"), 2))
+        .await
+        .expect("remembering should succeed");
+    catalog
+        .remember(&a_summary(ids[2], "project_2", "An idea"))
+        .await
+        .expect("remembering should succeed");
+    let mut in_order = ids.clone();
+    in_order.sort_by_key(IdeaId::to_string);
+
+    // when: they are walked two at a time
+    let first = catalog
+        .ids_after(None, 2)
+        .await
+        .expect("walking should succeed");
+    let rest = catalog
+        .ids_after(first.last().copied(), 2)
+        .await
+        .expect("walking should succeed");
+
+    // then: each comes once, in the order of its id
+    assert_eq!([first, rest].concat(), in_order);
+    // and: all three are counted
+    assert_eq!(catalog.count().await.expect("counting should succeed"), 3);
+}
+
 pub async fn remembering_the_same_idea_again_replaces_what_was_there(
     catalog: &Committing<'_, impl IdeaCatalog>,
 ) {
@@ -686,6 +754,14 @@ macro_rules! catalog_conformance_case {
 #[macro_export]
 macro_rules! conformance_tests {
     ($workbench:ty) => {
+        $crate::catalog_conformance_case!(
+            $workbench,
+            remembering_at_the_version_kept_writes_it_again
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            every_idea_kept_is_walked_in_the_order_of_its_id_and_counted
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             an_idea_remembered_in_a_transaction_that_is_dropped_was_never_remembered

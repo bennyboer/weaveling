@@ -371,6 +371,52 @@ impl IdeasCore {
         })
     }
 
+    /// The ids of every idea recorded, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn idea_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: u64,
+    ) -> Result<Vec<IdeaId>, IdeasError> {
+        let after: Option<IdeaId> = after.map(str::parse).transpose()?;
+
+        self.service.ids_after(after.as_ref(), at_most).await
+    }
+
+    /// The ids of every idea catalogued, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn catalogued_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: usize,
+    ) -> Result<Vec<IdeaId>, IdeasError> {
+        let after = after.map(str::parse).transpose()?;
+
+        Ok(self.catalog.ids_after(after, at_most).await?)
+    }
+
+    /// How many ideas are catalogued, for a rebuild to tell how far it is.
+    pub async fn catalogued_count(&self) -> Result<u64, IdeasError> {
+        Ok(self.catalog.count().await?)
+    }
+
+    /// Catalogues an idea again from its stream, for a rebuild.
+    /// An idea whose stream is gone is forgotten.
+    pub async fn recatalogue(&self, idea: &str) -> Result<(), IdeasError> {
+        let id: IdeaId = idea.parse()?;
+        let recorded = self.service.latest_if_any(None, &id).await?.is_some();
+
+        transactions::retrying!(&*self.transactions, |transaction| {
+            if recorded {
+                self.catalogue(Some(transaction), &id).await?;
+            } else {
+                self.catalog
+                    .forget(transaction, &id, self.clock.now())
+                    .await?;
+            }
+
+            Ok::<_, IdeasError>(())
+        })
+    }
+
     pub async fn sweep(
         &self,
         project: &str,

@@ -6,11 +6,12 @@ use ideas_catalog::InMemoryIdeaCatalog;
 use ideas_core::{IdeaCatalog, IdeaEvent, IdeaStores, IdeasCore, Remembered};
 use ideas_messaging::{
     BroadcastIdeaChangesListener, CatalogueIdeasListener, DeleteOnProjectDeletedListener,
-    RememberRolesListener, RememberStandingListener,
+    IdeaCatalogRebuild, RememberRolesListener, RememberStandingListener,
 };
 use live::Broadcaster;
 use outbox::Outbox;
 use projects_support::{InMemoryKnownProjects, KnownProjects};
+use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -28,6 +29,8 @@ pub struct Ports {
     pub projects: Arc<dyn KnownProjects>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
+    /// Where the rebuilds of its lists stand.
+    pub rebuilds: Arc<dyn RebuildRuns>,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> IdeasCore {
@@ -57,6 +60,19 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         context.clock.clone(),
     );
 
+    let rebuild_lists = RebuildLists::of(
+        "rebuild-idea-lists",
+        IdeaFeature::NAME,
+        vec![Arc::new(IdeaCatalogRebuild::new(ideas.clone()))],
+        Keeping {
+            runs: ports.rebuilds.clone(),
+            transactions: ports.transactions.clone(),
+            outbox: ports.outbox.clone(),
+            clock: context.clock.clone(),
+        },
+    );
+    let start_rebuilds = rebuild_lists.on_request("start-idea-rebuilds");
+
     let broadcaster = Broadcaster::new();
     let broadcast = BroadcastIdeaChangesListener::new(
         ideas.clone(),
@@ -71,6 +87,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(CatalogueIdeasListener::new(ideas.clone()))),
             Arc::new(hearing.inboxed(RememberRolesListener::new(ideas.clone()))),
             Arc::new(hearing.inboxed(RememberStandingListener::new(ideas.clone()))),
+            Arc::new(start_rebuilds),
             Arc::new(sweep),
         ])
         .doing_chores(vec![
@@ -97,6 +114,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-idea-hearings", context.clock.clone())),
+            Arc::new(rebuild_lists),
         ])
 }
 
@@ -154,6 +172,7 @@ impl Feature for IdeaFeature {
             trash,
             heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
+            rebuilds: Arc::new(InMemoryRebuildRuns::new()),
         })
     }
 
@@ -182,6 +201,7 @@ impl Feature for IdeaFeature {
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             trash: Arc::new(trash_keeping::PostgresTrash::new(pool.clone())),
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
+            rebuilds: Arc::new(rebuilds_support::PostgresRebuildRuns::new(pool.clone())),
             outbox,
         })
     }
@@ -196,6 +216,7 @@ impl Feature for IdeaFeature {
             projects_support::postgres::migrations(),
             tombstones::postgres::migrations(),
             trash_keeping::postgres::migrations(),
+            rebuilds_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -227,6 +248,7 @@ impl Feature for IdeaFeature {
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             trash: Arc::new(trash_keeping::SqliteTrash::new(pool.clone())),
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
+            rebuilds: Arc::new(rebuilds_support::SqliteRebuildRuns::new(pool.clone())),
             outbox,
         })
     }
@@ -241,6 +263,7 @@ impl Feature for IdeaFeature {
             projects_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
             trash_keeping::sqlite::migrations(),
+            rebuilds_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

@@ -10,6 +10,7 @@ use ideas_core::{IdeaEvent, IdeasCore};
 use inbox::InMemoryInbox;
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener};
 use outbox::{InMemoryOutbox, Outbox};
+use rebuilds_support::InMemoryRebuildRuns;
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
 use trash_keeping::InMemoryTrash;
@@ -17,6 +18,7 @@ use wiring::{Context, Heard, Messaging, Secrets};
 
 const CATALOGUING: &str = "catalogue-idea";
 const PURGING: &str = "purge-the-ideas-trash";
+const REBUILDING: &str = "rebuild-idea-lists";
 
 pub struct Wired {
     pub ideas: IdeasCore,
@@ -27,6 +29,8 @@ pub struct Wired {
     pub catalog: Arc<InMemoryIdeaCatalog>,
     pub trash: Arc<InMemoryTrash>,
     pub purging: Arc<dyn Chore>,
+    pub rebuilds: Arc<InMemoryRebuildRuns>,
+    pub rebuilding: Arc<dyn Chore>,
     pub projector: Arc<dyn Listener>,
 }
 
@@ -62,6 +66,7 @@ pub fn a_workbench_keeping(
     let tombstones = InMemoryTombstones::new();
     let catalog = Arc::new(InMemoryIdeaCatalog::new(tombstones.clone()));
     let trash = Arc::new(InMemoryTrash::new());
+    let rebuilds = Arc::new(InMemoryRebuildRuns::new());
     let ports = ideas_wiring::Ports {
         chore_leases: Arc::new(InMemoryChoreLeases::new()),
         events: store.clone(),
@@ -75,6 +80,7 @@ pub fn a_workbench_keeping(
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),
+        rebuilds: rebuilds.clone(),
     };
     let context = Context {
         with_accounts,
@@ -100,6 +106,12 @@ pub fn a_workbench_keeping(
         .find(|chore| chore.named() == PURGING)
         .cloned()
         .expect("the feature should wire the purge of its trash");
+    let rebuilding = wired
+        .chores
+        .iter()
+        .find(|chore| chore.named() == REBUILDING)
+        .cloned()
+        .expect("the feature should wire the rebuild of its lists");
 
     Wired {
         ideas: ideas_wiring::core(&ports, &context),
@@ -112,6 +124,8 @@ pub fn a_workbench_keeping(
         catalog,
         trash,
         purging,
+        rebuilds,
+        rebuilding,
         projector,
     }
 }

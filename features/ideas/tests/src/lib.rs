@@ -1,4 +1,7 @@
 #[cfg(test)]
+mod catalog_rebuilding;
+
+#[cfg(test)]
 mod idea_cataloguing;
 
 #[cfg(test)]

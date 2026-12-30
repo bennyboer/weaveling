@@ -979,6 +979,7 @@ refusal-by-catalogue-reading-copy = A reading copy did not reach the list of a p
 refusal-by-catalogue-scene = A scene's name in the outline was not updated.
 refusal-by-start-project-rebuilds = A rebuild of the lists that show details of projects was asked for, but did not start. Ask for it again.
 refusal-by-start-scene-rebuilds = A rebuild of a list of scenes was asked for, but did not start. Ask for it again.
+refusal-by-start-idea-rebuilds = A rebuild of the list of ideas was asked for, but did not start. Ask for it again.
 refusal-by-start-guests-rebuilds = A rebuild of the guests feature's list of project names was asked for, but did not start. Ask for it again.
 refusal-by-finish-guests-rebuilds = Every project was sent again, but the guests feature's list of project names was not marked as rebuilt. Ask for the rebuild again.
 refusal-by-start-invitation-rebuilds = A rebuild of the invitations feature's list of project names was asked for, but did not start. Ask for it again.

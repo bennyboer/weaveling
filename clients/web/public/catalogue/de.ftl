@@ -976,6 +976,7 @@ refusal-by-catalogue-reading-copy = Eine Lesekopie ist nicht in der Liste der Ko
 refusal-by-catalogue-scene = Der Name einer Szene in der Gliederung wurde nicht aktualisiert.
 refusal-by-start-project-rebuilds = Ein Neuaufbau der Listen mit Angaben zu Projekten wurde angefordert, aber nicht gestartet. Fordere ihn noch einmal an.
 refusal-by-start-scene-rebuilds = Ein Neuaufbau einer Liste von Szenen wurde angefordert, aber nicht gestartet. Fordere ihn noch einmal an.
+refusal-by-start-idea-rebuilds = Ein Neuaufbau der Liste der Ideen wurde angefordert, aber nicht gestartet. Fordere ihn noch einmal an.
 refusal-by-start-guests-rebuilds = Ein Neuaufbau der Projektnamen beim Teil für Gäste wurde angefordert, aber nicht gestartet. Fordere ihn noch einmal an.
 refusal-by-finish-guests-rebuilds = Alle Projekte wurden neu gesendet, aber die Projektnamen beim Teil für Gäste sind nicht als neu aufgebaut markiert. Fordere den Neuaufbau noch einmal an.
 refusal-by-start-invitation-rebuilds = Ein Neuaufbau der Projektnamen beim Teil für Einladungen wurde angefordert, aber nicht gestartet. Fordere ihn noch einmal an.

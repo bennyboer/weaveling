@@ -40,6 +40,8 @@ impl CatalogError {
 /// `forget-old-idea-tombstones` forgets tombstones after a while.
 #[async_trait]
 pub trait IdeaCatalog: Send + Sync {
+    /// Keeps an idea's summary, unless a newer version is kept or its tombstone is laid.
+    /// A summary at the version kept is written again, so a rebuild mends what went wrong.
     async fn remember(
         &self,
         transaction: &mut Transaction,
@@ -54,6 +56,17 @@ pub trait IdeaCatalog: Send + Sync {
     ) -> Result<(), CatalogError>;
 
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<IdeaSummary>, CatalogError>;
+
+    /// The ids of every idea kept, those in the trash too, that come after `after`,
+    /// at most `at_most` of them, in the order of their ids' bytes.
+    async fn ids_after(
+        &self,
+        after: Option<IdeaId>,
+        at_most: usize,
+    ) -> Result<Vec<IdeaId>, CatalogError>;
+
+    /// How many ideas are kept, those in the trash too.
+    async fn count(&self) -> Result<u64, CatalogError>;
 
     /// How many ideas the project holds, with or without those in the trash.
     async fn count_in_project(
