@@ -405,14 +405,16 @@ test("on a wide window the open tray sits beside the column and ends above the s
   // and: the status bar keeps its place, uncovered
   expect(note.x, "the status bar keeps its place").toBe(noteBefore.x);
   expect(
-    await statusNote(page).evaluate((shown) => {
-      const at = shown.getBoundingClientRect();
+    await statusNote(page).evaluate((shown) =>
+      [".tools", ".told"].every((part) => {
+        const at = shown.querySelector(part)!.getBoundingClientRect();
 
-      return shown.contains(
-        document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2),
-      );
-    }),
-    "nothing covers the status note",
+        return shown.contains(
+          document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2),
+        );
+      }),
+    ),
+    "nothing covers the status note's tools or what it tells",
   ).toBe(true);
 });
 

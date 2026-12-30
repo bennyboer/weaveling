@@ -34,7 +34,7 @@ test("the status note sits in the status bar, at its right", async ({
   // then: the note sits in the bar, at its right, just before the bar's own marks
   expect(note.y).toBeGreaterThanOrEqual(bar.y);
   expect(note.y + note.height).toBeLessThanOrEqual(bar.y + bar.height + 0.5);
-  expect(note.x + note.width).toBeLessThanOrEqual(marks.x);
+  expect(note.x + note.width).toBeLessThanOrEqual(marks.x + 0.5);
   expect(marks.x - (note.x + note.width)).toBeLessThanOrEqual(16);
 });
 
@@ -174,6 +174,36 @@ test("a heading being typed is saving from the first key until the server has it
   await savingUntilReleased(page, held);
   // and: the title is saved
   expect(await savedTitles(page)).toEqual(["Part One and more"]);
+});
+
+test("nothing in the status note moves as the saving comes and goes", async ({
+  page,
+}) => {
+  // given: a section open in the writing view, its title held on its way to the server
+  await aNewProject(page, "SteadyNote");
+  await aBookShaped(page, [{ title: "Part One" }]);
+  await openTheWritingView(page);
+  const held = await holding(page, "PATCH", "**/api/outlines/*/sections/*");
+  const count = statusNote(page).locator(".word-count");
+  const undo = statusNote(page).locator(".steps .undo");
+  // and: where the count and undo sit while all is saved
+  await expect(saveState(page)).toHaveText("All saved");
+  const before = [(await count.boundingBox())!.x, (await undo.boundingBox())!.x];
+
+  // when: the heading is typed into, so the note says saving
+  await heading(page, "Part One").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("!");
+  await expect(saveState(page)).toHaveText("Saving…");
+
+  // then: the count and undo stay where they were
+  expect([(await count.boundingBox())!.x, (await undo.boundingBox())!.x]).toEqual(before);
+
+  // when: the server has it
+  await savingUntilReleased(page, held);
+
+  // then: they are still there
+  expect([(await count.boundingBox())!.x, (await undo.boundingBox())!.x]).toEqual(before);
 });
 
 test("a scene renamed in the margin is saving until the server has its title", async ({

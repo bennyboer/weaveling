@@ -1102,26 +1102,9 @@ body.focused {
   }
 }
 
-/* In the writing view's status note, a plain mark as its neighbours are, darkening on a hover. */
-.status-note .marks-switch {
-  width: auto;
-  height: auto;
-  border: none;
-  color: inherit;
-
-  svg {
-    width: 0.85rem;
-    height: 0.85rem;
-  }
-
-  &:hover,
-  &:focus-visible {
-    color: var(--ink);
-  }
-
-  &[aria-pressed="true"] {
-    color: var(--accent);
-  }
+/* In the writing view's status note, a square like its neighbours, in the accent while the marks are shown. */
+.status-note .marks-switch[aria-pressed="true"] {
+  color: var(--accent);
 }
 
 /* The feedback view: what is shown and in which order above, the pieces one after another, more on asking. */

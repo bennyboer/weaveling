@@ -9,6 +9,7 @@ use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::speech;
 use crate::writing::desk::WritingDesk;
+use crate::writing::history::Walking;
 use crate::writing::side::Side;
 use crate::writing::word_count::Counted;
 
@@ -18,8 +19,9 @@ pub fn status_note(desk: WritingDesk) -> impl IntoView {
     StatusNote::of(desk).view()
 }
 
-/// The note at the foot of the desk: focus, the marks, the set-up and settings, the words counted,
-/// and whether everything is saved. Built once, it follows the saving, and shows it settled a while after.
+/// The note at the foot of the desk. At its left are the tools: focus, the marks, the set-up and settings.
+/// At its right are undo and redo, the words counted, and whether everything is saved.
+/// Built once, it follows the saving, and shows it settled a while after.
 #[derive(Clone, Copy)]
 struct StatusNote {
     desk: WritingDesk,
@@ -65,27 +67,56 @@ impl StatusNote {
         let desk = self.desk;
 
         html::div().class("status-note").child((
-            html::button()
-                .r#type("button")
-                .class("enter-focus")
-                .attr("aria-label", speech::said("status-focus"))
-                .attr("title", speech::said("status-focus-hint"))
-                .attr("aria-pressed", move || desk.focus.is_on().to_string())
-                .on(ev::click, move |_| desk.focus.toggle())
-                .child(icons::mark(Icon::Focus)),
-            use_context::<MarksWhileWriting>()
-                .map(|MarksWhileWriting(shown)| marks::marks_switch(shown)),
-            crate::shared::components::text_set_up::set_up_button(desk.set_up),
-            html::button()
-                .r#type("button")
-                .class("open-settings")
-                .attr("aria-label", speech::said("writing-settings"))
-                .attr("title", speech::said("writing-settings"))
-                .on(ev::click, move |_| desk.settings.open())
-                .child(icons::mark(Icon::Settings)),
-            self.word_count(),
-            self.save_state(),
+            html::div().class("tools").child((
+                html::button()
+                    .r#type("button")
+                    .class("enter-focus")
+                    .attr("aria-label", speech::said("status-focus"))
+                    .attr("title", speech::said("status-focus-hint"))
+                    .attr("aria-pressed", move || desk.focus.is_on().to_string())
+                    .on(ev::click, move |_| desk.focus.toggle())
+                    .child(icons::mark(Icon::Focus)),
+                use_context::<MarksWhileWriting>()
+                    .map(|MarksWhileWriting(shown)| marks::marks_switch(shown)),
+                crate::shared::components::text_set_up::set_up_button(desk.set_up),
+                html::button()
+                    .r#type("button")
+                    .class("open-settings")
+                    .attr("aria-label", speech::said("writing-settings"))
+                    .attr("title", speech::said("writing-settings"))
+                    .on(ev::click, move |_| desk.settings.open())
+                    .child(icons::mark(Icon::Settings)),
+            )),
+            html::div().class("told").child((
+                html::div().class("steps").child((
+                    self.step_button(Walking::Back),
+                    self.step_button(Walking::Forth),
+                )),
+                html::span().class("divider").attr("aria-hidden", "true"),
+                self.word_count(),
+                self.save_state(),
+            )),
         ))
+    }
+
+    /// Undo or redo, as Ctrl+Z or Ctrl+Y would. It can't be pressed while there is no step to walk that way.
+    fn step_button(self, walking: Walking) -> impl IntoView {
+        let desk = self.desk;
+        let (class, label, hint, icon) = match walking {
+            Walking::Back => ("undo", "toast-undo", "undo-hint", Icon::Undo),
+            Walking::Forth => ("redo", "toast-redo", "redo-hint", Icon::Redo),
+        };
+
+        html::button()
+            .r#type("button")
+            .class(class)
+            .attr("aria-label", speech::said(label))
+            .attr("title", speech::said(hint))
+            .prop("disabled", move || !desk.history.may_walk(walking))
+            .on(ev::click, move |_| {
+                crate::writing::history::walk(desk, walking)
+            })
+            .child(icons::mark(icon))
     }
 
     /// The words in the book or the section, switched by a click; on the loose side, the words outside the book.
@@ -117,8 +148,27 @@ impl StatusNote {
         }
     }
 
+    /// Whether everything is saved. Both ways of telling it take their place at once, one of them hidden,
+    /// so the note keeps its width as the saving comes and goes, and nothing beside it moves.
     fn save_state(self) -> impl IntoView {
         let shown_saving = self.shown_saving;
+        let told = move |saving: bool, icon: Icon, said: &'static str| {
+            html::span()
+                .class(move || {
+                    if shown_saving.get() == saving {
+                        "shown"
+                    } else {
+                        "kept"
+                    }
+                })
+                .attr("aria-hidden", move || {
+                    (shown_saving.get() != saving).then_some("true")
+                })
+                .child((
+                    icons::mark(icon),
+                    html::span().class("said").child(speech::said(said)),
+                ))
+        };
 
         html::span()
             .class("save-state")
@@ -129,19 +179,10 @@ impl StatusNote {
                     "all-saved"
                 })
             })
-            .child(move || {
-                if shown_saving.get() {
-                    (
-                        icons::mark(Icon::Saving),
-                        html::span().class("said").child(speech::said("saving")),
-                    )
-                } else {
-                    (
-                        icons::mark(Icon::Saved),
-                        html::span().class("said").child(speech::said("all-saved")),
-                    )
-                }
-            })
+            .child((
+                told(true, Icon::Saving, "saving"),
+                told(false, Icon::Saved, "all-saved"),
+            ))
     }
 }
 

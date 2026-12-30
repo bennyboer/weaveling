@@ -39,26 +39,16 @@
 /* Aa in the bar above the text, or in the writing view's status bar, opening how the text reads below it,
    or above it from the status bar, each setting a row of buttons to press. */
 .status-note .set-up {
-  .set-up-button {
-    min-width: 0;
-    min-height: 0;
-    padding: 0;
-    border: none;
-    background: none;
-    color: inherit;
-    font: 500 0.85rem/1 var(--heading);
-
-    &:hover,
-    &:focus-visible,
-    &[aria-expanded="true"] {
-      background: none;
-      color: var(--ink);
-    }
+  .set-up-button[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--line) 60%, transparent);
+    color: var(--ink);
   }
 
   .set-up-panel {
     top: auto;
+    right: auto;
     bottom: calc(100% + 0.375rem);
+    left: 0;
   }
 }
 

@@ -132,3 +132,40 @@ test("a step in a scene let go far away is still undone, and the scene comes bac
   await expect(scene(page, first)).toContainText("The loom stood silent.");
   await expect(scene(page, first).locator("p")).toHaveCount(1);
 });
+
+test("undo and redo in the status bar walk the steps as the keys do", async ({ page }) => {
+  // given: a scene in the writing view, nothing written yet
+  const made = await aBookInTheWritingView(page, "Pressed", { "Part One": 1 });
+  const [only] = made["Part One"];
+  const undo = page.locator(".status-note .steps .undo");
+  const redo = page.locator(".status-note .steps .redo");
+
+  // then: there is nothing to undo or redo
+  await expect(undo).toBeDisabled();
+  await expect(redo).toBeDisabled();
+  await expect(undo).toHaveAttribute("title", "Undo (Ctrl+Z)");
+
+  // when: something is written
+  await writtenIn(page, only, "Salt on the window.");
+
+  // then: it can be undone, not redone
+  await expect(undo).toBeEnabled();
+  await expect(redo).toBeDisabled();
+
+  // when: undo is pressed
+  await undo.click();
+
+  // then: the step is undone, and it can be redone
+  await expect(scene(page, only)).not.toContainText("Salt on the window.");
+  await expect(told(page)).toContainText("Undone: a change in");
+  await expect(undo).toBeDisabled();
+  await expect(redo).toBeEnabled();
+
+  // when: redo is pressed
+  await redo.click();
+
+  // then: the step is back
+  await expect(scene(page, only)).toContainText("Salt on the window.");
+  await expect(undo).toBeEnabled();
+  await expect(redo).toBeDisabled();
+});

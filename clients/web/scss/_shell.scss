@@ -402,12 +402,12 @@
   display: flex;
   align-items: center;
   gap: 1.5rem;
-  height: 1.6rem;
-  padding: 0 0.4rem 0 1.75rem;
+  height: var(--status-bar);
+  padding: 0 0.75rem 0 1.75rem;
   border-top: 1px solid var(--line);
   background: var(--paper);
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   flex-shrink: 0;
 
   .marks {

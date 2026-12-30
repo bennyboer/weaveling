@@ -56,6 +56,8 @@ pub enum Icon {
     Chevron,
     Info,
     Reload,
+    Undo,
+    Redo,
 }
 
 impl Icon {
@@ -78,6 +80,8 @@ impl Icon {
             Icon::Hollow => "M12 8v4M12 16h.01",
             Icon::Info => "M12 11v5M12 8h.01",
             Icon::Reload => "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5",
+            Icon::Undo => "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
+            Icon::Redo => "m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13",
             Icon::Plus => "M12 5v14M5 12h14",
             Icon::Quill => "M17.25 2.25 21.75 6.75 8.25 20.25 2.25 21.75 3.75 15.75z",
             Icon::Idea => "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z",

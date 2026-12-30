@@ -404,13 +404,85 @@
   position: fixed;
   right: calc(0.75rem + var(--status-bar-marks, 0px));
   bottom: 0;
+  left: 1rem;
   z-index: 6;
   display: flex;
   align-items: center;
-  gap: 1.25rem;
-  height: 1.6rem;
+  gap: 1rem;
+  height: var(--status-bar);
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+
+  /* The tools at the left, the steps and what is told at the right, each a square to press. */
+  .tools,
+  .told,
+  .steps {
+    display: flex;
+    align-items: center;
+  }
+
+  .tools {
+    gap: 0.25rem;
+  }
+
+  .told {
+    gap: 1rem;
+    margin-left: auto;
+    min-width: 0;
+  }
+
+  .steps {
+    gap: 0.125rem;
+  }
+
+  .tools :is(.enter-focus, .open-settings, .marks-switch, .set-up-button),
+  .steps button {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    min-width: 0;
+    height: 2rem;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0.375rem;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      background: color-mix(in srgb, var(--line) 60%, transparent);
+      color: var(--ink);
+    }
+  }
+
+  /* The serif's ascent lifts Aa above its neighbours' middle, so it is set down a little. */
+  .tools .set-up-button {
+    padding-top: 0.25rem;
+    font: 500 0.95rem/1 var(--heading);
+  }
+
+  .steps button:disabled {
+    opacity: 0.4;
+    cursor: default;
+
+    &:hover {
+      background: none;
+      color: inherit;
+    }
+  }
+
+  .divider {
+    width: 1px;
+    height: 1.1rem;
+    background: var(--line);
+  }
 
   .word-count {
     max-width: 22rem;
@@ -422,25 +494,10 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
     cursor: pointer;
 
     &:hover {
-      color: var(--ink);
-    }
-  }
-
-  .open-settings,
-  .enter-focus {
-    display: grid;
-    place-items: center;
-    padding: 0;
-    border: none;
-    background: none;
-    color: inherit;
-    cursor: pointer;
-
-    &:hover,
-    &:focus-visible {
       color: var(--ink);
     }
   }
@@ -450,25 +507,48 @@
   }
 
   .save-state {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
+    display: grid;
+    white-space: nowrap;
+
+    > * {
+      grid-area: 1 / 1;
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    > .kept {
+      visibility: hidden;
+    }
   }
 
   svg {
-    width: 0.85rem;
-    height: 0.85rem;
+    width: 1rem;
+    height: 1rem;
   }
 }
 
 
-/* On a phone the note takes the status bar's width, its count shrinks, and whether all is saved is told by its mark alone. */
+/* On a phone the note takes the status bar's width, its count shrinks, and whether all is saved is told by its mark alone.
+   Undo and redo wait for the phone's own bar. */
 @media (width <= 46rem) {
   .status-note {
     left: 0.75rem;
-    justify-content: flex-end;
     gap: 0.75rem;
     min-width: 0;
+
+    .tools {
+      gap: 0;
+    }
+
+    .told {
+      gap: 0.75rem;
+    }
+
+    .steps,
+    .divider {
+      display: none;
+    }
 
     .word-count {
       min-width: 0;

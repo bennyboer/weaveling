@@ -76,14 +76,14 @@ pub enum Walking {
 /// even once they are let go, so their steps can still be walked.
 #[derive(Clone, Copy)]
 pub struct History {
-    steps: StoredValue<Steps>,
+    steps: RwSignal<Steps>,
     connection: StoredValue<SyncConnection, LocalStorage>,
 }
 
 impl History {
     pub fn empty(connection: StoredValue<SyncConnection, LocalStorage>) -> Self {
         Self {
-            steps: StoredValue::new(Steps::default()),
+            steps: RwSignal::new(Steps::default()),
             connection,
         }
     }
@@ -94,7 +94,7 @@ impl History {
     pub fn took(self, step: Step) {
         let before = self
             .steps
-            .try_update_value(|steps| steps.took(step.clone()))
+            .try_update(|steps| steps.took(step.clone()))
             .flatten();
         if let Some(Step::Text(scene)) = before
             && step.scene() != &scene
@@ -107,7 +107,7 @@ impl History {
 
     fn next(self, walking: Walking) -> Option<Step> {
         self.steps
-            .try_update_value(|steps| match walking {
+            .try_update(|steps| match walking {
                 Walking::Back => steps.undoable.pop(),
                 Walking::Forth => steps.redoable.pop(),
             })
@@ -115,16 +115,24 @@ impl History {
     }
 
     fn walked(self, step: Step, walking: Walking) {
-        _ = self.steps.try_update_value(|steps| match walking {
+        _ = self.steps.try_update(|steps| match walking {
             Walking::Back => steps.redoable.push(step),
             Walking::Forth => steps.undoable.push(step),
         });
     }
 
+    /// Whether there is a step to walk that way. It is followed as steps are taken and walked.
+    pub fn may_walk(self, walking: Walking) -> bool {
+        self.steps.with(|steps| match walking {
+            Walking::Back => !steps.undoable.is_empty(),
+            Walking::Forth => !steps.redoable.is_empty(),
+        })
+    }
+
     fn keep_scenes(self) {
         let scenes: Array = self
             .steps
-            .try_with_value(Steps::scenes)
+            .try_with_untracked(Steps::scenes)
             .unwrap_or_default()
             .iter()
             .map(|scene| JsValue::from_str(scene.as_str()))

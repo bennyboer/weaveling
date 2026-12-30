@@ -140,7 +140,7 @@ export async function backToWhereILeftOff(page: Page) {
 }
 
 export const saveState = (page: Page) =>
-  statusNote(page).locator(".save-state");
+  statusNote(page).locator(".save-state .shown");
 
 export async function holdingWhatIsWritten(page: Page) {
   const held: (string | Buffer)[] = [];
