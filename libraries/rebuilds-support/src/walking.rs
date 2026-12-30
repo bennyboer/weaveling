@@ -34,6 +34,7 @@ const REQUEST: &str = "rebuild-request";
 /// A list that changed, and every list once after the instance started, is told as `list-rebuild.changed`.
 /// A run changed meanwhile, as by an operator starting it again, is left for the next round.
 /// A copy of an older shape asks its owner to tell everything again, and waits.
+/// Each round measures every list it looked at, and each change told is logged.
 pub struct RebuildLists {
     named: &'static str,
     feature: &'static str,
@@ -120,6 +121,16 @@ impl Keeping {
             return Ok(false);
         }
         if telling {
+            let rebuild = &held.run.rebuild;
+            tracing::info!(
+                list = rebuild.list,
+                feature = rebuild.feature,
+                standing = ?rebuild.standing,
+                done = rebuild.done,
+                about = rebuild.about,
+                failures = rebuild.failures,
+                "a list's rebuild changed"
+            );
             self.outbox
                 .enqueue_within(
                     &mut transaction,
@@ -206,6 +217,7 @@ impl RebuildLists {
         } else if changed {
             self.keeping.keep(&mut held, true).await?;
         }
+        crate::measuring::measure(&held.run, self.keeping.clock.now());
 
         Ok(())
     }
@@ -237,6 +249,7 @@ impl RebuildLists {
         if changed {
             self.keeping.keep(&mut held, true).await?;
         }
+        crate::measuring::measure(&held.run, self.keeping.clock.now());
 
         Ok(walked)
     }

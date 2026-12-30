@@ -661,3 +661,37 @@ async fn a_restatement_that_runs_or_began_before_the_copy_asked_leaves_it_waitin
     let run = bench.run_of(COPY).await;
     assert!(matches!(run.rebuild.standing, Standing::Waiting { .. }));
 }
+
+#[tokio::test]
+async fn each_round_measures_a_list_up_to_date_as_fine_now_and_a_waiting_copy_as_fine_when_it_moved()
+ {
+    // given: a recorder that measures
+    let recorder = metrics_exporter_prometheus::PrometheusBuilder::new().build_recorder();
+    let measured = recorder.handle();
+    let _measuring = metrics::set_default_local_recorder(&recorder);
+    // and: a list and a copy, each of an older shape
+    let bench = Bench::new();
+    let list = Arc::new(Listed::of(1, &["scene_a", "scene_b"], &[]));
+    let copying = bench.copying();
+
+    // when: both chores come round, the copy starting to wait
+    bench.chore(list).carry_out().await.expect("a round");
+    copying.carry_out().await.expect("a round");
+    // and: they come round again a while later
+    bench.clock.set(clock::at(10_600));
+    copying.carry_out().await.expect("a round");
+
+    // then: the list is measured up to date, rebuilt whole and fine when it was looked at
+    let rendered = measured.render();
+    for line in [
+        "weaveling_rebuild_done{feature=\"scenes\",list=\"scene-catalog\"} 2",
+        "weaveling_rebuild_about{feature=\"scenes\",list=\"scene-catalog\"} 2",
+        "weaveling_rebuild_running{feature=\"scenes\",list=\"scene-catalog\"} 0",
+        "weaveling_rebuild_fine_timestamp_seconds{feature=\"scenes\",list=\"scene-catalog\"} 10000",
+        // and: the copy is measured running, fine only when it last moved
+        "weaveling_rebuild_running{feature=\"guests\",list=\"guest-project-names\"} 1",
+        "weaveling_rebuild_fine_timestamp_seconds{feature=\"guests\",list=\"guest-project-names\"} 10000",
+    ] {
+        assert!(rendered.contains(line), "{line} is missing from {rendered}");
+    }
+}

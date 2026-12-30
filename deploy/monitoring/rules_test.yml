@@ -528,3 +528,40 @@ tests:
               severity: mail
             exp_annotations:
               summary: "2 builds have run side by side for 30 minutes: a deployment left an instance on an older one"
+
+  - name: a rebuild that has not moved on for ten minutes is stuck
+    interval: 1m
+    input_series:
+      - series: 'weaveling_rebuild_running{feature="scenes",list="scene-catalog",instance="a"}'
+        values: "1+0x20"
+      - series: 'weaveling_rebuild_fine_timestamp_seconds{feature="scenes",list="scene-catalog",instance="a"}'
+        values: "0+0x20"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: RebuildStuck
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: RebuildStuck
+        exp_alerts:
+          - exp_labels:
+              feature: scenes
+              list: scene-catalog
+              severity: mail
+            exp_annotations:
+              summary: "The rebuild of scene-catalog in scenes has not moved on for 10 minutes"
+
+  - name: a rebuild another instance saw finish is not stuck
+    interval: 1m
+    input_series:
+      - series: 'weaveling_rebuild_running{feature="scenes",list="scene-catalog",instance="a"}'
+        values: "1+0x20"
+      - series: 'weaveling_rebuild_fine_timestamp_seconds{feature="scenes",list="scene-catalog",instance="a"}'
+        values: "0+0x20"
+      - series: 'weaveling_rebuild_running{feature="scenes",list="scene-catalog",instance="b"}'
+        values: "0+0x20"
+      - series: 'weaveling_rebuild_fine_timestamp_seconds{feature="scenes",list="scene-catalog",instance="b"}'
+        values: "0+60x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: RebuildStuck
+        exp_alerts: []

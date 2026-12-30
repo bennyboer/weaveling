@@ -1,4 +1,5 @@
 mod list_rebuild;
+mod measuring;
 mod memory;
 mod rebuild;
 mod rebuild_request;
@@ -17,6 +18,7 @@ pub mod postgres;
 pub mod sqlite;
 
 pub use list_rebuild::{CHANGED, ListRebuild, Standing, StartedBy};
+pub use measuring::{REBUILD_ABOUT, REBUILD_DONE, REBUILD_FINE, REBUILD_RUNNING};
 pub use memory::InMemoryRebuildRuns;
 pub use rebuild::{Failed, Rebuild, RestatedCopy};
 pub use rebuild_request::{REQUESTED, RebuildRequest, StartRequestedRebuilds};
