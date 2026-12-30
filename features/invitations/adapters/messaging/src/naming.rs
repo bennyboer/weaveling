@@ -10,7 +10,7 @@ use outbox::{Origin, Outbox};
 use projects_contract::{
     DELETED, ProjectEventDTO, ProjectRestatedDTO, RENAMED, RESTATED, RestatedStandingDTO, STARTED,
 };
-use projects_support::ProjectCopy;
+use projects_support::{CopyRebuilders, ProjectCopy};
 use transactions::Transaction;
 
 use crate::sweeping::{SWEEP_PROJECT, SweepProjectDTO};
@@ -20,6 +20,11 @@ pub const PROJECT_NAMES: ProjectCopy = ProjectCopy::new(
     "invitation-project-names",
     &[<RememberProjectNamesListener as KeptHandler>::NAME],
     0,
+    CopyRebuilders {
+        chore: "rebuild-invitation-lists",
+        start: "start-invitation-rebuilds",
+        finish: "finish-invitation-rebuilds",
+    },
 );
 
 pub struct RememberProjectNamesListener {

@@ -12,7 +12,7 @@ use outbox::Outbox;
 use projects_contract::{
     ProjectEventDTO, ProjectRestatedDTO, RENAMED, RESTATED, RestatedStandingDTO, STARTED,
 };
-use projects_support::ProjectCopy;
+use projects_support::{CopyRebuilders, ProjectCopy};
 use transactions::Transaction;
 
 use crate::sweeping;
@@ -91,6 +91,11 @@ pub const PROJECT_NAMES: ProjectCopy = ProjectCopy::new(
     "asset-project-names",
     &[<RememberProjectNamesListener as KeptHandler>::NAME],
     0,
+    CopyRebuilders {
+        chore: "rebuild-asset-lists",
+        start: "start-asset-rebuilds",
+        finish: "finish-asset-rebuilds",
+    },
 );
 
 /// Stores the names of projects as they are started and renamed.

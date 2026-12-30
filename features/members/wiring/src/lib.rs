@@ -19,6 +19,7 @@ use members_messaging::{
     RememberWhoIsLeavingListener, RememberWhoSignedUpListener,
 };
 use outbox::Outbox;
+use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildRuns};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -42,6 +43,8 @@ pub struct Ports {
     pub authorizer: Arc<dyn Authorizer>,
     pub inbox: Arc<dyn Inbox>,
     pub outbox: Arc<dyn Outbox>,
+    /// Where the rebuild of its copy of the projects stands.
+    pub rebuilds: Arc<dyn RebuildRuns>,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> MembersCore {
@@ -147,6 +150,7 @@ impl Feature for MembersFeature {
                     .telling_through(context.access_changes_of(Self::NAME).await?),
             ),
             inbox,
+            rebuilds: Arc::new(InMemoryRebuildRuns::new()),
             outbox,
         })
     }
@@ -181,12 +185,13 @@ impl Feature for MembersFeature {
             accounts,
             catalog: catalog.clone(),
             projects: projects.clone(),
-            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool)),
+            tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             authorizer: Arc::new(
                 MembersAuthorizer::new(catalog, projects.clone(), projects)
                     .telling_through(context.access_changes_of(Self::NAME).await?),
             ),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
+            rebuilds: Arc::new(rebuilds_support::PostgresRebuildRuns::new(pool.clone())),
             outbox,
         })
     }
@@ -200,6 +205,7 @@ impl Feature for MembersFeature {
             members_catalog::postgres::migrations(),
             accounts_support::postgres::migrations(),
             projects_support::postgres::migrations(),
+            rebuilds_support::postgres::migrations(),
             tombstones::postgres::migrations(),
             inbox::postgres::migrations(),
         ]
@@ -234,12 +240,13 @@ impl Feature for MembersFeature {
             accounts,
             catalog: catalog.clone(),
             projects: projects.clone(),
-            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool)),
+            tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             authorizer: Arc::new(
                 MembersAuthorizer::new(catalog, projects.clone(), projects)
                     .telling_through(context.access_changes_of(Self::NAME).await?),
             ),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
+            rebuilds: Arc::new(rebuilds_support::SqliteRebuildRuns::new(pool.clone())),
             outbox,
         })
     }
@@ -253,6 +260,7 @@ impl Feature for MembersFeature {
             members_catalog::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            rebuilds_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
             inbox::sqlite::migrations(),
         ]
@@ -270,6 +278,15 @@ impl Feature for MembersFeature {
         let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
         let broadcaster = Broadcaster::new();
         let members = core(ports, context);
+        let project_trash = members_messaging::PROJECT_TRASH.rebuilt(
+            Self::NAME,
+            Keeping {
+                runs: ports.rebuilds.clone(),
+                transactions: ports.transactions.clone(),
+                outbox: ports.outbox.clone(),
+                clock: context.clock.clone(),
+            },
+        );
 
         let wired = Wired::serving(members_rest::router(members.clone()))
             .followed_live(vec![Arc::new(members_rest::MembersTopic::new(
@@ -296,6 +313,8 @@ impl Feature for MembersFeature {
                     broadcaster,
                     |_| vec![members_rest::MembershipChanges],
                 )),
+                Arc::new(project_trash.start),
+                Arc::new(project_trash.finish),
             ])
             .doing_chores(vec![
                 Arc::new(ForgetEndedStreams::of(
@@ -315,6 +334,7 @@ impl Feature for MembersFeature {
                     },
                     context.clock.clone(),
                 )),
+                Arc::new(project_trash.chore),
             ]);
 
         Ok(wired)
@@ -415,10 +435,12 @@ mod tests {
                 "disband-members-of-deleted-project",
                 "members-remember-trashed-projects",
                 "catalogue-members",
-                "broadcast-membership-changes"
+                "broadcast-membership-changes",
+                "start-member-rebuilds",
+                "finish-member-rebuilds"
             ]
         );
-        // and: it forgets the members disbanded long ago, old hearings and old tombstones
+        // and: it forgets the members disbanded long ago, old hearings and old tombstones, and rebuilds its copy of the trash
         assert_eq!(
             wired
                 .chores
@@ -428,7 +450,8 @@ mod tests {
             [
                 "forget-ended-members",
                 "forget-old-member-hearings",
-                "forget-old-member-tombstones"
+                "forget-old-member-tombstones",
+                "rebuild-member-lists"
             ]
         );
     }

@@ -21,6 +21,8 @@ use limits::{ForgetOldTries, InMemoryThrottles, RateLimit};
 use mailing::{LoggingMailer, Mailer};
 use messaging::Listener;
 use outbox::Outbox;
+use projects_support::RebuiltCopy;
+use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildRuns};
 use tombstones::ForgetOldTombstones;
 use transactions::Transactions;
 use trash_keeping::{InMemoryTrash, PurgeTheTrash, Trash};
@@ -39,6 +41,8 @@ pub struct Ports {
     pub inbox: Arc<dyn Inbox>,
     pub mailer: Arc<dyn Mailer>,
     pub outbox: Arc<dyn Outbox>,
+    /// Where the rebuild of its copy of the projects stands.
+    pub rebuilds: Arc<dyn RebuildRuns>,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> AccountsCore {
@@ -63,6 +67,19 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         .doing_chores(chores(ports, context))
 }
 
+/// The rebuild of the accounts' copy of which projects are in the trash.
+fn project_trash(ports: &Ports, context: &Context) -> RebuiltCopy {
+    accounts_messaging::PROJECT_TRASH.rebuilt(
+        AccountFeature::NAME,
+        Keeping {
+            runs: ports.rebuilds.clone(),
+            transactions: ports.transactions.clone(),
+            outbox: ports.outbox.clone(),
+            clock: context.clock.clone(),
+        },
+    )
+}
+
 fn listeners(ports: &Ports, context: &Context) -> Vec<Arc<dyn Listener>> {
     let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
     vec![
@@ -70,6 +87,8 @@ fn listeners(ports: &Ports, context: &Context) -> Vec<Arc<dyn Listener>> {
         Arc::new(hearing.inboxed(KeepInvitationTicketsListener::new(core(ports, context)))),
         Arc::new(hearing.inboxed(RememberTrashedProjectsListener::new(core(ports, context)))),
         Arc::new(hearing.inboxed(RememberProjectMembersListener::new(core(ports, context)))),
+        Arc::new(crate::project_trash(ports, context).start),
+        Arc::new(crate::project_trash(ports, context).finish),
     ]
 }
 
@@ -102,6 +121,7 @@ fn chores(ports: &Ports, context: &Context) -> Vec<Arc<dyn Chore>> {
             Arc::new(core(ports, context)),
             context.clock.clone(),
         )),
+        Arc::new(crate::project_trash(ports, context).chore),
     ]
 }
 
@@ -252,6 +272,7 @@ impl Feature for AccountFeature {
             tombstones: Arc::new(tombstones),
             inbox,
             mailer: Arc::new(LoggingMailer),
+            rebuilds: Arc::new(InMemoryRebuildRuns::new()),
             outbox,
         })
     }
@@ -281,9 +302,10 @@ impl Feature for AccountFeature {
                 pool.clone(),
             ))),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
-            trash: Arc::new(trash_keeping::PostgresTrash::new(pool)),
+            trash: Arc::new(trash_keeping::PostgresTrash::new(pool.clone())),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             mailer: Arc::new(LoggingMailer),
+            rebuilds: Arc::new(rebuilds_support::PostgresRebuildRuns::new(pool.clone())),
             outbox,
         })
     }
@@ -300,6 +322,7 @@ impl Feature for AccountFeature {
             inbox::postgres::migrations(),
             trash_keeping::postgres::migrations(),
             projects_support::postgres::migrations(),
+            rebuilds_support::postgres::migrations(),
             tombstones::postgres::migrations(),
         ]
     }
@@ -329,9 +352,10 @@ impl Feature for AccountFeature {
                 pool.clone(),
             ))),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
-            trash: Arc::new(trash_keeping::SqliteTrash::new(pool)),
+            trash: Arc::new(trash_keeping::SqliteTrash::new(pool.clone())),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             mailer: Arc::new(LoggingMailer),
+            rebuilds: Arc::new(rebuilds_support::SqliteRebuildRuns::new(pool.clone())),
             outbox,
         })
     }
@@ -348,6 +372,7 @@ impl Feature for AccountFeature {
             inbox::sqlite::migrations(),
             trash_keeping::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            rebuilds_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
         ]
     }

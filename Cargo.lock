@@ -6209,6 +6209,7 @@ dependencies = [
  "weaveling-members-contract",
  "weaveling-messaging",
  "weaveling-projects-contract",
+ "weaveling-projects-support",
  "weaveling-speech",
  "weaveling-transactions",
 ]
@@ -6314,6 +6315,7 @@ dependencies = [
  "weaveling-messaging",
  "weaveling-outbox",
  "weaveling-projects-contract",
+ "weaveling-rebuilds-support",
  "weaveling-socket-ends",
  "weaveling-speech",
  "weaveling-transactions",
@@ -6347,6 +6349,7 @@ dependencies = [
  "weaveling-messaging",
  "weaveling-outbox",
  "weaveling-projects-support",
+ "weaveling-rebuilds-support",
  "weaveling-tombstones",
  "weaveling-transactions",
  "weaveling-trash-keeping",
@@ -8273,6 +8276,7 @@ dependencies = [
  "weaveling-members-core",
  "weaveling-messaging",
  "weaveling-projects-contract",
+ "weaveling-projects-support",
  "weaveling-transactions",
 ]
 
@@ -8361,6 +8365,7 @@ dependencies = [
  "weaveling-messaging",
  "weaveling-outbox",
  "weaveling-projects-support",
+ "weaveling-rebuilds-support",
  "weaveling-test-harness",
  "weaveling-tombstones",
  "weaveling-transactions",

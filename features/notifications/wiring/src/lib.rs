@@ -25,7 +25,7 @@ use notifications_messaging::{
 };
 use notifications_rest::{NotificationsTopic, TellingNotices, TellingProjects};
 use outbox::Outbox;
-use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
+use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildRuns};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -144,20 +144,15 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
         ports,
     );
 
-    let rebuild_lists = RebuildLists::of(
-        "rebuild-notification-lists",
+    let project_copy = notifications_messaging::PROJECT_NAMES.rebuilt(
         NotificationsFeature::NAME,
-        Vec::new(),
         Keeping {
             runs: ports.rebuilds.clone(),
             transactions: ports.transactions.clone(),
             outbox: ports.outbox.clone(),
             clock: context.clock.clone(),
         },
-    )
-    .copying(vec![Arc::new(notifications_messaging::PROJECT_NAMES)]);
-    let start_rebuilds = rebuild_lists.on_request("start-notification-rebuilds");
-    let finish_rebuilds = rebuild_lists.on_restated("finish-notification-rebuilds");
+    );
 
     let wired = Wired::serving(notifications_rest::router(notifications.clone()))
         .followed_live(vec![Arc::new(NotificationsTopic::new(broadcaster))])
@@ -191,8 +186,8 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
             Arc::new(hearing.inboxed(ForgetNoticesOfForgottenGuestListener::new(
                 notifications.clone(),
             ))),
-            Arc::new(start_rebuilds),
-            Arc::new(finish_rebuilds),
+            Arc::new(project_copy.start),
+            Arc::new(project_copy.finish),
         ])
         .doing_chores(vec![
             Arc::new(ForgetOldNotices::new(notifications.clone())),
@@ -208,7 +203,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-notification-hearings", context.clock.clone())),
-            Arc::new(rebuild_lists),
+            Arc::new(project_copy.chore),
         ]);
 
     Ok(wired)

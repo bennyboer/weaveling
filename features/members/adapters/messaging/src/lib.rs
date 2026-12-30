@@ -18,4 +18,4 @@ pub use letting_go::LetGoOfDeletedAccountListener;
 pub use pictures::RememberPicturesListener;
 pub use publishing::message_for;
 pub use remembering::RememberWhoSignedUpListener;
-pub use trashing::RememberTrashedProjectsListener;
+pub use trashing::{PROJECT_TRASH, RememberTrashedProjectsListener};

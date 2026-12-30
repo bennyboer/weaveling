@@ -8,7 +8,7 @@ use notifications_core::{HearsProjects, NotificationsCore, Person, SpokenLanguag
 use projects_contract::{
     DELETED, ProjectEventDTO, ProjectRestatedDTO, RENAMED, RESTATED, RestatedStandingDTO, STARTED,
 };
-use projects_support::ProjectCopy;
+use projects_support::{CopyRebuilders, ProjectCopy};
 use speech::Language;
 use transactions::Transaction;
 
@@ -100,6 +100,11 @@ pub const PROJECT_NAMES: ProjectCopy = ProjectCopy::new(
     "notification-project-names",
     &[<RememberProjectNamesListener as KeptHandler>::NAME],
     0,
+    CopyRebuilders {
+        chore: "rebuild-notification-lists",
+        start: "start-notification-rebuilds",
+        finish: "finish-notification-rebuilds",
+    },
 );
 
 pub struct RememberProjectNamesListener {

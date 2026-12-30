@@ -21,7 +21,7 @@ use invitations_rest::{InvitationsTopic, TellingInvitations, TellingProjects};
 use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles, TriesLimit};
 use live::Broadcaster;
 use outbox::Outbox;
-use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
+use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildRuns};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -350,20 +350,15 @@ impl Feature for InvitationFeature {
         );
         let invitations = crate::limited(invitations, ports);
 
-        let rebuild_lists = RebuildLists::of(
-            "rebuild-invitation-lists",
+        let project_copy = invitations_messaging::PROJECT_NAMES.rebuilt(
             Self::NAME,
-            Vec::new(),
             Keeping {
                 runs: ports.rebuilds.clone(),
                 transactions: ports.transactions.clone(),
                 outbox: ports.outbox.clone(),
                 clock: context.clock.clone(),
             },
-        )
-        .copying(vec![Arc::new(invitations_messaging::PROJECT_NAMES)]);
-        let start_rebuilds = rebuild_lists.on_request("start-invitation-rebuilds");
-        let finish_rebuilds = rebuild_lists.on_restated("finish-invitation-rebuilds");
+        );
 
         let wired = Wired::serving(invitations_rest::router(invitations.clone()))
             .followed_live(vec![Arc::new(InvitationsTopic::new(
@@ -394,8 +389,8 @@ impl Feature for InvitationFeature {
                 Arc::new(hearing.inboxed(RememberRolesListener::new(invitations.clone()))),
                 Arc::new(hearing.inboxed(RememberStandingListener::new(invitations.clone()))),
                 Arc::new(hearing.inboxed(RememberBlocksListener::new(invitations.clone()))),
-                Arc::new(start_rebuilds),
-                Arc::new(finish_rebuilds),
+                Arc::new(project_copy.start),
+                Arc::new(project_copy.finish),
             ])
             .doing_chores(vec![
                 Arc::new(ForgetEndedStreams::of(
@@ -425,7 +420,7 @@ impl Feature for InvitationFeature {
                     ports.throttles.clone(),
                     context.clock.clone(),
                 )),
-                Arc::new(rebuild_lists),
+                Arc::new(project_copy.chore),
             ]);
 
         Ok(wired)

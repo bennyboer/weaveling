@@ -5,7 +5,7 @@ use messaging::{Failure, Message};
 use projects_contract::{
     DELETED, ProjectEventDTO, ProjectRestatedDTO, RENAMED, RESTATED, RestatedStandingDTO, STARTED,
 };
-use projects_support::{HearsProjects, ProjectCopy};
+use projects_support::{CopyRebuilders, HearsProjects, ProjectCopy};
 use transactions::Transaction;
 
 /// The guests' copy of the names projects go by, rebuilt by the projects telling every project again.
@@ -13,6 +13,11 @@ pub const PROJECT_NAMES: ProjectCopy = ProjectCopy::new(
     "guest-project-names",
     &[<RememberProjectNamesListener as KeptHandler>::NAME],
     0,
+    CopyRebuilders {
+        chore: "rebuild-guests-lists",
+        start: "start-guests-rebuilds",
+        finish: "finish-guests-rebuilds",
+    },
 );
 
 /// Hears the names projects go by, so an account finds what was shared with it by the name of the work;

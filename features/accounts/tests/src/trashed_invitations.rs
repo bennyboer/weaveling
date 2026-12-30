@@ -8,8 +8,8 @@ use accounts_messaging::RememberTrashedProjectsListener;
 use eventsourcing::Agent;
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, Publisher, RoutingKey};
-use projects_contract::{DELETED, RESTORED, TRASHED};
-use serde_json::json;
+use projects_contract::{DELETED, RESTATED, RESTORED, TRASHED};
+use serde_json::{Value, json};
 use speech::Language;
 use time::Duration;
 use transactions::InMemoryTransactions;
@@ -319,5 +319,46 @@ async fn a_hearing_that_does_not_commit_leaves_the_project_out_of_the_trash() {
         .expect_err("a hearing that does not commit is not handled");
 
     // then: the project is not in the trash
+    assert!(!in_the_trash(&wired).await);
+}
+
+fn restated(told: Value) -> Message {
+    Message::opening(
+        RoutingKey::parse(RESTATED).expect("a declared key"),
+        told,
+        clock::at(1_700_000_000),
+    )
+}
+
+#[tokio::test]
+async fn a_project_told_again_is_kept_in_the_trash_as_told_and_forgotten_once_told_deleted() {
+    // given: a project heard of out of the trash
+    let wired = wiring::a_workbench();
+    tell(&wired, restored(2)).await;
+
+    // when: it is told again as lying in the trash
+    tell(
+        &wired,
+        restated(json!({
+            "id": PROJECT,
+            "version": 5,
+            "standing": "kept",
+            "name": "The Loom",
+            "in_the_trash": true,
+        })),
+    )
+    .await;
+
+    // then: it is in the trash
+    assert!(in_the_trash(&wired).await);
+
+    // when: it is told again as deleted
+    tell(
+        &wired,
+        restated(json!({ "id": PROJECT, "version": 7, "standing": "deleted" })),
+    )
+    .await;
+
+    // then: its trash is forgotten
     assert!(!in_the_trash(&wired).await);
 }

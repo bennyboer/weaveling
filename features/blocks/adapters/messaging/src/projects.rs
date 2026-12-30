@@ -10,7 +10,7 @@ use outbox::{Origin, Outbox};
 use projects_contract::{
     DELETED, ProjectEventDTO, ProjectRestatedDTO, RENAMED, RESTATED, RestatedStandingDTO, STARTED,
 };
-use projects_support::{HearsProjects, ProjectCopy};
+use projects_support::{CopyRebuilders, HearsProjects, ProjectCopy};
 use transactions::Transaction;
 
 use crate::sweeping::{SWEEP_PROJECT, SweepProjectDTO};
@@ -20,6 +20,11 @@ pub const PROJECT_NAMES: ProjectCopy = ProjectCopy::new(
     "block-project-names",
     &[<RememberProjectsListener as KeptHandler>::NAME],
     0,
+    CopyRebuilders {
+        chore: "rebuild-blocks-lists",
+        start: "start-blocks-rebuilds",
+        finish: "finish-blocks-rebuilds",
+    },
 );
 
 /// Keeps the projects blocks may keep out, by their names as they are started and renamed.

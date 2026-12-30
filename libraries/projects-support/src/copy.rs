@@ -1,4 +1,8 @@
-use rebuilds_support::RestatedCopy;
+use std::sync::Arc;
+
+use rebuilds_support::{
+    FinishRestatedCopies, Keeping, RebuildLists, RestatedCopy, StartRequestedRebuilds,
+};
 
 /// The feature that owns the projects, and tells every project again when a copy asks.
 pub const OWNER: &str = "projects";
@@ -14,15 +18,55 @@ pub struct ProjectCopy {
     named: &'static str,
     listeners: &'static [&'static str],
     shape: u32,
+    rebuilt_by: CopyRebuilders,
+}
+
+/// The names of the chore that keeps a copy's rebuild, and of the listeners that start and finish it.
+/// Each is unique on the instance, such as `rebuild-guests-lists`, `start-guests-rebuilds` and `finish-guests-rebuilds`.
+pub struct CopyRebuilders {
+    pub chore: &'static str,
+    pub start: &'static str,
+    pub finish: &'static str,
+}
+
+/// What a feature wires to rebuild its copy: the chore, and the listeners that start and finish a rebuild.
+pub struct RebuiltCopy {
+    pub chore: RebuildLists,
+    pub start: StartRequestedRebuilds,
+    pub finish: FinishRestatedCopies,
 }
 
 impl ProjectCopy {
-    /// A copy under its own name, such as `guest-project-names`, kept by the listeners named.
-    pub const fn new(named: &'static str, listeners: &'static [&'static str], shape: u32) -> Self {
+    /// A copy under its own name, such as `guest-project-names`, kept by the listeners named,
+    /// and rebuilt by the chore and listeners named.
+    pub const fn new(
+        named: &'static str,
+        listeners: &'static [&'static str],
+        shape: u32,
+        rebuilt_by: CopyRebuilders,
+    ) -> Self {
         Self {
             named,
             listeners,
             shape,
+            rebuilt_by,
+        }
+    }
+
+    /// The chore that keeps the copy's rebuild in the feature named, and the listeners that start and finish it.
+    pub fn rebuilt(self, feature: &'static str, keeping: Keeping) -> RebuiltCopy {
+        let CopyRebuilders {
+            chore,
+            start,
+            finish,
+        } = self.rebuilt_by;
+        let chore =
+            RebuildLists::of(chore, feature, Vec::new(), keeping).copying(vec![Arc::new(self)]);
+
+        RebuiltCopy {
+            start: chore.on_request(start),
+            finish: chore.on_restated(finish),
+            chore,
         }
     }
 }

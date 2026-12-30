@@ -87,6 +87,7 @@ pub fn a_workbench() -> Wired {
         inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         mailer: mailbox.clone(),
         outbox: told.clone(),
+        rebuilds: Arc::new(rebuilds_support::InMemoryRebuildRuns::new()),
     };
     let context = Context {
         with_accounts: false,

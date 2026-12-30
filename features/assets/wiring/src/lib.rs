@@ -27,7 +27,7 @@ use clock::Clock;
 use eventsourcing::{EventStore, ForgetEndedStreams};
 use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles};
 use outbox::Outbox;
-use rebuilds_support::{InMemoryRebuildRuns, RebuildLists, RebuildRuns};
+use rebuilds_support::{InMemoryRebuildRuns, RebuildRuns};
 use tombstones::ForgetOldTombstones;
 use transactions::Transactions;
 use wiring::{
@@ -133,20 +133,15 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let hearing = ports.heard.hearing(ports.transactions.clone());
     let assets = core(ports, context);
 
-    let rebuild_lists = RebuildLists::of(
-        "rebuild-asset-lists",
+    let project_copy = assets_messaging::PROJECT_NAMES.rebuilt(
         AssetFeature::NAME,
-        Vec::new(),
         rebuilds_support::Keeping {
             runs: ports.rebuilds.clone(),
             transactions: ports.transactions.clone(),
             outbox: ports.outbox.clone(),
             clock: context.clock.clone(),
         },
-    )
-    .copying(vec![Arc::new(assets_messaging::PROJECT_NAMES)]);
-    let start_rebuilds = rebuild_lists.on_request("start-asset-rebuilds");
-    let finish_rebuilds = rebuild_lists.on_restated("finish-asset-rebuilds");
+    );
 
     Wired::serving(assets_rest::router(assets.clone()))
         .listening(vec![
@@ -168,8 +163,8 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(RememberSceneImagesListener::new(assets.clone()))),
             Arc::new(hearing.inboxed(RememberReadingCopyImagesListener::new(assets.clone()))),
             Arc::new(hearing.inboxed(LetGuestsSeeListener::new(assets.clone()))),
-            Arc::new(start_rebuilds),
-            Arc::new(finish_rebuilds),
+            Arc::new(project_copy.start),
+            Arc::new(project_copy.finish),
         ])
         .doing_chores(vec![
             Arc::new(ForgetEndedStreams::of(
@@ -198,7 +193,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 ports.throttles.clone(),
                 context.clock.clone(),
             )),
-            Arc::new(rebuild_lists),
+            Arc::new(project_copy.chore),
         ])
 }
 

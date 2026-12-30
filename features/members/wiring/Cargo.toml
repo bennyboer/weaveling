@@ -16,6 +16,7 @@ eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", 
 projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
 messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
+rebuilds-support = { version = "0.1.0", path = "../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 
 members-contract = { version = "0.1.0", path = "../contract", package = "weaveling-members-contract" }
@@ -28,8 +29,8 @@ tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", packag
 transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 
 [features]
-postgres = ["dep:sqlx", "members-catalog/postgres", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "inbox/postgres", "accounts-support/postgres", "projects-support/postgres", "tombstones/postgres"]
-sqlite = ["dep:sqlx", "members-catalog/sqlite", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "inbox/sqlite", "accounts-support/sqlite", "projects-support/sqlite", "tombstones/sqlite"]
+postgres = ["rebuilds-support/postgres", "dep:sqlx", "members-catalog/postgres", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "inbox/postgres", "accounts-support/postgres", "projects-support/postgres", "tombstones/postgres"]
+sqlite = ["rebuilds-support/sqlite", "dep:sqlx", "members-catalog/sqlite", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "inbox/sqlite", "accounts-support/sqlite", "projects-support/sqlite", "tombstones/sqlite"]
 
 [dev-dependencies]
 email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email" }

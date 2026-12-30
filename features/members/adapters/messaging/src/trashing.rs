@@ -3,8 +3,23 @@ use eventsourcing::Version;
 use inbox::KeptHandler;
 use members_core::{MembersCore, ProjectLink};
 use messaging::{Failure, Message};
-use projects_contract::{DELETED, ProjectEventDTO, RESTORED, TRASHED};
+use projects_contract::{
+    DELETED, ProjectEventDTO, ProjectRestatedDTO, RESTATED, RESTORED, RestatedStandingDTO, TRASHED,
+};
+use projects_support::{CopyRebuilders, ProjectCopy};
 use transactions::Transaction;
+
+/// The members' copy of which projects are in the trash, rebuilt by the projects telling every project again.
+pub const PROJECT_TRASH: ProjectCopy = ProjectCopy::new(
+    "member-project-trash",
+    &[<RememberTrashedProjectsListener as KeptHandler>::NAME],
+    0,
+    CopyRebuilders {
+        chore: "rebuild-member-lists",
+        start: "start-member-rebuilds",
+        finish: "finish-member-rebuilds",
+    },
+);
 
 pub struct RememberTrashedProjectsListener {
     members: MembersCore,
@@ -19,13 +34,16 @@ impl RememberTrashedProjectsListener {
 #[async_trait]
 impl KeptHandler for RememberTrashedProjectsListener {
     const NAME: &'static str = "members-remember-trashed-projects";
-    const LISTENS_TO: &'static [&'static str] = &[TRASHED, RESTORED, DELETED];
+    const LISTENS_TO: &'static [&'static str] = &[TRASHED, RESTORED, DELETED, RESTATED];
 
     async fn take_in(
         &self,
         transaction: &mut Transaction,
         message: &Message,
     ) -> Result<(), Failure> {
+        if message.routing.to_string() == RESTATED {
+            return self.take_in_restated(transaction, message).await;
+        }
         let told = eventpublishing::published_in::<ProjectEventDTO>(message)?;
         let project = ProjectLink::from(told.aggregate.id.as_str());
         let in_the_trash = match told.event.body {
@@ -49,6 +67,34 @@ impl KeptHandler for RememberTrashedProjectsListener {
                 in_the_trash,
             )
             .await?)
+    }
+}
+
+impl RememberTrashedProjectsListener {
+    /// Keeps whether a project told again is in the trash, or forgets one told again as deleted.
+    async fn take_in_restated(
+        &self,
+        transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        let told: ProjectRestatedDTO = message.payload_as()?;
+        let project = ProjectLink::from(told.id.as_str());
+
+        match told.standing {
+            RestatedStandingDTO::Kept { in_the_trash, .. } => Ok(self
+                .members
+                .remember_trash(
+                    Some(transaction),
+                    &project,
+                    Version::of(told.version),
+                    in_the_trash,
+                )
+                .await?),
+            RestatedStandingDTO::Deleted => Ok(self
+                .members
+                .forget_project(Some(transaction), &project, message.occurred_at)
+                .await?),
+        }
     }
 }
 
@@ -387,5 +433,49 @@ mod tests {
                 .await
                 .expect("asking")
         );
+    }
+
+    fn restated(version: u64, in_the_trash: bool) -> Message {
+        Message::opening(
+            RoutingKey::parse(RESTATED).expect("a declared key"),
+            json!({
+                "id": "project_1",
+                "version": version,
+                "standing": "kept",
+                "name": "The Loom",
+                "in_the_trash": in_the_trash,
+            }),
+            OffsetDateTime::UNIX_EPOCH,
+        )
+    }
+
+    #[tokio::test]
+    async fn a_project_told_again_is_kept_in_the_trash_or_out_of_it_as_told() {
+        // given: the listener, which hears projects told again
+        let bench = bench();
+        assert!(
+            bench
+                .listener
+                .hears(&RoutingKey::parse(RESTATED).expect("a declared key"))
+        );
+
+        // when: a project is told again as lying in the trash
+        bench
+            .listener
+            .handle(&restated(5, true))
+            .await
+            .expect("hearing should succeed");
+        let then = bench.in_the_trash().await;
+        // and: then as out of it
+        bench
+            .listener
+            .handle(&restated(6, false))
+            .await
+            .expect("hearing should succeed");
+
+        // then: it was in the trash in between
+        assert!(then);
+        // and: it is out of it now
+        assert!(!bench.in_the_trash().await);
     }
 }

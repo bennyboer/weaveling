@@ -6,7 +6,7 @@ mod trashing;
 pub use holdings::RememberProjectMembersListener;
 pub use publishing::message_for;
 pub use ticketing::KeepInvitationTicketsListener;
-pub use trashing::RememberTrashedProjectsListener;
+pub use trashing::{PROJECT_TRASH, RememberTrashedProjectsListener};
 
 use accounts_contract::EVERY_ACCOUNT;
 use accounts_core::{AccountId, AccountsCore};

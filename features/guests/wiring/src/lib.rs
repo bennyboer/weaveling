@@ -28,7 +28,7 @@ use mailing::Mailer;
 use outbox::{InMemoryOutbox, Outbox};
 use projects_support::InMemoryKnownProjects;
 use readings_support::InMemoryKnownReadingCopies;
-use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
+use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildRuns};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -121,20 +121,15 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let hearing = ports.heard.hearing(ports.transactions.clone());
     let guests = core(ports, context);
 
-    let rebuild_lists = RebuildLists::of(
-        "rebuild-guests-lists",
+    let project_copy = guests_messaging::PROJECT_NAMES.rebuilt(
         GuestsFeature::NAME,
-        Vec::new(),
         Keeping {
             runs: ports.rebuilds.clone(),
             transactions: ports.transactions.clone(),
             outbox: ports.outbox.clone(),
             clock: context.clock.clone(),
         },
-    )
-    .copying(vec![Arc::new(guests_messaging::PROJECT_NAMES)]);
-    let start_rebuilds = rebuild_lists.on_request("start-guests-rebuilds");
-    let finish_rebuilds = rebuild_lists.on_restated("finish-guests-rebuilds");
+    );
 
     Wired::serving(guests_rest::router(guests.clone()))
         .listening(vec![
@@ -159,8 +154,8 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 ports.outbox.clone(),
                 context.clock.clone(),
             ))),
-            Arc::new(start_rebuilds),
-            Arc::new(finish_rebuilds),
+            Arc::new(project_copy.start),
+            Arc::new(project_copy.finish),
         ])
         .doing_chores(vec![
             Arc::new(DeleteEndedGuestInvitations::new(guests.clone())),
@@ -187,7 +182,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-guests-hearings", context.clock.clone())),
-            Arc::new(rebuild_lists),
+            Arc::new(project_copy.chore),
         ])
 }
 
