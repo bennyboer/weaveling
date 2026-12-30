@@ -8,6 +8,9 @@ mod accepting;
 mod blocks_heard;
 
 #[cfg(test)]
+mod catalog_rebuilding;
+
+#[cfg(test)]
 mod cataloguing;
 
 #[cfg(test)]

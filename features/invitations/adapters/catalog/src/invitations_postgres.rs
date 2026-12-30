@@ -30,7 +30,7 @@ const REMEMBER: &str = "
         retire_after = EXCLUDED.retire_after,
         project      = EXCLUDED.project,
         project_role = EXCLUDED.project_role
-    WHERE invitation_summaries.version < EXCLUDED.version
+    WHERE invitation_summaries.version <= EXCLUDED.version
 ";
 
 const LISTED_AFTER: &str = "
@@ -80,6 +80,10 @@ const DUE_FOR_RETIRING: &str = "
     ORDER BY retire_after
     LIMIT $2
 ";
+
+const IDS_AFTER: &str = "SELECT invitation FROM invitation_summaries WHERE invitation > $1 ORDER BY invitation LIMIT $2";
+
+const COUNT: &str = "SELECT count(*) FROM invitation_summaries";
 
 const FORGET: &str = "DELETE FROM invitation_summaries WHERE invitation = $1";
 
@@ -252,6 +256,33 @@ impl InvitationCatalog for PostgresInvitationCatalog {
         due.iter()
             .map(|invitation| invitation.parse().map_err(CatalogError::backend))
             .collect()
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<InvitationId>,
+        at_most: usize,
+    ) -> Result<Vec<InvitationId>, CatalogError> {
+        let found: Vec<String> = sqlx::query_scalar(IDS_AFTER)
+            .bind(after.map(|last| last.to_string()).unwrap_or_default())
+            .bind(at_most as i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        found
+            .iter()
+            .map(|invitation| invitation.parse().map_err(CatalogError::backend))
+            .collect()
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        let counted: i64 = sqlx::query_scalar(COUNT)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(counted.max(0) as u64)
     }
 
     async fn forget(

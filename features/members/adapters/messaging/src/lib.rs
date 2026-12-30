@@ -6,6 +6,7 @@ mod leaving;
 mod letting_go;
 mod pictures;
 mod publishing;
+mod rebuilding;
 mod remembering;
 mod trashing;
 
@@ -17,5 +18,6 @@ pub use leaving::RememberWhoIsLeavingListener;
 pub use letting_go::LetGoOfDeletedAccountListener;
 pub use pictures::RememberPicturesListener;
 pub use publishing::message_for;
+pub use rebuilding::{MEMBER_CATALOG, MEMBER_CATALOG_SHAPE, MemberCatalogRebuild};
 pub use remembering::RememberWhoSignedUpListener;
 pub use trashing::{PROJECT_TRASH, RememberTrashedProjectsListener};

@@ -137,6 +137,18 @@ impl NoticeCatalog for TellingNotices {
         self.kept.forget(transaction, notice, at).await
     }
 
+    async fn ids_after(
+        &self,
+        after: Option<NoticeId>,
+        at_most: usize,
+    ) -> Result<Vec<NoticeId>, CatalogError> {
+        self.kept.ids_after(after, at_most).await
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        self.kept.count().await
+    }
+
     async fn remember_claim(
         &self,
         transaction: &mut Transaction,

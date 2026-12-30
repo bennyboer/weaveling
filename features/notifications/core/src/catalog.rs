@@ -68,6 +68,8 @@ impl CatalogError {
 /// `record-claims-held-too-long` records a claim no sender recorded as not delivered.
 #[async_trait]
 pub trait NoticeCatalog: Send + Sync {
+    /// Keeps a notice's summary, unless a newer version is kept or its tombstone is laid.
+    /// A summary at the version kept is written again, so a rebuild mends what went wrong.
     async fn remember(
         &self,
         transaction: &mut Transaction,
@@ -151,6 +153,17 @@ pub trait NoticeCatalog: Send + Sync {
         notice: &NoticeId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
+
+    /// The ids of every notice listed, dismissed or not, that come after `after`,
+    /// at most `at_most` of them, in the order of their ids' bytes.
+    async fn ids_after(
+        &self,
+        after: Option<NoticeId>,
+        at_most: usize,
+    ) -> Result<Vec<NoticeId>, CatalogError>;
+
+    /// How many notices are listed, dismissed or not.
+    async fn count(&self) -> Result<u64, CatalogError>;
 
     /// Remembers that a notice's delivery by a channel was claimed at a time.
     /// It is kept until the delivery is recorded, so a claim never recorded can be found.

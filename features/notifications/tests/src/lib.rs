@@ -2,6 +2,9 @@
 mod blocked_inviting;
 
 #[cfg(test)]
+mod catalog_rebuilding;
+
+#[cfg(test)]
 mod naming;
 
 #[cfg(test)]

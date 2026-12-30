@@ -58,6 +58,8 @@ impl CatalogError {
 /// It also forgets the tombstones the feature laid in its `tombstones`, such as those of deleted projects.
 #[async_trait]
 pub trait AccountCatalog: Send + Sync {
+    /// Keeps an account's summary, unless a newer version is kept.
+    /// A summary at the version kept is written again, so a rebuild mends what went wrong.
     async fn remember(
         &self,
         transaction: &mut Transaction,
@@ -126,6 +128,17 @@ pub trait AccountCatalog: Send + Sync {
         one: &AccountId,
         other: &AccountId,
     ) -> Result<Vec<String>, CatalogError>;
+
+    /// The ids of every account listed that come after `after`,
+    /// at most `at_most` of them, in the order of their ids' bytes.
+    async fn ids_after(
+        &self,
+        after: Option<AccountId>,
+        at_most: usize,
+    ) -> Result<Vec<AccountId>, CatalogError>;
+
+    /// How many accounts are listed.
+    async fn count(&self) -> Result<u64, CatalogError>;
 }
 
 impl AccountSummary {

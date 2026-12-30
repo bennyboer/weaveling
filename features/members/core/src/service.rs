@@ -156,6 +156,23 @@ impl MembersService {
             .latest_if_any(None, &AggregateId::from(project))
             .await?)
     }
+
+    /// The projects whose members were recorded, after `after`, in the order of their ids' bytes.
+    pub async fn projects_after(
+        &self,
+        after: Option<&ProjectLink>,
+        at_most: u64,
+    ) -> Result<Vec<ProjectLink>, MembersCoreError> {
+        let after = after.map(AggregateId::from);
+
+        Ok(self
+            .events
+            .streams(after.as_ref(), at_most)
+            .await?
+            .iter()
+            .map(|id| ProjectLink::from(id.as_str()))
+            .collect())
+    }
 }
 
 #[cfg(test)]

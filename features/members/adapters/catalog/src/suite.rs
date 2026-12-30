@@ -250,6 +250,110 @@ pub async fn a_forgotten_member_list_takes_any_version_again(
     );
 }
 
+pub async fn a_forgotten_member_list_holds_nobody_any_more(
+    catalog: &Committing<'_, impl MembershipCatalog>,
+) {
+    // given: a project's members listed
+    remembered(
+        catalog,
+        &members_of("project_1", 5, &[(ada(), Role::Owner)]),
+    )
+    .await;
+
+    // when: its list is forgotten
+    let mut transaction = catalog.begun().await;
+    catalog
+        .uncommitted()
+        .forget_member_list(&mut transaction, &a_project("project_1"))
+        .await
+        .expect("forgetting should succeed");
+    transaction
+        .finish()
+        .await
+        .expect("finishing should succeed");
+
+    // then: its members have no role in it any more
+    assert_eq!(role(catalog, "project_1", &ada()).await, None);
+    // and: it is neither walked nor counted
+    assert!(
+        catalog
+            .projects_after(None, 10)
+            .await
+            .expect("walking should succeed")
+            .is_empty()
+    );
+    assert_eq!(catalog.count().await.expect("counting should succeed"), 0);
+}
+
+pub async fn remembering_at_the_version_kept_writes_it_again(
+    catalog: &Committing<'_, impl MembershipCatalog>,
+) {
+    // given: a project's members remembered
+    remembered(
+        catalog,
+        &members_of(
+            "project_1",
+            4,
+            &[(ada(), Role::Owner), (grace(), Role::Author)],
+        ),
+    )
+    .await;
+
+    // when: they are remembered again at the same version, as a rebuild writing them anew does
+    remembered(
+        catalog,
+        &members_of(
+            "project_1",
+            4,
+            &[(ada(), Role::Owner), (hedy(), Role::Reader)],
+        ),
+    )
+    .await;
+
+    // then: whoever was written again has their role
+    assert_eq!(
+        role(catalog, "project_1", &hedy()).await,
+        Some(Role::Reader)
+    );
+    // and: whoever was not written again has none
+    assert_eq!(role(catalog, "project_1", &grace()).await, None);
+}
+
+pub async fn every_project_listed_is_walked_in_the_order_of_its_id_and_counted(
+    catalog: &Committing<'_, impl MembershipCatalog>,
+) {
+    // given: the members of three projects, one of them disbanded
+    for (project, members) in [
+        ("project_c", vec![(ada(), Role::Owner)]),
+        ("project_a", vec![(grace(), Role::Owner)]),
+        ("project_b", Vec::new()),
+    ] {
+        remembered(catalog, &members_of(project, 1, &members)).await;
+    }
+
+    // when: they are walked two at a time
+    let first = catalog
+        .projects_after(None, 2)
+        .await
+        .expect("walking should succeed");
+    let rest = catalog
+        .projects_after(first.last().cloned(), 2)
+        .await
+        .expect("walking should succeed");
+
+    // then: each comes once, in the order of its id
+    assert_eq!(
+        [first, rest].concat(),
+        vec![
+            a_project("project_a"),
+            a_project("project_b"),
+            a_project("project_c")
+        ]
+    );
+    // and: all three are counted
+    assert_eq!(catalog.count().await.expect("counting should succeed"), 3);
+}
+
 pub async fn an_empty_catalog_knows_nobody_in_any_project(
     catalog: &Committing<'_, impl MembershipCatalog>,
 ) {
@@ -378,18 +482,16 @@ pub async fn older_members_arriving_late_change_nothing(
     )
     .await;
 
-    // when: other members of an older or the same version are remembered
-    for late in [2, 4] {
-        remembered(
-            catalog,
-            &members_of(
-                "project_1",
-                late,
-                &[(ada(), Role::Owner), (hedy(), Role::Reader)],
-            ),
-        )
-        .await;
-    }
+    // when: other members of an older version are remembered
+    remembered(
+        catalog,
+        &members_of(
+            "project_1",
+            2,
+            &[(ada(), Role::Owner), (hedy(), Role::Reader)],
+        ),
+    )
+    .await;
 
     // then: the members remembered first stand
     assert_eq!(
@@ -856,6 +958,18 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             a_forgotten_member_list_takes_any_version_again
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_forgotten_member_list_holds_nobody_any_more
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            remembering_at_the_version_kept_writes_it_again
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            every_project_listed_is_walked_in_the_order_of_its_id_and_counted
         );
         $crate::catalog_conformance_case!(
             $workbench,

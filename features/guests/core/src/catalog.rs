@@ -120,6 +120,7 @@ impl KnownProjectGuestSummary {
 pub trait KnownProjectGuestCatalog: Send + Sync {
     /// Keeps a known guest as they stand at a version, unless a newer version is kept already,
     /// or they were forgotten after they were last contacted.
+    /// One at the version kept is written again, so a rebuild mends what went wrong.
     async fn remember(
         &self,
         transaction: &mut Transaction,
@@ -147,6 +148,17 @@ pub trait KnownProjectGuestCatalog: Send + Sync {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<Vec<KnownProjectGuestId>, CatalogError>;
+
+    /// The ids of every known guest listed, reachable or not, that come after `after`,
+    /// at most `at_most` of them, in the order of their ids' bytes.
+    async fn ids_after(
+        &self,
+        after: Option<KnownProjectGuestId>,
+        at_most: usize,
+    ) -> Result<Vec<KnownProjectGuestId>, CatalogError>;
+
+    /// How many known guests are listed, reachable or not.
+    async fn count(&self) -> Result<u64, CatalogError>;
 }
 
 /// The invitations to each subject, kept as their events leave them.
@@ -160,6 +172,7 @@ pub trait KnownProjectGuestCatalog: Send + Sync {
 #[async_trait]
 pub trait GuestInvitationCatalog: Send + Sync {
     /// Keeps an invitation as it stands at a version, unless a newer version is kept already.
+    /// One at the version kept is written again, so a rebuild mends what went wrong.
     async fn remember(
         &self,
         transaction: &mut Transaction,
@@ -221,6 +234,17 @@ pub trait GuestInvitationCatalog: Send + Sync {
         id: &GuestInvitationId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
+
+    /// The ids of every invitation listed, however it stands, that come after `after`,
+    /// at most `at_most` of them, in the order of their ids' bytes.
+    async fn ids_after(
+        &self,
+        after: Option<GuestInvitationId>,
+        at_most: usize,
+    ) -> Result<Vec<GuestInvitationId>, CatalogError>;
+
+    /// How many invitations are listed, however they stand.
+    async fn count(&self) -> Result<u64, CatalogError>;
 }
 
 /// The guests who joined, kept as their events leave them, with a tombstone for each one forgotten.
@@ -240,6 +264,7 @@ pub trait GuestInvitationCatalog: Send + Sync {
 #[async_trait]
 pub trait GuestCatalog: Send + Sync {
     /// Keeps a guest as they stand at a version, unless a newer version is kept already.
+    /// One at the version kept is written again, so a rebuild mends what went wrong.
     /// No two guests are kept with the same access token.
     async fn remember(
         &self,
@@ -305,6 +330,17 @@ pub trait GuestCatalog: Send + Sync {
         before: OffsetDateTime,
         at_most: usize,
     ) -> Result<Vec<GuestId>, CatalogError>;
+
+    /// The ids of every guest listed, shut out or not, that come after `after`,
+    /// at most `at_most` of them, in the order of their ids' bytes.
+    async fn ids_after(
+        &self,
+        after: Option<GuestId>,
+        at_most: usize,
+    ) -> Result<Vec<GuestId>, CatalogError>;
+
+    /// How many guests are listed, shut out or not.
+    async fn count(&self) -> Result<u64, CatalogError>;
 }
 
 impl GuestInvitationSummary {

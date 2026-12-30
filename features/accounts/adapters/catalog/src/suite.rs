@@ -295,6 +295,68 @@ pub async fn an_older_summary_arriving_late_changes_nothing(
     );
 }
 
+pub async fn remembering_at_the_version_kept_writes_it_again(
+    catalog: &Committing<'_, impl AccountCatalog>,
+) {
+    // given: a remembered summary of an account
+    let summary = a_summary(an_account_signed_up_at(1_000), "ada@example.com");
+    catalog
+        .remember(&summary)
+        .await
+        .expect("remembering should succeed");
+
+    // when: it is remembered again at the same version, as a rebuild writing it anew does
+    let mended = AccountSummary {
+        verified: true,
+        ..summary
+    };
+    catalog
+        .remember(&mended)
+        .await
+        .expect("remembering should succeed");
+
+    // then: what was written again is listed
+    assert_eq!(
+        listed(catalog).await,
+        vec![mended],
+        "a rebuild mends what is kept at the same version"
+    );
+}
+
+pub async fn every_account_listed_is_walked_in_the_order_of_its_id_and_counted(
+    catalog: &Committing<'_, impl AccountCatalog>,
+) {
+    // given: three accounts remembered out of the order they signed up in
+    let kept = [
+        a_summary(an_account_signed_up_at(3_000), "ada@example.com"),
+        a_summary(an_account_signed_up_at(1_000), "grace@example.com"),
+        a_summary(an_account_signed_up_at(2_000), "hedy@example.com"),
+    ];
+    for summary in &kept {
+        catalog
+            .remember(summary)
+            .await
+            .expect("remembering should succeed");
+    }
+    let mut in_order: Vec<AccountId> = kept.iter().map(|summary| summary.id).collect();
+    in_order.sort_by_key(AccountId::to_string);
+
+    // when: they are walked two at a time
+    let first = catalog
+        .ids_after(None, 2)
+        .await
+        .expect("walking should succeed");
+    let rest = catalog
+        .ids_after(first.last().copied(), 2)
+        .await
+        .expect("walking should succeed");
+
+    // then: each comes once, in the order of its id
+    assert_eq!([first, rest].concat(), in_order);
+    // and: all three are counted
+    assert_eq!(catalog.count().await.expect("counting should succeed"), 3);
+}
+
 pub async fn the_newest_account_is_listed_first(catalog: &Committing<'_, impl AccountCatalog>) {
     // given: accounts remembered out of the order they signed up in
     for (seconds, email) in [
@@ -745,6 +807,14 @@ macro_rules! catalog_conformance_case {
 #[macro_export]
 macro_rules! conformance_tests {
     ($workbench:ty) => {
+        $crate::catalog_conformance_case!(
+            $workbench,
+            remembering_at_the_version_kept_writes_it_again
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            every_account_listed_is_walked_in_the_order_of_its_id_and_counted
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             what_was_remembered_in_a_transaction_that_is_dropped_is_gone

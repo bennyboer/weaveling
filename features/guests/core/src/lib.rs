@@ -25,6 +25,7 @@ mod one_time_tokens;
 mod own_link_again;
 mod pending;
 mod reading_copies;
+mod rebuilding;
 mod renaming;
 mod secrets;
 mod sessions;

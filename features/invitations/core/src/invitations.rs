@@ -566,6 +566,52 @@ impl InvitationsCore {
         })
     }
 
+    /// The ids of every invitation recorded, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn invitation_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: u64,
+    ) -> Result<Vec<InvitationId>, InvitationsError> {
+        let after: Option<InvitationId> = after.map(str::parse).transpose()?;
+
+        self.service.ids_after(after.as_ref(), at_most).await
+    }
+
+    /// The ids of every invitation catalogued, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn catalogued_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: usize,
+    ) -> Result<Vec<InvitationId>, InvitationsError> {
+        let after = after.map(str::parse).transpose()?;
+
+        Ok(self.catalog.ids_after(after, at_most).await?)
+    }
+
+    /// How many invitations are catalogued, for a rebuild to tell how far it is.
+    pub async fn catalogued_count(&self) -> Result<u64, InvitationsError> {
+        Ok(self.catalog.count().await?)
+    }
+
+    /// Catalogues an invitation again from its stream, for a rebuild.
+    /// An invitation whose stream is gone is forgotten.
+    pub async fn recatalogue(&self, invitation: &str) -> Result<(), InvitationsError> {
+        let id: InvitationId = invitation.parse()?;
+        let recorded = self.service.latest_if_any(None, &id).await?.is_some();
+
+        transactions::retrying!(&*self.transactions, |transaction| {
+            if recorded {
+                self.catalogue(Some(transaction), &id).await?;
+            } else {
+                self.catalog
+                    .forget(transaction, &id, self.clock.now())
+                    .await?;
+            }
+
+            Ok::<_, InvitationsError>(())
+        })
+    }
+
     pub async fn withdraw_if_project_gone(
         &self,
         within: Option<&mut Transaction>,

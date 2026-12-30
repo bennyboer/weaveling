@@ -79,7 +79,7 @@ impl AccountCatalog for InMemoryAccountCatalog {
         let mut listed = self.write();
         if listed
             .get(&summary.id)
-            .is_none_or(|kept| kept.version < summary.version)
+            .is_none_or(|kept| kept.version <= summary.version)
         {
             listed.insert(summary.id, summary.clone());
         }
@@ -265,6 +265,27 @@ impl AccountCatalog for InMemoryAccountCatalog {
             })
             .map(|(project, _)| project.clone())
             .collect())
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<AccountId>,
+        at_most: usize,
+    ) -> Result<Vec<AccountId>, CatalogError> {
+        let mut found: Vec<AccountId> = self
+            .read()
+            .keys()
+            .copied()
+            .filter(|id| after.is_none_or(|last| id.to_string() > last.to_string()))
+            .collect();
+        found.sort_by_key(AccountId::to_string);
+        found.truncate(at_most);
+
+        Ok(found)
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        Ok(self.read().len() as u64)
     }
 }
 

@@ -19,6 +19,7 @@ time = { workspace = true }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time"] }
 
 acting = { version = "0.1.0", path = "../../../libraries/acting", package = "weaveling-acting" }
+chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing", features = ["testing"] }
@@ -27,6 +28,7 @@ live-contract = { version = "0.1.0", path = "../../../libraries/live-contract", 
 inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 limits = { version = "0.1.0", path = "../../../libraries/limits", package = "weaveling-limits" }
+rebuilds-support = { version = "0.1.0", path = "../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
 
 invitations-contract = { version = "0.1.0", path = "../contract", package = "weaveling-invitations-contract" }
 invitations-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-invitations-catalog" }

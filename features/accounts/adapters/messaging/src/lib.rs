@@ -1,10 +1,12 @@
 mod holdings;
 mod publishing;
+mod rebuilding;
 mod ticketing;
 mod trashing;
 
 pub use holdings::RememberProjectMembersListener;
 pub use publishing::message_for;
+pub use rebuilding::{ACCOUNT_CATALOG, ACCOUNT_CATALOG_SHAPE, AccountCatalogRebuild};
 pub use ticketing::KeepInvitationTicketsListener;
 pub use trashing::{PROJECT_TRASH, RememberTrashedProjectsListener};
 

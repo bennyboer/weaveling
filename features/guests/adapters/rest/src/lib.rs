@@ -489,7 +489,8 @@ fn to_problem(refusal: GuestsError) -> Problem {
         | GuestsError::Tombstones(_)
         | GuestsError::Events(_)
         | GuestsError::GuestEvents(_)
-        | GuestsError::KnownProjectGuestEvents(_) => Problem::unexpected(refusal),
+        | GuestsError::KnownProjectGuestEvents(_)
+        | GuestsError::InvalidId(_) => Problem::unexpected(refusal),
     }
 }
 

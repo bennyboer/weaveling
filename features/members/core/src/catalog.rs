@@ -67,6 +67,8 @@ impl CatalogError {
 /// until `forget-ended-members` forgets it with the project's members, 90 days after they were disbanded.
 #[async_trait]
 pub trait MembershipCatalog: Send + Sync {
+    /// Keeps a project's members, unless a newer version of them is kept.
+    /// Members at the version kept are written again, so a rebuild mends what went wrong.
     async fn remember(
         &self,
         transaction: &mut Transaction,
@@ -138,12 +140,23 @@ pub trait MembershipCatalog: Send + Sync {
     /// Returns those of the given accounts that show a picture, by account.
     async fn pictures(&self, accounts: &[AccountId]) -> Result<Vec<Pictured>, CatalogError>;
 
-    /// Forgets the version a project's members were listed at, as their events are forgotten.
+    /// Forgets a project's members and the version they were listed at, as their events are forgotten.
     async fn forget_member_list(
         &self,
         transaction: &mut Transaction,
         project: &ProjectLink,
     ) -> Result<(), CatalogError>;
+
+    /// The projects whose members are listed, disbanded or not, that come after `after`,
+    /// at most `at_most` of them, in the order of their ids' bytes.
+    async fn projects_after(
+        &self,
+        after: Option<ProjectLink>,
+        at_most: usize,
+    ) -> Result<Vec<ProjectLink>, CatalogError>;
+
+    /// How many projects have their members listed, disbanded or not.
+    async fn count(&self) -> Result<u64, CatalogError>;
 }
 
 impl ProjectMembers {

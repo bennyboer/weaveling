@@ -217,6 +217,68 @@ pub async fn a_version_heard_late_changes_nothing(catalog: &Committing<'_, impl 
     );
 }
 
+pub async fn remembering_at_the_version_kept_writes_it_again(
+    catalog: &Committing<'_, impl GuestCatalog>,
+) {
+    // given: priya kept
+    let first = a_guest("Priya", 2_000, 1);
+    catalog.remember(&first).await;
+
+    // when: she is remembered again at the same version, as a rebuild writing her anew does
+    let mended = GuestSummary {
+        who: named("Priya R.", Some(an_address("Priya")), "token-of-Priya"),
+        ..first
+    };
+    catalog.remember(&mended).await;
+
+    // then: she is kept as written again
+    assert_eq!(
+        catalog.with_access_token("token-of-Priya").await,
+        Some(mended),
+        "a rebuild mends what is kept at the same version"
+    );
+}
+
+pub async fn every_guest_kept_is_walked_in_the_order_of_its_id_and_counted(
+    catalog: &Committing<'_, impl GuestCatalog>,
+) {
+    // given: three guests, kept out of the order they joined in
+    let kept = [
+        a_guest("Priya", 3_000, 1),
+        a_guest("Marta", 1_000, 1),
+        a_guest("Lena", 2_000, 1),
+    ];
+    for summary in &kept {
+        catalog.remember(summary).await;
+    }
+    let mut in_order: Vec<GuestId> = kept.iter().map(|summary| summary.id).collect();
+    in_order.sort_by_key(GuestId::to_string);
+
+    // when: they are walked two at a time
+    let first = catalog
+        .catalog
+        .ids_after(None, 2)
+        .await
+        .expect("walking should succeed");
+    let rest = catalog
+        .catalog
+        .ids_after(first.last().copied(), 2)
+        .await
+        .expect("walking should succeed");
+
+    // then: each comes once, in the order of its id
+    assert_eq!([first, rest].concat(), in_order);
+    // and: all three are counted
+    assert_eq!(
+        catalog
+            .catalog
+            .count()
+            .await
+            .expect("counting should succeed"),
+        3
+    );
+}
+
 pub async fn what_an_account_joined_is_found_the_latest_first_and_nobody_else_s(
     catalog: &Committing<'_, impl GuestCatalog>,
 ) {
@@ -650,6 +712,14 @@ macro_rules! guests_conformance_case {
 
 macro_rules! guests_conformance_tests {
     ($workbench:ty) => {
+        $crate::guests_suite::guests_conformance_case!(
+            $workbench,
+            remembering_at_the_version_kept_writes_it_again
+        );
+        $crate::guests_suite::guests_conformance_case!(
+            $workbench,
+            every_guest_kept_is_walked_in_the_order_of_its_id_and_counted
+        );
         $crate::guests_suite::guests_conformance_case!(
             $workbench,
             a_guest_is_kept_with_what_they_came_through

@@ -276,6 +276,18 @@ mod tests {
         ) -> Result<(), CatalogError> {
             Ok(())
         }
+
+        async fn projects_after(
+            &self,
+            _after: Option<ProjectLink>,
+            _at_most: usize,
+        ) -> Result<Vec<ProjectLink>, CatalogError> {
+            Ok(Vec::new())
+        }
+
+        async fn count(&self) -> Result<u64, CatalogError> {
+            Ok(0)
+        }
     }
 
     #[async_trait]

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use chores::InMemoryChoreLeases;
+use chores::{Chore, InMemoryChoreLeases};
 use clock::FixedClock;
 use eventpublishing::published_in;
 use eventsourcing::{AggregateId, EventStore, InMemoryEventStore, Version};
@@ -17,6 +17,7 @@ use notifications_core::{
 use notifications_core::{InMemoryKnownProjects, ProjectParts};
 use notifications_wiring::Ports;
 use outbox::{InMemoryOutbox, Outbox};
+use rebuilds_support::InMemoryRebuildRuns;
 use serde_json::Value;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
@@ -25,12 +26,18 @@ use wiring::{Context, Messaging, Secrets};
 
 pub const ORIGIN: &str = "https://weaveling.example";
 
+const REBUILDING: &str = "rebuild-notification-lists";
+
 /// The feature as the instance wires it, in memory: its core, every listener it is wired with,
-/// its notices' events, what it published and still keeps, and the mail it sent.
+/// its notices' events, its list of notices, the rebuilds of its lists and the chore that carries them out,
+/// what it published and still keeps, and the mail it sent.
 pub struct Wired {
     pub notifications: NotificationsCore,
     pub listeners: Vec<Arc<dyn Listener>>,
     pub store: Arc<InMemoryEventStore<NoticeEvent>>,
+    pub catalog: Arc<InMemoryNoticeCatalog>,
+    pub rebuilds: Arc<InMemoryRebuildRuns>,
+    pub rebuilding: Arc<dyn Chore>,
     pub outbox: Arc<InMemoryOutbox>,
     pub published: Arc<FakePublisher>,
     pub mailbox: Arc<FakeMailbox>,
@@ -75,6 +82,8 @@ async fn a_workbench_through(mailer: Option<Arc<dyn Mailer>>, mailbox: Arc<FakeM
         notifications_messaging::message_for,
     ));
     let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
+    let catalog = Arc::new(InMemoryNoticeCatalog::new(tombstones.clone()));
+    let rebuilds = Arc::new(InMemoryRebuildRuns::new());
     let ports = Ports {
         chore_leases: Arc::new(InMemoryChoreLeases::new()),
         events: store.clone(),
@@ -82,12 +91,12 @@ async fn a_workbench_through(mailer: Option<Arc<dyn Mailer>>, mailbox: Arc<FakeM
         transactions: Arc::new(InMemoryTransactions::new()),
         accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
         projects: ProjectParts::of(projects.clone()),
-        catalog: Arc::new(InMemoryNoticeCatalog::new(tombstones.clone())),
+        catalog: catalog.clone(),
         blocks: Arc::new(InMemoryKnownBlocks::new(tombstones.clone())),
         tombstones: Arc::new(tombstones.clone()),
         inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         outbox: outbox.clone(),
-        rebuilds: Arc::new(rebuilds_support::InMemoryRebuildRuns::new()),
+        rebuilds: rebuilds.clone(),
         mailing: mailer.map(|mailer| {
             NoticeMailing::through(
                 mailer,
@@ -101,13 +110,23 @@ async fn a_workbench_through(mailer: Option<Arc<dyn Mailer>>, mailbox: Arc<FakeM
         }),
     };
 
+    let wired = notifications_wiring::wire(&ports, &context)
+        .await
+        .expect("the feature should be wired");
+    let rebuilding = wired
+        .chores
+        .iter()
+        .find(|chore| chore.named() == REBUILDING)
+        .cloned()
+        .expect("the feature should wire the rebuild of its lists");
+
     Wired {
         notifications: notifications_wiring::core(&ports, &context),
-        listeners: notifications_wiring::wire(&ports, &context)
-            .await
-            .expect("the feature should be wired")
-            .listeners,
+        listeners: wired.listeners,
         store,
+        catalog,
+        rebuilds,
+        rebuilding,
         outbox,
         published,
         mailbox,

@@ -4,6 +4,7 @@ use authorizing::AuthorizerError;
 use blocks_support::KnownBlocksError;
 use email::InvalidEmailAddress;
 use eventsourcing::ServiceError;
+use ids::InvalidId;
 use limits::{LimitReached, ThrottlesError};
 use projects_support::ProjectsError;
 use readings_support::ReadingCopiesError;
@@ -21,6 +22,8 @@ use crate::secrets::InvalidPassword;
 
 #[derive(Debug, Error)]
 pub enum GuestsError {
+    #[error(transparent)]
+    InvalidId(#[from] InvalidId),
     #[error(transparent)]
     InvalidPurpose(#[from] InvalidPurpose),
     #[error(transparent)]

@@ -20,8 +20,8 @@ use notifications_messaging::{
     ForgetNoticesOfEndedInvitationListener, ForgetNoticesOfForgottenGuestListener,
     MailNoticeListener, NoteFeedbackGivenListener, NoteGuestMentionedListener, NoteInvitedListener,
     NoteMentionedListener, NoteRoleChangedListener, NoteSharedWithYouListener,
-    RememberBlocksListener, RememberLanguagesListener, RememberProjectNamesListener,
-    RememberWhoSignedUpListener,
+    NoticeCatalogRebuild, RememberBlocksListener, RememberLanguagesListener,
+    RememberProjectNamesListener, RememberWhoSignedUpListener,
 };
 use notifications_rest::{NotificationsTopic, TellingNotices, TellingProjects};
 use outbox::Outbox;
@@ -48,7 +48,7 @@ pub struct Ports {
     pub tombstones: Arc<dyn Tombstones>,
     pub inbox: Arc<dyn Inbox>,
     pub outbox: Arc<dyn Outbox>,
-    /// Where the rebuilds of its copies stand.
+    /// Where the rebuilds of its lists and copies stand.
     pub rebuilds: Arc<dyn RebuildRuns>,
     /// How notices are mailed; none where the instance mails nothing.
     pub mailing: Option<NoticeMailing>,
@@ -144,8 +144,9 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
         ports,
     );
 
-    let project_copy = notifications_messaging::PROJECT_NAMES.rebuilt(
+    let project_copy = notifications_messaging::PROJECT_NAMES.rebuilt_with(
         NotificationsFeature::NAME,
+        vec![Arc::new(NoticeCatalogRebuild::new(notifications.clone()))],
         Keeping {
             runs: ports.rebuilds.clone(),
             transactions: ports.transactions.clone(),
@@ -481,7 +482,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["notifications"]
         );
-        // and: forgets old notices, tombstones and hearings, records claims held too long and rebuilds its copies, as chores
+        // and: forgets old notices, tombstones and hearings, records claims held too long and rebuilds its lists and copies, as chores
         assert_eq!(
             wired
                 .chores

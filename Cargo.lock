@@ -6210,6 +6210,7 @@ dependencies = [
  "weaveling-messaging",
  "weaveling-projects-contract",
  "weaveling-projects-support",
+ "weaveling-rebuilds-support",
  "weaveling-speech",
  "weaveling-transactions",
 ]
@@ -7573,6 +7574,7 @@ dependencies = [
  "weaveling-projects-support",
  "weaveling-readings-contract",
  "weaveling-readings-support",
+ "weaveling-rebuilds-support",
  "weaveling-speech",
  "weaveling-tombstones",
  "weaveling-transactions",
@@ -8028,6 +8030,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-projects-support",
+ "weaveling-rebuilds-support",
  "weaveling-transactions",
 ]
 
@@ -8079,6 +8082,7 @@ dependencies = [
  "weaveling-admission",
  "weaveling-authorizing",
  "weaveling-blocks-contract",
+ "weaveling-chores",
  "weaveling-clock",
  "weaveling-email",
  "weaveling-eventpublishing",
@@ -8096,6 +8100,7 @@ dependencies = [
  "weaveling-messaging",
  "weaveling-outbox",
  "weaveling-projects-contract",
+ "weaveling-rebuilds-support",
  "weaveling-tombstones",
  "weaveling-transactions",
 ]
@@ -8286,6 +8291,7 @@ dependencies = [
  "weaveling-messaging",
  "weaveling-projects-contract",
  "weaveling-projects-support",
+ "weaveling-rebuilds-support",
  "weaveling-transactions",
 ]
 
@@ -8335,6 +8341,7 @@ dependencies = [
  "tokio",
  "weaveling-accounts-contract",
  "weaveling-authorizing",
+ "weaveling-chores",
  "weaveling-clock",
  "weaveling-email",
  "weaveling-eventpublishing",
@@ -8347,7 +8354,9 @@ dependencies = [
  "weaveling-members-messaging",
  "weaveling-members-rest",
  "weaveling-messaging",
+ "weaveling-outbox",
  "weaveling-projects-contract",
+ "weaveling-rebuilds-support",
  "weaveling-transactions",
 ]
 
@@ -8484,6 +8493,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-projects-support",
+ "weaveling-rebuilds-support",
  "weaveling-speech",
  "weaveling-tombstones",
  "weaveling-transactions",

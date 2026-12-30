@@ -9,8 +9,8 @@ use accounts_core::{
     InMemoryTombstones, KeyCeremonies, ProjectParts, SecretStores, SigningUp, Tombstones, TotpKey,
 };
 use accounts_messaging::{
-    CatalogueAccountsListener, KeepInvitationTicketsListener, RememberProjectMembersListener,
-    RememberTrashedProjectsListener,
+    AccountCatalogRebuild, CatalogueAccountsListener, KeepInvitationTicketsListener,
+    RememberProjectMembersListener, RememberTrashedProjectsListener,
 };
 use accounts_secrets::InMemorySecrets;
 use admission::Routes;
@@ -41,7 +41,7 @@ pub struct Ports {
     pub inbox: Arc<dyn Inbox>,
     pub mailer: Arc<dyn Mailer>,
     pub outbox: Arc<dyn Outbox>,
-    /// Where the rebuild of its copy of the projects stands.
+    /// Where the rebuilds of its list and of its copy of the projects stand.
     pub rebuilds: Arc<dyn RebuildRuns>,
 }
 
@@ -67,10 +67,11 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         .doing_chores(chores(ports, context))
 }
 
-/// The rebuild of the accounts' copy of which projects are in the trash.
+/// The rebuilds of the list of accounts and of the accounts' copy of which projects are in the trash.
 fn project_trash(ports: &Ports, context: &Context) -> RebuiltCopy {
-    accounts_messaging::PROJECT_TRASH.rebuilt(
+    accounts_messaging::PROJECT_TRASH.rebuilt_with(
         AccountFeature::NAME,
+        vec![Arc::new(AccountCatalogRebuild::new(core(ports, context)))],
         Keeping {
             runs: ports.rebuilds.clone(),
             transactions: ports.transactions.clone(),

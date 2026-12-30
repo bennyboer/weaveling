@@ -18,7 +18,8 @@ use guests_core::{
 };
 use guests_messaging::{
     CatalogueGuestInvitationListener, CatalogueGuestListener, CatalogueKnownProjectGuestListener,
-    ContactKnownProjectGuestListener, RememberAccountNamesListener, RememberMailBlocksListener,
+    ContactKnownProjectGuestListener, GuestCatalogRebuild, GuestInvitationCatalogRebuild,
+    KnownProjectGuestCatalogRebuild, RememberAccountNamesListener, RememberMailBlocksListener,
     RememberProjectNamesListener, RememberReadingCopiesListener, RememberRolesListener,
     RememberStandingListener, RenameKnownProjectGuestListener, SendPendingInvitationsListener,
     TellMentionedGuestsListener,
@@ -73,7 +74,7 @@ pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
-    /// Where the rebuilds of its copies stand.
+    /// Where the rebuilds of its lists and copies stand.
     pub rebuilds: Arc<dyn RebuildRuns>,
 }
 
@@ -121,8 +122,13 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let hearing = ports.heard.hearing(ports.transactions.clone());
     let guests = core(ports, context);
 
-    let project_copy = guests_messaging::PROJECT_NAMES.rebuilt(
+    let project_copy = guests_messaging::PROJECT_NAMES.rebuilt_with(
         GuestsFeature::NAME,
+        vec![
+            Arc::new(GuestInvitationCatalogRebuild::new(guests.clone())),
+            Arc::new(GuestCatalogRebuild::new(guests.clone())),
+            Arc::new(KnownProjectGuestCatalogRebuild::new(guests.clone())),
+        ],
         Keeping {
             runs: ports.rebuilds.clone(),
             transactions: ports.transactions.clone(),
@@ -559,7 +565,7 @@ mod tests {
 
         // then: it hears the invitations to contact known guests, the guests renamed, the reading copies and its own word to invite those waiting for one,
         // the accounts' names, the roles, the projects' standing,
-        // the addresses that block mail, the members gone and the guests mentioned, and the rebuilds of its copy of the project names
+        // the addresses that block mail, the members gone and the guests mentioned, and the rebuilds of its lists and its copy of the project names
         let named: Vec<String> = wired
             .listeners
             .iter()
@@ -585,7 +591,7 @@ mod tests {
                 "finish-guests-rebuilds",
             ]
         );
-        // and: deletes the invitations ended long ago, forgets those deleted long ago, drops those waiting too long for their copy and rebuilds its copies, as chores
+        // and: deletes the invitations ended long ago, forgets those deleted long ago, drops those waiting too long for their copy and rebuilds its lists and copies, as chores
         assert_eq!(
             wired
                 .chores

@@ -17,6 +17,7 @@ accounts-contract = { version = "0.1.0", path = "../../../accounts/contract", pa
 invitations-contract = { version = "0.1.0", path = "../../../invitations/contract", package = "weaveling-invitations-contract" }
 projects-contract = { version = "0.1.0", path = "../../../projects/contract", package = "weaveling-projects-contract" }
 projects-support = { version = "0.1.0", path = "../../../../libraries/projects-support", package = "weaveling-projects-support" }
+rebuilds-support = { version = "0.1.0", path = "../../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
 
 members-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-members-contract" }
 members-core = { version = "0.1.0", path = "../../core", package = "weaveling-members-core" }

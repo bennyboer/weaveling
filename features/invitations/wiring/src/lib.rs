@@ -13,9 +13,10 @@ use invitations_core::{
 };
 use invitations_messaging::{
     AcceptTakenUpInvitationListener, CatalogueInvitationsListener, DeclineInvitationListener,
-    ForgetDeletedAccountListener, RememberBlocksListener, RememberProjectNamesListener,
-    RememberRolesListener, RememberStandingListener, RememberWhoSignedUpListener,
-    WithdrawIfProjectGoneListener, WithdrawInvitationsOfDeletedProjectListener,
+    ForgetDeletedAccountListener, InvitationCatalogRebuild, RememberBlocksListener,
+    RememberProjectNamesListener, RememberRolesListener, RememberStandingListener,
+    RememberWhoSignedUpListener, WithdrawIfProjectGoneListener,
+    WithdrawInvitationsOfDeletedProjectListener,
 };
 use invitations_rest::{InvitationsTopic, TellingInvitations, TellingProjects};
 use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles, TriesLimit};
@@ -46,7 +47,7 @@ pub struct Ports {
     pub projects: ProjectParts,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
-    /// Where the rebuilds of its copies stand.
+    /// Where the rebuilds of its lists and copies stand.
     pub rebuilds: Arc<dyn RebuildRuns>,
     pub links_to: Option<String>,
     pub inviting: RateLimit,
@@ -350,8 +351,9 @@ impl Feature for InvitationFeature {
         );
         let invitations = crate::limited(invitations, ports);
 
-        let project_copy = invitations_messaging::PROJECT_NAMES.rebuilt(
+        let project_copy = invitations_messaging::PROJECT_NAMES.rebuilt_with(
             Self::NAME,
+            vec![Arc::new(InvitationCatalogRebuild::new(invitations.clone()))],
             Keeping {
                 runs: ports.rebuilds.clone(),
                 transactions: ports.transactions.clone(),

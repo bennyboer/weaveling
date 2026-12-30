@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use rebuilds_support::{
-    FinishRestatedCopies, Keeping, RebuildLists, RestatedCopy, StartRequestedRebuilds,
+    FinishRestatedCopies, Keeping, Rebuild, RebuildLists, RestatedCopy, StartRequestedRebuilds,
 };
 
 /// The feature that owns the projects, and tells every project again when a copy asks.
@@ -55,13 +55,24 @@ impl ProjectCopy {
 
     /// The chore that keeps the copy's rebuild in the feature named, and the listeners that start and finish it.
     pub fn rebuilt(self, feature: &'static str, keeping: Keeping) -> RebuiltCopy {
+        self.rebuilt_with(feature, Vec::new(), keeping)
+    }
+
+    /// The chore that keeps the rebuilds of the copy and of the feature's own lists in the feature named,
+    /// and the listeners that start and finish them.
+    /// A feature has one such chore, so its own lists are rebuilt by the same one as its copy.
+    pub fn rebuilt_with(
+        self,
+        feature: &'static str,
+        lists: Vec<Arc<dyn Rebuild>>,
+        keeping: Keeping,
+    ) -> RebuiltCopy {
         let CopyRebuilders {
             chore,
             start,
             finish,
         } = self.rebuilt_by;
-        let chore =
-            RebuildLists::of(chore, feature, Vec::new(), keeping).copying(vec![Arc::new(self)]);
+        let chore = RebuildLists::of(chore, feature, lists, keeping).copying(vec![Arc::new(self)]);
 
         RebuiltCopy {
             start: chore.on_request(start),

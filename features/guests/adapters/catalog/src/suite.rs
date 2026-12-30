@@ -122,6 +122,16 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             invitations_suite,
+            remembering_at_the_version_kept_writes_it_again
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            invitations_suite,
+            every_invitation_kept_is_walked_in_the_order_of_its_id_and_counted
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            invitations_suite,
             the_invitations_to_a_subject_are_listed_newest_first_withdrawn_ones_last_and_deleted_ones_not
         );
         $crate::catalog_conformance_case!(

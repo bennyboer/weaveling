@@ -92,7 +92,7 @@ impl MembershipCatalog for InMemoryMembershipCatalog {
         let mut kept = self.write();
         if kept
             .get(members.project.as_str())
-            .is_none_or(|known| known.version < members.version)
+            .is_none_or(|known| known.version <= members.version)
         {
             kept.insert(members.project.to_string(), members.clone());
         }
@@ -290,6 +290,28 @@ impl MembershipCatalog for InMemoryMembershipCatalog {
         self.write().remove(project.as_str());
 
         Ok(())
+    }
+
+    async fn projects_after(
+        &self,
+        after: Option<ProjectLink>,
+        at_most: usize,
+    ) -> Result<Vec<ProjectLink>, CatalogError> {
+        Ok(self
+            .read()
+            .keys()
+            .filter(|project| {
+                after
+                    .as_ref()
+                    .is_none_or(|last| project.as_str() > last.as_str())
+            })
+            .take(at_most)
+            .map(|project| ProjectLink::from(project.as_str()))
+            .collect())
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        Ok(self.read().len() as u64)
     }
 }
 

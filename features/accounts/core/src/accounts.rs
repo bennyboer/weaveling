@@ -195,6 +195,60 @@ impl AccountsCore {
         self.mailing_anyone.clone()
     }
 
+    /// The ids of every account recorded, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn account_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: u64,
+    ) -> Result<Vec<AccountId>, AccountsError> {
+        let after: Option<AccountId> = after.map(str::parse).transpose()?;
+        let after = after.as_ref().map(AggregateId::from);
+
+        self.events
+            .streams(after.as_ref(), at_most)
+            .await?
+            .iter()
+            .map(|id| Ok(id.as_str().parse()?))
+            .collect()
+    }
+
+    /// The ids of every account listed, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn catalogued_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: usize,
+    ) -> Result<Vec<AccountId>, AccountsError> {
+        let after = after.map(str::parse).transpose()?;
+
+        Ok(self.catalog.ids_after(after, at_most).await?)
+    }
+
+    /// How many accounts are listed, for a rebuild to tell how far it is.
+    pub async fn catalogued_count(&self) -> Result<u64, AccountsError> {
+        Ok(self.catalog.count().await?)
+    }
+
+    /// Lists an account again from its stream, for a rebuild.
+    /// An account whose stream is gone is forgotten.
+    pub async fn recatalogue(&self, account: &str) -> Result<(), AccountsError> {
+        let id: AccountId = account.parse()?;
+        let recorded = self
+            .events
+            .latest_if_any(None, &AggregateId::from(&id))
+            .await?
+            .is_some();
+
+        transactions::retrying!(&*self.transactions, |transaction| {
+            if recorded {
+                self.catalogue(Some(transaction), &id).await?;
+            } else {
+                self.catalog.forget(transaction, &id).await?;
+            }
+
+            Ok::<_, AccountsError>(())
+        })
+    }
+
     pub async fn catalogue(
         &self,
         within: Option<&mut Transaction>,

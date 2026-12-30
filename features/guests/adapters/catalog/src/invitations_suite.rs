@@ -132,6 +132,68 @@ pub async fn a_version_heard_late_changes_nothing(
     assert_eq!(catalog.on("copy_loom").await, vec![later]);
 }
 
+pub async fn remembering_at_the_version_kept_writes_it_again(
+    catalog: &Committing<'_, impl GuestInvitationCatalog>,
+) {
+    // given: an invitation kept
+    let issued = an_invitation("copy_loom", 1_000, 1);
+    catalog.remember(&issued).await;
+
+    // when: it is remembered again at the same version, as a rebuild writing it anew does
+    let mended = GuestInvitationSummary {
+        joined: 1,
+        ..issued
+    };
+    catalog.remember(&mended).await;
+
+    // then: what was written again is listed
+    assert_eq!(
+        catalog.on("copy_loom").await,
+        vec![mended],
+        "a rebuild mends what is kept at the same version"
+    );
+}
+
+pub async fn every_invitation_kept_is_walked_in_the_order_of_its_id_and_counted(
+    catalog: &Committing<'_, impl GuestInvitationCatalog>,
+) {
+    // given: an invitation standing, one withdrawn and one deleted
+    let kept = [
+        an_invitation("copy_loom", 3_000, 1),
+        withdrawn(an_invitation("copy_loom", 1_000, 1), 1_500),
+        deleted(an_invitation("copy_weft", 2_000, 1), 2_500),
+    ];
+    for summary in &kept {
+        catalog.remember(summary).await;
+    }
+    let mut in_order: Vec<GuestInvitationId> = kept.iter().map(|summary| summary.id).collect();
+    in_order.sort_by_key(GuestInvitationId::to_string);
+
+    // when: they are walked two at a time
+    let first = catalog
+        .invitations
+        .ids_after(None, 2)
+        .await
+        .expect("walking should succeed");
+    let rest = catalog
+        .invitations
+        .ids_after(first.last().copied(), 2)
+        .await
+        .expect("walking should succeed");
+
+    // then: each comes once, in the order of its id
+    assert_eq!([first, rest].concat(), in_order);
+    // and: all three are counted
+    assert_eq!(
+        catalog
+            .invitations
+            .count()
+            .await
+            .expect("counting should succeed"),
+        3
+    );
+}
+
 pub async fn the_invitations_withdrawn_or_deleted_before_a_time_are_found_no_more_than_asked(
     catalog: &Committing<'_, impl GuestInvitationCatalog>,
 ) {

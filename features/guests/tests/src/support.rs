@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use axum::http::StatusCode;
 use axum::http::header::SET_COOKIE;
 use axum_test::{TestResponse, TestServer};
-use chores::InMemoryChoreLeases;
+use chores::{Chore, InMemoryChoreLeases};
 use clock::{Clock, FixedClock};
 use email::{AddressDigest, EmailAddress};
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, InMemoryEventStore, Version};
@@ -31,6 +31,7 @@ use messaging::{
 use outbox::{InMemoryOutbox, Outbox};
 use projects_support::InMemoryKnownProjects;
 use readings_support::{HearsReadingCopies, InMemoryKnownReadingCopies};
+use rebuilds_support::InMemoryRebuildRuns;
 use serde_json::{Value, json};
 use speech::Language;
 use time::{Duration, OffsetDateTime};
@@ -44,6 +45,9 @@ pub const NOW: i64 = 1_700_000_000;
 /// Where the tests' instance is served, as its configuration tells it.
 pub const SERVED_AT: &str = "https://weaveling.example.com";
 
+/// The chore the feature rebuilds its lists and copies with.
+const REBUILDING: &str = "rebuild-guests-lists";
+
 /// The guests feature wired as it runs, its messages delivered to its own listeners once a test lets them settle.
 pub struct Guests {
     pub core: GuestsCore,
@@ -52,6 +56,14 @@ pub struct Guests {
     pub mailbox: Arc<FakeMailbox>,
     /// The known guests of each project, as they are listed.
     pub known: Arc<guests_catalog::InMemoryKnownProjectGuestCatalog>,
+    /// The invitations to each subject, as they are listed.
+    pub invitations: Arc<InMemoryGuestInvitationCatalog>,
+    /// The guests who joined, as they are listed.
+    pub who_joined: Arc<InMemoryGuestCatalog>,
+    /// Where the rebuilds of its lists and copies stand.
+    pub rebuilds: Arc<InMemoryRebuildRuns>,
+    /// The chore that carries out the rebuilds of its lists and copies.
+    pub rebuilding: Arc<dyn Chore>,
     routes: Routes,
     outbox: Arc<InMemoryOutbox>,
     consuming: DeliveryConsumer,
@@ -288,15 +300,18 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
     let known = Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new(
         tombstones.clone(),
     ));
+    let invitations = Arc::new(InMemoryGuestInvitationCatalog::new(tombstones.clone()));
+    let who_joined = Arc::new(InMemoryGuestCatalog::new(tombstones.clone()));
+    let rebuilds = Arc::new(InMemoryRebuildRuns::new());
     let ports = guests_wiring::Ports {
         chore_leases: Arc::new(InMemoryChoreLeases::new()),
-        invitations: Arc::new(InMemoryGuestInvitationCatalog::new(tombstones.clone())),
+        invitations: invitations.clone(),
         accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
         projects: ProjectParts::of(Arc::new(InMemoryKnownProjects::new(tombstones.clone()))),
         reading_copies: ReadingCopyParts::of(Arc::new(InMemoryKnownReadingCopies::new(
             tombstones.clone(),
         ))),
-        guests: Arc::new(InMemoryGuestCatalog::new(tombstones.clone())),
+        guests: who_joined.clone(),
         known_project_guests: known.clone(),
         sessions: Arc::new(InMemoryGuestSessions::new()),
         invitation_events: invitation_events.clone(),
@@ -328,7 +343,7 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),
-        rebuilds: Arc::new(rebuilds_support::InMemoryRebuildRuns::new()),
+        rebuilds: rebuilds.clone(),
     };
     let context = Context {
         with_accounts: true,
@@ -344,11 +359,21 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
     dispatcher.listen(prevented.clone());
     let forgotten = Arc::new(HeardGuestsForgotten::default());
     dispatcher.listen(forgotten.clone());
+    let rebuilding = wired
+        .chores
+        .iter()
+        .find(|chore| chore.named() == REBUILDING)
+        .cloned()
+        .expect("the feature should wire the rebuild of its lists");
     let guests = Guests {
         core: guests_wiring::core(&ports, &context),
         clock: clock.clone(),
         mailbox,
         known,
+        invitations,
+        who_joined,
+        rebuilds,
+        rebuilding,
         routes: wired.routes,
         outbox,
         consuming: DeliveryConsumer::new(dispatcher, deliveries, clock),

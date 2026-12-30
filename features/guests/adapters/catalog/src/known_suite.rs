@@ -149,6 +149,70 @@ pub async fn a_newer_version_is_kept_and_an_older_one_heard_late_changes_nothing
     assert!(reachable(bench).await.is_empty());
 }
 
+pub async fn remembering_at_the_version_kept_writes_it_again<W: Workbench>(bench: &W) {
+    // given: priya kept at version 2, reachable
+    remembered(bench, &known(by_address("priya"), 2, true, 2_000)).await;
+
+    // when: she is remembered again at the same version, as a rebuild writing her anew does
+    let mended = KnownProjectGuestSummary {
+        name: Some(GuestName::kept("Priya R.".to_owned())),
+        ..known(by_address("priya"), 2, true, 2_000)
+    };
+    remembered(bench, &mended).await;
+
+    // then: she is listed as written again
+    assert_eq!(
+        reachable(bench).await,
+        vec![mended],
+        "a rebuild mends what is kept at the same version"
+    );
+}
+
+pub async fn every_known_guest_kept_is_walked_in_the_order_of_its_id_and_counted<W: Workbench>(
+    bench: &W,
+) {
+    // given: priya, marta's account and lena, who may not be invited again
+    let kept = [
+        known(by_address("priya"), 1, true, 2_000),
+        known(
+            KnownAs::Account(AccountId::from("account_marta")),
+            1,
+            true,
+            1_000,
+        ),
+        known(by_address("lena"), 1, false, 500),
+    ];
+    for summary in &kept {
+        remembered(bench, summary).await;
+    }
+    let mut in_order: Vec<KnownProjectGuestId> = kept.iter().map(|summary| summary.id).collect();
+    in_order.sort_by_key(KnownProjectGuestId::to_string);
+
+    // when: they are walked two at a time
+    let first = bench
+        .catalog()
+        .ids_after(None, 2)
+        .await
+        .expect("walking should succeed");
+    let rest = bench
+        .catalog()
+        .ids_after(first.last().copied(), 2)
+        .await
+        .expect("walking should succeed");
+
+    // then: each comes once, in the order of its id
+    assert_eq!([first, rest].concat(), in_order);
+    // and: all three are counted
+    assert_eq!(
+        bench
+            .catalog()
+            .count()
+            .await
+            .expect("counting should succeed"),
+        3
+    );
+}
+
 pub async fn a_known_guest_heard_of_late_after_being_forgotten_is_listed_only_once_they_join_again<
     W: Workbench,
 >(
@@ -266,6 +330,14 @@ macro_rules! known_conformance_case {
 
 macro_rules! known_conformance_tests {
     ($workbench:ty) => {
+        $crate::known_suite::known_conformance_case!(
+            $workbench,
+            remembering_at_the_version_kept_writes_it_again
+        );
+        $crate::known_suite::known_conformance_case!(
+            $workbench,
+            every_known_guest_kept_is_walked_in_the_order_of_its_id_and_counted
+        );
         $crate::known_suite::known_conformance_case!(
             $workbench,
             the_reachable_known_guests_are_listed_the_longest_not_contacted_first

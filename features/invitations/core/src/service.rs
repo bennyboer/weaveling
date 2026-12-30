@@ -126,6 +126,34 @@ impl InvitationService {
             .await?)
     }
 
+    /// The invitation as it stands, or none if nothing was ever recorded of it.
+    pub async fn latest_if_any(
+        &self,
+        within: Option<&mut Transaction>,
+        invitation: &InvitationId,
+    ) -> Result<Option<Standing<Invitation>>, InvitationsError> {
+        Ok(self
+            .events
+            .latest_if_any(within, &AggregateId::from(invitation))
+            .await?)
+    }
+
+    /// The ids of every invitation recorded, after `after`, in the order of their ids' bytes.
+    pub async fn ids_after(
+        &self,
+        after: Option<&InvitationId>,
+        at_most: u64,
+    ) -> Result<Vec<InvitationId>, InvitationsError> {
+        let after = after.map(AggregateId::from);
+
+        self.events
+            .streams(after.as_ref(), at_most)
+            .await?
+            .iter()
+            .map(|id| Ok(id.as_str().parse()?))
+            .collect()
+    }
+
     pub async fn withdraw(
         &self,
         transaction: &mut Transaction,

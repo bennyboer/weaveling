@@ -238,6 +238,63 @@ async fn remembered(catalog: &Committing<'_, impl InvitationCatalog>, summary: &
         .expect("remembering should succeed");
 }
 
+pub async fn remembering_at_the_version_kept_writes_it_again(
+    catalog: &Committing<'_, impl InvitationCatalog>,
+) {
+    // given: a remembered invitation
+    let summary = a_summary(an_id_at(1_000), "ada@example.com");
+    remembered(catalog, &summary).await;
+
+    // when: it is remembered again at the same version, as a rebuild writing it anew does
+    let mended = InvitationSummary {
+        until: clock::at(700_000),
+        retire_after: clock::at(700_000),
+        ..summary
+    };
+    remembered(catalog, &mended).await;
+
+    // then: what was written again is listed
+    assert_eq!(
+        listed(catalog).await,
+        vec![mended],
+        "a rebuild mends what is kept at the same version"
+    );
+}
+
+pub async fn every_invitation_kept_is_walked_in_the_order_of_its_id_and_counted(
+    catalog: &Committing<'_, impl InvitationCatalog>,
+) {
+    // given: an invitation to the instance, one into a project and one taken up
+    let kept = [
+        a_summary(an_id_at(3_000), "ada@example.com"),
+        a_summary_into("project_loom", Role::Reader, an_id_at(1_000)),
+        InvitationSummary {
+            outcome: Outcome::Accepted,
+            ..a_summary(an_id_at(2_000), "grace@example.com")
+        },
+    ];
+    for summary in &kept {
+        remembered(catalog, summary).await;
+    }
+    let mut in_order: Vec<InvitationId> = kept.iter().map(|summary| summary.id).collect();
+    in_order.sort_by_key(InvitationId::to_string);
+
+    // when: they are walked two at a time
+    let first = catalog
+        .ids_after(None, 2)
+        .await
+        .expect("walking should succeed");
+    let rest = catalog
+        .ids_after(first.last().copied(), 2)
+        .await
+        .expect("walking should succeed");
+
+    // then: each comes once, in the order of its id
+    assert_eq!([first, rest].concat(), in_order);
+    // and: all three are counted
+    assert_eq!(catalog.count().await.expect("counting should succeed"), 3);
+}
+
 pub async fn a_remembered_invitation_is_listed_as_it_was(
     catalog: &Committing<'_, impl InvitationCatalog>,
 ) {
@@ -798,6 +855,14 @@ macro_rules! catalog_conformance_case {
 #[macro_export]
 macro_rules! conformance_tests {
     ($workbench:ty) => {
+        $crate::catalog_conformance_case!(
+            $workbench,
+            remembering_at_the_version_kept_writes_it_again
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            every_invitation_kept_is_walked_in_the_order_of_its_id_and_counted
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             what_was_written_in_a_transaction_that_is_dropped_is_gone

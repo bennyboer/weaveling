@@ -4,6 +4,7 @@ use authorizing::AuthorizerError;
 use blocks_support::KnownBlocksError;
 use email::InvalidEmailAddress;
 use eventsourcing::ServiceError;
+use ids::InvalidId;
 use limits::{LimitReached, ThrottlesError};
 use projects_support::ProjectsError;
 use thiserror::Error;
@@ -16,6 +17,8 @@ use crate::invitation::InvitationError;
 
 #[derive(Debug, Error)]
 pub enum InvitationsError {
+    #[error(transparent)]
+    InvalidId(#[from] InvalidId),
     #[error("only an operator may do this")]
     NotAnOperator,
     #[error("only an owner of the project may do this")]

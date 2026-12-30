@@ -143,7 +143,7 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         let mut kept = self.write();
         if kept
             .get(&summary.id)
-            .is_none_or(|known| known.version < summary.version)
+            .is_none_or(|known| known.version <= summary.version)
         {
             kept.insert(summary.id, summary.clone());
         }
@@ -285,6 +285,27 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         due.truncate(at_most);
 
         Ok(due)
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<NoticeId>,
+        at_most: usize,
+    ) -> Result<Vec<NoticeId>, CatalogError> {
+        let mut found: Vec<NoticeId> = self
+            .read()
+            .keys()
+            .copied()
+            .filter(|id| after.is_none_or(|last| id.to_string() > last.to_string()))
+            .collect();
+        found.sort_by_key(NoticeId::to_string);
+        found.truncate(at_most);
+
+        Ok(found)
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        Ok(self.read().len() as u64)
     }
 
     async fn forget(

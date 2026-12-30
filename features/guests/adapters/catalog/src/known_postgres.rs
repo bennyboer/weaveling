@@ -33,7 +33,7 @@ const REMEMBER: &str = "
         with_guests = excluded.with_guests,
         reachable = excluded.reachable,
         last_contacted_at = excluded.last_contacted_at
-    WHERE known_project_guests.version < excluded.version
+    WHERE known_project_guests.version <= excluded.version
 ";
 
 const GUESTLESS_CONTACTED_BEFORE: &str = "
@@ -52,6 +52,11 @@ const REACHABLE_IN: &str = "
     WHERE project = $1 AND reachable = TRUE
     ORDER BY last_contacted_at, known
 ";
+
+const IDS_AFTER: &str =
+    "SELECT known FROM known_project_guests WHERE known > $1 ORDER BY known LIMIT $2";
+
+const COUNT: &str = "SELECT count(*) FROM known_project_guests";
 
 /// The guests each project knows, on Postgres.
 pub struct PostgresKnownProjectGuestCatalog {
@@ -203,6 +208,33 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
                 })
             })
             .collect()
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<KnownProjectGuestId>,
+        at_most: usize,
+    ) -> Result<Vec<KnownProjectGuestId>, CatalogError> {
+        let found: Vec<String> = sqlx::query_scalar(IDS_AFTER)
+            .bind(after.map(|last| last.to_string()).unwrap_or_default())
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        found
+            .iter()
+            .map(|id| id.parse().map_err(CatalogError::backend))
+            .collect()
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        let counted: i64 = sqlx::query_scalar(COUNT)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(counted.max(0) as u64)
     }
 }
 

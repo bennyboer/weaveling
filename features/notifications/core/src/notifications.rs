@@ -914,6 +914,62 @@ impl NotificationsCore {
             Ok(())
         })
     }
+
+    /// The ids of every notice recorded, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn notice_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: u64,
+    ) -> Result<Vec<NoticeId>, NotificationsError> {
+        let after: Option<NoticeId> = after.map(str::parse).transpose()?;
+        let after = after.as_ref().map(AggregateId::from);
+
+        self.notice_events
+            .streams(after.as_ref(), at_most)
+            .await?
+            .iter()
+            .map(|id| Ok(id.as_str().parse()?))
+            .collect()
+    }
+
+    /// The ids of every notice listed, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn catalogued_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: usize,
+    ) -> Result<Vec<NoticeId>, NotificationsError> {
+        let after = after.map(str::parse).transpose()?;
+
+        Ok(self.catalog.ids_after(after, at_most).await?)
+    }
+
+    /// How many notices are listed, for a rebuild to tell how far it is.
+    pub async fn catalogued_count(&self) -> Result<u64, NotificationsError> {
+        Ok(self.catalog.count().await?)
+    }
+
+    /// Lists a notice again from its stream, for a rebuild.
+    /// A notice whose stream is gone is forgotten.
+    pub async fn recatalogue(&self, notice: &str) -> Result<(), NotificationsError> {
+        let id: NoticeId = notice.parse()?;
+        let recorded = self
+            .notice_events
+            .latest_if_any(None, &AggregateId::from(&id))
+            .await?
+            .is_some();
+
+        transactions::retrying!(&*self.transactions, |transaction| {
+            if recorded {
+                self.catalogue(Some(transaction), &id).await?;
+            } else {
+                self.catalog
+                    .forget(transaction, &id, self.clock.now())
+                    .await?;
+            }
+
+            Ok::<_, NotificationsError>(())
+        })
+    }
 }
 
 impl NotificationsCore {

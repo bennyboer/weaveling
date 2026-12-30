@@ -81,7 +81,7 @@ impl KnownProjectGuestCatalog for InMemoryKnownProjectGuestCatalog {
         if known
             .kept
             .get(&summary.id)
-            .is_none_or(|kept| kept.version < summary.version)
+            .is_none_or(|kept| kept.version <= summary.version)
         {
             known.kept.insert(summary.id, summary.clone());
         }
@@ -141,6 +141,28 @@ impl KnownProjectGuestCatalog for InMemoryKnownProjectGuestCatalog {
         reachable.sort_by_key(|summary| (summary.last_contacted_at, summary.id));
 
         Ok(reachable)
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<KnownProjectGuestId>,
+        at_most: usize,
+    ) -> Result<Vec<KnownProjectGuestId>, CatalogError> {
+        let mut found: Vec<KnownProjectGuestId> = self
+            .read()
+            .kept
+            .keys()
+            .copied()
+            .filter(|id| after.is_none_or(|last| id.to_string() > last.to_string()))
+            .collect();
+        found.sort_by_key(KnownProjectGuestId::to_string);
+        found.truncate(at_most);
+
+        Ok(found)
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        Ok(self.read().kept.len() as u64)
     }
 }
 

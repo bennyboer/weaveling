@@ -96,7 +96,7 @@ impl InvitationCatalog for InMemoryInvitationCatalog {
         let mut kept = self.write();
         if kept
             .get(&summary.id)
-            .is_none_or(|known| known.version < summary.version)
+            .is_none_or(|known| known.version <= summary.version)
         {
             kept.insert(summary.id, summary.clone());
         }
@@ -174,6 +174,27 @@ impl InvitationCatalog for InMemoryInvitationCatalog {
             .take(at_most)
             .map(|summary| summary.id)
             .collect())
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<InvitationId>,
+        at_most: usize,
+    ) -> Result<Vec<InvitationId>, CatalogError> {
+        let mut found: Vec<InvitationId> = self
+            .read()
+            .keys()
+            .copied()
+            .filter(|id| after.is_none_or(|last| id.to_string() > last.to_string()))
+            .collect();
+        found.sort_by_key(InvitationId::to_string);
+        found.truncate(at_most);
+
+        Ok(found)
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        Ok(self.read().len() as u64)
     }
 
     async fn forget(

@@ -433,6 +433,59 @@ pub async fn a_version_heard_late_changes_nothing(catalog: &Committing<'_, impl 
     );
 }
 
+pub async fn remembering_at_the_version_kept_writes_it_again(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: a listed notice
+    let noted = a_summary("account_bo", 1_000, 1, false);
+    remembered(catalog, &noted).await;
+
+    // when: it is remembered again at the same version, as a rebuild writing it anew does
+    let mended = NoticeSummary {
+        channels: Channels::from([Channel::Bell, Channel::Mail]),
+        ..noted
+    };
+    remembered(catalog, &mended).await;
+
+    // then: what was written again is listed
+    assert_eq!(
+        open_for(catalog, "account_bo").await,
+        vec![mended],
+        "a rebuild mends what is kept at the same version"
+    );
+}
+
+pub async fn every_notice_kept_is_walked_in_the_order_of_its_id_and_counted(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: three notices for two accounts, one dismissed
+    let kept = [
+        a_summary("account_bo", 3_000, 1, false),
+        a_summary("account_bo", 1_000, 2, true),
+        a_summary("account_cy", 2_000, 1, false),
+    ];
+    for summary in &kept {
+        remembered(catalog, summary).await;
+    }
+    let mut in_order: Vec<NoticeId> = kept.iter().map(|summary| summary.id).collect();
+    in_order.sort_by_key(NoticeId::to_string);
+
+    // when: they are walked two at a time
+    let first = catalog
+        .ids_after(None, 2)
+        .await
+        .expect("walking should succeed");
+    let rest = catalog
+        .ids_after(first.last().copied(), 2)
+        .await
+        .expect("walking should succeed");
+
+    // then: each comes once, in the order of its id
+    assert_eq!([first, rest].concat(), in_order);
+    // and: all three are counted
+    assert_eq!(catalog.count().await.expect("counting should succeed"), 3);
+}
+
 pub async fn every_role_and_who_changed_it_read_back_as_they_were_kept(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
@@ -1231,6 +1284,14 @@ macro_rules! catalog_conformance_case {
 #[macro_export]
 macro_rules! conformance_tests {
     ($workbench:ty) => {
+        $crate::catalog_conformance_case!(
+            $workbench,
+            remembering_at_the_version_kept_writes_it_again
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            every_notice_kept_is_walked_in_the_order_of_its_id_and_counted
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             what_was_written_in_a_transaction_that_is_dropped_is_gone

@@ -30,7 +30,7 @@ const REMEMBER: &str = "
         asks_password = excluded.asks_password,
         withdrawn_at  = excluded.withdrawn_at,
         deleted_at    = excluded.deleted_at
-    WHERE guest_invitations.version < excluded.version
+    WHERE guest_invitations.version <= excluded.version
 ";
 
 const INVITATIONS_ON: &str = "
@@ -80,6 +80,11 @@ const DELETED_BEFORE: &str = "
 ";
 
 const FORGET_INVITATION: &str = "DELETE FROM guest_invitations WHERE invitation = ?1";
+
+const IDS_AFTER: &str =
+    "SELECT invitation FROM guest_invitations WHERE invitation > ?1 ORDER BY invitation LIMIT ?2";
+
+const COUNT: &str = "SELECT count(*) FROM guest_invitations";
 
 /// The invitations to each subject, on SQLite.
 pub struct SqliteGuestInvitationCatalog {
@@ -326,5 +331,32 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
             )
             .await
             .map_err(CatalogError::backend)
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<GuestInvitationId>,
+        at_most: usize,
+    ) -> Result<Vec<GuestInvitationId>, CatalogError> {
+        let found: Vec<String> = sqlx::query_scalar(IDS_AFTER)
+            .bind(after.map(|last| last.to_string()).unwrap_or_default())
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        found
+            .iter()
+            .map(|id| id.parse().map_err(CatalogError::backend))
+            .collect()
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        let counted: i64 = sqlx::query_scalar(COUNT)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(counted.max(0) as u64)
     }
 }

@@ -33,7 +33,7 @@ const REMEMBER: &str = "
         channels  = EXCLUDED.channels,
         noted_at  = EXCLUDED.noted_at,
         dismissed_at = EXCLUDED.dismissed_at
-    WHERE notices.version < EXCLUDED.version
+    WHERE notices.version <= EXCLUDED.version
 ";
 
 const OPEN_FOR: &str = "
@@ -54,6 +54,10 @@ const COUNT_OPEN_FOR: &str = "
       AND channels @> jsonb_build_array($2::text)
       AND (project IS NULL OR project NOT IN (SELECT id FROM tombstones WHERE kind = 'project'))
 ";
+
+const IDS_AFTER: &str = "SELECT notice FROM notices WHERE notice > $1 ORDER BY notice LIMIT $2";
+
+const COUNT: &str = "SELECT count(*) FROM notices";
 
 const NOTICES_OF: &str = "SELECT notice FROM notices WHERE account = $1 ORDER BY notice";
 
@@ -320,6 +324,34 @@ impl NoticeCatalog for PostgresNoticeCatalog {
                     .map_err(|_| kept::unreadable(format!("{id:?} is no notice")))
             })
             .collect()
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<NoticeId>,
+        at_most: usize,
+    ) -> Result<Vec<NoticeId>, CatalogError> {
+        sqlx::query_scalar::<_, String>(IDS_AFTER)
+            .bind(after.map(|last| last.to_string()).unwrap_or_default())
+            .bind(at_most as i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?
+            .into_iter()
+            .map(|id| {
+                id.parse::<NoticeId>()
+                    .map_err(|_| kept::unreadable(format!("{id:?} is no notice")))
+            })
+            .collect()
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        let counted: i64 = sqlx::query_scalar(COUNT)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(counted.max(0) as u64)
     }
 
     async fn forget(

@@ -15,8 +15,8 @@ use members_core::{
 use members_messaging::{
     CatalogueMembersListener, DisbandMembersOfDeletedProjectListener,
     FoundMembersOfStartedProjectListener, JoinByAcceptedInvitationListener,
-    LetGoOfDeletedAccountListener, RememberPicturesListener, RememberTrashedProjectsListener,
-    RememberWhoIsLeavingListener, RememberWhoSignedUpListener,
+    LetGoOfDeletedAccountListener, MemberCatalogRebuild, RememberPicturesListener,
+    RememberTrashedProjectsListener, RememberWhoIsLeavingListener, RememberWhoSignedUpListener,
 };
 use outbox::Outbox;
 use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildRuns};
@@ -43,7 +43,7 @@ pub struct Ports {
     pub authorizer: Arc<dyn Authorizer>,
     pub inbox: Arc<dyn Inbox>,
     pub outbox: Arc<dyn Outbox>,
-    /// Where the rebuild of its copy of the projects stands.
+    /// Where the rebuilds of its list and of its copy of the projects stand.
     pub rebuilds: Arc<dyn RebuildRuns>,
 }
 
@@ -278,8 +278,9 @@ impl Feature for MembersFeature {
         let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
         let broadcaster = Broadcaster::new();
         let members = core(ports, context);
-        let project_trash = members_messaging::PROJECT_TRASH.rebuilt(
+        let project_trash = members_messaging::PROJECT_TRASH.rebuilt_with(
             Self::NAME,
+            vec![Arc::new(MemberCatalogRebuild::new(members.clone()))],
             Keeping {
                 runs: ports.rebuilds.clone(),
                 transactions: ports.transactions.clone(),
@@ -440,7 +441,7 @@ mod tests {
                 "finish-member-rebuilds"
             ]
         );
-        // and: it forgets the members disbanded long ago, old hearings and old tombstones, and rebuilds its copy of the trash
+        // and: it forgets the members disbanded long ago, old hearings and old tombstones, and rebuilds its list and its copy of the trash
         assert_eq!(
             wired
                 .chores

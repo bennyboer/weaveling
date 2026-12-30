@@ -87,7 +87,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
         if kept
             .listed
             .get(&summary.id)
-            .is_none_or(|known| known.version < summary.version)
+            .is_none_or(|known| known.version <= summary.version)
         {
             kept.listed.insert(summary.id, summary.clone());
             kept.last_active
@@ -248,6 +248,28 @@ impl GuestCatalog for InMemoryGuestCatalog {
         joined.sort_by_key(|summary| (summary.joined_at, summary.id));
 
         Ok(joined)
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<GuestId>,
+        at_most: usize,
+    ) -> Result<Vec<GuestId>, CatalogError> {
+        let mut found: Vec<GuestId> = self
+            .kept()
+            .listed
+            .keys()
+            .copied()
+            .filter(|id| after.is_none_or(|last| id.to_string() > last.to_string()))
+            .collect();
+        found.sort_by_key(GuestId::to_string);
+        found.truncate(at_most);
+
+        Ok(found)
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        Ok(self.kept().listed.len() as u64)
     }
 }
 

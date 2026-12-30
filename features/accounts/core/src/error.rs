@@ -1,4 +1,5 @@
 use eventsourcing::ServiceError;
+use ids::InvalidId;
 use limits::ThrottlesError;
 use mailing::Unsent;
 use projects_support::ProjectsError;
@@ -20,6 +21,8 @@ use email::InvalidEmailAddress;
 
 #[derive(Debug, Error)]
 pub enum AccountsError {
+    #[error(transparent)]
+    InvalidId(#[from] InvalidId),
     #[error("there is nobody of this account to be seen")]
     ProfileNotThere,
     #[error(transparent)]

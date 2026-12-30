@@ -17,10 +17,26 @@ const CLAIM: &str = "
     VALUES ($1, $2)
     ON CONFLICT (project) DO UPDATE
     SET version = EXCLUDED.version
-    WHERE project_member_lists.version < EXCLUDED.version
+    WHERE project_member_lists.version <= EXCLUDED.version
 ";
 
 const FORGET_LIST: &str = "DELETE FROM project_member_lists WHERE project = $1";
+
+const PROJECTS_AFTER: &str = "
+    SELECT project FROM project_member_lists WHERE project > $1
+    UNION
+    SELECT project FROM memberships WHERE project > $1
+    ORDER BY project
+    LIMIT $2
+";
+
+const COUNT: &str = "
+    SELECT count(*) FROM (
+        SELECT project FROM project_member_lists
+        UNION
+        SELECT project FROM memberships
+    ) AS listed
+";
 
 const CLEAR: &str = "DELETE FROM memberships WHERE project = $1";
 
@@ -302,8 +318,37 @@ impl MembershipCatalog for PostgresMembershipCatalog {
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
+        sqlx::query(CLEAR)
+            .bind(project.as_str())
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
 
         Ok(())
+    }
+
+    async fn projects_after(
+        &self,
+        after: Option<ProjectLink>,
+        at_most: usize,
+    ) -> Result<Vec<ProjectLink>, CatalogError> {
+        let found: Vec<String> = sqlx::query_scalar(PROJECTS_AFTER)
+            .bind(after.map(|last| last.to_string()).unwrap_or_default())
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(found.into_iter().map(ProjectLink::from).collect())
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        let counted: i64 = sqlx::query_scalar(COUNT)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(counted.max(0) as u64)
     }
 }
 

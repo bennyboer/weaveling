@@ -78,6 +78,8 @@ impl CatalogError {
 /// `projects-support` lays a tombstone for it, which `forget-old-invitation-tombstones` forgets later.
 #[async_trait]
 pub trait InvitationCatalog: Send + Sync {
+    /// Keeps an invitation's summary, unless a newer version is kept or its tombstone is laid.
+    /// A summary at the version kept is written again, so a rebuild mends what went wrong.
     async fn remember(
         &self,
         transaction: &mut Transaction,
@@ -128,6 +130,17 @@ pub trait InvitationCatalog: Send + Sync {
         invitation: &InvitationId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
+
+    /// The ids of every invitation kept, however it stands, that come after `after`,
+    /// at most `at_most` of them, in the order of their ids' bytes.
+    async fn ids_after(
+        &self,
+        after: Option<InvitationId>,
+        at_most: usize,
+    ) -> Result<Vec<InvitationId>, CatalogError>;
+
+    /// How many invitations are kept, however they stand.
+    async fn count(&self) -> Result<u64, CatalogError>;
 }
 
 impl InvitationSummary {

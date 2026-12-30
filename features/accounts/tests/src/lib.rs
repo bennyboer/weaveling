@@ -11,6 +11,9 @@ mod deletion_api;
 mod account_cataloguing;
 
 #[cfg(test)]
+mod catalog_rebuilding;
+
+#[cfg(test)]
 mod account_service;
 
 #[cfg(test)]

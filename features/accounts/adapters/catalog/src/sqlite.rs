@@ -29,7 +29,7 @@ const REMEMBER: &str = "
         second_factor = excluded.second_factor,
         deletion_until = excluded.deletion_until,
         deletion_asked_by = excluded.deletion_asked_by
-    WHERE account_summaries.version < excluded.version
+    WHERE account_summaries.version <= excluded.version
 ";
 
 const LISTED_AFTER: &str = "
@@ -40,6 +40,11 @@ const LISTED_AFTER: &str = "
     ORDER BY account DESC
     LIMIT ?2
 ";
+
+const IDS_AFTER: &str =
+    "SELECT account FROM account_summaries WHERE account > ?1 ORDER BY account LIMIT ?2";
+
+const COUNT: &str = "SELECT count(*) FROM account_summaries";
 
 const FORGET_SUMMARY: &str = "DELETE FROM account_summaries WHERE account = ?1";
 
@@ -362,6 +367,33 @@ impl AccountCatalog for SqliteAccountCatalog {
             .fetch_all(&self.pool)
             .await
             .map_err(CatalogError::backend)
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<AccountId>,
+        at_most: usize,
+    ) -> Result<Vec<AccountId>, CatalogError> {
+        let found: Vec<String> = sqlx::query_scalar(IDS_AFTER)
+            .bind(after.map(|last| last.to_string()).unwrap_or_default())
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        found
+            .iter()
+            .map(|account| account.parse().map_err(CatalogError::backend))
+            .collect()
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        let counted: i64 = sqlx::query_scalar(COUNT)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(counted.max(0) as u64)
     }
 }
 

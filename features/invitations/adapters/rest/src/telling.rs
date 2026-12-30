@@ -109,6 +109,18 @@ impl InvitationCatalog for TellingInvitations {
         self.kept.forget(transaction, invitation, at).await
     }
 
+    async fn ids_after(
+        &self,
+        after: Option<InvitationId>,
+        at_most: usize,
+    ) -> Result<Vec<InvitationId>, CatalogError> {
+        self.kept.ids_after(after, at_most).await
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        self.kept.count().await
+    }
+
     async fn open_into(&self, project: &ProjectLink) -> Result<Vec<EmailAddress>, CatalogError> {
         self.kept.open_into(project).await
     }

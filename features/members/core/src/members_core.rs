@@ -483,6 +483,56 @@ impl MembersCore {
         })
     }
 
+    /// The projects whose members were recorded, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn recorded_projects_after(
+        &self,
+        after: Option<&str>,
+        at_most: u64,
+    ) -> Result<Vec<ProjectLink>, MembersCoreError> {
+        let after = after.map(ProjectLink::from);
+
+        self.service.projects_after(after.as_ref(), at_most).await
+    }
+
+    /// The projects whose members are listed, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn catalogued_projects_after(
+        &self,
+        after: Option<&str>,
+        at_most: usize,
+    ) -> Result<Vec<ProjectLink>, MembersCoreError> {
+        Ok(self
+            .catalog
+            .projects_after(after.map(ProjectLink::from), at_most)
+            .await?)
+    }
+
+    /// How many projects have their members listed, for a rebuild to tell how far it is.
+    pub async fn catalogued_count(&self) -> Result<u64, MembersCoreError> {
+        Ok(self.catalog.count().await?)
+    }
+
+    /// Lists a project's members again from their stream, for a rebuild.
+    /// The members of a project whose stream is gone are forgotten.
+    pub async fn recatalogue(&self, project: &str) -> Result<(), MembersCoreError> {
+        let project = ProjectLink::from(project);
+        let recorded = self.service.latest_if_any(&project).await?.is_some();
+
+        transactions::retrying!(&*self.transactions, |transaction| {
+            if recorded {
+                self.catalogue(Some(transaction), &project).await?;
+            } else {
+                self.catalog
+                    .forget_member_list(transaction, &project)
+                    .await?;
+                let authorizer = self.authorizer.clone();
+                let changed = project.as_str().to_owned();
+                transaction.after_commit(async move { authorizer.access_changed(&changed) });
+            }
+
+            Ok::<_, MembersCoreError>(())
+        })
+    }
+
     pub async fn remember_trash(
         &self,
         within: Option<&mut Transaction>,
