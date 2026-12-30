@@ -394,6 +394,16 @@
   }
 }
 
+/* With nothing to tell, there is no status bar: no mark of its own, and no view's note in it.
+   What reaches down to it then reaches the window's foot. */
+body:not(:has(.status-note, .status-bar :is(.rebuilds-chip, .alarm))) {
+  --status-bar: 0px;
+
+  .status-bar {
+    display: none;
+  }
+}
+
 .status-bar {
   position: sticky;
   bottom: 0;

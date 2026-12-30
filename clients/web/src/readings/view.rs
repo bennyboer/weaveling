@@ -435,11 +435,13 @@ impl CopyToRead {
     }
 }
 
-/// The switch below the text that marks feedback in it or not.
+/// The switch in the status bar that marks feedback in the text or not, among the tools at its left.
 fn marks_switched(marks: Switch) -> impl IntoView {
-    html::div()
-        .class("status-note")
-        .child(feedback_marks::marks_switch(marks))
+    html::div().class("status-note").child(
+        html::div()
+            .class("tools")
+            .child(feedback_marks::marks_switch(marks)),
+    )
 }
 
 /// Whether the contents and a copy's feedback both fit beside the text.

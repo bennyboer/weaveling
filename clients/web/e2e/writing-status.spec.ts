@@ -185,10 +185,15 @@ test("nothing in the status note moves as the saving comes and goes", async ({
   await openTheWritingView(page);
   const held = await holding(page, "PATCH", "**/api/outlines/*/sections/*");
   const count = statusNote(page).locator(".word-count");
-  const undo = statusNote(page).locator(".steps .undo");
-  // and: where the count and undo sit while all is saved
+  const saved = statusNote(page).locator(".save-state");
+  const placed = async () => {
+    const [counted, told] = [(await count.boundingBox())!, (await saved.boundingBox())!];
+
+    return [counted.x + counted.width, told.x];
+  };
+  // and: where the count ends and the saving begins while all is saved
   await expect(saveState(page)).toHaveText("All saved");
-  const before = [(await count.boundingBox())!.x, (await undo.boundingBox())!.x];
+  const before = await placed();
 
   // when: the heading is typed into, so the note says saving
   await heading(page, "Part One").click();
@@ -196,14 +201,14 @@ test("nothing in the status note moves as the saving comes and goes", async ({
   await page.keyboard.type("!");
   await expect(saveState(page)).toHaveText("Saving…");
 
-  // then: the count and undo stay where they were
-  expect([(await count.boundingBox())!.x, (await undo.boundingBox())!.x]).toEqual(before);
+  // then: they stay where they were
+  expect(await placed()).toEqual(before);
 
   // when: the server has it
   await savingUntilReleased(page, held);
 
   // then: they are still there
-  expect([(await count.boundingBox())!.x, (await undo.boundingBox())!.x]).toEqual(before);
+  expect(await placed()).toEqual(before);
 });
 
 test("a scene renamed in the margin is saving until the server has its title", async ({

@@ -79,6 +79,29 @@ test("the operator finds the way back through the account's menu", async ({
   ).toBeVisible();
 });
 
+test("an author who is not the operator sees no status bar while it has nothing to tell", async ({
+  page,
+}) => {
+  // given: an author signed in, the instance without an operator
+  await signedInWithNoOperatorYet(page);
+
+  // then: the page shows no status bar, though it is there to show one
+  await expect(page.locator(".status-bar")).toHaveCount(1);
+  await expect(page.locator(".status-bar")).toBeHidden();
+});
+
+test("the operator sees the status bar with its rebuilds", async ({ page }) => {
+  // given: the operator signed in
+  const server = await aServerWithAccounts(page);
+  server.operator = true;
+  await page.goto("/");
+  await signIn(page, ADA.email, HER_PASSWORD);
+
+  // then: the status bar is there, with the catalogs' rebuilds in it
+  await expect(page.locator(".status-bar")).toBeVisible();
+  await expect(page.locator(".status-bar .rebuilds-chip")).toBeVisible();
+});
+
 test("the hint stands apart from the field it explains", async ({ page }) => {
   // given: an author asked for the operator's code
   await signedInWithNoOperatorYet(page);
