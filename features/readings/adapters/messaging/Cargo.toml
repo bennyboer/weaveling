@@ -16,6 +16,7 @@ guests-support = { version = "0.1.0", path = "../../../../libraries/guests-suppo
 inbox = { version = "0.1.0", path = "../../../../libraries/inbox", package = "weaveling-inbox" }
 messaging = { version = "0.1.0", path = "../../../../libraries/messaging", package = "weaveling-messaging" }
 outbox = { version = "0.1.0", path = "../../../../libraries/outbox", package = "weaveling-outbox" }
+rebuilds-support = { version = "0.1.0", path = "../../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
 transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
 
 readings-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-readings-contract" }

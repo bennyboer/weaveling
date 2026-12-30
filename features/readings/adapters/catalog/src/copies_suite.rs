@@ -284,6 +284,37 @@ pub async fn the_copies_an_account_made_are_found_by_it_and_no_others(
     );
 }
 
+pub async fn every_reading_copy_kept_is_walked_in_the_order_of_its_id_and_counted(
+    catalog: &Committing<'_, impl ReadingCopyCatalog>,
+) {
+    // given: three reading copies of two projects
+    let kept = [
+        a_copy("project_loom", "For Lena", at(30)),
+        a_copy("project_loom", "For Hedy", at(10)),
+        a_copy("project_other", "Elsewhere", at(20)),
+    ];
+    for summary in &kept {
+        remembered(catalog, summary).await;
+    }
+    let mut in_order: Vec<ReadingCopyId> = kept.iter().map(|summary| summary.copy).collect();
+    in_order.sort_by_key(ReadingCopyId::to_string);
+
+    // when: they are walked two at a time
+    let first = catalog
+        .ids_after(None, 2)
+        .await
+        .expect("walking should succeed");
+    let rest = catalog
+        .ids_after(first.last().copied(), 2)
+        .await
+        .expect("walking should succeed");
+
+    // then: each comes once, in the order of its id
+    assert_eq!([first, rest].concat(), in_order);
+    // and: all three are counted
+    assert_eq!(catalog.count().await.expect("counting should succeed"), 3);
+}
+
 macro_rules! copies_conformance_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
@@ -299,6 +330,10 @@ macro_rules! copies_conformance_case {
 
 macro_rules! copies_conformance_tests {
     ($workbench:ty) => {
+        $crate::copies_suite::copies_conformance_case!(
+            $workbench,
+            every_reading_copy_kept_is_walked_in_the_order_of_its_id_and_counted
+        );
         $crate::copies_suite::copies_conformance_case!(
             $workbench,
             what_was_written_in_a_transaction_that_is_dropped_is_gone

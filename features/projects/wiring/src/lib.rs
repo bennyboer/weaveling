@@ -10,8 +10,8 @@ use projects_catalog::InMemoryProjectCatalog;
 use projects_contract::EVERY_PROJECT;
 use projects_core::{ProjectCatalog, ProjectEvent, ProjectStores, ProjectsCore};
 use projects_messaging::{
-    CatalogueProjectsListener, DeleteAbandonedProjectListener, ProjectRestatement,
-    RememberRolesListener, RememberStandingListener,
+    CatalogueProjectsListener, DeleteAbandonedProjectListener, ProjectCatalogRebuild,
+    ProjectRestatement, RememberRolesListener, RememberStandingListener,
 };
 use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
 use tombstones::ForgetOldTombstones;
@@ -32,7 +32,7 @@ pub struct Ports {
     pub tombstones: Arc<dyn Tombstones>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
-    /// Where the restatement of the projects stands.
+    /// Where the rebuilds of its lists and the restatement of the projects stand.
     pub rebuilds: Arc<dyn RebuildRuns>,
     pub throttles: Arc<dyn Throttles>,
     /// How many projects one account may start in each stretch of time.
@@ -81,12 +81,15 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let rebuild_lists = RebuildLists::of(
         "rebuild-project-lists",
         ProjectFeature::NAME,
-        vec![Arc::new(ProjectRestatement::new(
-            projects.clone(),
-            ports.outbox.clone(),
-            ports.transactions.clone(),
-            context.clock.clone(),
-        ))],
+        vec![
+            Arc::new(ProjectCatalogRebuild::new(projects.clone())),
+            Arc::new(ProjectRestatement::new(
+                projects.clone(),
+                ports.outbox.clone(),
+                ports.transactions.clone(),
+                context.clock.clone(),
+            )),
+        ],
         Keeping {
             runs: ports.rebuilds.clone(),
             transactions: ports.transactions.clone(),

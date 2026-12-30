@@ -17,6 +17,7 @@ live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveli
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 belongings = { version = "0.1.0", path = "../../../libraries/belongings", package = "weaveling-belongings" }
 projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
+rebuilds-support = { version = "0.1.0", path = "../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
 registry = { version = "0.1.0", path = "../../../libraries/registry", package = "weaveling-registry" }
 
 boards-contract = { version = "0.1.0", path = "../contract", package = "weaveling-boards-contract" }
@@ -29,8 +30,8 @@ transactions = { version = "0.1.0", path = "../../../libraries/transactions", pa
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "registry/postgres", "belongings/postgres", "projects-support/postgres", "tombstones/postgres", "boards-catalog/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "registry/sqlite", "belongings/sqlite", "projects-support/sqlite", "tombstones/sqlite", "boards-catalog/sqlite"]
+postgres = ["rebuilds-support/postgres", "dep:sqlx", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "registry/postgres", "belongings/postgres", "projects-support/postgres", "tombstones/postgres", "boards-catalog/postgres"]
+sqlite = ["rebuilds-support/sqlite", "dep:sqlx", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "registry/sqlite", "belongings/sqlite", "projects-support/sqlite", "tombstones/sqlite", "boards-catalog/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

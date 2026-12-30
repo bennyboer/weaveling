@@ -2,6 +2,7 @@ mod access;
 mod discarding;
 mod pinning;
 mod publishing;
+mod rebuilding;
 mod sweeping;
 
 pub use access::{RememberRolesListener, RememberStandingListener};
@@ -19,6 +20,7 @@ use boards_core::{BoardId, BoardsCore};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 pub use publishing::message_for;
+pub use rebuilding::{BOARD_CATALOG, BOARD_CATALOG_SHAPE, BoardCatalogRebuild};
 use transactions::Transaction;
 
 pub struct CatalogueBoardsListener {

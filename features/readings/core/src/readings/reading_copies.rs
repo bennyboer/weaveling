@@ -256,6 +256,65 @@ impl ReadingsCore {
         })
     }
 
+    /// The ids of every reading copy recorded, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn reading_copy_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: u64,
+    ) -> Result<Vec<ReadingCopyId>, ReadingsError> {
+        let after = after
+            .map(str::parse::<ReadingCopyId>)
+            .transpose()?
+            .map(|last| AggregateId::from(&last));
+
+        self.events
+            .streams(after.as_ref(), at_most)
+            .await?
+            .iter()
+            .map(|id| Ok(id.as_str().parse()?))
+            .collect()
+    }
+
+    /// The ids of every reading copy catalogued, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn catalogued_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: usize,
+    ) -> Result<Vec<ReadingCopyId>, ReadingsError> {
+        let after = after.map(str::parse).transpose()?;
+
+        Ok(self.copies.ids_after(after, at_most).await?)
+    }
+
+    /// How many reading copies are catalogued, for a rebuild to tell how far it is.
+    pub async fn catalogued_count(&self) -> Result<u64, ReadingsError> {
+        Ok(self.copies.count().await?)
+    }
+
+    /// Catalogues a reading copy again from its stream, for a rebuild.
+    /// A reading copy whose stream is gone is forgotten, and no guest is let in to it any longer.
+    pub async fn recatalogue(&self, reading_copy: &str) -> Result<(), ReadingsError> {
+        let id: ReadingCopyId = reading_copy.parse()?;
+        let recorded = self
+            .events
+            .latest_if_any(None, &AggregateId::from(&id))
+            .await?
+            .is_some();
+
+        transactions::retrying!(&*self.transactions, |transaction| {
+            if recorded {
+                self.catalogue(Some(transaction), &id).await?;
+            } else {
+                self.copies.forget(transaction, &id).await?;
+                self.guest_access
+                    .subject_gone(transaction, &guests::as_subject(&id), self.clock.now())
+                    .await?;
+            }
+
+            Ok::<_, ReadingsError>(())
+        })
+    }
+
     /// The copy as it stands in the transaction that changed it; once deleted, none.
     async fn standing_within(
         &self,

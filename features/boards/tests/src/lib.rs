@@ -2,6 +2,8 @@
 mod board_belonging;
 #[cfg(test)]
 mod board_cataloguing;
+#[cfg(test)]
+mod catalog_rebuilding;
 
 #[cfg(test)]
 mod board_tidying;

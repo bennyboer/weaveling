@@ -1,6 +1,7 @@
 mod abandoning;
 mod access;
 mod publishing;
+mod rebuilding;
 mod restatement;
 
 pub use abandoning::DeleteAbandonedProjectListener;
@@ -11,6 +12,7 @@ use messaging::{Failure, Message};
 use projects_contract::EVERY_PROJECT;
 use projects_core::{ProjectId, ProjectsCore};
 pub use publishing::message_for;
+pub use rebuilding::{PROJECT_CATALOG, PROJECT_CATALOG_SHAPE, ProjectCatalogRebuild};
 pub use restatement::{PROJECT_RESTATEMENT, PROJECT_RESTATEMENT_SHAPE, ProjectRestatement};
 use transactions::Transaction;
 

@@ -37,6 +37,10 @@ const COPIES_OF: &str = "
     ORDER BY made_at DESC, copy DESC
 ";
 
+const IDS_AFTER: &str = "SELECT copy FROM reading_copies WHERE copy > $1 ORDER BY copy LIMIT $2";
+
+const COUNT: &str = "SELECT count(*) FROM reading_copies";
+
 const MADE_BY: &str =
     "SELECT copy FROM reading_copies WHERE made_by_kind = 'account' AND made_by = $1";
 
@@ -125,6 +129,37 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
             .iter()
             .map(|row| kept_in(row).map_err(CatalogError::backend)?.summary())
             .collect()
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<ReadingCopyId>,
+        at_most: usize,
+    ) -> Result<Vec<ReadingCopyId>, CatalogError> {
+        let found: Vec<String> = sqlx::query_scalar(IDS_AFTER)
+            .bind(after.map(|last| last.to_string()).unwrap_or_default())
+            .bind(at_most as i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        found
+            .iter()
+            .map(|reading_copy| {
+                reading_copy
+                    .parse::<ReadingCopyId>()
+                    .map_err(|why| CatalogError::Backend(why.to_string().into()))
+            })
+            .collect()
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        let counted: i64 = sqlx::query_scalar(COUNT)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(counted.max(0) as u64)
     }
 
     async fn made_by(&self, account: &AccountId) -> Result<Vec<ReadingCopyId>, CatalogError> {

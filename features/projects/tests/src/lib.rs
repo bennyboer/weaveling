@@ -2,6 +2,9 @@
 mod access_heard;
 
 #[cfg(test)]
+mod catalog_rebuilding;
+
+#[cfg(test)]
 mod abandoning;
 
 #[cfg(test)]

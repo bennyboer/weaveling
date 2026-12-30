@@ -4,7 +4,7 @@ use access::{AccessAuthorizer, InMemoryAccess, KnownAccess};
 use accounts_support::InMemoryAccountPeople;
 use admission::Routes;
 use axum_test::TestServer;
-use chores::InMemoryChoreLeases;
+use chores::{Chore, InMemoryChoreLeases};
 use clock::Clock;
 use eventsourcing::{Agent, InMemoryEventStore};
 use guests_support::InMemoryGuestAccess;
@@ -15,11 +15,14 @@ use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Liste
 use outbox::{InMemoryOutbox, Outbox};
 use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
 use readings_core::{AccountParts, KnownBooks, KnownSceneTexts, ReadingCopyEvent, ReadingsCore};
+use rebuilds_support::InMemoryRebuildRuns;
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
 use wiring::{Context, Heard, Messaging, Secrets};
 
 use crate::sample::SampleBook;
+
+const REBUILDING: &str = "rebuild-reading-lists";
 
 /// The projects the tests work in, heard of as started.
 pub const STARTED: &[&str] = &["project_1", "project_2", "project_loom"];
@@ -59,11 +62,13 @@ impl Bench {
             readings_messaging::message_for,
         ));
         let guest_access = Arc::new(InMemoryGuestAccess::new(self.tombstones.clone()));
+        let reading_copy_catalog = Arc::new(InMemoryReadingCopyCatalog::new());
+        let rebuilds = Arc::new(InMemoryRebuildRuns::new());
         let ports = readings_wiring::Ports {
             chore_leases: Arc::new(InMemoryChoreLeases::new()),
             books: self.books,
             scene_texts: self.scene_texts,
-            copies: Arc::new(InMemoryReadingCopyCatalog::new()),
+            copies: reading_copy_catalog.clone(),
             accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(
                 self.tombstones.clone(),
             ))),
@@ -80,6 +85,7 @@ impl Bench {
             throttles: Arc::new(InMemoryThrottles::default()),
             making_reading_copies: readings_core::MAKING_READING_COPIES_ALLOWED,
             reading_copies_each_project: readings_core::READING_COPIES_PER_PROJECT.most(),
+            rebuilds: rebuilds.clone(),
         };
         let context = Context {
             with_accounts: self.with_accounts,
@@ -95,6 +101,12 @@ impl Bench {
         for listener in &wired.listeners {
             dispatcher.listen(listener.clone());
         }
+        let rebuilding = wired
+            .chores
+            .iter()
+            .find(|chore| chore.named() == REBUILDING)
+            .cloned()
+            .expect("the feature should wire the rebuild of its lists");
 
         Wired {
             readings: readings_wiring::core(&ports, &context, live::Teller::new(broadcaster)),
@@ -104,6 +116,9 @@ impl Bench {
             listeners: wired.listeners,
             contents,
             guest_access,
+            reading_copy_catalog,
+            rebuilds,
+            rebuilding,
             events,
             outbox,
             consuming: DeliveryConsumer::new(dispatcher, deliveries, context.clock.clone()),
@@ -133,6 +148,9 @@ pub struct Wired {
     pub listeners: Vec<Arc<dyn Listener>>,
     pub contents: Arc<InMemoryReadingCopyContents>,
     pub guest_access: Arc<InMemoryGuestAccess>,
+    pub reading_copy_catalog: Arc<InMemoryReadingCopyCatalog>,
+    pub rebuilds: Arc<InMemoryRebuildRuns>,
+    pub rebuilding: Arc<dyn Chore>,
     pub events: Arc<InMemoryEventStore<ReadingCopyEvent>>,
     outbox: Arc<InMemoryOutbox>,
     consuming: DeliveryConsumer,

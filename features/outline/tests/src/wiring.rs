@@ -5,7 +5,7 @@ use access::{AccessAuthorizer, AccessError, HearsAccess, InMemoryAccess, KnownAc
 use admission::Routes;
 use async_trait::async_trait;
 use belongings::InMemoryBelongings;
-use chores::InMemoryChoreLeases;
+use chores::{Chore, InMemoryChoreLeases};
 use clock::Clock;
 use eventsourcing::{AccountId, InMemoryEventStore, Version};
 use inbox::InMemoryInbox;
@@ -19,6 +19,7 @@ use outline_catalog::InMemoryOutlineCatalog;
 use outline_contract::{OutlineStateDTO, STATE_CHANGED};
 use outline_core::{OutlineEvent, OutlinesCore};
 use projects_support::InMemoryKnownProjects;
+use rebuilds_support::InMemoryRebuildRuns;
 use registry::InMemoryRegistry;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
@@ -35,6 +36,7 @@ const REMEMBERING_PROJECTS_OF_IDEAS: &str = "outline-remember-projects-of-ideas"
 const REMEMBERING_PROJECTS_OF_SCENES: &str = "outline-remember-projects-of-scenes";
 const REMEMBERING_ROLES: &str = "outline-remember-roles";
 const REMEMBERING_STANDING: &str = "outline-remember-standing";
+const REBUILDING: &str = "rebuild-outline-lists";
 
 /// Who may do what, as the feature heard it, where the projects the tests work in were started.
 /// It fails while the list is down.
@@ -277,6 +279,8 @@ pub struct Wired {
     pub remembering_projects_of_scenes: Arc<dyn Listener>,
     pub remembering_roles: Arc<dyn Listener>,
     pub remembering_standing: Arc<dyn Listener>,
+    pub rebuilds: Arc<InMemoryRebuildRuns>,
+    pub rebuilding: Arc<dyn Chore>,
     pub access: Arc<WhoMayDoWhat>,
     pub states: Arc<StatesTold>,
     pub clock: Arc<dyn Clock>,
@@ -318,6 +322,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
     let belongings = Arc::new(InMemoryBelongings::new(tombstones.clone()));
     let catalog = Arc::new(InMemoryOutlineCatalog::new(tombstones.clone()));
     let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
+    let rebuilds = Arc::new(InMemoryRebuildRuns::new());
     let ports = outline_wiring::Ports {
         chore_leases: Arc::new(InMemoryChoreLeases::new()),
         events: store.clone(),
@@ -332,6 +337,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),
+        rebuilds: rebuilds.clone(),
     };
     let context = Context {
         with_accounts,
@@ -368,6 +374,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
                         inbox: Arc::new(InMemoryInbox::new(clock.clone())),
                     },
                     outbox: outbox.clone(),
+                    rebuilds: Arc::new(InMemoryRebuildRuns::new()),
                 },
                 &Context {
                     with_accounts,
@@ -403,6 +410,12 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
     let remembering_projects_of_scenes = named(REMEMBERING_PROJECTS_OF_SCENES);
     let remembering_roles = named(REMEMBERING_ROLES);
     let remembering_standing = named(REMEMBERING_STANDING);
+    let rebuilding = wired
+        .chores
+        .iter()
+        .find(|chore| chore.named() == REBUILDING)
+        .cloned()
+        .expect("the feature should wire the rebuild of its lists");
 
     Wired {
         outlines: outline_wiring::core(&ports, &context),
@@ -428,6 +441,8 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         remembering_projects_of_scenes,
         remembering_roles,
         remembering_standing,
+        rebuilds,
+        rebuilding,
         access,
         states,
         clock: context.clock.clone(),

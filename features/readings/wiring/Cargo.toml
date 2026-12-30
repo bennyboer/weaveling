@@ -18,6 +18,7 @@ accounts-support = { version = "0.1.0", path = "../../../libraries/accounts-supp
 guests-support = { version = "0.1.0", path = "../../../libraries/guests-support", package = "weaveling-guests-support" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
+rebuilds-support = { version = "0.1.0", path = "../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 
 readings-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-readings-catalog" }
@@ -27,8 +28,8 @@ readings-rest = { version = "0.1.0", path = "../adapters/rest", package = "weave
 readings-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-readings-store" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "readings-catalog/postgres", "transactions/postgres", "accounts-support/postgres", "guests-support/postgres", "tombstones/postgres", "trash-support/postgres", "limits/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "readings-catalog/sqlite", "transactions/sqlite", "accounts-support/sqlite", "guests-support/sqlite", "tombstones/sqlite", "trash-support/sqlite", "limits/sqlite"]
+postgres = ["rebuilds-support/postgres", "dep:sqlx", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "readings-catalog/postgres", "transactions/postgres", "accounts-support/postgres", "guests-support/postgres", "tombstones/postgres", "trash-support/postgres", "limits/postgres"]
+sqlite = ["rebuilds-support/sqlite", "dep:sqlx", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "readings-catalog/sqlite", "transactions/sqlite", "accounts-support/sqlite", "guests-support/sqlite", "tombstones/sqlite", "trash-support/sqlite", "limits/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

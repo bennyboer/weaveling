@@ -14,6 +14,7 @@ mod page;
 mod pending;
 mod pending_drafts;
 mod reading;
+pub(crate) mod rebuilding;
 mod remembered;
 mod status;
 pub(crate) mod sweeping;

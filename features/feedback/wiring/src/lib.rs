@@ -18,11 +18,11 @@ use feedback_core::{
 use feedback_messaging::{
     CatalogueFeedbackListener, CatalogueWatchesListener, DropDraftsOfDeletedAccountListener,
     DropDraftsOfGuestsGoneListener, EraseCommentsOfDeletedAccountListener,
-    EraseCommentsOfGuestsForgottenListener, EraseOrphanedFeedbackListener,
+    EraseCommentsOfGuestsForgottenListener, EraseOrphanedFeedbackListener, FeedbackCatalogRebuild,
     LetGuestsGiveFeedbackListener, RememberAccountNamesListener, RememberGuestNamesListener,
     RememberKnownProjectGuestsListener, RememberReadingCopiesListener, RememberRolesListener,
     RememberStandingListener, SettleLeftByWriterGoneListener, StopWatchingDeletedThreadsListener,
-    SweepFeedbackOfDeletedReadingCopyListener, WatchReadingCopiesMadeListener,
+    SweepFeedbackOfDeletedReadingCopyListener, WatchCatalogRebuild, WatchReadingCopiesMadeListener,
     WatchThreadsWrittenInListener,
 };
 use feedback_rest::{GivenFeedbackChanges, TellingFollowers};
@@ -31,6 +31,7 @@ use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles};
 use live::{Broadcaster, Teller};
 use outbox::{InMemoryOutbox, Outbox};
 use readings_support::InMemoryKnownReadingCopies;
+use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -127,6 +128,8 @@ pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
+    /// Where the rebuilds of its lists stand.
+    pub rebuilds: Arc<dyn RebuildRuns>,
     pub throttles: Arc<dyn Throttles>,
     /// How many pieces of feedback one account or guest may give in each stretch of time.
     pub giving_feedback: RateLimit,
@@ -176,6 +179,27 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
             .await?,
     );
 
+    let rebuild_lists = RebuildLists::of(
+        "rebuild-feedback-lists",
+        FeedbackFeature::NAME,
+        vec![
+            Arc::new(FeedbackCatalogRebuild::new(
+                feedback.clone(),
+                ports.outbox.clone(),
+                ports.transactions.clone(),
+                context.clock.clone(),
+            )),
+            Arc::new(WatchCatalogRebuild::new(feedback.clone())),
+        ],
+        Keeping {
+            runs: ports.rebuilds.clone(),
+            transactions: ports.transactions.clone(),
+            outbox: ports.outbox.clone(),
+            clock: context.clock.clone(),
+        },
+    );
+    let start_rebuilds = rebuild_lists.on_request("start-feedback-rebuilds");
+
     let wired = Wired::serving(feedback_rest::router(feedback.clone()))
         .followed_live(vec![feedback_rest::topic(feedback.clone(), broadcaster)])
         .listening(vec![
@@ -216,6 +240,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
             Arc::new(EraseCommentsOfDeletedAccountListener::new(feedback.clone())),
             Arc::new(hearing.inboxed(RememberRolesListener::new(feedback.clone()))),
             Arc::new(hearing.inboxed(RememberStandingListener::new(feedback.clone()))),
+            Arc::new(start_rebuilds),
         ])
         .doing_chores(vec![
             Arc::new(ForgetEndedStreams::of(
@@ -248,6 +273,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
                 ports.throttles.clone(),
                 context.clock.clone(),
             )),
+            Arc::new(rebuild_lists),
         ]);
 
     Ok(wired)
@@ -320,6 +346,7 @@ async fn kept_in_memory(
         transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
         heard: Heard::in_memory(FeedbackFeature::NAME, context, snapshots).await?,
         outbox,
+        rebuilds: Arc::new(InMemoryRebuildRuns::new()),
         throttles: Arc::new(InMemoryThrottles::default()),
         giving_feedback: feedback_core::GIVING_FEEDBACK_ALLOWED,
     })
@@ -384,6 +411,7 @@ impl Feature for FeedbackFeature {
             transactions,
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
+            rebuilds: Arc::new(rebuilds_support::PostgresRebuildRuns::new(pool.clone())),
             throttles: Arc::new(limits::PostgresThrottles::new(pool)),
             giving_feedback: feedback_core::GIVING_FEEDBACK_ALLOWED,
         })
@@ -401,6 +429,7 @@ impl Feature for FeedbackFeature {
             guests_support::postgres::migrations(),
             readings_support::postgres::migrations(),
             tombstones::postgres::migrations(),
+            rebuilds_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -452,6 +481,7 @@ impl Feature for FeedbackFeature {
             transactions,
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
+            rebuilds: Arc::new(rebuilds_support::SqliteRebuildRuns::new(pool.clone())),
             throttles: Arc::new(limits::SqliteThrottles::new(pool)),
             giving_feedback: feedback_core::GIVING_FEEDBACK_ALLOWED,
         })
@@ -469,6 +499,7 @@ impl Feature for FeedbackFeature {
             guests_support::sqlite::migrations(),
             readings_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
+            rebuilds_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

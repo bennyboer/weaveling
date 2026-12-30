@@ -81,6 +81,11 @@ const FIND_GIVER: &str = "
     LIMIT 1
 ";
 
+const IDS_AFTER: &str =
+    "SELECT feedback FROM feedback WHERE feedback > ?1 ORDER BY feedback LIMIT ?2";
+
+const COUNT: &str = "SELECT count(*) FROM feedback";
+
 const DRAFTS_ON: &str = "SELECT feedback FROM feedback WHERE subject_kind = ?1 AND subject_id = ?2 AND submitted_at IS NULL AND (?3 IS NULL OR feedback > ?3) ORDER BY feedback LIMIT ?4";
 
 const GIVEN_BY: &str = "SELECT feedback FROM feedback WHERE written_by_kind = ?1 AND written_by_id = ?2 AND submitted_at IS NOT NULL AND (?3 IS NULL OR feedback > ?3) ORDER BY feedback LIMIT ?4";
@@ -360,6 +365,33 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         .iter()
         .map(to_catalogued_feedback)
         .collect()
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<FeedbackId>,
+        at_most: usize,
+    ) -> Result<Vec<FeedbackId>, CatalogError> {
+        let found: Vec<String> = sqlx::query_scalar(IDS_AFTER)
+            .bind(after.map(|last| last.to_string()).unwrap_or_default())
+            .bind(at_most as i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        found
+            .iter()
+            .map(|piece| FeedbackId::from_str(piece).map_err(CatalogError::backend))
+            .collect()
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        let counted: i64 = sqlx::query_scalar(COUNT)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(counted.max(0) as u64)
     }
 
     async fn drafts_of(

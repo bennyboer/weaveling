@@ -23,6 +23,18 @@ const IN_PROJECT: &str = "
     ORDER BY board
 ";
 
+const IDS_AFTER: &str = "
+    SELECT board FROM board_summaries WHERE board > ?1
+    UNION
+    SELECT board FROM board_ideas WHERE board > ?1
+    ORDER BY board
+    LIMIT ?2
+";
+
+const COUNT: &str = "
+    SELECT count(*) FROM (SELECT board FROM board_summaries UNION SELECT board FROM board_ideas) kept
+";
+
 const LET_GO: &str = "DELETE FROM board_ideas WHERE board = ?1";
 
 const HOLD: &str = "
@@ -126,6 +138,33 @@ impl BoardCatalog for SqliteBoardCatalog {
                 })
             })
             .collect()
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<BoardId>,
+        at_most: usize,
+    ) -> Result<Vec<BoardId>, CatalogError> {
+        let found: Vec<String> = sqlx::query_scalar(IDS_AFTER)
+            .bind(after.map(|last| last.to_string()).unwrap_or_default())
+            .bind(at_most as i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        found
+            .iter()
+            .map(|board| board.parse().map_err(CatalogError::backend))
+            .collect()
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        let counted: i64 = sqlx::query_scalar(COUNT)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(counted.max(0) as u64)
     }
 
     async fn holds(

@@ -71,7 +71,7 @@ impl ProjectCatalog for InMemoryProjectCatalog {
         let mut listed = self.write();
         if listed
             .get(&summary.id)
-            .is_none_or(|known| known.version < summary.version)
+            .is_none_or(|known| known.version <= summary.version)
         {
             listed.insert(summary.id, summary.clone());
         }
@@ -115,6 +115,23 @@ impl ProjectCatalog for InMemoryProjectCatalog {
             .cloned()
             .collect();
         found.sort_by_key(|summary| (summary.trashed_until, summary.id));
+
+        Ok(found)
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<ProjectId>,
+        at_most: usize,
+    ) -> Result<Vec<ProjectId>, CatalogError> {
+        let mut found: Vec<ProjectId> = self
+            .read()
+            .keys()
+            .copied()
+            .filter(|id| after.is_none_or(|last| id.to_string() > last.to_string()))
+            .collect();
+        found.sort_by_key(ProjectId::to_string);
+        found.truncate(at_most);
 
         Ok(found)
     }

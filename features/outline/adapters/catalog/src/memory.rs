@@ -87,6 +87,21 @@ impl InMemoryOutlineCatalog {
         }
     }
 
+    fn kept(&self) -> HashSet<OutlineId> {
+        let mut kept: HashSet<OutlineId> = self.read().keys().copied().collect();
+        let attached = self.read_attachments();
+        kept.extend(
+            attached
+                .by_outline
+                .iter()
+                .filter(|(_, held)| !held.is_empty())
+                .map(|(outline, _)| *outline),
+        );
+        kept.extend(attached.indexed_as_of.keys().copied());
+
+        kept
+    }
+
     fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
         let listed = self
             .listed
@@ -170,6 +185,26 @@ impl OutlineCatalog for InMemoryOutlineCatalog {
         Ok(found)
     }
 
+    async fn ids_after(
+        &self,
+        after: Option<OutlineId>,
+        at_most: usize,
+    ) -> Result<Vec<OutlineId>, CatalogError> {
+        let mut found: Vec<OutlineId> = self
+            .kept()
+            .into_iter()
+            .filter(|id| after.is_none_or(|last| id.to_string() > last.to_string()))
+            .collect();
+        found.sort_by_key(OutlineId::to_string);
+        found.truncate(at_most);
+
+        Ok(found)
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        Ok(self.kept().len() as u64)
+    }
+
     async fn holds(
         &self,
         transaction: &mut Transaction,
@@ -183,7 +218,7 @@ impl OutlineCatalog for InMemoryOutlineCatalog {
             if attached
                 .indexed_as_of
                 .get(&outline)
-                .is_some_and(|indexed| *indexed >= version)
+                .is_some_and(|indexed| *indexed > version)
             {
                 return Ok(());
             }

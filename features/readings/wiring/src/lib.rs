@@ -21,11 +21,12 @@ use readings_core::{
 use readings_messaging::{
     CatalogueReadingCopiesListener, DeleteCopiesOfDeletedProjectListener,
     ForgetMakersOfDeletedAccountsListener, KeepBookLanguagesListener, KeepBookTitlesListener,
-    KeepOutlinesListener, KeepSceneTextsListener, LetGuestsReadListener,
+    KeepOutlinesListener, KeepSceneTextsListener, LetGuestsReadListener, ReadingCopyCatalogRebuild,
     RememberAccountNamesListener, RememberRolesListener, RememberStandingListener,
     SweepCopiesOfDeletedProjectListener,
 };
 use readings_rest::BookChanges;
+use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -84,6 +85,8 @@ pub struct Ports {
     pub making_reading_copies: RateLimit,
     /// How many reading copies one project may have.
     pub reading_copies_each_project: usize,
+    /// Where the rebuilds of its lists stand.
+    pub rebuilds: Arc<dyn RebuildRuns>,
 }
 
 /// The core, telling whoever follows a book through the teller.
@@ -136,6 +139,19 @@ pub async fn wire_telling(
             .await?,
     );
 
+    let rebuild_lists = RebuildLists::of(
+        "rebuild-reading-lists",
+        ReadingsFeature::NAME,
+        vec![Arc::new(ReadingCopyCatalogRebuild::new(readings.clone()))],
+        Keeping {
+            runs: ports.rebuilds.clone(),
+            transactions: ports.transactions.clone(),
+            outbox: ports.outbox.clone(),
+            clock: context.clock.clone(),
+        },
+    );
+    let start_rebuilds = rebuild_lists.on_request("start-reading-rebuilds");
+
     let wired = Wired::serving(readings_rest::router(readings.clone()))
         .followed_live(vec![readings_rest::topic(readings.clone(), broadcaster)])
         .listening(vec![
@@ -154,6 +170,7 @@ pub async fn wire_telling(
                 context.clock.clone(),
             ))),
             Arc::new(DeleteCopiesOfDeletedProjectListener::new(readings.clone())),
+            Arc::new(start_rebuilds),
         ])
         .doing_chores(vec![
             Arc::new(ForgetEndedStreams::of(
@@ -183,6 +200,7 @@ pub async fn wire_telling(
                 ports.throttles.clone(),
                 context.clock.clone(),
             )),
+            Arc::new(rebuild_lists),
         ]);
 
     Ok(wired)
@@ -263,6 +281,7 @@ impl Feature for ReadingsFeature {
             throttles: Arc::new(InMemoryThrottles::default()),
             making_reading_copies: readings_core::MAKING_READING_COPIES_ALLOWED,
             reading_copies_each_project: readings_core::READING_COPIES_PER_PROJECT.most(),
+            rebuilds: Arc::new(InMemoryRebuildRuns::new()),
         })
     }
 
@@ -301,6 +320,7 @@ impl Feature for ReadingsFeature {
             transactions,
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
+            rebuilds: Arc::new(rebuilds_support::PostgresRebuildRuns::new(pool.clone())),
             throttles: Arc::new(limits::PostgresThrottles::new(pool)),
             making_reading_copies: readings_core::MAKING_READING_COPIES_ALLOWED,
             reading_copies_each_project: readings_core::READING_COPIES_PER_PROJECT.most(),
@@ -319,6 +339,7 @@ impl Feature for ReadingsFeature {
             guests_support::postgres::migrations(),
             tombstones::postgres::migrations(),
             trash_support::postgres::migrations(),
+            rebuilds_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -360,6 +381,7 @@ impl Feature for ReadingsFeature {
             transactions,
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
+            rebuilds: Arc::new(rebuilds_support::SqliteRebuildRuns::new(pool.clone())),
             throttles: Arc::new(limits::SqliteThrottles::new(pool)),
             making_reading_copies: readings_core::MAKING_READING_COPIES_ALLOWED,
             reading_copies_each_project: readings_core::READING_COPIES_PER_PROJECT.most(),
@@ -378,6 +400,7 @@ impl Feature for ReadingsFeature {
             guests_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
             trash_support::sqlite::migrations(),
+            rebuilds_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())
@@ -485,8 +508,8 @@ mod tests {
         }
 
         // when: its chores are looked at
-        let [ended, due, tombstones, hearings, tries] = wired.chores.as_slice() else {
-            panic!("the feature hands over five chores");
+        let [ended, due, tombstones, hearings, tries, rebuilding] = wired.chores.as_slice() else {
+            panic!("the feature hands over six chores");
         };
 
         // then: one forgets the copies deleted long ago
@@ -496,6 +519,8 @@ mod tests {
         assert_eq!(tombstones.named(), "forget-old-readings-tombstones");
         assert_eq!(hearings.named(), "forget-old-readings-hearings");
         assert_eq!(tries.named(), "forget-old-readings-tries");
+        // and: one rebuilds its lists
+        assert_eq!(rebuilding.named(), "rebuild-reading-lists");
         // and: the tombstones chore forgets only the long gone scene and the long gone account
         assert_eq!(
             tombstones

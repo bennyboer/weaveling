@@ -51,6 +51,19 @@ impl InMemoryBoardCatalog {
         self.pins.write().expect("board catalog lock poisoned")
     }
 
+    fn kept(&self) -> HashSet<BoardId> {
+        let mut kept: HashSet<BoardId> = self.read().keys().copied().collect();
+        kept.extend(
+            self.read_pins()
+                .by_board
+                .iter()
+                .filter(|(_, held)| !held.is_empty())
+                .map(|(board, _)| *board),
+        );
+
+        kept
+    }
+
     fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
         let listed = self
             .listed
@@ -130,6 +143,26 @@ impl BoardCatalog for InMemoryBoardCatalog {
         found.sort_by_key(|summary| summary.id);
 
         Ok(found)
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<BoardId>,
+        at_most: usize,
+    ) -> Result<Vec<BoardId>, CatalogError> {
+        let mut found: Vec<BoardId> = self
+            .kept()
+            .into_iter()
+            .filter(|id| after.is_none_or(|last| id.to_string() > last.to_string()))
+            .collect();
+        found.sort_by_key(BoardId::to_string);
+        found.truncate(at_most);
+
+        Ok(found)
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        Ok(self.kept().len() as u64)
     }
 
     async fn holds(

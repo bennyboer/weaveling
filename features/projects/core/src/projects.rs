@@ -394,9 +394,39 @@ impl ProjectsCore {
         self.service.standing_of(&project.parse()?).await
     }
 
-    /// How many projects are catalogued, in the trash or not, to tell how far the restatement is.
+    /// How many projects are catalogued, in the trash or not, to tell how far a rebuild is.
     pub async fn catalogued_count(&self) -> Result<u64, ProjectsError> {
         Ok(self.catalog.count().await?)
+    }
+
+    /// The ids of every project catalogued, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn catalogued_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: usize,
+    ) -> Result<Vec<ProjectId>, ProjectsError> {
+        let after = after.map(str::parse).transpose()?;
+
+        Ok(self.catalog.ids_after(after, at_most).await?)
+    }
+
+    /// Catalogues a project again from its stream, for a rebuild.
+    /// A project whose stream is gone is forgotten.
+    pub async fn recatalogue(&self, project: &str) -> Result<(), ProjectsError> {
+        let id: ProjectId = project.parse()?;
+        let recorded = self.service.standing_of(&id).await?.is_some();
+
+        transactions::retrying!(&*self.transactions, |transaction| {
+            if recorded {
+                self.catalogue(Some(transaction), &id).await?;
+            } else {
+                self.catalog
+                    .forget(transaction, &id, self.clock.now())
+                    .await?;
+            }
+
+            Ok::<_, ProjectsError>(())
+        })
     }
 
     pub async fn catalogue(

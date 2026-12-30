@@ -21,7 +21,7 @@ const REMEMBER: &str = "
         created_at = excluded.created_at,
         updated_at = excluded.updated_at,
         trashed_until = excluded.trashed_until
-    WHERE project_summaries.version < excluded.version
+    WHERE project_summaries.version <= excluded.version
 ";
 
 const FORGET: &str = "DELETE FROM project_summaries WHERE project = ?1";
@@ -46,6 +46,9 @@ const AMONG: &str = "
     WHERE project IN (SELECT value FROM json_each(?1)) AND trashed_until IS NULL
     ORDER BY project DESC
 ";
+
+const IDS_AFTER: &str =
+    "SELECT project FROM project_summaries WHERE project > ?1 ORDER BY project LIMIT ?2";
 
 const COUNT: &str = "SELECT COUNT(*) FROM project_summaries";
 
@@ -156,6 +159,24 @@ impl ProjectCatalog for SqliteProjectCatalog {
             .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<ProjectId>,
+        at_most: usize,
+    ) -> Result<Vec<ProjectId>, CatalogError> {
+        let found: Vec<String> = sqlx::query_scalar(IDS_AFTER)
+            .bind(after.map(|last| last.to_string()).unwrap_or_default())
+            .bind(at_most as i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        found
+            .iter()
+            .map(|project| project.parse().map_err(CatalogError::backend))
+            .collect()
     }
 
     async fn count(&self) -> Result<u64, CatalogError> {

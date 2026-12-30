@@ -4,6 +4,7 @@ mod guests;
 mod names;
 mod publishing;
 mod reading_copies;
+mod rebuilding;
 mod watching;
 
 pub use access::{RememberRolesListener, RememberStandingListener};
@@ -25,6 +26,10 @@ pub use publishing::{message_for, watches_message_for};
 pub use reading_copies::{
     RememberReadingCopiesListener, SWEEP_READING_COPY, SweepFeedbackOfDeletedReadingCopyListener,
     SweepReadingCopyDTO, WatchReadingCopiesMadeListener,
+};
+pub use rebuilding::{
+    FEEDBACK_CATALOG, FEEDBACK_CATALOG_SHAPE, FeedbackCatalogRebuild, WATCH_CATALOG,
+    WATCH_CATALOG_SHAPE, WatchCatalogRebuild,
 };
 pub use watching::{
     CatalogueWatchesListener, StopWatchingDeletedThreadsListener, WatchThreadsWrittenInListener,

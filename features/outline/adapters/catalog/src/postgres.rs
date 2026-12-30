@@ -29,6 +29,26 @@ const IN_PROJECT: &str = "
 
 const LET_GO: &str = "DELETE FROM outline_attachments WHERE outline = $1";
 
+const IDS_AFTER: &str = "
+    SELECT outline FROM outline_summaries WHERE outline > $1
+    UNION
+    SELECT outline FROM outline_attachments WHERE outline > $1
+    UNION
+    SELECT outline FROM outline_index_versions WHERE outline > $1
+    ORDER BY outline
+    LIMIT $2
+";
+
+const COUNT: &str = "
+    SELECT count(*) FROM (
+        SELECT outline FROM outline_summaries
+        UNION
+        SELECT outline FROM outline_attachments
+        UNION
+        SELECT outline FROM outline_index_versions
+    ) kept
+";
+
 const FORGET_INDEX_VERSION: &str = "DELETE FROM outline_index_versions WHERE outline = $1";
 
 const INDEXED_AS_OF: &str = "
@@ -36,7 +56,7 @@ const INDEXED_AS_OF: &str = "
     VALUES ($1, $2)
     ON CONFLICT (outline) DO UPDATE
     SET version = EXCLUDED.version
-    WHERE outline_index_versions.version < EXCLUDED.version
+    WHERE outline_index_versions.version <= EXCLUDED.version
 ";
 
 const HOLD: &str = "
@@ -148,6 +168,33 @@ impl OutlineCatalog for PostgresOutlineCatalog {
                 })
             })
             .collect()
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<OutlineId>,
+        at_most: usize,
+    ) -> Result<Vec<OutlineId>, CatalogError> {
+        let found: Vec<String> = sqlx::query_scalar(IDS_AFTER)
+            .bind(after.map(|last| last.to_string()).unwrap_or_default())
+            .bind(at_most as i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        found
+            .iter()
+            .map(|outline| outline.parse().map_err(CatalogError::backend))
+            .collect()
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        let counted: i64 = sqlx::query_scalar(COUNT)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(counted.max(0) as u64)
     }
 
     async fn holds(

@@ -244,6 +244,76 @@ pub async fn remembering_the_same_board_again_replaces_what_was_there(
     );
 }
 
+pub async fn every_board_kept_is_walked_in_the_order_of_its_id_and_counted(
+    catalog: &Committing<'_, impl BoardCatalog>,
+) {
+    // given: two boards of two projects, one holding an idea
+    let ids: Vec<BoardId> = [3_000, 1_000, 2_000]
+        .into_iter()
+        .map(|at| BoardId::generate(clock::at(at)))
+        .collect();
+    catalog
+        .remember(&a_summary(ids[0], "project_1"))
+        .await
+        .expect("remembering should succeed");
+    catalog
+        .remember(&a_summary(ids[1], "project_2"))
+        .await
+        .expect("remembering should succeed");
+    catalog
+        .holds(ids[1], &[IdeaLink::from("idea_1")])
+        .await
+        .expect("indexing should succeed");
+    // and: a board kept only by the idea it holds
+    catalog
+        .holds(ids[2], &[IdeaLink::from("idea_2")])
+        .await
+        .expect("indexing should succeed");
+    let mut in_order = ids.clone();
+    in_order.sort_by_key(BoardId::to_string);
+
+    // when: they are walked two at a time
+    let first = catalog
+        .ids_after(None, 2)
+        .await
+        .expect("walking should succeed");
+    let rest = catalog
+        .ids_after(first.last().copied(), 2)
+        .await
+        .expect("walking should succeed");
+
+    // then: each comes once, in the order of its id
+    assert_eq!([first, rest].concat(), in_order);
+    // and: all three are counted
+    assert_eq!(catalog.count().await.expect("counting should succeed"), 3);
+}
+
+pub async fn a_board_holding_nothing_is_not_kept_by_its_pins(
+    catalog: &Committing<'_, impl BoardCatalog>,
+) {
+    // given: a board that held an idea and let it go
+    let board = BoardId::generate(clock::at(1_000));
+    catalog
+        .holds(board, &[IdeaLink::from("idea_1")])
+        .await
+        .expect("indexing should succeed");
+    catalog
+        .holds(board, &[])
+        .await
+        .expect("indexing should succeed");
+
+    // when: the boards kept are walked
+    let found = catalog
+        .ids_after(None, 10)
+        .await
+        .expect("walking should succeed");
+
+    // then: none is kept
+    assert!(found.is_empty());
+    // and: none is counted
+    assert_eq!(catalog.count().await.expect("counting should succeed"), 0);
+}
+
 pub async fn a_project_lists_its_boards_in_a_settled_order(
     catalog: &Committing<'_, impl BoardCatalog>,
 ) {
@@ -893,6 +963,14 @@ macro_rules! catalog_conformance_case {
 #[macro_export]
 macro_rules! conformance_tests {
     ($workbench:ty) => {
+        $crate::catalog_conformance_case!(
+            $workbench,
+            every_board_kept_is_walked_in_the_order_of_its_id_and_counted
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_board_holding_nothing_is_not_kept_by_its_pins
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             what_was_written_in_a_transaction_that_is_dropped_is_gone

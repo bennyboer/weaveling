@@ -18,6 +18,7 @@ inbox = { version = "0.1.0", path = "../../../../libraries/inbox", package = "we
 messaging = { version = "0.1.0", path = "../../../../libraries/messaging", package = "weaveling-messaging" }
 outbox = { version = "0.1.0", path = "../../../../libraries/outbox", package = "weaveling-outbox" }
 projects-support = { version = "0.1.0", path = "../../../../libraries/projects-support", package = "weaveling-projects-support" }
+rebuilds-support = { version = "0.1.0", path = "../../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
 transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
 
 boards-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-boards-contract" }

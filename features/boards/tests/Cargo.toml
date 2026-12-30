@@ -24,6 +24,7 @@ outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "wea
 messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 belongings = { version = "0.1.0", path = "../../../libraries/belongings", package = "weaveling-belongings" }
 projects-support = { version = "0.1.0", path = "../../../libraries/projects-support", package = "weaveling-projects-support" }
+rebuilds-support = { version = "0.1.0", path = "../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
 registry = { version = "0.1.0", path = "../../../libraries/registry", package = "weaveling-registry" }

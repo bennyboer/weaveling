@@ -36,6 +36,8 @@ impl CatalogError {
 /// `forget-old-board-tombstones` forgets tombstones after a while.
 #[async_trait]
 pub trait BoardCatalog: Send + Sync {
+    /// Keeps a board's summary, unless its tombstone is laid.
+    /// A summary kept already is written again, so a rebuild mends what went wrong.
     async fn remember(
         &self,
         transaction: &mut Transaction,
@@ -50,6 +52,17 @@ pub trait BoardCatalog: Send + Sync {
     ) -> Result<(), CatalogError>;
 
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<BoardSummary>, CatalogError>;
+
+    /// The ids of every board kept, by its summary or by the ideas it holds, that come after `after`,
+    /// at most `at_most` of them, in the order of their ids' bytes.
+    async fn ids_after(
+        &self,
+        after: Option<BoardId>,
+        at_most: usize,
+    ) -> Result<Vec<BoardId>, CatalogError>;
+
+    /// How many boards are kept, by their summary or by the ideas they hold.
+    async fn count(&self) -> Result<u64, CatalogError>;
 
     async fn holds(
         &self,

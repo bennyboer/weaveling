@@ -3,6 +3,7 @@ use accounts_support::AccountsError;
 use authorizing::AuthorizerError;
 use eventsourcing::ServiceError;
 use guests_support::GuestAccessError;
+use ids::InvalidId;
 use limits::{LimitReached, ThrottlesError};
 use thiserror::Error;
 use time::Duration;
@@ -15,6 +16,8 @@ use crate::reading_copy_name::InvalidReadingCopyName;
 
 #[derive(Debug, Error)]
 pub enum ReadingsError {
+    #[error(transparent)]
+    InvalidId(#[from] InvalidId),
     #[error(transparent)]
     Catalog(#[from] CatalogError),
     #[error(transparent)]

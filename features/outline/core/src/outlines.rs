@@ -367,6 +367,54 @@ impl OutlinesCore {
         })
     }
 
+    /// The ids of every outline recorded, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn outline_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: u64,
+    ) -> Result<Vec<OutlineId>, OutlinesError> {
+        let after: Option<OutlineId> = after.map(str::parse).transpose()?;
+
+        self.service.ids_after(after.as_ref(), at_most).await
+    }
+
+    /// The ids of every outline catalogued, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn catalogued_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: usize,
+    ) -> Result<Vec<OutlineId>, OutlinesError> {
+        let after = after.map(str::parse).transpose()?;
+
+        Ok(self.catalog.ids_after(after, at_most).await?)
+    }
+
+    /// How many outlines are catalogued, for a rebuild to tell how far it is.
+    pub async fn catalogued_count(&self) -> Result<u64, OutlinesError> {
+        Ok(self.catalog.count().await?)
+    }
+
+    /// Catalogues an outline again from its stream, with what it holds, for a rebuild.
+    /// An outline whose stream is gone is forgotten, with the version it was indexed at.
+    pub async fn recatalogue(&self, outline: &str) -> Result<(), OutlinesError> {
+        let id: OutlineId = outline.parse()?;
+        let recorded = self.service.latest_if_any(&id).await?.is_some();
+
+        transactions::retrying!(&*self.transactions, |transaction| {
+            if recorded {
+                self.catalogue(Some(&mut *transaction), &id).await?;
+                self.index_attachments(Some(transaction), &id).await?;
+            } else {
+                self.catalog
+                    .forget(transaction, &id, self.clock.now())
+                    .await?;
+                self.catalog.forget_index_version(transaction, id).await?;
+            }
+
+            Ok::<_, OutlinesError>(())
+        })
+    }
+
     pub async fn lay_tombstone(
         &self,
         within: Option<&mut Transaction>,

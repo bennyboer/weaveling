@@ -13,6 +13,11 @@ const WATCHED: &str = "INSERT INTO watches (account, subject_kind, subject_id) V
 
 const WATCHERS_OF: &str = "SELECT account FROM watches WHERE subject_kind = ?1 AND subject_id = ?2";
 
+const IDS_AFTER: &str =
+    "SELECT DISTINCT account FROM watches WHERE account > ?1 ORDER BY account LIMIT ?2";
+
+const COUNT: &str = "SELECT count(DISTINCT account) FROM watches";
+
 /// Who watches what, kept beside the feedback.
 pub struct SqliteWatchCatalog {
     pool: SqlitePool,
@@ -67,5 +72,29 @@ impl WatchCatalog for SqliteWatchCatalog {
                 Ok(AccountId::from(account))
             })
             .collect()
+    }
+
+    async fn ids_after(
+        &self,
+        after: Option<AccountId>,
+        at_most: usize,
+    ) -> Result<Vec<AccountId>, CatalogError> {
+        let found: Vec<String> = sqlx::query_scalar(IDS_AFTER)
+            .bind(after.map(|last| last.to_string()).unwrap_or_default())
+            .bind(at_most as i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(found.into_iter().map(AccountId::from).collect())
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        let counted: i64 = sqlx::query_scalar(COUNT)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(counted.max(0) as u64)
     }
 }

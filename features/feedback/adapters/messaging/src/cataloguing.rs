@@ -11,7 +11,30 @@ use inbox::KeptHandler;
 use messaging::{Failure, Handler, Message, WithoutInbox};
 use outbox::{Origin, Outbox};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use transactions::Transaction;
+
+/// The kind of the pieces whose follow-ups are asked for.
+pub(crate) const FEEDBACK_KIND: &str = "feedback";
+
+/// What a piece catalogued is still to have done, under its routing key: erased as it is about something gone,
+/// or settled as its writer who is gone asked. A piece kept asks for nothing.
+pub(crate) fn follow_up_of(catalogued: Catalogued, piece: &str) -> Option<(&'static str, Value)> {
+    let feedback = piece.to_owned();
+    let (routing, asked) = match catalogued {
+        Catalogued::Kept => return None,
+        Catalogued::Orphaned => (
+            ERASE_ORPHANED_FEEDBACK,
+            serde_json::to_value(EraseOrphanedFeedbackDTO { feedback }),
+        ),
+        Catalogued::LeftByWriterGone => (
+            SETTLE_LEFT_BY_WRITER_GONE,
+            serde_json::to_value(SettleLeftByWriterGoneDTO { feedback }),
+        ),
+    };
+
+    Some((routing, asked.expect("a follow-up is plain data")))
+}
 
 pub const ERASE_ORPHANED_FEEDBACK: &str = "follow-up.feedback.erase-orphaned";
 
@@ -74,41 +97,21 @@ impl KeptHandler for CatalogueFeedbackListener {
 
         let catalogued = self.feedback.catalogue(Some(transaction), &piece).await?;
         let named = piece.to_string();
-        let origin = Origin {
-            aggregate: named.as_str(),
-            kind: "feedback",
-            version: Some(told.aggregate.version),
-        };
-        match catalogued {
-            Catalogued::Kept => {}
-            Catalogued::Orphaned => {
-                self.outbox
-                    .enqueue_follow_up_within(
-                        transaction,
-                        origin,
-                        message,
-                        ERASE_ORPHANED_FEEDBACK,
-                        &EraseOrphanedFeedbackDTO {
-                            feedback: named.clone(),
-                        },
-                        self.clock.now(),
-                    )
-                    .await?;
-            }
-            Catalogued::LeftByWriterGone => {
-                self.outbox
-                    .enqueue_follow_up_within(
-                        transaction,
-                        origin,
-                        message,
-                        SETTLE_LEFT_BY_WRITER_GONE,
-                        &SettleLeftByWriterGoneDTO {
-                            feedback: named.clone(),
-                        },
-                        self.clock.now(),
-                    )
-                    .await?;
-            }
+        if let Some((routing, asked)) = crate::cataloguing::follow_up_of(catalogued, &named) {
+            self.outbox
+                .enqueue_follow_up_within(
+                    transaction,
+                    Origin {
+                        aggregate: named.as_str(),
+                        kind: FEEDBACK_KIND,
+                        version: Some(told.aggregate.version),
+                    },
+                    message,
+                    routing,
+                    &asked,
+                    self.clock.now(),
+                )
+                .await?;
         }
 
         Ok(())

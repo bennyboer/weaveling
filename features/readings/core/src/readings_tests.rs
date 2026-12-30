@@ -53,6 +53,18 @@ impl ReadingCopyCatalog for NoCopies {
         Ok(vec![])
     }
 
+    async fn ids_after(
+        &self,
+        _after: Option<ReadingCopyId>,
+        _at_most: usize,
+    ) -> Result<Vec<ReadingCopyId>, CatalogError> {
+        Ok(vec![])
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        Ok(0)
+    }
+
     async fn made_by(&self, _account: &AccountId) -> Result<Vec<ReadingCopyId>, CatalogError> {
         Ok(vec![])
     }

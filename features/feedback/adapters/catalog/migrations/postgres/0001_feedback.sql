@@ -93,7 +93,7 @@ CREATE TABLE known_project_guest_guests (
 CREATE INDEX known_project_guest_guests_by_known ON known_project_guest_guests (known);
 
 CREATE TABLE watches (
-    account TEXT NOT NULL,
+    account TEXT COLLATE "C" NOT NULL,
     subject_kind TEXT NOT NULL,
     subject_id TEXT NOT NULL,
     PRIMARY KEY (account, subject_kind, subject_id)

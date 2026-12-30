@@ -130,6 +130,22 @@ impl BoardService {
             .await?)
     }
 
+    /// The ids of every board recorded, after `after`, in the order of their ids' bytes.
+    pub async fn ids_after(
+        &self,
+        after: Option<&BoardId>,
+        at_most: u64,
+    ) -> Result<Vec<BoardId>, BoardsError> {
+        let after = after.map(AggregateId::from);
+
+        self.events
+            .streams(after.as_ref(), at_most)
+            .await?
+            .iter()
+            .map(|id| Ok(id.as_str().parse()?))
+            .collect()
+    }
+
     pub async fn latest_if_any(
         &self,
         board: &BoardId,

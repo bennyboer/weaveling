@@ -3,6 +3,8 @@ mod access_api;
 #[cfg(test)]
 mod access_heard;
 #[cfg(test)]
+mod catalog_rebuilding;
+#[cfg(test)]
 mod counting;
 #[cfg(test)]
 mod drafts_api;

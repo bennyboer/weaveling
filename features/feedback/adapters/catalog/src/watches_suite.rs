@@ -98,6 +98,45 @@ pub async fn a_watch_kept_in_a_transaction_that_is_dropped_is_gone(
     assert!(watchers_of(catalog, &the_copy()).await.is_empty());
 }
 
+pub async fn every_account_watching_is_walked_in_the_order_of_its_id_and_counted(
+    catalog: &Committing<'_, impl WatchCatalog>,
+) {
+    // given: three accounts watching, one of them two subjects, and one watching nothing any more
+    let thread = Subject::Feedback(FeedbackId::generate(time::OffsetDateTime::UNIX_EPOCH));
+    kept(catalog, "account_cleo", &[the_copy()]).await;
+    kept(catalog, "account_ada", &[the_copy(), thread]).await;
+    kept(catalog, "account_Bea", &[the_copy()]).await;
+    kept(catalog, "account_dan", &[the_copy()]).await;
+    kept(catalog, "account_dan", &[]).await;
+
+    // when: they are walked two at a time
+    let first = catalog
+        .uncommitted()
+        .ids_after(None, 2)
+        .await
+        .expect("walking should succeed");
+    let rest = catalog
+        .uncommitted()
+        .ids_after(first.last().cloned(), 2)
+        .await
+        .expect("walking should succeed");
+
+    // then: each account watching comes once, in the order of its id's bytes
+    assert_eq!(
+        [first, rest].concat(),
+        ["account_Bea", "account_ada", "account_cleo"].map(AccountId::from)
+    );
+    // and: the three are counted
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .count()
+            .await
+            .expect("counting should succeed"),
+        3
+    );
+}
+
 macro_rules! watches_conformance_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
@@ -113,6 +152,10 @@ macro_rules! watches_conformance_case {
 
 macro_rules! watches_conformance_tests {
     ($workbench:ty) => {
+        $crate::watches_suite::watches_conformance_case!(
+            $workbench,
+            every_account_watching_is_walked_in_the_order_of_its_id_and_counted
+        );
         $crate::watches_suite::watches_conformance_case!(
             $workbench,
             whoever_watches_a_subject_is_found

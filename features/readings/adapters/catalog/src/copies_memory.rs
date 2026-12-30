@@ -88,6 +88,27 @@ impl ReadingCopyCatalog for InMemoryReadingCopyCatalog {
         Ok(copies)
     }
 
+    async fn ids_after(
+        &self,
+        after: Option<ReadingCopyId>,
+        at_most: usize,
+    ) -> Result<Vec<ReadingCopyId>, CatalogError> {
+        let mut found: Vec<ReadingCopyId> = self
+            .read()
+            .keys()
+            .copied()
+            .filter(|id| after.is_none_or(|last| id.to_string() > last.to_string()))
+            .collect();
+        found.sort_by_key(ReadingCopyId::to_string);
+        found.truncate(at_most);
+
+        Ok(found)
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        Ok(self.read().len() as u64)
+    }
+
     async fn made_by(&self, account: &AccountId) -> Result<Vec<ReadingCopyId>, CatalogError> {
         let maker = Agent::Account(account.clone());
 

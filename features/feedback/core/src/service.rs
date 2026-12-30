@@ -36,6 +36,22 @@ impl FeedbackService {
             .await
     }
 
+    /// The ids of every piece recorded, after `after`, in the order of their ids' bytes.
+    pub(crate) async fn ids_after(
+        &self,
+        after: Option<&FeedbackId>,
+        at_most: u64,
+    ) -> Result<Vec<FeedbackId>, FeedbackError> {
+        let after = after.map(AggregateId::from);
+
+        self.events
+            .streams(after.as_ref(), at_most)
+            .await?
+            .iter()
+            .map(|id| crate::feedback::rebuilding::piece_named(id.as_str()))
+            .collect()
+    }
+
     /// A piece as its events now leave it, or none if it was never begun.
     /// A caller holding a transaction passes it, so the read sees what it wrote.
     pub(crate) async fn latest_if_any(

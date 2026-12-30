@@ -2,6 +2,9 @@
 mod access_kept;
 
 #[cfg(test)]
+mod catalog_rebuilding;
+
+#[cfg(test)]
 mod copies_api;
 
 #[cfg(test)]

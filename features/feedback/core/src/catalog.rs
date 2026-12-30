@@ -42,6 +42,17 @@ pub trait WatchCatalog: Send + Sync {
 
     /// The accounts that watch the subject, in no order.
     async fn watchers_of(&self, subject: &Subject) -> Result<Vec<AccountId>, CatalogError>;
+
+    /// The accounts that watch anything, that come after `after`,
+    /// at most `at_most` of them, in the order of their ids' bytes.
+    async fn ids_after(
+        &self,
+        after: Option<AccountId>,
+        at_most: usize,
+    ) -> Result<Vec<AccountId>, CatalogError>;
+
+    /// How many accounts watch anything.
+    async fn count(&self) -> Result<u64, CatalogError>;
 }
 
 /// A reading copy as the feedback feature heard of it from the readings:
@@ -371,6 +382,17 @@ pub trait FeedbackCatalog: Send + Sync {
 
     /// The pieces asked for that are kept, drafted or submitted, each once, in no order; one not kept is left out.
     async fn pieces(&self, pieces: &[FeedbackId]) -> Result<Vec<CataloguedFeedback>, CatalogError>;
+
+    /// The ids of every piece kept, drafted or submitted, that come after `after`,
+    /// at most `at_most` of them, in the order of their ids' bytes.
+    async fn ids_after(
+        &self,
+        after: Option<FeedbackId>,
+        at_most: usize,
+    ) -> Result<Vec<FeedbackId>, CatalogError>;
+
+    /// How many pieces are kept, drafted or submitted.
+    async fn count(&self) -> Result<u64, CatalogError>;
 
     /// A writer's own drafts where asked, oldest first.
     async fn drafts_of(

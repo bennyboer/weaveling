@@ -41,6 +41,8 @@ impl CatalogError {
 /// `forget-old-project-tombstones` forgets tombstones after a while.
 #[async_trait]
 pub trait ProjectCatalog: Send + Sync {
+    /// Keeps a project's summary, unless a newer version is kept or its tombstone is laid.
+    /// A summary at the version kept is written again, so a rebuild mends what went wrong.
     async fn remember(
         &self,
         transaction: &mut Transaction,
@@ -59,6 +61,14 @@ pub trait ProjectCatalog: Send + Sync {
     async fn among(&self, ids: &[ProjectId]) -> Result<Vec<ProjectSummary>, CatalogError>;
 
     async fn in_the_trash(&self) -> Result<Vec<ProjectSummary>, CatalogError>;
+
+    /// The ids of every project kept, those in the trash too, that come after `after`,
+    /// at most `at_most` of them, in the order of their ids' bytes.
+    async fn ids_after(
+        &self,
+        after: Option<ProjectId>,
+        at_most: usize,
+    ) -> Result<Vec<ProjectId>, CatalogError>;
 
     /// How many projects are catalogued, in the trash or not.
     async fn count(&self) -> Result<u64, CatalogError>;

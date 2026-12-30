@@ -14,6 +14,7 @@ use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Liste
 use outbox::{InMemoryOutbox, Outbox};
 use projects_catalog::InMemoryProjectCatalog;
 use projects_core::ProjectsCore;
+use rebuilds_support::InMemoryRebuildRuns;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transactions::{InMemoryTransactions, Transaction};
@@ -23,6 +24,7 @@ use wiring::{Context, Heard, Messaging, Secrets};
 const CATALOGUING: &str = "catalogue-project";
 const PURGING: &str = "purge-the-projects-trash";
 const ABANDONING: &str = "delete-abandoned-project";
+const REBUILDING: &str = "rebuild-project-lists";
 
 pub struct Wired {
     pub projects: ProjectsCore,
@@ -35,6 +37,8 @@ pub struct Wired {
     pub projector: Arc<dyn Listener>,
     pub abandoning: Arc<dyn Listener>,
     pub purging: Arc<dyn Chore>,
+    pub rebuilds: Arc<InMemoryRebuildRuns>,
+    pub rebuilding: Arc<dyn Chore>,
     pub access: Arc<Unreliable>,
     versions: AtomicU64,
 }
@@ -232,6 +236,7 @@ fn a_workbench_with(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
     let catalog = Arc::new(InMemoryProjectCatalog::new(tombstones.clone()));
     let trash = Arc::new(InMemoryTrash::new());
     let access = Arc::new(Unreliable::default());
+    let rebuilds = Arc::new(InMemoryRebuildRuns::new());
     let ports = projects_wiring::Ports {
         chore_leases: Arc::new(InMemoryChoreLeases::new()),
         events: store.clone(),
@@ -244,7 +249,7 @@ fn a_workbench_with(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),
-        rebuilds: Arc::new(rebuilds_support::InMemoryRebuildRuns::new()),
+        rebuilds: rebuilds.clone(),
         throttles: Arc::new(InMemoryThrottles::default()),
         starting_projects: projects_core::STARTING_PROJECTS_ALLOWED,
         projects_each_account: projects_core::PROJECTS_PER_ACCOUNT.most(),
@@ -279,6 +284,12 @@ fn a_workbench_with(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         .find(|chore| chore.named() == PURGING)
         .cloned()
         .expect("the feature should wire a chore that purges its trash");
+    let rebuilding = wired
+        .chores
+        .iter()
+        .find(|chore| chore.named() == REBUILDING)
+        .cloned()
+        .expect("the feature should wire the rebuild of its lists");
 
     Wired {
         projects: projects_wiring::core(&ports, &context),
@@ -293,6 +304,8 @@ fn a_workbench_with(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         projector,
         abandoning,
         purging,
+        rebuilds,
+        rebuilding,
         access,
         versions: AtomicU64::new(0),
     }

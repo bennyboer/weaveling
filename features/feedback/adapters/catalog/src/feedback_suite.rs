@@ -291,6 +291,50 @@ pub async fn a_piece_kept_again_stands_as_kept_last_and_a_forgotten_one_is_gone(
     );
 }
 
+pub async fn every_piece_kept_is_walked_in_the_order_of_its_id_and_counted(
+    catalog: &Committing<'_, impl FeedbackCatalog>,
+) {
+    // given: three pieces in two projects, one of them submitted
+    let pieces = [
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 30),
+        submitted_at(
+            a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 10),
+            40,
+        ),
+        in_project(
+            a_draft(in_copy("copy_weft", ReadingCopyPlace::Whole), 20),
+            "project_weft",
+        ),
+    ];
+    kept(catalog, &[&pieces[0], &pieces[1], &pieces[2]]).await;
+    let mut in_order = ids(&pieces);
+    in_order.sort_by_key(FeedbackId::to_string);
+
+    // when: they are walked two at a time
+    let first = catalog
+        .uncommitted()
+        .ids_after(None, 2)
+        .await
+        .expect("walking should succeed");
+    let rest = catalog
+        .uncommitted()
+        .ids_after(first.last().copied(), 2)
+        .await
+        .expect("walking should succeed");
+
+    // then: each comes once, in the order of its id
+    assert_eq!([first, rest].concat(), in_order);
+    // and: all three are counted
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .count()
+            .await
+            .expect("counting should succeed"),
+        3
+    );
+}
+
 pub async fn the_pieces_asked_for_are_found_together_each_once_and_one_not_kept_left_out(
     catalog: &Committing<'_, impl FeedbackCatalog>,
 ) {
@@ -1344,6 +1388,10 @@ macro_rules! feedback_conformance_case {
 
 macro_rules! feedback_conformance_tests {
     ($workbench:ty) => {
+        $crate::feedback_suite::feedback_conformance_case!(
+            $workbench,
+            every_piece_kept_is_walked_in_the_order_of_its_id_and_counted
+        );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
             what_was_written_in_a_transaction_that_is_dropped_is_gone

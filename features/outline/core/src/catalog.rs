@@ -40,6 +40,8 @@ impl CatalogError {
 /// `forget-ended-outlines` forgets an outline's index version with its events, 90 days after it was discarded.
 #[async_trait]
 pub trait OutlineCatalog: Send + Sync {
+    /// Keeps an outline's summary, unless its tombstone is laid.
+    /// A summary kept already is written again, so a rebuild mends what went wrong.
     async fn remember(
         &self,
         transaction: &mut Transaction,
@@ -55,6 +57,19 @@ pub trait OutlineCatalog: Send + Sync {
 
     async fn in_project(&self, project: &ProjectLink) -> Result<Vec<OutlineSummary>, CatalogError>;
 
+    /// The ids of every outline kept, by its summary, what it holds or the version it was indexed at,
+    /// that come after `after`, at most `at_most` of them, in the order of their ids' bytes.
+    async fn ids_after(
+        &self,
+        after: Option<OutlineId>,
+        at_most: usize,
+    ) -> Result<Vec<OutlineId>, CatalogError>;
+
+    /// How many outlines are kept, by their summary, what they hold or the version they were indexed at.
+    async fn count(&self) -> Result<u64, CatalogError>;
+
+    /// Keeps what the outline holds, read at the version given, unless a newer version is kept.
+    /// What was read at the version kept is written again, so a rebuild mends what went wrong.
     async fn holds(
         &self,
         transaction: &mut Transaction,

@@ -5,16 +5,17 @@ use boards_catalog::InMemoryBoardCatalog;
 use boards_contract::EVERY_BOARD;
 use boards_core::{BoardCatalog, BoardEvent, BoardStores, BoardsCore, Remembered};
 use boards_messaging::{
-    CatalogueBoardsListener, DiscardBoardsOnProjectDeletedListener, LetGoOfDeletedIdeaListener,
-    LetGoOfGoneIdeasListener, ProjectPinnedIdeasListener, RememberDeletedProjectsListener,
-    RememberProjectsOfIdeasListener, RememberRolesListener, RememberStandingListener,
-    UnpinOnDeleteListener,
+    BoardCatalogRebuild, CatalogueBoardsListener, DiscardBoardsOnProjectDeletedListener,
+    LetGoOfDeletedIdeaListener, LetGoOfGoneIdeasListener, ProjectPinnedIdeasListener,
+    RememberDeletedProjectsListener, RememberProjectsOfIdeasListener, RememberRolesListener,
+    RememberStandingListener, UnpinOnDeleteListener,
 };
 use chores::{ChoreLeases, InMemoryChoreLeases};
 use eventsourcing::{EventStore, ForgetEndedStreams};
 use live::{BroadcastChangesListener, Broadcaster};
 use outbox::Outbox;
 use projects_support::{InMemoryKnownProjects, KnownProjects};
+use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
 use registry::{InMemoryRegistry, Registry};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
@@ -35,6 +36,8 @@ pub struct Ports {
     pub projects: Arc<dyn KnownProjects>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
+    /// Where the rebuilds of its lists stand.
+    pub rebuilds: Arc<dyn RebuildRuns>,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> BoardsCore {
@@ -82,6 +85,18 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let remember_roles = hearing.inboxed(RememberRolesListener::new(boards.clone()));
     let remember_standing = hearing.inboxed(RememberStandingListener::new(boards.clone()));
     let sweep = DiscardBoardsOnProjectDeletedListener::new(boards.clone());
+    let rebuild_lists = RebuildLists::of(
+        "rebuild-board-lists",
+        BoardFeature::NAME,
+        vec![Arc::new(BoardCatalogRebuild::new(boards.clone()))],
+        Keeping {
+            runs: ports.rebuilds.clone(),
+            transactions: ports.transactions.clone(),
+            outbox: ports.outbox.clone(),
+            clock: context.clock.clone(),
+        },
+    );
+    let start_rebuilds = rebuild_lists.on_request("start-board-rebuilds");
     let broadcaster = Broadcaster::new();
     let broadcast =
         BroadcastChangesListener::new(LIVE, EVERY_BOARD, broadcaster.clone(), |published| {
@@ -104,6 +119,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(remember_deleted_projects),
             Arc::new(remember_roles),
             Arc::new(remember_standing),
+            Arc::new(start_rebuilds),
             Arc::new(sweep),
         ])
         .doing_chores(vec![
@@ -124,6 +140,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-board-hearings", context.clock.clone())),
+            Arc::new(rebuild_lists),
         ])
 }
 
@@ -193,6 +210,7 @@ impl Feature for BoardFeature {
             projects,
             heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
+            rebuilds: Arc::new(InMemoryRebuildRuns::new()),
         })
     }
 
@@ -222,6 +240,7 @@ impl Feature for BoardFeature {
             belongings: Arc::new(belongings::PostgresBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
+            rebuilds: Arc::new(rebuilds_support::PostgresRebuildRuns::new(pool.clone())),
             outbox,
         })
     }
@@ -237,6 +256,7 @@ impl Feature for BoardFeature {
             registry::postgres::migrations(),
             belongings::postgres::migrations(),
             projects_support::postgres::migrations(),
+            rebuilds_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -269,6 +289,7 @@ impl Feature for BoardFeature {
             belongings: Arc::new(belongings::SqliteBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
+            rebuilds: Arc::new(rebuilds_support::SqliteRebuildRuns::new(pool.clone())),
             outbox,
         })
     }
@@ -284,6 +305,7 @@ impl Feature for BoardFeature {
             registry::sqlite::migrations(),
             belongings::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            rebuilds_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())
@@ -353,14 +375,16 @@ mod tests {
         }
 
         // when: its chores are taken
-        let [ended, chore, hearings] = wired.chores.as_slice() else {
-            panic!("the feature hands over three chores");
+        let [ended, chore, hearings, rebuilding] = wired.chores.as_slice() else {
+            panic!("the feature hands over four chores");
         };
 
         // then: one forgets the boards discarded long ago
         assert_eq!(ended.named(), "forget-ended-boards");
         // and: one forgets old hearings
         assert_eq!(hearings.named(), "forget-old-board-hearings");
+        // and: one rebuilds its lists
+        assert_eq!(rebuilding.named(), "rebuild-board-lists");
         // and: one forgets the tombstones past keeping, its own and those of who may do what
         assert_eq!(chore.named(), "forget-old-board-tombstones");
         assert_eq!(

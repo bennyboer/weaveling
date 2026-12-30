@@ -107,6 +107,27 @@ impl FeedbackCatalog for InMemoryFeedbackCatalog {
             .collect())
     }
 
+    async fn ids_after(
+        &self,
+        after: Option<FeedbackId>,
+        at_most: usize,
+    ) -> Result<Vec<FeedbackId>, CatalogError> {
+        let mut found: Vec<FeedbackId> = self
+            .read()
+            .iter()
+            .map(|kept| kept.id)
+            .filter(|id| after.is_none_or(|last| id.to_string() > last.to_string()))
+            .collect();
+        found.sort_by_key(FeedbackId::to_string);
+        found.truncate(at_most);
+
+        Ok(found)
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        Ok(self.read().len() as u64)
+    }
+
     async fn drafts_of(
         &self,
         asked: &Asked,

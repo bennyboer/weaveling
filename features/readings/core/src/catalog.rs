@@ -216,6 +216,7 @@ impl ReadingCopySummary {
 #[async_trait]
 pub trait ReadingCopyCatalog: Send + Sync {
     /// Keeps a copy as it stands now, in place of what was kept of it before.
+    /// A copy kept already is written again, so a rebuild mends what went wrong.
     async fn remember(
         &self,
         transaction: &mut Transaction,
@@ -234,6 +235,17 @@ pub trait ReadingCopyCatalog: Send + Sync {
         &self,
         project: &ProjectLink,
     ) -> Result<Vec<ReadingCopySummary>, CatalogError>;
+
+    /// The ids of every reading copy kept that come after `after`, at most `at_most` of them,
+    /// in the order of their ids' bytes.
+    async fn ids_after(
+        &self,
+        after: Option<ReadingCopyId>,
+        at_most: usize,
+    ) -> Result<Vec<ReadingCopyId>, CatalogError>;
+
+    /// How many reading copies are kept.
+    async fn count(&self) -> Result<u64, CatalogError>;
 
     /// Every copy the account made.
     async fn made_by(&self, account: &AccountId) -> Result<Vec<ReadingCopyId>, CatalogError>;

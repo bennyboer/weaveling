@@ -8,7 +8,7 @@ use axum::Router;
 use axum::extract::{Request, State};
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use chores::InMemoryChoreLeases;
+use chores::{Chore, InMemoryChoreLeases};
 use clock::{Clock, TickingClock};
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use feedback_catalog::{
@@ -25,6 +25,7 @@ use limits::InMemoryThrottles;
 use live::{Broadcaster, Topics};
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
+use rebuilds_support::InMemoryRebuildRuns;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
@@ -33,6 +34,8 @@ use wiring::{Context, Heard, Messaging, Secrets};
 use crate::counting::CountedAccess;
 use crate::late_heard::LateHeardCopies;
 use crate::support::{CLOSING_COPY, NOW, READING_COPY};
+
+const REBUILDING: &str = "rebuild-feedback-lists";
 
 /// The feedback feature as it runs: wired as the service wires it, its events published,
 /// and its catalog kept by its listeners once a request lets what was published settle, before and after each one.
@@ -45,6 +48,9 @@ pub struct Fed {
     outbox: Arc<InMemoryOutbox>,
     consuming: Arc<DeliveryConsumer>,
     watchers: Arc<InMemoryWatchCatalog>,
+    catalog: Arc<InMemoryFeedbackCatalog>,
+    rebuilds: Arc<InMemoryRebuildRuns>,
+    rebuilding: Arc<dyn Chore>,
     guests: Arc<InMemoryKnownGuests>,
     project_guests: Arc<InMemoryKnownProjectGuests>,
     guest_access: Arc<InMemoryGuestAccess>,
@@ -98,6 +104,8 @@ async fn wired(clock: Arc<dyn Clock>) -> Fed {
         feedback_messaging::message_for,
     ));
     let watchers = Arc::new(InMemoryWatchCatalog::new());
+    let catalog = Arc::new(InMemoryFeedbackCatalog::new());
+    let rebuilds = Arc::new(InMemoryRebuildRuns::new());
     let tombstones = InMemoryTombstones::new();
     let guests = Arc::new(InMemoryKnownGuests::new(tombstones.clone()));
     let project_guests = Arc::new(InMemoryKnownProjectGuests::new(tombstones.clone()));
@@ -106,7 +114,7 @@ async fn wired(clock: Arc<dyn Clock>) -> Fed {
     let copies = Arc::new(LateHeardCopies::new(tombstones.clone()));
     let ports = feedback_wiring::Ports {
         chore_leases: Arc::new(InMemoryChoreLeases::new()),
-        feedback: Arc::new(InMemoryFeedbackCatalog::new()),
+        feedback: catalog.clone(),
         reading_copies: ReadingCopyParts::of(copies.clone()),
         pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),
         drafts_dropped: Arc::new(InMemoryDraftsDropped::new(copies.as_kept())),
@@ -127,6 +135,7 @@ async fn wired(clock: Arc<dyn Clock>) -> Fed {
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),
+        rebuilds: rebuilds.clone(),
         throttles: Arc::new(InMemoryThrottles::default()),
         giving_feedback: feedback_core::GIVING_FEEDBACK_ALLOWED,
     };
@@ -142,6 +151,12 @@ async fn wired(clock: Arc<dyn Clock>) -> Fed {
     for listener in &wired.listeners {
         dispatcher.listen(listener.clone());
     }
+    let rebuilding = wired
+        .chores
+        .iter()
+        .find(|chore| chore.named() == REBUILDING)
+        .cloned()
+        .expect("the feature should wire the rebuild of its lists");
 
     Fed {
         core: feedback_wiring::core(&ports, &context, live::Teller::new(Broadcaster::new())),
@@ -157,6 +172,9 @@ async fn wired(clock: Arc<dyn Clock>) -> Fed {
             context.clock.clone(),
         )),
         watchers,
+        catalog,
+        rebuilds,
+        rebuilding,
         guests,
         project_guests,
         guest_access,
@@ -179,6 +197,21 @@ impl Fed {
     /// The list of who watches what, as its listener keeps it.
     pub fn watchers(&self) -> Arc<dyn WatchCatalog> {
         self.watchers.clone()
+    }
+
+    /// The feedback catalog, as its listener keeps it.
+    pub fn catalog(&self) -> Arc<InMemoryFeedbackCatalog> {
+        self.catalog.clone()
+    }
+
+    /// Where the rebuilds of the feature's lists stand.
+    pub fn rebuilds(&self) -> Arc<InMemoryRebuildRuns> {
+        self.rebuilds.clone()
+    }
+
+    /// The chore that rebuilds the feature's lists.
+    pub fn rebuilding(&self) -> Arc<dyn Chore> {
+        self.rebuilding.clone()
     }
 
     /// The reading copies heard of, for a test to let a copy be heard of just after a request looked for it.

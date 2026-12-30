@@ -4,6 +4,7 @@ mod belonging;
 mod cataloguing;
 mod detaching;
 mod publishing;
+mod rebuilding;
 mod state;
 mod sweeping;
 
@@ -18,6 +19,7 @@ pub use detaching::{
     DetachOnSceneDeletedListener,
 };
 pub use publishing::message_for;
+pub use rebuilding::{OUTLINE_CATALOG, OUTLINE_CATALOG_SHAPE, OutlineCatalogRebuild};
 pub use state::TellStateListener;
 
 pub use sweeping::{

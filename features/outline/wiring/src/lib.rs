@@ -11,11 +11,12 @@ use outline_core::{OutlineCatalog, OutlineEvent, OutlineStores, OutlinesCore, Re
 use outline_messaging::{
     CatalogueOutlinesListener, DetachEverywhereListener, DetachGoneAttachmentsListener,
     DetachOnDeleteListener, DetachOnSceneDeletedListener, DiscardOutlinesOnProjectDeletedListener,
-    IndexAttachmentsListener, RememberDeletedProjectsListener, RememberProjectsOfIdeasListener,
-    RememberProjectsOfScenesListener, RememberRolesListener, RememberStandingListener,
-    TellStateListener,
+    IndexAttachmentsListener, OutlineCatalogRebuild, RememberDeletedProjectsListener,
+    RememberProjectsOfIdeasListener, RememberProjectsOfScenesListener, RememberRolesListener,
+    RememberStandingListener, TellStateListener,
 };
 use projects_support::{InMemoryKnownProjects, KnownProjects};
+use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
 use registry::{InMemoryRegistry, Registry};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
@@ -36,6 +37,8 @@ pub struct Ports {
     pub projects: Arc<dyn KnownProjects>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
+    /// Where the rebuilds of its lists stand.
+    pub rebuilds: Arc<dyn RebuildRuns>,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> OutlinesCore {
@@ -95,6 +98,18 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ports.outbox.clone(),
         context.clock.clone(),
     ));
+    let rebuild_lists = RebuildLists::of(
+        "rebuild-outline-lists",
+        OutlineFeature::NAME,
+        vec![Arc::new(OutlineCatalogRebuild::new(outlines.clone()))],
+        Keeping {
+            runs: ports.rebuilds.clone(),
+            transactions: ports.transactions.clone(),
+            outbox: ports.outbox.clone(),
+            clock: context.clock.clone(),
+        },
+    );
+    let start_rebuilds = rebuild_lists.on_request("start-outline-rebuilds");
     let broadcaster = Broadcaster::new();
     let broadcast =
         BroadcastChangesListener::new(LIVE, EVERY_OUTLINE, broadcaster.clone(), |published| {
@@ -121,6 +136,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(remember_roles),
             Arc::new(remember_standing),
             Arc::new(tell_state),
+            Arc::new(start_rebuilds),
         ])
         .doing_chores(vec![
             Arc::new(ForgetEndedStreams::of(
@@ -142,6 +158,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-outline-hearings", context.clock.clone())),
+            Arc::new(rebuild_lists),
         ])
 }
 
@@ -211,6 +228,7 @@ impl Feature for OutlineFeature {
             projects,
             heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
+            rebuilds: Arc::new(InMemoryRebuildRuns::new()),
         })
     }
 
@@ -240,6 +258,7 @@ impl Feature for OutlineFeature {
             belongings: Arc::new(belongings::PostgresBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::PostgresKnownProjects::new(pool.clone())),
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
+            rebuilds: Arc::new(rebuilds_support::PostgresRebuildRuns::new(pool.clone())),
             outbox,
         })
     }
@@ -255,6 +274,7 @@ impl Feature for OutlineFeature {
             registry::postgres::migrations(),
             belongings::postgres::migrations(),
             projects_support::postgres::migrations(),
+            rebuilds_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -287,6 +307,7 @@ impl Feature for OutlineFeature {
             belongings: Arc::new(belongings::SqliteBelongings::new(pool.clone())),
             projects: Arc::new(projects_support::SqliteKnownProjects::new(pool.clone())),
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
+            rebuilds: Arc::new(rebuilds_support::SqliteRebuildRuns::new(pool.clone())),
             outbox,
         })
     }
@@ -302,6 +323,7 @@ impl Feature for OutlineFeature {
             registry::sqlite::migrations(),
             belongings::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            rebuilds_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())
@@ -373,14 +395,16 @@ mod tests {
         }
 
         // when: its chores are handed over
-        let [ended, chore, hearings] = wired.chores.as_slice() else {
-            panic!("the feature hands over three chores");
+        let [ended, chore, hearings, rebuilding] = wired.chores.as_slice() else {
+            panic!("the feature hands over four chores");
         };
 
         // then: one forgets the outlines discarded long ago
         assert_eq!(ended.named(), "forget-ended-outlines");
         // and: one forgets old hearings
         assert_eq!(hearings.named(), "forget-old-outline-hearings");
+        // and: one rebuilds its lists
+        assert_eq!(rebuilding.named(), "rebuild-outline-lists");
         // and: the other forgets only the long gone tombstone, no membership having ended
         assert_eq!(chore.named(), "forget-old-outline-tombstones");
         assert_eq!(

@@ -1,4 +1,7 @@
 #[cfg(test)]
+mod catalog_rebuilding;
+
+#[cfg(test)]
 mod cost_per_change;
 
 #[cfg(test)]

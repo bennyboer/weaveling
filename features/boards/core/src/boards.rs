@@ -213,6 +213,53 @@ impl BoardsCore {
         })
     }
 
+    /// The ids of every board recorded, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn board_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: u64,
+    ) -> Result<Vec<BoardId>, BoardsError> {
+        let after: Option<BoardId> = after.map(str::parse).transpose()?;
+
+        self.service.ids_after(after.as_ref(), at_most).await
+    }
+
+    /// The ids of every board catalogued, after `after`, in the order of their ids' bytes, for a rebuild.
+    pub async fn catalogued_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: usize,
+    ) -> Result<Vec<BoardId>, BoardsError> {
+        let after = after.map(str::parse).transpose()?;
+
+        Ok(self.catalog.ids_after(after, at_most).await?)
+    }
+
+    /// How many boards are catalogued, for a rebuild to tell how far it is.
+    pub async fn catalogued_count(&self) -> Result<u64, BoardsError> {
+        Ok(self.catalog.count().await?)
+    }
+
+    /// Catalogues a board again from its stream, with the ideas it holds, for a rebuild.
+    /// A board whose stream is gone is forgotten.
+    pub async fn recatalogue(&self, board: &str) -> Result<(), BoardsError> {
+        let id: BoardId = board.parse()?;
+        let recorded = self.service.latest_if_any(&id).await?.is_some();
+
+        transactions::retrying!(&*self.transactions, |transaction| {
+            if recorded {
+                self.catalogue(Some(&mut *transaction), &id).await?;
+                self.index_pins(Some(transaction), &id).await?;
+            } else {
+                self.catalog
+                    .forget(transaction, &id, self.clock.now())
+                    .await?;
+            }
+
+            Ok::<_, BoardsError>(())
+        })
+    }
+
     pub async fn lay_tombstone(
         &self,
         within: Option<&mut Transaction>,

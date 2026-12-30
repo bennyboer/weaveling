@@ -68,6 +68,38 @@ impl WatchCatalog for InMemoryWatchCatalog {
             .map(|(account, _)| account.clone())
             .collect())
     }
+
+    async fn ids_after(
+        &self,
+        after: Option<AccountId>,
+        at_most: usize,
+    ) -> Result<Vec<AccountId>, CatalogError> {
+        let mut found: Vec<AccountId> = self
+            .read()
+            .iter()
+            .map(|(account, _)| account.clone())
+            .filter(|account| {
+                after
+                    .as_ref()
+                    .is_none_or(|last| account.as_str() > last.as_str())
+            })
+            .collect::<HashSet<AccountId>>()
+            .into_iter()
+            .collect();
+        found.sort_by(|one, other| one.as_str().cmp(other.as_str()));
+        found.truncate(at_most);
+
+        Ok(found)
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        Ok(self
+            .read()
+            .iter()
+            .map(|(account, _)| account)
+            .collect::<HashSet<&AccountId>>()
+            .len() as u64)
+    }
 }
 
 #[cfg(test)]

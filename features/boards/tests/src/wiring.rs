@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use belongings::InMemoryBelongings;
 use boards_catalog::InMemoryBoardCatalog;
 use boards_core::{BoardEvent, BoardsCore};
-use chores::InMemoryChoreLeases;
+use chores::{Chore, InMemoryChoreLeases};
 use clock::Clock;
 use eventsourcing::{AccountId, InMemoryEventStore, Version};
 use inbox::InMemoryInbox;
@@ -15,6 +15,7 @@ use live::Topic;
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener};
 use outbox::{InMemoryOutbox, Outbox};
 use projects_support::InMemoryKnownProjects;
+use rebuilds_support::InMemoryRebuildRuns;
 use registry::InMemoryRegistry;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
@@ -27,6 +28,7 @@ const UNPINNING_DELETED_IDEAS: &str = "unpin-deleted-idea";
 const LETTING_GO_EVERYWHERE: &str = "let-go-of-deleted-idea-everywhere";
 const LETTING_GO_OF_THE_GONE: &str = "let-go-of-gone-ideas";
 const REMEMBERING_PROJECTS_OF_IDEAS: &str = "boards-remember-projects-of-ideas";
+const REBUILDING: &str = "rebuild-board-lists";
 
 pub struct Wired {
     pub boards: BoardsCore,
@@ -45,6 +47,8 @@ pub struct Wired {
     pub letting_go_everywhere: Arc<dyn Listener>,
     pub letting_go_of_the_gone: Arc<dyn Listener>,
     pub remembering_projects_of_ideas: Arc<dyn Listener>,
+    pub rebuilds: Arc<InMemoryRebuildRuns>,
+    pub rebuilding: Arc<dyn Chore>,
     pub clock: Arc<dyn Clock>,
     told: AtomicU64,
 }
@@ -88,6 +92,7 @@ pub fn a_workbench_keeping(
     let tombstones = InMemoryTombstones::new();
     let catalog = Arc::new(InMemoryBoardCatalog::new(tombstones.clone()));
     let projects = Arc::new(InMemoryKnownProjects::new(tombstones.clone()));
+    let rebuilds = Arc::new(InMemoryRebuildRuns::new());
     let ports = boards_wiring::Ports {
         chore_leases: Arc::new(InMemoryChoreLeases::new()),
         events: store.clone(),
@@ -102,6 +107,7 @@ pub fn a_workbench_keeping(
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),
+        rebuilds: rebuilds.clone(),
     };
     let context = Context {
         with_accounts,
@@ -129,6 +135,12 @@ pub fn a_workbench_keeping(
     let letting_go_everywhere = named(LETTING_GO_EVERYWHERE);
     let letting_go_of_the_gone = named(LETTING_GO_OF_THE_GONE);
     let remembering_projects_of_ideas = named(REMEMBERING_PROJECTS_OF_IDEAS);
+    let rebuilding = wired
+        .chores
+        .iter()
+        .find(|chore| chore.named() == REBUILDING)
+        .cloned()
+        .expect("the feature should wire the rebuild of its lists");
 
     Wired {
         boards: boards_wiring::core(&ports, &context),
@@ -149,6 +161,8 @@ pub fn a_workbench_keeping(
         letting_go_everywhere,
         letting_go_of_the_gone,
         remembering_projects_of_ideas,
+        rebuilds,
+        rebuilding,
         clock: context.clock.clone(),
         told: AtomicU64::new(0),
     }

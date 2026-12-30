@@ -288,6 +288,73 @@ pub async fn an_empty_catalog_lists_nothing(catalog: &Committing<'_, impl Projec
     assert!(found.is_empty());
 }
 
+pub async fn remembering_at_the_version_kept_writes_it_again(
+    catalog: &Committing<'_, impl ProjectCatalog>,
+) {
+    // given: a remembered project
+    let id = ProjectId::generate(clock::at(1_000));
+    catalog
+        .remember(&a_summary(id, "Working Title"))
+        .await
+        .expect("remembering should succeed");
+
+    // when: it is remembered again at the same version, as a rebuild writing it anew does
+    let mended = a_summary(id, "The Weaver's Apprentice");
+    catalog
+        .remember(&mended)
+        .await
+        .expect("remembering should succeed");
+
+    // then: what was written again is listed
+    assert_eq!(
+        listed(catalog).await,
+        vec![mended],
+        "a rebuild mends what is kept at the same version"
+    );
+}
+
+pub async fn every_project_kept_is_walked_in_the_order_of_its_id_and_counted(
+    catalog: &Committing<'_, impl ProjectCatalog>,
+) {
+    // given: three projects, one in the trash
+    let ids: Vec<ProjectId> = [3_000, 1_000, 2_000]
+        .into_iter()
+        .map(|at| ProjectId::generate(clock::at(at)))
+        .collect();
+    catalog
+        .remember(&a_summary(ids[0], "A project"))
+        .await
+        .expect("remembering should succeed");
+    catalog
+        .remember(&in_the_trash_until(
+            a_summary(ids[1], "A project"),
+            clock::at(9_000),
+        ))
+        .await
+        .expect("remembering should succeed");
+    catalog
+        .remember(&a_summary(ids[2], "A project"))
+        .await
+        .expect("remembering should succeed");
+    let mut in_order = ids.clone();
+    in_order.sort_by_key(ProjectId::to_string);
+
+    // when: they are walked two at a time
+    let first = catalog
+        .ids_after(None, 2)
+        .await
+        .expect("walking should succeed");
+    let rest = catalog
+        .ids_after(first.last().copied(), 2)
+        .await
+        .expect("walking should succeed");
+
+    // then: each comes once, in the order of its id
+    assert_eq!([first, rest].concat(), in_order);
+    // and: all three are counted
+    assert_eq!(catalog.count().await.expect("counting should succeed"), 3);
+}
+
 pub async fn remembering_the_same_project_again_replaces_what_was_there(
     catalog: &Committing<'_, impl ProjectCatalog>,
 ) {
@@ -654,6 +721,14 @@ macro_rules! catalog_conformance_case {
 #[macro_export]
 macro_rules! conformance_tests {
     ($workbench:ty) => {
+        $crate::catalog_conformance_case!(
+            $workbench,
+            remembering_at_the_version_kept_writes_it_again
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            every_project_kept_is_walked_in_the_order_of_its_id_and_counted
+        );
         $crate::catalog_conformance_case!($workbench, a_project_remembered_in_a_transaction_that_is_dropped_was_never_remembered);
         $crate::catalog_conformance_case!($workbench, a_project_forgotten_in_a_transaction_that_is_dropped_is_still_there_and_can_be_remembered);
         $crate::catalog_conformance_case!($workbench, tombstones_forgotten_in_a_transaction_that_is_dropped_still_stand);

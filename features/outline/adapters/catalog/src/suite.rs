@@ -326,9 +326,8 @@ pub async fn an_older_index_heard_after_a_newer_one_changes_nothing(
     let outline = OutlineId::generate(clock::at(1_000));
     indexed_as_of(catalog, outline, 5, &[Attachment::scene("scene_5")]).await;
 
-    // when: older and same versions holding other things are heard
+    // when: an older version holding another scene is heard
     indexed_as_of(catalog, outline, 4, &[Attachment::scene("scene_4")]).await;
-    indexed_as_of(catalog, outline, 5, &[]).await;
 
     // then: it is still found by the scene it held
     assert_eq!(
@@ -358,6 +357,73 @@ pub async fn an_older_index_heard_after_a_newer_one_changes_nothing(
             .is_empty(),
         "a newer one replaces it"
     );
+}
+
+pub async fn an_index_at_the_version_kept_writes_it_again(
+    catalog: &Committing<'_, impl OutlineCatalog>,
+) {
+    // given: an outline indexed as holding a scene
+    let outline = OutlineId::generate(clock::at(1_000));
+    indexed_as_of(catalog, outline, 5, &[Attachment::scene("scene_5")]).await;
+
+    // when: it is indexed again at the same version, as a rebuild writing it anew does
+    indexed_as_of(catalog, outline, 5, &[Attachment::scene("scene_6")]).await;
+
+    // then: it is found by what was written again
+    assert_eq!(
+        catalog
+            .outlines_holding(&Attachment::scene("scene_6"))
+            .await
+            .expect("looking should succeed"),
+        vec![outline],
+        "a rebuild mends what is kept at the same version"
+    );
+    // and: no longer by what was there before
+    assert!(
+        catalog
+            .outlines_holding(&Attachment::scene("scene_5"))
+            .await
+            .expect("looking should succeed")
+            .is_empty()
+    );
+}
+
+pub async fn every_outline_kept_is_walked_in_the_order_of_its_id_and_counted(
+    catalog: &Committing<'_, impl OutlineCatalog>,
+) {
+    // given: two outlines of two projects, one holding a scene
+    let ids: Vec<OutlineId> = [3_000, 1_000, 2_000]
+        .into_iter()
+        .map(|at| OutlineId::generate(clock::at(at)))
+        .collect();
+    catalog
+        .remember(&a_summary(ids[0], "project_1"))
+        .await
+        .expect("remembering should succeed");
+    catalog
+        .remember(&a_summary(ids[1], "project_2"))
+        .await
+        .expect("remembering should succeed");
+    indexed_as_of(catalog, ids[1], 2, &[Attachment::scene("scene_1")]).await;
+    // and: an outline kept only by the version it was indexed at
+    indexed_as_of(catalog, ids[2], 3, &[]).await;
+    let mut in_order = ids.clone();
+    in_order.sort_by_key(OutlineId::to_string);
+
+    // when: they are walked two at a time
+    let first = catalog
+        .ids_after(None, 2)
+        .await
+        .expect("walking should succeed");
+    let rest = catalog
+        .ids_after(first.last().copied(), 2)
+        .await
+        .expect("walking should succeed");
+
+    // then: each comes once, in the order of its id
+    assert_eq!([first, rest].concat(), in_order);
+    // and: all three are counted
+    assert_eq!(catalog.count().await.expect("counting should succeed"), 3);
 }
 
 pub async fn an_outline_whose_index_version_is_forgotten_takes_any_version_again(
@@ -1125,6 +1191,11 @@ macro_rules! catalog_conformance_case {
 #[macro_export]
 macro_rules! conformance_tests {
     ($workbench:ty) => {
+        $crate::catalog_conformance_case!($workbench, an_index_at_the_version_kept_writes_it_again);
+        $crate::catalog_conformance_case!(
+            $workbench,
+            every_outline_kept_is_walked_in_the_order_of_its_id_and_counted
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             an_outline_whose_index_version_is_forgotten_takes_any_version_again

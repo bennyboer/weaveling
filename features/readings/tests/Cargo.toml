@@ -14,6 +14,7 @@ accounts-support = { version = "0.1.0", path = "../../../libraries/accounts-supp
 admission = { version = "0.1.0", path = "../../../libraries/admission", package = "weaveling-admission" }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
 guests-support = { version = "0.1.0", path = "../../../libraries/guests-support", package = "weaveling-guests-support" }
+rebuilds-support = { version = "0.1.0", path = "../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 eventpublishing = { version = "0.1.0", path = "../../../libraries/eventpublishing", package = "weaveling-eventpublishing", features = ["testing"] }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
