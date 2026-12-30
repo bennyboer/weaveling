@@ -343,6 +343,7 @@ status-focus = Modo foco
 status-focus-hint = Modo foco (Ctrl+Shift+F)
 undo-hint = Desfazer (Ctrl+Z)
 redo-hint = Refazer (Ctrl+Y)
+status-more = Mais
 writing-settings = Configurações de escrita
 count-whole-book = Contar a obra toda
 count-section = Contar a seção em que você escreve

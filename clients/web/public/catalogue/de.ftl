@@ -343,6 +343,7 @@ status-focus = Fokusmodus
 status-focus-hint = Fokusmodus (Strg+Umschalt+F)
 undo-hint = Rückgängig (Strg+Z)
 redo-hint = Wiederholen (Strg+Y)
+status-more = Mehr
 writing-settings = Schreibeinstellungen
 count-whole-book = Das ganze Werk zählen
 count-section = Den Abschnitt zählen, in dem du schreibst

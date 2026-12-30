@@ -432,6 +432,23 @@ body:not(:has(.status-note, .status-bar :is(.rebuilds-chip, .alarm))) {
   }
 }
 
+/* On a phone the bar's own marks are squares for a finger too. */
+@media (width <= 46rem) {
+  .status-bar {
+    padding: 0 0.25rem 0 0.75rem;
+
+    .marks {
+      gap: 0;
+    }
+
+    :is(.rebuilds-chip, .alarm) {
+      min-width: 2.75rem;
+      height: 2.75rem;
+      justify-content: center;
+    }
+  }
+}
+
 .alarm {
   display: grid;
   place-items: center;

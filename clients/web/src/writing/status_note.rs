@@ -5,6 +5,7 @@ use leptos::{IntoView, ev, html};
 
 use crate::feedback::marks;
 use crate::feedback::marks::MarksWhileWriting;
+use crate::shared::components::disclosure::Disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::speech;
@@ -14,6 +15,7 @@ use crate::writing::side::Side;
 use crate::writing::word_count::Counted;
 
 const SETTLE: Duration = Duration::from_millis(500);
+const TOOLS: &str = "status-tools";
 
 pub fn status_note(desk: WritingDesk) -> impl IntoView {
     StatusNote::of(desk).view()
@@ -21,20 +23,30 @@ pub fn status_note(desk: WritingDesk) -> impl IntoView {
 
 /// The note at the foot of the desk. At its left are the tools: focus, the marks, the set-up and settings.
 /// At its right are undo and redo, the words counted, and whether everything is saved.
+/// On a phone the tools leave the bar: a button at its end opens them in a sheet above it.
 /// Built once, it follows the saving, and shows it settled a while after.
 #[derive(Clone, Copy)]
 struct StatusNote {
     desk: WritingDesk,
     shown_saving: RwSignal<bool>,
     settling: StoredValue<Option<TimeoutHandle>>,
+    sheet_open: RwSignal<bool>,
+    sheet: Disclosure,
 }
 
 impl StatusNote {
     fn of(desk: WritingDesk) -> Self {
+        let sheet_open = RwSignal::new(false);
         let note = Self {
             desk,
             shown_saving: RwSignal::new(false),
             settling: StoredValue::new(None),
+            sheet_open,
+            sheet: Disclosure::over(
+                sheet_open.into(),
+                move || sheet_open.update(|open| *open = !*open),
+                move || sheet_open.set(false),
+            ),
         };
         note.follow_the_saving();
 
@@ -66,37 +78,56 @@ impl StatusNote {
     fn view(self) -> impl IntoView {
         let desk = self.desk;
 
-        html::div().class("status-note").child((
-            html::div().class("tools").child((
-                html::button()
-                    .r#type("button")
-                    .class("enter-focus")
-                    .attr("aria-label", speech::said("status-focus"))
-                    .attr("title", speech::said("status-focus-hint"))
-                    .attr("aria-pressed", move || desk.focus.is_on().to_string())
-                    .on(ev::click, move |_| desk.focus.toggle())
-                    .child(icons::mark(Icon::Focus)),
-                use_context::<MarksWhileWriting>()
-                    .map(|MarksWhileWriting(shown)| marks::marks_switch(shown)),
-                crate::shared::components::text_set_up::set_up_button(desk.set_up),
-                html::button()
-                    .r#type("button")
-                    .class("open-settings")
-                    .attr("aria-label", speech::said("writing-settings"))
-                    .attr("title", speech::said("writing-settings"))
-                    .on(ev::click, move |_| desk.settings.open())
-                    .child(icons::mark(Icon::Settings)),
-            )),
-            html::div().class("told").child((
-                html::div().class("steps").child((
-                    self.step_button(Walking::Back),
-                    self.step_button(Walking::Forth),
+        let (sheet, sheet_open) = (self.sheet, self.sheet_open);
+
+        sheet
+            .holder()
+            .class("status-note")
+            .class(("sheet-open", move || sheet_open.get()))
+            .child((
+                html::div().id(TOOLS).class("tools").child((
+                    html::button()
+                        .r#type("button")
+                        .class("enter-focus")
+                        .attr("aria-label", speech::said("status-focus"))
+                        .attr("title", speech::said("status-focus-hint"))
+                        .attr("aria-pressed", move || desk.focus.is_on().to_string())
+                        .on(ev::click, move |_| {
+                            sheet.close();
+                            desk.focus.toggle();
+                        })
+                        .child(icons::mark(Icon::Focus)),
+                    use_context::<MarksWhileWriting>()
+                        .map(|MarksWhileWriting(shown)| marks::marks_switch(shown)),
+                    crate::shared::components::text_set_up::set_up_button(desk.set_up),
+                    html::button()
+                        .r#type("button")
+                        .class("open-settings")
+                        .attr("aria-label", speech::said("writing-settings"))
+                        .attr("title", speech::said("writing-settings"))
+                        .on(ev::click, move |_| {
+                            sheet.close();
+                            desk.settings.open();
+                        })
+                        .child(icons::mark(Icon::Settings)),
                 )),
-                html::span().class("divider").attr("aria-hidden", "true"),
-                self.word_count(),
-                self.save_state(),
-            )),
-        ))
+                html::div().class("told").child((
+                    html::div().class("steps").child((
+                        self.step_button(Walking::Back),
+                        self.step_button(Walking::Forth),
+                    )),
+                    html::span().class("divider").attr("aria-hidden", "true"),
+                    self.word_count(),
+                    self.save_state(),
+                    sheet
+                        .button()
+                        .class("more")
+                        .attr("aria-label", speech::said("status-more"))
+                        .attr("title", speech::said("status-more"))
+                        .attr("aria-controls", TOOLS)
+                        .child(icons::mark(Icon::More)),
+                )),
+            ))
     }
 
     /// Undo or redo, as Ctrl+Z or Ctrl+Y would. It can't be pressed while there is no step to walk that way.

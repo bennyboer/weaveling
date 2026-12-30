@@ -25,6 +25,13 @@
   --reading: Lexend, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
+/* On a phone the status bar is tall enough for a finger. */
+@media (width <= 46rem) {
+  :root {
+    --status-bar: 3.25rem;
+  }
+}
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --ink: #e8e3d9;

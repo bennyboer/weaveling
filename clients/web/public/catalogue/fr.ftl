@@ -343,6 +343,7 @@ status-focus = Mode concentration
 status-focus-hint = Mode concentration (Ctrl+Maj+F)
 undo-hint = Annuler (Ctrl+Z)
 redo-hint = Rétablir (Ctrl+Y)
+status-more = Plus
 writing-settings = Réglages d’écriture
 count-whole-book = Compter toute l’œuvre
 count-section = Compter la section en cours d’écriture

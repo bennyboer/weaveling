@@ -358,3 +358,48 @@ test("before the cursor is anywhere, the word count counts the first section", a
   // then: the count is of the first section
   await expect(wordCount(page)).toHaveText("0 words in “Part One”");
 });
+
+test("on a phone the status bar holds undo and the count, and the tools wait in a sheet", async ({
+  page,
+}) => {
+  // given: a book open in the writing view on a phone
+  await page.setViewportSize({ width: 390, height: 844 });
+  await aBookInTheWritingView(page, "PhoneBar", { "Part One": 1 });
+  const note = statusNote(page);
+  const more = note.getByRole("button", { name: "More" });
+  const focus = note.getByRole("button", { name: "Focus mode" });
+
+  // then: undo, redo and the button for the tools are in the bar, each big enough for a finger
+  for (const pressed of [note.locator(".undo"), note.locator(".redo"), more]) {
+    await expect(pressed).toBeVisible();
+    const size = (await pressed.boundingBox())!;
+    expect(size.width).toBeGreaterThanOrEqual(44);
+    expect(size.height).toBeGreaterThanOrEqual(44);
+  }
+  // and: the tools are out of sight
+  await expect(focus).toBeHidden();
+
+  // when: the button for the tools is pressed
+  await more.click();
+
+  // then: the tools show in a sheet above the bar, each named
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(focus).toBeVisible();
+  const bar = (await page.locator(".status-bar").boundingBox())!;
+  expect((await focus.boundingBox())!.y + 1).toBeLessThan(bar.y);
+  await expect(note.getByRole("button", { name: "Writing settings" })).toBeVisible();
+
+  // when: Escape is pressed
+  await page.keyboard.press("Escape");
+
+  // then: the sheet closes
+  await expect(focus).toBeHidden();
+
+  // when: focus mode is chosen from the sheet
+  await more.click();
+  await focus.click();
+
+  // then: focus mode is on, and the sheet is closed
+  await expect(note.locator(".enter-focus")).toHaveAttribute("aria-pressed", "true");
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+});
