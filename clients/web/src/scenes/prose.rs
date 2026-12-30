@@ -23,6 +23,18 @@ extern "C" {
     #[wasm_bindgen(method, js_name = setWithoutAccounts)]
     pub fn set_without_accounts(this: &SyncConnection, without: bool);
 
+    #[wasm_bindgen(method, js_name = keepOnly)]
+    pub fn keep_only(this: &SyncConnection, scenes: js_sys::Array);
+
+    #[wasm_bindgen(method, js_name = undoIn)]
+    pub fn undo_in(this: &SyncConnection, scene: &str) -> bool;
+
+    #[wasm_bindgen(method, js_name = redoIn)]
+    pub fn redo_in(this: &SyncConnection, scene: &str) -> bool;
+
+    #[wasm_bindgen(method, js_name = stopCapturingIn)]
+    pub fn stop_capturing_in(this: &SyncConnection, scene: &str);
+
     pub type ProseEditor;
 
     #[wasm_bindgen(constructor)]
@@ -168,9 +180,6 @@ extern "C" {
 
     #[wasm_bindgen(method, js_name = redoStep)]
     pub fn redo_step(this: &ProseEditor) -> bool;
-
-    #[wasm_bindgen(method, js_name = stopCapturing)]
-    pub fn stop_capturing(this: &ProseEditor);
 
 }
 

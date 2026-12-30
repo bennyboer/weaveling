@@ -96,6 +96,7 @@ impl WritingDesk {
         let viewport = Viewport::around_the_window(saving);
         let loose = LooseScenes::of(structure, scenes);
         let editors = Editors::none();
+        let connection = StoredValue::new_local(SyncConnection::new());
         let walk = Walk::through(WalkedThrough {
             structure,
             viewport,
@@ -111,7 +112,7 @@ impl WritingDesk {
             structure,
             walk,
             editors,
-            history: History::empty(editors, viewport),
+            history: History::empty(connection),
             beginnings: Beginnings::of(structure, scenes, viewport, problems),
             labels: Labels::of(scenes),
             margin: Margin::closed(),
@@ -142,7 +143,7 @@ impl WritingDesk {
             formatting: Formatting::nothing(),
             image_choice: ImageChoice::nothing(),
             sharing: Sharing::nothing(),
-            connection: StoredValue::new_local(SyncConnection::new()),
+            connection,
             toasts: expect_context::<Toasts>(),
             open_trash: StoredValue::new(crate::trash::told::opening_the_trash(project)),
         };

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aBookInTheWritingView, scene } from "./support/writing";
+import { API } from "./support/shell";
+import { aBookInTheWritingView, flow, saveState, scene } from "./support/writing";
 
 const told = (page: Page) => page.locator(".toast.info");
 
@@ -93,4 +94,41 @@ test("a new step drops what could be redone", async ({ page }) => {
   // then: nothing comes back
   await expect(scene(page, only)).toContainText("First. Third.");
   await expect(scene(page, only)).not.toContainText("Second.");
+});
+
+test("a step in a scene let go far away is still undone, and the scene comes back into sight", async ({
+  page,
+}) => {
+  // given: a long book written in at its start, all saved
+  const made = await aBookInTheWritingView(page, "UndoneFar", { "Part One": 60 });
+  const [first] = made["Part One"];
+  await writtenIn(page, first, "The loom stood silent.");
+  await expect(saveState(page)).toHaveText("All saved");
+  // and: nobody writing, the window scrolled to the end
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  // and: the first scene let go
+  await expect(flow(page).locator(`.scene.waiting[data-scene="${first}"]`)).toHaveCount(1);
+
+  // when: ctrl+z is pressed
+  await page.keyboard.press("Control+z");
+
+  // then: the scene is back in sight, its step undone, the cursor in it
+  await expect(scene(page, first)).toBeInViewport();
+  await expect(scene(page, first)).not.toContainText("The loom stood silent.");
+  await expect(scene(page, first)).toBeFocused();
+  // and: a toast says so
+  await expect(told(page)).toContainText("Undone: a change in");
+  // and: the server holds it undone
+  await expect(saveState(page)).toHaveText("All saved");
+  await expect
+    .poll(async () => (await (await page.request.get(`${API}/scenes/${first}`)).json()).text)
+    .toBe("");
+
+  // when: the toast's redo is chosen
+  await told(page).locator(".answer", { hasText: "Redo" }).click();
+
+  // then: the step is taken again
+  await expect(scene(page, first)).toContainText("The loom stood silent.");
+  await expect(scene(page, first).locator("p")).toHaveCount(1);
 });

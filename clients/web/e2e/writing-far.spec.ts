@@ -32,7 +32,7 @@ async function aLongBookWrittenAtItsStart(page: Page, named: string) {
   await page.keyboard.press("Enter");
   await page.keyboard.type("She had not touched it since spring.");
 
-  return { first, last: scenes["Part One"][59] };
+  return { first, second: scenes["Part One"][1], last: scenes["Part One"][59] };
 }
 
 const toTheEnd = (page: Page) =>
@@ -407,7 +407,7 @@ test("a scene scrolled far away is let go, its height kept, and back again as it
     }),
   );
   // and: a long book written at its start
-  const { first } = await aLongBookWrittenAtItsStart(page, "LetGo");
+  const { first, second } = await aLongBookWrittenAtItsStart(page, "LetGo");
   await expect(saveState(page)).toHaveText("All saved");
   const height = (await flow(page)
     .locator(`[data-place-of="${first}"]`)
@@ -425,8 +425,9 @@ test("a scene scrolled far away is let go, its height kept, and back again as it
     Math.abs((await waiting.boundingBox())!.height - height),
     "the page keeps its length, so nothing below jumps",
   ).toBeLessThan(1);
-  // and: it is let go
-  expect(left, "a scene let go leaves the connection").toContain(first);
+  // and: a scene let go leaves the connection, unless it holds steps to undo
+  await expect.poll(() => left, { message: "a scene let go leaves the connection" }).toContain(second);
+  expect(left, "a scene with steps to undo stays on the connection").not.toContain(first);
 
   // when: the window is scrolled back
   await page.evaluate(() => window.scrollTo(0, 0));

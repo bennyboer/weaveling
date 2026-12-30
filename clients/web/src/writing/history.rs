@@ -1,15 +1,18 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use js_sys::Array;
 use leptos::prelude::*;
+use wasm_bindgen::JsValue;
+use web_sys::{ScrollIntoViewOptions, ScrollLogicalPosition};
 
 use crate::scenes::model::SceneId;
-use crate::scenes::prose::ProseEditor;
+use crate::scenes::prose::SyncConnection;
 use crate::shared::components::toasts::Answer;
 use crate::speech;
 use crate::writing::desk::WritingDesk;
-use crate::writing::editors::Editors;
-use crate::writing::viewport::Viewport;
+use crate::writing::viewport::SCENE_PLACE;
+use crate::writing::walk::{Stop, Towards};
 
 /// The most steps the history keeps. Once there are more, the oldest are forgotten.
 const AT_MOST: usize = 200;
@@ -17,7 +20,7 @@ const AT_MOST: usize = 200;
 /// A step the author took in the book, which undo walks back and redo takes again.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
-    /// A change to the text of a scene, which the scene's own editor walks back.
+    /// A change to the text of a scene, which the scene's own history walks back.
     Text(SceneId),
 }
 
@@ -69,26 +72,25 @@ pub enum Walking {
 
 /// The author's own steps in the book open in this writing view, in the order they were taken.
 /// It lives as long as the view is open, and is gone once the page is reloaded.
-/// The scenes it holds steps of are kept drawn, as each editor keeps the history of its own text.
+/// Each scene keeps the history of its own text. The connection keeps the scenes it holds steps of,
+/// even once they are let go, so their steps can still be walked.
 #[derive(Clone, Copy)]
 pub struct History {
     steps: StoredValue<Steps>,
-    editors: Editors,
-    viewport: Viewport,
+    connection: StoredValue<SyncConnection, LocalStorage>,
 }
 
 impl History {
-    pub fn empty(editors: Editors, viewport: Viewport) -> Self {
+    pub fn empty(connection: StoredValue<SyncConnection, LocalStorage>) -> Self {
         Self {
             steps: StoredValue::new(Steps::default()),
-            editors,
-            viewport,
+            connection,
         }
     }
 
     /// Keeps a step the author took.
     /// A change to another scene's text right after begins a step of its own,
-    /// so the editor of the step before stops adding to it.
+    /// so the history of the step before stops adding to it.
     pub fn took(self, step: Step) {
         let before = self
             .steps
@@ -97,10 +99,10 @@ impl History {
         if let Some(Step::Text(scene)) = before
             && step.scene() != &scene
         {
-            self.editors
-                .with_editor(&scene, ProseEditor::stop_capturing);
+            self.connection
+                .with_value(|connection| connection.stop_capturing_in(scene.as_str()));
         }
-        self.keep_drawn();
+        self.keep_scenes();
     }
 
     fn next(self, walking: Walking) -> Option<Step> {
@@ -119,9 +121,33 @@ impl History {
         });
     }
 
-    fn keep_drawn(self) {
-        let scenes = self.steps.try_with_value(Steps::scenes).unwrap_or_default();
-        self.viewport.keep_drawn(scenes);
+    fn keep_scenes(self) {
+        let scenes: Array = self
+            .steps
+            .try_with_value(Steps::scenes)
+            .unwrap_or_default()
+            .iter()
+            .map(|scene| JsValue::from_str(scene.as_str()))
+            .collect();
+        _ = self
+            .connection
+            .try_with_value(|connection| connection.keep_only(scenes));
+    }
+
+    /// Walks a step in a scene that is let go, and brings the scene back into sight.
+    fn walked_far(self, scene: &SceneId, walking: Walking, desk: WritingDesk) -> bool {
+        let walked = self
+            .connection
+            .try_with_value(|connection| match walking {
+                Walking::Back => connection.undo_in(scene.as_str()),
+                Walking::Forth => connection.redo_in(scene.as_str()),
+            })
+            .unwrap_or(false);
+        if walked {
+            crate::writing::history::bring_into_sight(scene, desk);
+        }
+
+        walked
     }
 }
 
@@ -143,7 +169,7 @@ pub fn walk(desk: WritingDesk, walking: Walking) {
             Walking::Back => editor.undo_step(),
             Walking::Forth => editor.redo_step(),
         })
-        .unwrap_or(false);
+        .unwrap_or_else(|| history.walked_far(scene, walking, desk));
 
     if walked {
         history.walked(step, walking);
@@ -154,7 +180,18 @@ pub fn walk(desk: WritingDesk, walking: Walking) {
             Walking::Forth => "redo-scene-gone",
         }));
     }
-    history.keep_drawn();
+    history.keep_scenes();
+}
+
+/// Scrolls a scene let go back into sight, and puts the cursor at its end once it is drawn again.
+fn bring_into_sight(scene: &SceneId, desk: WritingDesk) {
+    if let Ok(Some(place)) = document().query_selector(&format!("[{SCENE_PLACE}=\"{scene}\"]")) {
+        let centred = ScrollIntoViewOptions::new();
+        centred.set_block(ScrollLogicalPosition::Center);
+        place.scroll_into_view_with_scroll_into_view_options(&centred);
+    }
+    desk.walk
+        .arrive(&Stop::Scene(scene.clone()), Towards::Before);
 }
 
 fn tell_walked(desk: WritingDesk, walking: Walking, named: String) {

@@ -1,4 +1,3 @@
-import * as Y from "yjs";
 import { EditorState, Plugin, Selection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { baseKeymap, toggleMark } from "prosemirror-commands";
@@ -8,10 +7,9 @@ import {
   undo,
   ySyncPlugin,
   yUndoPlugin,
-  yUndoPluginKey,
 } from "y-prosemirror";
 
-import { SceneSync } from "../sync.js";
+import { SceneBody } from "./body.js";
 import { copiedPicture, holdsAFigure, holdsText } from "./copying.js";
 import {
   FigureView,
@@ -50,15 +48,13 @@ import {
 
 export { SyncConnection } from "../sync.js";
 
-const FRAGMENT = "prose";
-const SEEDER = 0;
-const SEEDED = "seeded";
-
 export class ProseEditor {
   constructor(host, scene, account, onConnected, connection) {
-    this.doc = new Y.Doc();
-    this.fragment = this.doc.getXmlFragment(FRAGMENT);
-    this.sync = new SceneSync(connection, scene, this.doc, onConnected);
+    this.body = SceneBody.of(connection, scene);
+    this.body.drawn(onConnected);
+    this.doc = this.body.doc;
+    this.fragment = this.body.fragment;
+    this.sync = this.body.sync;
     this.presence = new Presence(
       this.sync.awareness,
       this.doc.clientID,
@@ -129,13 +125,12 @@ export class ProseEditor {
       },
       state: EditorState.create({ schema, plugins: this.plugins() }),
     });
-    this.sync.whenSynced(() => this.seedAnEmptyScene());
-    const steps = this.steps();
-    steps.on("stack-item-added", ({ type }) => {
-      if (type === "undo" && !steps.redoing) {
+    this.stepAdded = ({ type }) => {
+      if (type === "undo" && !this.body.steps.redoing) {
         this.stepTaken();
       }
-    });
+    };
+    this.body.steps.on("stack-item-added", this.stepAdded);
     this.spelling = new MutationObserver((changes) => {
       if (
         changes.some(
@@ -228,7 +223,7 @@ export class ProseEditor {
       this.uploads.plugin(),
       ySyncPlugin(this.fragment),
       this.presence.cursors(),
-      yUndoPlugin(),
+      yUndoPlugin({ undoManager: this.body.steps }),
       keymap({
         "Mod-i": toggleMark(schema.marks.em),
         "Mod-b": toggleMark(schema.marks.strong),
@@ -309,25 +304,8 @@ export class ProseEditor {
     this.toToolbar = toToolbar;
   }
 
-  /// Gives an empty scene its first paragraph outside any history, so undoing the first words leaves it.
-  /// Every editor writes the same one as the same writer, so writing it at once still makes one.
-  seedAnEmptyScene() {
-    if (this.fragment.length > 0) {
-      return;
-    }
-    const seeding = new Y.Doc();
-    seeding.clientID = SEEDER;
-    seeding.getXmlFragment(FRAGMENT).insert(0, [new Y.XmlElement("paragraph")]);
-    Y.applyUpdate(this.doc, Y.encodeStateAsUpdate(seeding), SEEDED);
-    seeding.destroy();
-  }
-
   onStepTaken(taken) {
     this.stepTaken = taken;
-  }
-
-  steps() {
-    return yUndoPluginKey.getState(this.view.state).undoManager;
   }
 
   undoStep() {
@@ -349,10 +327,6 @@ export class ProseEditor {
     }
 
     return walked;
-  }
-
-  stopCapturing() {
-    this.steps().stopCapturing();
   }
 
   onSaving(saving) {
@@ -545,9 +519,9 @@ export class ProseEditor {
   destroy() {
     document.removeEventListener("pointerup", this.letGo);
     this.spelling.disconnect();
+    this.body.steps.off("stack-item-added", this.stepAdded);
     this.presence.destroy();
     this.view.destroy();
-    this.sync.destroy();
-    this.doc.destroy();
+    this.body.letGo();
   }
 }

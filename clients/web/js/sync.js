@@ -28,6 +28,8 @@ function enveloped(kind, scene, frame) {
 export class SyncConnection {
   constructor() {
     this.scenes = new Map();
+    this.bodies = new Map();
+    this.keptScenes = new Set();
     this.socket = new ReconnectingSocket("/api/scenes/sync", {
       binary: true,
       opened: () => {
@@ -88,7 +90,31 @@ export class SyncConnection {
   }
 
   close() {
+    for (const body of Array.from(this.bodies.values())) {
+      body.destroy();
+    }
     this.socket.close();
+  }
+
+  /// Keeps the bodies of these scenes while the history holds steps in them, and lets the others go once undrawn.
+  keepOnly(scenes) {
+    this.keptScenes = new Set(scenes);
+    for (const body of Array.from(this.bodies.values())) {
+      body.keep(this.keptScenes.has(body.scene));
+    }
+  }
+
+  undoIn(scene) {
+    return this.bodies.get(scene)?.undo() ?? false;
+  }
+
+  redoIn(scene) {
+    return this.bodies.get(scene)?.redo() ?? false;
+  }
+
+  /// The next change in the scene begins a step of its own.
+  stopCapturingIn(scene) {
+    this.bodies.get(scene)?.steps.stopCapturing();
   }
 
   setPeople(told) {
