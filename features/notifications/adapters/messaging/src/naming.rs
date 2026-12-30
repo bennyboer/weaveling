@@ -5,7 +5,10 @@ use eventsourcing::{AccountId, Version};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::{HearsProjects, NotificationsCore, Person, SpokenLanguage};
-use projects_contract::{DELETED, ProjectEventDTO, RENAMED, STARTED};
+use projects_contract::{
+    DELETED, ProjectEventDTO, ProjectRestatedDTO, RENAMED, RESTATED, RestatedStandingDTO, STARTED,
+};
+use projects_support::ProjectCopy;
 use speech::Language;
 use transactions::Transaction;
 
@@ -92,6 +95,13 @@ impl KeptHandler for RememberLanguagesListener {
     }
 }
 
+/// The notifications' copy of the names projects go by, rebuilt by the projects telling every project again.
+pub const PROJECT_NAMES: ProjectCopy = ProjectCopy::new(
+    "notification-project-names",
+    &[<RememberProjectNamesListener as KeptHandler>::NAME],
+    0,
+);
+
 pub struct RememberProjectNamesListener {
     notifications: NotificationsCore,
 }
@@ -105,13 +115,16 @@ impl RememberProjectNamesListener {
 #[async_trait]
 impl KeptHandler for RememberProjectNamesListener {
     const NAME: &'static str = "notifications-remember-project-names";
-    const LISTENS_TO: &'static [&'static str] = &[STARTED, RENAMED, DELETED];
+    const LISTENS_TO: &'static [&'static str] = &[STARTED, RENAMED, DELETED, RESTATED];
 
     async fn take_in(
         &self,
         transaction: &mut Transaction,
         message: &Message,
     ) -> Result<(), Failure> {
+        if message.routing.to_string() == RESTATED {
+            return self.take_in_restated(transaction, message).await;
+        }
         let told = eventpublishing::published_in::<ProjectEventDTO>(message)?;
         let project = told.aggregate.id.as_str();
 
@@ -135,6 +148,33 @@ impl KeptHandler for RememberProjectNamesListener {
             | ProjectEventDTO::Restored => {
                 Err("this tells neither a project's name nor that it was deleted".into())
             }
+        }
+    }
+}
+
+impl RememberProjectNamesListener {
+    /// Keeps the name of a project told again, or forgets a project told again as deleted.
+    async fn take_in_restated(
+        &self,
+        transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        let told: ProjectRestatedDTO = message.payload_as()?;
+
+        match told.standing {
+            RestatedStandingDTO::Kept { name, .. } => Ok(self
+                .notifications
+                .remember_project_name(
+                    Some(transaction),
+                    &told.id,
+                    &name,
+                    Version::of(told.version),
+                )
+                .await?),
+            RestatedStandingDTO::Deleted => Ok(self
+                .notifications
+                .forget_project(Some(transaction), &told.id, message.occurred_at)
+                .await?),
         }
     }
 }

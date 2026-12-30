@@ -17,6 +17,7 @@ readings-support = { version = "0.1.0", path = "../../../libraries/readings-supp
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
+rebuilds-support = { version = "0.1.0", path = "../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
@@ -34,6 +35,6 @@ assets-store = { version = "0.1.0", path = "../adapters/store", package = "weave
 cfg_aliases = { workspace = true }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "access/postgres", "guests-support/postgres", "projects-support/postgres", "readings-support/postgres", "tombstones/postgres", "assets-catalog/postgres", "assets-contents/postgres", "limits/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "access/sqlite", "guests-support/sqlite", "projects-support/sqlite", "readings-support/sqlite", "tombstones/sqlite", "assets-catalog/sqlite", "limits/sqlite"]
+postgres = ["rebuilds-support/postgres", "dep:sqlx", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "access/postgres", "guests-support/postgres", "projects-support/postgres", "readings-support/postgres", "tombstones/postgres", "assets-catalog/postgres", "assets-contents/postgres", "limits/postgres"]
+sqlite = ["rebuilds-support/sqlite", "dep:sqlx", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "access/sqlite", "guests-support/sqlite", "projects-support/sqlite", "readings-support/sqlite", "tombstones/sqlite", "assets-catalog/sqlite", "limits/sqlite"]
 

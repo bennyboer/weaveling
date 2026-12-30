@@ -3,7 +3,7 @@ use blocks_messaging::RememberProjectsListener;
 use eventsourcing::{AccountId, Agent};
 use inbox::Inboxed;
 use messaging::{Listener, Message, RoutingKey};
-use projects_contract::{DELETED, DETAILS_CHANGED, RENAMED, STARTED, TRASHED};
+use projects_contract::{DELETED, DETAILS_CHANGED, RENAMED, RESTATED, STARTED, TRASHED};
 use projects_support::ProjectNames;
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
@@ -82,8 +82,8 @@ async fn a_project_heard_started_is_known_by_its_name_and_then_by_its_newest() {
     // given: the listener remembering projects
     let wired = wiring::a_workbench().await;
     let listener = crate::projects_heard::listening(&wired);
-    // then: it hears a project started, renamed and deleted
-    for routing in [STARTED, RENAMED, DELETED] {
+    // then: it hears a project started, renamed, deleted and told again
+    for routing in [STARTED, RENAMED, DELETED, RESTATED] {
         assert!(listener.hears(&RoutingKey::parse(routing).expect("a declared key")));
     }
 
@@ -242,4 +242,51 @@ async fn what_tells_no_name_nor_a_deletion_is_refused() {
     ] {
         assert!(listener.handle(&unreadable).await.is_err());
     }
+}
+
+fn restated(told: Value) -> Message {
+    Message::opening(
+        RoutingKey::parse(RESTATED).expect("a declared key"),
+        told,
+        time::OffsetDateTime::UNIX_EPOCH,
+    )
+}
+
+#[tokio::test]
+async fn a_project_told_again_is_known_by_the_name_told_and_no_more_once_told_deleted() {
+    // given: the listener remembering projects, which knows an old name of the mill
+    let wired = wiring::a_workbench().await;
+    let listener = crate::projects_heard::listening(&wired);
+    hearing(&listener, &[a_start(1, "The Mill")]).await;
+
+    // when: the mill is told again under the name it went by since
+    hearing(
+        &listener,
+        &[restated(json!({
+            "id": THE_MILL,
+            "version": 3,
+            "standing": "kept",
+            "name": "The Old Mill",
+            "in_the_trash": false,
+        }))],
+    )
+    .await;
+
+    // then: it is known by that name
+    assert_eq!(
+        name_of_the_mill(&wired).await.as_deref(),
+        Some("The Old Mill")
+    );
+
+    // when: it is told again as deleted
+    hearing(
+        &listener,
+        &[restated(
+            json!({ "id": THE_MILL, "version": 4, "standing": "deleted" }),
+        )],
+    )
+    .await;
+
+    // then: it is known no more
+    assert_eq!(name_of_the_mill(&wired).await, None);
 }

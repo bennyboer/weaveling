@@ -15,7 +15,7 @@ use notifications_core::{
 use notifications_messaging::{
     RememberLanguagesListener, RememberProjectNamesListener, RememberWhoSignedUpListener,
 };
-use projects_contract::{DELETED, DETAILS_CHANGED, RENAMED, STARTED};
+use projects_contract::{DELETED, DETAILS_CHANGED, RENAMED, RESTATED, STARTED};
 use serde_json::{Value, json};
 use speech::Language;
 use time::OffsetDateTime;
@@ -337,4 +337,54 @@ async fn a_deleted_project_is_named_no_more_and_a_role_changed_in_it_later_notes
         noted, None,
         "the members' change may be heard after the project's deletion, and tells nothing then"
     );
+}
+
+fn restated(told: Value) -> Message {
+    Message::opening(
+        RoutingKey::parse(RESTATED).expect("a declared key"),
+        told,
+        OffsetDateTime::UNIX_EPOCH,
+    )
+}
+
+#[tokio::test]
+async fn a_project_told_again_is_known_by_the_name_told_and_no_more_once_told_deleted() {
+    // given: the listeners remembering names, which know an old name of a project
+    let naming = a_workbench();
+    naming
+        .projects
+        .handle(&a_project_change(STARTED, "STARTED", 1, "Shared"))
+        .await
+        .expect("remembering should succeed");
+
+    // when: the project is told again under the name it went by since
+    naming
+        .projects
+        .handle(&restated(json!({
+            "id": "project_1",
+            "version": 3,
+            "standing": "kept",
+            "name": "Shared Again",
+            "in_the_trash": false,
+        })))
+        .await
+        .expect("remembering should succeed");
+
+    // then: it is known by that name
+    assert_eq!(
+        project_named(&naming).await.as_deref(),
+        Some("Shared Again")
+    );
+
+    // when: it is told again as deleted
+    naming
+        .projects
+        .handle(&restated(
+            json!({ "id": "project_1", "version": 4, "standing": "deleted" }),
+        ))
+        .await
+        .expect("forgetting should succeed");
+
+    // then: it is known no more
+    assert_eq!(project_named(&naming).await, None);
 }

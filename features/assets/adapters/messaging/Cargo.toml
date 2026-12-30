@@ -15,6 +15,7 @@ assets-contract = { version = "0.1.0", path = "../../contract", package = "weave
 assets-core = { version = "0.1.0", path = "../../core", package = "weaveling-assets-core" }
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
 outbox = { version = "0.1.0", path = "../../../../libraries/outbox", package = "weaveling-outbox" }
+projects-support = { version = "0.1.0", path = "../../../../libraries/projects-support", package = "weaveling-projects-support" }
 serde = { workspace = true }
 inbox = { version = "0.1.0", path = "../../../../libraries/inbox", package = "weaveling-inbox" }
 transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }

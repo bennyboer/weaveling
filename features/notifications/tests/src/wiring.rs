@@ -87,6 +87,7 @@ async fn a_workbench_through(mailer: Option<Arc<dyn Mailer>>, mailbox: Arc<FakeM
         tombstones: Arc::new(tombstones.clone()),
         inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         outbox: outbox.clone(),
+        rebuilds: Arc::new(rebuilds_support::InMemoryRebuildRuns::new()),
         mailing: mailer.map(|mailer| {
             NoticeMailing::through(
                 mailer,

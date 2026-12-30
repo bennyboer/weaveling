@@ -27,6 +27,7 @@ use clock::Clock;
 use eventsourcing::{EventStore, ForgetEndedStreams};
 use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles};
 use outbox::Outbox;
+use rebuilds_support::{InMemoryRebuildRuns, RebuildLists, RebuildRuns};
 use tombstones::ForgetOldTombstones;
 use transactions::Transactions;
 use wiring::{
@@ -81,6 +82,8 @@ pub struct Ports {
     pub contents: Arc<dyn Contents>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
+    /// Where the rebuilds of its copies stand.
+    pub rebuilds: Arc<dyn RebuildRuns>,
     pub limits: Limits,
     pub throttles: Arc<dyn Throttles>,
     /// How many assets one account may upload or copy in each stretch of time.
@@ -130,6 +133,21 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let hearing = ports.heard.hearing(ports.transactions.clone());
     let assets = core(ports, context);
 
+    let rebuild_lists = RebuildLists::of(
+        "rebuild-asset-lists",
+        AssetFeature::NAME,
+        Vec::new(),
+        rebuilds_support::Keeping {
+            runs: ports.rebuilds.clone(),
+            transactions: ports.transactions.clone(),
+            outbox: ports.outbox.clone(),
+            clock: context.clock.clone(),
+        },
+    )
+    .copying(vec![Arc::new(assets_messaging::PROJECT_NAMES)]);
+    let start_rebuilds = rebuild_lists.on_request("start-asset-rebuilds");
+    let finish_rebuilds = rebuild_lists.on_restated("finish-asset-rebuilds");
+
     Wired::serving(assets_rest::router(assets.clone()))
         .listening(vec![
             Arc::new(hearing.inboxed(RememberRolesListener::new(assets.clone()))),
@@ -150,6 +168,8 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(RememberSceneImagesListener::new(assets.clone()))),
             Arc::new(hearing.inboxed(RememberReadingCopyImagesListener::new(assets.clone()))),
             Arc::new(hearing.inboxed(LetGuestsSeeListener::new(assets.clone()))),
+            Arc::new(start_rebuilds),
+            Arc::new(finish_rebuilds),
         ])
         .doing_chores(vec![
             Arc::new(ForgetEndedStreams::of(
@@ -178,6 +198,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 ports.throttles.clone(),
                 context.clock.clone(),
             )),
+            Arc::new(rebuild_lists),
         ])
 }
 
@@ -274,6 +295,7 @@ impl Feature for AssetFeature {
             tombstones: Arc::new(tombstones),
             contents,
             heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
+            rebuilds: Arc::new(InMemoryRebuildRuns::new()),
             outbox,
             limits: Limits::default(),
             throttles: Arc::new(InMemoryThrottles::default()),
@@ -311,6 +333,7 @@ impl Feature for AssetFeature {
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             contents: Arc::new(assets_contents::PostgresContents::new(pool.clone())),
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
+            rebuilds: Arc::new(rebuilds_support::PostgresRebuildRuns::new(pool.clone())),
             outbox,
             limits: Limits::default(),
             throttles: Arc::new(limits::PostgresThrottles::new(pool)),
@@ -329,6 +352,7 @@ impl Feature for AssetFeature {
             assets_contents::postgres::migrations(),
             guests_support::postgres::migrations(),
             projects_support::postgres::migrations(),
+            rebuilds_support::postgres::migrations(),
             readings_support::postgres::migrations(),
             tombstones::postgres::migrations(),
         ]
@@ -368,6 +392,7 @@ impl Feature for AssetFeature {
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             contents: Arc::new(FolderContents::new(folder)),
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
+            rebuilds: Arc::new(rebuilds_support::SqliteRebuildRuns::new(pool.clone())),
             outbox,
             limits: Limits::default(),
             throttles: Arc::new(limits::SqliteThrottles::new(pool)),
@@ -385,6 +410,7 @@ impl Feature for AssetFeature {
             limits::sqlite::migrations(),
             guests_support::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            rebuilds_support::sqlite::migrations(),
             readings_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
         ]

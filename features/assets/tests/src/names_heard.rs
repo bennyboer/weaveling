@@ -7,7 +7,7 @@ use clock::FixedClock;
 use eventsourcing::Agent;
 use inbox::{InMemoryInbox, Inboxed, KeptHandler};
 use messaging::{Listener, Message, RoutingKey};
-use projects_contract::{RENAMED, STARTED};
+use projects_contract::{RENAMED, RESTATED, STARTED};
 use serde_json::{Value, json};
 use transactions::InMemoryTransactions;
 
@@ -159,7 +159,7 @@ async fn the_listeners_hear_every_word_on_names_and_deletions() {
             "{routing}"
         );
     }
-    for routing in [STARTED, RENAMED, projects_contract::DELETED] {
+    for routing in [STARTED, RENAMED, projects_contract::DELETED, RESTATED] {
         assert!(
             projects.hears(&RoutingKey::parse(routing).expect("a declared key")),
             "{routing}"
@@ -345,5 +345,54 @@ async fn what_tells_no_name_nor_deletion_is_refused() {
             .await
             .is_err(),
         "a message the listener cannot act on belongs among the refusals"
+    );
+}
+
+fn restated(told: Value) -> Message {
+    Message::opening(
+        RoutingKey::parse(RESTATED).expect("a declared key"),
+        told,
+        time::OffsetDateTime::UNIX_EPOCH,
+    )
+}
+
+#[tokio::test]
+async fn a_project_told_again_is_named_as_told_and_named_no_more_once_told_deleted() {
+    // given: the loom holding a photo, named by an old name
+    let wired = ada_holding_a_photo().await;
+    project_names_heard(&wired, vec![the_loom_named(STARTED, 1, "Loom")]).await;
+
+    // when: it is told again under the name it went by since
+    project_names_heard(
+        &wired,
+        vec![restated(json!({
+            "id": THE_LOOM,
+            "version": 3,
+            "standing": "kept",
+            "name": "The Great Loom",
+            "in_the_trash": false,
+        }))],
+    )
+    .await;
+
+    // then: it is named as told
+    assert_eq!(
+        names(&wired.held(Holders::Projects, None).await),
+        vec![(Some("The Great Loom"), None)]
+    );
+
+    // when: it is told again as deleted
+    project_names_heard(
+        &wired,
+        vec![restated(
+            json!({ "id": THE_LOOM, "version": 4, "standing": "deleted" }),
+        )],
+    )
+    .await;
+
+    // then: it is named no more
+    assert_eq!(
+        names(&wired.held(Holders::Projects, None).await),
+        vec![(None, None)]
     );
 }

@@ -16,6 +16,7 @@ use limits::{ForgetOldTries, InMemoryThrottles, RateLimiter, Throttles, TriesLim
 use mailing::Mailer;
 use outbox::Outbox;
 use projects_support::InMemoryKnownProjects;
+use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
 use registry::{InMemoryRegistry, Registry};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
@@ -39,6 +40,8 @@ pub struct Ports {
     pub asking_address_links: TriesLimit,
     pub inbox: Arc<dyn Inbox>,
     pub outbox: Arc<dyn Outbox>,
+    /// Where the rebuilds of its copies stand.
+    pub rebuilds: Arc<dyn RebuildRuns>,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> BlocksCore {
@@ -120,6 +123,21 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     ));
     let sweep = ForgetBlocksOfTheGoneListener::new(blocks.clone());
 
+    let rebuild_lists = RebuildLists::of(
+        "rebuild-blocks-lists",
+        BlockFeature::NAME,
+        Vec::new(),
+        Keeping {
+            runs: ports.rebuilds.clone(),
+            transactions: ports.transactions.clone(),
+            outbox: ports.outbox.clone(),
+            clock: context.clock.clone(),
+        },
+    )
+    .copying(vec![Arc::new(blocks_messaging::PROJECT_NAMES)]);
+    let start_rebuilds = rebuild_lists.on_request("start-blocks-rebuilds");
+    let finish_rebuilds = rebuild_lists.on_restated("finish-blocks-rebuilds");
+
     Wired::serving(blocks_rest::router(blocks.clone()))
         .listening(vec![
             Arc::new(remember_projects),
@@ -127,6 +145,8 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(block_for_addresses),
             Arc::new(hand_address_blocks),
             Arc::new(sweep),
+            Arc::new(start_rebuilds),
+            Arc::new(finish_rebuilds),
         ])
         .doing_chores(vec![
             Arc::new(ForgetOldTombstones::of(
@@ -151,6 +171,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-blocks-hearings", context.clock.clone())),
+            Arc::new(rebuild_lists),
         ])
 }
 
@@ -208,6 +229,7 @@ impl Feature for BlockFeature {
             mailing: None,
             asking_address_links: blocks_core::ADDRESS_LINKS_ASKED,
             inbox,
+            rebuilds: Arc::new(InMemoryRebuildRuns::new()),
             outbox,
         })
     }
@@ -239,10 +261,11 @@ impl Feature for BlockFeature {
             accounts: Arc::new(blocks_catalog::PostgresKnownAccounts::new(pool.clone())),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             registry: Arc::new(registry::PostgresRegistry::new(pool.clone())),
-            throttles: Arc::new(limits::PostgresThrottles::new(pool)),
+            throttles: Arc::new(limits::PostgresThrottles::new(pool.clone())),
             mailing: None,
             asking_address_links: blocks_core::ADDRESS_LINKS_ASKED,
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
+            rebuilds: Arc::new(rebuilds_support::PostgresRebuildRuns::new(pool.clone())),
             outbox,
         })
     }
@@ -255,6 +278,7 @@ impl Feature for BlockFeature {
             outbox::postgres::migrations(),
             blocks_catalog::postgres::migrations(),
             projects_support::postgres::migrations(),
+            rebuilds_support::postgres::migrations(),
             tombstones::postgres::migrations(),
             registry::postgres::migrations(),
             inbox::postgres::migrations(),
@@ -289,10 +313,11 @@ impl Feature for BlockFeature {
             accounts: Arc::new(blocks_catalog::SqliteKnownAccounts::new(pool.clone())),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             registry: Arc::new(registry::SqliteRegistry::new(pool.clone())),
-            throttles: Arc::new(limits::SqliteThrottles::new(pool)),
+            throttles: Arc::new(limits::SqliteThrottles::new(pool.clone())),
             mailing: None,
             asking_address_links: blocks_core::ADDRESS_LINKS_ASKED,
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
+            rebuilds: Arc::new(rebuilds_support::SqliteRebuildRuns::new(pool.clone())),
             outbox,
         })
     }
@@ -305,6 +330,7 @@ impl Feature for BlockFeature {
             outbox::sqlite::migrations(),
             blocks_catalog::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            rebuilds_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
             registry::sqlite::migrations(),
             inbox::sqlite::migrations(),
@@ -383,7 +409,9 @@ mod tests {
                 "blocks-forget-deleted-accounts",
                 "blocks-remember-account-addresses",
                 "blocks-remember-projects",
+                "finish-blocks-rebuilds",
                 "forget-blocks-of-the-gone",
+                "start-blocks-rebuilds",
             ]
         );
     }
@@ -466,9 +494,11 @@ mod tests {
         clock.set(NOW + TOMBSTONES_KEPT_FOR + Duration::SECOND);
 
         // when: its chores are taken
-        let [chore, lifted, tries, hearings] = wired.chores.as_slice() else {
-            panic!("the feature hands over four chores");
+        let [chore, lifted, tries, hearings, rebuilding] = wired.chores.as_slice() else {
+            panic!("the feature hands over five chores");
         };
+        // and: one rebuilds its copy of the project names
+        assert_eq!(rebuilding.named(), "rebuild-blocks-lists");
         // and: one forgets the blocks lifted or forgotten long ago
         assert_eq!(lifted.named(), "forget-ended-blocks");
 

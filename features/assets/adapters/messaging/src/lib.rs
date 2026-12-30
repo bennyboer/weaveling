@@ -9,7 +9,7 @@ mod sweeping;
 
 pub use access::{RememberOperatorsListener, RememberRolesListener, RememberStandingListener};
 pub use guests::LetGuestsSeeListener;
-pub use naming::{RememberPeopleListener, RememberProjectNamesListener};
+pub use naming::{PROJECT_NAMES, RememberPeopleListener, RememberProjectNamesListener};
 pub use pictures::RememberPicturesListener;
 pub use publishing::message_for;
 pub use reading_copy_images::RememberReadingCopyImagesListener;

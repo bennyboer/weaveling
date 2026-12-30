@@ -25,6 +25,7 @@ use notifications_messaging::{
 };
 use notifications_rest::{NotificationsTopic, TellingNotices, TellingProjects};
 use outbox::Outbox;
+use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -47,6 +48,8 @@ pub struct Ports {
     pub tombstones: Arc<dyn Tombstones>,
     pub inbox: Arc<dyn Inbox>,
     pub outbox: Arc<dyn Outbox>,
+    /// Where the rebuilds of its copies stand.
+    pub rebuilds: Arc<dyn RebuildRuns>,
     /// How notices are mailed; none where the instance mails nothing.
     pub mailing: Option<NoticeMailing>,
 }
@@ -141,6 +144,21 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
         ports,
     );
 
+    let rebuild_lists = RebuildLists::of(
+        "rebuild-notification-lists",
+        NotificationsFeature::NAME,
+        Vec::new(),
+        Keeping {
+            runs: ports.rebuilds.clone(),
+            transactions: ports.transactions.clone(),
+            outbox: ports.outbox.clone(),
+            clock: context.clock.clone(),
+        },
+    )
+    .copying(vec![Arc::new(notifications_messaging::PROJECT_NAMES)]);
+    let start_rebuilds = rebuild_lists.on_request("start-notification-rebuilds");
+    let finish_rebuilds = rebuild_lists.on_restated("finish-notification-rebuilds");
+
     let wired = Wired::serving(notifications_rest::router(notifications.clone()))
         .followed_live(vec![Arc::new(NotificationsTopic::new(broadcaster))])
         .listening(vec![
@@ -173,6 +191,8 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
             Arc::new(hearing.inboxed(ForgetNoticesOfForgottenGuestListener::new(
                 notifications.clone(),
             ))),
+            Arc::new(start_rebuilds),
+            Arc::new(finish_rebuilds),
         ])
         .doing_chores(vec![
             Arc::new(ForgetOldNotices::new(notifications.clone())),
@@ -188,6 +208,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-notification-hearings", context.clock.clone())),
+            Arc::new(rebuild_lists),
         ]);
 
     Ok(wired)
@@ -249,6 +270,7 @@ impl Feature for NotificationsFeature {
             blocks,
             tombstones: Arc::new(tombstones),
             inbox,
+            rebuilds: Arc::new(InMemoryRebuildRuns::new()),
             outbox,
             mailing: None,
         })
@@ -293,6 +315,7 @@ impl Feature for NotificationsFeature {
             )),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
+            rebuilds: Arc::new(rebuilds_support::PostgresRebuildRuns::new(pool.clone())),
             outbox,
             mailing: None,
         })
@@ -308,6 +331,7 @@ impl Feature for NotificationsFeature {
             blocks_support::postgres::migrations(),
             accounts_support::postgres::migrations(),
             projects_support::postgres::migrations(),
+            rebuilds_support::postgres::migrations(),
             tombstones::postgres::migrations(),
             inbox::postgres::migrations(),
         ]
@@ -350,6 +374,7 @@ impl Feature for NotificationsFeature {
             blocks: Arc::new(notifications_catalog::SqliteKnownBlocks::new(pool.clone())),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
+            rebuilds: Arc::new(rebuilds_support::SqliteRebuildRuns::new(pool.clone())),
             outbox,
             mailing: None,
         })
@@ -365,6 +390,7 @@ impl Feature for NotificationsFeature {
             blocks_support::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            rebuilds_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
             inbox::sqlite::migrations(),
         ]
@@ -446,7 +472,9 @@ mod tests {
                 "forget-notices-of-deleted-feedback",
                 "forget-notices-of-ended-guest-invitation",
                 "forget-notices-of-ended-invitation",
-                "forget-notices-of-forgotten-guest"
+                "forget-notices-of-forgotten-guest",
+                "start-notification-rebuilds",
+                "finish-notification-rebuilds"
             ]
         );
         // and: tells live through its topic
@@ -458,7 +486,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["notifications"]
         );
-        // and: forgets old notices, tombstones and hearings, and records claims held too long, as chores
+        // and: forgets old notices, tombstones and hearings, records claims held too long and rebuilds its copies, as chores
         assert_eq!(
             wired
                 .chores
@@ -469,7 +497,8 @@ mod tests {
                 "forget-old-notices",
                 "record-claims-held-too-long",
                 "forget-old-notification-tombstones",
-                "forget-old-notification-hearings"
+                "forget-old-notification-hearings",
+                "rebuild-notification-lists"
             ]
         );
     }
