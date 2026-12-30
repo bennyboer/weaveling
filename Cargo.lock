@@ -9234,10 +9234,21 @@ dependencies = [
 name = "weaveling-rebuilds-support"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "serde",
  "serde_json",
+ "sqlx",
+ "thiserror 2.0.24",
  "time",
+ "tokio",
+ "tracing",
+ "weaveling-chores",
+ "weaveling-clock",
  "weaveling-messaging",
+ "weaveling-outbox",
+ "weaveling-runtime",
+ "weaveling-test-harness",
+ "weaveling-transactions",
 ]
 
 [[package]]
