@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use live::Teller;
+use messaging::ListenerName;
 use refusals_core::{
     CatalogError, GivenUp, Refusal, RefusalCatalog, RefusalFilter, RefusalId, RefusalsFound,
     RefusalsSummary,
@@ -92,6 +93,46 @@ impl RefusalCatalog for TellingRefusals {
         }
 
         Ok(taken)
+    }
+
+    async fn remember_rebuilt(
+        &self,
+        transaction: &mut Transaction,
+        listener: &ListenerName,
+        from: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        self.kept
+            .remember_rebuilt(transaction, listener, from)
+            .await?;
+        self.tell_after(transaction);
+
+        Ok(())
+    }
+
+    async fn let_go(
+        &self,
+        transaction: &mut Transaction,
+        refusal: RefusalId,
+    ) -> Result<bool, CatalogError> {
+        let let_go = self.kept.let_go(transaction, refusal).await?;
+        if let_go {
+            self.tell_after(transaction);
+        }
+
+        Ok(let_go)
+    }
+
+    async fn let_go_settled(
+        &self,
+        transaction: &mut Transaction,
+        filter: &RefusalFilter,
+    ) -> Result<u64, CatalogError> {
+        let let_go = self.kept.let_go_settled(transaction, filter).await?;
+        if let_go > 0 {
+            self.tell_after(transaction);
+        }
+
+        Ok(let_go)
     }
 
     async fn acknowledge(

@@ -43,7 +43,10 @@ impl Snapshotted for InMemoryRefusalCatalog {
 
     fn put_back(&self, held: Value) -> Result<(), Unreadable> {
         let written: Vec<Written> = snapshots::read(held)?;
-        let mut kept = Kept::default();
+        let mut kept = Kept {
+            rebuilt_from: self.read().rebuilt_from.clone(),
+            ..Kept::default()
+        };
         for each in written {
             let id: RefusalId = each.refusal.parse().map_err(|_| Unreadable {
                 why: format!("{} is no refusal id", each.refusal),

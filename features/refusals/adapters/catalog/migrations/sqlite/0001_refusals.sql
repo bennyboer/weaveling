@@ -12,3 +12,8 @@ CREATE TABLE refusals (
 CREATE INDEX refusals_by_listener ON refusals (listener, refusal);
 
 CREATE INDEX refusals_by_occurred_at ON refusals (occurred_at, refusal);
+
+CREATE TABLE refusals_rebuilt (
+    listener     TEXT    PRIMARY KEY,
+    rebuilt_from INTEGER NOT NULL
+);

@@ -10,7 +10,9 @@ use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};
 use refusals_catalog::InMemoryRefusalCatalog;
 use refusals_core::{RefusalCatalog, RefusalsCore, RefusalsStores};
-use refusals_messaging::{KeepRefusalsListener, OutboxRedelivering, RememberOperatorsListener};
+use refusals_messaging::{
+    KeepRefusalsListener, OutboxRedelivering, RememberOperatorsListener, RememberRebuildsListener,
+};
 use transactions::Transactions;
 use wiring::{Context, Feature, Heard, Snapshots, Unprepared, Wired};
 
@@ -82,6 +84,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
     .listening(vec![
         Arc::new(hearing.inboxed(KeepRefusalsListener::new(refusals.clone()))),
         Arc::new(hearing.inboxed(RememberOperatorsListener::new(refusals.clone()))),
+        Arc::new(hearing.inboxed(RememberRebuildsListener::new(refusals.clone()))),
     ])
     .doing_chores(vec![
         Arc::new(ForgetOldRefusals {

@@ -739,3 +739,182 @@ async fn with_accounts_only_an_operator_may_follow_the_refusals() {
     // then: she is not let in
     assert_eq!(socket.ended().await, ended::NOT_THERE);
 }
+
+impl Refused {
+    async fn rebuilt(&self, listener: &str, from: OffsetDateTime) {
+        self.refusals
+            .remember_rebuilt(
+                None,
+                &[ListenerName::parse(listener).expect("a plain name is fine")],
+                from,
+            )
+            .await
+            .expect("remembering should succeed");
+    }
+}
+
+#[tokio::test]
+async fn the_refusals_found_say_how_many_a_rebuild_settled_and_which() {
+    // given: a change refused long ago, one before a rebuild and one after it
+    let refused = Refused::nothing_yet();
+    refused
+        .given_up_on_what_happened(
+            CATALOGUING,
+            "idea.captured",
+            ASKED - RETRIABLE_FOR - Duration::seconds(1),
+        )
+        .await;
+    refused.given_up_on("idea.retitled").await;
+    refused
+        .given_up_on_what_happened(CATALOGUING, "idea.dropped", OCCURRED + Duration::hours(1))
+        .await;
+    // and: the listener's list rebuilt from half an hour after the second happened
+    refused
+        .rebuilt(CATALOGUING, OCCURRED + Duration::minutes(30))
+        .await;
+
+    // when: the refusals are found
+    let found = refused.found("/refusals").await;
+
+    // then: the two older ones are settled, the old one not counted as too old
+    assert_eq!(found.matching, 3);
+    assert_eq!(found.settled, 2);
+    assert_eq!(found.too_old, 0);
+    assert_eq!(
+        found
+            .refusals
+            .iter()
+            .map(|refusal| refusal.rebuilt_since)
+            .collect::<Vec<_>>(),
+        vec![false, true, true]
+    );
+}
+
+#[tokio::test]
+async fn a_rebuild_of_another_list_settles_nothing() {
+    // given: a refused message
+    let refused = Refused::nothing_yet();
+    refused.given_up_on("idea.captured").await;
+
+    // when: another listener's list is rebuilt
+    refused.rebuilt(UNWIRED, ASKED).await;
+
+    // then: nothing is settled
+    let found = refused.found("/refusals").await;
+    assert_eq!(found.settled, 0);
+    assert!(!found.refusals[0].rebuilt_since);
+}
+
+#[tokio::test]
+async fn an_earlier_rebuild_told_late_keeps_the_later_one() {
+    // given: a refused message
+    let refused = Refused::nothing_yet();
+    refused.given_up_on("idea.captured").await;
+    // and: its list rebuilt after it happened
+    refused.rebuilt(CATALOGUING, ASKED).await;
+
+    // when: an earlier rebuild, from before it happened, is told late
+    refused
+        .rebuilt(CATALOGUING, OCCURRED - Duration::hours(1))
+        .await;
+
+    // then: it is still settled
+    assert_eq!(refused.found("/refusals").await.settled, 1);
+}
+
+#[tokio::test]
+async fn letting_go_forgets_a_settled_refusal_and_tells_so() {
+    // given: a refused message whose list was rebuilt since
+    let refused = Refused::nothing_yet();
+    refused.given_up_on("idea.captured").await;
+    refused.rebuilt(CATALOGUING, ASKED).await;
+    let listed = refused.listed().await;
+    // and: someone following the refusals
+    let mut socket = refused.followed().await;
+
+    // when: it is let go
+    let response = refused
+        .server
+        .post(&format!("/refusals/{}/let-go", listed[0].id))
+        .await;
+
+    // then: it is gone, and nothing is handed on
+    response.assert_status(StatusCode::NO_CONTENT);
+    assert!(refused.listed().await.is_empty());
+    assert!(refused.handed_back().await.is_empty());
+    // and: whoever follows is told
+    assert_eq!(told(&mut socket).await["event"]["name"], "REFUSALS_CHANGED");
+}
+
+#[tokio::test]
+async fn letting_go_of_what_no_rebuild_settled_leaves_it() {
+    // given: a refused message whose list was rebuilt before it happened
+    let refused = Refused::nothing_yet();
+    refused.given_up_on("idea.captured").await;
+    refused
+        .rebuilt(CATALOGUING, OCCURRED - Duration::hours(1))
+        .await;
+    let listed = refused.listed().await;
+
+    // when: it is let go
+    let response = refused
+        .server
+        .post(&format!("/refusals/{}/let-go", listed[0].id))
+        .await;
+
+    // then: it stays, as the rebuild did not take in what it told
+    response.assert_status(StatusCode::NO_CONTENT);
+    assert_eq!(refused.listed().await.len(), 1);
+}
+
+#[tokio::test]
+async fn letting_all_go_forgets_only_the_settled_the_filter_matches() {
+    // given: two messages refused by one listener, one of them after its rebuild
+    let refused = Refused::nothing_yet();
+    refused.given_up_on("idea.captured").await;
+    refused
+        .given_up_on_what_happened(CATALOGUING, "idea.dropped", ASKED)
+        .await;
+    refused
+        .rebuilt(CATALOGUING, OCCURRED + Duration::minutes(30))
+        .await;
+    // and: one refused by another listener, whose list was rebuilt too
+    refused.given_up_by(UNWIRED, "idea.retitled").await;
+    refused.rebuilt(UNWIRED, ASKED).await;
+
+    // when: all of the first listener are let go
+    let response = refused
+        .server
+        .post("/refusals/let-go")
+        .json(&serde_json::json!({ "listener": CATALOGUING, "acknowledged_too": false }))
+        .await;
+
+    // then: only its settled one is gone
+    response.assert_status(StatusCode::NO_CONTENT);
+    assert_eq!(
+        Refused::routings_listed(&refused.listed().await),
+        vec!["idea.dropped", "idea.retitled"]
+    );
+}
+
+#[tokio::test]
+async fn with_accounts_only_an_operator_lets_go() {
+    // given: a settled refusal, where there are accounts, and ada no operator
+    let refused = Refused::with_accounts();
+    refused.given_up_on("idea.captured").await;
+    refused.rebuilt(CATALOGUING, ASKED).await;
+
+    // when: she lets them all go
+    let response = refused
+        .server
+        .post("/refusals/let-go")
+        .json(&serde_json::json!({ "listener": null, "acknowledged_too": false }))
+        .await;
+
+    // then: she is refused as no operator
+    response.assert_status(StatusCode::FORBIDDEN);
+    assert_eq!(
+        response.json::<serde_json::Value>()["type"],
+        refused::NOT_AN_OPERATOR
+    );
+}

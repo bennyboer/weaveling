@@ -60,6 +60,22 @@ pub fn router(refusals: RefusalsCore, clock: Arc<dyn Clock>) -> Routes {
             },
         )
         .route(
+            "/refusals/let-go",
+            routing::post(let_go_settled),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/refusals/{id}/let-go",
+            routing::post(let_go),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
             "/refusals/{id}/acknowledge",
             routing::post(acknowledge),
             RouteOptions {
@@ -175,6 +191,33 @@ async fn try_again(
 ) -> Result<StatusCode, Problem> {
     refusals
         .try_again(crate::to_refusal_id(&refusal)?, &agent)
+        .await
+        .map_err(crate::problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn let_go_settled(
+    State(Refusals { refusals, .. }): State<Refusals>,
+    Extension(agent): Extension<Agent>,
+    Json(filter): Json<RefusalsFilterDTO>,
+) -> Result<StatusCode, Problem> {
+    let filter = crate::to_filter(filter.listener.as_deref(), filter.acknowledged_too)?;
+    refusals
+        .let_go_settled(&filter, &agent)
+        .await
+        .map_err(crate::problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn let_go(
+    State(Refusals { refusals, .. }): State<Refusals>,
+    Extension(agent): Extension<Agent>,
+    Path(refusal): Path<String>,
+) -> Result<StatusCode, Problem> {
+    refusals
+        .let_go(crate::to_refusal_id(&refusal)?, &agent)
         .await
         .map_err(crate::problem_of)?;
 

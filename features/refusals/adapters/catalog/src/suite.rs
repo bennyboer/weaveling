@@ -87,6 +87,48 @@ impl<C: RefusalCatalog> Committing<'_, C> {
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
+    pub async fn remember_rebuilt(
+        &self,
+        listener: &str,
+        from: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        transactions::retrying!(self.transactions, |transaction| {
+            self.catalog
+                .remember_rebuilt(transaction, &crate::suite::a_listener(listener), from)
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(())
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
+
+    pub async fn let_go(&self, refusal: RefusalId) -> Result<bool, CatalogError> {
+        transactions::retrying!(self.transactions, |transaction| {
+            let let_go = self
+                .catalog
+                .let_go(transaction, refusal)
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(let_go)
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
+
+    pub async fn let_go_settled(&self, filter: &RefusalFilter) -> Result<u64, CatalogError> {
+        transactions::retrying!(self.transactions, |transaction| {
+            let let_go = self
+                .catalog
+                .let_go_settled(transaction, filter)
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(let_go)
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
+
     pub async fn acknowledge(
         &self,
         refusal: RefusalId,
@@ -381,6 +423,131 @@ pub async fn refusals_found_count_those_too_old_to_try_again(
     assert_eq!(
         found.too_old, 1,
         "trying all again leaves what is too old, so the operator is told how many stay"
+    );
+}
+
+pub async fn refusals_found_count_those_a_rebuild_settled_apart_from_the_too_old(
+    catalog: &Committing<'_, impl RefusalCatalog>,
+) {
+    // given: two old refusals and a recent one of one listener, and an old one of another
+    refused(catalog, "catalogue-idea", "idea.captured", 1_000).await;
+    refused(catalog, "catalogue-idea", "idea.retitled", 2_000).await;
+    refused(catalog, "catalogue-idea", "idea.dropped", 20_000).await;
+    refused(catalog, "catalogue-scene", "scene.captured", 1_000).await;
+    // and: the first listener's list rebuilt from between its two old ones
+    catalog
+        .remember_rebuilt("catalogue-idea", clock::at(1_500))
+        .await
+        .expect("remembering should succeed");
+
+    // when: they are found a month after the old ones
+    let found = catalog
+        .found(&of_every_listener(), clock::at(10_000) + RETRIABLE_FOR, 20)
+        .await
+        .expect("finding the refusals should succeed");
+
+    // then: the first is settled, and the other two old ones are too old
+    assert_eq!(found.matching, 4);
+    assert_eq!(found.settled, 1);
+    assert_eq!(
+        found.too_old, 2,
+        "a settled refusal is let go rather than acknowledged, so it is not counted twice"
+    );
+    // and: only the rebuilt listener tells when it was rebuilt
+    assert_eq!(
+        found.rebuilt_from,
+        vec![(a_listener("catalogue-idea"), clock::at(1_500))]
+    );
+}
+
+pub async fn a_later_rebuild_is_kept_over_an_earlier_one(
+    catalog: &Committing<'_, impl RefusalCatalog>,
+) {
+    // given: a refusal
+    refused(catalog, "catalogue-idea", "idea.captured", 1_000).await;
+
+    // when: its list is told rebuilt after it, then before it
+    catalog
+        .remember_rebuilt("catalogue-idea", clock::at(2_000))
+        .await
+        .expect("remembering should succeed");
+    catalog
+        .remember_rebuilt("catalogue-idea", clock::at(500))
+        .await
+        .expect("remembering should succeed");
+
+    // then: the later one holds, and the refusal is settled
+    let found = catalog
+        .found(&of_every_listener(), clock::at(3_000), 20)
+        .await
+        .expect("finding the refusals should succeed");
+    assert_eq!(
+        found.rebuilt_from,
+        vec![(a_listener("catalogue-idea"), clock::at(2_000))]
+    );
+    assert_eq!(found.settled, 1);
+}
+
+pub async fn letting_go_forgets_one_only_if_a_rebuild_settled_it(
+    catalog: &Committing<'_, impl RefusalCatalog>,
+) {
+    // given: a refusal before a rebuild of its list and one after
+    let settled = refused(catalog, "catalogue-idea", "idea.captured", 1_000).await;
+    let open = refused(catalog, "catalogue-idea", "idea.retitled", 3_000).await;
+    catalog
+        .remember_rebuilt("catalogue-idea", clock::at(2_000))
+        .await
+        .expect("remembering should succeed");
+
+    // when: both are let go
+    let let_go_settled = catalog
+        .let_go(settled.id)
+        .await
+        .expect("letting go should succeed");
+    let let_go_open = catalog
+        .let_go(open.id)
+        .await
+        .expect("letting go should succeed");
+
+    // then: only the settled one is gone
+    assert!(let_go_settled);
+    assert!(!let_go_open);
+    assert_eq!(all(catalog).await, vec![open]);
+}
+
+pub async fn letting_all_go_forgets_the_settled_the_filter_matches(
+    catalog: &Committing<'_, impl RefusalCatalog>,
+) {
+    // given: two settled refusals of one listener, one acknowledged, and one open
+    refused(catalog, "catalogue-idea", "idea.captured", 1_000).await;
+    let acknowledged = refused(catalog, "catalogue-idea", "idea.retitled", 1_100).await;
+    catalog
+        .acknowledge(acknowledged.id, clock::at(1_200))
+        .await
+        .expect("acknowledging should succeed");
+    let open = refused(catalog, "catalogue-idea", "idea.dropped", 3_000).await;
+    // and: a settled one of another listener
+    let other = refused(catalog, "catalogue-scene", "scene.captured", 1_000).await;
+    catalog
+        .remember_rebuilt("catalogue-idea", clock::at(2_000))
+        .await
+        .expect("remembering should succeed");
+    catalog
+        .remember_rebuilt("catalogue-scene", clock::at(2_000))
+        .await
+        .expect("remembering should succeed");
+
+    // when: the first listener's are let go, the acknowledged left out
+    let let_go = catalog
+        .let_go_settled(&of("catalogue-idea"))
+        .await
+        .expect("letting go should succeed");
+
+    // then: only its open settled one is gone
+    assert_eq!(let_go, 1);
+    assert_eq!(
+        ids(&all(catalog).await),
+        vec![other.id, acknowledged.id, open.id]
     );
 }
 
@@ -732,6 +899,19 @@ macro_rules! conformance_tests {
         $crate::suite::conformance_case!(
             $workbench,
             refusals_found_count_those_too_old_to_try_again
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            refusals_found_count_those_a_rebuild_settled_apart_from_the_too_old
+        );
+        $crate::suite::conformance_case!($workbench, a_later_rebuild_is_kept_over_an_earlier_one);
+        $crate::suite::conformance_case!(
+            $workbench,
+            letting_go_forgets_one_only_if_a_rebuild_settled_it
+        );
+        $crate::suite::conformance_case!(
+            $workbench,
+            letting_all_go_forgets_the_settled_the_filter_matches
         );
         $crate::suite::conformance_case!(
             $workbench,

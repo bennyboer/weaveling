@@ -4,6 +4,8 @@ use access::AccessAuthorizer;
 use authorizing::Authorizer;
 use clock::Clock;
 use eventsourcing::Agent;
+use messaging::ListenerName;
+use time::OffsetDateTime;
 use transactions::{Transaction, Transactions};
 
 use crate::catalog::RefusalCatalog;
@@ -161,6 +163,52 @@ impl RefusalsCore {
             for taken in self.catalog.take_back_all(transaction, filter, now).await? {
                 self.redelivering
                     .redeliver(transaction, &taken, now)
+                    .await?;
+            }
+
+            Ok::<_, RefusalsError>(())
+        })
+    }
+
+    /// Forgets one refusal that a rebuild of its listener's list settled.
+    /// One that is gone, or that no rebuild settled, is left as it is.
+    pub async fn let_go(&self, refusal: RefusalId, agent: &Agent) -> Result<(), RefusalsError> {
+        self.assert_operator(agent).await?;
+
+        transactions::retrying!(&*self.transactions, |transaction| {
+            self.catalog.let_go(transaction, refusal).await?;
+
+            Ok::<_, RefusalsError>(())
+        })
+    }
+
+    /// Forgets every refusal the filter matches that a rebuild of its listener's list settled.
+    pub async fn let_go_settled(
+        &self,
+        filter: &RefusalFilter,
+        agent: &Agent,
+    ) -> Result<(), RefusalsError> {
+        self.assert_operator(agent).await?;
+
+        transactions::retrying!(&*self.transactions, |transaction| {
+            self.catalog.let_go_settled(transaction, filter).await?;
+
+            Ok::<_, RefusalsError>(())
+        })
+    }
+
+    /// Keeps that the lists these listeners keep were rebuilt from the start, by a rebuild that started at `from`.
+    /// The refusals of their messages that happened before then are settled.
+    pub async fn remember_rebuilt(
+        &self,
+        within: Option<&mut Transaction>,
+        listeners: &[ListenerName],
+        from: OffsetDateTime,
+    ) -> Result<(), RefusalsError> {
+        transactions::joining!(&*self.transactions, within, |transaction| {
+            for listener in listeners {
+                self.catalog
+                    .remember_rebuilt(transaction, listener, from)
                     .await?;
             }
 

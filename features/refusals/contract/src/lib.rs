@@ -11,10 +11,14 @@ pub struct RefusalDTO {
     pub given_up_at: String,
     pub acknowledged_at: Option<String>,
     pub may_be_tried_again: bool,
+    /// Whether the list its listener keeps was rebuilt from the start since its message happened,
+    /// so it is no longer needed and may be let go.
+    pub rebuilt_since: bool,
 }
 
 /// The refusals a filter matches, the newest first and as many as were asked for,
-/// with how many it matches in all and how many of those are too old to try again.
+/// with how many it matches in all, how many of those are no longer needed as their list was rebuilt since,
+/// and how many of the rest are too old to try again.
 /// The listeners are those that refused what is shown, whichever listener is asked for,
 /// each with how many, the most first.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -22,6 +26,7 @@ pub struct RefusalsFoundDTO {
     pub refusals: Vec<RefusalDTO>,
     pub matching: i64,
     pub too_old: i64,
+    pub settled: i64,
     pub listeners: Vec<RefusingListenerDTO>,
 }
 
@@ -38,7 +43,7 @@ pub struct RefusalsSummaryDTO {
     pub newest_not_acknowledged: Option<String>,
 }
 
-/// Which refusals to try again all at once: those of one listener or of all of them,
+/// Which refusals to try again or let go all at once: those of one listener or of all of them,
 /// and the acknowledged too or not.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct RefusalsFilterDTO {

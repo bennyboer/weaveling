@@ -28,9 +28,48 @@ const FOUND: &str = "
 ";
 
 const COUNTED: &str = "
-    SELECT count(*) AS matching, count(*) FILTER (WHERE occurred_at < $3) AS too_old
-    FROM refusals
+    SELECT count(*) AS matching,
+           count(*) FILTER (WHERE settled) AS settled,
+           count(*) FILTER (WHERE NOT settled AND occurred_at < $3) AS too_old
+    FROM (
+        SELECT refusals.occurred_at,
+               coalesce(refusals.occurred_at < rebuilt.rebuilt_from, FALSE) AS settled
+        FROM refusals
+        LEFT JOIN refusals_rebuilt AS rebuilt ON rebuilt.listener = refusals.listener
+        WHERE ($1::TEXT IS NULL OR refusals.listener = $1)
+          AND ($2 OR refusals.acknowledged_at IS NULL)
+    ) AS matched
+";
+
+const REBUILT_FROM: &str = "
+    SELECT listener, rebuilt_from FROM refusals_rebuilt ORDER BY listener
+";
+
+const REMEMBER_REBUILT: &str = "
+    INSERT INTO refusals_rebuilt (listener, rebuilt_from)
+    VALUES ($1, $2)
+    ON CONFLICT (listener)
+    DO UPDATE SET rebuilt_from = greatest(refusals_rebuilt.rebuilt_from, excluded.rebuilt_from)
+";
+
+const LET_GO: &str = "
+    DELETE FROM refusals
+    WHERE refusal = $1
+      AND EXISTS (
+          SELECT 1 FROM refusals_rebuilt AS rebuilt
+          WHERE rebuilt.listener = refusals.listener
+            AND refusals.occurred_at < rebuilt.rebuilt_from
+      )
+";
+
+const LET_GO_SETTLED: &str = "
+    DELETE FROM refusals
     WHERE ($1::TEXT IS NULL OR listener = $1) AND ($2 OR acknowledged_at IS NULL)
+      AND EXISTS (
+          SELECT 1 FROM refusals_rebuilt AS rebuilt
+          WHERE rebuilt.listener = refusals.listener
+            AND refusals.occurred_at < rebuilt.rebuilt_from
+      )
 ";
 
 const REFUSING_LISTENERS: &str = "
@@ -140,6 +179,15 @@ fn moment(stored: i64) -> Result<OffsetDateTime, CatalogError> {
     })
 }
 
+fn rebuilt_from_in(row: &PgRow) -> Result<(ListenerName, OffsetDateTime), CatalogError> {
+    let listener: String = row.try_get("listener").map_err(CatalogError::backend)?;
+
+    Ok((
+        ListenerName::parse(&listener).map_err(CatalogError::backend)?,
+        crate::postgres::moment(row.try_get("rebuilt_from").map_err(CatalogError::backend)?)?,
+    ))
+}
+
 fn listener_in(row: &PgRow) -> Result<(ListenerName, i64), CatalogError> {
     let listener: String = row.try_get("listener").map_err(CatalogError::backend)?;
 
@@ -201,17 +249,31 @@ impl RefusalCatalog for PostgresRefusalCatalog {
             .await
             .map_err(CatalogError::backend)?;
 
+        let rebuilt_from = sqlx::query(REBUILT_FROM)
+            .fetch_all(&mut *connection)
+            .await
+            .map_err(CatalogError::backend)?;
+        let shown: Vec<Refusal> = refusals
+            .iter()
+            .map(crate::postgres::refusal_in)
+            .collect::<Result<_, _>>()?;
+
         Ok(RefusalsFound {
-            refusals: refusals
-                .iter()
-                .map(crate::postgres::refusal_in)
-                .collect::<Result<_, _>>()?,
             matching: counted.try_get("matching").map_err(CatalogError::backend)?,
             too_old: counted.try_get("too_old").map_err(CatalogError::backend)?,
             listeners: listeners
                 .iter()
                 .map(crate::postgres::listener_in)
                 .collect::<Result<_, _>>()?,
+            settled: counted.try_get("settled").map_err(CatalogError::backend)?,
+            rebuilt_from: rebuilt_from
+                .iter()
+                .map(crate::postgres::rebuilt_from_in)
+                .collect::<Result<Vec<_>, _>>()?
+                .into_iter()
+                .filter(|(listener, _)| shown.iter().any(|refusal| &refusal.listener == listener))
+                .collect(),
+            refusals: shown,
         })
     }
 
@@ -268,6 +330,51 @@ impl RefusalCatalog for PostgresRefusalCatalog {
             .as_ref()
             .map(crate::postgres::refusal_in)
             .transpose()
+    }
+
+    async fn remember_rebuilt(
+        &self,
+        transaction: &mut Transaction,
+        listener: &ListenerName,
+        from: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(REMEMBER_REBUILT)
+            .bind(listener.as_str())
+            .bind(clock::in_microseconds(from))
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
+    }
+
+    async fn let_go(
+        &self,
+        transaction: &mut Transaction,
+        refusal: RefusalId,
+    ) -> Result<bool, CatalogError> {
+        let let_go = sqlx::query(LET_GO)
+            .bind(refusal.to_string())
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?
+            .rows_affected();
+
+        Ok(let_go > 0)
+    }
+
+    async fn let_go_settled(
+        &self,
+        transaction: &mut Transaction,
+        filter: &RefusalFilter,
+    ) -> Result<u64, CatalogError> {
+        Ok(sqlx::query(LET_GO_SETTLED)
+            .bind(filter.listener.as_ref().map(ListenerName::as_str))
+            .bind(filter.acknowledged_too)
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?
+            .rows_affected())
     }
 
     async fn acknowledge(

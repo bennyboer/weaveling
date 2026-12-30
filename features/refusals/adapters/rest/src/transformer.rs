@@ -8,10 +8,11 @@ pub(crate) fn to_found_dto(found: RefusalsFound, now: OffsetDateTime) -> Refusal
         refusals: found
             .refusals
             .iter()
-            .map(|refusal| crate::transformer::to_dto(refusal, now))
+            .map(|refusal| crate::transformer::to_dto(refusal, found.is_settled(refusal), now))
             .collect(),
         matching: found.matching,
         too_old: found.too_old,
+        settled: found.settled,
         listeners: found
             .listeners
             .into_iter()
@@ -32,7 +33,7 @@ pub(crate) fn to_summary_dto(summary: RefusalsSummary) -> RefusalsSummaryDTO {
     }
 }
 
-fn to_dto(refusal: &Refusal, now: OffsetDateTime) -> RefusalDTO {
+fn to_dto(refusal: &Refusal, rebuilt_since: bool, now: OffsetDateTime) -> RefusalDTO {
     RefusalDTO {
         id: refusal.id.to_string(),
         listener: refusal.listener.to_string(),
@@ -43,5 +44,6 @@ fn to_dto(refusal: &Refusal, now: OffsetDateTime) -> RefusalDTO {
         given_up_at: text::serialize(refusal.given_up_at),
         acknowledged_at: refusal.acknowledged_at.map(text::serialize),
         may_be_tried_again: refusal.may_be_tried_again(now),
+        rebuilt_since,
     }
 }

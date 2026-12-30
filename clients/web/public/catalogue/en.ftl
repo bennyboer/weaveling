@@ -939,6 +939,7 @@ refusal-by-assets-let-guests-see = A guest who joined did not reach the assets f
 refusal-by-assets-remember-operators = A change to who is an operator of this Weaveling instance did not reach the assets feature. Someone who is no longer an operator may still set storage limits. Or a new operator may not be able to set them.
 refusal-by-keep-refusals = A refused change could not be kept here. It is tried again until it is.
 refusal-by-refusals-remember-operators = A change to who is an operator of this Weaveling instance did not reach the part for refused changes. Someone who is no longer an operator may still see them. Or a new operator may not see them.
+refusal-by-refusals-remember-rebuilds = A finished rebuild of a list did not reach the part for refused changes. Changes the rebuild made needless are not shown as settled, so they cannot be let go.
 refusal-by-keep-list-rebuilds = How a list is rebuilt could not be kept here. It is tried again until it is.
 refusal-by-rebuilds-remember-operators = A change to who is an operator of this Weaveling instance did not reach the part for rebuilt lists. Someone who is no longer an operator may still see them. Or a new operator may not see them.
 refusal-by-assets-remember-people = An account's sign-up or deletion did not reach the assets feature. The storage overview may not show the account's name and address, or may still show a deleted account.

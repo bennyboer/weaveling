@@ -19,6 +19,15 @@ mod snapshotted_tests;
 #[derive(Debug, Clone, Default)]
 struct Kept {
     refusals: BTreeMap<RefusalId, Refusal>,
+    rebuilt_from: BTreeMap<ListenerName, OffsetDateTime>,
+}
+
+impl Kept {
+    fn is_settled(&self, refusal: &Refusal) -> bool {
+        self.rebuilt_from
+            .get(&refusal.listener)
+            .is_some_and(|from| refusal.is_settled_by(*from))
+    }
 }
 
 #[derive(Debug, Default)]
@@ -98,18 +107,30 @@ impl RefusalCatalog for InMemoryRefusalCatalog {
             .filter(|refusal| filter.matches(refusal))
             .collect();
 
+        let shown: Vec<Refusal> = matching
+            .iter()
+            .rev()
+            .take(usize::try_from(at_most).unwrap_or(0))
+            .map(|refusal| (*refusal).clone())
+            .collect();
+
         Ok(RefusalsFound {
             matching: matching.len() as i64,
             too_old: matching
                 .iter()
-                .filter(|refusal| !refusal.may_be_tried_again(now))
+                .filter(|refusal| !kept.is_settled(refusal) && !refusal.may_be_tried_again(now))
                 .count() as i64,
-            refusals: matching
-                .into_iter()
-                .rev()
-                .take(usize::try_from(at_most).unwrap_or(0))
-                .cloned()
+            settled: matching
+                .iter()
+                .filter(|refusal| kept.is_settled(refusal))
+                .count() as i64,
+            rebuilt_from: kept
+                .rebuilt_from
+                .iter()
+                .filter(|(listener, _)| shown.iter().any(|refusal| &refusal.listener == *listener))
+                .map(|(listener, from)| (listener.clone(), *from))
                 .collect(),
+            refusals: shown,
             listeners,
         })
     }
@@ -158,6 +179,61 @@ impl RefusalCatalog for InMemoryRefusalCatalog {
         self.undo_on_rollback(transaction)?;
 
         Ok(self.write().refusals.remove(&refusal))
+    }
+
+    async fn remember_rebuilt(
+        &self,
+        transaction: &mut Transaction,
+        listener: &ListenerName,
+        from: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+
+        let mut kept = self.write();
+        let kept_from = kept.rebuilt_from.entry(listener.clone()).or_insert(from);
+        *kept_from = (*kept_from).max(from);
+
+        Ok(())
+    }
+
+    async fn let_go(
+        &self,
+        transaction: &mut Transaction,
+        refusal: RefusalId,
+    ) -> Result<bool, CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        let mut kept = self.write();
+
+        let settled = kept
+            .refusals
+            .get(&refusal)
+            .is_some_and(|found| kept.is_settled(found));
+        if settled {
+            kept.refusals.remove(&refusal);
+        }
+
+        Ok(settled)
+    }
+
+    async fn let_go_settled(
+        &self,
+        transaction: &mut Transaction,
+        filter: &RefusalFilter,
+    ) -> Result<u64, CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        let mut kept = self.write();
+
+        let settled: Vec<RefusalId> = kept
+            .refusals
+            .values()
+            .filter(|refusal| filter.matches(refusal) && kept.is_settled(refusal))
+            .map(|refusal| refusal.id)
+            .collect();
+        for refusal in &settled {
+            kept.refusals.remove(refusal);
+        }
+
+        Ok(settled.len() as u64)
     }
 
     async fn acknowledge(

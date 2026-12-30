@@ -939,6 +939,7 @@ refusal-by-assets-let-guests-see = Un invitado que se unió no llegó a la funci
 refusal-by-assets-remember-operators = Un cambio en quién opera esta instancia de Weaveling no llegó a la función de imágenes. Puede que alguien que ya no es operador aún fije límites de almacenamiento. O que un operador nuevo no pueda fijarlos.
 refusal-by-keep-refusals = Un cambio rechazado no se pudo guardar aquí. Se vuelve a intentar hasta que se guarde.
 refusal-by-refusals-remember-operators = Un cambio en quién opera esta instancia de Weaveling no llegó a la parte de cambios rechazados. Puede que alguien que ya no es operador aún los vea. O que un operador nuevo no los vea.
+refusal-by-refusals-remember-rebuilds = Una reconstrucción terminada de una lista no llegó a la parte de cambios rechazados. Los cambios que la reconstrucción hizo innecesarios no se muestran como resueltos. Por eso no puedes soltarlos.
 refusal-by-keep-list-rebuilds = El avance de una lista reconstruida no se pudo guardar aquí. Se vuelve a intentar hasta que se guarde.
 refusal-by-rebuilds-remember-operators = Un cambio en quién opera esta instancia de Weaveling no llegó a la parte de listas reconstruidas. Puede que alguien que ya no es operador aún las vea. O que un operador nuevo no las vea.
 refusal-by-assets-remember-people = El registro o la eliminación de una cuenta no llegó a la función de imágenes. Puede que el resumen de almacenamiento no muestre el nombre y la dirección de la cuenta, o que aún muestre una cuenta eliminada.

@@ -28,10 +28,7 @@ pub async fn found(filter: &RefusalsFilter, at_most: usize) -> Result<RefusalsFo
 }
 
 pub async fn retry_all(filter: &RefusalsFilter) -> Result<(), ApiError> {
-    let filter = RefusalsFilterDTO {
-        listener: filter.listener.clone(),
-        acknowledged_too: filter.shown == Shown::All,
-    };
+    let filter = crate::refusals::service::to_filter_dto(filter);
     let response = http::sent_with(Request::post(&format!("{REFUSALS}/retry")), &filter).await?;
     http::checked(response, SUBJECT).await?;
 
@@ -47,14 +44,16 @@ pub async fn acknowledge(refusal: &str) -> Result<(), ApiError> {
 }
 
 /// Lets go of a refusal that is no longer needed, as its list was rebuilt since.
-pub async fn let_go(_refusal: &str) -> Result<(), ApiError> {
-    // TODO R9
-    Ok(())
+pub async fn let_go(refusal: &str) -> Result<(), ApiError> {
+    act_on(refusal, "let-go").await
 }
 
 /// Lets go of every refusal the filter matches that is no longer needed.
-pub async fn let_go_settled(_filter: &RefusalsFilter) -> Result<(), ApiError> {
-    // TODO R9
+pub async fn let_go_settled(filter: &RefusalsFilter) -> Result<(), ApiError> {
+    let filter = crate::refusals::service::to_filter_dto(filter);
+    let response = http::sent_with(Request::post(&format!("{REFUSALS}/let-go")), &filter).await?;
+    http::checked(response, SUBJECT).await?;
+
     Ok(())
 }
 
@@ -63,6 +62,13 @@ async fn act_on(refusal: &str, deed: &str) -> Result<(), ApiError> {
     http::checked(response, SUBJECT).await?;
 
     Ok(())
+}
+
+fn to_filter_dto(filter: &RefusalsFilter) -> RefusalsFilterDTO {
+    RefusalsFilterDTO {
+        listener: filter.listener.clone(),
+        acknowledged_too: filter.shown == Shown::All,
+    }
 }
 
 fn asked(filter: &RefusalsFilter, at_most: usize) -> String {
@@ -85,8 +91,7 @@ fn to_refusals_found(dto: RefusalsFoundDTO) -> Result<RefusalsFound, ApiError> {
             .collect::<Result<_, _>>()?,
         matching: dto.matching.max(0) as usize,
         too_old: dto.too_old.max(0) as usize,
-        // TODO R9
-        settled: 0,
+        settled: dto.settled.max(0) as usize,
         listeners: dto
             .listeners
             .into_iter()
@@ -120,8 +125,7 @@ fn to_refusal(dto: RefusalDTO) -> Result<Refusal, ApiError> {
             .map_err(|_| ApiError::Unexpected)?,
         acknowledged: dto.acknowledged_at.is_some(),
         may_be_tried_again: dto.may_be_tried_again,
-        // TODO R9
-        rebuilt_since: false,
+        rebuilt_since: dto.rebuilt_since,
     })
 }
 

@@ -9348,6 +9348,7 @@ dependencies = [
  "weaveling-inbox",
  "weaveling-messaging",
  "weaveling-outbox",
+ "weaveling-rebuilds-support",
  "weaveling-refusals-catalog",
  "weaveling-refusals-core",
  "weaveling-transactions",

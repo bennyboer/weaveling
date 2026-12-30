@@ -37,6 +37,13 @@ impl Refusal {
     pub fn may_be_tried_again(&self, now: OffsetDateTime) -> bool {
         self.message.occurred_at >= crate::refusal::retriable_since(now)
     }
+
+    /// Whether a rebuild of its listener's list that started at `rebuilt_from` makes it needless.
+    /// The rebuild wrote every entry again from what happened up to then, so it holds what the message told
+    /// if the message happened before the rebuild started.
+    pub fn is_settled_by(&self, rebuilt_from: OffsetDateTime) -> bool {
+        self.message.occurred_at < rebuilt_from
+    }
 }
 
 /// The oldest a message may have happened and still be tried again.
@@ -67,15 +74,28 @@ impl RefusalFilter {
 }
 
 /// The refusals a filter matches, the newest first and at most as many as asked for.
-/// It says how many the filter matches in all, and how many of those are too old to try again.
+/// It says how many the filter matches in all, how many of those are settled by a rebuild of their list,
+/// and how many of the rest are too old to try again.
 /// The listeners are those that refused what the filter shows, whichever listener it names.
 /// Each comes with how many it refused, the most first.
+/// `rebuilt_from` tells, for the listeners of the refusals shown, when the last finished rebuild of their list started.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RefusalsFound {
     pub refusals: Vec<Refusal>,
     pub matching: i64,
     pub too_old: i64,
+    pub settled: i64,
     pub listeners: Vec<(ListenerName, i64)>,
+    pub rebuilt_from: Vec<(ListenerName, OffsetDateTime)>,
+}
+
+impl RefusalsFound {
+    /// Whether a refusal shown is settled by a rebuild of its listener's list.
+    pub fn is_settled(&self, refusal: &Refusal) -> bool {
+        self.rebuilt_from
+            .iter()
+            .any(|(listener, from)| listener == &refusal.listener && refusal.is_settled_by(*from))
+    }
 }
 
 /// Whether there are any refusals, and the newest of those not acknowledged.
