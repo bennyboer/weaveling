@@ -16,7 +16,7 @@ pub use cataloguing::{
     WithdrawIfProjectGoneListener,
 };
 pub use declining::DeclineInvitationListener;
-pub use naming::RememberProjectNamesListener;
+pub use naming::{PROJECT_NAMES, RememberProjectNamesListener};
 pub use publishing::message_for;
 pub use remembering::{ForgetDeletedAccountListener, RememberWhoSignedUpListener};
 pub use sweeping::{SWEEP_PROJECT, SweepProjectDTO, WithdrawInvitationsOfDeletedProjectListener};

@@ -3,7 +3,7 @@ use inbox::Inboxed;
 use invitations_core::ProjectNames;
 use invitations_messaging::RememberProjectNamesListener;
 use messaging::{Listener, Message, RoutingKey};
-use projects_contract::{DELETED, DETAILS_CHANGED, RENAMED, RESTORED, STARTED, TRASHED};
+use projects_contract::{DELETED, DETAILS_CHANGED, RENAMED, RESTATED, RESTORED, STARTED, TRASHED};
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
 
@@ -75,8 +75,8 @@ async fn a_project_is_known_by_the_name_it_was_started_with_and_then_by_its_newe
         wired.outbox.clone(),
         wired.clock.clone(),
     ));
-    // then: it hears a project started, renamed and deleted
-    for routing in [STARTED, RENAMED, DELETED] {
+    // then: it hears a project started, renamed, deleted and told again
+    for routing in [STARTED, RENAMED, DELETED, RESTATED] {
         assert!(listener.hears(&RoutingKey::parse(routing).expect("a declared key")));
     }
 
@@ -198,4 +198,52 @@ async fn whether_a_project_is_in_the_trash_is_left_to_access() {
             && !listener.hears(&RoutingKey::parse(RESTORED).expect("a declared key")),
         "access keeps whether a project is in the trash, as the standing listener hears it"
     );
+}
+
+fn restated(told: Value) -> Message {
+    Message::opening(
+        RoutingKey::parse(RESTATED).expect("a declared key"),
+        told,
+        OffsetDateTime::UNIX_EPOCH,
+    )
+}
+
+#[tokio::test]
+async fn a_project_told_again_is_known_by_the_name_told_and_named_no_more_once_told_deleted() {
+    // given: the listener remembering project names, which knows an old name of the loom
+    let wired = wiring::a_workbench();
+    let listener = wiring::inboxed(RememberProjectNamesListener::new(
+        wired.invitations.clone(),
+        wired.outbox.clone(),
+        wired.clock.clone(),
+    ));
+    hearing(&listener, &[a_start(1, "The Loom")]).await;
+
+    // when: the loom is told again under the name it went by since
+    hearing(
+        &listener,
+        &[restated(json!({
+            "id": "project_loom",
+            "version": 3,
+            "standing": "kept",
+            "name": "The Silent Loom",
+            "in_the_trash": false,
+        }))],
+    )
+    .await;
+
+    // then: it is known by that name
+    assert_eq!(named(&wired).await.as_deref(), Some("The Silent Loom"));
+
+    // when: it is told again as deleted
+    hearing(
+        &listener,
+        &[restated(
+            json!({ "id": "project_loom", "version": 4, "standing": "deleted" }),
+        )],
+    )
+    .await;
+
+    // then: it is named no more
+    assert_eq!(named(&wired).await, None);
 }

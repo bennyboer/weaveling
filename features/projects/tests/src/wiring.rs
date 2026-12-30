@@ -244,6 +244,7 @@ fn a_workbench_with(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),
+        rebuilds: Arc::new(rebuilds_support::InMemoryRebuildRuns::new()),
         throttles: Arc::new(InMemoryThrottles::default()),
         starting_projects: projects_core::STARTING_PROJECTS_ALLOWED,
         projects_each_account: projects_core::PROJECTS_PER_ACCOUNT.most(),

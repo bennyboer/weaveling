@@ -19,7 +19,7 @@ pub use cataloguing::{
 pub use contacting::ContactKnownProjectGuestListener;
 pub use mentions::TellMentionedGuestsListener;
 pub use pending::{SEND_PENDING, SendPendingDTO, SendPendingInvitationsListener};
-pub use project_names::RememberProjectNamesListener;
+pub use project_names::{PROJECT_NAMES, RememberProjectNamesListener};
 pub use publishing::{guest_message_for, known_project_guest_message_for, message_for};
 pub use reading_copies::RememberReadingCopiesListener;
 pub use renaming::RenameKnownProjectGuestListener;

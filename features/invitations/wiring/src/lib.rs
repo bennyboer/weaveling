@@ -21,6 +21,7 @@ use invitations_rest::{InvitationsTopic, TellingInvitations, TellingProjects};
 use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles, TriesLimit};
 use live::Broadcaster;
 use outbox::Outbox;
+use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -45,6 +46,8 @@ pub struct Ports {
     pub projects: ProjectParts,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
+    /// Where the rebuilds of its copies stand.
+    pub rebuilds: Arc<dyn RebuildRuns>,
     pub links_to: Option<String>,
     pub inviting: RateLimit,
     /// How often one address may be invited free, before each further time waits.
@@ -178,6 +181,7 @@ impl Feature for InvitationFeature {
             links_to: None,
             inviting: INVITING_ALLOWED,
             inviting_an_address: invitations_core::INVITING_AN_ADDRESS,
+            rebuilds: Arc::new(InMemoryRebuildRuns::new()),
             outbox,
         })
     }
@@ -219,6 +223,7 @@ impl Feature for InvitationFeature {
             links_to: None,
             inviting: INVITING_ALLOWED,
             inviting_an_address: invitations_core::INVITING_AN_ADDRESS,
+            rebuilds: Arc::new(rebuilds_support::PostgresRebuildRuns::new(pool.clone())),
             outbox,
         })
     }
@@ -235,6 +240,7 @@ impl Feature for InvitationFeature {
             accounts_support::postgres::migrations(),
             blocks_support::postgres::migrations(),
             projects_support::postgres::migrations(),
+            rebuilds_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -278,6 +284,7 @@ impl Feature for InvitationFeature {
             links_to: None,
             inviting: INVITING_ALLOWED,
             inviting_an_address: invitations_core::INVITING_AN_ADDRESS,
+            rebuilds: Arc::new(rebuilds_support::SqliteRebuildRuns::new(pool.clone())),
             outbox,
         })
     }
@@ -294,6 +301,7 @@ impl Feature for InvitationFeature {
             accounts_support::sqlite::migrations(),
             blocks_support::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            rebuilds_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())
@@ -342,6 +350,21 @@ impl Feature for InvitationFeature {
         );
         let invitations = crate::limited(invitations, ports);
 
+        let rebuild_lists = RebuildLists::of(
+            "rebuild-invitation-lists",
+            Self::NAME,
+            Vec::new(),
+            Keeping {
+                runs: ports.rebuilds.clone(),
+                transactions: ports.transactions.clone(),
+                outbox: ports.outbox.clone(),
+                clock: context.clock.clone(),
+            },
+        )
+        .copying(vec![Arc::new(invitations_messaging::PROJECT_NAMES)]);
+        let start_rebuilds = rebuild_lists.on_request("start-invitation-rebuilds");
+        let finish_rebuilds = rebuild_lists.on_restated("finish-invitation-rebuilds");
+
         let wired = Wired::serving(invitations_rest::router(invitations.clone()))
             .followed_live(vec![Arc::new(InvitationsTopic::new(
                 invitations.clone(),
@@ -371,6 +394,8 @@ impl Feature for InvitationFeature {
                 Arc::new(hearing.inboxed(RememberRolesListener::new(invitations.clone()))),
                 Arc::new(hearing.inboxed(RememberStandingListener::new(invitations.clone()))),
                 Arc::new(hearing.inboxed(RememberBlocksListener::new(invitations.clone()))),
+                Arc::new(start_rebuilds),
+                Arc::new(finish_rebuilds),
             ])
             .doing_chores(vec![
                 Arc::new(ForgetEndedStreams::of(
@@ -400,6 +425,7 @@ impl Feature for InvitationFeature {
                     ports.throttles.clone(),
                     context.clock.clone(),
                 )),
+                Arc::new(rebuild_lists),
             ]);
 
         Ok(wired)
@@ -529,7 +555,7 @@ mod tests {
         .await
         .expect("the feature should be wired");
 
-        // then: its chores forget the invitations retired long ago, retire, forget its tombstones and forget old hearings
+        // then: its chores forget the invitations retired long ago, retire, forget its tombstones, forget old hearings and tries, and rebuild its copies
         assert_eq!(
             wired
                 .chores
@@ -541,7 +567,8 @@ mod tests {
                 "retire-due-invitations",
                 "forget-old-invitation-tombstones",
                 "forget-old-invitation-hearings",
-                "forget-old-invitation-tries"
+                "forget-old-invitation-tries",
+                "rebuild-invitation-lists"
             ]
         );
     }
@@ -648,6 +675,8 @@ mod tests {
             "invitations-remember-roles",
             "invitations-remember-standing",
             "invitations-remember-blocks",
+            "start-invitation-rebuilds",
+            "finish-invitation-rebuilds",
         ] {
             assert!(
                 wired

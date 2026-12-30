@@ -21,7 +21,9 @@ Many features need to know something about a project they do not own. Guests, in
 
 **The listeners pass what they hear to the core through `HearsProjects`** (`remember_project_name`, `remember_project_trash`, `forget_project`). A core does not write these itself. It implements `KeepsProjects` instead, which hands over how it keeps the projects (`kept_projects()`) and its transactions (`transactions()`). Where a deletion does more, such as sweeping the feature's own data, the core calls `kept_projects().forget(...)` in the transaction of that sweep.
 
-**The code is split by side:** `keeping.rs` holds `KnownProjects`, `parts.rs` the read parts, `hearing.rs` the hearing, `error.rs` `ProjectsError`.
+**A copy is rebuilt by the projects telling every project again** (*rebuilds, 2026-12-30*). A feature hands its copy to its [`RebuildLists`](../rebuilds-support/README.md) as a `ProjectCopy`: its own name, such as `guest-project-names`, the listeners that keep it, and its shape. Its owner is `projects` (`OWNER`), and the list it waits for is `project-restatement` (`RESTATEMENT`). Once that runs, the projects send `state.project.restated` for every project they hold. The listeners that keep the copy hear it too. A project still kept is remembered at the version told, like a rename or a trashing. A deleted one is forgotten, like a deletion. So a restated project changes nothing a newer message already kept.
+
+**The code is split by side:** `keeping.rs` holds `KnownProjects`, `parts.rs` the read parts, `hearing.rs` the hearing, `copy.rs` the copy that is rebuilt, `error.rs` `ProjectsError`.
 
 **The library knows no feature's contract.** Each feature's listener reads the projects' events itself.
 

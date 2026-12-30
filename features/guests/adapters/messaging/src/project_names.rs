@@ -2,9 +2,18 @@ use eventsourcing::Version;
 use guests_core::GuestsCore;
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use projects_contract::{DELETED, ProjectEventDTO, RENAMED, STARTED};
-use projects_support::HearsProjects;
+use projects_contract::{
+    DELETED, ProjectEventDTO, ProjectRestatedDTO, RENAMED, RESTATED, RestatedStandingDTO, STARTED,
+};
+use projects_support::{HearsProjects, ProjectCopy};
 use transactions::Transaction;
+
+/// The guests' copy of the names projects go by, rebuilt by the projects telling every project again.
+pub const PROJECT_NAMES: ProjectCopy = ProjectCopy::new(
+    "guest-project-names",
+    &[<RememberProjectNamesListener as KeptHandler>::NAME],
+    0,
+);
 
 /// Hears the names projects go by, so an account finds what was shared with it by the name of the work;
 /// once a project is deleted, its name is forgotten.
@@ -21,13 +30,16 @@ impl RememberProjectNamesListener {
 #[async_trait::async_trait]
 impl KeptHandler for RememberProjectNamesListener {
     const NAME: &'static str = "guests-remember-project-names";
-    const LISTENS_TO: &'static [&'static str] = &[STARTED, RENAMED, DELETED];
+    const LISTENS_TO: &'static [&'static str] = &[STARTED, RENAMED, DELETED, RESTATED];
 
     async fn take_in(
         &self,
         transaction: &mut Transaction,
         message: &Message,
     ) -> Result<(), Failure> {
+        if message.routing.to_string() == RESTATED {
+            return self.take_in_restated(transaction, message).await;
+        }
         let told = eventpublishing::published_in::<ProjectEventDTO>(message)?;
         let project = told.aggregate.id.as_str();
 
@@ -46,6 +58,33 @@ impl KeptHandler for RememberProjectNamesListener {
                 .forget_project(Some(transaction), project, message.occurred_at)
                 .await?),
             _ => Err("this tells neither a project's name nor that it was deleted".into()),
+        }
+    }
+}
+
+impl RememberProjectNamesListener {
+    /// Keeps the name of a project told again, or forgets a project told again as deleted.
+    async fn take_in_restated(
+        &self,
+        transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        let told: ProjectRestatedDTO = message.payload_as()?;
+
+        match told.standing {
+            RestatedStandingDTO::Kept { name, .. } => Ok(self
+                .guests
+                .remember_project_name(
+                    Some(transaction),
+                    &told.id,
+                    &name,
+                    Version::of(told.version),
+                )
+                .await?),
+            RestatedStandingDTO::Deleted => Ok(self
+                .guests
+                .forget_project(Some(transaction), &told.id, message.occurred_at)
+                .await?),
         }
     }
 }
@@ -89,6 +128,14 @@ mod tests {
                 "occurred_at": "1970-01-01T00:00:00Z",
                 "context": {},
             }),
+            OffsetDateTime::UNIX_EPOCH,
+        )
+    }
+
+    fn restated(body: Value) -> Message {
+        Message::opening(
+            RoutingKey::parse(RESTATED).expect("a declared key"),
+            body,
             OffsetDateTime::UNIX_EPOCH,
         )
     }
@@ -179,6 +226,34 @@ mod tests {
 
         // then: its name is forgotten
         assert_eq!(name_of_the_loom().await, None);
+        // and: a project told again is kept by its name, or forgotten once told deleted
+        listener
+            .handle(&restated(
+                json!({ "id": "project_shed", "version": 4, "standing": "kept", "name": "The Shed", "in_the_trash": true }),
+            ))
+            .await
+            .expect("hearing a project told again should succeed");
+        assert_eq!(
+            names
+                .name_of(None, "project_shed")
+                .await
+                .expect("the list answers")
+                .as_deref(),
+            Some("The Shed")
+        );
+        listener
+            .handle(&restated(
+                json!({ "id": "project_shed", "version": 5, "standing": "deleted" }),
+            ))
+            .await
+            .expect("hearing a project told again should succeed");
+        assert_eq!(
+            names
+                .name_of(None, "project_shed")
+                .await
+                .expect("the list answers"),
+            None
+        );
         // and: nothing else of a project is heard
         assert!(
             !listener

@@ -373,6 +373,32 @@ impl ProjectsCore {
         })
     }
 
+    /// The ids of every project the store holds, after `after`, in the order of their ids' bytes,
+    /// for the restatement.
+    pub async fn project_ids_after(
+        &self,
+        after: Option<&str>,
+        at_most: u64,
+    ) -> Result<Vec<ProjectId>, ProjectsError> {
+        let after: Option<ProjectId> = after.map(str::parse).transpose()?;
+
+        self.service.ids_after(after.as_ref(), at_most).await
+    }
+
+    /// A project as it stands, deleted or not, for the restatement.
+    /// None once its events are forgotten.
+    pub async fn standing_of(
+        &self,
+        project: &str,
+    ) -> Result<Option<Standing<Project>>, ProjectsError> {
+        self.service.standing_of(&project.parse()?).await
+    }
+
+    /// How many projects are catalogued, in the trash or not, to tell how far the restatement is.
+    pub async fn catalogued_count(&self) -> Result<u64, ProjectsError> {
+        Ok(self.catalog.count().await?)
+    }
+
     pub async fn catalogue(
         &self,
         within: Option<&mut Transaction>,

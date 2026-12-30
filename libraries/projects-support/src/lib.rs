@@ -1,3 +1,4 @@
+mod copy;
 mod error;
 mod hearing;
 mod keeping;
@@ -12,6 +13,7 @@ pub mod postgres;
 #[cfg(feature = "sqlite")]
 pub mod sqlite;
 
+pub use copy::{OWNER, ProjectCopy, RESTATEMENT};
 pub use error::ProjectsError;
 pub use hearing::{HearsProjects, KeepsProjects};
 pub use keeping::KnownProjects;

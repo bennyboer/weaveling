@@ -28,6 +28,7 @@ use mailing::Mailer;
 use outbox::{InMemoryOutbox, Outbox};
 use projects_support::InMemoryKnownProjects;
 use readings_support::InMemoryKnownReadingCopies;
+use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -72,6 +73,8 @@ pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
+    /// Where the rebuilds of its copies stand.
+    pub rebuilds: Arc<dyn RebuildRuns>,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
@@ -118,6 +121,21 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let hearing = ports.heard.hearing(ports.transactions.clone());
     let guests = core(ports, context);
 
+    let rebuild_lists = RebuildLists::of(
+        "rebuild-guests-lists",
+        GuestsFeature::NAME,
+        Vec::new(),
+        Keeping {
+            runs: ports.rebuilds.clone(),
+            transactions: ports.transactions.clone(),
+            outbox: ports.outbox.clone(),
+            clock: context.clock.clone(),
+        },
+    )
+    .copying(vec![Arc::new(guests_messaging::PROJECT_NAMES)]);
+    let start_rebuilds = rebuild_lists.on_request("start-guests-rebuilds");
+    let finish_rebuilds = rebuild_lists.on_restated("finish-guests-rebuilds");
+
     Wired::serving(guests_rest::router(guests.clone()))
         .listening(vec![
             Arc::new(hearing.inboxed(CatalogueGuestInvitationListener::new(guests.clone()))),
@@ -141,6 +159,8 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 ports.outbox.clone(),
                 context.clock.clone(),
             ))),
+            Arc::new(start_rebuilds),
+            Arc::new(finish_rebuilds),
         ])
         .doing_chores(vec![
             Arc::new(DeleteEndedGuestInvitations::new(guests.clone())),
@@ -167,6 +187,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-guests-hearings", context.clock.clone())),
+            Arc::new(rebuild_lists),
         ])
 }
 
@@ -249,6 +270,7 @@ async fn kept_in_memory(
         tries: guests_core::GUEST_TRIES,
         transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
         heard: Heard::in_memory(GuestsFeature::NAME, context, snapshots).await?,
+        rebuilds: Arc::new(InMemoryRebuildRuns::new()),
         outbox,
     })
 }
@@ -388,6 +410,7 @@ impl Feature for GuestsFeature {
             tries: guests_core::GUEST_TRIES,
             transactions,
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
+            rebuilds: Arc::new(rebuilds_support::PostgresRebuildRuns::new(pool.clone())),
             outbox,
         })
     }
@@ -402,6 +425,7 @@ impl Feature for GuestsFeature {
             limits::postgres::migrations(),
             accounts_support::postgres::migrations(),
             projects_support::postgres::migrations(),
+            rebuilds_support::postgres::migrations(),
             readings_support::postgres::migrations(),
             blocks_support::postgres::migrations(),
             tombstones::postgres::migrations(),
@@ -468,6 +492,7 @@ impl Feature for GuestsFeature {
             tries: guests_core::GUEST_TRIES,
             transactions,
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
+            rebuilds: Arc::new(rebuilds_support::SqliteRebuildRuns::new(pool.clone())),
             outbox,
         })
     }
@@ -482,6 +507,7 @@ impl Feature for GuestsFeature {
             limits::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
             projects_support::sqlite::migrations(),
+            rebuilds_support::sqlite::migrations(),
             readings_support::sqlite::migrations(),
             blocks_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
@@ -538,7 +564,7 @@ mod tests {
 
         // then: it hears the invitations to contact known guests, the guests renamed, the reading copies and its own word to invite those waiting for one,
         // the accounts' names, the roles, the projects' standing,
-        // the addresses that block mail, the members gone and the guests mentioned
+        // the addresses that block mail, the members gone and the guests mentioned, and the rebuilds of its copy of the project names
         let named: Vec<String> = wired
             .listeners
             .iter()
@@ -560,9 +586,11 @@ mod tests {
                 "guests-remember-standing",
                 "guests-remember-mail-blocks",
                 "guests-tell-mentioned-guests",
+                "start-guests-rebuilds",
+                "finish-guests-rebuilds",
             ]
         );
-        // and: deletes the invitations ended long ago, forgets those deleted long ago, and drops those waiting too long for their copy, as chores
+        // and: deletes the invitations ended long ago, forgets those deleted long ago, drops those waiting too long for their copy and rebuilds its copies, as chores
         assert_eq!(
             wired
                 .chores
@@ -579,7 +607,8 @@ mod tests {
                 "forget-run-out-guest-sessions",
                 "forget-old-guests-tries",
                 "forget-old-guests-tombstones",
-                "forget-old-guests-hearings"
+                "forget-old-guests-hearings",
+                "rebuild-guests-lists"
             ]
         );
     }

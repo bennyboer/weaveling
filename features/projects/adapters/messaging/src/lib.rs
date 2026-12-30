@@ -1,6 +1,7 @@
 mod abandoning;
 mod access;
 mod publishing;
+mod restatement;
 
 pub use abandoning::DeleteAbandonedProjectListener;
 pub use access::{RememberRolesListener, RememberStandingListener};
@@ -10,6 +11,7 @@ use messaging::{Failure, Message};
 use projects_contract::EVERY_PROJECT;
 use projects_core::{ProjectId, ProjectsCore};
 pub use publishing::message_for;
+pub use restatement::{PROJECT_RESTATEMENT, PROJECT_RESTATEMENT_SHAPE, ProjectRestatement};
 use transactions::Transaction;
 
 pub struct CatalogueProjectsListener {

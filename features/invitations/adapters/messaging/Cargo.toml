@@ -16,6 +16,7 @@ messaging = { version = "0.1.0", path = "../../../../libraries/messaging", packa
 outbox = { version = "0.1.0", path = "../../../../libraries/outbox", package = "weaveling-outbox" }
 transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
 projects-contract = { version = "0.1.0", path = "../../../projects/contract", package = "weaveling-projects-contract" }
+projects-support = { version = "0.1.0", path = "../../../../libraries/projects-support", package = "weaveling-projects-support" }
 async-trait = { workspace = true }
 serde = { workspace = true }
 time = { workspace = true }

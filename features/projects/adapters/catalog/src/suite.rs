@@ -157,6 +157,35 @@ pub async fn a_project_in_the_trash_is_listed_there_and_nowhere_else(
     );
 }
 
+pub async fn every_project_is_counted_in_the_trash_or_not_until_it_is_forgotten(
+    catalog: &Committing<'_, impl ProjectCatalog>,
+) {
+    // given: a project kept and one in the trash
+    let kept = a_summary(ProjectId::generate(clock::at(1_000)), "Kept");
+    let trashed = in_the_trash_until(
+        a_summary(ProjectId::generate(clock::at(2_000)), "Trashed"),
+        clock::at(9_000),
+    );
+    for summary in [&kept, &trashed] {
+        catalog
+            .remember(summary)
+            .await
+            .expect("remembering should succeed");
+    }
+
+    // expect: both are counted
+    assert_eq!(catalog.count().await.expect("a count"), 2);
+
+    // when: the kept one is forgotten
+    catalog
+        .forget(&kept.id, clock::at(3_000))
+        .await
+        .expect("forgetting should succeed");
+
+    // then: only the one in the trash is counted
+    assert_eq!(catalog.count().await.expect("a count"), 1);
+}
+
 pub async fn the_trash_lists_what_is_purged_soonest_first(
     catalog: &Committing<'_, impl ProjectCatalog>,
 ) {
@@ -651,6 +680,10 @@ macro_rules! conformance_tests {
             a_project_restored_is_listed_again_and_not_in_the_trash
         );
         $crate::catalog_conformance_case!($workbench, an_empty_catalog_lists_nothing);
+        $crate::catalog_conformance_case!(
+            $workbench,
+            every_project_is_counted_in_the_trash_or_not_until_it_is_forgotten
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             remembering_the_same_project_again_replaces_what_was_there

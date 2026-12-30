@@ -119,6 +119,10 @@ impl ProjectCatalog for InMemoryProjectCatalog {
         Ok(found)
     }
 
+    async fn count(&self) -> Result<u64, CatalogError> {
+        Ok(self.read().len() as u64)
+    }
+
     async fn among(&self, ids: &[ProjectId]) -> Result<Vec<ProjectSummary>, CatalogError> {
         let listed = self.read();
         let mut found: Vec<ProjectSummary> = ids

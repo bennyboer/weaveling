@@ -54,6 +54,27 @@ pub const RESTORED: &str = "project.restored";
 pub const DELETED: &str = "project.deleted";
 pub const EVERY_PROJECT: &str = "project.#";
 
+/// A project told again whole by the projects' restatement, so a feature's copy of the projects is rebuilt.
+/// It carries a state, so only the newest version of a project counts.
+pub const RESTATED: &str = "state.project.restated";
+
+/// A project as the restatement tells it, at the version it stands at.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ProjectRestatedDTO {
+    pub id: String,
+    pub version: u64,
+    #[serde(flatten)]
+    pub standing: RestatedStandingDTO,
+}
+
+/// Whether a restated project is still kept, with its name and whether it is in the trash, or deleted.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "standing", rename_all = "kebab-case")]
+pub enum RestatedStandingDTO {
+    Kept { name: String, in_the_trash: bool },
+    Deleted,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "name")]
 pub enum ProjectEventDTO {

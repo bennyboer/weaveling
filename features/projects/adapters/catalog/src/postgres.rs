@@ -47,6 +47,8 @@ const AMONG: &str = "
     ORDER BY project DESC
 ";
 
+const COUNT: &str = "SELECT COUNT(*) FROM project_summaries";
+
 pub fn migrations() -> Migrator {
     sqlx::migrate!("./migrations/postgres")
 }
@@ -154,6 +156,15 @@ impl ProjectCatalog for PostgresProjectCatalog {
             .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
+    }
+
+    async fn count(&self) -> Result<u64, CatalogError> {
+        let counted: i64 = sqlx::query_scalar(COUNT)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(counted.max(0) as u64)
     }
 
     async fn among(&self, ids: &[ProjectId]) -> Result<Vec<ProjectSummary>, CatalogError> {

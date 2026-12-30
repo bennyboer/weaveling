@@ -10,9 +10,10 @@ use projects_catalog::InMemoryProjectCatalog;
 use projects_contract::EVERY_PROJECT;
 use projects_core::{ProjectCatalog, ProjectEvent, ProjectStores, ProjectsCore};
 use projects_messaging::{
-    CatalogueProjectsListener, DeleteAbandonedProjectListener, RememberRolesListener,
-    RememberStandingListener,
+    CatalogueProjectsListener, DeleteAbandonedProjectListener, ProjectRestatement,
+    RememberRolesListener, RememberStandingListener,
 };
+use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -31,6 +32,8 @@ pub struct Ports {
     pub tombstones: Arc<dyn Tombstones>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
+    /// Where the restatement of the projects stands.
+    pub rebuilds: Arc<dyn RebuildRuns>,
     pub throttles: Arc<dyn Throttles>,
     /// How many projects one account may start in each stretch of time.
     pub starting_projects: RateLimit,
@@ -75,6 +78,24 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             ]
         });
 
+    let rebuild_lists = RebuildLists::of(
+        "rebuild-project-lists",
+        ProjectFeature::NAME,
+        vec![Arc::new(ProjectRestatement::new(
+            projects.clone(),
+            ports.outbox.clone(),
+            ports.transactions.clone(),
+            context.clock.clone(),
+        ))],
+        Keeping {
+            runs: ports.rebuilds.clone(),
+            transactions: ports.transactions.clone(),
+            outbox: ports.outbox.clone(),
+            clock: context.clock.clone(),
+        },
+    );
+    let start_rebuilds = rebuild_lists.on_request("start-project-rebuilds");
+
     Wired::serving(projects_rest::router(projects.clone()))
         .followed_live(vec![Arc::new(projects_rest::ProjectsTopic::new(
             projects.clone(),
@@ -86,6 +107,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(DeleteAbandonedProjectListener::new(projects.clone()))),
             Arc::new(hearing.inboxed(RememberRolesListener::new(projects.clone()))),
             Arc::new(hearing.inboxed(RememberStandingListener::new(projects.clone()))),
+            Arc::new(start_rebuilds),
         ])
         .doing_chores(vec![
             Arc::new(ForgetEndedStreams::of(
@@ -118,6 +140,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 ports.throttles.clone(),
                 context.clock.clone(),
             )),
+            Arc::new(rebuild_lists),
         ])
 }
 
@@ -169,6 +192,7 @@ impl Feature for ProjectFeature {
             tombstones,
             heard: Heard::in_memory(Self::NAME, context, snapshots).await?,
             outbox,
+            rebuilds: Arc::new(InMemoryRebuildRuns::new()),
             throttles: Arc::new(InMemoryThrottles::default()),
             starting_projects: projects_core::STARTING_PROJECTS_ALLOWED,
             projects_each_account: projects_core::PROJECTS_PER_ACCOUNT.most(),
@@ -200,6 +224,7 @@ impl Feature for ProjectFeature {
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
+            rebuilds: Arc::new(rebuilds_support::PostgresRebuildRuns::new(pool.clone())),
             throttles: Arc::new(limits::PostgresThrottles::new(pool)),
             starting_projects: projects_core::STARTING_PROJECTS_ALLOWED,
             projects_each_account: projects_core::PROJECTS_PER_ACCOUNT.most(),
@@ -216,6 +241,7 @@ impl Feature for ProjectFeature {
             limits::postgres::migrations(),
             tombstones::postgres::migrations(),
             trash_keeping::postgres::migrations(),
+            rebuilds_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -247,6 +273,7 @@ impl Feature for ProjectFeature {
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
+            rebuilds: Arc::new(rebuilds_support::SqliteRebuildRuns::new(pool.clone())),
             throttles: Arc::new(limits::SqliteThrottles::new(pool)),
             starting_projects: projects_core::STARTING_PROJECTS_ALLOWED,
             projects_each_account: projects_core::PROJECTS_PER_ACCOUNT.most(),
@@ -263,6 +290,7 @@ impl Feature for ProjectFeature {
             limits::sqlite::migrations(),
             tombstones::sqlite::migrations(),
             trash_keeping::sqlite::migrations(),
+            rebuilds_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

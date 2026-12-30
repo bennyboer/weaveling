@@ -19,6 +19,7 @@ clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weave
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
+rebuilds-support = { version = "0.1.0", path = "../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
 limits = { version = "0.1.0", path = "../../../libraries/limits", package = "weaveling-limits" }
 transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
@@ -31,8 +32,8 @@ guests-store = { version = "0.1.0", path = "../adapters/store", package = "weave
 guests-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-guests-rest" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "guests-catalog/postgres", "transactions/postgres", "accounts-support/postgres", "projects-support/postgres", "readings-support/postgres", "limits/postgres", "blocks-support/postgres", "tombstones/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "guests-catalog/sqlite", "transactions/sqlite", "accounts-support/sqlite", "projects-support/sqlite", "readings-support/sqlite", "limits/sqlite", "blocks-support/sqlite", "tombstones/sqlite"]
+postgres = ["rebuilds-support/postgres", "dep:sqlx", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "guests-catalog/postgres", "transactions/postgres", "accounts-support/postgres", "projects-support/postgres", "readings-support/postgres", "limits/postgres", "blocks-support/postgres", "tombstones/postgres"]
+sqlite = ["rebuilds-support/sqlite", "dep:sqlx", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "guests-catalog/sqlite", "transactions/sqlite", "accounts-support/sqlite", "projects-support/sqlite", "readings-support/sqlite", "limits/sqlite", "blocks-support/sqlite", "tombstones/sqlite"]
 
 [dev-dependencies]
 messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }

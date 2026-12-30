@@ -83,6 +83,34 @@ impl ProjectService {
         Ok(())
     }
 
+    /// The projects the store holds whose ids come after `after`, at most `at_most` of them,
+    /// in the order of their ids' bytes.
+    pub async fn ids_after(
+        &self,
+        after: Option<&ProjectId>,
+        at_most: u64,
+    ) -> Result<Vec<ProjectId>, ProjectsError> {
+        let after = after.map(AggregateId::from);
+
+        self.events
+            .streams(after.as_ref(), at_most)
+            .await?
+            .iter()
+            .map(|id| Ok(id.as_str().parse()?))
+            .collect()
+    }
+
+    /// A project as it stands, deleted or not, or none once its events are forgotten.
+    pub async fn standing_of(
+        &self,
+        id: &ProjectId,
+    ) -> Result<Option<Standing<Project>>, ProjectsError> {
+        Ok(self
+            .events
+            .latest_if_any(None, &AggregateId::from(id))
+            .await?)
+    }
+
     pub async fn latest_even_deleted(
         &self,
         within: Option<&mut Transaction>,

@@ -59,6 +59,9 @@ pub trait ProjectCatalog: Send + Sync {
     async fn among(&self, ids: &[ProjectId]) -> Result<Vec<ProjectSummary>, CatalogError>;
 
     async fn in_the_trash(&self) -> Result<Vec<ProjectSummary>, CatalogError>;
+
+    /// How many projects are catalogued, in the trash or not.
+    async fn count(&self) -> Result<u64, CatalogError>;
 }
 
 impl ProjectSummary {

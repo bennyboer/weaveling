@@ -328,6 +328,7 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),
+        rebuilds: Arc::new(rebuilds_support::InMemoryRebuildRuns::new()),
     };
     let context = Context {
         with_accounts: true,
