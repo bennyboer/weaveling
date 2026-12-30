@@ -4,7 +4,7 @@ use access::AccessAuthorizer;
 use authorizing::Authorizer;
 use clock::Clock;
 use eventsourcing::Agent;
-use rebuilds_support::{ListRebuild, RebuildRequest, Standing};
+use rebuilds_support::{ListRebuild, RebuildRequest, Standing, StartedBy};
 use time::{Duration, OffsetDateTime};
 use transactions::{Transaction, Transactions};
 
@@ -129,9 +129,11 @@ impl RebuildsCore {
         }
         let request = RebuildRequest {
             list: rebuild.list,
-            account: agent
-                .account()
-                .map_or_else(|| agent.to_string(), ToString::to_string),
+            by: StartedBy::Operator {
+                account: agent
+                    .account()
+                    .map_or_else(|| agent.to_string(), ToString::to_string),
+            },
             requested_at: self.clock.now(),
         };
 
@@ -159,8 +161,6 @@ impl RebuildsCore {
 
 #[cfg(test)]
 mod tests {
-    use rebuilds_support::StartedBy;
-
     use super::*;
 
     fn at(minutes: i64) -> OffsetDateTime {

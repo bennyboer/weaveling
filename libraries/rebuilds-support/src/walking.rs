@@ -7,9 +7,13 @@ use async_trait::async_trait;
 use chores::Chore;
 use clock::Clock;
 use outbox::{Origin, Outbox};
+use time::OffsetDateTime;
 use transactions::{Transaction, Transactions};
 
-use crate::{Failed, Rebuild, RebuildRuns, Run, StartRequestedRebuilds, StartedBy};
+use crate::{
+    Failed, FinishRestatedCopies, Rebuild, RebuildRequest, RebuildRuns, RestatedCopy, Run,
+    StartRequestedRebuilds, StartedBy,
+};
 
 /// How often a feature looks at its lists, and how long one look at most walks.
 pub const LOOKED_AT_EVERY: Duration = Duration::from_secs(10);
@@ -20,6 +24,8 @@ pub const IDS_EACH_STEP: u64 = 100;
 
 const ORIGIN: &str = "rebuild";
 
+const REQUEST: &str = "rebuild-request";
+
 /// The chore that rebuilds a feature's lists.
 ///
 /// Each round it looks at every list of the feature.
@@ -27,10 +33,12 @@ const ORIGIN: &str = "rebuild";
 /// A list being rebuilt is walked on, step by step, until the round has walked long enough.
 /// A list that changed, and every list once after the instance started, is told as `list-rebuild.changed`.
 /// A run changed meanwhile, as by an operator starting it again, is left for the next round.
+/// A copy of an older shape asks its owner to tell everything again, and waits.
 pub struct RebuildLists {
     named: &'static str,
     feature: &'static str,
     lists: Vec<Arc<dyn Rebuild>>,
+    copies: Vec<Arc<dyn RestatedCopy>>,
     keeping: Keeping,
     told_since_started: Mutex<HashSet<&'static str>>,
 }
@@ -52,20 +60,53 @@ pub(crate) struct Held {
 
 impl Keeping {
     /// The run of a list, or a run never begun if none is kept.
-    pub(crate) async fn held(&self, list: &dyn Rebuild, feature: &str) -> Result<Held, Failed> {
-        let named = list.named();
+    pub(crate) async fn held(
+        &self,
+        named: &str,
+        listeners: &[&str],
+        feature: &str,
+        shape: u32,
+    ) -> Result<Held, Failed> {
         let kept = self.runs.run_of(named).await?;
         let kept_at = kept.as_ref().map(|run| run.rebuild.changes);
 
         Ok(Held {
-            run: kept.unwrap_or_else(|| Run::never(named, list.listeners(), feature, list.shape())),
+            run: kept.unwrap_or_else(|| Run::never(named, listeners, feature, shape)),
             kept_at,
         })
+    }
+
+    /// Starts the rebuild of a copy: it waits, and its owner is asked to tell everything again.
+    /// Tells whether it was kept, so a run changed meanwhile is not overwritten.
+    pub(crate) async fn wait_for_owner(
+        &self,
+        held: &mut Held,
+        copy: &dyn RestatedCopy,
+        by: StartedBy,
+        at: OffsetDateTime,
+    ) -> Result<bool, Failed> {
+        held.run.wait(by, copy.owner(), at);
+        let request = RebuildRequest {
+            list: copy.restatement().to_owned(),
+            by: held.run.rebuild.started_by.clone(),
+            requested_at: at,
+        };
+
+        self.keep_asking(held, true, Some(&request)).await
     }
 
     /// Keeps the run, as a change told or quietly, unless it changed since it was read.
     /// Tells whether it kept it.
     pub(crate) async fn keep(&self, held: &mut Held, telling: bool) -> Result<bool, Failed> {
+        self.keep_asking(held, telling, None).await
+    }
+
+    async fn keep_asking(
+        &self,
+        held: &mut Held,
+        telling: bool,
+        asking: Option<&RebuildRequest>,
+    ) -> Result<bool, Failed> {
         let now = self.clock.now();
         if telling {
             held.run.count_change(now);
@@ -87,6 +128,15 @@ impl Keeping {
                 )
                 .await?;
         }
+        if let Some(request) = asking {
+            self.outbox
+                .enqueue_within(
+                    &mut transaction,
+                    Origin::unversioned(&request.list, REQUEST),
+                    &request.message(),
+                )
+                .await?;
+        }
         transaction.finish().await?;
         held.kept_at = Some(held.run.rebuild.changes);
 
@@ -105,29 +155,72 @@ impl RebuildLists {
             named,
             feature,
             lists,
+            copies: Vec::new(),
             keeping,
             told_since_started: Mutex::new(HashSet::new()),
         }
     }
 
-    /// The listener that starts a rebuild of one of these lists when an operator asks for it.
+    /// The copies of what other features own, which the feature keeps besides its lists.
+    pub fn copying(mut self, copies: Vec<Arc<dyn RestatedCopy>>) -> Self {
+        self.copies = copies;
+        self
+    }
+
+    /// The listener that starts a rebuild of one of these lists or copies when it is asked for.
     pub fn on_request(&self, named: &'static str) -> StartRequestedRebuilds {
         StartRequestedRebuilds::of(
             named,
             self.feature,
             self.lists.clone(),
+            self.copies.clone(),
             self.keeping.clone(),
         )
     }
 
+    /// The listener that ends the rebuild of these copies once their owner told everything again.
+    pub fn on_restated(&self, named: &'static str) -> FinishRestatedCopies {
+        FinishRestatedCopies::of(
+            named,
+            self.feature,
+            self.copies.clone(),
+            self.keeping.clone(),
+        )
+    }
+
+    async fn look_at_copy(&self, copy: &dyn RestatedCopy) -> Result<(), Failed> {
+        let mut held = self
+            .keeping
+            .held(copy.named(), copy.listeners(), self.feature, copy.shape())
+            .await?;
+        let mut changed = self.is_told_first(copy.named());
+        if held.run.rebuild.shape_wanted != copy.shape() {
+            held.run.rebuild.shape_wanted = copy.shape();
+            changed = true;
+        }
+        if !held.run.is_going_on() && held.run.is_of_an_older_shape() {
+            let now = self.keeping.clock.now();
+            self.keeping
+                .wait_for_owner(&mut held, copy, StartedBy::Automatically, now)
+                .await?;
+        } else if changed {
+            self.keeping.keep(&mut held, true).await?;
+        }
+
+        Ok(())
+    }
+
     async fn look_at(&self, list: &dyn Rebuild) -> Result<u64, Failed> {
-        let mut held = self.keeping.held(list, self.feature).await?;
+        let mut held = self
+            .keeping
+            .held(list.named(), list.listeners(), self.feature, list.shape())
+            .await?;
         let mut changed = self.is_told_first(list.named());
         if held.run.rebuild.shape_wanted != list.shape() {
             held.run.rebuild.shape_wanted = list.shape();
             changed = true;
         }
-        if !held.run.is_running() && held.run.is_of_an_older_shape() {
+        if !held.run.is_going_on() && held.run.is_of_an_older_shape() {
             let about = list.about().await?;
             held.run
                 .start(StartedBy::Automatically, about, self.keeping.clock.now());
@@ -206,6 +299,13 @@ impl Chore for RebuildLists {
                     tracing::warn!(list = list.named(), error = %failure, "a list could not be rebuilt this round");
                     first_failure.get_or_insert(failure);
                 }
+            }
+        }
+
+        for copy in &self.copies {
+            if let Err(failure) = self.look_at_copy(copy.as_ref()).await {
+                tracing::warn!(list = copy.named(), error = %failure, "a copy could not be rebuilt this round");
+                first_failure.get_or_insert(failure);
             }
         }
 

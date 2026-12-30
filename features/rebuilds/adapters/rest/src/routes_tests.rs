@@ -250,7 +250,9 @@ async fn a_list_up_to_date_may_be_rebuilt() {
         rebuilt.asked.requests(),
         vec![RebuildRequest {
             list: "scene-catalog".to_owned(),
-            account: "local".to_owned(),
+            by: StartedBy::Operator {
+                account: "local".to_owned(),
+            },
             requested_at: ASKED,
         }]
     );

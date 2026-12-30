@@ -6,21 +6,21 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
 use crate::walking::Keeping;
-use crate::{Failed, Rebuild, StartedBy};
+use crate::{Failed, Rebuild, RestatedCopy, StartedBy};
 
-/// An operator asking for one list to be rebuilt from the start.
+/// Somebody asking for one list to be rebuilt from the start.
 pub const REQUESTED: &str = "rebuild.requested";
 
 /// How often a request tries again to start the rebuild, when the run changed meanwhile.
 const TRIES: u8 = 3;
 
-/// An operator asking for one list to be rebuilt from the start.
+/// A request to rebuild one list from the start: by an operator, or by a copy that waits for its owner.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RebuildRequest {
     /// The list to rebuild.
     pub list: String,
-    /// The operator who asked.
-    pub account: String,
+    /// Who asked: an operator, or a copy rebuilt automatically.
+    pub by: StartedBy,
     #[serde(with = "time::serde::rfc3339")]
     pub requested_at: OffsetDateTime,
 }
@@ -41,14 +41,17 @@ impl RebuildRequest {
     }
 }
 
-/// Starts the rebuild of one of a feature's lists, when an operator asks for it.
+/// Starts the rebuild of one of a feature's lists or copies, when it is asked for.
 ///
 /// A request for a list of another feature is not for it, and changes nothing.
-/// A list rebuilt now, or started since it was asked, is left as it is, so a request heard twice starts one rebuild.
+/// A rebuild started at or after the request already covers it, so a request heard twice starts one rebuild.
+/// A rebuild that started before the request starts again, so all it does comes after the request.
+/// It starts no earlier than the request, so whoever asked can tell that it is covered.
 pub struct StartRequestedRebuilds {
     named: &'static str,
     feature: &'static str,
     lists: Vec<Arc<dyn Rebuild>>,
+    copies: Vec<Arc<dyn RestatedCopy>>,
     keeping: Keeping,
 }
 
@@ -57,41 +60,56 @@ impl StartRequestedRebuilds {
         named: &'static str,
         feature: &'static str,
         lists: Vec<Arc<dyn Rebuild>>,
+        copies: Vec<Arc<dyn RestatedCopy>>,
         keeping: Keeping,
     ) -> Self {
         Self {
             named,
             feature,
             lists,
+            copies,
             keeping,
         }
     }
 
     async fn start(&self, message: &Message) -> Result<(), Failed> {
         let request = RebuildRequest::in_message(message)?;
-        let Some(list) = self.lists.iter().find(|list| list.named() == request.list) else {
-            return Ok(());
+        let list = self.lists.iter().find(|list| list.named() == request.list);
+        let copy = self.copies.iter().find(|copy| copy.named() == request.list);
+        let (named, listeners, shape) = match (list, copy) {
+            (Some(list), _) => (list.named(), list.listeners(), list.shape()),
+            (None, Some(copy)) => (copy.named(), copy.listeners(), copy.shape()),
+            (None, None) => return Ok(()),
         };
 
         for _ in 0..TRIES {
-            let mut held = self.keeping.held(list.as_ref(), self.feature).await?;
-            let started_since = held
+            let mut held = self
+                .keeping
+                .held(named, listeners, self.feature, shape)
+                .await?;
+            let covered = held
                 .run
                 .rebuild
                 .started_at
                 .is_some_and(|started| started >= request.requested_at);
-            if held.run.is_running() || started_since {
+            if covered {
                 return Ok(());
             }
-            let about = list.about().await?;
-            held.run.start(
-                StartedBy::Operator {
-                    account: request.account.clone(),
-                },
-                about,
-                self.keeping.clock.now(),
-            );
-            if self.keeping.keep(&mut held, true).await? {
+            let at = self.keeping.clock.now().max(request.requested_at);
+            let kept = match (list, copy) {
+                (Some(list), _) => {
+                    let about = list.about().await?;
+                    held.run.start(request.by.clone(), about, at);
+                    self.keeping.keep(&mut held, true).await?
+                }
+                (None, Some(copy)) => {
+                    self.keeping
+                        .wait_for_owner(&mut held, copy.as_ref(), request.by.clone(), at)
+                        .await?
+                }
+                (None, None) => return Ok(()),
+            };
+            if kept {
                 return Ok(());
             }
         }

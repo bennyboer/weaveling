@@ -4,13 +4,13 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use chores::Chore;
 use clock::FixedClock;
-use messaging::{FakePublisher, Listener};
+use messaging::{FakePublisher, Listener, RoutingKey};
 use outbox::{InMemoryOutbox, Outbox};
 use transactions::{InMemoryTransactions, Transactions};
 
 use crate::{
-    Failed, InMemoryRebuildRuns, Keeping, ListRebuild, Rebuild, RebuildLists, RebuildRuns,
-    Standing, StartedBy,
+    CHANGED, Failed, InMemoryRebuildRuns, Keeping, ListRebuild, REQUESTED, Rebuild, RebuildLists,
+    RebuildRequest, RebuildRuns, RestatedCopy, Run, Standing, StartedBy,
 };
 
 const LIST: &str = "scene-catalog";
@@ -131,6 +131,32 @@ impl Rebuild for Listed {
     }
 }
 
+const COPY: &str = "guest-project-names";
+
+struct Copied;
+
+impl RestatedCopy for Copied {
+    fn named(&self) -> &'static str {
+        COPY
+    }
+
+    fn listeners(&self) -> &'static [&'static str] {
+        &["guests-remember-projects"]
+    }
+
+    fn shape(&self) -> u32 {
+        1
+    }
+
+    fn owner(&self) -> &'static str {
+        "projects"
+    }
+
+    fn restatement(&self) -> &'static str {
+        "project-restatement"
+    }
+}
+
 struct Bench {
     runs: Arc<InMemoryRebuildRuns>,
     outbox: Arc<InMemoryOutbox>,
@@ -151,28 +177,57 @@ impl Bench {
         }
     }
 
-    fn chore(&self, list: Arc<Listed>) -> RebuildLists {
-        RebuildLists::of(
-            "rebuild-scene-lists",
-            "scenes",
-            vec![list],
-            Keeping {
-                runs: self.runs.clone(),
-                transactions: Arc::new(InMemoryTransactions::new()),
-                outbox: self.outbox.clone(),
-                clock: self.clock.clone(),
-            },
-        )
+    fn keeping(&self) -> Keeping {
+        Keeping {
+            runs: self.runs.clone(),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            outbox: self.outbox.clone(),
+            clock: self.clock.clone(),
+        }
     }
 
-    async fn told(&self) -> Vec<ListRebuild> {
+    fn chore(&self, list: Arc<Listed>) -> RebuildLists {
+        RebuildLists::of("rebuild-scene-lists", "scenes", vec![list], self.keeping())
+    }
+
+    fn copying(&self) -> RebuildLists {
+        RebuildLists::of("rebuild-guest-lists", "guests", Vec::new(), self.keeping())
+            .copying(vec![Arc::new(Copied)])
+    }
+
+    async fn heard_as(&self, routing: &str) -> Vec<messaging::Message> {
         self.outbox.deliver(100).await.expect("delivering");
+        let routing = RoutingKey::parse(routing).expect("a plain key");
 
         self.heard
             .heard()
+            .into_iter()
+            .filter(|message| message.routing == routing)
+            .collect()
+    }
+
+    async fn told(&self) -> Vec<ListRebuild> {
+        self.heard_as(CHANGED)
+            .await
             .iter()
             .map(|message| ListRebuild::in_message(message).expect("a rebuild told"))
             .collect()
+    }
+
+    async fn asked(&self) -> Vec<RebuildRequest> {
+        self.heard_as(REQUESTED)
+            .await
+            .iter()
+            .map(|message| RebuildRequest::in_message(message).expect("a rebuild request"))
+            .collect()
+    }
+
+    async fn run_of(&self, list: &str) -> Run {
+        self.runs
+            .run_of(list)
+            .await
+            .expect("reading")
+            .expect("a run")
     }
 }
 
@@ -346,7 +401,9 @@ async fn a_walk_whose_run_changed_meanwhile_is_left_for_the_next_round() {
 fn asked(list: &str, seconds: i64) -> messaging::Message {
     crate::RebuildRequest {
         list: list.to_owned(),
-        account: "account_1".to_owned(),
+        by: StartedBy::Operator {
+            account: "account_1".to_owned(),
+        },
         requested_at: clock::at(seconds),
     }
     .message()
@@ -435,4 +492,172 @@ async fn a_request_for_a_list_of_another_feature_changes_nothing() {
 
     // then: nothing more is told
     assert_eq!(bench.told().await.len(), 1);
+}
+
+fn operator() -> StartedBy {
+    StartedBy::Operator {
+        account: "account_1".to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn a_rebuild_started_before_a_request_starts_again_no_earlier_than_it() {
+    // given: a rebuild walking since before the request
+    let bench = Bench::new();
+    let list = Arc::new(Listed::of(1, &["scene_a", "scene_b"], &[]));
+    let chore = up_to_date(&bench, list).await;
+    let mut run = bench.run_of(LIST).await;
+    let kept_at = Some(run.rebuild.changes);
+    run.start(StartedBy::Automatically, 2, clock::at(10_000));
+    run.moved_on(&["scene_a".to_owned()], clock::at(10_001));
+    let transactions = InMemoryTransactions::new();
+    let mut transaction = transactions.begin().await.expect("beginning");
+    bench
+        .runs
+        .keep(&mut transaction, &run, kept_at)
+        .await
+        .expect("keeping");
+    transaction.finish().await.expect("finishing");
+
+    // when: a request made later than the clock here reads is heard
+    chore
+        .on_request("start-scene-rebuilds")
+        .handle(&asked(LIST, 30_000))
+        .await
+        .expect("the request is taken");
+
+    // then: the rebuild starts again from the first id
+    let run = bench.run_of(LIST).await;
+    assert_eq!(run.cursor, None);
+    assert_eq!(run.rebuild.started_by, operator());
+    // and: it starts at the request, not before it
+    assert_eq!(run.rebuild.started_at, Some(clock::at(30_000)));
+}
+
+#[tokio::test]
+async fn a_copy_of_an_older_shape_waits_and_asks_its_owner_once() {
+    // given: a copy never rebuilt
+    let bench = Bench::new();
+    let chore = bench.copying();
+
+    // when: the chore comes round twice
+    chore.carry_out().await.expect("a round");
+    chore.carry_out().await.expect("a round");
+
+    // then: the copy is told waiting for its owner, started by itself
+    let told = bench.told().await;
+    assert_eq!(told.len(), 1);
+    assert_eq!(
+        told[0].standing,
+        Standing::Waiting {
+            owner: "projects".to_owned()
+        }
+    );
+    assert_eq!(told[0].started_by, StartedBy::Automatically);
+    // and: the owner's restatement is asked for once, at the time the copy started
+    assert_eq!(
+        bench.asked().await,
+        vec![RebuildRequest {
+            list: "project-restatement".to_owned(),
+            by: StartedBy::Automatically,
+            requested_at: clock::at(10_000),
+        }]
+    );
+}
+
+#[tokio::test]
+async fn an_operator_asking_for_a_copy_asks_its_owner_for_them() {
+    // given: a copy up to date
+    let bench = Bench::new();
+    let chore = bench.copying();
+    chore.carry_out().await.expect("a round");
+    finished(&bench, &chore, 10_000).await;
+
+    // when: an operator asks for the copy to be rebuilt
+    bench.clock.set(clock::at(20_000));
+    chore
+        .on_request("start-guest-rebuilds")
+        .handle(&asked(COPY, 19_000))
+        .await
+        .expect("the request is taken");
+
+    // then: the copy waits again, started by the operator
+    let run = bench.run_of(COPY).await;
+    assert!(matches!(run.rebuild.standing, Standing::Waiting { .. }));
+    assert_eq!(run.rebuild.started_by, operator());
+    // and: the owner is asked on the operator's behalf
+    let asked = bench.asked().await;
+    assert_eq!(asked.last().expect("asked").by, operator());
+    assert_eq!(asked.last().expect("asked").requested_at, clock::at(20_000));
+}
+
+fn restatement(standing: Standing, started_at: i64) -> messaging::Message {
+    let mut run = Run::never("project-restatement", &[], "projects", 0);
+    run.start(StartedBy::Automatically, 7, clock::at(started_at));
+    run.rebuild.standing = standing;
+    run.rebuild.done = 7;
+    run.rebuild.failed = vec!["project_x".to_owned()];
+    run.rebuild.failures = 1;
+
+    run.rebuild.message(clock::at(started_at))
+}
+
+async fn finished(bench: &Bench, chore: &RebuildLists, started_at: i64) {
+    chore
+        .on_restated("finish-guest-copies")
+        .handle(&restatement(Standing::UpToDate, started_at))
+        .await
+        .expect("the restatement is taken");
+    bench.told().await;
+}
+
+#[tokio::test]
+async fn a_finished_restatement_ends_the_copy_with_what_the_owner_told() {
+    // given: a copy waiting for its owner
+    let bench = Bench::new();
+    let chore = bench.copying();
+    chore.carry_out().await.expect("a round");
+
+    // when: the owner's restatement finished, started when the copy asked
+    finished(&bench, &chore, 10_000).await;
+
+    // then: the copy is up to date, of the shape wanted
+    let run = bench.run_of(COPY).await;
+    assert_eq!(run.rebuild.standing, Standing::UpToDate);
+    assert_eq!(run.rebuild.shape_kept, Some(1));
+    // and: it counts what the owner told, and the ids it could not tell
+    assert_eq!(run.rebuild.done, 7);
+    assert_eq!(run.rebuild.failures, 1);
+    assert_eq!(run.rebuild.failed, ["project_x"]);
+    assert_eq!(
+        bench.told().await.last().expect("told").standing,
+        Standing::UpToDate
+    );
+    // and: the same restatement heard again changes nothing more
+    let told = bench.told().await.len();
+    finished(&bench, &chore, 10_000).await;
+    assert_eq!(bench.told().await.len(), told);
+}
+
+#[tokio::test]
+async fn a_restatement_that_runs_or_began_before_the_copy_asked_leaves_it_waiting() {
+    // given: a copy waiting for its owner since it asked
+    let bench = Bench::new();
+    let chore = bench.copying();
+    chore.carry_out().await.expect("a round");
+    let finishing = chore.on_restated("finish-guest-copies");
+
+    // when: a restatement still running, and one finished that began earlier, are heard
+    finishing
+        .handle(&restatement(Standing::Running, 10_000))
+        .await
+        .expect("the restatement is taken");
+    finishing
+        .handle(&restatement(Standing::UpToDate, 9_000))
+        .await
+        .expect("the restatement is taken");
+
+    // then: the copy still waits
+    let run = bench.run_of(COPY).await;
+    assert!(matches!(run.rebuild.standing, Standing::Waiting { .. }));
 }

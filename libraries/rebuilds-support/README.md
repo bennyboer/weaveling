@@ -18,7 +18,14 @@ A list such as the scene catalog is kept from messages. When its shape changes, 
 - A round walks for at most `WALKED_FOR_AT_MOST`, inside the chore's lease.
 - An entry that cannot be written is counted, and the first `MOST_FAILED_TOLD` are named by their ids. The rebuild goes on. There is no cancel and no pause.
 
-**An operator starts a rebuild by asking for it.** The rebuilds feature sends `rebuild.requested` with the list and the operator's account. `RebuildLists::on_request(named)` is the listener that hears it in the feature keeping the list, such as `start-scene-rebuilds`. It starts the rebuild, and the chore walks it from the next round on. A request for another feature's list, for a list running now or for one started since the request is left alone, so a request heard twice starts one rebuild.
+**A copy is rebuilt by its owner telling everything again.** A copy keeps what another feature owns, such as the names of the projects, and may not read that feature's streams. It implements `RestatedCopy` instead of `Rebuild`, and the feature hands it to the chore with `RebuildLists::copying`.
+- `named()`, `listeners()` and `shape()` mean what they mean for a list.
+- `owner()` is the feature that owns what is copied, such as `projects`. `restatement()` is the owner's list that tells everything again, such as `project-restatement`. That list is a `Rebuild` like any other, whose `recatalogue(id)` sends the state of one id again.
+- A copy of an older shape, or one an operator asks for, waits for its owner, and asks for the owner's restatement in the same transaction.
+- What the owner tells again reaches the copy's listeners like any other update, guarded by version.
+- `RebuildLists::on_restated(named)` is the listener that ends the copy's rebuild. It hears `list-rebuild.changed`. A restatement that finished, and started no earlier than the copy asked, ends it, with the owner's counts and failed ids.
+
+**A rebuild starts when it is asked for.** The rebuilds feature sends `rebuild.requested` for an operator, and a copy sends it to its owner. `RebuildLists::on_request(named)` is the listener that hears it in the feature keeping the list, such as `start-scene-rebuilds`. It starts the rebuild, and the chore walks it from the next round on. A request for another feature's list is left alone. A rebuild started at or after the request covers it, so a request heard twice starts one rebuild. A rebuild started before the request starts again, as what it did so far came before the request. It starts no earlier than the request, so a copy that asked can tell the restatement covers it.
 
 **Each change is told as `list-rebuild.changed`**, carrying the whole `ListRebuild`. Every list is also told once after an instance started, so the rebuilds feature knows every list. Each change counts `changes` up past the one before, so a change heard late does not undo a newer one.
 

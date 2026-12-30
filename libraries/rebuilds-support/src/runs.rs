@@ -82,6 +82,11 @@ impl Run {
         self.rebuild.standing == Standing::Running
     }
 
+    /// Whether the rebuild runs, or waits for the owner of a copy.
+    pub fn is_going_on(&self) -> bool {
+        self.rebuild.is_running()
+    }
+
     /// Whether the list was last rebuilt to an older shape than the one wanted.
     /// A list never rebuilt counts as shape 0.
     pub fn is_of_an_older_shape(&self) -> bool {
@@ -100,6 +105,23 @@ impl Run {
         self.rebuild.failed.clear();
         self.rebuild.failures = 0;
         self.cursor = None;
+    }
+
+    /// Starts a copy's rebuild, which waits for its owner to tell everything again.
+    pub fn wait(&mut self, by: StartedBy, owner: &str, now: OffsetDateTime) {
+        self.start(by, 0, now);
+        self.rebuild.standing = Standing::Waiting {
+            owner: owner.to_owned(),
+        };
+    }
+
+    /// Ends a copy's rebuild, once its owner told everything again.
+    /// It counts what the owner told, and the ids the owner could not tell.
+    pub fn restated(&mut self, by_owner: &ListRebuild, now: OffsetDateTime) {
+        self.rebuild.done = by_owner.done;
+        self.rebuild.failed = by_owner.failed.clone();
+        self.rebuild.failures = by_owner.failures;
+        self.finish(now);
     }
 
     /// Notes that the walk handled these ids, up to the last of them.

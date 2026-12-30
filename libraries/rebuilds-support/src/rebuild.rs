@@ -38,3 +38,26 @@ pub trait Rebuild: Send + Sync {
     /// An entry whose stream is gone, or whose aggregate was deleted, is forgotten.
     async fn recatalogue(&self, id: &str) -> Result<(), Failed>;
 }
+
+/// A list that copies what another feature owns, such as the names of the projects.
+///
+/// A copy may not read the owner's streams, so it is rebuilt by the owner telling everything again.
+/// It asks the owner's restatement to run, waits, and is up to date once that restatement finished.
+/// What the owner tells again reaches the copy's listeners like any other update.
+pub trait RestatedCopy: Send + Sync {
+    /// The list's own name, such as `guest-project-names`.
+    fn named(&self) -> &'static str;
+
+    /// The listeners that keep the list from what they hear.
+    fn listeners(&self) -> &'static [&'static str];
+
+    /// The shape the list has in this version.
+    /// Raising it rebuilds the list by itself, once the version runs.
+    fn shape(&self) -> u32;
+
+    /// The feature that owns what the list copies, such as `projects`.
+    fn owner(&self) -> &'static str;
+
+    /// The owner's list that tells everything again, such as `project-restatement`.
+    fn restatement(&self) -> &'static str;
+}

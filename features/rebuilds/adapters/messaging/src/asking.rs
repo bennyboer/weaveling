@@ -42,6 +42,7 @@ mod tests {
     use clock::FixedClock;
     use messaging::FakePublisher;
     use outbox::InMemoryOutbox;
+    use rebuilds_support::StartedBy;
     use transactions::{InMemoryTransactions, Transactions};
 
     use super::*;
@@ -54,7 +55,9 @@ mod tests {
         let outbox = Arc::new(InMemoryOutbox::new(heard.clone(), clock.clone()));
         let request = RebuildRequest {
             list: "scene-catalog".to_owned(),
-            account: "account_1".to_owned(),
+            by: StartedBy::Operator {
+                account: "account_1".to_owned(),
+            },
             requested_at: clock::at(5_000),
         };
 
