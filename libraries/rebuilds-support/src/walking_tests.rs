@@ -4,9 +4,9 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use chores::Chore;
 use clock::FixedClock;
-use messaging::FakePublisher;
+use messaging::{FakePublisher, Listener};
 use outbox::{InMemoryOutbox, Outbox};
-use transactions::InMemoryTransactions;
+use transactions::{InMemoryTransactions, Transactions};
 
 use crate::{
     Failed, InMemoryRebuildRuns, Keeping, ListRebuild, Rebuild, RebuildLists, RebuildRuns,
@@ -21,6 +21,7 @@ struct Listed {
     kept: Mutex<BTreeSet<String>>,
     recatalogued: Mutex<Vec<String>>,
     failing: BTreeSet<String>,
+    restarted_at: Option<(String, Arc<InMemoryRebuildRuns>)>,
 }
 
 impl Listed {
@@ -31,12 +32,36 @@ impl Listed {
             kept: Mutex::new(kept.iter().map(|each| (*each).to_owned()).collect()),
             recatalogued: Mutex::new(Vec::new()),
             failing: BTreeSet::new(),
+            restarted_at: None,
         }
     }
 
     fn failing_at(mut self, id: &str) -> Self {
         self.failing.insert(id.to_owned());
         self
+    }
+
+    fn restarted_at(mut self, id: &str, runs: Arc<InMemoryRebuildRuns>) -> Self {
+        self.restarted_at = Some((id.to_owned(), runs));
+        self
+    }
+
+    async fn restart(&self, runs: &InMemoryRebuildRuns) {
+        let mut run = runs.run_of(LIST).await.expect("reading").expect("a run");
+        let kept_at = Some(run.rebuild.changes);
+        let operator = StartedBy::Operator {
+            account: "account_1".to_owned(),
+        };
+        run.start(operator, 0, clock::at(10_000));
+        run.count_change(clock::at(10_000));
+        let transactions = InMemoryTransactions::new();
+        let mut transaction = transactions.begin().await.expect("beginning");
+        assert!(
+            runs.keep(&mut transaction, &run, kept_at)
+                .await
+                .expect("keeping")
+        );
+        transaction.finish().await.expect("finishing");
     }
 
     fn kept(&self) -> Vec<String> {
@@ -87,6 +112,11 @@ impl Rebuild for Listed {
             .lock()
             .expect("recatalogued")
             .push(id.to_owned());
+        if let Some((at, runs)) = &self.restarted_at
+            && at == id
+        {
+            self.restart(runs).await;
+        }
         if self.failing.contains(id) {
             return Err("the entry could not be written".into());
         }
@@ -274,4 +304,135 @@ async fn a_raised_shape_rebuilds_the_list_again() {
     assert_eq!(raised.recatalogued(), ["scene_a"]);
     let told = bench.told().await;
     assert_eq!(told.last().expect("told").shape_kept, Some(2));
+}
+
+#[tokio::test]
+async fn a_walk_whose_run_changed_meanwhile_is_left_for_the_next_round() {
+    // given: a list kept up to date at its first shape
+    let bench = Bench::new();
+    up_to_date(&bench, Arc::new(Listed::of(0, &[], &[]))).await;
+    // and: raised to a shape that rebuilds it, longer than a step
+    let ids: Vec<String> = (0..150).map(|each| format!("scene_{each:03}")).collect();
+    let named: Vec<&str> = ids.iter().map(String::as_str).collect();
+    let list = Listed::of(1, &named, &[]).restarted_at("scene_050", bench.runs.clone());
+
+    // when: an operator starts it again while the chore walks its first step
+    let walked = bench
+        .chore(Arc::new(list))
+        .carry_out()
+        .await
+        .expect("a round");
+
+    // then: the round stops there
+    assert_eq!(walked, 0);
+    // and: the run as the operator started it stands
+    let run = bench
+        .runs
+        .run_of(LIST)
+        .await
+        .expect("reading")
+        .expect("a run");
+    assert_eq!(run.cursor, None);
+    assert_eq!(
+        run.rebuild.started_by,
+        StartedBy::Operator {
+            account: "account_1".to_owned()
+        }
+    );
+    // and: the walk told nothing over it
+    assert_eq!(bench.told().await.len(), 1);
+}
+
+fn asked(list: &str, seconds: i64) -> messaging::Message {
+    crate::RebuildRequest {
+        list: list.to_owned(),
+        account: "account_1".to_owned(),
+        requested_at: clock::at(seconds),
+    }
+    .message()
+}
+
+async fn up_to_date(bench: &Bench, list: Arc<Listed>) -> RebuildLists {
+    let chore = bench.chore(list);
+    chore.carry_out().await.expect("a round");
+    bench.told().await;
+
+    chore
+}
+
+#[tokio::test]
+async fn a_request_starts_the_rebuild_for_the_operator_and_the_chore_walks_it() {
+    // given: a list up to date
+    let bench = Bench::new();
+    let list = Arc::new(Listed::of(1, &["scene_a"], &["scene_a"]));
+    let chore = up_to_date(&bench, list.clone()).await;
+
+    // when: an operator asks for it to be rebuilt
+    bench.clock.set(clock::at(20_000));
+    chore
+        .on_request("start-scene-rebuilds")
+        .handle(&asked(LIST, 19_000))
+        .await
+        .expect("the request is taken");
+
+    // then: the rebuild is told started by the operator
+    let told = bench.told().await;
+    let started = told.last().expect("told");
+    assert_eq!(started.standing, Standing::Running);
+    assert_eq!(
+        started.started_by,
+        StartedBy::Operator {
+            account: "account_1".to_owned()
+        }
+    );
+    // and: the next round walks every entry again
+    chore.carry_out().await.expect("a round");
+    assert_eq!(list.recatalogued(), ["scene_a", "scene_a"]);
+}
+
+#[tokio::test]
+async fn a_request_heard_again_once_started_starts_nothing_more() {
+    // given: a list started by a request, and rebuilt since
+    let bench = Bench::new();
+    let list = Arc::new(Listed::of(1, &["scene_a"], &[]));
+    let chore = up_to_date(&bench, list.clone()).await;
+    bench.clock.set(clock::at(20_000));
+    let starting = chore.on_request("start-scene-rebuilds");
+    starting
+        .handle(&asked(LIST, 19_000))
+        .await
+        .expect("the request is taken");
+    chore.carry_out().await.expect("a round");
+
+    // when: the same request is heard again
+    starting
+        .handle(&asked(LIST, 19_000))
+        .await
+        .expect("the request is taken");
+
+    // then: no rebuild is running
+    let run = bench
+        .runs
+        .run_of(LIST)
+        .await
+        .expect("reading")
+        .expect("a run");
+    assert_eq!(run.rebuild.standing, Standing::UpToDate);
+}
+
+#[tokio::test]
+async fn a_request_for_a_list_of_another_feature_changes_nothing() {
+    // given: a list up to date
+    let bench = Bench::new();
+    let chore = up_to_date(&bench, Arc::new(Listed::of(1, &["scene_a"], &[]))).await;
+
+    // when: a list of another feature is asked for
+    chore
+        .on_request("start-scene-rebuilds")
+        .handle(&asked("idea-catalog", 19_000))
+        .await
+        .expect("the request is taken");
+
+    // then: nothing more is told
+    assert_eq!(bench.told().await.len(), 1);
 }

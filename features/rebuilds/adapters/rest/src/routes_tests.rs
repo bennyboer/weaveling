@@ -1,4 +1,6 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
 
 use access::{AccessAuthorizer, InMemoryAccess};
 use axum::http::StatusCode;
@@ -10,19 +12,50 @@ use rebuilds_catalog::InMemoryRebuildCatalog;
 use rebuilds_contract::{
     RebuildDTO, RebuildStandingDTO, RebuildStartedByDTO, RebuildsDTO, RebuildsSummaryDTO, refused,
 };
-use rebuilds_core::{CatalogError, RebuildCatalog, RebuildsCore, RebuildsStores};
-use rebuilds_support::{ListRebuild, Standing, StartedBy};
+use rebuilds_core::{
+    AskingError, AskingForRebuilds, CatalogError, RebuildCatalog, RebuildsCore, RebuildsStores,
+};
+use rebuilds_support::{ListRebuild, RebuildRequest, Standing, StartedBy};
 use time::OffsetDateTime;
 use time::macros::datetime;
-use transactions::{InMemoryTransactions, Transactions, Tried};
+use transactions::{InMemoryTransactions, Transaction, Transactions, Tried};
 
 use crate::TellingRebuilds;
 
 const ASKED: OffsetDateTime = datetime!(2026-12-30 10:30 UTC);
 
+/// Notes each request to rebuild a list, in place of handing it on.
+#[derive(Default)]
+struct Asked {
+    requests: Mutex<Vec<RebuildRequest>>,
+}
+
+impl Asked {
+    fn requests(&self) -> Vec<RebuildRequest> {
+        self.requests.lock().expect("requests").clone()
+    }
+}
+
+#[async_trait]
+impl AskingForRebuilds for Asked {
+    async fn ask(
+        &self,
+        _transaction: &mut Transaction,
+        request: &RebuildRequest,
+    ) -> Result<(), AskingError> {
+        self.requests
+            .lock()
+            .expect("requests")
+            .push(request.clone());
+
+        Ok(())
+    }
+}
+
 struct Rebuilt {
     transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn RebuildCatalog>,
+    asked: Arc<Asked>,
     server: TestServer,
 }
 
@@ -49,10 +82,12 @@ impl Rebuilt {
             Arc::new(InMemoryRebuildCatalog::new()),
             live::Teller::new(Broadcaster::new()),
         ));
+        let asked = Arc::new(Asked::default());
         let rebuilds = RebuildsCore::new(
             RebuildsStores {
                 transactions: transactions.clone(),
                 catalog: catalog.clone(),
+                asking: asked.clone(),
             },
             access.clone(),
             Arc::new(access),
@@ -65,6 +100,7 @@ impl Rebuilt {
         Self {
             transactions,
             catalog,
+            asked,
             server,
         }
     }
@@ -209,6 +245,15 @@ async fn a_list_up_to_date_may_be_rebuilt() {
 
     // then: the asking is accepted
     response.assert_status(StatusCode::ACCEPTED);
+    // and: the feature keeping it is asked to rebuild it
+    assert_eq!(
+        rebuilt.asked.requests(),
+        vec![RebuildRequest {
+            list: "scene-catalog".to_owned(),
+            account: "local".to_owned(),
+            requested_at: ASKED,
+        }]
+    );
 }
 
 #[tokio::test]
@@ -232,6 +277,8 @@ async fn a_list_rebuilt_already_is_refused() {
         response.json::<serde_json::Value>()["type"],
         refused::ALREADY_RUNNING
     );
+    // and: nobody is asked
+    assert!(rebuilt.asked.requests().is_empty());
 }
 
 #[tokio::test]

@@ -973,6 +973,7 @@ refusal-by-catalogue-outline = Eine Gliederung ist nicht in der Liste der Gliede
 refusal-by-catalogue-project = Eine Änderung an einem Projekt ist nicht in deiner Projektliste angekommen.
 refusal-by-catalogue-reading-copy = Eine Lesekopie ist nicht in der Liste der Kopien eines Projekts angekommen. Vielleicht fehlt sie in der Liste, zeigt einen alten Namen oder alte Daten, oder steht nach dem Löschen noch darin.
 refusal-by-catalogue-scene = Der Name einer Szene in der Gliederung wurde nicht aktualisiert.
+refusal-by-start-scene-rebuilds = Ein Neuaufbau einer Liste von Szenen wurde angefordert, aber nicht gestartet. Fordere ihn noch einmal an.
 refusal-by-catalogue-watches = Jemand beobachtet etwas nun oder nicht mehr, aber die Liste, wer was beobachtet, zeigt es nicht.
 refusal-by-decline-invitation = Eine Einladung wurde abgelehnt, wird aber noch als offen angezeigt. Entweder hat die eingeladene Person sie abgelehnt, oder sie wurde nicht mehr gebraucht, weil die Adresse schon ein Konto hat.
 refusal-by-delete-abandoned-project = Ein Projekt hat keine Mitglieder mehr, weil das Konto seines letzten Mitglieds gelöscht wurde. Das Projekt wurde aber nicht gelöscht. Es und sein Inhalt bleiben gespeichert, obwohl niemand sie nutzen kann.

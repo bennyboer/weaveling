@@ -976,6 +976,7 @@ refusal-by-catalogue-outline = An outline did not reach the list of outlines.
 refusal-by-catalogue-project = A change to a project did not reach your list of projects.
 refusal-by-catalogue-reading-copy = A reading copy did not reach the list of a project's copies. It may be missing from the list, show an old name or old dates, or stay listed after it was deleted.
 refusal-by-catalogue-scene = A scene's name in the outline was not updated.
+refusal-by-start-scene-rebuilds = A rebuild of a list of scenes was asked for, but did not start. Ask for it again.
 refusal-by-catalogue-watches = Someone started or stopped watching, but the list of who watches what does not show it.
 refusal-by-decline-invitation = An invitation was declined, but it still shows as open. It was either turned down by the invited person, or no longer needed because the address already has an account.
 refusal-by-delete-abandoned-project = A project has no members left, because its last member's account was deleted. But the project was not deleted. It and its content stay stored, although nobody can use them.

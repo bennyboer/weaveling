@@ -8,9 +8,14 @@ use crate::{RebuildRuns, Run, RunsError};
 
 const RUN_OF: &str = "SELECT run FROM rebuilds WHERE list = $1";
 
-const KEEP: &str = "
-    INSERT INTO rebuilds (list, run) VALUES ($1, $2)
-    ON CONFLICT (list) DO UPDATE SET run = excluded.run
+const KEEP_FIRST: &str = "
+    INSERT INTO rebuilds (list, changes, run) VALUES ($1, $2, $3)
+    ON CONFLICT (list) DO NOTHING
+";
+
+const KEEP_IN_PLACE: &str = "
+    UPDATE rebuilds SET changes = $3, run = $4
+    WHERE list = $2 AND changes = $1
 ";
 
 const LEDGER: &str = "_sqlx_migrations_rebuilds";
@@ -46,15 +51,27 @@ impl RebuildRuns for PostgresRebuildRuns {
             .transpose()
     }
 
-    async fn keep(&self, transaction: &mut Transaction, run: &Run) -> Result<(), RunsError> {
-        sqlx::query(KEEP)
+    async fn keep(
+        &self,
+        transaction: &mut Transaction,
+        run: &Run,
+        kept_at: Option<u64>,
+    ) -> Result<bool, RunsError> {
+        let written = serde_json::to_value(run).map_err(RunsError::backend)?;
+        let keeping = match kept_at {
+            None => sqlx::query(KEEP_FIRST),
+            Some(kept_at) => sqlx::query(KEEP_IN_PLACE).bind(crate::changes_column(kept_at)),
+        };
+        let kept = keeping
             .bind(&run.rebuild.list)
-            .bind(serde_json::to_value(run).map_err(RunsError::backend)?)
+            .bind(crate::changes_column(run.rebuild.changes))
+            .bind(written)
             .execute(postgres::connection(transaction).map_err(RunsError::backend)?)
             .await
-            .map_err(RunsError::backend)?;
+            .map_err(RunsError::backend)?
+            .rows_affected();
 
-        Ok(())
+        Ok(kept == 1)
     }
 }
 

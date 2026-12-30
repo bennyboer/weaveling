@@ -106,6 +106,19 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
         context.clock.clone(),
     );
 
+    let rebuild_lists = RebuildLists::of(
+        "rebuild-scene-lists",
+        SceneFeature::NAME,
+        vec![Arc::new(SceneCatalogRebuild::new(core.clone()))],
+        Keeping {
+            runs: ports.rebuilds.clone(),
+            transactions: ports.transactions.clone(),
+            outbox: ports.outbox.clone(),
+            clock: context.clock.clone(),
+        },
+    );
+    let start_rebuilds = rebuild_lists.on_request("start-scene-rebuilds");
+
     let routes =
         scenes_rest::router(core.clone()).merge(scenes_rest::quotation_restylings(core.clone()));
     let routes = routes.merge(scenes_sync::router(live.clone()));
@@ -122,6 +135,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
             Arc::new(restyle),
             Arc::new(remember_roles),
             Arc::new(remember_standing),
+            Arc::new(start_rebuilds),
         ])
         .settling_before_stopping(vec![Arc::new(SettlingLiveScenes(live.clone()))])
         .doing_chores(vec![
@@ -141,17 +155,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-scene-hearings", context.clock.clone())),
-            Arc::new(RebuildLists::of(
-                "rebuild-scene-lists",
-                SceneFeature::NAME,
-                vec![Arc::new(SceneCatalogRebuild::new(core.clone()))],
-                Keeping {
-                    runs: ports.rebuilds.clone(),
-                    transactions: ports.transactions.clone(),
-                    outbox: ports.outbox.clone(),
-                    clock: context.clock.clone(),
-                },
-            )),
+            Arc::new(rebuild_lists),
         ]);
 
     Ok(wired)
@@ -425,8 +429,12 @@ mod tests {
         assert_eq!(tombstones.named(), "forget-old-scene-tombstones");
         assert_eq!(hearings.named(), "forget-old-scene-hearings");
         assert_eq!(rebuilding.named(), "rebuild-scene-lists");
-        // and: who may do what is heard from the members and the projects
-        for listening in ["scenes-remember-roles", "scenes-remember-standing"] {
+        // and: who may do what is heard from the members and the projects, and rebuilds from the operators
+        for listening in [
+            "scenes-remember-roles",
+            "scenes-remember-standing",
+            "start-scene-rebuilds",
+        ] {
             assert!(
                 wired
                     .listeners

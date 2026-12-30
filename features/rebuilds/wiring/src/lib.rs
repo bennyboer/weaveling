@@ -5,7 +5,7 @@ use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};
 use rebuilds_catalog::InMemoryRebuildCatalog;
 use rebuilds_core::{RebuildCatalog, RebuildsCore, RebuildsStores};
-use rebuilds_messaging::{KeepListRebuildsListener, RememberOperatorsListener};
+use rebuilds_messaging::{KeepListRebuildsListener, OutboxAsking, RememberOperatorsListener};
 use tombstones::ForgetOldTombstones;
 use transactions::Transactions;
 use wiring::{Context, Feature, Heard, Snapshots, Unprepared, Wired};
@@ -33,6 +33,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
         RebuildsStores {
             transactions: ports.transactions.clone(),
             catalog: telling,
+            asking: Arc::new(OutboxAsking::new(ports.outbox.clone())),
         },
         ports.heard.access.clone(),
         ports.heard.authorizer(context),

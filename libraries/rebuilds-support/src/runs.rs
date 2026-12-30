@@ -42,8 +42,15 @@ pub trait RebuildRuns: Send + Sync {
     /// The run of a list, or none if the list was never rebuilt nor told.
     async fn run_of(&self, list: &str) -> Result<Option<Run>, RunsError>;
 
-    /// Keeps the run of its list, in place of the one kept before.
-    async fn keep(&self, transaction: &mut Transaction, run: &Run) -> Result<(), RunsError>;
+    /// Keeps the run of its list in place of the one kept before, if that one still had `kept_at` changes.
+    /// With `kept_at` none, the run is kept only if none was kept yet.
+    /// Tells whether it kept it, so a run changed meanwhile is not overwritten.
+    async fn keep(
+        &self,
+        transaction: &mut Transaction,
+        run: &Run,
+        kept_at: Option<u64>,
+    ) -> Result<bool, RunsError>;
 }
 
 impl Run {

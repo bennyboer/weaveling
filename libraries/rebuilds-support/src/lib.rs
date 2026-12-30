@@ -1,6 +1,7 @@
 mod list_rebuild;
 mod memory;
 mod rebuild;
+mod rebuild_request;
 mod runs;
 #[cfg(test)]
 mod suite;
@@ -17,6 +18,7 @@ pub mod sqlite;
 pub use list_rebuild::{CHANGED, ListRebuild, Standing, StartedBy};
 pub use memory::InMemoryRebuildRuns;
 pub use rebuild::{Failed, Rebuild};
+pub use rebuild_request::{REQUESTED, RebuildRequest, StartRequestedRebuilds};
 pub use runs::{MOST_FAILED_TOLD, RebuildRuns, Run, RunsError};
 pub use walking::{IDS_EACH_STEP, Keeping, LOOKED_AT_EVERY, RebuildLists, WALKED_FOR_AT_MOST};
 
@@ -25,3 +27,9 @@ pub use postgres::PostgresRebuildRuns;
 
 #[cfg(feature = "sqlite")]
 pub use sqlite::SqliteRebuildRuns;
+
+/// How the changes of a run are kept beside it, to keep a run only if nobody changed it since.
+#[cfg(any(feature = "postgres", feature = "sqlite"))]
+fn changes_column(changes: u64) -> i64 {
+    i64::try_from(changes).unwrap_or(i64::MAX)
+}

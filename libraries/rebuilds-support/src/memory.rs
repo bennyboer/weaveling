@@ -30,8 +30,19 @@ impl RebuildRuns for InMemoryRebuildRuns {
             .cloned())
     }
 
-    async fn keep(&self, transaction: &mut Transaction, run: &Run) -> Result<(), RunsError> {
+    async fn keep(
+        &self,
+        transaction: &mut Transaction,
+        run: &Run,
+        kept_at: Option<u64>,
+    ) -> Result<bool, RunsError> {
         let before = self.runs.read().expect("rebuilds lock poisoned").clone();
+        let now_at = before
+            .get(&run.rebuild.list)
+            .map(|kept| kept.rebuild.changes);
+        if now_at != kept_at {
+            return Ok(false);
+        }
         let into_runs = self.runs.clone();
         transactions::memory::undo_on_rollback(transaction, move || {
             *into_runs.write().expect("rebuilds lock poisoned") = before;
@@ -42,7 +53,7 @@ impl RebuildRuns for InMemoryRebuildRuns {
             .expect("rebuilds lock poisoned")
             .insert(run.rebuild.list.clone(), run.clone());
 
-        Ok(())
+        Ok(true)
     }
 }
 

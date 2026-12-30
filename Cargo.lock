@@ -9199,6 +9199,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-inbox",
  "weaveling-messaging",
+ "weaveling-outbox",
  "weaveling-rebuilds-catalog",
  "weaveling-rebuilds-core",
  "weaveling-rebuilds-support",

@@ -3,12 +3,15 @@ use authorizing::AuthorizerError;
 use thiserror::Error;
 use transactions::{Failure, LostRace};
 
+use crate::asking::AskingError;
 use crate::catalog::CatalogError;
 
 #[derive(Debug, Error)]
 pub enum RebuildsError {
     #[error(transparent)]
     Catalog(#[from] CatalogError),
+    #[error(transparent)]
+    Asking(#[from] AskingError),
     #[error(transparent)]
     Authorizer(#[from] AuthorizerError),
     #[error(transparent)]

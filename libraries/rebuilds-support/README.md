@@ -18,6 +18,8 @@ A list such as the scene catalog is kept from messages. When its shape changes, 
 - A round walks for at most `WALKED_FOR_AT_MOST`, inside the chore's lease.
 - An entry that cannot be written is counted, and the first `MOST_FAILED_TOLD` are named by their ids. The rebuild goes on. There is no cancel and no pause.
 
+**An operator starts a rebuild by asking for it.** The rebuilds feature sends `rebuild.requested` with the list and the operator's account. `RebuildLists::on_request(named)` is the listener that hears it in the feature keeping the list, such as `start-scene-rebuilds`. It starts the rebuild, and the chore walks it from the next round on. A request for another feature's list, for a list running now or for one started since the request is left alone, so a request heard twice starts one rebuild.
+
 **Each change is told as `list-rebuild.changed`**, carrying the whole `ListRebuild`. Every list is also told once after an instance started, so the rebuilds feature knows every list. Each change counts `changes` up past the one before, so a change heard late does not undo a newer one.
 
-**`RebuildRuns` keeps one run for each list**, in the table `rebuilds (list, run)` in the feature's own database, with a migration ledger of its own, `_sqlx_migrations_rebuilds`. It comes on PostgreSQL, SQLite and in memory, held to one conformance suite.
+**`RebuildRuns` keeps one run for each list**, in the table `rebuilds (list, changes, run)` in the feature's own database, with a migration ledger of its own, `_sqlx_migrations_rebuilds`. A run is kept only if its `changes` are still those it was read with. So the chore never writes over a rebuild an operator just started, and leaves that run for its next round. It comes on PostgreSQL, SQLite and in memory, held to one conformance suite.

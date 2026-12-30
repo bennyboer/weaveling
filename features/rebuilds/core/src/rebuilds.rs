@@ -4,20 +4,23 @@ use access::AccessAuthorizer;
 use authorizing::Authorizer;
 use clock::Clock;
 use eventsourcing::Agent;
-use rebuilds_support::{ListRebuild, Standing};
+use rebuilds_support::{ListRebuild, RebuildRequest, Standing};
 use time::{Duration, OffsetDateTime};
 use transactions::{Transaction, Transactions};
 
+use crate::asking::AskingForRebuilds;
 use crate::catalog::RebuildCatalog;
 use crate::error::RebuildsError;
 
 /// How long a rebuild may run without moving on before it counts as stuck.
 pub const STUCK_AFTER: Duration = Duration::minutes(10);
 
-/// What the rebuilds keep of their own: how each list's rebuild stands, and the transactions it is written in.
+/// What the rebuilds keep of their own: how each list's rebuild stands, the transactions it is written in,
+/// and how a feature is asked to rebuild one of its lists.
 pub struct RebuildsStores {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn RebuildCatalog>,
+    pub asking: Arc<dyn AskingForRebuilds>,
 }
 
 /// How the rebuild of one list stands, and whether it is stuck.
@@ -48,6 +51,7 @@ fn is_stuck(rebuild: &ListRebuild, now: OffsetDateTime) -> bool {
 pub struct RebuildsCore {
     pub(crate) transactions: Arc<dyn Transactions>,
     catalog: Arc<dyn RebuildCatalog>,
+    asking: Arc<dyn AskingForRebuilds>,
     pub(crate) access: AccessAuthorizer,
     authorizer: Arc<dyn Authorizer>,
     pub(crate) clock: Arc<dyn Clock>,
@@ -63,11 +67,13 @@ impl RebuildsCore {
         let RebuildsStores {
             transactions,
             catalog,
+            asking,
         } = stores;
 
         Self {
             transactions,
             catalog,
+            asking,
             access,
             authorizer,
             clock,
@@ -110,6 +116,7 @@ impl RebuildsCore {
 
     /// Asks the feature keeping a list to rebuild it from the start.
     /// A list no feature told of, or one rebuilt already, is refused.
+    /// The feature starts it when it hears the request, so the list is told running a moment later.
     pub async fn rebuild(&self, list: &str, agent: &Agent) -> Result<(), RebuildsError> {
         self.assert_operator(agent).await?;
         let rebuild = self
@@ -120,9 +127,19 @@ impl RebuildsCore {
         if rebuild.is_running() {
             return Err(RebuildsError::AlreadyRunning);
         }
-        // TODO R7
+        let request = RebuildRequest {
+            list: rebuild.list,
+            account: agent
+                .account()
+                .map_or_else(|| agent.to_string(), ToString::to_string),
+            requested_at: self.clock.now(),
+        };
 
-        Ok(())
+        transactions::joining!(&*self.transactions, None, |transaction| {
+            self.asking.ask(transaction, &request).await?;
+
+            Ok::<_, RebuildsError>(())
+        })
     }
 
     /// Whether the agent may see the rebuilds: an operator, or anyone where there are no accounts.

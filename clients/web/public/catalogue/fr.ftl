@@ -973,6 +973,7 @@ refusal-by-catalogue-outline = Un plan n’est pas parvenu à la liste des plans
 refusal-by-catalogue-project = Une modification d’un projet n’est pas parvenue à votre liste de projets.
 refusal-by-catalogue-reading-copy = Une copie de lecture n’est pas parvenue à la liste des copies d’un projet. Elle peut manquer dans la liste, montrer un ancien nom ou d’anciennes dates, ou rester listée après sa suppression.
 refusal-by-catalogue-scene = Le nom d’une scène dans le plan n’a pas été mis à jour.
+refusal-by-start-scene-rebuilds = La reconstruction d’une liste de scènes a été demandée, mais n’a pas démarré. Demande-la à nouveau.
 refusal-by-catalogue-watches = Quelqu’un a commencé ou arrêté de suivre quelque chose, mais la liste de qui suit quoi ne le montre pas.
 refusal-by-decline-invitation = Une invitation a été refusée, mais elle apparaît encore comme ouverte. Soit la personne invitée l’a refusée, soit elle n’était plus utile car l’adresse a déjà un compte.
 refusal-by-delete-abandoned-project = Un projet n’a plus de membres, car le compte de son dernier membre a été supprimé. Mais le projet n’a pas été supprimé. Lui et son contenu restent stockés, alors que personne ne peut s’en servir.

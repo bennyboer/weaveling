@@ -9,7 +9,7 @@ use clock::Clock;
 use outbox::{Origin, Outbox};
 use transactions::{Transaction, Transactions};
 
-use crate::{Failed, Rebuild, RebuildRuns, Run, StartedBy};
+use crate::{Failed, Rebuild, RebuildRuns, Run, StartRequestedRebuilds, StartedBy};
 
 /// How often a feature looks at its lists, and how long one look at most walks.
 pub const LOOKED_AT_EVERY: Duration = Duration::from_secs(10);
@@ -26,23 +26,72 @@ const ORIGIN: &str = "rebuild";
 /// A list of an older shape than the one wanted starts a rebuild by itself.
 /// A list being rebuilt is walked on, step by step, until the round has walked long enough.
 /// A list that changed, and every list once after the instance started, is told as `list-rebuild.changed`.
+/// A run changed meanwhile, as by an operator starting it again, is left for the next round.
 pub struct RebuildLists {
     named: &'static str,
     feature: &'static str,
     lists: Vec<Arc<dyn Rebuild>>,
-    runs: Arc<dyn RebuildRuns>,
-    transactions: Arc<dyn Transactions>,
-    outbox: Arc<dyn Outbox>,
-    clock: Arc<dyn Clock>,
+    keeping: Keeping,
     told_since_started: Mutex<HashSet<&'static str>>,
 }
 
 /// Where the rebuilds of a feature are kept and told.
+#[derive(Clone)]
 pub struct Keeping {
     pub runs: Arc<dyn RebuildRuns>,
     pub transactions: Arc<dyn Transactions>,
     pub outbox: Arc<dyn Outbox>,
     pub clock: Arc<dyn Clock>,
+}
+
+/// A run as it was read, and how many changes it had then, so it is kept only if nobody changed it since.
+pub(crate) struct Held {
+    pub(crate) run: Run,
+    kept_at: Option<u64>,
+}
+
+impl Keeping {
+    /// The run of a list, or a run never begun if none is kept.
+    pub(crate) async fn held(&self, list: &dyn Rebuild, feature: &str) -> Result<Held, Failed> {
+        let named = list.named();
+        let kept = self.runs.run_of(named).await?;
+        let kept_at = kept.as_ref().map(|run| run.rebuild.changes);
+
+        Ok(Held {
+            run: kept.unwrap_or_else(|| Run::never(named, list.listeners(), feature, list.shape())),
+            kept_at,
+        })
+    }
+
+    /// Keeps the run, as a change told or quietly, unless it changed since it was read.
+    /// Tells whether it kept it.
+    pub(crate) async fn keep(&self, held: &mut Held, telling: bool) -> Result<bool, Failed> {
+        let now = self.clock.now();
+        if telling {
+            held.run.count_change(now);
+        }
+        let mut transaction: Transaction = self.transactions.begin().await?;
+        if !self
+            .runs
+            .keep(&mut transaction, &held.run, held.kept_at)
+            .await?
+        {
+            return Ok(false);
+        }
+        if telling {
+            self.outbox
+                .enqueue_within(
+                    &mut transaction,
+                    Origin::unversioned(&held.run.rebuild.list, ORIGIN),
+                    &held.run.rebuild.message(now),
+                )
+                .await?;
+        }
+        transaction.finish().await?;
+        held.kept_at = Some(held.run.rebuild.changes);
+
+        Ok(true)
+    }
 }
 
 impl RebuildLists {
@@ -56,41 +105,44 @@ impl RebuildLists {
             named,
             feature,
             lists,
-            runs: keeping.runs,
-            transactions: keeping.transactions,
-            outbox: keeping.outbox,
-            clock: keeping.clock,
+            keeping,
             told_since_started: Mutex::new(HashSet::new()),
         }
     }
 
+    /// The listener that starts a rebuild of one of these lists when an operator asks for it.
+    pub fn on_request(&self, named: &'static str) -> StartRequestedRebuilds {
+        StartRequestedRebuilds::of(
+            named,
+            self.feature,
+            self.lists.clone(),
+            self.keeping.clone(),
+        )
+    }
+
     async fn look_at(&self, list: &dyn Rebuild) -> Result<u64, Failed> {
-        let named = list.named();
-        let mut run = self
-            .runs
-            .run_of(named)
-            .await?
-            .unwrap_or_else(|| Run::never(named, list.listeners(), self.feature, list.shape()));
-        let mut changed = self.is_told_first(named);
-        if run.rebuild.shape_wanted != list.shape() {
-            run.rebuild.shape_wanted = list.shape();
+        let mut held = self.keeping.held(list, self.feature).await?;
+        let mut changed = self.is_told_first(list.named());
+        if held.run.rebuild.shape_wanted != list.shape() {
+            held.run.rebuild.shape_wanted = list.shape();
             changed = true;
         }
-        if !run.is_running() && run.is_of_an_older_shape() {
-            run.start(
-                StartedBy::Automatically,
-                list.about().await?,
-                self.clock.now(),
-            );
+        if !held.run.is_running() && held.run.is_of_an_older_shape() {
+            let about = list.about().await?;
+            held.run
+                .start(StartedBy::Automatically, about, self.keeping.clock.now());
             changed = true;
         }
         let mut walked = 0;
-        if run.is_running() {
-            walked = self.walk(list, &mut run).await?;
+        if held.run.is_running() {
+            let Some(each) = self.walk(list, &mut held).await? else {
+                return Ok(0);
+            };
+            walked = each;
             changed = true;
         }
         if changed {
-            self.tell(&mut run).await?;
+            self.keeping.keep(&mut held, true).await?;
         }
 
         Ok(walked)
@@ -103,57 +155,33 @@ impl RebuildLists {
             .insert(named)
     }
 
-    async fn walk(&self, list: &dyn Rebuild, run: &mut Run) -> Result<u64, Failed> {
+    /// Walks the run on, and tells how many ids it walked, or nothing if the run changed meanwhile.
+    async fn walk(&self, list: &dyn Rebuild, held: &mut Held) -> Result<Option<u64>, Failed> {
         let until = runtime::Instant::now() + WALKED_FOR_AT_MOST;
         let mut walked = 0;
 
-        while run.is_running() && runtime::Instant::now() < until {
-            let after = run.cursor.clone();
+        while held.run.is_running() && runtime::Instant::now() < until {
+            let after = held.run.cursor.clone();
             let streams = list.streams_after(after.as_deref(), IDS_EACH_STEP).await?;
             let kept = list.kept_after(after.as_deref(), IDS_EACH_STEP).await?;
             let (step, last) = crate::walking::next_step(streams, kept, IDS_EACH_STEP);
             for id in &step {
                 if let Err(failure) = list.recatalogue(id).await {
                     tracing::warn!(list = list.named(), id, error = %failure, "an entry could not be rebuilt");
-                    run.failed(id);
+                    held.run.failed(id);
                 }
             }
-            let now = self.clock.now();
-            run.moved_on(&step, now);
+            let now = self.keeping.clock.now();
+            held.run.moved_on(&step, now);
             walked += step.len() as u64;
             if last {
-                run.finish(now);
-            } else {
-                self.keep(run, None).await?;
+                held.run.finish(now);
+            } else if !self.keeping.keep(held, false).await? {
+                return Ok(None);
             }
         }
 
-        Ok(walked)
-    }
-
-    async fn tell(&self, run: &mut Run) -> Result<(), Failed> {
-        let now = self.clock.now();
-        run.count_change(now);
-        let message = run.rebuild.message(now);
-
-        self.keep(run, Some(&message)).await
-    }
-
-    async fn keep(&self, run: &Run, changed: Option<&messaging::Message>) -> Result<(), Failed> {
-        let mut transaction: Transaction = self.transactions.begin().await?;
-        self.runs.keep(&mut transaction, run).await?;
-        if let Some(changed) = changed {
-            self.outbox
-                .enqueue_within(
-                    &mut transaction,
-                    Origin::unversioned(&run.rebuild.list, ORIGIN),
-                    changed,
-                )
-                .await?;
-        }
-        transaction.finish().await?;
-
-        Ok(())
+        Ok(Some(walked))
     }
 }
 

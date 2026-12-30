@@ -976,6 +976,7 @@ refusal-by-catalogue-outline = Un esquema no llegó a la lista de esquemas.
 refusal-by-catalogue-project = Un cambio en un proyecto no llegó a tu lista de proyectos.
 refusal-by-catalogue-reading-copy = Una copia de lectura no llegó a la lista de copias de un proyecto. Puede que falte en la lista, que muestre un nombre o fechas antiguos, o que siga en la lista después de eliminarse.
 refusal-by-catalogue-scene = El nombre de una escena en el esquema no se actualizó.
+refusal-by-start-scene-rebuilds = Se pidió reconstruir una lista de escenas, pero no empezó. Pídelo de nuevo.
 refusal-by-catalogue-watches = Alguien empezó o dejó de seguir algo, pero la lista de quién sigue qué no lo muestra.
 refusal-by-decline-invitation = Se rechazó una invitación, pero sigue apareciendo como abierta. O la rechazó la persona invitada, o ya no hacía falta porque la dirección ya tiene cuenta.
 refusal-by-delete-abandoned-project = Un proyecto ya no tiene miembros, porque se eliminó la cuenta de su último miembro. Pero el proyecto no se eliminó. Él y su contenido siguen guardados, aunque nadie puede usarlos.

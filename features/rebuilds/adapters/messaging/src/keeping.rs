@@ -42,7 +42,8 @@ mod tests {
     use clock::FixedClock;
     use eventsourcing::Agent;
     use inbox::{InMemoryInbox, Inboxed};
-    use messaging::{Listener, RoutingKey};
+    use messaging::{FakePublisher, Listener, RoutingKey};
+    use outbox::InMemoryOutbox;
     use rebuilds_catalog::InMemoryRebuildCatalog;
     use rebuilds_core::RebuildsStores;
     use rebuilds_support::{Standing, StartedBy};
@@ -59,6 +60,10 @@ mod tests {
             RebuildsStores {
                 transactions: transactions.clone(),
                 catalog: Arc::new(InMemoryRebuildCatalog::new()),
+                asking: Arc::new(crate::OutboxAsking::new(Arc::new(InMemoryOutbox::new(
+                    Arc::new(FakePublisher::default()),
+                    clock.clone(),
+                )))),
             },
             access.clone(),
             Arc::new(access),
