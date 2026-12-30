@@ -55,6 +55,8 @@ A command inside a transaction reads the stream as committed. So it does not see
 
 All of these exist in memory, on PostgreSQL and on SQLite. One conformance suite covers all three. The suite also proves that an append, a prune or a forget whose transaction is dropped leaves the stream and the outbox unchanged.
 
+**Every stream of a kind can be paged through.** `EventSourcingService::streams(after, at_most)` names the aggregates of its kind whose ids come after `after`, in the order of their ids' bytes. A forgotten stream is not among them. A list's rebuild walks them this way, as [rebuilds-support](../rebuilds-support/README.md) describes. On PostgreSQL and SQLite the index `events_streams (kind, aggregate)` finds each next id without reading the events in between. The ids are kept `COLLATE "C"` on PostgreSQL, so their order is the order of their bytes there too.
+
 **A stream that ended is forgotten 90 days later.** *Decided with the user 2026-12-28, for [dead data forgotten after 90 days](../../CONVENTIONS.md#every-store-says-what-it-keeps-and-until-when).* An `Aggregate` says whether it `has_ended`, such as once it was deleted, discarded or retired. When a command ends it, the service marks the stream with the time, in the command's transaction (`mark_ended`, in the table `ended_streams`). A stream marked already keeps its first time. When a command brings it back, as blocking again brings back a lifted block, the mark is taken away (`mark_going_on`). `forget` takes the mark away with the stream.
 
 - `EventSourcingService::forget_ended_before` forgets whole the streams that ended before a time, each in a short transaction of its own. It looks the time up again in that transaction, so a stream that came back since is kept.

@@ -16,7 +16,7 @@ use limits::{ForgetOldTries, InMemoryThrottles, RateLimiter, Throttles, TriesLim
 use mailing::Mailer;
 use outbox::Outbox;
 use projects_support::InMemoryKnownProjects;
-use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildRuns};
+use rebuilds_support::{InMemoryRebuildRuns, RebuildRuns, RebuildStores};
 use registry::{InMemoryRegistry, Registry};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
@@ -125,7 +125,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
 
     let project_copy = blocks_messaging::PROJECT_NAMES.rebuilt(
         BlockFeature::NAME,
-        Keeping {
+        RebuildStores {
             runs: ports.rebuilds.clone(),
             transactions: ports.transactions.clone(),
             outbox: ports.outbox.clone(),
@@ -404,9 +404,9 @@ mod tests {
                 "blocks-forget-deleted-accounts",
                 "blocks-remember-account-addresses",
                 "blocks-remember-projects",
-                "finish-blocks-rebuilds",
+                "finish-block-rebuilds",
                 "forget-blocks-of-the-gone",
-                "start-blocks-rebuilds",
+                "start-block-rebuilds",
             ]
         );
     }
@@ -493,7 +493,7 @@ mod tests {
             panic!("the feature hands over five chores");
         };
         // and: one rebuilds its copy of the project names
-        assert_eq!(rebuilding.named(), "rebuild-blocks-lists");
+        assert_eq!(rebuilding.named(), "rebuild-block-lists");
         // and: one forgets the blocks lifted or forgotten long ago
         assert_eq!(lifted.named(), "forget-ended-blocks");
 

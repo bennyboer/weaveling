@@ -89,7 +89,6 @@ impl KeptHandler for RememberPeopleListener {
 /// The assets' copy of the names projects go by, rebuilt by the projects telling every project again.
 pub const PROJECT_NAMES: ProjectCopy = ProjectCopy::new(
     "asset-project-names",
-    &[<RememberProjectNamesListener as KeptHandler>::NAME],
     0,
     CopyRebuilders {
         chore: "rebuild-asset-lists",

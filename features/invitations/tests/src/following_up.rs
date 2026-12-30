@@ -334,3 +334,27 @@ async fn an_invitation_listed_and_checked_before_the_tombstone_is_withdrawn_by_t
         (InvitationEvent::Withdrawn, Agent::System)
     );
 }
+
+#[tokio::test]
+async fn a_rebuild_withdraws_an_invitation_whose_project_is_gone_as_the_follow_up_would() {
+    // given: an open invitation into a project deleted since
+    let listening = listening();
+    let into_the_loom = listening.an_open_invitation_into("project_loom").await;
+    listening
+        .hears(&listening.naming, &a_deletion_of("project_loom"))
+        .await;
+
+    // when: a rebuild catalogues it again
+    listening
+        .wired
+        .invitations
+        .recatalogue(&into_the_loom.to_string())
+        .await
+        .expect("cataloguing again should succeed");
+
+    // then: it is withdrawn in the system's name
+    assert_eq!(
+        listening.last_of(&into_the_loom).await,
+        (InvitationEvent::Withdrawn, Agent::System)
+    );
+}

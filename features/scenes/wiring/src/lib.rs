@@ -8,7 +8,7 @@ use chores::{ChoreLeases, InMemoryChoreLeases};
 use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};
 use projects_support::{InMemoryKnownProjects, KnownProjects};
-use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
+use rebuilds_support::{InMemoryRebuildRuns, RebuildLists, RebuildRuns, RebuildStores};
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
 use scenes_core::{
     QuotationRestylingTasks, Remembered, SceneCatalog, SceneStore, SceneStores, ScenesCore,
@@ -110,7 +110,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
         "rebuild-scene-lists",
         SceneFeature::NAME,
         vec![Arc::new(SceneCatalogRebuild::new(core.clone()))],
-        Keeping {
+        RebuildStores {
             runs: ports.rebuilds.clone(),
             transactions: ports.transactions.clone(),
             outbox: ports.outbox.clone(),

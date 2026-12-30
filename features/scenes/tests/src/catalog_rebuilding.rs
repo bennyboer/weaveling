@@ -4,7 +4,7 @@ use chores::Chore;
 use clock::FixedClock;
 use messaging::FakePublisher;
 use outbox::InMemoryOutbox;
-use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns, Standing};
+use rebuilds_support::{InMemoryRebuildRuns, RebuildLists, RebuildRuns, RebuildStores, Standing};
 use scenes_catalog::InMemorySceneCatalog;
 use scenes_core::{
     ProjectLink, Scene, SceneCatalog, SceneEntry, SceneId, SceneStore, SceneSummary, SceneTitle,
@@ -105,7 +105,7 @@ impl Bench {
             "rebuild-scene-lists",
             "scenes",
             vec![Arc::new(SceneCatalogRebuild::new(self.scenes.clone()))],
-            Keeping {
+            RebuildStores {
                 runs: self.runs.clone(),
                 transactions: self.transactions.clone(),
                 outbox: Arc::new(InMemoryOutbox::new(

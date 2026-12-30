@@ -19,7 +19,7 @@ use members_messaging::{
     RememberTrashedProjectsListener, RememberWhoIsLeavingListener, RememberWhoSignedUpListener,
 };
 use outbox::Outbox;
-use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildRuns};
+use rebuilds_support::{InMemoryRebuildRuns, RebuildRuns, RebuildStores};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -281,7 +281,7 @@ impl Feature for MembersFeature {
         let project_trash = members_messaging::PROJECT_TRASH.rebuilt_with(
             Self::NAME,
             vec![Arc::new(MemberCatalogRebuild::new(members.clone()))],
-            Keeping {
+            RebuildStores {
                 runs: ports.rebuilds.clone(),
                 transactions: ports.transactions.clone(),
                 outbox: ports.outbox.clone(),

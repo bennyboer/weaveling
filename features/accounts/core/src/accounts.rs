@@ -65,6 +65,9 @@ pub struct AccountStores {
     pub tombstones: Arc<dyn Tombstones>,
 }
 
+/// The kind of tombstone an account gone from the list leaves.
+const ACCOUNT_TOMBSTONE: &str = "account";
+
 /// What accounts keeps of the projects: how it is written, and whether a project is in the trash.
 #[derive(Clone)]
 pub struct ProjectParts {
@@ -242,7 +245,7 @@ impl AccountsCore {
             if recorded {
                 self.catalogue(Some(transaction), &id).await?;
             } else {
-                self.catalog.forget(transaction, &id).await?;
+                self.forget_listed(transaction, &id).await?;
             }
 
             Ok::<_, AccountsError>(())
@@ -260,8 +263,12 @@ impl AccountsCore {
                 .latest(Some(&mut *transaction), &AggregateId::from(id))
                 .await?;
             if standing.state.is_gone() {
-                self.catalog.forget(transaction, id).await?;
-            } else {
+                self.forget_listed(transaction, id).await?;
+            } else if !self
+                .tombstones
+                .is_laid(Some(&mut *transaction), ACCOUNT_TOMBSTONE, &id.to_string())
+                .await?
+            {
                 self.catalog
                     .remember(
                         transaction,
@@ -272,6 +279,26 @@ impl AccountsCore {
 
             Ok(())
         })
+    }
+
+    /// Forgets an account gone from the list, and lays its tombstone,
+    /// so a rebuild that read it before it was gone cannot list it again.
+    async fn forget_listed(
+        &self,
+        transaction: &mut Transaction,
+        id: &AccountId,
+    ) -> Result<(), AccountsError> {
+        self.tombstones
+            .lay(
+                transaction,
+                ACCOUNT_TOMBSTONE,
+                &id.to_string(),
+                self.clock.now(),
+            )
+            .await?;
+        self.catalog.forget(transaction, id).await?;
+
+        Ok(())
     }
 
     pub(super) async fn carry_out_in(

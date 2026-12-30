@@ -22,7 +22,7 @@ use invitations_rest::{InvitationsTopic, TellingInvitations, TellingProjects};
 use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles, TriesLimit};
 use live::Broadcaster;
 use outbox::Outbox;
-use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildRuns};
+use rebuilds_support::{InMemoryRebuildRuns, RebuildRuns, RebuildStores};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -354,7 +354,7 @@ impl Feature for InvitationFeature {
         let project_copy = invitations_messaging::PROJECT_NAMES.rebuilt_with(
             Self::NAME,
             vec![Arc::new(InvitationCatalogRebuild::new(invitations.clone()))],
-            Keeping {
+            RebuildStores {
                 runs: ports.rebuilds.clone(),
                 transactions: ports.transactions.clone(),
                 outbox: ports.outbox.clone(),

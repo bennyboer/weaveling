@@ -1,5 +1,5 @@
 use rebuilds_core::{CatalogError, RebuildCatalog};
-use rebuilds_support::{ListRebuild, Standing, StartedBy};
+use rebuilds_support::{ListRebuildDTO, Standing, StartedBy};
 use transactions::{Transactions, Tried};
 
 #[async_trait::async_trait]
@@ -32,7 +32,7 @@ impl<C: RebuildCatalog> Committing<'_, C> {
         self.catalog
     }
 
-    pub async fn keep(&self, rebuild: &ListRebuild) {
+    pub async fn keep(&self, rebuild: &ListRebuildDTO) {
         transactions::retrying!(self.transactions, |transaction| {
             self.catalog
                 .keep(transaction, rebuild)
@@ -46,8 +46,8 @@ impl<C: RebuildCatalog> Committing<'_, C> {
     }
 }
 
-fn a_rebuild(feature: &str, list: &str, standing: Standing, changes: u64) -> ListRebuild {
-    ListRebuild {
+fn a_rebuild(feature: &str, list: &str, standing: Standing, changes: u64) -> ListRebuildDTO {
+    ListRebuildDTO {
         list: list.to_owned(),
         listeners: vec![format!("keep-{list}")],
         feature: feature.to_owned(),
@@ -68,7 +68,7 @@ fn a_rebuild(feature: &str, list: &str, standing: Standing, changes: u64) -> Lis
 
 pub async fn a_list_rebuild_is_kept_whole<C: RebuildCatalog>(bench: &Committing<'_, C>) {
     // given: a rebuild an operator started, waiting for a restatement
-    let rebuild = ListRebuild {
+    let rebuild = ListRebuildDTO {
         started_by: StartedBy::Operator {
             account: "account_1".to_owned(),
         },

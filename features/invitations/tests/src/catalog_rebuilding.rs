@@ -14,7 +14,7 @@ use invitations_messaging::{
 };
 use messaging::Listener;
 use rebuilds_support::{
-    InMemoryRebuildRuns, Keeping, RebuildRequest, RebuildRuns, Run, Standing, StartedBy,
+    InMemoryRebuildRuns, RebuildRequestDTO, RebuildRuns, RebuildStores, Run, Standing, StartedBy,
 };
 use transactions::{InMemoryTransactions, Transactions};
 
@@ -38,7 +38,7 @@ fn rebuilding() -> Rebuilding {
         vec![Arc::new(InvitationCatalogRebuild::new(
             wired.invitations.clone(),
         ))],
-        Keeping {
+        RebuildStores {
             runs: runs.clone(),
             transactions: Arc::new(InMemoryTransactions::new()),
             outbox: wired.outbox.clone(),
@@ -159,7 +159,7 @@ async fn a_rebuild_of_the_invitation_catalog_asked_for_starts_through_the_one_st
     rebuilding
         .start
         .handle(
-            &RebuildRequest {
+            &RebuildRequestDTO {
                 list: INVITATION_CATALOG.to_owned(),
                 by: an_operator(),
                 requested_at: rebuilding.wired.clock.now(),

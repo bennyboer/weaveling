@@ -3,12 +3,12 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
 use rebuilds_core::{CatalogError, RebuildCatalog};
-use rebuilds_support::ListRebuild;
+use rebuilds_support::ListRebuildDTO;
 use transactions::Transaction;
 
 #[derive(Debug, Default)]
 pub struct InMemoryRebuildCatalog {
-    kept: Arc<RwLock<BTreeMap<String, ListRebuild>>>,
+    kept: Arc<RwLock<BTreeMap<String, ListRebuildDTO>>>,
 }
 
 impl InMemoryRebuildCatalog {
@@ -16,11 +16,11 @@ impl InMemoryRebuildCatalog {
         Self::default()
     }
 
-    fn read(&self) -> RwLockReadGuard<'_, BTreeMap<String, ListRebuild>> {
+    fn read(&self) -> RwLockReadGuard<'_, BTreeMap<String, ListRebuildDTO>> {
         self.kept.read().expect("rebuild catalog lock poisoned")
     }
 
-    fn write(&self) -> RwLockWriteGuard<'_, BTreeMap<String, ListRebuild>> {
+    fn write(&self) -> RwLockWriteGuard<'_, BTreeMap<String, ListRebuildDTO>> {
         self.kept.write().expect("rebuild catalog lock poisoned")
     }
 
@@ -40,7 +40,7 @@ impl RebuildCatalog for InMemoryRebuildCatalog {
     async fn keep(
         &self,
         transaction: &mut Transaction,
-        rebuild: &ListRebuild,
+        rebuild: &ListRebuildDTO,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
 
@@ -55,14 +55,14 @@ impl RebuildCatalog for InMemoryRebuildCatalog {
         Ok(())
     }
 
-    async fn all(&self) -> Result<Vec<ListRebuild>, CatalogError> {
-        let mut all: Vec<ListRebuild> = self.read().values().cloned().collect();
+    async fn all(&self) -> Result<Vec<ListRebuildDTO>, CatalogError> {
+        let mut all: Vec<ListRebuildDTO> = self.read().values().cloned().collect();
         all.sort_by(|a, b| (&a.feature, &a.list).cmp(&(&b.feature, &b.list)));
 
         Ok(all)
     }
 
-    async fn of(&self, list: &str) -> Result<Option<ListRebuild>, CatalogError> {
+    async fn of(&self, list: &str) -> Result<Option<ListRebuildDTO>, CatalogError> {
         Ok(self.read().get(list).cloned())
     }
 

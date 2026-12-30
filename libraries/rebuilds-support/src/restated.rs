@@ -3,8 +3,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use messaging::{Listener, ListenerName, Message, NotHandled, Subscription};
 
-use crate::walking::Keeping;
-use crate::{CHANGED, Failed, ListRebuild, RestatedCopy, Standing};
+use crate::walking::RebuildStores;
+use crate::{CHANGED, Failed, ListRebuildDTO, RestatedCopy, Standing};
 
 /// How often the end of a copy's rebuild is tried again, when the run changed meanwhile.
 const TRIES: u8 = 3;
@@ -14,30 +14,30 @@ const TRIES: u8 = 3;
 /// It hears how every list's rebuild changed, and looks only at the restatements its copies wait for.
 /// A restatement that finished, and started no earlier than the copy asked, ends the copy's rebuild.
 /// One that started before the copy asked, or still runs, changes nothing.
-pub struct FinishRestatedCopies {
+pub struct FinishRestatedCopiesListener {
     named: &'static str,
     feature: &'static str,
     copies: Vec<Arc<dyn RestatedCopy>>,
-    keeping: Keeping,
+    stores: RebuildStores,
 }
 
-impl FinishRestatedCopies {
+impl FinishRestatedCopiesListener {
     pub(crate) fn of(
         named: &'static str,
         feature: &'static str,
         copies: Vec<Arc<dyn RestatedCopy>>,
-        keeping: Keeping,
+        stores: RebuildStores,
     ) -> Self {
         Self {
             named,
             feature,
             copies,
-            keeping,
+            stores,
         }
     }
 
     async fn finish(&self, message: &Message) -> Result<(), Failed> {
-        let restatement = ListRebuild::in_message(message)?;
+        let restatement = crate::list_rebuild_in(message)?;
         if restatement.standing != Standing::UpToDate {
             return Ok(());
         }
@@ -55,20 +55,20 @@ impl FinishRestatedCopies {
     async fn finish_copy(
         &self,
         copy: &dyn RestatedCopy,
-        restatement: &ListRebuild,
+        restatement: &ListRebuildDTO,
     ) -> Result<(), Failed> {
         for _ in 0..TRIES {
             let mut held = self
-                .keeping
-                .held(copy.named(), copy.listeners(), self.feature, copy.shape())
+                .stores
+                .held(copy.named(), &[], self.feature, copy.shape())
                 .await?;
             let waiting = matches!(held.run.rebuild.standing, Standing::Waiting { .. });
             let covers_it = restatement.started_at >= held.run.rebuild.started_at;
             if !waiting || !covers_it {
                 return Ok(());
             }
-            held.run.restated(restatement, self.keeping.clock.now());
-            if self.keeping.keep(&mut held, true).await? {
+            held.run.restated(restatement, self.stores.clock.now());
+            if self.stores.keep(&mut held, true).await? {
                 return Ok(());
             }
         }
@@ -78,7 +78,7 @@ impl FinishRestatedCopies {
 }
 
 #[async_trait]
-impl Listener for FinishRestatedCopies {
+impl Listener for FinishRestatedCopiesListener {
     fn named(&self) -> ListenerName {
         ListenerName::parse(self.named).expect("a listener's name is written at compile time")
     }

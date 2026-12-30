@@ -4,7 +4,7 @@ use access::AccessAuthorizer;
 use authorizing::Authorizer;
 use clock::Clock;
 use eventsourcing::Agent;
-use rebuilds_support::{ListRebuild, RebuildRequest, Standing, StartedBy};
+use rebuilds_support::{ListRebuildDTO, RebuildRequestDTO, Standing, StartedBy};
 use time::{Duration, OffsetDateTime};
 use transactions::{Transaction, Transactions};
 
@@ -26,12 +26,12 @@ pub struct RebuildsStores {
 /// How the rebuild of one list stands, and whether it is stuck.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rebuild {
-    pub rebuild: ListRebuild,
+    pub rebuild: ListRebuildDTO,
     pub stuck: bool,
 }
 
 impl Rebuild {
-    fn as_of(rebuild: ListRebuild, now: OffsetDateTime) -> Self {
+    fn as_of(rebuild: ListRebuildDTO, now: OffsetDateTime) -> Self {
         let stuck = crate::rebuilds::is_stuck(&rebuild, now);
 
         Self { rebuild, stuck }
@@ -39,12 +39,21 @@ impl Rebuild {
 }
 
 /// Whether a rebuild runs but has not moved on for `STUCK_AFTER`.
-fn is_stuck(rebuild: &ListRebuild, now: OffsetDateTime) -> bool {
+fn is_stuck(rebuild: &ListRebuildDTO, now: OffsetDateTime) -> bool {
     rebuild.standing == Standing::Running
         && rebuild
             .moved_at
             .or(rebuild.started_at)
             .is_some_and(|moved_at| now - moved_at >= STUCK_AFTER)
+}
+
+/// Refuses a list whose rebuild walks already.
+fn assert_not_walked_already(rebuild: &ListRebuildDTO) -> Result<(), RebuildsError> {
+    if rebuild.standing == Standing::Running {
+        return Err(RebuildsError::AlreadyRunning);
+    }
+
+    Ok(())
 }
 
 #[derive(Clone)]
@@ -105,7 +114,7 @@ impl RebuildsCore {
     pub async fn keep(
         &self,
         within: Option<&mut Transaction>,
-        rebuild: &ListRebuild,
+        rebuild: &ListRebuildDTO,
     ) -> Result<(), RebuildsError> {
         transactions::joining!(&*self.transactions, within, |transaction| {
             self.catalog.keep(transaction, rebuild).await?;
@@ -115,7 +124,8 @@ impl RebuildsCore {
     }
 
     /// Asks the feature keeping a list to rebuild it from the start.
-    /// A list no feature told of, or one rebuilt already, is refused.
+    /// A list no feature told of, or one being walked already, is refused.
+    /// A copy waiting for its owner may be asked for again, so it asks the owner once more.
     /// The feature starts it when it hears the request, so the list is told running a moment later.
     pub async fn rebuild(&self, list: &str, agent: &Agent) -> Result<(), RebuildsError> {
         self.assert_operator(agent).await?;
@@ -124,10 +134,8 @@ impl RebuildsCore {
             .of(list)
             .await?
             .ok_or(RebuildsError::UnknownList)?;
-        if rebuild.is_running() {
-            return Err(RebuildsError::AlreadyRunning);
-        }
-        let request = RebuildRequest {
+        crate::rebuilds::assert_not_walked_already(&rebuild)?;
+        let request = RebuildRequestDTO {
             list: rebuild.list,
             by: StartedBy::Operator {
                 account: agent
@@ -167,8 +175,8 @@ mod tests {
         OffsetDateTime::UNIX_EPOCH + Duration::minutes(minutes)
     }
 
-    fn running(moved_at: Option<OffsetDateTime>) -> ListRebuild {
-        ListRebuild {
+    fn running(moved_at: Option<OffsetDateTime>) -> ListRebuildDTO {
+        ListRebuildDTO {
             list: "scene-catalog".to_owned(),
             listeners: vec!["catalogue-scene".to_owned()],
             feature: "scenes".to_owned(),
@@ -207,11 +215,11 @@ mod tests {
     #[test]
     fn only_a_running_rebuild_can_be_stuck() {
         // given: a list up to date, and one waiting for a restatement, both long untouched
-        let up_to_date = ListRebuild {
+        let up_to_date = ListRebuildDTO {
             standing: Standing::UpToDate,
             ..running(Some(at(0)))
         };
-        let waiting = ListRebuild {
+        let waiting = ListRebuildDTO {
             standing: Standing::Waiting {
                 owner: "projects".to_owned(),
             },

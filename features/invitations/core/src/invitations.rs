@@ -595,16 +595,18 @@ impl InvitationsCore {
 
     /// Catalogues an invitation again from its stream, for a rebuild.
     /// An invitation whose stream is gone is forgotten.
+    /// One into a project gone is withdrawn, as the listener asks for after cataloguing.
     pub async fn recatalogue(&self, invitation: &str) -> Result<(), InvitationsError> {
         let id: InvitationId = invitation.parse()?;
         let recorded = self.service.latest_if_any(None, &id).await?.is_some();
 
         transactions::retrying!(&*self.transactions, |transaction| {
-            if recorded {
-                self.catalogue(Some(transaction), &id).await?;
-            } else {
+            if !recorded {
                 self.catalog
                     .forget(transaction, &id, self.clock.now())
+                    .await?;
+            } else if let Some(project) = self.catalogue(Some(&mut *transaction), &id).await? {
+                self.withdraw_if_project_gone(Some(transaction), &id, &project)
                     .await?;
             }
 

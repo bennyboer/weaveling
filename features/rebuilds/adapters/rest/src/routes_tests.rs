@@ -15,7 +15,7 @@ use rebuilds_contract::{
 use rebuilds_core::{
     AskingError, AskingForRebuilds, CatalogError, RebuildCatalog, RebuildsCore, RebuildsStores,
 };
-use rebuilds_support::{ListRebuild, RebuildRequest, Standing, StartedBy};
+use rebuilds_support::{ListRebuildDTO, RebuildRequestDTO, Standing, StartedBy};
 use time::OffsetDateTime;
 use time::macros::datetime;
 use transactions::{InMemoryTransactions, Transaction, Transactions, Tried};
@@ -27,11 +27,11 @@ const ASKED: OffsetDateTime = datetime!(2026-12-30 10:30 UTC);
 /// Notes each request to rebuild a list, in place of handing it on.
 #[derive(Default)]
 struct Asked {
-    requests: Mutex<Vec<RebuildRequest>>,
+    requests: Mutex<Vec<RebuildRequestDTO>>,
 }
 
 impl Asked {
-    fn requests(&self) -> Vec<RebuildRequest> {
+    fn requests(&self) -> Vec<RebuildRequestDTO> {
         self.requests.lock().expect("requests").clone()
     }
 }
@@ -41,7 +41,7 @@ impl AskingForRebuilds for Asked {
     async fn ask(
         &self,
         _transaction: &mut Transaction,
-        request: &RebuildRequest,
+        request: &RebuildRequestDTO,
     ) -> Result<(), AskingError> {
         self.requests
             .lock()
@@ -105,7 +105,7 @@ impl Rebuilt {
         }
     }
 
-    async fn changed(&self, rebuild: ListRebuild) {
+    async fn changed(&self, rebuild: ListRebuildDTO) {
         transactions::retrying!(&*self.transactions, |transaction| {
             self.catalog
                 .keep(transaction, &rebuild)
@@ -119,8 +119,8 @@ impl Rebuilt {
     }
 }
 
-fn a_rebuild(list: &str, standing: Standing, moved_at: OffsetDateTime) -> ListRebuild {
-    ListRebuild {
+fn a_rebuild(list: &str, standing: Standing, moved_at: OffsetDateTime) -> ListRebuildDTO {
+    ListRebuildDTO {
         list: list.to_owned(),
         listeners: vec!["catalogue-scene".to_owned()],
         feature: "scenes".to_owned(),
@@ -248,7 +248,7 @@ async fn a_list_up_to_date_may_be_rebuilt() {
     // and: the feature keeping it is asked to rebuild it
     assert_eq!(
         rebuilt.asked.requests(),
-        vec![RebuildRequest {
+        vec![RebuildRequestDTO {
             list: "scene-catalog".to_owned(),
             by: StartedBy::Operator {
                 account: "local".to_owned(),
@@ -317,4 +317,26 @@ async fn only_an_operator_sees_and_starts_the_rebuilds() {
             refused::NOT_AN_OPERATOR
         );
     }
+}
+
+#[tokio::test]
+async fn a_copy_waiting_for_its_owner_may_be_asked_for_again() {
+    // given: a copy waiting for the projects to tell everything again
+    let rebuilt = Rebuilt::nothing_yet();
+    rebuilt
+        .changed(a_rebuild(
+            "guest-project-names",
+            Standing::Waiting {
+                owner: "projects".to_owned(),
+            },
+            datetime!(2026-12-30 09:00 UTC),
+        ))
+        .await;
+
+    // when: it is asked to be rebuilt again
+    let response = rebuilt.server.post("/rebuilds/guest-project-names").await;
+
+    // then: it is taken, and the feature keeping it is asked
+    response.assert_status(StatusCode::ACCEPTED);
+    assert_eq!(rebuilt.asked.requests().len(), 1);
 }

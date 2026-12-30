@@ -98,7 +98,6 @@ impl KeptHandler for RememberLanguagesListener {
 /// The notifications' copy of the names projects go by, rebuilt by the projects telling every project again.
 pub const PROJECT_NAMES: ProjectCopy = ProjectCopy::new(
     "notification-project-names",
-    &[<RememberProjectNamesListener as KeptHandler>::NAME],
     0,
     CopyRebuilders {
         chore: "rebuild-notification-lists",

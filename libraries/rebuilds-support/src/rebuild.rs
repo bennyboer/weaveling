@@ -15,7 +15,7 @@ pub trait Rebuild: Send + Sync {
     fn named(&self) -> &'static str;
 
     /// The listeners that keep the list from what they hear, such as `catalogue-scene`.
-    /// A finished rebuild lets go of the refusals they gave up before it started.
+    /// A finished rebuild settles the refusals they gave up before it started.
     fn listeners(&self) -> &'static [&'static str];
 
     /// The shape the list has in this version.
@@ -44,12 +44,10 @@ pub trait Rebuild: Send + Sync {
 /// A copy may not read the owner's streams, so it is rebuilt by the owner telling everything again.
 /// It asks the owner's restatement to run, waits, and is up to date once that restatement finished.
 /// What the owner tells again reaches the copy's listeners like any other update.
+/// Its rebuild settles none of their refusals, as the owner tells only what still exists.
 pub trait RestatedCopy: Send + Sync {
     /// The list's own name, such as `guest-project-names`.
     fn named(&self) -> &'static str;
-
-    /// The listeners that keep the list from what they hear.
-    fn listeners(&self) -> &'static [&'static str];
 
     /// The shape the list has in this version.
     /// Raising it rebuilds the list by itself, once the version runs.

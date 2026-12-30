@@ -29,7 +29,7 @@ use mailing::Mailer;
 use outbox::{InMemoryOutbox, Outbox};
 use projects_support::InMemoryKnownProjects;
 use readings_support::InMemoryKnownReadingCopies;
-use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildRuns};
+use rebuilds_support::{InMemoryRebuildRuns, RebuildRuns, RebuildStores};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -129,7 +129,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(GuestCatalogRebuild::new(guests.clone())),
             Arc::new(KnownProjectGuestCatalogRebuild::new(guests.clone())),
         ],
-        Keeping {
+        RebuildStores {
             runs: ports.rebuilds.clone(),
             transactions: ports.transactions.clone(),
             outbox: ports.outbox.clone(),
@@ -587,8 +587,8 @@ mod tests {
                 "guests-remember-standing",
                 "guests-remember-mail-blocks",
                 "guests-tell-mentioned-guests",
-                "start-guests-rebuilds",
-                "finish-guests-rebuilds",
+                "start-guest-rebuilds",
+                "finish-guest-rebuilds",
             ]
         );
         // and: deletes the invitations ended long ago, forgets those deleted long ago, drops those waiting too long for their copy and rebuilds its lists and copies, as chores
@@ -609,7 +609,7 @@ mod tests {
                 "forget-old-guests-tries",
                 "forget-old-guests-tombstones",
                 "forget-old-guests-hearings",
-                "rebuild-guests-lists"
+                "rebuild-guest-lists"
             ]
         );
     }

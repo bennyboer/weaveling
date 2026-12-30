@@ -135,7 +135,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
 
     let project_copy = assets_messaging::PROJECT_NAMES.rebuilt(
         AssetFeature::NAME,
-        rebuilds_support::Keeping {
+        rebuilds_support::RebuildStores {
             runs: ports.rebuilds.clone(),
             transactions: ports.transactions.clone(),
             outbox: ports.outbox.clone(),

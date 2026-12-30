@@ -130,6 +130,8 @@ sudo weaveling-compose logs -f instance-a
 
 The workflow always builds the tip of `main`, so going back is a new commit that undoes the change. To run an earlier image at once, as your admin user: `sudo -u deploy weaveling-deploy rolling ghcr.io/<owner>/weaveling@sha256:<digest>`, the digest from the package's page on GitHub, where each image is tagged with its commit. This only works for an image with the same migrations: an older build refuses to start on a database a newer one has migrated. A migration edited in place needs *afresh*, which empties PostgreSQL and NATS; there are no backups yet.
 
+An older build leaves a list of a newer shape alone, so it neither walks it nor lowers its shape. Rolling forward again does not rebuild what the older build wrote meanwhile. So after a roll-back, ask for a rebuild of the lists in the rebuilds dialog.
+
 ## Secrets and settings
 
 Settings are in `weaveling.toml` here in the repository, so a change to one goes out with a deployment. The secrets in `/etc/weaveling` are read when an instance starts, so after changing one, `sudo weaveling-compose up -d --force-recreate --no-deps instance-a`, then the same for `instance-b`.
@@ -157,7 +159,7 @@ Every image in the Compose files is pinned to an exact version, so a newer one i
 | `OutboxStuck`, `OutboxLost` | The instances' logs for `outbox`. A message waiting 90 days is deleted, and `OutboxLost` says so. |
 | `MessageGivenUp` | The refusals dialog in the app, as an operator: why it was refused, and try it again once fixed. |
 | `ChoreFailing` | The instances' logs for the chore named. |
-| `RebuildStuck` | The rebuilds dialog in the app, as an operator, then the instances' logs for `a list's rebuild changed` and the list named. A copy waits until its owner told everything again. If that never comes, the owner's restatement is stuck. |
+| `RebuildStuck` | The rebuilds dialog in the app, as an operator, then the instances' logs for `a list's rebuild changed` and the list named. It names a list whose walk stopped moving on. A copy waiting for its owner does not raise it. If a copy waits for long in the dialog, look at the owner's list, then ask for the copy again. |
 | `ServerErrors`, `SlowAnswers` | Grafana, *Explore* with *Loki*, `{box="app", service=~"instance-.+"}` and the route named. |
 | `DiskFull` | `df -h`, `du -sh /opt/weaveling/builds`, `docker system df`. |
 | `CertificateExpiring` | `sudo weaveling-compose logs caddy` for why renewing fails; Caddy keeps trying. |

@@ -16,7 +16,7 @@ use members_messaging::{
 use messaging::{FakePublisher, Listener};
 use outbox::InMemoryOutbox;
 use rebuilds_support::{
-    InMemoryRebuildRuns, Keeping, RebuildRequest, RebuildRuns, Run, Standing, StartedBy,
+    InMemoryRebuildRuns, RebuildRequestDTO, RebuildRuns, RebuildStores, Run, Standing, StartedBy,
 };
 use transactions::{InMemoryTransactions, Transactions};
 
@@ -52,7 +52,7 @@ fn rebuilding() -> Rebuilding {
     let rebuilt = members_messaging::PROJECT_TRASH.rebuilt_with(
         "members",
         vec![Arc::new(MemberCatalogRebuild::new(members.clone()))],
-        Keeping {
+        RebuildStores {
             runs: runs.clone(),
             transactions,
             outbox: Arc::new(InMemoryOutbox::new(
@@ -178,7 +178,7 @@ async fn a_rebuild_of_the_list_of_members_asked_for_starts_through_the_one_start
     rebuilding
         .start
         .handle(
-            &RebuildRequest {
+            &RebuildRequestDTO {
                 list: MEMBER_CATALOG.to_owned(),
                 by: an_operator(),
                 requested_at: rebuilding.clock.now(),

@@ -820,7 +820,7 @@ find-an-idea = Chercher une idée
 no-idea-matches = Aucune idée ne correspond.
 
 refusals = Modifications qui n’ont pas pu être appliquées
-refusals-told = Ces modifications ont été enregistrées, mais toutes les parties de Weaveling ne les ont pas reçues. Corrigez la cause et réessayez, ou confirmez-les pour faire taire l’alarme.
+refusals-told = Ces modifications ont été enregistrées, mais toutes les parties de Weaveling ne les ont pas reçues. Corrigez la cause et réessayez, ou confirmez-les pour faire taire l’alarme. Vous pouvez retirer une modification dont la liste a été reconstruite depuis. La liste la contient déjà.
 refusals-none = Il n’y a plus rien à voir.
 refusals-list = Modifications refusées
 close = Fermer
@@ -859,7 +859,7 @@ rebuild-shape = Forme { $shape }
 rebuild-shape-changing = Forme { $kept } → { $wanted }
 rebuild-running = En cours
 rebuild-stuck = Bloquée. Rien n’a avancé depuis 10 minutes.
-rebuild-waiting = En attente que { $owner } raconte tout à nouveau
+rebuild-waiting = En attente que { $owner } renvoie tout
 rebuild-failures = { $count ->
     [one] Terminée avec { $count } échec
    *[other] Terminée avec { $count } échecs
@@ -867,7 +867,7 @@ rebuild-failures = { $count ->
 rebuild-up-to-date = À jour
 rebuild-started-automatically = lancée d’elle-même le { $when }, car cette version a la forme { $shape }
 rebuild-started-by-you = lancée par vous le { $when }
-rebuild-started-by-operator = lancée par une personne qui administre le { $when }
+rebuild-started-by-operator = lancée le { $when } par une personne qui administre
 rebuild-progress = { $done } sur environ { $about }
 rebuild-left = { $minutes ->
     [one] Encore environ une minute
@@ -877,8 +877,45 @@ rebuild-failed = { $count ->
     [one] { $count } entrée n’a pas pu être reconstruite
    *[other] { $count } entrées n’ont pas pu être reconstruites
 }
+rebuilds-feature-projects = Projets
 rebuilds-feature-scenes = Scènes
-rebuild-of-scene-catalog = Les scènes de chaque projet
+rebuilds-feature-ideas = Idées
+rebuilds-feature-boards = Tableaux
+rebuilds-feature-outline = Plans
+rebuilds-feature-readings = Copies de lecture
+rebuilds-feature-feedback = Retours
+rebuilds-feature-guests = Invités
+rebuilds-feature-invitations = Invitations
+rebuilds-feature-assets = Images
+rebuilds-feature-blocks = Blocages
+rebuilds-feature-notifications = Notifications
+rebuilds-feature-members = Membres
+rebuilds-feature-accounts = Comptes
+rebuild-of-project-catalog = La liste des projets
+rebuild-of-project-restatement = Tous les projets, renvoyés sur demande
+rebuild-of-scene-catalog = La liste des scènes
+rebuild-of-idea-catalog = La liste des idées
+rebuild-of-board-catalog = La liste des tableaux
+rebuild-of-outline-catalog = La liste des plans
+rebuild-of-reading-copy-catalog = La liste des copies de lecture
+rebuild-of-feedback-catalog = La liste des retours
+rebuild-of-watch-catalog = La liste de qui suit quoi
+rebuild-of-guest-invitation-catalog = La liste des invitations pour des invités
+rebuild-of-guest-catalog = La liste des invités qui ont rejoint
+rebuild-of-known-project-guest-catalog = Les invités que chaque projet connaît
+rebuild-of-guest-project-names = Les noms de projets gardés pour les invités
+rebuild-of-invitation-catalog = La liste des invitations
+rebuild-of-invitation-project-names = Les noms de projets gardés pour les invitations
+rebuild-of-asset-project-names = Les noms de projets gardés pour les images
+rebuild-of-block-project-names = Les noms de projets gardés pour les blocages
+rebuild-of-notice-catalog = La liste des notifications
+rebuild-of-notification-project-names = Les noms de projets gardés pour les notifications
+rebuild-of-member-catalog = La liste de qui peut travailler dans quel projet
+rebuild-of-member-project-trash = Les projets à la corbeille gardés pour les membres
+rebuild-of-account-catalog = La liste des comptes
+rebuild-of-account-project-trash = Les projets à la corbeille gardés pour les comptes
+rebuild-waiting-for-projects = En attente que tous les projets soient renvoyés
+rebuild-started = lancée le { $when }
 toast-later = Plus tard
 toast-undo = Annuler
 toast-open-trash = Ouvrir la corbeille
@@ -914,10 +951,10 @@ refusals-settled = { $count ->
     [one] { $count } n’est plus utile.
    *[other] { $count } ne sont plus utiles.
 }
-refusals-settled-why = Leur liste a été reconstruite depuis leur abandon.
-refusals-let-go-all = Les laisser aller toutes les { $count }
-refusal-rebuilt-since = la liste a été reconstruite depuis
-refusal-let-go = Laisser aller
+refusals-settled-why = Leur liste a été reconstruite depuis leur abandon. Elle contient déjà ces modifications. Vous pouvez donc les retirer sans risque.
+refusals-let-go-all = Retirer les { $count }
+refusal-rebuilt-since = la liste a été reconstruite depuis et contient cette modification
+refusal-let-go = Retirer
 refusals-try-all-asked = { $count ->
         [one] Réessayer une modification ?
        *[other] Réessayer { $count } modifications ?
@@ -925,8 +962,8 @@ refusals-try-all-asked = { $count ->
 refusals-try-all-by = Elles retournent à { $listener }, la plus ancienne d’abord. Celles qu’il refuse encore reviennent ici après cinq essais de plus.
 refusals-try-all-each = Chacune retourne au destinataire qui l’a refusée, la plus ancienne d’abord. Celles refusées encore reviennent ici après cinq essais de plus.
 refusals-try-all-too-old = { $count ->
-        [one] L’une est trop ancienne pour être réessayée. Elle reste dans la liste jusqu’à ce que tu la confirmes.
-       *[other] { $count } sont trop anciennes pour être réessayées. Elles restent dans la liste jusqu’à ce que tu les confirmes.
+        [one] L’une est trop ancienne pour être réessayée. Elle reste dans la liste jusqu’à ce que vous la confirmiez.
+       *[other] { $count } sont trop anciennes pour être réessayées. Elles restent dans la liste jusqu’à ce que vous les confirmiez.
     }
 refusal-by-accept-taken-up-invitation = Quelqu’un a accepté une invitation, mais elle apparaît encore comme ouverte. Personne n’a été ajouté au projet concerné.
 refusal-by-accounts-remember-trashed-projects = La fonction des comptes n’a pas appris qu’un projet a été mis à la corbeille, restauré ou supprimé. Quelqu’un peut accepter une invitation dans le projet pendant qu’il est dans la corbeille. Ou une invitation peut ne plus fonctionner après la restauration du projet.
@@ -936,8 +973,8 @@ refusal-by-assets-let-guests-see = Un invité qui a rejoint n’est pas parvenu 
 refusal-by-assets-remember-operators = Un changement d’opérateur de cette instance de Weaveling n’est pas parvenu à la fonction des images. Quelqu’un qui n’est plus opérateur peut encore fixer les limites de stockage. Ou un nouvel opérateur peut ne pas pouvoir les fixer.
 refusal-by-keep-refusals = Une modification refusée n’a pas pu être gardée ici. Elle est réessayée jusqu’à ce qu’elle le soit.
 refusal-by-refusals-remember-operators = Un changement d’opérateur de cette instance de Weaveling n’est pas parvenu à la partie des modifications refusées. Quelqu’un qui n’est plus opérateur peut encore les voir. Ou un nouvel opérateur peut ne pas les voir.
-refusal-by-refusals-remember-rebuilds = Une reconstruction terminée d’une liste n’est pas parvenue à la partie des modifications refusées. Les modifications que la reconstruction a rendues inutiles ne sont pas montrées comme réglées. Tu ne peux donc pas les laisser aller.
-refusal-by-keep-list-rebuilds = L’avancement d’une liste reconstruite n’a pas pu être gardé ici. Il est réessayé jusqu’à ce qu’il le soit.
+refusal-by-refusals-remember-rebuilds = Une reconstruction terminée d’une liste n’est pas parvenue à la partie des modifications refusées. Les modifications que la reconstruction a rendues inutiles ne sont pas montrées comme réglées. Vous ne pouvez donc pas les retirer.
+refusal-by-keep-list-rebuilds = L’état de la reconstruction d’une liste n’a pas pu être gardé ici. Reconstructions peut montrer un état ancien de la liste jusqu’à ce qu’elle change à nouveau. Réessayez.
 refusal-by-rebuilds-remember-operators = Un changement d’opérateur de cette instance de Weaveling n’est pas parvenu à la partie des listes reconstruites. Quelqu’un qui n’est plus opérateur peut encore les voir. Ou un nouvel opérateur peut ne pas les voir.
 refusal-by-assets-remember-people = L’inscription ou la suppression d’un compte n’est pas parvenue à la fonction des images. L’aperçu du stockage peut ne pas montrer le nom et l’adresse du compte, ou montrer encore un compte supprimé.
 refusal-by-assets-remember-pictures = La nouvelle image d’un compte, ou son retrait, n’est pas parvenue à la fonction des images. L’image peut rester protégée contre la suppression, ou ne pas être supprimée alors que c’était demandé.
@@ -974,27 +1011,27 @@ refusal-by-catalogue-outline = Un plan n’est pas parvenu à la liste des plans
 refusal-by-catalogue-project = Une modification d’un projet n’est pas parvenue à votre liste de projets.
 refusal-by-catalogue-reading-copy = Une copie de lecture n’est pas parvenue à la liste des copies d’un projet. Elle peut manquer dans la liste, montrer un ancien nom ou d’anciennes dates, ou rester listée après sa suppression.
 refusal-by-catalogue-scene = Le nom d’une scène dans le plan n’a pas été mis à jour.
-refusal-by-start-project-rebuilds = La reconstruction des listes avec des données de projets a été demandée, mais n’a pas démarré. Demande-la à nouveau.
-refusal-by-start-scene-rebuilds = La reconstruction d’une liste de scènes a été demandée, mais n’a pas démarré. Demande-la à nouveau.
-refusal-by-start-idea-rebuilds = Une reconstruction de la liste des idées a été demandée, mais n’a pas commencé. Demande-la encore.
-refusal-by-start-board-rebuilds = Une reconstruction de la liste des tableaux a été demandée, mais n’a pas commencé. Demande-la encore.
-refusal-by-start-outline-rebuilds = Une reconstruction de la liste des plans a été demandée, mais n’a pas commencé. Demande-la encore.
-refusal-by-start-reading-rebuilds = Une reconstruction de la liste des exemplaires de lecture a été demandée, mais n’a pas commencé. Demande-la encore.
-refusal-by-start-feedback-rebuilds = Une reconstruction des listes de retours et de la liste de qui suit quoi a été demandée, mais n’a pas commencé. Demande-la encore.
-refusal-by-start-guests-rebuilds = La reconstruction d’une liste de la fonction des invités a été demandée, mais n’a pas démarré. Demande-la à nouveau.
-refusal-by-finish-guests-rebuilds = Tous les projets ont été renvoyés, mais les noms de projets de la fonction des invités ne sont pas marqués comme reconstruits. Demande à nouveau la reconstruction.
-refusal-by-start-invitation-rebuilds = La reconstruction d’une liste de la fonction des invitations a été demandée, mais n’a pas démarré. Demande-la à nouveau.
-refusal-by-finish-invitation-rebuilds = Tous les projets ont été renvoyés, mais les noms de projets de la fonction des invitations ne sont pas marqués comme reconstruits. Demande à nouveau la reconstruction.
-refusal-by-start-asset-rebuilds = La reconstruction des noms de projets de la fonction des images a été demandée, mais n’a pas démarré. Demande-la à nouveau.
-refusal-by-finish-asset-rebuilds = Tous les projets ont été renvoyés, mais les noms de projets de la fonction des images ne sont pas marqués comme reconstruits. Demande à nouveau la reconstruction.
-refusal-by-start-blocks-rebuilds = La reconstruction des noms de projets de la fonction des blocages a été demandée, mais n’a pas démarré. Demande-la à nouveau.
-refusal-by-finish-blocks-rebuilds = Tous les projets ont été renvoyés, mais les noms de projets de la fonction des blocages ne sont pas marqués comme reconstruits. Demande à nouveau la reconstruction.
-refusal-by-start-notification-rebuilds = La reconstruction d’une liste de la fonction des notifications a été demandée, mais n’a pas démarré. Demande-la à nouveau.
-refusal-by-finish-notification-rebuilds = Tous les projets ont été renvoyés, mais les noms de projets de la fonction des notifications ne sont pas marqués comme reconstruits. Demande à nouveau la reconstruction.
-refusal-by-start-member-rebuilds = La reconstruction d’une liste de la fonction des membres a été demandée, mais n’a pas démarré. Demande-la à nouveau.
-refusal-by-finish-member-rebuilds = Tous les projets ont été renvoyés, mais les projets à la corbeille de la fonction des membres ne sont pas marqués comme reconstruits. Demande à nouveau la reconstruction.
-refusal-by-start-account-rebuilds = La reconstruction d’une liste de la fonction des comptes a été demandée, mais n’a pas démarré. Demande-la à nouveau.
-refusal-by-finish-account-rebuilds = Tous les projets ont été renvoyés, mais les projets à la corbeille de la fonction des comptes ne sont pas marqués comme reconstruits. Demande à nouveau la reconstruction.
+refusal-by-start-project-rebuilds = La reconstruction des listes avec des données de projets a été demandée, mais n’a pas démarré. Réessayez.
+refusal-by-start-scene-rebuilds = La reconstruction d’une liste de scènes a été demandée, mais n’a pas démarré. Réessayez.
+refusal-by-start-idea-rebuilds = La reconstruction de la liste des idées a été demandée, mais n’a pas démarré. Réessayez.
+refusal-by-start-board-rebuilds = La reconstruction de la liste des tableaux a été demandée, mais n’a pas démarré. Réessayez.
+refusal-by-start-outline-rebuilds = La reconstruction de la liste des plans a été demandée, mais n’a pas démarré. Réessayez.
+refusal-by-start-reading-rebuilds = La reconstruction de la liste des copies de lecture a été demandée, mais n’a pas démarré. Réessayez.
+refusal-by-start-feedback-rebuilds = La reconstruction des listes de retours et de la liste de qui suit quoi a été demandée, mais n’a pas démarré. Réessayez.
+refusal-by-start-guest-rebuilds = La reconstruction d’une liste de la fonction des invités a été demandée, mais n’a pas démarré. Réessayez.
+refusal-by-finish-guest-rebuilds = Tous les projets ont été renvoyés, mais les noms de projets de la fonction des invités ne sont pas marqués comme reconstruits. Réessayez.
+refusal-by-start-invitation-rebuilds = La reconstruction d’une liste de la fonction des invitations a été demandée, mais n’a pas démarré. Réessayez.
+refusal-by-finish-invitation-rebuilds = Tous les projets ont été renvoyés, mais les noms de projets de la fonction des invitations ne sont pas marqués comme reconstruits. Réessayez.
+refusal-by-start-asset-rebuilds = La reconstruction des noms de projets de la fonction des images a été demandée, mais n’a pas démarré. Réessayez.
+refusal-by-finish-asset-rebuilds = Tous les projets ont été renvoyés, mais les noms de projets de la fonction des images ne sont pas marqués comme reconstruits. Réessayez.
+refusal-by-start-block-rebuilds = La reconstruction des noms de projets de la fonction des blocages a été demandée, mais n’a pas démarré. Réessayez.
+refusal-by-finish-block-rebuilds = Tous les projets ont été renvoyés, mais les noms de projets de la fonction des blocages ne sont pas marqués comme reconstruits. Réessayez.
+refusal-by-start-notification-rebuilds = La reconstruction d’une liste de la fonction des notifications a été demandée, mais n’a pas démarré. Réessayez.
+refusal-by-finish-notification-rebuilds = Tous les projets ont été renvoyés, mais les noms de projets de la fonction des notifications ne sont pas marqués comme reconstruits. Réessayez.
+refusal-by-start-member-rebuilds = La reconstruction d’une liste de la fonction des membres a été demandée, mais n’a pas démarré. Réessayez.
+refusal-by-finish-member-rebuilds = Tous les projets ont été renvoyés, mais les projets à la corbeille de la fonction des membres ne sont pas marqués comme reconstruits. Réessayez.
+refusal-by-start-account-rebuilds = La reconstruction d’une liste de la fonction des comptes a été demandée, mais n’a pas démarré. Réessayez.
+refusal-by-finish-account-rebuilds = Tous les projets ont été renvoyés, mais les projets à la corbeille de la fonction des comptes ne sont pas marqués comme reconstruits. Réessayez.
 refusal-by-catalogue-watches = Quelqu’un a commencé ou arrêté de suivre quelque chose, mais la liste de qui suit quoi ne le montre pas.
 refusal-by-decline-invitation = Une invitation a été refusée, mais elle apparaît encore comme ouverte. Soit la personne invitée l’a refusée, soit elle n’était plus utile car l’adresse a déjà un compte.
 refusal-by-delete-abandoned-project = Un projet n’a plus de membres, car le compte de son dernier membre a été supprimé. Mais le projet n’a pas été supprimé. Lui et son contenu restent stockés, alors que personne ne peut s’en servir.
@@ -1611,6 +1648,8 @@ refused-invitation-not-found = Cette invitation n’existe pas.
 refused-invitation-already-accepted = Cette invitation a déjà été acceptée.
 refused-too-late-to-try-again = Cette modification est trop ancienne pour être réessayée.
 refused-listener-invalid = Ce n’est pas un nom de destinataire valide.
+refused-rebuild-unknown-list = Cette liste n’existe pas.
+refused-rebuild-already-running = Cette liste est déjà en reconstruction.
 
 members-link = Membres
 members-link-of = Membres : { $names }

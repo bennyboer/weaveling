@@ -17,14 +17,18 @@ pub mod postgres;
 #[cfg(feature = "sqlite")]
 pub mod sqlite;
 
-pub use list_rebuild::{CHANGED, ListRebuild, Standing, StartedBy};
-pub use measuring::{REBUILD_ABOUT, REBUILD_DONE, REBUILD_FINE, REBUILD_RUNNING};
+pub use list_rebuild::{CHANGED, ListRebuildDTO, Standing, StartedBy, list_rebuild_in};
+pub use measuring::{REBUILD_ABOUT, REBUILD_DONE, REBUILD_FINE, REBUILD_RUNNING, REBUILD_WAITING};
 pub use memory::InMemoryRebuildRuns;
 pub use rebuild::{Failed, Rebuild, RestatedCopy};
-pub use rebuild_request::{REQUESTED, RebuildRequest, StartRequestedRebuilds};
-pub use restated::FinishRestatedCopies;
+pub use rebuild_request::{
+    REQUESTED, RebuildRequestDTO, StartRequestedRebuildsListener, rebuild_request_in,
+};
+pub use restated::FinishRestatedCopiesListener;
 pub use runs::{MOST_FAILED_TOLD, RebuildRuns, Run, RunsError};
-pub use walking::{IDS_EACH_STEP, Keeping, LOOKED_AT_EVERY, RebuildLists, WALKED_FOR_AT_MOST};
+pub use walking::{
+    IDS_EACH_STEP, LOOKED_AT_EVERY, RebuildLists, RebuildStores, WALKED_FOR_AT_MOST,
+};
 
 #[cfg(feature = "postgres")]
 pub use postgres::PostgresRebuildRuns;

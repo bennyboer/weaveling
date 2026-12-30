@@ -36,22 +36,22 @@ impl RebuildRuns for InMemoryRebuildRuns {
         run: &Run,
         kept_at: Option<u64>,
     ) -> Result<bool, RunsError> {
-        let before = self.runs.read().expect("rebuilds lock poisoned").clone();
-        let now_at = before
-            .get(&run.rebuild.list)
-            .map(|kept| kept.rebuild.changes);
-        if now_at != kept_at {
+        let mut runs = self.runs.write().expect("rebuilds lock poisoned");
+        let before = runs.get(&run.rebuild.list).cloned();
+        if before.as_ref().map(|kept| kept.rebuild.changes) != kept_at {
             return Ok(false);
         }
         let into_runs = self.runs.clone();
+        let list = run.rebuild.list.clone();
         transactions::memory::undo_on_rollback(transaction, move || {
-            *into_runs.write().expect("rebuilds lock poisoned") = before;
+            let mut runs = into_runs.write().expect("rebuilds lock poisoned");
+            match before {
+                Some(before) => runs.insert(list, before),
+                None => runs.remove(&list),
+            };
         })
         .map_err(RunsError::backend)?;
-        self.runs
-            .write()
-            .expect("rebuilds lock poisoned")
-            .insert(run.rebuild.list.clone(), run.clone());
+        runs.insert(run.rebuild.list.clone(), run.clone());
 
         Ok(true)
     }

@@ -14,12 +14,11 @@ use transactions::{Transaction, Transactions};
 /// The name the projects' restatement runs under.
 pub const PROJECT_RESTATEMENT: &str = "project-restatement";
 
-/// The shape of the restatement. It keeps no list of its own, so it never runs by itself:
-/// a feature's copy of the projects asks for it.
+/// The shape of the restatement. It keeps no list of its own, so it never runs by itself.
+/// It runs only when asked.
 pub const PROJECT_RESTATEMENT_SHAPE: u32 = 0;
 
-/// Tells every project the store holds again whole, on `state.project.restated`,
-/// so each feature's copy of the projects is rebuilt from what it hears.
+/// Tells every project the store holds again whole, on `state.project.restated`, when asked.
 /// It keeps no list, so it walks only the projects the store holds.
 pub struct ProjectRestatement {
     projects: ProjectsCore,

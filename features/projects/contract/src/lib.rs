@@ -54,7 +54,7 @@ pub const RESTORED: &str = "project.restored";
 pub const DELETED: &str = "project.deleted";
 pub const EVERY_PROJECT: &str = "project.#";
 
-/// A project told again whole by the projects' restatement, so a feature's copy of the projects is rebuilt.
+/// A project told again whole by the projects' restatement, which tells every project again when asked.
 /// It carries a state, so only the newest version of a project counts.
 pub const RESTATED: &str = "state.project.restated";
 

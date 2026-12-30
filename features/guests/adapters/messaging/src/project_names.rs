@@ -11,12 +11,11 @@ use transactions::Transaction;
 /// The guests' copy of the names projects go by, rebuilt by the projects telling every project again.
 pub const PROJECT_NAMES: ProjectCopy = ProjectCopy::new(
     "guest-project-names",
-    &[<RememberProjectNamesListener as KeptHandler>::NAME],
     0,
     CopyRebuilders {
-        chore: "rebuild-guests-lists",
-        start: "start-guests-rebuilds",
-        finish: "finish-guests-rebuilds",
+        chore: "rebuild-guest-lists",
+        start: "start-guest-rebuilds",
+        finish: "finish-guest-rebuilds",
     },
 );
 

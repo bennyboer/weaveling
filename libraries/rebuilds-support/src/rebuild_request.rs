@@ -5,7 +5,7 @@ use messaging::{Listener, ListenerName, Message, NotHandled, RoutingKey, Subscri
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
-use crate::walking::Keeping;
+use crate::walking::RebuildStores;
 use crate::{Failed, Rebuild, RestatedCopy, StartedBy};
 
 /// Somebody asking for one list to be rebuilt from the start.
@@ -16,7 +16,7 @@ const TRIES: u8 = 3;
 
 /// A request to rebuild one list from the start: by an operator, or by a copy that waits for its owner.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RebuildRequest {
+pub struct RebuildRequestDTO {
     /// The list to rebuild.
     pub list: String,
     /// Who asked: an operator, or a copy rebuilt automatically.
@@ -25,7 +25,7 @@ pub struct RebuildRequest {
     pub requested_at: OffsetDateTime,
 }
 
-impl RebuildRequest {
+impl RebuildRequestDTO {
     /// The message that asks for it.
     pub fn message(&self) -> Message {
         Message::opening(
@@ -34,11 +34,11 @@ impl RebuildRequest {
             self.requested_at,
         )
     }
+}
 
-    /// The request a message carries.
-    pub fn in_message(message: &Message) -> Result<Self, Unshaped> {
-        message.payload_as()
-    }
+/// The request a message carries.
+pub fn rebuild_request_in(message: &Message) -> Result<RebuildRequestDTO, Unshaped> {
+    message.payload_as()
 }
 
 /// Starts the rebuild of one of a feature's lists or copies, when it is asked for.
@@ -47,44 +47,44 @@ impl RebuildRequest {
 /// A rebuild started at or after the request already covers it, so a request heard twice starts one rebuild.
 /// A rebuild that started before the request starts again, so all it does comes after the request.
 /// It starts no earlier than the request, so whoever asked can tell that it is covered.
-pub struct StartRequestedRebuilds {
+pub struct StartRequestedRebuildsListener {
     named: &'static str,
     feature: &'static str,
     lists: Vec<Arc<dyn Rebuild>>,
     copies: Vec<Arc<dyn RestatedCopy>>,
-    keeping: Keeping,
+    stores: RebuildStores,
 }
 
-impl StartRequestedRebuilds {
+impl StartRequestedRebuildsListener {
     pub(crate) fn of(
         named: &'static str,
         feature: &'static str,
         lists: Vec<Arc<dyn Rebuild>>,
         copies: Vec<Arc<dyn RestatedCopy>>,
-        keeping: Keeping,
+        stores: RebuildStores,
     ) -> Self {
         Self {
             named,
             feature,
             lists,
             copies,
-            keeping,
+            stores,
         }
     }
 
     async fn start(&self, message: &Message) -> Result<(), Failed> {
-        let request = RebuildRequest::in_message(message)?;
+        let request = crate::rebuild_request_in(message)?;
         let list = self.lists.iter().find(|list| list.named() == request.list);
         let copy = self.copies.iter().find(|copy| copy.named() == request.list);
         let (named, listeners, shape) = match (list, copy) {
             (Some(list), _) => (list.named(), list.listeners(), list.shape()),
-            (None, Some(copy)) => (copy.named(), copy.listeners(), copy.shape()),
+            (None, Some(copy)) => (copy.named(), &[][..], copy.shape()),
             (None, None) => return Ok(()),
         };
 
         for _ in 0..TRIES {
             let mut held = self
-                .keeping
+                .stores
                 .held(named, listeners, self.feature, shape)
                 .await?;
             let covered = held
@@ -95,15 +95,15 @@ impl StartRequestedRebuilds {
             if covered {
                 return Ok(());
             }
-            let at = self.keeping.clock.now().max(request.requested_at);
+            let at = self.stores.clock.now().max(request.requested_at);
             let kept = match (list, copy) {
                 (Some(list), _) => {
                     let about = list.about().await?;
                     held.run.start(request.by.clone(), about, at);
-                    self.keeping.keep(&mut held, true).await?
+                    self.stores.keep(&mut held, true).await?
                 }
                 (None, Some(copy)) => {
-                    self.keeping
+                    self.stores
                         .wait_for_owner(&mut held, copy.as_ref(), request.by.clone(), at)
                         .await?
                 }
@@ -119,7 +119,7 @@ impl StartRequestedRebuilds {
 }
 
 #[async_trait]
-impl Listener for StartRequestedRebuilds {
+impl Listener for StartRequestedRebuildsListener {
     fn named(&self) -> ListenerName {
         ListenerName::parse(self.named).expect("a listener's name is written at compile time")
     }

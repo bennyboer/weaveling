@@ -5,7 +5,7 @@ use notifications_core::{
     About, Channel, Channels, NoticeCatalog, NoticeId, NoticeSummary, ProjectLink, Recipient, Role,
 };
 use notifications_messaging::{CatalogueNoticeListener, NOTICE_CATALOG, NOTICE_CATALOG_SHAPE};
-use rebuilds_support::{RebuildRequest, RebuildRuns, Run, Standing, StartedBy};
+use rebuilds_support::{RebuildRequestDTO, RebuildRuns, Run, Standing, StartedBy};
 use transactions::{InMemoryTransactions, Transactions};
 
 use crate::wiring;
@@ -123,7 +123,7 @@ async fn a_rebuild_of_the_notice_catalog_asked_for_starts_through_the_one_start_
     wired
         .hearing_by(
             "start-notification-rebuilds",
-            &RebuildRequest {
+            &RebuildRequestDTO {
                 list: NOTICE_CATALOG.to_owned(),
                 by: operator.clone(),
                 requested_at: wired.clock.now(),

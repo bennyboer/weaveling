@@ -66,4 +66,6 @@ On PostgreSQL, a `remember` may read no tombstone just before a forget commits o
 
 It asks for `Read` or `Write` on the outline's project. The system's own work is done, and recorded, as `Agent::System`. Only the sweep discards an outline. A change answers with the outline as written. `OutlineService` only carries out the commands, in the transaction that `OutlinesCore` hands it, and nothing outside the core can reach it. Errors are one enum, `OutlinesError`.
 
+**Its list is rebuilt** (*rebuilds, 2026-12-30*). The chore `rebuild-outline-lists` keeps the rebuild of `outline-catalog` (`OUTLINE_CATALOG_SHAPE`) from the feature's own events, as [rebuilds-support](../../libraries/rebuilds-support/README.md) describes. Raising a shape starts a rebuild by itself, once the version runs. The listener `start-outline-rebuilds` starts a rebuild when an operator asks for one. A finished rebuild settles the refusals `catalogue-outline` gave up before it started.
+
 **Crates:** `core` (`OutlinesCore`, aggregate, catalog port, service, `SectionTitle`) · `contract` · `adapters/store` · `adapters/catalog` · `adapters/messaging` (event publisher, catalog projector, attach and discard listeners) · `adapters/rest` · `wiring` · `tests`.

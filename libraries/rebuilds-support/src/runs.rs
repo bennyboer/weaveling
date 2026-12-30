@@ -6,7 +6,7 @@ use thiserror::Error;
 use time::OffsetDateTime;
 use transactions::Transaction;
 
-use crate::{ListRebuild, Standing, StartedBy};
+use crate::{ListRebuildDTO, Standing, StartedBy};
 
 /// The most failed ids a run keeps to tell. Those past it are only counted.
 pub const MOST_FAILED_TOLD: usize = 20;
@@ -14,7 +14,7 @@ pub const MOST_FAILED_TOLD: usize = 20;
 /// The rebuild of one list as its feature keeps it: what it tells, and where the walk through its ids stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Run {
-    pub rebuild: ListRebuild,
+    pub rebuild: ListRebuildDTO,
     /// The last id the walk handled, or none before it starts.
     pub cursor: Option<String>,
 }
@@ -34,9 +34,10 @@ impl RunsError {
 
 /// The rebuilds of a feature's lists, one run for each list, kept in the feature's own database.
 ///
-/// Personal data: none. A run keeps the ids of entries that failed, and the account of an operator who started it.
+/// Personal data: the account of an operator who started a run. A run also keeps the ids of entries that failed.
 /// Kept so that a rebuild goes on where it stopped, and an older shape is found.
 /// Cleaned up: never. A feature has a run for each of its lists, a handful of rows.
+/// An operator's account stays until a later run of the list takes its place.
 #[async_trait]
 pub trait RebuildRuns: Send + Sync {
     /// The run of a list, or none if the list was never rebuilt nor told.
@@ -57,7 +58,7 @@ impl Run {
     /// The run of a list that was never rebuilt, so of shape 0.
     pub fn never(named: &str, listeners: &[&str], feature: &str, shape: u32) -> Self {
         Self {
-            rebuild: ListRebuild {
+            rebuild: ListRebuildDTO {
                 list: named.to_owned(),
                 listeners: listeners.iter().map(|each| (*each).to_owned()).collect(),
                 feature: feature.to_owned(),
@@ -117,7 +118,7 @@ impl Run {
 
     /// Ends a copy's rebuild, once its owner told everything again.
     /// It counts what the owner told, and the ids the owner could not tell.
-    pub fn restated(&mut self, by_owner: &ListRebuild, now: OffsetDateTime) {
+    pub fn restated(&mut self, by_owner: &ListRebuildDTO, now: OffsetDateTime) {
         self.rebuild.done = by_owner.done;
         self.rebuild.failed = by_owner.failed.clone();
         self.rebuild.failures = by_owner.failures;

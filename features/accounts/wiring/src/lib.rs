@@ -22,7 +22,7 @@ use mailing::{LoggingMailer, Mailer};
 use messaging::Listener;
 use outbox::Outbox;
 use projects_support::RebuiltCopy;
-use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildRuns};
+use rebuilds_support::{InMemoryRebuildRuns, RebuildRuns, RebuildStores};
 use tombstones::ForgetOldTombstones;
 use transactions::Transactions;
 use trash_keeping::{InMemoryTrash, PurgeTheTrash, Trash};
@@ -72,7 +72,7 @@ fn project_trash(ports: &Ports, context: &Context) -> RebuiltCopy {
     accounts_messaging::PROJECT_TRASH.rebuilt_with(
         AccountFeature::NAME,
         vec![Arc::new(AccountCatalogRebuild::new(core(ports, context)))],
-        Keeping {
+        RebuildStores {
             runs: ports.rebuilds.clone(),
             transactions: ports.transactions.clone(),
             outbox: ports.outbox.clone(),

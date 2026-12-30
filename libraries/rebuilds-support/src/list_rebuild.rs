@@ -8,11 +8,11 @@ pub const CHANGED: &str = "list-rebuild.changed";
 /// The rebuild of one list, whole, as the feature keeping the list tells it.
 /// Each change counts up `changes`, so a change heard late does not undo a newer one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ListRebuild {
+pub struct ListRebuildDTO {
     /// The list, named on its own, such as `scene-catalog`.
     pub list: String,
     /// The listeners that keep the list from what they hear.
-    /// A finished rebuild lets go of the refusals they gave up before it started.
+    /// A finished rebuild settles the refusals they gave up before it started. A copy names none.
     pub listeners: Vec<String>,
     pub feature: String,
     /// The shape the list was last rebuilt to, or none if it never was.
@@ -57,7 +57,7 @@ pub enum StartedBy {
     Operator { account: String },
 }
 
-impl ListRebuild {
+impl ListRebuildDTO {
     /// The message that tells it, at the moment given.
     pub fn message(&self, now: OffsetDateTime) -> Message {
         Message::opening(
@@ -67,15 +67,15 @@ impl ListRebuild {
         )
     }
 
-    /// The rebuild a message tells of.
-    pub fn in_message(message: &Message) -> Result<Self, Unshaped> {
-        message.payload_as()
-    }
-
     /// Whether the rebuild runs or waits.
     pub fn is_running(&self) -> bool {
         self.standing != Standing::UpToDate
     }
+}
+
+/// The rebuild a message tells of.
+pub fn list_rebuild_in(message: &Message) -> Result<ListRebuildDTO, Unshaped> {
+    message.payload_as()
 }
 
 #[cfg(test)]
@@ -85,8 +85,8 @@ mod tests {
 
     use super::*;
 
-    fn running() -> ListRebuild {
-        ListRebuild {
+    fn running() -> ListRebuildDTO {
+        ListRebuildDTO {
             list: "scene-catalog".to_owned(),
             listeners: vec!["catalogue-scene".to_owned()],
             feature: "scenes".to_owned(),
@@ -112,7 +112,7 @@ mod tests {
 
         // when: it is told and read back
         let message = rebuild.message(datetime!(2026-12-30 10:06 UTC));
-        let read = ListRebuild::in_message(&message).expect("the message tells a rebuild");
+        let read = crate::list_rebuild_in(&message).expect("the message tells a rebuild");
 
         // then: it is told on its routing key, and read back as it was
         assert_eq!(message.routing.to_string(), CHANGED);
@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn who_started_it_and_how_it_stands_are_told_by_their_kind() {
         // given: a rebuild an operator started, waiting for a restatement
-        let rebuild = ListRebuild {
+        let rebuild = ListRebuildDTO {
             standing: Standing::Waiting {
                 owner: "projects".to_owned(),
             },
@@ -151,7 +151,7 @@ mod tests {
         // expect: running and waiting count as running
         assert!(running().is_running());
         assert!(
-            ListRebuild {
+            ListRebuildDTO {
                 standing: Standing::Waiting {
                     owner: "projects".to_owned()
                 },
@@ -161,7 +161,7 @@ mod tests {
         );
         // and: up to date does not
         assert!(
-            !ListRebuild {
+            !ListRebuildDTO {
                 standing: Standing::UpToDate,
                 ..running()
             }

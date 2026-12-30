@@ -11,7 +11,7 @@ use ideas_messaging::{
 use live::Broadcaster;
 use outbox::Outbox;
 use projects_support::{InMemoryKnownProjects, KnownProjects};
-use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
+use rebuilds_support::{InMemoryRebuildRuns, RebuildLists, RebuildRuns, RebuildStores};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -64,7 +64,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         "rebuild-idea-lists",
         IdeaFeature::NAME,
         vec![Arc::new(IdeaCatalogRebuild::new(ideas.clone()))],
-        Keeping {
+        RebuildStores {
             runs: ports.rebuilds.clone(),
             transactions: ports.transactions.clone(),
             outbox: ports.outbox.clone(),

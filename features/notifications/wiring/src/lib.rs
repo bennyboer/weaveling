@@ -25,7 +25,7 @@ use notifications_messaging::{
 };
 use notifications_rest::{NotificationsTopic, TellingNotices, TellingProjects};
 use outbox::Outbox;
-use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildRuns};
+use rebuilds_support::{InMemoryRebuildRuns, RebuildRuns, RebuildStores};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -147,7 +147,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
     let project_copy = notifications_messaging::PROJECT_NAMES.rebuilt_with(
         NotificationsFeature::NAME,
         vec![Arc::new(NoticeCatalogRebuild::new(notifications.clone()))],
-        Keeping {
+        RebuildStores {
             runs: ports.rebuilds.clone(),
             transactions: ports.transactions.clone(),
             outbox: ports.outbox.clone(),

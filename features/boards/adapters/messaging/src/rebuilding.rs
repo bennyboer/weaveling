@@ -13,8 +13,8 @@ pub const BOARD_CATALOG: &str = "board-catalog";
 pub const BOARD_CATALOG_SHAPE: u32 = 0;
 
 /// The board catalog rebuilt from the streams of the boards, with the ideas each board holds.
-/// Only the refusals of `catalogue-board` are let go of once it finished.
-/// Those of `index-pinned-ideas` stay, because taking them in again also lets go of ideas deleted meanwhile.
+/// It names `catalogue-board` alone as keeping it.
+/// `index-pinned-ideas` is not named, because taking in its messages again also lets go of ideas deleted meanwhile.
 pub struct BoardCatalogRebuild {
     boards: BoardsCore,
 }

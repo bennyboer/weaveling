@@ -9,7 +9,8 @@ use projects_contract::{ProjectRestatedDTO, RESTATED, RestatedStandingDTO};
 use projects_core::RawDetails;
 use projects_messaging::{PROJECT_RESTATEMENT, ProjectRestatement};
 use rebuilds_support::{
-    InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRequest, RebuildRuns, Standing, StartedBy,
+    InMemoryRebuildRuns, RebuildLists, RebuildRequestDTO, RebuildRuns, RebuildStores, Standing,
+    StartedBy,
 };
 use time::Duration;
 use transactions::InMemoryTransactions;
@@ -42,7 +43,7 @@ fn a_bench() -> Bench {
             transactions.clone(),
             clock.clone(),
         ))],
-        Keeping {
+        RebuildStores {
             runs: runs.clone(),
             transactions,
             outbox: outbox.clone(),
@@ -94,7 +95,7 @@ impl Bench {
 
     async fn restated(&self) -> Vec<ProjectRestatedDTO> {
         self.clock.set(clock::at(1_000) + Duration::days(1));
-        let request = RebuildRequest {
+        let request = RebuildRequestDTO {
             list: PROJECT_RESTATEMENT.to_owned(),
             by: StartedBy::Automatically,
             requested_at: self.clock.now(),

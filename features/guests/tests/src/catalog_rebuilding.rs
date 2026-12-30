@@ -14,7 +14,7 @@ use guests_messaging::{
     KNOWN_PROJECT_GUEST_CATALOG, KNOWN_PROJECT_GUEST_CATALOG_SHAPE,
 };
 use inbox::KeptHandler;
-use rebuilds_support::{RebuildRequest, RebuildRuns, Run, Standing, StartedBy};
+use rebuilds_support::{RebuildRequestDTO, RebuildRuns, Run, Standing, StartedBy};
 use transactions::{InMemoryTransactions, Transaction, Transactions};
 
 use crate::support::{Guests, IssuingAnswer, NOW, an_invitation, guests, named};
@@ -256,9 +256,9 @@ async fn a_rebuild_of_any_of_the_three_lists_asked_for_starts_through_the_one_st
         KNOWN_PROJECT_GUEST_CATALOG,
     ] {
         guests
-            .listener("start-guests-rebuilds")
+            .listener("start-guest-rebuilds")
             .handle(
-                &RebuildRequest {
+                &RebuildRequestDTO {
                     list: list.to_owned(),
                     by: an_operator(),
                     requested_at: clock::at(NOW),

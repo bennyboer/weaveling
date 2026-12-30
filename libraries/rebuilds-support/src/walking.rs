@@ -11,11 +11,11 @@ use time::OffsetDateTime;
 use transactions::{Transaction, Transactions};
 
 use crate::{
-    Failed, FinishRestatedCopies, Rebuild, RebuildRequest, RebuildRuns, RestatedCopy, Run,
-    StartRequestedRebuilds, StartedBy,
+    Failed, FinishRestatedCopiesListener, Rebuild, RebuildRequestDTO, RebuildRuns, RestatedCopy,
+    Run, StartRequestedRebuildsListener, StartedBy,
 };
 
-/// How often a feature looks at its lists, and how long one look at most walks.
+/// How often a feature looks at its lists, and how long one round at most walks, all lists together.
 pub const LOOKED_AT_EVERY: Duration = Duration::from_secs(10);
 pub const WALKED_FOR_AT_MOST: Duration = Duration::from_secs(5);
 
@@ -30,23 +30,27 @@ const REQUEST: &str = "rebuild-request";
 ///
 /// Each round it looks at every list of the feature.
 /// A list of an older shape than the one wanted starts a rebuild by itself.
+/// A shape raised while a run goes on starts it again, so no entry keeps what older code wrote.
+/// A run wanting a newer shape than the code knows is left to the newer build.
 /// A list being rebuilt is walked on, step by step, until the round has walked long enough.
 /// A list that changed, and every list once after the instance started, is told as `list-rebuild.changed`.
 /// A run changed meanwhile, as by an operator starting it again, is left for the next round.
 /// A copy of an older shape asks its owner to tell everything again, and waits.
+/// A copy names no listeners, so its rebuild settles no refusals: the owner tells only what still exists,
+/// so what a refused message would have removed may stay.
 /// Each round measures every list it looked at, and each change told is logged.
 pub struct RebuildLists {
     named: &'static str,
     feature: &'static str,
     lists: Vec<Arc<dyn Rebuild>>,
     copies: Vec<Arc<dyn RestatedCopy>>,
-    keeping: Keeping,
+    stores: RebuildStores,
     told_since_started: Mutex<HashSet<&'static str>>,
 }
 
 /// Where the rebuilds of a feature are kept and told.
 #[derive(Clone)]
-pub struct Keeping {
+pub struct RebuildStores {
     pub runs: Arc<dyn RebuildRuns>,
     pub transactions: Arc<dyn Transactions>,
     pub outbox: Arc<dyn Outbox>,
@@ -59,7 +63,7 @@ pub(crate) struct Held {
     kept_at: Option<u64>,
 }
 
-impl Keeping {
+impl RebuildStores {
     /// The run of a list, or a run never begun if none is kept.
     pub(crate) async fn held(
         &self,
@@ -87,7 +91,7 @@ impl Keeping {
         at: OffsetDateTime,
     ) -> Result<bool, Failed> {
         held.run.wait(by, copy.owner(), at);
-        let request = RebuildRequest {
+        let request = RebuildRequestDTO {
             list: copy.restatement().to_owned(),
             by: held.run.rebuild.started_by.clone(),
             requested_at: at,
@@ -97,6 +101,7 @@ impl Keeping {
     }
 
     /// Keeps the run, as a change told or quietly, unless it changed since it was read.
+    /// Every keep counts a change, so two instances walking the same run cannot both keep it.
     /// Tells whether it kept it.
     pub(crate) async fn keep(&self, held: &mut Held, telling: bool) -> Result<bool, Failed> {
         self.keep_asking(held, telling, None).await
@@ -106,12 +111,10 @@ impl Keeping {
         &self,
         held: &mut Held,
         telling: bool,
-        asking: Option<&RebuildRequest>,
+        asking: Option<&RebuildRequestDTO>,
     ) -> Result<bool, Failed> {
         let now = self.clock.now();
-        if telling {
-            held.run.count_change(now);
-        }
+        held.run.count_change(now);
         let mut transaction: Transaction = self.transactions.begin().await?;
         if !self
             .runs
@@ -160,14 +163,14 @@ impl RebuildLists {
         named: &'static str,
         feature: &'static str,
         lists: Vec<Arc<dyn Rebuild>>,
-        keeping: Keeping,
+        stores: RebuildStores,
     ) -> Self {
         Self {
             named,
             feature,
             lists,
             copies: Vec::new(),
-            keeping,
+            stores,
             told_since_started: Mutex::new(HashSet::new()),
         }
     }
@@ -179,91 +182,117 @@ impl RebuildLists {
     }
 
     /// The listener that starts a rebuild of one of these lists or copies when it is asked for.
-    pub fn on_request(&self, named: &'static str) -> StartRequestedRebuilds {
-        StartRequestedRebuilds::of(
+    pub fn on_request(&self, named: &'static str) -> StartRequestedRebuildsListener {
+        StartRequestedRebuildsListener::of(
             named,
             self.feature,
             self.lists.clone(),
             self.copies.clone(),
-            self.keeping.clone(),
+            self.stores.clone(),
         )
     }
 
     /// The listener that ends the rebuild of these copies once their owner told everything again.
-    pub fn on_restated(&self, named: &'static str) -> FinishRestatedCopies {
-        FinishRestatedCopies::of(
+    pub fn on_restated(&self, named: &'static str) -> FinishRestatedCopiesListener {
+        FinishRestatedCopiesListener::of(
             named,
             self.feature,
             self.copies.clone(),
-            self.keeping.clone(),
+            self.stores.clone(),
         )
     }
 
     async fn look_at_copy(&self, copy: &dyn RestatedCopy) -> Result<(), Failed> {
         let mut held = self
-            .keeping
-            .held(copy.named(), copy.listeners(), self.feature, copy.shape())
+            .stores
+            .held(copy.named(), &[], self.feature, copy.shape())
             .await?;
-        let mut changed = self.is_told_first(copy.named());
-        if held.run.rebuild.shape_wanted != copy.shape() {
-            held.run.rebuild.shape_wanted = copy.shape();
-            changed = true;
-        }
-        if !held.run.is_going_on() && held.run.is_of_an_older_shape() {
-            let now = self.keeping.clock.now();
-            self.keeping
+        let Some(shape_raised) = crate::walking::shape_wanted(&mut held, copy.shape()) else {
+            return Ok(());
+        };
+        let starting = shape_raised && held.run.is_going_on()
+            || !held.run.is_going_on() && held.run.is_of_an_older_shape();
+        if starting {
+            let now = self.stores.clock.now();
+            if self
+                .stores
                 .wait_for_owner(&mut held, copy, StartedBy::Automatically, now)
-                .await?;
-        } else if changed {
-            self.keeping.keep(&mut held, true).await?;
+                .await?
+            {
+                self.was_told(copy.named());
+            }
+        } else if shape_raised || self.is_told_first(copy.named()) {
+            self.keep_telling(copy.named(), &mut held).await?;
         }
-        crate::measuring::measure(&held.run, self.keeping.clock.now());
+        crate::measuring::measure(&held.run, self.stores.clock.now());
 
         Ok(())
     }
 
-    async fn look_at(&self, list: &dyn Rebuild) -> Result<u64, Failed> {
+    async fn look_at(&self, list: &dyn Rebuild, until: runtime::Instant) -> Result<u64, Failed> {
         let mut held = self
-            .keeping
+            .stores
             .held(list.named(), list.listeners(), self.feature, list.shape())
             .await?;
-        let mut changed = self.is_told_first(list.named());
-        if held.run.rebuild.shape_wanted != list.shape() {
-            held.run.rebuild.shape_wanted = list.shape();
-            changed = true;
-        }
-        if !held.run.is_going_on() && held.run.is_of_an_older_shape() {
+        let Some(shape_raised) = crate::walking::shape_wanted(&mut held, list.shape()) else {
+            return Ok(0);
+        };
+        let mut changed = shape_raised || self.is_told_first(list.named());
+        let starting = shape_raised && held.run.is_going_on()
+            || !held.run.is_going_on() && held.run.is_of_an_older_shape();
+        if starting {
             let about = list.about().await?;
             held.run
-                .start(StartedBy::Automatically, about, self.keeping.clock.now());
+                .start(StartedBy::Automatically, about, self.stores.clock.now());
             changed = true;
         }
         let mut walked = 0;
         if held.run.is_running() {
-            let Some(each) = self.walk(list, &mut held).await? else {
+            let Some(each) = self.walk(list, &mut held, until).await? else {
                 return Ok(0);
             };
             walked = each;
-            changed = true;
+            changed = changed || each > 0 || !held.run.is_running();
         }
         if changed {
-            self.keeping.keep(&mut held, true).await?;
+            self.keep_telling(list.named(), &mut held).await?;
         }
-        crate::measuring::measure(&held.run, self.keeping.clock.now());
+        crate::measuring::measure(&held.run, self.stores.clock.now());
 
         Ok(walked)
     }
 
+    /// Keeps the run as a change told, and notes the list as told since the instance started if it was kept.
+    async fn keep_telling(&self, named: &'static str, held: &mut Held) -> Result<(), Failed> {
+        if self.stores.keep(held, true).await? {
+            self.was_told(named);
+        }
+
+        Ok(())
+    }
+
     fn is_told_first(&self, named: &'static str) -> bool {
+        !self
+            .told_since_started
+            .lock()
+            .expect("the lists told lock poisoned")
+            .contains(named)
+    }
+
+    fn was_told(&self, named: &'static str) {
         self.told_since_started
             .lock()
             .expect("the lists told lock poisoned")
-            .insert(named)
+            .insert(named);
     }
 
-    /// Walks the run on, and tells how many ids it walked, or nothing if the run changed meanwhile.
-    async fn walk(&self, list: &dyn Rebuild, held: &mut Held) -> Result<Option<u64>, Failed> {
-        let until = runtime::Instant::now() + WALKED_FOR_AT_MOST;
+    /// Walks the run on until `until`, and tells how many ids it walked, or nothing if the run changed meanwhile.
+    async fn walk(
+        &self,
+        list: &dyn Rebuild,
+        held: &mut Held,
+        until: runtime::Instant,
+    ) -> Result<Option<u64>, Failed> {
         let mut walked = 0;
 
         while held.run.is_running() && runtime::Instant::now() < until {
@@ -277,12 +306,12 @@ impl RebuildLists {
                     held.run.failed(id);
                 }
             }
-            let now = self.keeping.clock.now();
+            let now = self.stores.clock.now();
             held.run.moved_on(&step, now);
             walked += step.len() as u64;
             if last {
                 held.run.finish(now);
-            } else if !self.keeping.keep(held, false).await? {
+            } else if !self.stores.keep(held, false).await? {
                 return Ok(None);
             }
         }
@@ -302,11 +331,12 @@ impl Chore for RebuildLists {
     }
 
     async fn carry_out(&self) -> Result<u64, Box<dyn Error + Send + Sync>> {
+        let until = runtime::Instant::now() + WALKED_FOR_AT_MOST;
         let mut walked = 0;
         let mut first_failure = None;
 
         for list in &self.lists {
-            match self.look_at(list.as_ref()).await {
+            match self.look_at(list.as_ref(), until).await {
                 Ok(each) => walked += each,
                 Err(failure) => {
                     tracing::warn!(list = list.named(), error = %failure, "a list could not be rebuilt this round");
@@ -327,6 +357,19 @@ impl Chore for RebuildLists {
             None => Ok(walked),
         }
     }
+}
+
+/// Sets the shape wanted from the shape of the code running, and tells whether it raised it.
+/// A run that wants a newer shape than this code knows is left alone, as a newer build is rolling out:
+/// it tells none then, so the older build neither lowers the shape nor walks with its older code.
+fn shape_wanted(held: &mut Held, shape: u32) -> Option<bool> {
+    let wanted = held.run.rebuild.shape_wanted;
+    if wanted > shape {
+        return None;
+    }
+    held.run.rebuild.shape_wanted = shape;
+
+    Some(wanted < shape)
 }
 
 /// The ids of the next step, from the streams and the entries found after the cursor, and whether it is the last.

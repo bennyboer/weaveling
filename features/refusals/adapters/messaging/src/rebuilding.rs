@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use inbox::KeptHandler;
 use messaging::{Failure, ListenerName, Message};
-use rebuilds_support::{CHANGED, ListRebuild, Standing};
+use rebuilds_support::{CHANGED, Standing};
 use refusals_core::RefusalsCore;
 use transactions::Transaction;
 
@@ -28,7 +28,7 @@ impl KeptHandler for RememberRebuildsListener {
         transaction: &mut Transaction,
         message: &Message,
     ) -> Result<(), Failure> {
-        let rebuild = ListRebuild::in_message(message)?;
+        let rebuild = rebuilds_support::list_rebuild_in(message)?;
         let (Standing::UpToDate, Some(started_at), Some(_)) =
             (&rebuild.standing, rebuild.started_at, rebuild.finished_at)
         else {
@@ -56,7 +56,7 @@ mod tests {
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{FakePublisher, Listener, RoutingKey};
     use outbox::InMemoryOutbox;
-    use rebuilds_support::StartedBy;
+    use rebuilds_support::{ListRebuildDTO, StartedBy};
     use refusals_catalog::InMemoryRefusalCatalog;
     use refusals_core::{GivenUp, RefusalCatalog, RefusalFilter, RefusalId, RefusalsStores};
     use serde_json::json;
@@ -137,8 +137,8 @@ mod tests {
         }
     }
 
-    fn finished() -> ListRebuild {
-        ListRebuild {
+    fn finished() -> ListRebuildDTO {
+        ListRebuildDTO {
             list: "scene-catalog".to_owned(),
             listeners: vec!["catalogue-scene".to_owned()],
             feature: "scenes".to_owned(),
@@ -196,19 +196,19 @@ mod tests {
 
         // when: the rebuild is told running, waiting, and as never started
         for rebuild in [
-            ListRebuild {
+            ListRebuildDTO {
                 standing: Standing::Running,
                 finished_at: None,
                 ..finished()
             },
-            ListRebuild {
+            ListRebuildDTO {
                 standing: Standing::Waiting {
                     owner: "projects".to_owned(),
                 },
                 finished_at: None,
                 ..finished()
             },
-            ListRebuild {
+            ListRebuildDTO {
                 shape_kept: None,
                 started_at: None,
                 started_by: StartedBy::Nobody,

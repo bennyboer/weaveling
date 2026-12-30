@@ -1,7 +1,7 @@
 use std::error::Error;
 
 use async_trait::async_trait;
-use rebuilds_support::RebuildRequest;
+use rebuilds_support::RebuildRequestDTO;
 use thiserror::Error;
 use transactions::Transaction;
 
@@ -25,6 +25,6 @@ pub trait AskingForRebuilds: Send + Sync {
     async fn ask(
         &self,
         transaction: &mut Transaction,
-        request: &RebuildRequest,
+        request: &RebuildRequestDTO,
     ) -> Result<(), AskingError>;
 }

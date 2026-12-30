@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use rebuilds_core::RebuildsCore;
-use rebuilds_support::{CHANGED, ListRebuild};
+use rebuilds_support::CHANGED;
 use transactions::Transaction;
 
 /// Keeps how each list's rebuild stands, as the feature keeping the list tells it.
@@ -27,7 +27,7 @@ impl KeptHandler for KeepListRebuildsListener {
         transaction: &mut Transaction,
         message: &Message,
     ) -> Result<(), Failure> {
-        let rebuild = ListRebuild::in_message(message)?;
+        let rebuild = rebuilds_support::list_rebuild_in(message)?;
         self.rebuilds.keep(Some(transaction), &rebuild).await?;
 
         Ok(())
@@ -46,7 +46,7 @@ mod tests {
     use outbox::InMemoryOutbox;
     use rebuilds_catalog::InMemoryRebuildCatalog;
     use rebuilds_core::RebuildsStores;
-    use rebuilds_support::{Standing, StartedBy};
+    use rebuilds_support::{ListRebuildDTO, Standing, StartedBy};
     use serde_json::json;
     use transactions::InMemoryTransactions;
 
@@ -80,8 +80,8 @@ mod tests {
         )
     }
 
-    fn running(changes: u64) -> ListRebuild {
-        ListRebuild {
+    fn running(changes: u64) -> ListRebuildDTO {
+        ListRebuildDTO {
             list: "scene-catalog".to_owned(),
             listeners: vec!["catalogue-scene".to_owned()],
             feature: "scenes".to_owned(),

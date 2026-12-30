@@ -46,7 +46,7 @@ pub const NOW: i64 = 1_700_000_000;
 pub const SERVED_AT: &str = "https://weaveling.example.com";
 
 /// The chore the feature rebuilds its lists and copies with.
-const REBUILDING: &str = "rebuild-guests-lists";
+const REBUILDING: &str = "rebuild-guest-lists";
 
 /// The guests feature wired as it runs, its messages delivered to its own listeners once a test lets them settle.
 pub struct Guests {

@@ -255,4 +255,6 @@ A scene the catalog forgets, because it was deleted, is told on `scenes` as `Sce
 Its project comes with the deletion, in the context of `scene.deleted`, so the telling knows whom to reach.
 Open tabs let go of it, so it shows neither in the work nor outside it.
 
+**Its list is rebuilt** (*rebuilds, 2026-12-30*). The chore `rebuild-scene-lists` keeps the rebuild of `scene-catalog` (`SCENE_CATALOG_SHAPE`) from the feature's own events, as [rebuilds-support](../../libraries/rebuilds-support/README.md) describes. Raising a shape starts a rebuild by itself, once the version runs. The listener `start-scene-rebuilds` starts a rebuild when an operator asks for one. A finished rebuild settles the refusals `catalogue-scene` gave up before it started.
+
 **Crates:** `core` (`ScenesCore`, `Scene`, the ports, the service) · `contract` · `adapters/store` (in memory, PostgreSQL and SQLite; append-only plus compaction) · `adapters/sync` (the `y-websocket` server: sockets, peers, protocol, live scenes) · `adapters/rest` · `wiring` · `tests`.

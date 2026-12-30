@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use rebuilds_core::{CatalogError, RebuildCatalog};
-use rebuilds_support::ListRebuild;
+use rebuilds_support::ListRebuildDTO;
 use sqlx::migrate::Migrator;
 use sqlx::types::Json;
 use sqlx::{Row, SqlitePool};
@@ -41,7 +41,7 @@ impl RebuildCatalog for SqliteRebuildCatalog {
     async fn keep(
         &self,
         transaction: &mut Transaction,
-        rebuild: &ListRebuild,
+        rebuild: &ListRebuildDTO,
     ) -> Result<(), CatalogError> {
         sqlx::query(KEEP)
             .bind(&rebuild.list)
@@ -56,28 +56,28 @@ impl RebuildCatalog for SqliteRebuildCatalog {
         Ok(())
     }
 
-    async fn all(&self) -> Result<Vec<ListRebuild>, CatalogError> {
+    async fn all(&self) -> Result<Vec<ListRebuildDTO>, CatalogError> {
         sqlx::query(ALL)
             .fetch_all(&self.pool)
             .await
             .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                row.try_get::<Json<ListRebuild>, _>("rebuild")
+                row.try_get::<Json<ListRebuildDTO>, _>("rebuild")
                     .map(|Json(rebuild)| rebuild)
                     .map_err(CatalogError::backend)
             })
             .collect()
     }
 
-    async fn of(&self, list: &str) -> Result<Option<ListRebuild>, CatalogError> {
+    async fn of(&self, list: &str) -> Result<Option<ListRebuildDTO>, CatalogError> {
         sqlx::query(OF)
             .bind(list)
             .fetch_optional(&self.pool)
             .await
             .map_err(CatalogError::backend)?
             .map(|row| {
-                row.try_get::<Json<ListRebuild>, _>("rebuild")
+                row.try_get::<Json<ListRebuildDTO>, _>("rebuild")
                     .map(|Json(rebuild)| rebuild)
                     .map_err(CatalogError::backend)
             })

@@ -26,7 +26,7 @@ use readings_messaging::{
     SweepCopiesOfDeletedProjectListener,
 };
 use readings_rest::BookChanges;
-use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
+use rebuilds_support::{InMemoryRebuildRuns, RebuildLists, RebuildRuns, RebuildStores};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
@@ -143,7 +143,7 @@ pub async fn wire_telling(
         "rebuild-reading-lists",
         ReadingsFeature::NAME,
         vec![Arc::new(ReadingCopyCatalogRebuild::new(readings.clone()))],
-        Keeping {
+        RebuildStores {
             runs: ports.rebuilds.clone(),
             transactions: ports.transactions.clone(),
             outbox: ports.outbox.clone(),

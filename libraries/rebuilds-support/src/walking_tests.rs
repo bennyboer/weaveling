@@ -9,8 +9,8 @@ use outbox::{InMemoryOutbox, Outbox};
 use transactions::{InMemoryTransactions, Transactions};
 
 use crate::{
-    CHANGED, Failed, InMemoryRebuildRuns, Keeping, ListRebuild, REQUESTED, Rebuild, RebuildLists,
-    RebuildRequest, RebuildRuns, RestatedCopy, Run, Standing, StartedBy,
+    CHANGED, Failed, InMemoryRebuildRuns, ListRebuildDTO, REQUESTED, Rebuild, RebuildLists,
+    RebuildRequestDTO, RebuildRuns, RebuildStores, RestatedCopy, Run, Standing, StartedBy,
 };
 
 const LIST: &str = "scene-catalog";
@@ -140,10 +140,6 @@ impl RestatedCopy for Copied {
         COPY
     }
 
-    fn listeners(&self) -> &'static [&'static str] {
-        &["guests-remember-projects"]
-    }
-
     fn shape(&self) -> u32 {
         1
     }
@@ -177,8 +173,8 @@ impl Bench {
         }
     }
 
-    fn keeping(&self) -> Keeping {
-        Keeping {
+    fn stores(&self) -> RebuildStores {
+        RebuildStores {
             runs: self.runs.clone(),
             transactions: Arc::new(InMemoryTransactions::new()),
             outbox: self.outbox.clone(),
@@ -187,11 +183,11 @@ impl Bench {
     }
 
     fn chore(&self, list: Arc<Listed>) -> RebuildLists {
-        RebuildLists::of("rebuild-scene-lists", "scenes", vec![list], self.keeping())
+        RebuildLists::of("rebuild-scene-lists", "scenes", vec![list], self.stores())
     }
 
     fn copying(&self) -> RebuildLists {
-        RebuildLists::of("rebuild-guest-lists", "guests", Vec::new(), self.keeping())
+        RebuildLists::of("rebuild-guest-lists", "guests", Vec::new(), self.stores())
             .copying(vec![Arc::new(Copied)])
     }
 
@@ -206,19 +202,19 @@ impl Bench {
             .collect()
     }
 
-    async fn told(&self) -> Vec<ListRebuild> {
+    async fn told(&self) -> Vec<ListRebuildDTO> {
         self.heard_as(CHANGED)
             .await
             .iter()
-            .map(|message| ListRebuild::in_message(message).expect("a rebuild told"))
+            .map(|message| crate::list_rebuild_in(message).expect("a rebuild told"))
             .collect()
     }
 
-    async fn asked(&self) -> Vec<RebuildRequest> {
+    async fn asked(&self) -> Vec<RebuildRequestDTO> {
         self.heard_as(REQUESTED)
             .await
             .iter()
-            .map(|message| RebuildRequest::in_message(message).expect("a rebuild request"))
+            .map(|message| crate::rebuild_request_in(message).expect("a rebuild request"))
             .collect()
     }
 
@@ -399,7 +395,7 @@ async fn a_walk_whose_run_changed_meanwhile_is_left_for_the_next_round() {
 }
 
 fn asked(list: &str, seconds: i64) -> messaging::Message {
-    crate::RebuildRequest {
+    crate::RebuildRequestDTO {
         list: list.to_owned(),
         by: StartedBy::Operator {
             account: "account_1".to_owned(),
@@ -557,7 +553,7 @@ async fn a_copy_of_an_older_shape_waits_and_asks_its_owner_once() {
     // and: the owner's restatement is asked for once, at the time the copy started
     assert_eq!(
         bench.asked().await,
-        vec![RebuildRequest {
+        vec![RebuildRequestDTO {
             list: "project-restatement".to_owned(),
             by: StartedBy::Automatically,
             requested_at: clock::at(10_000),
@@ -663,8 +659,7 @@ async fn a_restatement_that_runs_or_began_before_the_copy_asked_leaves_it_waitin
 }
 
 #[tokio::test]
-async fn each_round_measures_a_list_up_to_date_as_fine_now_and_a_waiting_copy_as_fine_when_it_moved()
- {
+async fn each_round_measures_a_list_up_to_date_and_a_waiting_copy_as_fine_now() {
     // given: a recorder that measures
     let recorder = metrics_exporter_prometheus::PrometheusBuilder::new().build_recorder();
     let measured = recorder.handle();
@@ -688,10 +683,66 @@ async fn each_round_measures_a_list_up_to_date_as_fine_now_and_a_waiting_copy_as
         "weaveling_rebuild_about{feature=\"scenes\",list=\"scene-catalog\"} 2",
         "weaveling_rebuild_running{feature=\"scenes\",list=\"scene-catalog\"} 0",
         "weaveling_rebuild_fine_timestamp_seconds{feature=\"scenes\",list=\"scene-catalog\"} 10000",
-        // and: the copy is measured running, fine only when it last moved
-        "weaveling_rebuild_running{feature=\"guests\",list=\"guest-project-names\"} 1",
-        "weaveling_rebuild_fine_timestamp_seconds{feature=\"guests\",list=\"guest-project-names\"} 10000",
+        // and: the copy is measured waiting, not walking, and fine when it was looked at, as its owner walks
+        "weaveling_rebuild_running{feature=\"guests\",list=\"guest-project-names\"} 0",
+        "weaveling_rebuild_waiting{feature=\"guests\",list=\"guest-project-names\"} 1",
+        "weaveling_rebuild_fine_timestamp_seconds{feature=\"guests\",list=\"guest-project-names\"} 10600",
     ] {
         assert!(rendered.contains(line), "{line} is missing from {rendered}");
     }
+}
+
+#[tokio::test]
+async fn a_shape_raised_while_a_run_goes_on_starts_it_again() {
+    // given: a run of shape 1 half way through a list longer than a round walks
+    let bench = Bench::new();
+    up_to_date(&bench, Arc::new(Listed::of(0, &[], &[]))).await;
+    let mut run = bench.run_of(LIST).await;
+    let kept_at = Some(run.rebuild.changes);
+    run.rebuild.shape_wanted = 1;
+    run.start(StartedBy::Automatically, 2, clock::at(10_000));
+    run.moved_on(&["scene_a".to_owned()], clock::at(10_001));
+    let transactions = InMemoryTransactions::new();
+    let mut transaction = transactions.begin().await.expect("beginning");
+    bench
+        .runs
+        .keep(&mut transaction, &run, kept_at)
+        .await
+        .expect("keeping");
+    transaction.finish().await.expect("finishing");
+
+    // when: a version wanting shape 2 comes round
+    let raised = Arc::new(Listed::of(2, &["scene_a", "scene_b"], &[]));
+    bench
+        .chore(raised.clone())
+        .carry_out()
+        .await
+        .expect("a round");
+
+    // then: it walked again from the first id, so no entry keeps what the older code wrote
+    assert_eq!(raised.recatalogued(), ["scene_a", "scene_b"]);
+    // and: the list is of shape 2
+    assert_eq!(bench.run_of(LIST).await.rebuild.shape_kept, Some(2));
+}
+
+#[tokio::test]
+async fn an_older_build_leaves_a_run_of_a_newer_shape_alone() {
+    // given: a list rebuilt to shape 2 by a newer build
+    let bench = Bench::new();
+    up_to_date(&bench, Arc::new(Listed::of(2, &["scene_a"], &[]))).await;
+    let told = bench.told().await.len();
+
+    // when: an older build, knowing only shape 1, comes round
+    let older = Arc::new(Listed::of(1, &["scene_a"], &[]));
+    bench
+        .chore(older.clone())
+        .carry_out()
+        .await
+        .expect("a round");
+
+    // then: it walks nothing and tells nothing
+    assert!(older.recatalogued().is_empty());
+    assert_eq!(bench.told().await.len(), told);
+    // and: the shape wanted stays the newer one
+    assert_eq!(bench.run_of(LIST).await.rebuild.shape_wanted, 2);
 }

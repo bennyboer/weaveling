@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use live::Teller;
 use rebuilds_core::{CatalogError, RebuildCatalog};
-use rebuilds_support::ListRebuild;
+use rebuilds_support::ListRebuildDTO;
 use serde_json::json;
 use transactions::Transaction;
 
@@ -31,7 +31,7 @@ impl RebuildCatalog for TellingRebuilds {
     async fn keep(
         &self,
         transaction: &mut Transaction,
-        rebuild: &ListRebuild,
+        rebuild: &ListRebuildDTO,
     ) -> Result<(), CatalogError> {
         self.kept.keep(transaction, rebuild).await?;
         let teller = self.teller.clone();
@@ -46,11 +46,11 @@ impl RebuildCatalog for TellingRebuilds {
         Ok(())
     }
 
-    async fn all(&self) -> Result<Vec<ListRebuild>, CatalogError> {
+    async fn all(&self) -> Result<Vec<ListRebuildDTO>, CatalogError> {
         self.kept.all().await
     }
 
-    async fn of(&self, list: &str) -> Result<Option<ListRebuild>, CatalogError> {
+    async fn of(&self, list: &str) -> Result<Option<ListRebuildDTO>, CatalogError> {
         self.kept.of(list).await
     }
 

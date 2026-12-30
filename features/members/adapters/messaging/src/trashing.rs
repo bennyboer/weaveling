@@ -12,7 +12,6 @@ use transactions::Transaction;
 /// The members' copy of which projects are in the trash, rebuilt by the projects telling every project again.
 pub const PROJECT_TRASH: ProjectCopy = ProjectCopy::new(
     "member-project-trash",
-    &[<RememberTrashedProjectsListener as KeptHandler>::NAME],
     0,
     CopyRebuilders {
         chore: "rebuild-member-lists",

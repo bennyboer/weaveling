@@ -13,8 +13,8 @@ pub const OUTLINE_CATALOG: &str = "outline-catalog";
 pub const OUTLINE_CATALOG_SHAPE: u32 = 0;
 
 /// The outline catalog rebuilt from the streams of the outlines, with what each outline holds.
-/// Only the refusals of `catalogue-outline` are let go of once it finished.
-/// Those of `index-attachments` stay, because taking them in again also detaches what was deleted meanwhile.
+/// It names `catalogue-outline` alone as keeping it.
+/// `index-attachments` is not named, because taking in its messages again also detaches what was deleted meanwhile.
 pub struct OutlineCatalogRebuild {
     outlines: OutlinesCore,
 }

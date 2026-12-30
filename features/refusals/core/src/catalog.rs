@@ -32,6 +32,10 @@ impl CatalogError {
 /// An unacknowledged one only loses its message's payload.
 /// The rest of it stays until someone acknowledges it,
 /// or until its message is older than `UNACKNOWLEDGED_KEPT_FOR`, when `forget-old-refusals` deletes it whole.
+///
+/// `refusals_rebuilt` keeps, for each listener, when the last rebuild of its list started. It holds no personal data.
+/// Kept so a refusal given up before that rebuild is shown as settled.
+/// Cleaned up: never. Each listener has one row, moved on by each later rebuild.
 #[async_trait]
 pub trait RefusalCatalog: Send + Sync {
     /// Keeps a listener giving up on a message as the refusal `refusal`.

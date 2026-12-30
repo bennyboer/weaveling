@@ -90,6 +90,7 @@ impl RebuildsDialog {
             .into_iter()
             .filter(|rebuild| unfolded || rebuild.needs_a_look())
             .collect();
+        let shown_any = !shown.is_empty();
 
         Some(
             (
@@ -103,7 +104,7 @@ impl RebuildsDialog {
                     .into_iter()
                     .map(|(feature, lists)| self.feature(&feature, lists))
                     .collect::<Vec<_>>(),
-                (up_to_date > 0).then(|| self.fold(up_to_date, unfolded)),
+                (up_to_date > 0).then(|| self.fold(up_to_date, unfolded, !shown_any)),
             )
                 .into_any(),
         )
@@ -128,9 +129,11 @@ impl RebuildsDialog {
         ))
     }
 
-    fn fold(self, up_to_date: usize, unfolded: bool) -> impl IntoView {
+    /// The button that shows or hides the lists up to date.
+    /// It tells how many more there are only beside other lists, not when all are up to date.
+    fn fold(self, up_to_date: usize, unfolded: bool, all_up_to_date: bool) -> impl IntoView {
         html::div().class("rebuilds-fold").child((
-            (!unfolded).then(|| {
+            (!unfolded && !all_up_to_date).then(|| {
                 html::span().child(speech::say_with(
                     "rebuilds-more-up-to-date",
                     &[("count", up_to_date.into())],
@@ -164,7 +167,7 @@ fn worded(key: &str, fallback: &str) -> String {
 
 fn list(rebuild: Rebuild, account: Option<&str>, rebuilds: Rebuilds) -> impl IntoView + use<> {
     let list = rebuild.list.clone();
-    let running = rebuild.standing != Standing::UpToDate;
+    let walking = rebuild.standing == Standing::Running;
 
     html::li().child((
         html::div().class("rebuilt-name").child((
@@ -185,7 +188,7 @@ fn list(rebuild: Rebuild, account: Option<&str>, rebuilds: Rebuilds) -> impl Int
         html::div().class("dialog-actions").child(
             html::button()
                 .r#type("button")
-                .disabled(running)
+                .disabled(walking)
                 .on(ev::click, move |_| rebuilds.rebuild(list.clone()))
                 .child(speech::said("rebuild")),
         ),
@@ -193,17 +196,17 @@ fn list(rebuild: Rebuild, account: Option<&str>, rebuilds: Rebuilds) -> impl Int
 }
 
 fn shape(rebuild: &Rebuild) -> String {
-    match rebuild.shape_kept {
-        Some(kept) if kept == rebuild.shape_wanted => {
-            speech::say_with("rebuild-shape", &[("shape", kept.into())])
-        }
-        kept => speech::say_with(
+    let kept = rebuild.shape_kept.unwrap_or(0);
+    if kept == rebuild.shape_wanted {
+        speech::say_with("rebuild-shape", &[("shape", kept.into())])
+    } else {
+        speech::say_with(
             "rebuild-shape-changing",
             &[
-                ("kept", kept.unwrap_or(0).into()),
+                ("kept", kept.into()),
                 ("wanted", rebuild.shape_wanted.into()),
             ],
-        ),
+        )
     }
 }
 
@@ -212,13 +215,7 @@ fn standing(rebuild: &Rebuild, account: Option<&str>) -> String {
     let state = match (&rebuild.standing, rebuild.stuck) {
         (Standing::Running, true) => speech::say("rebuild-stuck"),
         (Standing::Running, false) => speech::say("rebuild-running"),
-        (Standing::Waiting { owner }, _) => speech::say_with(
-            "rebuild-waiting",
-            &[(
-                "owner",
-                crate::rebuilds::dialog::worded(&format!("rebuilds-feature-{owner}"), owner).into(),
-            )],
-        ),
+        (Standing::Waiting { owner }, _) => crate::rebuilds::dialog::waiting(owner),
         (Standing::UpToDate, _) if rebuild.failures > 0 => {
             speech::say_with("rebuild-failures", &[("count", rebuild.failures.into())])
         }
@@ -239,12 +236,27 @@ fn standing(rebuild: &Rebuild, account: Option<&str>) -> String {
         StartedBy::Operator(who) if Some(who.as_str()) == account => {
             speech::say_with("rebuild-started-by-you", &[("when", when.into())])
         }
-        StartedBy::Operator(_) | StartedBy::Nobody => {
+        StartedBy::Operator(_) => {
             speech::say_with("rebuild-started-by-operator", &[("when", when.into())])
         }
+        StartedBy::Nobody => speech::say_with("rebuild-started", &[("when", when.into())]),
     };
 
     format!("{state} · {started}")
+}
+
+/// What a list waits for, in the words its owner has,
+/// or in general words for an owner the catalogue holds none for.
+fn waiting(owner: &str) -> String {
+    let in_general = speech::say_with(
+        "rebuild-waiting",
+        &[(
+            "owner",
+            crate::rebuilds::dialog::worded(&format!("rebuilds-feature-{owner}"), owner).into(),
+        )],
+    );
+
+    crate::rebuilds::dialog::worded(&format!("rebuild-waiting-for-{owner}"), &in_general)
 }
 
 fn progress(rebuild: &Rebuild) -> impl IntoView + use<> {

@@ -53,4 +53,6 @@ Every permission is asked there and nowhere else. The core hands on to `IdeaServ
 
 `forget-old-idea-tombstones` deletes their old tombstones, together with the feature's own, in one call to the shared table. If there are accounts, the core asks `AccessAuthorizer`. After a change to a project's access is committed, `AccessAuthorizer` tells everyone who follows that project live. Without accounts, everyone is allowed.
 
+**Its list is rebuilt** (*rebuilds, 2026-12-30*). The chore `rebuild-idea-lists` keeps the rebuild of `idea-catalog` (`IDEA_CATALOG_SHAPE`) from the feature's own events, as [rebuilds-support](../../libraries/rebuilds-support/README.md) describes. Raising a shape starts a rebuild by itself, once the version runs. The listener `start-idea-rebuilds` starts a rebuild when an operator asks for one. A finished rebuild settles the refusals `catalogue-idea` gave up before it started.
+
 **Crates:** `core` (`IdeasCore`, aggregate, catalog port, service) · `contract` · `adapters/store` (stored-event codec) · `adapters/catalog` (listings per project) · `adapters/messaging` (event publisher, catalog projector and who-may-do-what listeners) · `adapters/rest` · `wiring` · `tests`.

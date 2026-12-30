@@ -60,4 +60,6 @@ On PostgreSQL, a `remember` may read no tombstone just before a forget commits o
 
 It asks for `Read` or `Write` on the board's project. The system's own work is done, and recorded, as `Agent::System`. Only the sweep discards a board. A write answers with the board as written. `BoardService` only carries out the commands, in the transaction that `BoardsCore` hands it, and nothing outside the core can reach it. Errors are one enum, `BoardsError`.
 
+**Its list is rebuilt** (*rebuilds, 2026-12-30*). The chore `rebuild-board-lists` keeps the rebuild of `board-catalog` (`BOARD_CATALOG_SHAPE`) from the feature's own events, as [rebuilds-support](../../libraries/rebuilds-support/README.md) describes. Raising a shape starts a rebuild by itself, once the version runs. The listener `start-board-rebuilds` starts a rebuild when an operator asks for one. A finished rebuild settles the refusals `catalogue-board` gave up before it started.
+
 **Crates:** `core` (`BoardsCore`, aggregate, catalog port, service, `Spot`/`Size`) · `contract` · `adapters/store` · `adapters/catalog` · `adapters/messaging` (event publisher, catalog projector, discard listener, who-may-do-what listeners) · `adapters/rest` · `wiring` · `tests`.

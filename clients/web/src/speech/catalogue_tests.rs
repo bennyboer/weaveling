@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::iter;
 
 use fluent_bundle::FluentArgs;
 use fluent_syntax::ast::{Entry, Expression, InlineExpression, Pattern, PatternElement};
@@ -225,6 +226,7 @@ fn every_refusal_the_server_names_is_worded() {
         .chain(outline_contract::refused::EVERY)
         .chain(scenes_contract::refused::EVERY)
         .chain(refusals_contract::refused::EVERY)
+        .chain(rebuilds_contract::refused::EVERY)
         .chain(assets_contract::refused::EVERY)
         .chain(blocks_contract::refused::EVERY)
         .chain(readings_contract::refused::EVERY)
@@ -237,6 +239,66 @@ fn every_refusal_the_server_names_is_worded() {
         assert!(
             catalogue::knows(Language::English, &format!("refused-{kind}")),
             "{kind} is not worded"
+        );
+    }
+}
+
+/// The lists each feature rebuilds, by the feature that keeps them, as the server names them.
+/// The client cannot ask for them, so a list or feature added to a rebuild chore is added here too.
+const REBUILT_LISTS: [(&str, &[&str]); 14] = [
+    ("projects", &["project-catalog", "project-restatement"]),
+    ("scenes", &["scene-catalog"]),
+    ("ideas", &["idea-catalog"]),
+    ("boards", &["board-catalog"]),
+    ("outline", &["outline-catalog"]),
+    ("readings", &["reading-copy-catalog"]),
+    ("feedback", &["feedback-catalog", "watch-catalog"]),
+    (
+        "guests",
+        &[
+            "guest-invitation-catalog",
+            "guest-catalog",
+            "known-project-guest-catalog",
+            "guest-project-names",
+        ],
+    ),
+    (
+        "invitations",
+        &["invitation-catalog", "invitation-project-names"],
+    ),
+    ("assets", &["asset-project-names"]),
+    ("blocks", &["block-project-names"]),
+    (
+        "notifications",
+        &["notice-catalog", "notification-project-names"],
+    ),
+    ("members", &["member-catalog", "member-project-trash"]),
+    ("accounts", &["account-catalog", "account-project-trash"]),
+];
+
+/// The features a copy waits for while they send everything again.
+const COPIED_FROM: [&str; 1] = ["projects"];
+
+#[test]
+fn every_list_and_feature_a_rebuild_names_is_worded() {
+    // given: the names of every feature that rebuilds, of its lists and of the features copied from
+    let named = REBUILT_LISTS
+        .into_iter()
+        .flat_map(|(feature, lists)| {
+            iter::once(format!("rebuilds-feature-{feature}"))
+                .chain(lists.iter().map(|list| format!("rebuild-of-{list}")))
+        })
+        .chain(
+            COPIED_FROM
+                .into_iter()
+                .map(|owner| format!("rebuild-waiting-for-{owner}")),
+        );
+
+    // then: english words each of them
+    for key in named {
+        assert!(
+            catalogue::knows(Language::English, &key),
+            "{key} is not worded"
         );
     }
 }

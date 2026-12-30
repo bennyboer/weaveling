@@ -18,12 +18,11 @@ use crate::sweeping::{SWEEP_PROJECT, SweepProjectDTO};
 /// The blocks' copy of the names projects go by, rebuilt by the projects telling every project again.
 pub const PROJECT_NAMES: ProjectCopy = ProjectCopy::new(
     "block-project-names",
-    &[<RememberProjectsListener as KeptHandler>::NAME],
     0,
     CopyRebuilders {
-        chore: "rebuild-blocks-lists",
-        start: "start-blocks-rebuilds",
-        finish: "finish-blocks-rebuilds",
+        chore: "rebuild-block-lists",
+        start: "start-block-rebuilds",
+        finish: "finish-block-rebuilds",
     },
 );
 

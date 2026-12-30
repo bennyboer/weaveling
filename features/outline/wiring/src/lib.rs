@@ -16,7 +16,7 @@ use outline_messaging::{
     RememberStandingListener, TellStateListener,
 };
 use projects_support::{InMemoryKnownProjects, KnownProjects};
-use rebuilds_support::{InMemoryRebuildRuns, Keeping, RebuildLists, RebuildRuns};
+use rebuilds_support::{InMemoryRebuildRuns, RebuildLists, RebuildRuns, RebuildStores};
 use registry::{InMemoryRegistry, Registry};
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
@@ -102,7 +102,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         "rebuild-outline-lists",
         OutlineFeature::NAME,
         vec![Arc::new(OutlineCatalogRebuild::new(outlines.clone()))],
-        Keeping {
+        RebuildStores {
             runs: ports.rebuilds.clone(),
             transactions: ports.transactions.clone(),
             outbox: ports.outbox.clone(),

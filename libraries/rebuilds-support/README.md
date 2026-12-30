@@ -6,7 +6,7 @@ A list such as the scene catalog is kept from messages. When its shape changes, 
 
 **A list says how it is rebuilt by implementing `Rebuild`.**
 - `named()` is the list's own name, such as `scene-catalog`.
-- `listeners()` names the listeners that keep the list from what they hear, such as `catalogue-scene`. A finished rebuild lets go of the refusals they gave up before it started.
+- `listeners()` names the listeners that keep the list from what they hear, such as `catalogue-scene`. A finished rebuild settles the refusals they gave up before it started. A copy names none.
 - `shape()` is the shape the list has in this version. Raising it rebuilds the list by itself, once the version runs. A list never rebuilt counts as shape 0.
 - `about()` tells about how many entries the list keeps, for the progress bar.
 - `streams_after(after, at_most)` and `kept_after(after, at_most)` page through the ids of the streams and of the entries kept, in the order of their bytes. A PostgreSQL table keeps its ids `COLLATE "C"` so its order is the same.
@@ -27,6 +27,6 @@ A list such as the scene catalog is kept from messages. When its shape changes, 
 
 **A rebuild starts when it is asked for.** The rebuilds feature sends `rebuild.requested` for an operator, and a copy sends it to its owner. `RebuildLists::on_request(named)` is the listener that hears it in the feature keeping the list, such as `start-scene-rebuilds`. It starts the rebuild, and the chore walks it from the next round on. A request for another feature's list is left alone. A rebuild started at or after the request covers it, so a request heard twice starts one rebuild. A rebuild started before the request starts again, as what it did so far came before the request. It starts no earlier than the request, so a copy that asked can tell the restatement covers it.
 
-**Each change is told as `list-rebuild.changed`**, carrying the whole `ListRebuild`. Every list is also told once after an instance started, so the rebuilds feature knows every list. Each change counts `changes` up past the one before, so a change heard late does not undo a newer one.
+**Each change is told as `list-rebuild.changed`**, carrying the whole `ListRebuildDTO`. Every list is also told once after an instance started, so the rebuilds feature knows every list. Each change counts `changes` up past the one before, so a change heard late does not undo a newer one.
 
 **`RebuildRuns` keeps one run for each list**, in the table `rebuilds (list, changes, run)` in the feature's own database, with a migration ledger of its own, `_sqlx_migrations_rebuilds`. A run is kept only if its `changes` are still those it was read with. So the chore never writes over a rebuild an operator just started, and leaves that run for its next round. It comes on PostgreSQL, SQLite and in memory, held to one conformance suite.

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use outbox::{Origin, Outbox};
 use rebuilds_core::{AskingError, AskingForRebuilds};
-use rebuilds_support::RebuildRequest;
+use rebuilds_support::RebuildRequestDTO;
 use transactions::Transaction;
 
 const REQUEST: &str = "rebuild-request";
@@ -24,7 +24,7 @@ impl AskingForRebuilds for OutboxAsking {
     async fn ask(
         &self,
         transaction: &mut Transaction,
-        request: &RebuildRequest,
+        request: &RebuildRequestDTO,
     ) -> Result<(), AskingError> {
         self.outbox
             .enqueue_within(
@@ -53,7 +53,7 @@ mod tests {
         let clock = Arc::new(FixedClock::new(clock::at(5_000)));
         let heard = Arc::new(FakePublisher::default());
         let outbox = Arc::new(InMemoryOutbox::new(heard.clone(), clock.clone()));
-        let request = RebuildRequest {
+        let request = RebuildRequestDTO {
             list: "scene-catalog".to_owned(),
             by: StartedBy::Operator {
                 account: "account_1".to_owned(),
@@ -81,7 +81,7 @@ mod tests {
         let published = heard.heard();
         assert_eq!(published.len(), 1);
         assert_eq!(
-            RebuildRequest::in_message(&published[0]).expect("a request"),
+            rebuilds_support::rebuild_request_in(&published[0]).expect("a request"),
             request
         );
     }

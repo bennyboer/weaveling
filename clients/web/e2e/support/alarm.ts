@@ -39,6 +39,7 @@ export function refused(
     acknowledged = false,
     listener = "catalogue-idea",
     mayBeTriedAgain = true,
+    rebuiltSince = false,
   } = {},
 ) {
   return {
@@ -51,6 +52,7 @@ export function refused(
     given_up_at: "2026-10-10T09:01:00Z",
     acknowledged_at: acknowledged ? "2026-10-10T09:02:00Z" : null,
     may_be_tried_again: mayBeTriedAgain,
+    rebuilt_since: rebuiltSince,
   };
 }
 
@@ -84,7 +86,10 @@ export async function answeringRefusals(page: Page, held: () => Refused[]) {
       json: {
         refusals: matching.slice(0, Number(asked.get("at_most") ?? 20)),
         matching: matching.length,
-        too_old: matching.filter((refusal) => !refusal.may_be_tried_again).length,
+        too_old: matching.filter(
+          (refusal) => !refusal.rebuilt_since && !refusal.may_be_tried_again,
+        ).length,
+        settled: matching.filter((refusal) => refusal.rebuilt_since).length,
         listeners: [...counted]
           .sort(([one, many], [other, more]) => more - many || one.localeCompare(other))
           .map(([listener, refused]) => ({ listener, refused })),
