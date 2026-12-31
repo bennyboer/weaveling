@@ -15,7 +15,7 @@ use crate::catalog::{OutlineCatalog, OutlineSummary};
 use crate::error::OutlinesError;
 use crate::id::{OutlineId, SectionId};
 use crate::outline::{
-    Attachment, Outline, OutlineCommand, OutlineError, OutlineEvent, ProjectLink, Restoration,
+    Attachment, Outline, OutlineCommand, OutlineError, OutlineEvent, ProjectLink, REMEMBERED_FOR,
 };
 use crate::service::{self, Added, Changed, Open, OutlineService};
 use crate::title::SectionTitle;
@@ -250,30 +250,14 @@ impl OutlinesCore {
     pub async fn restore(
         &self,
         outline: &str,
-        restoration: Restoration,
+        section: SectionId,
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Changed, OutlinesError> {
-        let outline: OutlineId = outline.parse()?;
-        let project = self
-            .service
-            .latest(None, &outline)
-            .await?
-            .state
-            .project()
-            .clone();
-        self.assert_may(None, agent, Act::Write, &project, || {
-            service::not_found(&outline)
-        })
-        .await?;
-        for attachment in &restoration.attachments {
-            self.assert_not_of_another_project(attachment, &project)
-                .await?;
-        }
-
-        self.carry_out(
-            &outline,
-            OutlineCommand::Restore(restoration),
+        let at = self.clock.now();
+        self.write(
+            outline,
+            OutlineCommand::Restore { section, at },
             expected,
             agent,
         )
@@ -350,6 +334,9 @@ impl OutlinesCore {
             } else {
                 self.catalog
                     .remember(transaction, &OutlineSummary::of(*outline, &standing.state))
+                    .await?;
+                self.catalog
+                    .removed_since(transaction, *outline, standing.state.oldest_removal())
                     .await?;
             }
 
@@ -542,6 +529,34 @@ impl OutlinesCore {
             Err(OutlinesError::Events(ServiceError::Refused(OutlineError::Discarded))) => Ok(()),
             carried_out => carried_out,
         }
+    }
+
+    /// Has the outlines forget the sections they removed long enough ago, at most `at_most` outlines,
+    /// those that removed one first coming first, and compacts their events, so the titles are gone.
+    /// Each is catalogued again, which also mends one whose section came back meanwhile,
+    /// as the catalog does not hear sections added. Tells how many outlines it looked at.
+    pub async fn forget_removed_sections(&self, at_most: usize) -> Result<u64, OutlinesError> {
+        let now = self.clock.now();
+        let due = self
+            .catalog
+            .removed_by(now - REMEMBERED_FOR, at_most)
+            .await?;
+        for outline in &due {
+            let forgotten = transactions::retrying!(&*self.transactions, |transaction| {
+                self.service
+                    .forget_removed(transaction, outline, now)
+                    .await?;
+                self.catalogue(Some(transaction), outline).await
+            });
+            match forgotten {
+                Err(OutlinesError::Events(ServiceError::Refused(OutlineError::Discarded))) => {
+                    self.catalogue(None, outline).await?
+                }
+                carried_out => carried_out?,
+            }
+        }
+
+        Ok(u64::try_from(due.len()).unwrap_or(u64::MAX))
     }
 
     /// Forgets whole the outlines discarded before the time given, at most `at_most` of them:

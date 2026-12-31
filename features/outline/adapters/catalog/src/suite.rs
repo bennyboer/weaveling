@@ -117,6 +117,22 @@ impl<C: OutlineCatalog> Committing<'_, C> {
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
+    pub async fn removed_since(
+        &self,
+        outline: OutlineId,
+        since: Option<OffsetDateTime>,
+    ) -> Result<(), CatalogError> {
+        transactions::retrying!(self.transactions, |transaction| {
+            self.catalog
+                .removed_since(transaction, outline, since)
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(())
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
+
     pub async fn held_though_tombstoned(
         &self,
         outline: OutlineId,
@@ -658,6 +674,134 @@ pub async fn one_outline_letting_a_scene_go_leaves_the_others_holding_it(
             .expect("looking should succeed"),
         vec![keeping],
         "an index kept in both directions must not forget the outlines that still hold it"
+    );
+}
+
+pub async fn outlines_that_removed_a_section_long_ago_are_found_those_removed_first_first(
+    catalog: &Committing<'_, impl OutlineCatalog>,
+) {
+    // given: three outlines, each remembering a section removed at another time
+    let late = OutlineId::generate(clock::at(1_000));
+    let early = OutlineId::generate(clock::at(2_000));
+    let recent = OutlineId::generate(clock::at(3_000));
+    for (outline, since) in [(late, 200), (early, 100), (recent, 900)] {
+        catalog
+            .removed_since(outline, Some(clock::at(since)))
+            .await
+            .expect("keeping should succeed");
+    }
+
+    // when: those that removed one by a time between are asked for
+    let found = catalog
+        .uncommitted()
+        .removed_by(clock::at(500), 10)
+        .await
+        .expect("asking should succeed");
+
+    // then: the two that removed one by then come, the one that did first coming first
+    assert_eq!(found, vec![early, late]);
+    // and: no more come than asked for
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .removed_by(clock::at(500), 1)
+            .await
+            .expect("asking should succeed"),
+        vec![early]
+    );
+    // and: one that removed a section right at that time is found
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .removed_by(clock::at(100), 10)
+            .await
+            .expect("asking should succeed"),
+        vec![early]
+    );
+    // and: none is found by a time before
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .removed_by(clock::at(99), 10)
+            .await
+            .expect("asking should succeed"),
+        Vec::<OutlineId>::new()
+    );
+}
+
+pub async fn an_outline_that_remembers_no_removed_section_is_not_found_and_not_kept(
+    catalog: &Committing<'_, impl OutlineCatalog>,
+) {
+    // given: an outline that remembers a section removed long ago
+    let outline = OutlineId::generate(clock::at(1_000));
+    catalog
+        .removed_since(outline, Some(clock::at(100)))
+        .await
+        .expect("keeping should succeed");
+
+    // when: it remembers none any more
+    catalog
+        .removed_since(outline, None)
+        .await
+        .expect("keeping should succeed");
+
+    // then: it is not found
+    assert!(
+        catalog
+            .uncommitted()
+            .removed_by(clock::at(500), 10)
+            .await
+            .expect("asking should succeed")
+            .is_empty()
+    );
+    // and: nothing of it is kept
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .count()
+            .await
+            .expect("counting should succeed"),
+        0
+    );
+}
+
+pub async fn a_forgotten_outline_takes_its_removals_with_it(
+    catalog: &Committing<'_, impl OutlineCatalog>,
+) {
+    // given: an outline that remembers a section removed long ago
+    let outline = OutlineId::generate(clock::at(1_000));
+    catalog
+        .remember(&a_summary(outline, "project_1"))
+        .await
+        .expect("remembering should succeed");
+    catalog
+        .removed_since(outline, Some(clock::at(100)))
+        .await
+        .expect("keeping should succeed");
+
+    // when: it is forgotten
+    catalog
+        .forget(&outline, clock::at(5_000))
+        .await
+        .expect("forgetting should succeed");
+
+    // then: it is not found as removing anything
+    assert!(
+        catalog
+            .uncommitted()
+            .removed_by(clock::at(500), 10)
+            .await
+            .expect("asking should succeed")
+            .is_empty()
+    );
+    // and: nothing of it is kept
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .count()
+            .await
+            .expect("counting should succeed"),
+        0
     );
 }
 
@@ -1225,6 +1369,18 @@ macro_rules! conformance_tests {
             outline_tombstones_are_forgotten_oldest_first_and_at_most_so_many
         );
         $crate::catalog_conformance_case!($workbench, a_forgotten_outline_takes_its_scenes_with_it);
+        $crate::catalog_conformance_case!(
+            $workbench,
+            outlines_that_removed_a_section_long_ago_are_found_those_removed_first_first
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            an_outline_that_remembers_no_removed_section_is_not_found_and_not_kept
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_forgotten_outline_takes_its_removals_with_it
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             forgetting_an_outline_nobody_opened_is_harmless

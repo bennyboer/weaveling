@@ -14,7 +14,6 @@ use crate::shared::networking::working_copy::{Landed, WorkingCopy};
 use crate::writing::cursor_kept;
 use crate::writing::rearranged;
 use crate::writing::rearranged::Removed;
-use crate::writing::removals::Removal;
 use crate::writing::saving::Saving;
 use crate::writing::scene_copies::SceneCopies;
 use crate::writing::shaping::{Intent, Naming, Spot};
@@ -404,8 +403,8 @@ impl Structure {
         self.working.intended(Intent::Remove { section })
     }
 
-    pub fn restored(self, removal: Removal) -> Landed {
-        self.working.intended(Intent::Restore { removal })
+    pub fn restored(self, section: SectionId) -> Landed {
+        self.working.intended(Intent::Restore { section })
     }
 }
 

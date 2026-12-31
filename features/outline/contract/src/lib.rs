@@ -105,17 +105,6 @@ pub struct MoveSectionRequest {
     pub after: Option<String>,
 }
 
-/// A removed section to put back with its id: where it sat, its title, the sections that were inside it
-/// and what was attached to it, in their order.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct RestoreSectionRequest {
-    pub under: Option<String>,
-    pub after: Option<String>,
-    pub title: String,
-    pub children: Vec<String>,
-    pub attachments: Vec<AttachmentDTO>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct AttachRequest {
     pub attachment: AttachmentDTO,
@@ -173,13 +162,14 @@ pub mod refused {
     pub const WOULD_CONTAIN_ITSELF: &str = "section-would-contain-itself";
     pub const NO_SUCH_NEIGHBOUR: &str = "section-neighbour-not-found";
     pub const ALREADY_THERE: &str = "section-already-there";
+    pub const NOT_REMOVED: &str = "section-not-removed";
     pub const NOT_ATTACHED: &str = "not-in-the-outline";
     pub const DISCARDED: &str = "outline-discarded";
     pub const NOT_AN_AUTHOR: &str = "not-an-author";
 
     pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
 
-    pub const EVERY: [&str; 11] = [
+    pub const EVERY: [&str; 13] = [
         ID_INVALID,
         TITLE_CONTROL_CHARACTER,
         TITLE_TOO_LONG,
@@ -187,6 +177,8 @@ pub mod refused {
         NO_SUCH_SECTION,
         WOULD_CONTAIN_ITSELF,
         NO_SUCH_NEIGHBOUR,
+        ALREADY_THERE,
+        NOT_REMOVED,
         NOT_ATTACHED,
         DISCARDED,
         NOT_AN_AUTHOR,

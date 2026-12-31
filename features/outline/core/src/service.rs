@@ -203,6 +203,41 @@ impl OutlineService {
         Ok(())
     }
 
+    /// Forgets, as the system, the removed sections the outline remembers for long enough by `at`,
+    /// then compacts its events into one snapshot and forgets the messages already sent of them,
+    /// so that their titles are gone from both. Tells whether there were any to forget.
+    pub async fn forget_removed(
+        &self,
+        transaction: &mut Transaction,
+        outline: &OutlineId,
+        at: OffsetDateTime,
+    ) -> Result<bool, OutlinesError> {
+        let aggregate = AggregateId::from(outline);
+        let Some(forgotten) = self
+            .events
+            .execute_if_any(
+                transaction,
+                &aggregate,
+                OutlineCommand::ForgetRemoved { at },
+                &Agent::System,
+            )
+            .await?
+        else {
+            return Ok(false);
+        };
+        if forgotten.events.is_empty() {
+            return Ok(false);
+        }
+        self.events
+            .compact(transaction, &aggregate, &Agent::System)
+            .await?;
+        self.events
+            .forget_published(transaction, &aggregate)
+            .await?;
+
+        Ok(true)
+    }
+
     pub fn new_section(&self) -> SectionId {
         SectionId::generate(self.clock.now())
     }

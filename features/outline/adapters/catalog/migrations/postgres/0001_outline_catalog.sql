@@ -19,3 +19,10 @@ CREATE TABLE outline_index_versions (
     outline     TEXT COLLATE "C" PRIMARY KEY,
     version     BIGINT           NOT NULL
 );
+
+CREATE TABLE outline_removals (
+    outline     TEXT COLLATE "C" PRIMARY KEY,
+    since       BIGINT NOT NULL
+);
+
+CREATE INDEX outline_removals_by_since ON outline_removals (since, outline);

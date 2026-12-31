@@ -6,21 +6,27 @@ use eventsourcing::{Aggregate, AggregateContext, AggregateId, EventMetadata, Ver
 
 use crate::id::SectionId;
 use crate::outline::{
-    Attachment, KIND, Outline, OutlineCommand, OutlineError, OutlineEvent, Restoration, SceneLink,
+    Attachment, KIND, Outline, OutlineCommand, OutlineError, OutlineEvent, REMEMBERED_FOR,
+    REMEMBERED_REMOVALS, SceneLink,
 };
 use crate::title::SectionTitle;
+use time::OffsetDateTime;
 
 thread_local! {
     static MINTED: RefCell<HashMap<String, SectionId>> = RefCell::new(HashMap::new());
 }
 
 fn a_metadata() -> EventMetadata {
+    crate::outline_tests::a_metadata_at(clock::at(1_000))
+}
+
+fn a_metadata_at(occurred_at: OffsetDateTime) -> EventMetadata {
     EventMetadata {
         aggregate: AggregateId::from("outline_1"),
         kind: KIND,
         version: Version::of(1),
         agent: eventsourcing::an_author(),
-        occurred_at: clock::at(1_000),
+        occurred_at,
         is_snapshot: false,
         context: AggregateContext::default(),
     }
@@ -75,13 +81,18 @@ impl Book {
     }
 
     fn does(&mut self, command: OutlineCommand) -> Vec<OutlineEvent> {
+        self.does_at(command, clock::at(1_000))
+    }
+
+    fn does_at(&mut self, command: OutlineCommand, at: OffsetDateTime) -> Vec<OutlineEvent> {
         let happened = self
             .outline
             .decide(command, &eventsourcing::an_author())
             .expect("the command should be accepted");
 
         for event in &happened {
-            self.outline.apply(event, &a_metadata());
+            self.outline
+                .apply(event, &crate::outline_tests::a_metadata_at(at));
         }
 
         happened
@@ -622,14 +633,10 @@ fn removing_a_section_returns_its_scenes_to_the_pool_rather_than_losing_them() {
     assert_eq!(book.outline.section_holding(&a_scene("arrival")), None);
 }
 
-fn restoring(named: &str, under: Option<&str>, after: Option<&str>) -> Restoration {
-    Restoration {
+fn restoring(named: &str) -> OutlineCommand {
+    OutlineCommand::Restore {
         section: a_section(named),
-        under: under.map(a_section),
-        after: after.map(a_section),
-        title: a_title(named),
-        children: Vec::new(),
-        attachments: Vec::new(),
+        at: clock::at(2_000),
     }
 }
 
@@ -646,12 +653,8 @@ fn a_removed_section_is_restored_with_its_id_its_children_and_what_was_attached_
         section: a_section("Part One"),
     });
 
-    // when: it is restored as it was
-    let happened = book.does(OutlineCommand::Restore(Restoration {
-        children: vec![a_section("Chapter 1"), a_section("Chapter 2")],
-        attachments: vec![a_scene("arrival"), an_idea("loom")],
-        ..restoring("Part One", None, None)
-    }));
+    // when: it is restored
+    let happened = book.does(crate::outline_tests::restoring("Part One"));
 
     // then: the book is shaped as before
     assert_eq!(
@@ -704,44 +707,287 @@ fn a_removed_section_is_restored_with_its_id_its_children_and_what_was_attached_
 }
 
 #[test]
-fn a_section_still_there_cannot_be_restored() {
-    // given: a part
-    let mut book = Book::started();
-    book.adds("Part One", None, None);
-
-    // when: it is restored
-    let refused = book.refuses(OutlineCommand::Restore(restoring("Part One", None, None)));
-
-    // then: it is refused as already there
-    assert_eq!(refused, OutlineError::AlreadyThere);
-}
-
-#[test]
-fn a_section_cannot_be_restored_around_the_section_it_goes_into() {
-    // given: a part with a chapter, the chapter's subsection removed
+fn a_removed_section_is_restored_under_its_parent_after_its_elder_sibling() {
+    // given: a part with three chapters, the middle one removed
     let mut book = Book::started();
     book.adds("Part One", None, None);
     book.adds("Chapter 1", Some("Part One"), None);
-    book.adds("Scene notes", Some("Chapter 1"), None);
+    book.adds("Chapter 2", Some("Part One"), Some("Chapter 1"));
+    book.adds("Chapter 3", Some("Part One"), Some("Chapter 2"));
     book.does(OutlineCommand::Remove {
-        section: a_section("Scene notes"),
+        section: a_section("Chapter 2"),
     });
 
-    // when: it is restored under the chapter, taking the part inside it
-    let refused = book.refuses(OutlineCommand::Restore(Restoration {
-        children: vec![a_section("Part One")],
-        ..restoring("Scene notes", Some("Chapter 1"), None)
-    }));
+    // when: it is restored
+    book.does(crate::outline_tests::restoring("Chapter 2"));
 
-    // then: it is refused, as the part would hold itself
-    assert_eq!(refused, OutlineError::WouldContainItself);
-    // and: nothing changed
+    // then: it sits where it sat
     assert_eq!(
         book.shape(),
         shaped(
             "
             Part One
               Chapter 1
+              Chapter 2
+              Chapter 3
+            "
+        )
+    );
+}
+
+#[test]
+fn a_section_still_there_cannot_be_restored() {
+    // given: a part
+    let mut book = Book::started();
+    book.adds("Part One", None, None);
+
+    // when: it is restored
+    let refused = book.refuses(crate::outline_tests::restoring("Part One"));
+
+    // then: it is refused as already there
+    assert_eq!(refused, OutlineError::AlreadyThere);
+}
+
+#[test]
+fn a_section_never_removed_cannot_be_restored() {
+    // given: a part
+    let mut book = Book::started();
+    book.adds("Part One", None, None);
+
+    // when: a section it never held is restored
+    let refused = book.refuses(crate::outline_tests::restoring("Made up"));
+
+    // then: it is refused as never removed
+    assert_eq!(refused, OutlineError::NotRemoved);
+}
+
+#[test]
+fn a_restored_section_is_forgotten() {
+    // given: a part, removed and restored
+    let mut book = Book::started();
+    book.adds("Part One", None, None);
+    book.does(OutlineCommand::Remove {
+        section: a_section("Part One"),
+    });
+    book.does(crate::outline_tests::restoring("Part One"));
+
+    // then: the outline no longer remembers it as removed
+    assert!(book.outline.removed().is_empty());
+}
+
+#[test]
+fn a_section_removed_too_long_ago_cannot_be_restored() {
+    // given: a part, removed
+    let mut book = Book::started();
+    book.adds("Part One", None, None);
+    book.does_at(
+        OutlineCommand::Remove {
+            section: a_section("Part One"),
+        },
+        clock::at(1_000),
+    );
+
+    // when: it is restored once it was remembered as long as it is
+    let refused = book.refuses(OutlineCommand::Restore {
+        section: a_section("Part One"),
+        at: clock::at(1_000) + REMEMBERED_FOR,
+    });
+
+    // then: it is refused as no longer removed
+    assert_eq!(refused, OutlineError::NotRemoved);
+}
+
+#[test]
+fn removing_a_section_forgets_those_removed_too_long_before() {
+    // given: a part removed, and long after, a chapter removed
+    let mut book = Book::started();
+    book.adds("Part One", None, None);
+    book.adds("Chapter 1", None, Some("Part One"));
+    book.does_at(
+        OutlineCommand::Remove {
+            section: a_section("Part One"),
+        },
+        clock::at(1_000),
+    );
+    book.does_at(
+        OutlineCommand::Remove {
+            section: a_section("Chapter 1"),
+        },
+        clock::at(1_000) + REMEMBERED_FOR,
+    );
+
+    // then: the outline remembers only the chapter
+    assert_eq!(
+        book.outline
+            .removed()
+            .iter()
+            .map(|removed| removed.section)
+            .collect::<Vec<_>>(),
+        vec![a_section("Chapter 1")]
+    );
+}
+
+#[test]
+fn the_oldest_removed_section_is_forgotten_when_too_many_are_remembered() {
+    // given: one more section than the outline remembers, each removed
+    let mut book = Book::started();
+    let named: Vec<String> = (0..=REMEMBERED_REMOVALS)
+        .map(|nth| format!("Section {nth}"))
+        .collect();
+    for (nth, each) in named.iter().enumerate() {
+        book.adds(
+            each,
+            None,
+            nth.checked_sub(1).map(|elder| named[elder].as_str()),
+        );
+    }
+    for each in &named {
+        book.does(OutlineCommand::Remove {
+            section: a_section(each),
+        });
+    }
+
+    // when: the first is restored
+    let refused = book.refuses(crate::outline_tests::restoring(&named[0]));
+
+    // then: it is refused as no longer removed
+    assert_eq!(refused, OutlineError::NotRemoved);
+    // and: the second still is restored
+    book.does(crate::outline_tests::restoring(&named[1]));
+}
+
+#[test]
+fn a_section_removed_by_the_snapshot_is_restored_from_it() {
+    // given: a part with a chapter and a scene, removed
+    let mut book = Book::started();
+    book.adds("Part One", None, None);
+    book.adds("Chapter 1", Some("Part One"), None);
+    book.attaches_scene("arrival", "Part One");
+    book.does(OutlineCommand::Remove {
+        section: a_section("Part One"),
+    });
+
+    // when: an outline is raised from its snapshot, and the part restored there
+    let mut rebuilt = Book {
+        outline: Outline::from_first(&book.outline.snapshot(), &a_metadata())
+            .expect("a snapshot should raise an outline"),
+    };
+    rebuilt.does(crate::outline_tests::restoring("Part One"));
+
+    // then: the part is back with its chapter and its scene
+    assert_eq!(
+        rebuilt.shape(),
+        shaped(
+            "
+            Part One
+              Chapter 1
+            "
+        )
+    );
+    // and: its scene is back
+    assert_eq!(
+        rebuilt.outline.attachments_in(&a_section("Part One")),
+        vec![a_scene("arrival")]
+    );
+}
+
+#[test]
+fn the_sections_removed_long_enough_ago_are_forgotten_and_the_others_kept() {
+    // given: a part removed, and a day later a chapter
+    let mut book = Book::started();
+    book.adds("Part One", None, None);
+    book.adds("Chapter 1", None, Some("Part One"));
+    book.does_at(
+        OutlineCommand::Remove {
+            section: a_section("Part One"),
+        },
+        clock::at(1_000),
+    );
+    book.does_at(
+        OutlineCommand::Remove {
+            section: a_section("Chapter 1"),
+        },
+        clock::at(1_000) + time::Duration::DAY,
+    );
+
+    // when: what was removed long enough ago is forgotten, the part's time having come
+    let happened = book.does(OutlineCommand::ForgetRemoved {
+        at: clock::at(1_000) + REMEMBERED_FOR,
+    });
+
+    // then: only the part is forgotten
+    assert_eq!(
+        happened,
+        vec![OutlineEvent::RemovedForgotten {
+            sections: vec![a_section("Part One")],
+        }]
+    );
+    // and: the chapter is still restored
+    book.does(OutlineCommand::Restore {
+        section: a_section("Chapter 1"),
+        at: clock::at(1_000) + REMEMBERED_FOR,
+    });
+    // and: the outline remembers no removed section any more
+    assert_eq!(book.outline.oldest_removal(), None);
+}
+
+#[test]
+fn forgetting_with_nothing_removed_long_enough_ago_changes_nothing() {
+    // given: a part removed
+    let mut book = Book::started();
+    book.adds("Part One", None, None);
+    book.does_at(
+        OutlineCommand::Remove {
+            section: a_section("Part One"),
+        },
+        clock::at(1_000),
+    );
+
+    // when: what was removed long enough ago is forgotten, a moment too early
+    let happened = book.does(OutlineCommand::ForgetRemoved {
+        at: clock::at(999) + REMEMBERED_FOR,
+    });
+
+    // then: nothing happens
+    assert!(happened.is_empty());
+    // and: the outline still remembers the part since it was removed
+    assert_eq!(book.outline.oldest_removal(), Some(clock::at(1_000)));
+}
+
+#[test]
+fn a_section_cannot_be_restored_around_the_section_it_goes_into() {
+    // given: a part, a chapter with notes in it removed, the notes moved out
+    //        and the part moved into the notes
+    let mut book = Book::started();
+    book.adds("Part One", None, None);
+    book.adds("Chapter 1", Some("Part One"), None);
+    book.adds("Notes", Some("Chapter 1"), None);
+    book.does(OutlineCommand::Remove {
+        section: a_section("Chapter 1"),
+    });
+    book.does(OutlineCommand::Move {
+        section: a_section("Notes"),
+        under: None,
+        after: Some(a_section("Part One")),
+    });
+    book.does(OutlineCommand::Move {
+        section: a_section("Part One"),
+        under: Some(a_section("Notes")),
+        after: None,
+    });
+
+    // when: the chapter is restored under the part, taking the notes back in
+    let refused = book.refuses(crate::outline_tests::restoring("Chapter 1"));
+
+    // then: it is refused, as the notes would hold themselves
+    assert_eq!(refused, OutlineError::WouldContainItself);
+    // and: nothing changed
+    assert_eq!(
+        book.shape(),
+        shaped(
+            "
+            Notes
+              Part One
             "
         )
     );
@@ -900,6 +1146,13 @@ fn a_discarded_outline_refuses_everything() {
             title: a_title("Renamed"),
         },
         OutlineCommand::Remove { section: chapter },
+        OutlineCommand::Restore {
+            section: chapter,
+            at: clock::at(2_000),
+        },
+        OutlineCommand::ForgetRemoved {
+            at: clock::at(2_000),
+        },
         OutlineCommand::Discard,
     ] {
         assert_eq!(

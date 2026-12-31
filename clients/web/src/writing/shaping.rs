@@ -7,7 +7,6 @@ use crate::projects::model::ProjectId;
 use crate::scenes::model::SceneId;
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::working_copy;
-use crate::writing::removals::Removal;
 use crate::writing::scene_copies::SceneCopies;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,7 +45,7 @@ pub(super) enum Intent {
         section: SectionId,
     },
     Restore {
-        removal: Removal,
+        section: SectionId,
     },
 }
 
@@ -148,7 +147,7 @@ impl Intent {
                 return Self::read(project).await;
             }
             Self::Remove { section } => service::remove(&on.id, section, version).await?,
-            Self::Restore { removal } => service::restore(removal.restoration(on)).await?,
+            Self::Restore { section } => service::restore(&on.id, section, version).await?,
         };
 
         match on.fits(&told) {

@@ -23,6 +23,10 @@ use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
 use wiring::{Context, EventSourced, Feature, Heard, Snapshots, Wired};
 
+use crate::forgetting::ForgetRemovedSections;
+
+mod forgetting;
+
 pub const LIVE: &str = "broadcast-outline-changes";
 
 pub struct Ports {
@@ -159,6 +163,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             )),
             Arc::new(hearing.forgetting("forget-old-outline-hearings", context.clock.clone())),
             Arc::new(rebuild_lists),
+            Arc::new(ForgetRemovedSections::new(outlines.clone())),
         ])
 }
 
@@ -395,8 +400,8 @@ mod tests {
         }
 
         // when: its chores are handed over
-        let [ended, chore, hearings, rebuilding] = wired.chores.as_slice() else {
-            panic!("the feature hands over four chores");
+        let [ended, chore, hearings, rebuilding, removed] = wired.chores.as_slice() else {
+            panic!("the feature hands over five chores");
         };
 
         // then: one forgets the outlines discarded long ago
@@ -405,6 +410,8 @@ mod tests {
         assert_eq!(hearings.named(), "forget-old-outline-hearings");
         // and: one rebuilds its lists
         assert_eq!(rebuilding.named(), "rebuild-outline-lists");
+        // and: one forgets the sections removed long ago
+        assert_eq!(removed.named(), "forget-removed-sections");
         // and: the other forgets only the long gone tombstone, no membership having ended
         assert_eq!(chore.named(), "forget-old-outline-tombstones");
         assert_eq!(

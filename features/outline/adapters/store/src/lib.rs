@@ -1,7 +1,8 @@
 use eventsourcing::Codec;
+use ids::OffsetDateTime;
 use outline_core::{
-    Attachment, IdeaLink, OutlineEvent, PlacedSection, ProjectLink, SceneLink, SectionId,
-    SectionTitle,
+    Attachment, IdeaLink, OutlineEvent, PlacedSection, ProjectLink, RemovedSection, SceneLink,
+    SectionId, SectionTitle,
 };
 use serde::{Deserialize, Serialize};
 
@@ -43,12 +44,27 @@ enum StoredOutlineEvent {
         attachment: StoredAttachment,
         from: String,
     },
+    RemovedForgotten {
+        sections: Vec<String>,
+    },
     Discarded,
     Snapshotted {
         project: String,
         sections: Vec<StoredPlacedSection>,
+        removed: Vec<StoredRemovedSection>,
         discarded: bool,
     },
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredRemovedSection {
+    section: String,
+    under: Option<String>,
+    after: Option<String>,
+    title: String,
+    children: Vec<String>,
+    attachments: Vec<StoredAttachment>,
+    removed_at: i128,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -87,6 +103,7 @@ impl From<StoredAttachment> for Attachment {
 pub enum Unreadable {
     Section(ids::InvalidId),
     Title(outline_core::InvalidSectionTitle),
+    Time(i128),
 }
 
 pub fn codec() -> Codec<OutlineEvent> {
@@ -151,6 +168,49 @@ impl TryFrom<StoredPlacedSection> for PlacedSection {
     }
 }
 
+impl From<&RemovedSection> for StoredRemovedSection {
+    fn from(removed: &RemovedSection) -> Self {
+        Self {
+            section: to_text(&removed.section),
+            under: removed.under.as_ref().map(to_text),
+            after: removed.after.as_ref().map(to_text),
+            title: removed.title.as_str().to_owned(),
+            children: removed.children.iter().map(to_text).collect(),
+            attachments: removed
+                .attachments
+                .iter()
+                .map(StoredAttachment::from)
+                .collect(),
+            removed_at: removed.removed_at.unix_timestamp_nanos(),
+        }
+    }
+}
+
+impl TryFrom<StoredRemovedSection> for RemovedSection {
+    type Error = Unreadable;
+
+    fn try_from(stored: StoredRemovedSection) -> Result<Self, Self::Error> {
+        Ok(Self {
+            section: to_section(&stored.section)?,
+            under: maybe_section(stored.under)?,
+            after: maybe_section(stored.after)?,
+            title: to_title(&stored.title)?,
+            children: stored
+                .children
+                .iter()
+                .map(|child| to_section(child))
+                .collect::<Result<_, _>>()?,
+            attachments: stored
+                .attachments
+                .into_iter()
+                .map(Attachment::from)
+                .collect(),
+            removed_at: OffsetDateTime::from_unix_timestamp_nanos(stored.removed_at)
+                .map_err(|_| Unreadable::Time(stored.removed_at))?,
+        })
+    }
+}
+
 impl From<&OutlineEvent> for StoredOutlineEvent {
     fn from(event: &OutlineEvent) -> Self {
         match event {
@@ -203,14 +263,19 @@ impl From<&OutlineEvent> for StoredOutlineEvent {
                 attachment: StoredAttachment::from(attachment),
                 from: to_text(from),
             },
+            OutlineEvent::RemovedForgotten { sections } => Self::RemovedForgotten {
+                sections: sections.iter().map(to_text).collect(),
+            },
             OutlineEvent::Discarded => Self::Discarded,
             OutlineEvent::Snapshotted {
                 project,
                 sections,
+                removed,
                 discarded,
             } => Self::Snapshotted {
                 project: project.as_str().to_owned(),
                 sections: sections.iter().map(StoredPlacedSection::from).collect(),
+                removed: removed.iter().map(StoredRemovedSection::from).collect(),
                 discarded: *discarded,
             },
         }
@@ -274,16 +339,27 @@ impl TryFrom<StoredOutlineEvent> for OutlineEvent {
                 attachment: Attachment::from(attachment),
                 from: to_section(&from)?,
             },
+            StoredOutlineEvent::RemovedForgotten { sections } => Self::RemovedForgotten {
+                sections: sections
+                    .iter()
+                    .map(|section| to_section(section))
+                    .collect::<Result<_, _>>()?,
+            },
             StoredOutlineEvent::Discarded => Self::Discarded,
             StoredOutlineEvent::Snapshotted {
                 project,
                 sections,
+                removed,
                 discarded,
             } => Self::Snapshotted {
                 project: ProjectLink::from(project),
                 sections: sections
                     .into_iter()
                     .map(PlacedSection::try_from)
+                    .collect::<Result<Vec<_>, _>>()?,
+                removed: removed
+                    .into_iter()
+                    .map(RemovedSection::try_from)
                     .collect::<Result<Vec<_>, _>>()?,
                 discarded,
             },
@@ -294,7 +370,6 @@ impl TryFrom<StoredOutlineEvent> for OutlineEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ids::OffsetDateTime;
 
     fn round_trip(event: OutlineEvent) -> OutlineEvent {
         let codec = codec();
@@ -368,6 +443,9 @@ mod tests {
                 attachment: Attachment::idea("idea_1"),
                 from: chapter,
             },
+            OutlineEvent::RemovedForgotten {
+                sections: vec![part, chapter],
+            },
             OutlineEvent::Snapshotted {
                 project: ProjectLink::from("project_1"),
                 sections: vec![
@@ -388,6 +466,15 @@ mod tests {
                         ],
                     },
                 ],
+                removed: vec![RemovedSection {
+                    section: a_section(3_000),
+                    under: Some(part),
+                    after: Some(chapter),
+                    title: a_title("Chapter Two"),
+                    children: vec![a_section(4_000)],
+                    attachments: vec![Attachment::scene("scene_3")],
+                    removed_at: OffsetDateTime::UNIX_EPOCH + ids::Duration::nanoseconds(5_000_001),
+                }],
                 discarded: false,
             },
         ] {
@@ -411,6 +498,7 @@ mod tests {
                     ],
                 })
                 .collect(),
+            removed: Vec::new(),
             discarded: false,
         };
 

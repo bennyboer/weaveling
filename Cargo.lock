@@ -8786,6 +8786,7 @@ version = "0.1.0"
 name = "weaveling-outline-wiring"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "sqlx",
  "time",
  "tokio",

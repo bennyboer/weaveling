@@ -38,6 +38,11 @@ async fn the_outlines_put_back_are_listed_and_hold_their_attachments_as_they_did
         .holds(&mut transaction, second.id, 1, std::slice::from_ref(&scene))
         .await
         .expect("holding should succeed");
+    // and: the second remembering a section removed long ago
+    catalog
+        .removed_since(&mut transaction, second.id, Some(clock::at(100)))
+        .await
+        .expect("keeping should succeed");
     transaction
         .finish()
         .await
@@ -88,6 +93,14 @@ async fn the_outlines_put_back_are_listed_and_hold_their_attachments_as_they_did
             .expect("asking should succeed"),
         vec![first.id]
     );
+    // and: the second is still found as having removed a section long ago
+    assert_eq!(
+        begun_anew
+            .removed_by(clock::at(500), 10)
+            .await
+            .expect("asking should succeed"),
+        vec![second.id]
+    );
     // and: both hold the same
     assert_eq!(begun_anew.held(), catalog.held());
 }
@@ -113,7 +126,8 @@ fn an_index_of_an_outline_whose_id_does_not_parse_is_unreadable() {
     let put_back = catalog.put_back(json!({
         "outlines": [],
         "attachments": [],
-        "indexed": [{ "outline": "nonsense", "as_of": 1 }]
+        "indexed": [{ "outline": "nonsense", "as_of": 1 }],
+        "removals": []
     }));
 
     // then: it is refused

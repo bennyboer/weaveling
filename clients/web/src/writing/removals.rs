@@ -4,7 +4,6 @@ use leptos::prelude::*;
 use leptos::task;
 
 use crate::outline::model::{Attachment, Outline, SectionId};
-use crate::outline::service::Restoration;
 use crate::scenes::model::SceneId;
 use crate::shared::components::toasts::Answer;
 use crate::shared::networking::working_copy::Landed;
@@ -15,8 +14,9 @@ use crate::writing::scene_moves::SceneMove;
 use crate::writing::structure::Structure;
 use crate::writing::walk::Stop;
 
-/// A section as it was when it was removed, enough to put it back with its id:
-/// where it sat, its title, the sections inside it and what was attached to it.
+/// A section as it was when it was removed: where it sat, its title, the sections inside it
+/// and what was attached to it. The server remembers it too and restores it by its id;
+/// this is kept to tell whether the book still fits around it, and to name it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Removal {
     section: SectionId,
@@ -43,20 +43,6 @@ impl Removal {
             children: sections.children_of(section).to_vec(),
             attachments: sections.attachments_in(section).to_vec(),
         })
-    }
-
-    /// The restoring of the section, decided on the book as it stands.
-    pub fn restoration<'a>(&'a self, on: &'a Outline) -> Restoration<'a> {
-        Restoration {
-            outline: &on.id,
-            section: &self.section,
-            under: self.under.clone(),
-            after: self.after.clone(),
-            title: &self.title,
-            children: &self.children,
-            attachments: &self.attachments,
-            on: on.version,
-        }
     }
 
     fn scenes(&self) -> Vec<SceneId> {
@@ -143,7 +129,7 @@ fn walked(desk: WritingDesk, removing: &Removing, walking: Walking) -> Vec<Lande
                 .sections
                 .iter()
                 .rev()
-                .map(|removal| desk.structure.restored(removal.clone()))
+                .map(|removal| desk.structure.restored(removal.section.clone()))
                 .collect();
             let put_back = removing
                 .scenes

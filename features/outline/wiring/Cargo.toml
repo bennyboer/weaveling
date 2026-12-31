@@ -5,6 +5,7 @@ edition.workspace = true
 
 [dependencies]
 time = { workspace = true }
+async-trait = { workspace = true }
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 sqlx = { workspace = true, optional = true }
 

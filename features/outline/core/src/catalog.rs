@@ -31,6 +31,7 @@ impl CatalogError {
 /// `outline_summaries` keeps which project each outline belongs to.
 /// `outline_attachments` keeps which scenes and ideas each outline holds.
 /// `outline_index_versions` keeps the version each outline's attachments were read at.
+/// `outline_removals` keeps since when each outline remembers a removed section.
 /// The tombstones of what is gone, of kinds `outline`, `scene` and `idea`, are laid in the shared `tombstones` table.
 /// Kept to find an outline by its project, and the outlines that hold something.
 /// Cleaned up: `catalogue-outline` forgets an outline once it is discarded.
@@ -38,6 +39,8 @@ impl CatalogError {
 /// `discard-outlines-of-deleted-project` discards the outline of a deleted project.
 /// `forget-old-outline-tombstones` forgets old tombstones.
 /// `forget-ended-outlines` forgets an outline's index version with its events, 90 days after it was discarded.
+/// `catalogue-outline` keeps since when an outline remembers a removed section as one is removed;
+/// `forget-removed-sections` forgets it with the sections, 30 days after they were removed.
 #[async_trait]
 pub trait OutlineCatalog: Send + Sync {
     /// Keeps an outline's summary, unless its tombstone is laid.
@@ -96,6 +99,23 @@ pub trait OutlineCatalog: Send + Sync {
         transaction: &mut Transaction,
         outline: OutlineId,
     ) -> Result<Vec<Attachment>, CatalogError>;
+
+    /// Keeps since when the outline remembers a removed section, the one removed first,
+    /// or forgets it where the outline remembers none.
+    async fn removed_since(
+        &self,
+        transaction: &mut Transaction,
+        outline: OutlineId,
+        since: Option<OffsetDateTime>,
+    ) -> Result<(), CatalogError>;
+
+    /// The outlines that remember a section removed at or before the time given, at most `at_most` of them,
+    /// those that remember one removed first coming first.
+    async fn removed_by(
+        &self,
+        by: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<OutlineId>, CatalogError>;
 
     /// Forgets the version the outline's attachments were read at, as its events are forgotten.
     async fn forget_index_version(

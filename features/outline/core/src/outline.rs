@@ -8,6 +8,7 @@ use eventsourcing::{
 };
 use limits::{Limit, LimitReached};
 use thiserror::Error;
+use time::{Duration, OffsetDateTime};
 
 use crate::id::{OutlineId, SectionId};
 use crate::title::SectionTitle;
@@ -19,6 +20,12 @@ pub const SECTIONS_PER_OUTLINE: Limit = Limit::of("sections in one outline", 5_0
 
 /// How deep sections may lie within each other, a section at the top lying one deep.
 pub const SECTION_DEPTH: Limit = Limit::of("levels of sections", 10);
+
+/// How many removed sections an outline remembers at most, to restore them; it forgets the oldest first.
+pub const REMEMBERED_REMOVALS: usize = 100;
+
+/// How long an outline remembers a removed section, to restore it.
+pub const REMEMBERED_FOR: Duration = Duration::days(30);
 
 impl From<&OutlineId> for AggregateId {
     fn from(id: &OutlineId) -> Self {
@@ -35,6 +42,7 @@ const SECTION_DEMOTED: EventName = EventName::of("SECTION_DEMOTED");
 const SECTION_REMOVED: EventName = EventName::of("SECTION_REMOVED");
 const ATTACHED: EventName = EventName::of("ATTACHED");
 const DETACHED: EventName = EventName::of("DETACHED");
+const REMOVED_FORGOTTEN: EventName = EventName::of("REMOVED_FORGOTTEN");
 const DISCARDED: EventName = EventName::of("DISCARDED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
@@ -86,7 +94,13 @@ pub enum OutlineCommand {
     Remove {
         section: SectionId,
     },
-    Restore(Restoration),
+    Restore {
+        section: SectionId,
+        at: OffsetDateTime,
+    },
+    ForgetRemoved {
+        at: OffsetDateTime,
+    },
     Attach {
         attachment: Attachment,
         to: SectionId,
@@ -97,16 +111,18 @@ pub enum OutlineCommand {
     },
 }
 
-/// A removed section put back with its id: under a section and after a sibling, with its title,
-/// the sections that were inside it and what was attached to it, in their order.
+/// A section the outline removed, as it was right before: under which section and after which sibling
+/// it sat, its title, the sections inside it and what was attached to it, in their order.
+/// The outline remembers it so that it can put the section back with its id.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Restoration {
+pub struct RemovedSection {
     pub section: SectionId,
     pub under: Option<SectionId>,
     pub after: Option<SectionId>,
     pub title: SectionTitle,
     pub children: Vec<SectionId>,
     pub attachments: Vec<Attachment>,
+    pub removed_at: OffsetDateTime,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -147,10 +163,14 @@ pub enum OutlineEvent {
         attachment: Attachment,
         from: SectionId,
     },
+    RemovedForgotten {
+        sections: Vec<SectionId>,
+    },
     Discarded,
     Snapshotted {
         project: ProjectLink,
         sections: Vec<PlacedSection>,
+        removed: Vec<RemovedSection>,
         discarded: bool,
     },
 }
@@ -158,6 +178,9 @@ pub enum OutlineEvent {
 /// Personal data: what the author wrote, as the titles of the sections.
 /// Its events also say which account made each change.
 /// Kept so that authors can shape their book.
+/// A removed section is remembered as it was, title included, so that it can be restored.
+/// `forget-removed-sections` forgets it 30 days after it was removed,
+/// and compacts the events, so that its title is gone from them too.
 /// Cleaned up: `discard-outlines-of-deleted-project` discards it once its project is deleted.
 /// `forget-ended-outlines` forgets its events, and with them every title, 90 days after it was discarded.
 /// It lets go of its project's key with them.
@@ -165,6 +188,7 @@ pub enum OutlineEvent {
 pub struct Outline {
     project: ProjectLink,
     sections_tree: Tree<SectionId, SectionTitle, Attachment>,
+    removed: Vec<RemovedSection>,
     discarded: bool,
 }
 
@@ -178,6 +202,8 @@ pub enum OutlineError {
     NoSuchSection,
     #[error("this section is already in the outline")]
     AlreadyThere,
+    #[error("this section was not removed from the outline lately")]
+    NotRemoved,
     #[error("a section cannot be moved inside itself")]
     WouldContainItself,
     #[error("there is nothing at that place to sit after")]
@@ -389,17 +415,78 @@ impl Outline {
             .collect()
     }
 
-    /// Adds the section with its id, moves the sections that were inside it back in, and attaches
-    /// what was attached to it, each told by the event it would be told by on its own.
-    fn restored(&self, restoration: Restoration) -> Result<Vec<OutlineEvent>, OutlineError> {
-        let Restoration {
-            section,
+    /// The sections the outline removed and still remembers, the oldest first.
+    pub fn removed(&self) -> &[RemovedSection] {
+        &self.removed
+    }
+
+    /// Since when the outline remembers a removed section, the one removed first.
+    pub fn oldest_removal(&self) -> Option<OffsetDateTime> {
+        self.removed.iter().map(|removed| removed.removed_at).min()
+    }
+
+    /// The section as it stands, as the outline remembers it once removed.
+    fn as_removed(&self, section: &SectionId, at: OffsetDateTime) -> Option<RemovedSection> {
+        let under = self.parent_of(section);
+        let siblings = match under {
+            Some(parent) => self.sections_tree.children_of(&parent),
+            None => self.sections_tree.top(),
+        };
+        let rank = siblings.iter().position(|sibling| sibling == section)?;
+
+        Some(RemovedSection {
+            section: *section,
+            under,
+            after: rank.checked_sub(1).map(|elder| siblings[elder]),
+            title: self.title_of(section)?.clone(),
+            children: self.children_of(section),
+            attachments: self.attachments_in(section),
+            removed_at: at,
+        })
+    }
+
+    /// Remembers the removed section, forgetting what was removed too long before it,
+    /// and the oldest while it remembers too many.
+    fn remember(&mut self, removed: RemovedSection) {
+        let since = removed.removed_at - REMEMBERED_FOR;
+        self.removed
+            .retain(|kept| kept.section != removed.section && kept.removed_at > since);
+        self.removed.push(removed);
+        let over = self.removed.len().saturating_sub(REMEMBERED_REMOVALS);
+        self.removed.drain(..over);
+    }
+
+    /// The removed section as the outline remembers it, unless it was removed too long before `at`.
+    fn remembered(&self, section: &SectionId, at: OffsetDateTime) -> Option<&RemovedSection> {
+        self.removed
+            .iter()
+            .rev()
+            .find(|removed| &removed.section == section)
+            .filter(|removed| removed.removed_at + REMEMBERED_FOR > at)
+    }
+
+    /// Adds the section with its id where it was removed, moves the sections that were inside it
+    /// back in, and attaches what was attached to it, each told by the event it would be told by
+    /// on its own.
+    fn restored(
+        &self,
+        section: SectionId,
+        at: OffsetDateTime,
+    ) -> Result<Vec<OutlineEvent>, OutlineError> {
+        if self.holds(&section) {
+            return Err(OutlineError::AlreadyThere);
+        }
+        let Some(RemovedSection {
             under,
             after,
             title,
             children,
             attachments,
-        } = restoration;
+            ..
+        }) = self.remembered(&section, at).cloned()
+        else {
+            return Err(OutlineError::NotRemoved);
+        };
         let mut reshaped = self.sections_tree.clone();
         reshaped.add(section, under, after.as_ref(), title.clone())?;
         let mut decided = vec![OutlineEvent::SectionAdded {
@@ -458,6 +545,7 @@ impl Event for OutlineEvent {
             Self::SectionRemoved { .. } => SECTION_REMOVED,
             Self::Attached { .. } => ATTACHED,
             Self::Detached { .. } => DETACHED,
+            Self::RemovedForgotten { .. } => REMOVED_FORGOTTEN,
             Self::Discarded => DISCARDED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
@@ -495,15 +583,18 @@ impl Aggregate for Outline {
             OutlineEvent::Started { project } => Some(Self {
                 project: project.clone(),
                 sections_tree: Tree::new(),
+                removed: Vec::new(),
                 discarded: false,
             }),
             OutlineEvent::Snapshotted {
                 project,
                 sections,
+                removed,
                 discarded,
             } => Some(Self {
                 project: project.clone(),
                 sections_tree: Tree::of(sections.iter().cloned()),
+                removed: removed.clone(),
                 discarded: *discarded,
             }),
             _ => None,
@@ -594,7 +685,20 @@ impl Aggregate for Outline {
 
                 Ok(vec![OutlineEvent::SectionRemoved { section }])
             }
-            OutlineCommand::Restore(restoration) => self.restored(restoration),
+            OutlineCommand::Restore { section, at } => self.restored(section, at),
+            OutlineCommand::ForgetRemoved { at } => {
+                let sections: Vec<SectionId> = self
+                    .removed
+                    .iter()
+                    .filter(|removed| removed.removed_at + REMEMBERED_FOR <= at)
+                    .map(|removed| removed.section)
+                    .collect();
+
+                match sections.is_empty() {
+                    true => Ok(Vec::new()),
+                    false => Ok(vec![OutlineEvent::RemovedForgotten { sections }]),
+                }
+            }
             OutlineCommand::Attach {
                 attachment,
                 to,
@@ -628,7 +732,7 @@ impl Aggregate for Outline {
         }
     }
 
-    fn apply(&mut self, event: &OutlineEvent, _metadata: &EventMetadata) {
+    fn apply(&mut self, event: &OutlineEvent, metadata: &EventMetadata) {
         match event {
             OutlineEvent::Started { .. } => {}
             OutlineEvent::Discarded => self.discarded = true,
@@ -638,6 +742,7 @@ impl Aggregate for Outline {
                 after,
                 title,
             } => {
+                self.removed.retain(|removed| &removed.section != section);
                 Self::kept(
                     self.sections_tree
                         .add(*section, *under, after.as_ref(), title.clone()),
@@ -658,6 +763,9 @@ impl Aggregate for Outline {
                 Self::kept(self.sections_tree.demote(section))
             }
             OutlineEvent::SectionRemoved { section } => {
+                if let Some(removed) = self.as_removed(section, metadata.occurred_at) {
+                    self.remember(removed);
+                }
                 Self::kept(self.sections_tree.remove(section))
             }
             OutlineEvent::Attached {
@@ -671,13 +779,18 @@ impl Aggregate for Outline {
             OutlineEvent::Detached { attachment, .. } => {
                 Self::kept(self.sections_tree.detach(attachment))
             }
+            OutlineEvent::RemovedForgotten { sections } => self
+                .removed
+                .retain(|removed| !sections.contains(&removed.section)),
             OutlineEvent::Snapshotted {
                 project,
                 sections,
+                removed,
                 discarded,
             } => {
                 self.project = project.clone();
                 self.sections_tree = Tree::of(sections.iter().cloned());
+                self.removed = removed.clone();
                 self.discarded = *discarded;
             }
         }
@@ -691,6 +804,7 @@ impl Aggregate for Outline {
         OutlineEvent::Snapshotted {
             project: self.project.clone(),
             sections: self.sections(),
+            removed: self.removed.clone(),
             discarded: self.discarded,
         }
     }

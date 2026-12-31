@@ -17,11 +17,11 @@ use eventsourcing::{Agent, ServiceError, Standing};
 use live::{About, AccessWatch, Broadcaster, Gate, Refused, Subscribed, Topic};
 use outline_contract::{
     AddSectionRequest, AddedSectionResponse, AttachRequest, AttachmentDTO, MoveSectionRequest,
-    OpenOutlineRequest, RestoreSectionRequest, RetitleSectionRequest, refused,
+    OpenOutlineRequest, RetitleSectionRequest, refused,
 };
 use outline_core::{
     Attachment, Changed, InvalidSectionTitle, Outline, OutlineError, OutlinesCore, OutlinesError,
-    Restoration, SectionId, SectionTitle,
+    SectionId, SectionTitle,
 };
 use serving::Problem;
 
@@ -359,23 +359,14 @@ async fn restore(
     Extension(acting): Extension<Agent>,
     Path((outline, section)): Path<(String, String)>,
     headers: HeaderMap,
-    Json(request): Json<RestoreSectionRequest>,
 ) -> Result<Response, Problem> {
-    let children = request
-        .children
-        .iter()
-        .map(|child| child.parse().map_err(invalid_id))
-        .collect::<Result<Vec<SectionId>, Problem>>()?;
-    let restoration = Restoration {
-        section: section.parse().map_err(invalid_id)?,
-        under: to_section(request.under)?,
-        after: to_section(request.after)?,
-        title: to_title(&request.title)?,
-        children,
-        attachments: request.attachments.iter().map(to_attachment).collect(),
-    };
     let changed = outlines
-        .restore(&outline, restoration, serving::demanded(&headers)?, &acting)
+        .restore(
+            &outline,
+            section.parse().map_err(invalid_id)?,
+            serving::demanded(&headers)?,
+            &acting,
+        )
         .await
         .map_err(problem_of)?;
 
@@ -499,6 +490,7 @@ fn problem_of(refusal: OutlinesError) -> Problem {
             }
             OutlineError::NotAttached => Problem::not_found(refused::NOT_ATTACHED, refusal),
             OutlineError::AlreadyThere => Problem::unprocessable(refused::ALREADY_THERE, refusal),
+            OutlineError::NotRemoved => Problem::not_found(refused::NOT_REMOVED, refusal),
             OutlineError::Discarded => Problem::refused(refused::DISCARDED, refusal),
             OutlineError::LimitReached(reached) => {
                 Problem::limit_reached(refused::LIMIT_REACHED, reached, reached.most)

@@ -35,6 +35,8 @@ const IDS_AFTER: &str = "
     SELECT outline FROM outline_attachments WHERE outline > $1
     UNION
     SELECT outline FROM outline_index_versions WHERE outline > $1
+    UNION
+    SELECT outline FROM outline_removals WHERE outline > $1
     ORDER BY outline
     LIMIT $2
 ";
@@ -46,10 +48,28 @@ const COUNT: &str = "
         SELECT outline FROM outline_attachments
         UNION
         SELECT outline FROM outline_index_versions
+        UNION
+        SELECT outline FROM outline_removals
     ) kept
 ";
 
 const FORGET_INDEX_VERSION: &str = "DELETE FROM outline_index_versions WHERE outline = $1";
+
+const REMOVED_SINCE: &str = "
+    INSERT INTO outline_removals (outline, since)
+    VALUES ($1, $2)
+    ON CONFLICT (outline) DO UPDATE SET since = EXCLUDED.since
+";
+
+const FORGET_REMOVALS: &str = "DELETE FROM outline_removals WHERE outline = $1";
+
+const REMOVED_BY: &str = "
+    SELECT outline
+    FROM outline_removals
+    WHERE since <= $1
+    ORDER BY since, outline
+    LIMIT $2
+";
 
 const INDEXED_AS_OF: &str = "
     INSERT INTO outline_index_versions (outline, version)
@@ -141,6 +161,12 @@ impl OutlineCatalog for PostgresOutlineCatalog {
             .map_err(CatalogError::backend)?;
 
         sqlx::query(LET_GO)
+            .bind(outline.to_string())
+            .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        sqlx::query(FORGET_REMOVALS)
             .bind(outline.to_string())
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
@@ -299,6 +325,48 @@ impl OutlineCatalog for PostgresOutlineCatalog {
 
                 rows::attachment_from(&attachment_type, &attachment_id)
             })
+            .collect()
+    }
+
+    async fn removed_since(
+        &self,
+        transaction: &mut Transaction,
+        outline: OutlineId,
+        since: Option<OffsetDateTime>,
+    ) -> Result<(), CatalogError> {
+        let connection = postgres::connection(transaction).map_err(CatalogError::backend)?;
+        match since {
+            Some(since) => sqlx::query(REMOVED_SINCE)
+                .bind(outline.to_string())
+                .bind(clock::in_microseconds(since))
+                .execute(connection)
+                .await
+                .map_err(CatalogError::backend)?,
+            None => sqlx::query(FORGET_REMOVALS)
+                .bind(outline.to_string())
+                .execute(connection)
+                .await
+                .map_err(CatalogError::backend)?,
+        };
+
+        Ok(())
+    }
+
+    async fn removed_by(
+        &self,
+        by: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<OutlineId>, CatalogError> {
+        let found: Vec<String> = sqlx::query_scalar(REMOVED_BY)
+            .bind(clock::in_microseconds(by))
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        found
+            .iter()
+            .map(|outline| outline.parse().map_err(CatalogError::backend))
             .collect()
     }
 

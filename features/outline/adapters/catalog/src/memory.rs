@@ -20,6 +20,7 @@ struct Attachments {
     by_outline: HashMap<OutlineId, Vec<Attachment>>,
     by_attachment: HashMap<Attachment, BTreeSet<OutlineId>>,
     indexed_as_of: HashMap<OutlineId, u64>,
+    removed_since: HashMap<OutlineId, OffsetDateTime>,
 }
 
 #[derive(Debug)]
@@ -98,6 +99,7 @@ impl InMemoryOutlineCatalog {
                 .map(|(outline, _)| *outline),
         );
         kept.extend(attached.indexed_as_of.keys().copied());
+        kept.extend(attached.removed_since.keys().copied());
 
         kept
     }
@@ -169,6 +171,7 @@ impl OutlineCatalog for InMemoryOutlineCatalog {
             .map_err(CatalogError::backend)?;
         self.write().remove(outline);
         self.attach(*outline, &[]);
+        self.write_attachments().removed_since.remove(outline);
 
         Ok(())
     }
@@ -290,6 +293,43 @@ impl OutlineCatalog for InMemoryOutlineCatalog {
         found.sort_by(|one, other| one.as_str().cmp(other.as_str()));
 
         Ok(found)
+    }
+
+    async fn removed_since(
+        &self,
+        transaction: &mut Transaction,
+        outline: OutlineId,
+        since: Option<OffsetDateTime>,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        let removed_since = &mut self.write_attachments().removed_since;
+        match since {
+            Some(since) => removed_since.insert(outline, clock::to_the_microsecond(since)),
+            None => removed_since.remove(&outline),
+        };
+
+        Ok(())
+    }
+
+    async fn removed_by(
+        &self,
+        by: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<OutlineId>, CatalogError> {
+        let mut found: Vec<(OffsetDateTime, OutlineId)> = self
+            .read_attachments()
+            .removed_since
+            .iter()
+            .filter(|(_, since)| **since <= by)
+            .map(|(outline, since)| (*since, *outline))
+            .collect();
+        found.sort_by_key(|(since, outline)| (*since, outline.to_string()));
+
+        Ok(found
+            .into_iter()
+            .take(at_most)
+            .map(|(_, outline)| outline)
+            .collect())
     }
 
     async fn forget_index_version(

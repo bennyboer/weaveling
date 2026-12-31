@@ -120,13 +120,6 @@ async fn a_section_is_not_restored_by_whoever_may_not_read_the_project() {
     let restoring = guarded
         .grace
         .post(&format!("/outlines/{outline}/sections/{section}/restore"))
-        .json(&json!({
-            "under": null,
-            "after": null,
-            "title": "Chapter one",
-            "children": [],
-            "attachments": [],
-        }))
         .await;
 
     // then: she is told it is not there

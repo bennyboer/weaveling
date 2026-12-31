@@ -70,7 +70,7 @@ fn to_event_dto(event: &OutlineEvent) -> Option<OutlineEventDTO> {
             from: from.to_string(),
         },
         OutlineEvent::Discarded => OutlineEventDTO::Discarded,
-        OutlineEvent::Snapshotted { .. } => return None,
+        OutlineEvent::RemovedForgotten { .. } | OutlineEvent::Snapshotted { .. } => return None,
     })
 }
 
@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn restructuring_does_not_wake_the_catalog_projector() {
-        // expect: only starting or discarding an outline wakes its catalog
+        // expect: only starting or discarding an outline, or removing a section, wakes its catalog
         for (event, _) in everything_worth_publishing() {
             let woken = heard_by(
                 <crate::CatalogueOutlinesListener as KeptHandler>::LISTENS_TO,
@@ -247,10 +247,13 @@ mod tests {
                 woken,
                 matches!(
                     event,
-                    OutlineEvent::Started { .. } | OutlineEvent::Discarded
+                    OutlineEvent::Started { .. }
+                        | OutlineEvent::SectionRemoved { .. }
+                        | OutlineEvent::Discarded
                 ),
-                "which outline a project has can only change when one is started or discarded, so \
-                 a move must not cost a projection write"
+                "which outline a project has changes only when one is started or discarded, and \
+                 since when it remembers a removed section only when one is removed, so a move \
+                 must not cost a projection write"
             );
         }
     }
@@ -352,6 +355,7 @@ mod tests {
                 title: a_title("Part One"),
                 attachments: vec![Attachment::scene("scene_1")],
             }],
+            removed: Vec::new(),
             discarded: false,
         };
 
