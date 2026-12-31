@@ -406,7 +406,8 @@
   bottom: 0;
   left: 1rem;
   z-index: 6;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 1rem;
   height: var(--status-bar);
@@ -418,7 +419,8 @@
     pointer-events: auto;
   }
 
-  /* The tools at the left, the steps and what is told at the right, each a square to press. */
+  /* The tools at the left, the steps in the middle, where what is told beside them never moves them,
+     and what is told at the right, each a square to press. */
   .tools,
   .told,
   .steps {
@@ -431,8 +433,8 @@
   }
 
   .told {
+    justify-content: flex-end;
     gap: 1rem;
-    margin-left: auto;
     min-width: 0;
   }
 
@@ -483,13 +485,8 @@
     }
   }
 
-  .divider {
-    width: 1px;
-    height: 1.1rem;
-    background: var(--line);
-  }
-
   .word-count {
+    min-width: 0;
     max-width: 22rem;
     padding: 0;
     border: none;
@@ -534,20 +531,21 @@
 }
 
 
-/* On a phone the note takes the status bar's width: undo and redo, the count that shrinks,
+/* On a phone the note takes the status bar's width: undo and redo at its left, the count that shrinks,
    whether all is saved told by its mark alone, and the button for the tools, each a square for a finger.
    The tools wait in a sheet above the bar, opened by that button, each named beside its mark. */
 @media (width <= 46rem) {
   .status-note {
     left: 0.5rem;
     right: calc(0.5rem + var(--status-bar-marks, 0px));
+    display: flex;
     gap: 0.5rem;
     min-width: 0;
 
     .told {
       flex: 1;
+      justify-content: flex-start;
       gap: 0.5rem;
-      margin-left: 0;
     }
 
     .steps button,
@@ -558,10 +556,6 @@
 
     .more {
       display: grid;
-    }
-
-    .divider {
-      display: none;
     }
 
     .word-count {
@@ -747,7 +741,7 @@
 
 .going-back {
   position: fixed;
-  bottom: 2.4rem;
+  bottom: calc(var(--status-bar) + 0.75rem);
   left: 50%;
   z-index: 6;
   display: flex;

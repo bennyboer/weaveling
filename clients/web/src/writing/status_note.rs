@@ -111,12 +111,11 @@ impl StatusNote {
                         })
                         .child(icons::mark(Icon::Settings)),
                 )),
+                html::div().class("steps").child((
+                    self.step_button(Walking::Back),
+                    self.step_button(Walking::Forth),
+                )),
                 html::div().class("told").child((
-                    html::div().class("steps").child((
-                        self.step_button(Walking::Back),
-                        self.step_button(Walking::Forth),
-                    )),
-                    html::span().class("divider").attr("aria-hidden", "true"),
                     self.word_count(),
                     self.save_state(),
                     sheet

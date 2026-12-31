@@ -269,6 +269,34 @@ test("a change to the book's shape is saving until the server has made it", asyn
   expect(await theBook(page)).toEqual([["Part One", [second]]]);
 });
 
+test("undo and redo stand in the middle of the note, whatever the count says", async ({
+  page,
+}) => {
+  // given: two sections, the second with a long title, open in the writing view
+  const scenes = await aBookInTheWritingView(page, "SteadySteps", {
+    "Part One": 1,
+    "The long second part of the work": 1,
+  });
+  const steps = statusNote(page).locator(".steps");
+  // and: the first section's scene written in
+  await scene(page, scenes["Part One"][0]).click();
+  await page.keyboard.type("Ende");
+  await expect(wordCount(page)).toHaveText("1 word in “Part One”");
+  const before = (await steps.boundingBox())!;
+
+  // then: the steps stand in the middle of the note
+  const note = (await statusNote(page).boundingBox())!;
+  expect(Math.abs(before.x + before.width / 2 - (note.x + note.width / 2))).toBeLessThanOrEqual(1);
+
+  // when: the second section's scene is written in, so the count names its long title
+  await scene(page, scenes["The long second part of the work"][0]).click();
+  await page.keyboard.type("Ende");
+  await expect(wordCount(page)).toHaveText("1 word in “The long second part of the work”");
+
+  // then: the steps have not moved
+  expect(await steps.boundingBox()).toEqual(before);
+});
+
 test("the word count follows the section being written in, and counts the book on a click", async ({
   page,
 }) => {

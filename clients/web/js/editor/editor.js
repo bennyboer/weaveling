@@ -480,7 +480,10 @@ export class ProseEditor {
     return writtenText(this.view.state.doc);
   }
 
+  /// Writes the words carried over into a scene just begun. Nothing of it is stored yet,
+  /// so it gets its first paragraph at once, and the words alone are the author's step.
   seed(text) {
+    this.body.seedIfEmpty();
     const tr = this.view.state.tr;
     text.split("\n").forEach((line, nth) => {
       if (nth > 0) {

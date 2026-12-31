@@ -10,6 +10,7 @@ import {
   gapBelow,
   heading,
   menuItem,
+  newScene,
   openTheWritingView,
   projectOf,
   projectsOutline,
@@ -453,6 +454,19 @@ test("a heading renamed in the flow gets its title back with ctrl+z, even before
   // and: the title is saved so
   await expect.poll(() => theShape(page)).toEqual([["Part One", null]]);
   await expect(told(page)).toContainText("Undone: renamed back to “Part One”.");
+  // and: the caret stands at the end of the heading
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const chosen = window.getSelection()!;
+        const heading = document.activeElement as HTMLElement;
+        const before = document.createRange();
+        before.selectNodeContents(heading);
+        before.setEnd(chosen.anchorNode!, chosen.anchorOffset);
+        return [heading.textContent, before.toString().length, chosen.isCollapsed];
+      }),
+    )
+    .toEqual(["Part One", "Part One".length, true]);
 
   // when: ctrl+y is pressed
   await page.keyboard.press("Control+y");
@@ -836,4 +850,30 @@ test("chosen scenes and headings moved to the trash together come back together 
   await expect.poll(() => scenesInTheFlow(page)).toEqual([first]);
   await expect(told(page)).toContainText("Redone: removed what was chosen.");
   await expect.poll(() => sceneOnServerStatus(page, second)).toBe(409);
+});
+
+test("a new scene written in, undone and redone, holds its words in one paragraph", async ({
+  page,
+}) => {
+  // given: a new scene begun between two scenes and written in
+  const scenes = await aBookInTheWritingView(page, "NewSceneRedone", { "Part One": 2 });
+  const [first] = scenes["Part One"];
+  await addHere(gapBelow(page, first)).click();
+  await menuItem(page, "New scene").click();
+  await expect(newScene(page)).toBeFocused();
+  await page.keyboard.type("Hier gehts weiter");
+  await expect.poll(async () => (await theBook(page))[0][1].length).toBe(3);
+  const made = (await theBook(page))[0][1][1];
+  await expect(saveState(page)).toHaveText("All saved");
+  await page.waitForTimeout(PAUSE_BETWEEN_STEPS);
+
+  // when: the words are undone and redone
+  await page.keyboard.press("Control+z");
+  await expect(scene(page, made)).toHaveText("");
+  await page.keyboard.press("Control+y");
+
+  // then: the scene holds them in its one paragraph
+  await expect(scene(page, made)).toHaveText("Hier gehts weiter");
+  await page.waitForTimeout(500);
+  await expect(scene(page, made).locator("p")).toHaveCount(1);
 });

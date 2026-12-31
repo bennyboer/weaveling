@@ -352,6 +352,10 @@ test("putting the cursor in the work lets the offer go", async ({ page }) => {
   await expect(saveState(page)).toHaveText("All saved");
   await page.reload();
   await expect(backToWhereYouLeftOffButton(page)).toBeVisible();
+  // and: it stands clear above the status bar
+  const offer = (await backToWhereYouLeftOffButton(page).boundingBox())!;
+  const bar = (await page.locator(".status-bar").boundingBox())!;
+  expect(offer.y + offer.height).toBeLessThan(bar.y);
 
   // when: the cursor is put in the first scene
   await scene(page, first).click();

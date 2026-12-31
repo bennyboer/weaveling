@@ -333,10 +333,10 @@ fn walked(desk: WritingDesk, step: &SectionStep, walking: Walking) -> Vec<Landed
     landed
 }
 
-/// Puts the caret in a heading once its title, given back, is shown.
+/// Puts the caret at the end of a heading once its title, given back, is shown.
 fn arrive_once_shown(desk: WritingDesk, section: SectionId) {
     _ = set_timeout(
-        move || _ = desk.walk.arrive(&Stop::Heading(section), Towards::After),
+        move || _ = desk.walk.arrive(&Stop::Heading(section), Towards::Before),
         Duration::ZERO,
     );
 }
