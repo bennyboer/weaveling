@@ -14,6 +14,7 @@ use crate::shared::networking::working_copy::{Landed, WorkingCopy};
 use crate::writing::cursor_kept;
 use crate::writing::rearranged;
 use crate::writing::rearranged::Removed;
+use crate::writing::removals::Removal;
 use crate::writing::saving::Saving;
 use crate::writing::scene_copies::SceneCopies;
 use crate::writing::shaping::{Intent, Naming, Spot};
@@ -385,12 +386,6 @@ impl Structure {
         });
     }
 
-    pub fn take_out(self, scene: SceneId) {
-        self.working.intend(Intent::Detach {
-            attachment: Attachment::Scene(scene),
-        });
-    }
-
     pub fn taken_out(self, scene: SceneId) -> Landed {
         self.working.intended(Intent::Detach {
             attachment: Attachment::Scene(scene),
@@ -403,6 +398,14 @@ impl Structure {
 
     pub fn remove(self, section: SectionId) {
         self.working.intend(Intent::Remove { section });
+    }
+
+    pub fn removed(self, section: SectionId) -> Landed {
+        self.working.intended(Intent::Remove { section })
+    }
+
+    pub fn restored(self, removal: Removal) -> Landed {
+        self.working.intended(Intent::Restore { removal })
     }
 }
 

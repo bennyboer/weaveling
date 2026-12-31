@@ -86,6 +86,7 @@ pub enum OutlineCommand {
     Remove {
         section: SectionId,
     },
+    Restore(Restoration),
     Attach {
         attachment: Attachment,
         to: SectionId,
@@ -94,6 +95,18 @@ pub enum OutlineCommand {
     Detach {
         attachment: Attachment,
     },
+}
+
+/// A removed section put back with its id: under a section and after a sibling, with its title,
+/// the sections that were inside it and what was attached to it, in their order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Restoration {
+    pub section: SectionId,
+    pub under: Option<SectionId>,
+    pub after: Option<SectionId>,
+    pub title: SectionTitle,
+    pub children: Vec<SectionId>,
+    pub attachments: Vec<Attachment>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -376,6 +389,57 @@ impl Outline {
             .collect()
     }
 
+    /// Adds the section with its id, moves the sections that were inside it back in, and attaches
+    /// what was attached to it, each told by the event it would be told by on its own.
+    fn restored(&self, restoration: Restoration) -> Result<Vec<OutlineEvent>, OutlineError> {
+        let Restoration {
+            section,
+            under,
+            after,
+            title,
+            children,
+            attachments,
+        } = restoration;
+        let mut reshaped = self.sections_tree.clone();
+        reshaped.add(section, under, after.as_ref(), title.clone())?;
+        let mut decided = vec![OutlineEvent::SectionAdded {
+            section,
+            under,
+            after,
+            title,
+        }];
+
+        let mut behind = None;
+        for child in children {
+            reshaped.move_to(&child, Some(section), behind.as_ref())?;
+            decided.push(OutlineEvent::SectionMoved {
+                section: child,
+                under: Some(section),
+                after: behind,
+            });
+            behind = Some(child);
+        }
+
+        let mut behind = None;
+        for attachment in attachments {
+            if let Some(from) = reshaped.section_holding(&attachment).copied() {
+                decided.push(OutlineEvent::Detached {
+                    attachment: attachment.clone(),
+                    from,
+                });
+            }
+            reshaped.attach(attachment.clone(), &section, behind.as_ref())?;
+            decided.push(OutlineEvent::Attached {
+                attachment: attachment.clone(),
+                to: section,
+                after: behind.replace(attachment),
+            });
+        }
+        self.assert_within_limits(&reshaped)?;
+
+        Ok(decided)
+    }
+
     /// Stops a debug build when a change the outline decided on did not fit, as it never should.
     fn kept(change: Result<(), Unfit>) {
         debug_assert!(change.is_ok(), "a decided change should fit: {change:?}");
@@ -530,6 +594,7 @@ impl Aggregate for Outline {
 
                 Ok(vec![OutlineEvent::SectionRemoved { section }])
             }
+            OutlineCommand::Restore(restoration) => self.restored(restoration),
             OutlineCommand::Attach {
                 attachment,
                 to,

@@ -7,7 +7,8 @@ use clock::FixedClock;
 use eventsourcing::Agent;
 use outline_contract::{
     AddSectionRequest, AddedSectionResponse, AttachRequest, AttachmentDTO, MoveSectionRequest,
-    OpenOutlineRequest, OutlineChangeDTO, OutlineDTO, RetitleSectionRequest, refused,
+    OpenOutlineRequest, OutlineChangeDTO, OutlineDTO, RestoreSectionRequest, RetitleSectionRequest,
+    refused,
 };
 use outline_core::{OutlinesCore, SectionTitle};
 use serde_json::Value;
@@ -410,6 +411,142 @@ async fn removing_a_section_lifts_its_children_into_its_place() {
         ),
         "pruning a chapter must not take the scenes inside it with it"
     );
+}
+
+fn restoring(title: &str) -> RestoreSectionRequest {
+    RestoreSectionRequest {
+        under: None,
+        after: None,
+        title: title.to_owned(),
+        children: Vec::new(),
+        attachments: Vec::new(),
+    }
+}
+
+#[tokio::test]
+async fn a_removed_section_is_restored_with_its_id_its_chapter_and_its_scene() {
+    // given: a part with a chapter and a scene, removed
+    let server = a_server();
+    let outline = an_open_outline(&server).await;
+    let part = a_section(&server, &outline.id, "Part One", None, None).await;
+    let chapter = a_section(&server, &outline.id, "Chapter 1", Some(&part.section), None).await;
+    server
+        .post(&format!("/outlines/{}/attachments", outline.id))
+        .json(&AttachRequest {
+            attachment: a_scene("scene_1"),
+            section: part.section.clone(),
+            after: None,
+        })
+        .await
+        .assert_status(StatusCode::OK);
+    server
+        .delete(&format!(
+            "/outlines/{}/sections/{}",
+            outline.id, part.section
+        ))
+        .await
+        .assert_status(StatusCode::OK);
+
+    // when: it is restored as it was
+    let response = server
+        .post(&format!(
+            "/outlines/{}/sections/{}/restore",
+            outline.id, part.section
+        ))
+        .json(&RestoreSectionRequest {
+            children: vec![chapter.section.clone()],
+            attachments: vec![a_scene("scene_1")],
+            ..restoring("Part One")
+        })
+        .await;
+
+    // then: the book is shaped as before
+    response.assert_status(StatusCode::OK);
+    assert_eq!(
+        shape(&response.json::<OutlineChangeDTO>()),
+        shapes::shaped(
+            "
+            Part One
+              Chapter 1
+        "
+        )
+    );
+    // and: the part has its id and its scene again
+    let found: OutlineDTO = server
+        .get(&format!("/outlines/{}", outline.id))
+        .await
+        .json();
+    assert_eq!(found.sections[0].section, part.section);
+    assert_eq!(found.sections[0].attachments, vec![a_scene("scene_1")]);
+}
+
+#[tokio::test]
+async fn a_section_still_there_is_not_restored_again() {
+    // given: a part
+    let server = a_server();
+    let outline = an_open_outline(&server).await;
+    let part = a_section(&server, &outline.id, "Part One", None, None).await;
+
+    // when: it is restored
+    let response = server
+        .post(&format!(
+            "/outlines/{}/sections/{}/restore",
+            outline.id, part.section
+        ))
+        .json(&restoring("Part One"))
+        .await;
+
+    // then: it is refused as already there
+    refused_as(
+        response,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        refused::ALREADY_THERE,
+    );
+}
+
+#[tokio::test]
+async fn a_section_is_not_restored_with_a_scene_of_another_project() {
+    // given: a part, removed
+    let (server, outlines) = a_server_and_its_outlines();
+    let outline = an_open_outline(&server).await;
+    let part = a_section(&server, &outline.id, "Part One", None, None).await;
+    server
+        .delete(&format!(
+            "/outlines/{}/sections/{}",
+            outline.id, part.section
+        ))
+        .await
+        .assert_status(StatusCode::OK);
+    // and: a scene of another project
+    outlines
+        .remember_attachment_project(
+            None,
+            &outline_core::Attachment::scene("scene_strange"),
+            "project_2",
+        )
+        .await
+        .expect("remembering should succeed");
+
+    // when: the part is restored holding that scene
+    let response = server
+        .post(&format!(
+            "/outlines/{}/sections/{}/restore",
+            outline.id, part.section
+        ))
+        .json(&RestoreSectionRequest {
+            attachments: vec![a_scene("scene_strange")],
+            ..restoring("Part One")
+        })
+        .await;
+
+    // then: it is not found, telling nothing of the scene
+    refused_as(response, StatusCode::NOT_FOUND, "not-found");
+    // and: the part stays removed
+    let found: OutlineDTO = server
+        .get(&format!("/outlines/{}", outline.id))
+        .await
+        .json();
+    assert!(found.sections.is_empty());
 }
 
 fn a_scene(id: &str) -> AttachmentDTO {

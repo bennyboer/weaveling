@@ -73,6 +73,6 @@ fn remove(section: SectionId, desk: WritingDesk) {
         desk.margin.ask(Question::RemoveSection(section));
     } else {
         desk.margin.close();
-        desk.structure.remove(section);
+        crate::writing::removals::remove(desk, Vec::new(), vec![section]);
     }
 }

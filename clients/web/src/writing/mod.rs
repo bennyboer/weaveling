@@ -44,6 +44,7 @@ mod rearranged;
 /// The tests of what others removed or rearranged in the book.
 #[cfg(test)]
 mod rearranged_tests;
+mod removals;
 mod saving;
 mod scene_copies;
 mod scene_ideas;

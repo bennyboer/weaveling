@@ -241,9 +241,7 @@ fn answered(question: Question, answer: Answer, desk: WritingDesk, go_to: impl F
         },
         Question::RenamedMeanwhile(titles) => renamed(titles, answer, desk),
         Question::RemoveSection(section) => {
-            desk.loose
-                .include(untrack(|| desk.structure.scenes_within(&section)));
-            desk.structure.remove(section);
+            crate::writing::removals::remove(desk, Vec::new(), vec![section]);
         }
         Question::RemoveChosen { scenes, sections } => {
             removed_chosen(scenes, sections, answer, desk);
@@ -273,8 +271,8 @@ fn renamed(titles: RenamedTitles, answer: Answer, desk: WritingDesk) {
 }
 
 /// The chosen scenes taken out of the book or moved into the trash, and the chosen sections removed,
-/// the last first. Scenes taken out alone are a step the history keeps; with sections removed,
-/// they wait for sections to be restored.
+/// the last first. Taken out, it is one step the history keeps; with the trash, it waits for the trash
+/// to be a step.
 fn removed_chosen(
     scenes: Vec<SceneId>,
     sections: Vec<SectionId>,
@@ -282,22 +280,22 @@ fn removed_chosen(
     desk: WritingDesk,
 ) {
     desk.choosing.let_go();
-    if answer == Answer::TakenOut && !sections.is_empty() {
-        desk.loose.include(scenes.clone());
-        for scene in scenes {
-            desk.structure.take_out(scene);
+    let sections: Vec<SectionId> = sections.into_iter().rev().collect();
+    match answer {
+        Answer::TakenOut if sections.is_empty() => {
+            let moves = scenes
+                .into_iter()
+                .map(|scene| SceneMove::to(desk.structure, scene, None))
+                .collect();
+            crate::writing::scene_moves::moved(desk, moves);
         }
-    } else if answer == Answer::TakenOut {
-        let moves = scenes
-            .into_iter()
-            .map(|scene| SceneMove::to(desk.structure, scene, None))
-            .collect();
-        crate::writing::scene_moves::moved(desk, moves);
-    } else {
-        crate::writing::trashed::trash(desk, scenes);
-    }
-    for section in sections.into_iter().rev() {
-        desk.structure.remove(section);
+        Answer::TakenOut => crate::writing::removals::remove(desk, scenes, sections),
+        _ => {
+            crate::writing::trashed::trash(desk, scenes);
+            for section in sections {
+                desk.structure.remove(section);
+            }
+        }
     }
 }
 

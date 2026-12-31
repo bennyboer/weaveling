@@ -972,6 +972,18 @@ redo-section-since = { $kind ->
 }
 undo-section-gone = That change was in a section that is gone. So it was not undone.
 redo-section-gone = That change was in a section that is gone. So it was not redone.
+undone-removed = { $shape ->
+    [named] Undone: removed “{ $section }”.
+    [sections] Undone: removed { $count } sections.
+   *[chosen] Undone: removed what was chosen.
+}
+redone-removed = { $shape ->
+    [named] Redone: removed “{ $section }”.
+    [sections] Redone: removed { $count } sections.
+   *[chosen] Redone: removed what was chosen.
+}
+undo-removed-since = Something there was changed since. So that step was not undone.
+redo-removed-since = Something there was changed since. So that step was not redone.
 scene-trashed = “{ $scene }” went into the trash. You can restore it there for 30 days.
 scene-trashed-unnamed = The scene went into the trash. You can restore it there for 30 days.
 scene-being-written = { $who } is writing in this scene right now. You can delete it afterwards.

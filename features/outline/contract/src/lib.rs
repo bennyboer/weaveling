@@ -105,6 +105,17 @@ pub struct MoveSectionRequest {
     pub after: Option<String>,
 }
 
+/// A removed section to put back with its id: where it sat, its title, the sections that were inside it
+/// and what was attached to it, in their order.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct RestoreSectionRequest {
+    pub under: Option<String>,
+    pub after: Option<String>,
+    pub title: String,
+    pub children: Vec<String>,
+    pub attachments: Vec<AttachmentDTO>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct AttachRequest {
     pub attachment: AttachmentDTO,
@@ -161,6 +172,7 @@ pub mod refused {
     pub const NO_SUCH_SECTION: &str = "section-not-found";
     pub const WOULD_CONTAIN_ITSELF: &str = "section-would-contain-itself";
     pub const NO_SUCH_NEIGHBOUR: &str = "section-neighbour-not-found";
+    pub const ALREADY_THERE: &str = "section-already-there";
     pub const NOT_ATTACHED: &str = "not-in-the-outline";
     pub const DISCARDED: &str = "outline-discarded";
     pub const NOT_AN_AUTHOR: &str = "not-an-author";

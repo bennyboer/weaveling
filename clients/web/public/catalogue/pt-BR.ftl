@@ -972,6 +972,18 @@ redo-section-since = { $kind ->
 }
 undo-section-gone = Essa alteração estava em uma seção que não existe mais. Por isso não foi desfeita.
 redo-section-gone = Essa alteração estava em uma seção que não existe mais. Por isso não foi refeita.
+undone-removed = { $shape ->
+    [named] Desfeito: “{ $section }” removida.
+    [sections] Desfeito: { $count } seções removidas.
+   *[chosen] Desfeito: o que foi escolhido removido.
+}
+redone-removed = { $shape ->
+    [named] Refeito: “{ $section }” removida.
+    [sections] Refeito: { $count } seções removidas.
+   *[chosen] Refeito: o que foi escolhido removido.
+}
+undo-removed-since = Algo ali mudou nesse meio-tempo. Por isso esse passo não foi desfeito.
+redo-removed-since = Algo ali mudou nesse meio-tempo. Por isso esse passo não foi refeito.
 scene-trashed = “{ $scene }” está na lixeira. Você pode restaurá-la lá por 30 dias.
 scene-trashed-unnamed = A cena está na lixeira. Você pode restaurá-la lá por 30 dias.
 scene-being-written = { $who } está escrevendo nesta cena agora. Você pode excluí-la depois.

@@ -11,6 +11,7 @@ use crate::scenes::prose::SyncConnection;
 use crate::shared::components::toasts::Answer;
 use crate::speech;
 use crate::writing::desk::WritingDesk;
+use crate::writing::removals::Removing;
 use crate::writing::scene_moves::SceneMove;
 use crate::writing::section_steps::SectionStep;
 use crate::writing::viewport::SCENE_PLACE;
@@ -28,6 +29,8 @@ pub enum Step {
     Moved(Vec<SceneMove>),
     /// A section renamed in its heading, nested or lifted.
     Section(SectionStep),
+    /// Scenes taken out and sections removed in one act.
+    Removed(Removing),
 }
 
 /// The steps that may be undone, the last one taken last,
@@ -58,7 +61,7 @@ impl Steps {
             .chain(&self.redoable)
             .filter_map(|step| match step {
                 Step::Text(scene) => Some(scene.clone()),
-                Step::Moved(_) | Step::Section(_) => None,
+                Step::Moved(_) | Step::Section(_) | Step::Removed(_) => None,
             })
             .collect()
     }
@@ -172,6 +175,7 @@ pub fn walk(desk: WritingDesk, walking: Walking) {
         Step::Text(scene) => crate::writing::history::walked_text(desk, scene, walking),
         Step::Moved(moves) => crate::writing::history::walked_moves(desk, moves, walking),
         Step::Section(step) => crate::writing::section_steps::walk(desk, step, walking),
+        Step::Removed(removing) => crate::writing::removals::walk(desk, removing, walking),
     };
 
     if walked {

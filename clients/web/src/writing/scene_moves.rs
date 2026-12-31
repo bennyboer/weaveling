@@ -36,6 +36,22 @@ impl SceneMove {
         Self { scene, from, to }
     }
 
+    pub fn scene(&self) -> &SceneId {
+        &self.scene
+    }
+
+    /// Whether the scene sits where the move, walked that way, finds it: in the section it left or went to,
+    /// or outside the work.
+    pub fn sits_as_left(&self, structure: Structure, walking: Walking) -> bool {
+        structure.section_holding(&self.scene).as_ref()
+            == self.ends(walking).0.map(|now| &now.section)
+    }
+
+    /// Puts the scene where the move, walked that way, takes it.
+    pub fn walked(&self, desk: WritingDesk, walking: Walking) -> Landed {
+        crate::writing::scene_moves::put(desk, &self.scene, self.ends(walking).1)
+    }
+
     /// Where the scene sits before the move is walked that way, and where it goes.
     fn ends(&self, walking: Walking) -> (Option<&Place>, Option<&Place>) {
         match walking {

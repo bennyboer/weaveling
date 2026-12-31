@@ -106,6 +106,37 @@ async fn changes_by(guarded: &Guarded, account: &TestServer) -> [TestResponse; 4
 }
 
 #[tokio::test]
+async fn a_section_is_not_restored_by_whoever_may_not_read_the_project() {
+    // given: a section ada removed
+    let guarded = an_outline_ada_owns().await;
+    let (outline, section) = (&guarded.outline, &guarded.section);
+    guarded
+        .ada
+        .delete(&format!("/outlines/{outline}/sections/{section}"))
+        .await
+        .assert_status_ok();
+
+    // when: grace restores it
+    let restoring = guarded
+        .grace
+        .post(&format!("/outlines/{outline}/sections/{section}/restore"))
+        .json(&json!({
+            "under": null,
+            "after": null,
+            "title": "Chapter one",
+            "children": [],
+            "attachments": [],
+        }))
+        .await;
+
+    // then: she is told it is not there
+    restoring.assert_status(StatusCode::NOT_FOUND);
+    assert_eq!(restoring.json::<Value>()["type"], "not-found");
+    // and: it stays removed
+    assert!(titles(&guarded).await.is_empty());
+}
+
+#[tokio::test]
 async fn the_outline_of_a_project_is_not_there_for_whoever_may_not_read_it() {
     // given: an outline of a project grace may not read
     let guarded = an_outline_ada_owns().await;

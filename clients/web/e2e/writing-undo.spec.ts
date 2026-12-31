@@ -1,9 +1,10 @@
 import { test, expect, type Page } from "./support/test";
 
 import { aBookShaped } from "./support/book";
-import { aNewProject, API } from "./support/shell";
+import { aNewProject, aSceneMade, API } from "./support/shell";
 import {
   aBookInTheWritingView,
+  asked,
   flow,
   heading,
   menuItem,
@@ -13,6 +14,7 @@ import {
   saveState,
   scene,
   sceneActions,
+  sectionActions,
   theBook,
 } from "./support/writing";
 
@@ -491,4 +493,127 @@ test("a heading another author renamed since keeps their title, and the toast sa
   // and: their title stays
   await page.waitForTimeout(500);
   expect(await theShape(page)).toEqual([["Their Part", null]]);
+});
+
+async function theSectionIds(page: Page) {
+  const outline = await projectsOutline(page);
+
+  return outline.sections.map((section: { section: string }) => section.section);
+}
+
+test("a section removed from its menu comes back with its id, and goes again with ctrl+y", async ({
+  page,
+}) => {
+  // given: three sections, the second removed from its menu
+  await aShapedBookInTheWritingView(page, "RemovedBack", [
+    { title: "Part One" },
+    { title: "Part Two", after: "Part One" },
+    { title: "Part Three", after: "Part Two" },
+  ]);
+  const ids = await theSectionIds(page);
+  await sectionActions(page, "Part Two").click();
+  await menuItem(page, "Remove section").click();
+  await expect
+    .poll(() => theShape(page))
+    .toEqual([
+      ["Part One", null],
+      ["Part Three", null],
+    ]);
+
+  // when: ctrl+z is pressed
+  await page.keyboard.press("Control+z");
+
+  // then: it is back in its place, with its id
+  await expect.poll(() => theSectionIds(page)).toEqual(ids);
+  await expect(heading(page, "Part Two")).toBeVisible();
+  await expect(told(page)).toContainText("Undone: removed “Part Two”.");
+
+  // when: ctrl+y is pressed
+  await page.keyboard.press("Control+y");
+
+  // then: it is removed again
+  await expect
+    .poll(() => theShape(page))
+    .toEqual([
+      ["Part One", null],
+      ["Part Three", null],
+    ]);
+});
+
+test("a section removed with its scenes and a chapter comes back holding them", async ({
+  page,
+}) => {
+  // given: a part with a scene and a chapter, removed after the question
+  await aNewProject(page, "RemovedWhole");
+  const { outline, ids } = await aBookShaped(page, [
+    { title: "Part One" },
+    { title: "Chapter 1", under: "Part One" },
+  ]);
+  const sceneId = await aSceneMade(page);
+  const attached = await page.request.post(`${API}/outlines/${outline}/attachments`, {
+    data: {
+      attachment: { kind: "scene", id: sceneId },
+      section: ids["Part One"],
+      after: null,
+    },
+  });
+  expect(attached.ok(), await attached.text()).toBe(true);
+  await openTheWritingView(page);
+  await expect(scene(page, sceneId)).toBeVisible();
+  await sectionActions(page, "Part One").click();
+  await menuItem(page, "Remove section").click();
+  await asked(page).getByRole("button", { name: "Remove", exact: true }).click();
+  await expect.poll(() => theShape(page)).toEqual([["Chapter 1", null]]);
+
+  // when: ctrl+z is pressed
+  await page.keyboard.press("Control+z");
+
+  // then: the part holds its chapter again
+  await expect
+    .poll(() => theShape(page))
+    .toEqual([
+      ["Part One", null],
+      ["Chapter 1", "Part One"],
+    ]);
+  // and: its scene
+  await expect
+    .poll(() => theBook(page))
+    .toEqual([
+      ["Part One", [sceneId]],
+      ["Chapter 1", []],
+    ]);
+});
+
+test("chosen scenes and headings taken out together come back together in one step", async ({
+  page,
+}) => {
+  // given: two sections of a scene each, the second's heading and scene chosen and taken out
+  const made = await aBookInTheWritingView(page, "ChosenBack", {
+    "Part One": 1,
+    "Part Two": 1,
+  });
+  const [first] = made["Part One"];
+  const [second] = made["Part Two"];
+  await scene(page, second).click();
+  await page.keyboard.type("Text.");
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.press("Shift+ArrowUp");
+  await page.keyboard.press("Shift+ArrowUp");
+  await page.keyboard.press("Delete");
+  await asked(page).getByRole("button", { name: "Take out of the work" }).click();
+  await expect.poll(() => theBook(page)).toEqual([["Part One", [first]]]);
+  await expect(flow(page).getByRole("heading")).toHaveText(["Part One"]);
+  await expect(scene(page, second)).toHaveCount(0);
+
+  // when: ctrl+z is pressed once
+  await page.keyboard.press("Control+z");
+
+  // then: the section and its scene are back
+  await expect
+    .poll(() => theBook(page))
+    .toEqual([
+      ["Part One", [first]],
+      ["Part Two", [second]],
+    ]);
+  await expect(told(page)).toContainText("Undone: removed what was chosen.");
 });

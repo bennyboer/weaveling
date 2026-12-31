@@ -969,6 +969,18 @@ redo-section-since = { $kind ->
 }
 undo-section-gone = Cette modification était dans une section qui n’existe plus. Elle n’a donc pas été annulée.
 redo-section-gone = Cette modification était dans une section qui n’existe plus. Elle n’a donc pas été rétablie.
+undone-removed = { $shape ->
+    [named] Annulé : « { $section } » supprimée.
+    [sections] Annulé : { $count } sections supprimées.
+   *[chosen] Annulé : la sélection supprimée.
+}
+redone-removed = { $shape ->
+    [named] Rétabli : « { $section } » supprimée.
+    [sections] Rétabli : { $count } sections supprimées.
+   *[chosen] Rétabli : la sélection supprimée.
+}
+undo-removed-since = Quelque chose a changé là entre-temps. Cette étape n’a donc pas été annulée.
+redo-removed-since = Quelque chose a changé là entre-temps. Cette étape n’a donc pas été rétablie.
 scene-trashed = « { $scene } » est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
 scene-trashed-unnamed = La scène est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
 scene-being-written = { $who } écrit dans cette scène en ce moment. Vous pourrez la supprimer ensuite.

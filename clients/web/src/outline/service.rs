@@ -1,7 +1,7 @@
 use outline_contract::{
     AddSectionRequest, AddedSectionResponse, AttachRequest, AttachmentDTO, ChangedSectionDTO,
     MoveSectionRequest, OpenOutlineRequest, OutlineChangeDTO, OutlineDTO, PlacedSectionDTO,
-    RetitleSectionRequest, refused,
+    RestoreSectionRequest, RetitleSectionRequest, refused,
 };
 
 use crate::outline::model::{
@@ -144,6 +144,50 @@ pub async fn remove(
         Request::delete(&format!("{OUTLINES}/{outline}/sections/{section}")),
         on,
     ))
+    .await?;
+
+    changed(response).await
+}
+
+/// A removed section to put back with its id: where it sat, its title, the sections that were inside it
+/// and what was attached to it, in their order.
+pub struct Restoration<'a> {
+    pub outline: &'a OutlineId,
+    pub section: &'a SectionId,
+    pub under: Option<SectionId>,
+    pub after: Option<SectionId>,
+    pub title: &'a str,
+    pub children: &'a [SectionId],
+    pub attachments: &'a [Attachment],
+    /// The version of the outline the restoring is decided on.
+    pub on: u64,
+}
+
+pub async fn restore(restoration: Restoration<'_>) -> Result<OutlineChange, ApiError> {
+    let Restoration {
+        outline,
+        section,
+        under,
+        after,
+        title,
+        children,
+        attachments,
+        on,
+    } = restoration;
+    let payload = RestoreSectionRequest {
+        under: under.map(|under| under.to_string()),
+        after: after.map(|after| after.to_string()),
+        title: title.to_owned(),
+        children: children.iter().map(ToString::to_string).collect(),
+        attachments: attachments.iter().map(to_dto).collect(),
+    };
+    let response = http::sent_with(
+        http::made_on(
+            Request::post(&format!("{OUTLINES}/{outline}/sections/{section}/restore")),
+            on,
+        ),
+        &payload,
+    )
     .await?;
 
     changed(response).await

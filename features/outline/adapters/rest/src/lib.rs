@@ -17,11 +17,11 @@ use eventsourcing::{Agent, ServiceError, Standing};
 use live::{About, AccessWatch, Broadcaster, Gate, Refused, Subscribed, Topic};
 use outline_contract::{
     AddSectionRequest, AddedSectionResponse, AttachRequest, AttachmentDTO, MoveSectionRequest,
-    OpenOutlineRequest, RetitleSectionRequest, refused,
+    OpenOutlineRequest, RestoreSectionRequest, RetitleSectionRequest, refused,
 };
 use outline_core::{
     Attachment, Changed, InvalidSectionTitle, Outline, OutlineError, OutlinesCore, OutlinesError,
-    SectionId, SectionTitle,
+    Restoration, SectionId, SectionTitle,
 };
 use serving::Problem;
 
@@ -62,6 +62,14 @@ pub fn router(outlines: OutlinesCore) -> Routes {
         .route(
             "/outlines/{outline}/sections/{section}/place",
             routing::put(place),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/outlines/{outline}/sections/{section}/restore",
+            routing::post(restore),
             RouteOptions {
                 admitted: &[SignedIn],
                 limit: TimeLimit::default(),
@@ -346,6 +354,34 @@ async fn remove(
     Ok(to_change_response(&outline, &changed))
 }
 
+async fn restore(
+    State(outlines): State<OutlinesCore>,
+    Extension(acting): Extension<Agent>,
+    Path((outline, section)): Path<(String, String)>,
+    headers: HeaderMap,
+    Json(request): Json<RestoreSectionRequest>,
+) -> Result<Response, Problem> {
+    let children = request
+        .children
+        .iter()
+        .map(|child| child.parse().map_err(invalid_id))
+        .collect::<Result<Vec<SectionId>, Problem>>()?;
+    let restoration = Restoration {
+        section: section.parse().map_err(invalid_id)?,
+        under: to_section(request.under)?,
+        after: to_section(request.after)?,
+        title: to_title(&request.title)?,
+        children,
+        attachments: request.attachments.iter().map(to_attachment).collect(),
+    };
+    let changed = outlines
+        .restore(&outline, restoration, serving::demanded(&headers)?, &acting)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(to_change_response(&outline, &changed))
+}
+
 async fn attach(
     State(outlines): State<OutlinesCore>,
     Extension(acting): Extension<Agent>,
@@ -462,6 +498,7 @@ fn problem_of(refusal: OutlinesError) -> Problem {
                 Problem::unprocessable(refused::NO_SUCH_NEIGHBOUR, refusal)
             }
             OutlineError::NotAttached => Problem::not_found(refused::NOT_ATTACHED, refusal),
+            OutlineError::AlreadyThere => Problem::unprocessable(refused::ALREADY_THERE, refusal),
             OutlineError::Discarded => Problem::refused(refused::DISCARDED, refusal),
             OutlineError::LimitReached(reached) => {
                 Problem::limit_reached(refused::LIMIT_REACHED, reached, reached.most)

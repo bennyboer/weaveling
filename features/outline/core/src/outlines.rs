@@ -15,7 +15,7 @@ use crate::catalog::{OutlineCatalog, OutlineSummary};
 use crate::error::OutlinesError;
 use crate::id::{OutlineId, SectionId};
 use crate::outline::{
-    Attachment, Outline, OutlineCommand, OutlineError, OutlineEvent, ProjectLink,
+    Attachment, Outline, OutlineCommand, OutlineError, OutlineEvent, ProjectLink, Restoration,
 };
 use crate::service::{self, Added, Changed, Open, OutlineService};
 use crate::title::SectionTitle;
@@ -243,6 +243,41 @@ impl OutlinesCore {
     ) -> Result<Changed, OutlinesError> {
         self.write(outline, OutlineCommand::Remove { section }, expected, agent)
             .await
+    }
+
+    /// Puts a removed section back with its id, refused like an attaching where something to attach
+    /// belongs to another project.
+    pub async fn restore(
+        &self,
+        outline: &str,
+        restoration: Restoration,
+        expected: Option<Version>,
+        agent: &Agent,
+    ) -> Result<Changed, OutlinesError> {
+        let outline: OutlineId = outline.parse()?;
+        let project = self
+            .service
+            .latest(None, &outline)
+            .await?
+            .state
+            .project()
+            .clone();
+        self.assert_may(None, agent, Act::Write, &project, || {
+            service::not_found(&outline)
+        })
+        .await?;
+        for attachment in &restoration.attachments {
+            self.assert_not_of_another_project(attachment, &project)
+                .await?;
+        }
+
+        self.carry_out(
+            &outline,
+            OutlineCommand::Restore(restoration),
+            expected,
+            agent,
+        )
+        .await
     }
 
     pub async fn attach(
