@@ -13,6 +13,7 @@ use crate::writing::margin::{Marked, Menu};
 use crate::writing::menus::feedback_flag;
 use crate::writing::menus::margin_menu;
 use crate::writing::menus::margin_menu::{Face, MarginMenu};
+use crate::writing::scene_moves::SceneMove;
 use crate::writing::side::Side;
 
 pub fn scene_margin(scene: SceneId, desk: WritingDesk) -> impl IntoView {
@@ -61,8 +62,8 @@ fn scene_actions(scene: StoredValue<SceneId>, desk: WritingDesk) -> AnyView {
         match desk.side {
             Side::Book => margin_menu::item("menu-take-out", false, move || {
                 desk.margin.close();
-                desk.loose.include(vec![scene.get_value()]);
-                desk.structure.take_out(scene.get_value());
+                let out = SceneMove::to(desk.structure, scene.get_value(), None);
+                crate::writing::scene_moves::moved(desk, vec![out]);
             })
             .into_any(),
             Side::Loose => margin_menu::item("menu-bring-in", false, move || {

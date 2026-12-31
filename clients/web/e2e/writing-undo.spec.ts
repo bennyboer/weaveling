@@ -1,11 +1,46 @@
 import { test, expect, type Page } from "./support/test";
 
 import { API } from "./support/shell";
-import { aBookInTheWritingView, flow, saveState, scene } from "./support/writing";
+import {
+  aBookInTheWritingView,
+  flow,
+  menuItem,
+  projectOf,
+  saveState,
+  scene,
+  sceneActions,
+  theBook,
+} from "./support/writing";
 
 const told = (page: Page) => page.locator(".toast.info");
 
 const PAUSE_BETWEEN_STEPS = 700;
+
+const grip = (page: Page, id: string) =>
+  flow(page)
+    .locator(`.scene-row:has([data-scene="${id}"])`)
+    .getByRole("button", { name: "Move scene" });
+
+async function carriedBelow(page: Page, id: string, below: string) {
+  await flow(page).locator(`.scene-row:has([data-scene="${id}"])`).hover();
+  const held = (await grip(page, id).boundingBox())!;
+  await page.mouse.move(held.x + held.width / 2, held.y + held.height / 2);
+  await page.mouse.down();
+  const under = (await flow(page).locator(`[data-scene="${below}"]`).boundingBox())!;
+  await page.mouse.move(under.x, under.y + under.height + 24, { steps: 10 });
+  await page.mouse.up();
+}
+
+async function theOutline(page: Page) {
+  const opened = await page.request.post(`${API}/outlines`, {
+    data: { project: projectOf(page) },
+  });
+
+  return (await opened.json()) as {
+    id: string;
+    sections: { section: string; title: string }[];
+  };
+}
 
 async function writtenIn(page: Page, id: string, text: string) {
   await scene(page, id).click();
@@ -168,4 +203,127 @@ test("undo and redo in the status bar walk the steps as the keys do", async ({ p
   await expect(scene(page, only)).toContainText("Salt on the window.");
   await expect(undo).toBeEnabled();
   await expect(redo).toBeDisabled();
+});
+
+test("a scene carried elsewhere is carried back with ctrl+z, and again with ctrl+y", async ({
+  page,
+}) => {
+  // given: a book of three scenes, the first carried below the third
+  const made = await aBookInTheWritingView(page, "MovedBack", { "Part One": 3 });
+  const [first, second, third] = made["Part One"];
+  await carriedBelow(page, first, third);
+  await expect
+    .poll(() => theBook(page))
+    .toEqual([["Part One", [second, third, first]]]);
+
+  // when: ctrl+z is pressed
+  await page.keyboard.press("Control+z");
+
+  // then: the scene is back where it was
+  await expect
+    .poll(() => theBook(page))
+    .toEqual([["Part One", [first, second, third]]]);
+  // and: a toast says so
+  await expect(told(page)).toContainText("Undone: moved");
+
+  // when: ctrl+y is pressed
+  await page.keyboard.press("Control+y");
+
+  // then: it is carried below the third again
+  await expect
+    .poll(() => theBook(page))
+    .toEqual([["Part One", [second, third, first]]]);
+  await expect(told(page)).toContainText("Redone: moved");
+});
+
+test("chosen scenes carried together come back together in one step", async ({ page }) => {
+  // given: a book of four scenes, the first and second chosen and carried below the fourth
+  const made = await aBookInTheWritingView(page, "MovedTogether", { "Part One": 4 });
+  const [first, second, third, fourth] = made["Part One"];
+  await scene(page, first).click();
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowDown");
+  await carriedBelow(page, second, fourth);
+  await expect
+    .poll(() => theBook(page))
+    .toEqual([["Part One", [third, fourth, first, second]]]);
+
+  // when: ctrl+z is pressed once
+  await page.keyboard.press("Control+z");
+
+  // then: both are back where they were
+  await expect
+    .poll(() => theBook(page))
+    .toEqual([["Part One", [first, second, third, fourth]]]);
+  await expect(told(page)).toContainText("Undone: moved 2 scenes");
+});
+
+test("a scene taken out of the work is brought back in its place with ctrl+z", async ({
+  page,
+}) => {
+  // given: a book of three scenes, the second taken out
+  const made = await aBookInTheWritingView(page, "TakenBack", { "Part One": 3 });
+  const [first, second, third] = made["Part One"];
+  await sceneActions(page, second).click();
+  await menuItem(page, "Take out of the work").click();
+  await expect
+    .poll(() => theBook(page))
+    .toEqual([["Part One", [first, third]]]);
+
+  // when: ctrl+z is pressed
+  await page.keyboard.press("Control+z");
+
+  // then: it is back between the first and the third
+  await expect
+    .poll(() => theBook(page))
+    .toEqual([["Part One", [first, second, third]]]);
+  await expect(scene(page, second)).toBeVisible();
+});
+
+test("a scene another author moved since is not carried back, and the toast says so", async ({
+  page,
+}) => {
+  // given: a book of two sections, a scene carried from the first into the second
+  const made = await aBookInTheWritingView(page, "MovedSince", {
+    "Part One": 2,
+    "Part Two": 1,
+  });
+  const [first, second] = made["Part One"];
+  const [other] = made["Part Two"];
+  await carriedBelow(page, first, other);
+  await expect
+    .poll(() => theBook(page))
+    .toEqual([
+      ["Part One", [second]],
+      ["Part Two", [other, first]],
+    ]);
+  // and: another author moves it back into the first section meanwhile
+  const outline = await theOutline(page);
+  const partOne = outline.sections.find((section) => section.title === "Part One")!;
+  const moved = await page.request.post(`${API}/outlines/${outline.id}/attachments`, {
+    data: {
+      attachment: { kind: "scene", id: first },
+      section: partOne.section,
+      after: { kind: "scene", id: second },
+    },
+  });
+  expect(moved.ok(), await moved.text()).toBe(true);
+  await expect(
+    flow(page).locator(".scene-row").nth(1).locator(`[data-scene="${first}"]`),
+    "their move is shown before the undo",
+  ).toHaveCount(1);
+
+  // when: ctrl+z is pressed
+  await page.keyboard.press("Control+z");
+
+  // then: the toast says the scene was moved since
+  await expect(told(page)).toContainText("was moved since. So that step was not undone.");
+  // and: nothing is moved
+  await page.waitForTimeout(500);
+  expect(await theBook(page)).toEqual([
+    ["Part One", [second, first]],
+    ["Part Two", [other]],
+  ]);
+  // and: there is nothing left to undo
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
 });

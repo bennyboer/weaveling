@@ -41,7 +41,7 @@ pub(super) fn follow_the_pointer_and_the_keys(
     });
     let letting_go = window_event_listener(ev::pointerup, move |_| {
         if desk.moving.is_carrying() {
-            desk.moving.put_down();
+            desk.moving.put_down(desk);
             return;
         }
         if dragging_from.get_value().is_some() && desk.choosing.is_active() {

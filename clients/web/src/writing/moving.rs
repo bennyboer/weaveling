@@ -6,6 +6,8 @@ use crate::outline::model::SectionId;
 use crate::scenes::model::SceneId;
 use crate::writing::bringing_back::Landing;
 use crate::writing::choosing::Choosing;
+use crate::writing::desk::WritingDesk;
+use crate::writing::scene_moves::{Place, SceneMove};
 use crate::writing::structure::Structure;
 use crate::writing::walk::Stop;
 
@@ -84,7 +86,7 @@ impl Moving {
         }
     }
 
-    pub fn put_down(self) {
+    pub fn put_down(self, desk: WritingDesk) {
         let carried = self.carried.get_untracked();
         let landing = self.landing.get_untracked();
         self.put_back();
@@ -98,11 +100,18 @@ impl Moving {
 
         self.choosing.let_go();
         let mut behind = after;
-        for scene in carried {
-            self.structure
-                .bring_back(scene.clone(), section.clone(), behind);
-            behind = Some(scene);
-        }
+        let moves = carried
+            .into_iter()
+            .map(|scene| {
+                let to = Place {
+                    section: section.clone(),
+                    after: behind.replace(scene.clone()),
+                };
+
+                SceneMove::to(self.structure, scene, Some(to))
+            })
+            .collect();
+        crate::writing::scene_moves::moved(desk, moves);
     }
 
     pub fn put_back(self) {

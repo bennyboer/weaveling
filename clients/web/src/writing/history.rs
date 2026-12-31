@@ -11,6 +11,7 @@ use crate::scenes::prose::SyncConnection;
 use crate::shared::components::toasts::Answer;
 use crate::speech;
 use crate::writing::desk::WritingDesk;
+use crate::writing::scene_moves::SceneMove;
 use crate::writing::viewport::SCENE_PLACE;
 use crate::writing::walk::{Stop, Towards};
 
@@ -22,14 +23,8 @@ const AT_MOST: usize = 200;
 pub enum Step {
     /// A change to the text of a scene, which the scene's own history walks back.
     Text(SceneId),
-}
-
-impl Step {
-    fn scene(&self) -> &SceneId {
-        match self {
-            Self::Text(scene) => scene,
-        }
-    }
+    /// Scenes put elsewhere in the book, or out of it or into it, in one act.
+    Moved(Vec<SceneMove>),
 }
 
 /// The steps that may be undone, the last one taken last,
@@ -58,7 +53,10 @@ impl Steps {
         self.undoable
             .iter()
             .chain(&self.redoable)
-            .map(|step| step.scene().clone())
+            .filter_map(|step| match step {
+                Step::Text(scene) => Some(scene.clone()),
+                Step::Moved(_) => None,
+            })
             .collect()
     }
 }
@@ -97,7 +95,7 @@ impl History {
             .try_update(|steps| steps.took(step.clone()))
             .flatten();
         if let Some(Step::Text(scene)) = before
-            && step.scene() != &scene
+            && step != Step::Text(scene.clone())
         {
             self.connection
                 .with_value(|connection| connection.stop_capturing_in(scene.as_str()));
@@ -160,13 +158,25 @@ impl History {
 }
 
 /// Walks the author's last step back, or the last step undone forth again, and says so in a toast.
-/// A step whose scene is gone meanwhile is dropped, and the toast says that it was not walked.
+/// A step that no longer fits, as its scene is gone or was moved since, is dropped,
+/// and the toast says that it was not walked.
 pub fn walk(desk: WritingDesk, walking: Walking) {
     let history = desk.history;
     let Some(step) = history.next(walking) else {
         return;
     };
-    let Step::Text(scene) = &step;
+    let walked = match &step {
+        Step::Text(scene) => crate::writing::history::walked_text(desk, scene, walking),
+        Step::Moved(moves) => crate::writing::history::walked_moves(desk, moves, walking),
+    };
+
+    if walked {
+        history.walked(step, walking);
+    }
+    history.keep_scenes();
+}
+
+fn walked_text(desk: WritingDesk, scene: &SceneId, walking: Walking) -> bool {
     let named = untrack(|| desk.labels.of_scene(scene))
         .shown
         .trim()
@@ -177,22 +187,31 @@ pub fn walk(desk: WritingDesk, walking: Walking) {
             Walking::Back => editor.undo_step(),
             Walking::Forth => editor.redo_step(),
         })
-        .unwrap_or_else(|| history.walked_far(scene, walking, desk));
+        .unwrap_or_else(|| desk.history.walked_far(scene, walking, desk));
 
-    if walked {
-        history.walked(step, walking);
-        tell_walked(desk, walking, named);
-    } else {
-        desk.toasts.tell(speech::say(match walking {
+    match walked {
+        true => tell_walked(desk, walking, named),
+        false => desk.toasts.tell(speech::say(match walking {
             Walking::Back => "undo-scene-gone",
             Walking::Forth => "redo-scene-gone",
-        }));
+        })),
     }
-    history.keep_scenes();
+
+    walked
 }
 
-/// Scrolls a scene let go back into sight, and puts the cursor at its end once it is drawn again.
-fn bring_into_sight(scene: &SceneId, desk: WritingDesk) {
+fn walked_moves(desk: WritingDesk, moves: &[SceneMove], walking: Walking) -> bool {
+    let walked = crate::writing::scene_moves::walk(desk, moves, walking);
+    match walked {
+        true => crate::writing::scene_moves::tell_walked(desk, moves, walking),
+        false => crate::writing::scene_moves::tell_unfit(desk, moves, walking),
+    }
+
+    walked
+}
+
+/// Scrolls a scene into sight, and puts the cursor at its end once it is drawn.
+pub fn bring_into_sight(scene: &SceneId, desk: WritingDesk) {
     if let Ok(Some(place)) = document().query_selector(&format!("[{SCENE_PLACE}=\"{scene}\"]")) {
         let centred = ScrollIntoViewOptions::new();
         centred.set_block(ScrollLogicalPosition::Center);

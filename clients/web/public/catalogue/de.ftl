@@ -929,6 +929,26 @@ redone-in-scene = Wiederholt: eine Änderung in „{ $scene }“.
 redone-in-scene-unnamed = Wiederholt: eine Änderung in einer Szene.
 undo-scene-gone = Die Änderung war in einer Szene, die es nicht mehr gibt. Sie wurde nicht rückgängig gemacht.
 redo-scene-gone = Die Änderung war in einer Szene, die es nicht mehr gibt. Sie wurde nicht wiederholt.
+undone-moved = { $shape ->
+    [named] Rückgängig gemacht: „{ $scene }“ verschoben.
+    [unnamed] Rückgängig gemacht: eine Szene verschoben.
+   *[several] Rückgängig gemacht: { $count } Szenen verschoben.
+}
+redone-moved = { $shape ->
+    [named] Wiederholt: „{ $scene }“ verschoben.
+    [unnamed] Wiederholt: eine Szene verschoben.
+   *[several] Wiederholt: { $count } Szenen verschoben.
+}
+undo-moved-since = { $shape ->
+    [named] „{ $scene }“ wurde inzwischen verschoben. Der Schritt wurde nicht rückgängig gemacht.
+    [unnamed] Die Szene wurde inzwischen verschoben. Der Schritt wurde nicht rückgängig gemacht.
+   *[several] Die Szenen wurden inzwischen verschoben. Der Schritt wurde nicht rückgängig gemacht.
+}
+redo-moved-since = { $shape ->
+    [named] „{ $scene }“ wurde inzwischen verschoben. Der Schritt wurde nicht wiederholt.
+    [unnamed] Die Szene wurde inzwischen verschoben. Der Schritt wurde nicht wiederholt.
+   *[several] Die Szenen wurden inzwischen verschoben. Der Schritt wurde nicht wiederholt.
+}
 scene-trashed = „{ $scene }“ liegt jetzt im Papierkorb. Dort kannst du die Szene 30 Tage lang wiederherstellen.
 scene-trashed-unnamed = Die Szene liegt jetzt im Papierkorb. Dort kannst du sie 30 Tage lang wiederherstellen.
 scene-being-written = { $who } schreibt gerade in dieser Szene. Du kannst sie danach löschen.

@@ -932,6 +932,26 @@ redone-in-scene = Rehecho: un cambio en «{ $scene }».
 redone-in-scene-unnamed = Rehecho: un cambio en una escena.
 undo-scene-gone = Ese cambio estaba en una escena que ya no existe. Por eso no se deshizo.
 redo-scene-gone = Ese cambio estaba en una escena que ya no existe. Por eso no se rehízo.
+undone-moved = { $shape ->
+    [named] Deshecho: movida «{ $scene }».
+    [unnamed] Deshecho: movida una escena.
+   *[several] Deshecho: movidas { $count } escenas.
+}
+redone-moved = { $shape ->
+    [named] Rehecho: movida «{ $scene }».
+    [unnamed] Rehecho: movida una escena.
+   *[several] Rehecho: movidas { $count } escenas.
+}
+undo-moved-since = { $shape ->
+    [named] «{ $scene }» se movió mientras tanto. Por eso no se deshizo ese paso.
+    [unnamed] La escena se movió mientras tanto. Por eso no se deshizo ese paso.
+   *[several] Las escenas se movieron mientras tanto. Por eso no se deshizo ese paso.
+}
+redo-moved-since = { $shape ->
+    [named] «{ $scene }» se movió mientras tanto. Por eso no se rehízo ese paso.
+    [unnamed] La escena se movió mientras tanto. Por eso no se rehízo ese paso.
+   *[several] Las escenas se movieron mientras tanto. Por eso no se rehízo ese paso.
+}
 scene-trashed = «{ $scene }» está en la papelera. Puedes restaurarla allí durante 30 días.
 scene-trashed-unnamed = La escena está en la papelera. Puedes restaurarla allí durante 30 días.
 scene-being-written = { $who } está escribiendo en esta escena ahora mismo. Puedes eliminarla después.

@@ -376,6 +376,12 @@ impl Structure {
         });
     }
 
+    pub fn taken_out(self, scene: SceneId) -> Landed {
+        self.working.intended(Intent::Detach {
+            attachment: Attachment::Scene(scene),
+        })
+    }
+
     pub fn delete(self, scene: SceneId) {
         self.working.intend(Intent::Delete { scene });
     }

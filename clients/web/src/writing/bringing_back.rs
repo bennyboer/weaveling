@@ -9,6 +9,7 @@ use crate::scenes::service as scenes;
 use crate::shared::components::dialog;
 use crate::speech;
 use crate::writing::desk::WritingDesk;
+use crate::writing::scene_moves::{Place, SceneMove};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Landing {
@@ -92,9 +93,12 @@ impl BringingBack {
     fn choose(self, scene: SceneId) {
         let landing = self.landing.get_value();
         self.desk.margin.return_to_writing();
-        self.desk
-            .structure
-            .bring_back(scene, landing.section, landing.after);
+        let to = Place {
+            section: landing.section,
+            after: landing.after,
+        };
+        let brought = SceneMove::to(self.desk.structure, scene, Some(to));
+        crate::writing::scene_moves::moved(self.desk, vec![brought]);
     }
 
     fn leave(self) {

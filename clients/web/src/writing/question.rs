@@ -11,6 +11,7 @@ use crate::speech;
 use crate::writing::beginnings::Unplaced;
 use crate::writing::desk::WritingDesk;
 use crate::writing::heading::KeptTitle;
+use crate::writing::scene_moves::SceneMove;
 use crate::writing::side::Side;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -272,7 +273,8 @@ fn renamed(titles: RenamedTitles, answer: Answer, desk: WritingDesk) {
 }
 
 /// The chosen scenes taken out of the book or moved into the trash, and the chosen sections removed,
-/// the last first.
+/// the last first. Scenes taken out alone are a step the history keeps; with sections removed,
+/// they wait for sections to be restored.
 fn removed_chosen(
     scenes: Vec<SceneId>,
     sections: Vec<SectionId>,
@@ -280,11 +282,17 @@ fn removed_chosen(
     desk: WritingDesk,
 ) {
     desk.choosing.let_go();
-    if answer == Answer::TakenOut {
+    if answer == Answer::TakenOut && !sections.is_empty() {
         desk.loose.include(scenes.clone());
         for scene in scenes {
             desk.structure.take_out(scene);
         }
+    } else if answer == Answer::TakenOut {
+        let moves = scenes
+            .into_iter()
+            .map(|scene| SceneMove::to(desk.structure, scene, None))
+            .collect();
+        crate::writing::scene_moves::moved(desk, moves);
     } else {
         crate::writing::trashed::trash(desk, scenes);
     }

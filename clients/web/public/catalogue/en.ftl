@@ -932,6 +932,26 @@ redone-in-scene = Redone: a change in “{ $scene }”.
 redone-in-scene-unnamed = Redone: a change in a scene.
 undo-scene-gone = That change was in a scene that is gone. So it was not undone.
 redo-scene-gone = That change was in a scene that is gone. So it was not redone.
+undone-moved = { $shape ->
+    [named] Undone: moved “{ $scene }”.
+    [unnamed] Undone: moved a scene.
+   *[several] Undone: moved { $count } scenes.
+}
+redone-moved = { $shape ->
+    [named] Redone: moved “{ $scene }”.
+    [unnamed] Redone: moved a scene.
+   *[several] Redone: moved { $count } scenes.
+}
+undo-moved-since = { $shape ->
+    [named] “{ $scene }” was moved since. So that step was not undone.
+    [unnamed] The scene was moved since. So that step was not undone.
+   *[several] The scenes were moved since. So that step was not undone.
+}
+redo-moved-since = { $shape ->
+    [named] “{ $scene }” was moved since. So that step was not redone.
+    [unnamed] The scene was moved since. So that step was not redone.
+   *[several] The scenes were moved since. So that step was not redone.
+}
 scene-trashed = “{ $scene }” went into the trash. You can restore it there for 30 days.
 scene-trashed-unnamed = The scene went into the trash. You can restore it there for 30 days.
 scene-being-written = { $who } is writing in this scene right now. You can delete it afterwards.

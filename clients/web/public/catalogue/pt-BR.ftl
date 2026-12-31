@@ -932,6 +932,26 @@ redone-in-scene = Refeito: uma alteração em “{ $scene }”.
 redone-in-scene-unnamed = Refeito: uma alteração em uma cena.
 undo-scene-gone = Essa alteração estava em uma cena que não existe mais. Por isso não foi desfeita.
 redo-scene-gone = Essa alteração estava em uma cena que não existe mais. Por isso não foi refeita.
+undone-moved = { $shape ->
+    [named] Desfeito: “{ $scene }” movida.
+    [unnamed] Desfeito: uma cena movida.
+   *[several] Desfeito: { $count } cenas movidas.
+}
+redone-moved = { $shape ->
+    [named] Refeito: “{ $scene }” movida.
+    [unnamed] Refeito: uma cena movida.
+   *[several] Refeito: { $count } cenas movidas.
+}
+undo-moved-since = { $shape ->
+    [named] “{ $scene }” foi movida nesse meio-tempo. Por isso esse passo não foi desfeito.
+    [unnamed] A cena foi movida nesse meio-tempo. Por isso esse passo não foi desfeito.
+   *[several] As cenas foram movidas nesse meio-tempo. Por isso esse passo não foi desfeito.
+}
+redo-moved-since = { $shape ->
+    [named] “{ $scene }” foi movida nesse meio-tempo. Por isso esse passo não foi refeito.
+    [unnamed] A cena foi movida nesse meio-tempo. Por isso esse passo não foi refeito.
+   *[several] As cenas foram movidas nesse meio-tempo. Por isso esse passo não foi refeito.
+}
 scene-trashed = “{ $scene }” está na lixeira. Você pode restaurá-la lá por 30 dias.
 scene-trashed-unnamed = A cena está na lixeira. Você pode restaurá-la lá por 30 dias.
 scene-being-written = { $who } está escrevendo nesta cena agora. Você pode excluí-la depois.
