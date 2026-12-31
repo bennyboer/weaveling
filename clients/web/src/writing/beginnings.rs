@@ -8,7 +8,9 @@ use crate::outline::model::SectionId;
 use crate::scenes::model::SceneId;
 use crate::scenes::service as scenes;
 use crate::shared::networking::problem::Refused;
+use crate::writing::history::{History, Step};
 use crate::writing::scene_copies::SceneCopies;
+use crate::writing::section_steps::SectionStep;
 use crate::writing::structure::Structure;
 use crate::writing::viewport::Viewport;
 
@@ -50,6 +52,7 @@ pub struct Beginnings {
     scenes: SceneCopies,
     viewport: Viewport,
     problems: Refused,
+    history: History,
     pending: RwSignal<Option<Pending>>,
     beginning_section: StoredValue<bool>,
     section_words: StoredValue<String>,
@@ -67,12 +70,14 @@ impl Beginnings {
         scenes: SceneCopies,
         viewport: Viewport,
         problems: Refused,
+        history: History,
     ) -> Self {
         Self {
             structure,
             scenes,
             viewport,
             problems,
+            history,
             pending: RwSignal::new(None),
             beginning_section: StoredValue::new(false),
             section_words: StoredValue::new(String::new()),
@@ -161,16 +166,23 @@ impl Beginnings {
             return;
         }
         self.beginning_section.set_value(true);
-        let adding = self.structure.added(under, after.clone(), move |section| {
-            _ = self.focus_next.try_set_value(Some(section));
-            _ = self.pending.try_set(None);
-        });
+        let adding = self
+            .structure
+            .added(under.clone(), after.clone(), move |section| {
+                _ = self.focus_next.try_set_value(Some(section));
+                _ = self.pending.try_set(None);
+            });
 
         task::spawn_local(async move {
             let added = adding.await;
             _ = self.beginning_section.try_set_value(false);
             match added {
                 Ok(section) => {
+                    self.history.took(Step::Section(SectionStep::Added {
+                        section: section.clone(),
+                        under,
+                        after,
+                    }));
                     let typed = self.section_words.get_value();
                     if !typed.trim().is_empty() {
                         self.structure.retitle(section, typed.trim().to_owned());

@@ -16,6 +16,12 @@ use crate::writing::walk::{Stop, Towards};
 /// A step taken on a section in the flow, as the history keeps it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SectionStep {
+    /// Added under `under`, behind `after`, holding nothing yet.
+    Added {
+        section: SectionId,
+        under: Option<SectionId>,
+        after: Option<SectionId>,
+    },
     /// Its title written anew in its heading.
     Renamed {
         section: SectionId,
@@ -41,7 +47,8 @@ pub enum SectionStep {
 impl SectionStep {
     fn section(&self) -> &SectionId {
         match self {
-            Self::Renamed { section, .. }
+            Self::Added { section, .. }
+            | Self::Renamed { section, .. }
             | Self::Nested { section, .. }
             | Self::Lifted { section, .. } => section,
         }
@@ -49,6 +56,7 @@ impl SectionStep {
 
     fn kind(&self) -> &'static str {
         match self {
+            Self::Added { .. } => "added",
             Self::Renamed { .. } => "renamed",
             Self::Nested { .. } => "nested",
             Self::Lifted { .. } => "lifted",
@@ -165,6 +173,11 @@ async fn all_landed(desk: WritingDesk, landed: Vec<Landed>) -> bool {
 /// Walks a step on a section, if the section still sits as the step left it.
 /// Says so in a toast either way, and returns whether it walked.
 pub fn walk(desk: WritingDesk, step: &SectionStep, walking: Walking) -> bool {
+    if let SectionStep::Added { under, after, .. } = step
+        && walking == Walking::Forth
+    {
+        return crate::writing::section_steps::added_again(desk, step, under, after);
+    }
     let Some(sits) =
         untrack(|| crate::writing::section_steps::sitting(desk.structure, step.section()))
     else {
@@ -184,9 +197,50 @@ pub fn walk(desk: WritingDesk, step: &SectionStep, walking: Walking) -> bool {
     true
 }
 
+/// Brings a section added and taken back again with its id, if what it goes under and behind
+/// is still there and it is not. Says so in a toast once it is back, and returns whether it walked.
+fn added_again(
+    desk: WritingDesk,
+    step: &SectionStep,
+    under: &Option<SectionId>,
+    after: &Option<SectionId>,
+) -> bool {
+    let held = |around: &SectionId| desk.structure.title_of(around).is_some();
+    let fits = untrack(|| !held(step.section()) && under.iter().chain(after).all(held));
+    if !fits {
+        desk.toasts.tell(speech::say("redo-added-since"));
+        return false;
+    }
+    let landed = crate::writing::section_steps::walked(desk, step, Walking::Forth);
+    let step = step.clone();
+    task::spawn_local(async move {
+        if crate::writing::section_steps::all_landed(desk, landed).await {
+            crate::writing::section_steps::tell_walked(desk, &step, Walking::Forth);
+        }
+    });
+
+    true
+}
+
 /// Whether the section sits as the step left it, walked that way.
 fn fits(structure: Structure, step: &SectionStep, sits: &Sitting, walking: Walking) -> bool {
     match (step, walking) {
+        (
+            SectionStep::Added {
+                section,
+                under,
+                after,
+            },
+            Walking::Back,
+        ) => {
+            &sits.parent == under
+                && &sits.before == after
+                && sits.children.is_empty()
+                && structure
+                    .read(|book| book.sections.attachments_in(section).is_empty())
+                    .unwrap_or(false)
+        }
+        (SectionStep::Added { .. }, Walking::Forth) => false,
         (SectionStep::Renamed { section, to, .. }, Walking::Back)
         | (
             SectionStep::Renamed {
@@ -228,6 +282,12 @@ fn fits(structure: Structure, step: &SectionStep, sits: &Sitting, walking: Walki
 fn walked(desk: WritingDesk, step: &SectionStep, walking: Walking) -> Vec<Landed> {
     let section = step.section().clone();
     let landed = match (step, walking) {
+        (SectionStep::Added { .. }, Walking::Back) => {
+            return vec![desk.structure.removed(section)];
+        }
+        (SectionStep::Added { .. }, Walking::Forth) => {
+            vec![desk.structure.restored(section.clone())]
+        }
         (SectionStep::Renamed { from, .. }, Walking::Back)
         | (SectionStep::Renamed { to: from, .. }, Walking::Forth) => {
             desk.structure.retitle(section.clone(), from.clone());
@@ -324,15 +384,27 @@ fn tell_unfit(desk: WritingDesk, step: &SectionStep, walking: Walking) {
         Walking::Back => "undo-section-since",
         Walking::Forth => "redo-section-since",
     };
+    let kind = match step {
+        SectionStep::Added { section, .. }
+            if untrack(|| {
+                desk.structure
+                    .read(|book| {
+                        !book.sections.children_of(section).is_empty()
+                            || !book.sections.attachments_in(section).is_empty()
+                    })
+                    .unwrap_or(false)
+            }) =>
+        {
+            "filled"
+        }
+        _ => step.kind(),
+    };
     let named = untrack(|| desk.structure.title_of(step.section()))
         .filter(|title| !title.trim().is_empty())
         .unwrap_or_else(|| speech::say("heading-untitled"));
 
-    desk.toasts.tell(crate::writing::section_steps::said(
-        told,
-        step.kind(),
-        &named,
-    ));
+    desk.toasts
+        .tell(crate::writing::section_steps::said(told, kind, &named));
 }
 
 fn tell_gone(desk: WritingDesk, walking: Walking) {

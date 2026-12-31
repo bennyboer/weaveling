@@ -955,16 +955,19 @@ redo-moved-since = { $shape ->
    *[several] Las escenas se movieron mientras tanto. Por eso no se rehízo ese paso.
 }
 undone-section = { $kind ->
+    [added] Deshecho: añadida «{ $section }».
     [nested] Deshecho: «{ $section }» anidada.
     [lifted] Deshecho: «{ $section }» subida de nivel.
    *[renamed] Deshecho: renombrada de nuevo a «{ $section }».
 }
 redone-section = { $kind ->
+    [added] Rehecho: añadida «{ $section }».
     [nested] Rehecho: «{ $section }» anidada.
     [lifted] Rehecho: «{ $section }» subida de nivel.
    *[renamed] Rehecho: renombrada a «{ $section }».
 }
 undo-section-since = { $kind ->
+    [filled] Mientras tanto se puso algo en «{ $section }». Por eso no se deshizo ese paso.
     [renamed] «{ $section }» se renombró mientras tanto. Por eso no se deshizo ese paso.
    *[moved] «{ $section }» se movió mientras tanto. Por eso no se deshizo ese paso.
 }
@@ -974,6 +977,7 @@ redo-section-since = { $kind ->
 }
 undo-section-gone = Ese cambio estaba en una sección que ya no existe. Por eso no se deshizo.
 redo-section-gone = Ese cambio estaba en una sección que ya no existe. Por eso no se rehízo.
+redo-added-since = El lugar de esa sección ya no existe. Por eso no se rehízo ese paso.
 undone-removed = { $shape ->
     [named] Deshecho: eliminada «{ $section }».
     [sections] Deshecho: eliminadas { $count } secciones.

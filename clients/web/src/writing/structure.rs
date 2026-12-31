@@ -110,6 +110,12 @@ impl Structure {
         self.unanswered.try_get_untracked().unwrap_or(true)
     }
 
+    /// Whether every change the author made to the book was answered by the server,
+    /// so the book shows what the server holds. It is followed as changes go out and are answered.
+    pub fn settled(self) -> bool {
+        !self.unanswered.try_get().unwrap_or(true)
+    }
+
     /// Reports the refusal of a change the author waited on, the same way as one nobody waited on.
     /// If another change got in first, a quiet note is shown; otherwise it is shown as a problem.
     pub fn refused(self, failure: ApiError) {

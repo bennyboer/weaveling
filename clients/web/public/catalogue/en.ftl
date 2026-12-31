@@ -955,16 +955,19 @@ redo-moved-since = { $shape ->
    *[several] The scenes were moved since. So that step was not redone.
 }
 undone-section = { $kind ->
+    [added] Undone: added “{ $section }”.
     [nested] Undone: nested “{ $section }”.
     [lifted] Undone: lifted “{ $section }”.
    *[renamed] Undone: renamed back to “{ $section }”.
 }
 redone-section = { $kind ->
+    [added] Redone: added “{ $section }”.
     [nested] Redone: nested “{ $section }”.
     [lifted] Redone: lifted “{ $section }”.
    *[renamed] Redone: renamed to “{ $section }”.
 }
 undo-section-since = { $kind ->
+    [filled] Something was put into “{ $section }” since. So that step was not undone.
     [renamed] “{ $section }” was renamed since. So that step was not undone.
    *[moved] “{ $section }” was moved since. So that step was not undone.
 }
@@ -974,6 +977,7 @@ redo-section-since = { $kind ->
 }
 undo-section-gone = That change was in a section that is gone. So it was not undone.
 redo-section-gone = That change was in a section that is gone. So it was not redone.
+redo-added-since = Its place in the work is gone. So that step was not redone.
 undone-removed = { $shape ->
     [named] Undone: removed “{ $section }”.
     [sections] Undone: removed { $count } sections.

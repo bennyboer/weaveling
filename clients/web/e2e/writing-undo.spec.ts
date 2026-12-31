@@ -4,8 +4,10 @@ import { aBookShaped } from "./support/book";
 import { aNewProject, aSceneMade, API } from "./support/shell";
 import {
   aBookInTheWritingView,
+  addHere,
   asked,
   flow,
+  gapBelow,
   heading,
   menuItem,
   openTheWritingView,
@@ -616,4 +618,88 @@ test("chosen scenes and headings taken out together come back together in one st
       ["Part Two", [second]],
     ]);
   await expect(told(page)).toContainText("Undone: removed what was chosen.");
+});
+
+async function aSectionBegunBelow(page: Page, id: string) {
+  await addHere(gapBelow(page, id)).click();
+  await menuItem(page, "New section").click();
+  await expect(page.locator(":focus")).toHaveAttribute("role", "heading");
+}
+
+test("a section added in the flow is taken back with ctrl+z, and comes back with its id with ctrl+y, however quickly pressed", async ({
+  page,
+}) => {
+  // given: two parts, a section added after the first one's scene and named
+  const scenes = await aBookInTheWritingView(page, "AddedBack", {
+    "Part One": 1,
+    "Part Two": 0,
+  });
+  await aSectionBegunBelow(page, scenes["Part One"][0]);
+  await page.keyboard.type("Interlude");
+  await expect
+    .poll(() => theShape(page))
+    .toEqual([
+      ["Part One", null],
+      ["Interlude", null],
+      ["Part Two", null],
+    ]);
+  const ids = await theSectionIds(page);
+
+  // when: ctrl+z is pressed twice at once, for its title and for adding it
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+
+  // then: it is gone
+  await expect
+    .poll(() => theShape(page))
+    .toEqual([
+      ["Part One", null],
+      ["Part Two", null],
+    ]);
+  await expect(told(page)).toContainText("Undone: added “Untitled section”.");
+
+  // when: ctrl+y is pressed twice at once
+  await page.keyboard.press("Control+y");
+  await page.keyboard.press("Control+y");
+
+  // then: it is back in its place, with its id and its title
+  await expect.poll(() => theSectionIds(page)).toEqual(ids);
+  await expect
+    .poll(() => theShape(page))
+    .toEqual([
+      ["Part One", null],
+      ["Interlude", null],
+      ["Part Two", null],
+    ]);
+  await expect(heading(page, "Interlude")).toBeVisible();
+});
+
+test("a section added and filled since is not taken back, and the toast says so", async ({
+  page,
+}) => {
+  // given: a section added after a scene, left untitled
+  const scenes = await aBookInTheWritingView(page, "AddedFilled", { "Part One": 1 });
+  await aSectionBegunBelow(page, scenes["Part One"][0]);
+  await expect.poll(() => theSectionIds(page)).toHaveLength(2);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // and: another author puts a scene into it meanwhile
+  const outline = await theOutline(page);
+  const added = outline.sections[1].section;
+  const sceneId = await aSceneMade(page);
+  const attached = await page.request.post(`${API}/outlines/${outline.id}/attachments`, {
+    data: { attachment: { kind: "scene", id: sceneId }, section: added, after: null },
+  });
+  expect(attached.ok(), await attached.text()).toBe(true);
+  await expect(flow(page).locator(`[data-scene="${sceneId}"]`)).toBeAttached();
+
+  // when: ctrl+z is pressed
+  await page.keyboard.press("Control+z");
+
+  // then: the toast says something was put into it since
+  await expect(told(page)).toContainText(
+    "Something was put into “Untitled section” since. So that step was not undone.",
+  );
+  // and: it stays
+  await page.waitForTimeout(500);
+  expect(await theSectionIds(page)).toContain(added);
 });

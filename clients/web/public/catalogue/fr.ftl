@@ -952,16 +952,19 @@ redo-moved-since = { $shape ->
    *[several] Les scènes ont été déplacées entre-temps. Cette étape n’a donc pas été rétablie.
 }
 undone-section = { $kind ->
+    [added] Annulé : « { $section } » ajoutée.
     [nested] Annulé : « { $section } » imbriquée.
     [lifted] Annulé : « { $section } » remontée d’un niveau.
    *[renamed] Annulé : renommée à nouveau « { $section } ».
 }
 redone-section = { $kind ->
+    [added] Rétabli : « { $section } » ajoutée.
     [nested] Rétabli : « { $section } » imbriquée.
     [lifted] Rétabli : « { $section } » remontée d’un niveau.
    *[renamed] Rétabli : renommée « { $section } ».
 }
 undo-section-since = { $kind ->
+    [filled] Quelque chose a été mis dans « { $section } » entre-temps. Cette étape n’a donc pas été annulée.
     [renamed] « { $section } » a été renommée entre-temps. Cette étape n’a donc pas été annulée.
    *[moved] « { $section } » a été déplacée entre-temps. Cette étape n’a donc pas été annulée.
 }
@@ -971,6 +974,7 @@ redo-section-since = { $kind ->
 }
 undo-section-gone = Cette modification était dans une section qui n’existe plus. Elle n’a donc pas été annulée.
 redo-section-gone = Cette modification était dans une section qui n’existe plus. Elle n’a donc pas été rétablie.
+redo-added-since = L’emplacement de cette section n’existe plus. Cette étape n’a donc pas été rétablie.
 undone-removed = { $shape ->
     [named] Annulé : « { $section } » supprimée.
     [sections] Annulé : { $count } sections supprimées.

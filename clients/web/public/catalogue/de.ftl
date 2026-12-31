@@ -952,16 +952,19 @@ redo-moved-since = { $shape ->
    *[several] Die Szenen wurden inzwischen verschoben. Der Schritt wurde nicht wiederholt.
 }
 undone-section = { $kind ->
+    [added] Rückgängig gemacht: „{ $section }“ hinzugefügt.
     [nested] Rückgängig gemacht: „{ $section }“ eingerückt.
     [lifted] Rückgängig gemacht: „{ $section }“ herausgerückt.
    *[renamed] Rückgängig gemacht: zurück in „{ $section }“ umbenannt.
 }
 redone-section = { $kind ->
+    [added] Wiederholt: „{ $section }“ hinzugefügt.
     [nested] Wiederholt: „{ $section }“ eingerückt.
     [lifted] Wiederholt: „{ $section }“ herausgerückt.
    *[renamed] Wiederholt: in „{ $section }“ umbenannt.
 }
 undo-section-since = { $kind ->
+    [filled] In „{ $section }“ steht inzwischen etwas. Der Schritt wurde nicht rückgängig gemacht.
     [renamed] „{ $section }“ wurde inzwischen umbenannt. Der Schritt wurde nicht rückgängig gemacht.
    *[moved] „{ $section }“ wurde inzwischen verschoben. Der Schritt wurde nicht rückgängig gemacht.
 }
@@ -971,6 +974,7 @@ redo-section-since = { $kind ->
 }
 undo-section-gone = Die Änderung war in einem Abschnitt, den es nicht mehr gibt. Sie wurde nicht rückgängig gemacht.
 redo-section-gone = Die Änderung war in einem Abschnitt, den es nicht mehr gibt. Sie wurde nicht wiederholt.
+redo-added-since = Die Stelle des Abschnitts gibt es nicht mehr. Der Schritt wurde nicht wiederholt.
 undone-removed = { $shape ->
     [named] Rückgängig gemacht: „{ $section }“ entfernt.
     [sections] Rückgängig gemacht: { $count } Abschnitte entfernt.

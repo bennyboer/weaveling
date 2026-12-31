@@ -96,7 +96,6 @@ impl WritingDesk {
         let viewport = Viewport::around_the_window(saving);
         let loose = LooseScenes::of(structure, scenes);
         let editors = Editors::none();
-        let connection = StoredValue::new_local(SyncConnection::new());
         let walk = Walk::through(WalkedThrough {
             structure,
             viewport,
@@ -106,14 +105,15 @@ impl WritingDesk {
         });
         let writing_in = WritingIn::of(structure);
         let choosing = Choosing::nothing(structure, loose, side);
+        let history = History::empty(StoredValue::new_local(SyncConnection::new()));
 
         let desk = Self {
             problems,
             structure,
             walk,
             editors,
-            history: History::empty(connection),
-            beginnings: Beginnings::of(structure, scenes, viewport, problems),
+            history,
+            beginnings: Beginnings::of(structure, scenes, viewport, problems, history),
             labels: Labels::of(scenes),
             margin: Margin::closed(),
             saving,
@@ -143,7 +143,7 @@ impl WritingDesk {
             formatting: Formatting::nothing(),
             image_choice: ImageChoice::nothing(),
             sharing: Sharing::nothing(),
-            connection,
+            connection: history.connection(),
             toasts: expect_context::<Toasts>(),
             open_trash: StoredValue::new(crate::trash::told::opening_the_trash(project)),
         };
@@ -155,6 +155,7 @@ impl WritingDesk {
 
     /// Follows who is writing here, the project's scenes and their word counts.
     fn follow_the_project(self, project: &ProjectId) {
+        self.history.follow_the_book(self);
         self.tell_the_connection_who_is_here();
         self.follow_the_scenes(project);
         self.follow_the_word_counts(project);

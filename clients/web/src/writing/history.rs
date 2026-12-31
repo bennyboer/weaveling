@@ -1,10 +1,11 @@
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
+use std::time::Duration;
 
 use js_sys::Array;
 use leptos::prelude::*;
-use wasm_bindgen::JsValue;
-use web_sys::{ScrollIntoViewOptions, ScrollLogicalPosition};
+use wasm_bindgen::{JsCast, JsValue};
+use web_sys::{HtmlElement, ScrollIntoViewOptions, ScrollLogicalPosition};
 
 use crate::scenes::model::SceneId;
 use crate::scenes::prose::SyncConnection;
@@ -82,6 +83,7 @@ pub enum Walking {
 pub struct History {
     steps: RwSignal<Steps>,
     connection: StoredValue<SyncConnection, LocalStorage>,
+    waiting: StoredValue<VecDeque<Walking>>,
 }
 
 impl History {
@@ -89,7 +91,29 @@ impl History {
         Self {
             steps: RwSignal::new(Steps::default()),
             connection,
+            waiting: StoredValue::new(VecDeque::new()),
         }
+    }
+
+    /// Walks the steps asked for meanwhile, in their order, once the book has settled.
+    pub fn follow_the_book(self, desk: WritingDesk) {
+        Effect::new(move |_| {
+            let waiting = self
+                .waiting
+                .try_with_value(|waiting| !waiting.is_empty())
+                .unwrap_or(false);
+            if desk.structure.settled() && waiting {
+                _ = set_timeout(
+                    move || crate::writing::history::walk_the_waiting(desk),
+                    Duration::ZERO,
+                );
+            }
+        });
+    }
+
+    /// The connection that keeps the scenes the history holds steps of.
+    pub fn connection(self) -> StoredValue<SyncConnection, LocalStorage> {
+        self.connection
     }
 
     /// Keeps a step the author took.
@@ -166,7 +190,49 @@ impl History {
 /// Walks the author's last step back, or the last step undone forth again, and says so in a toast.
 /// A step that no longer fits, as its scene is gone or was moved since, is dropped,
 /// and the toast says that it was not walked.
+/// While a change to the book is still on its way, it waits, and walks once the server answered,
+/// so it is checked against the book as the server holds it, the steps asked for in their order.
 pub fn walk(desk: WritingDesk, walking: Walking) {
+    let history = desk.history;
+    let behind_others = history
+        .waiting
+        .try_with_value(|waiting| !waiting.is_empty())
+        .unwrap_or(false);
+    if behind_others || !untrack(|| desk.structure.settled()) {
+        history
+            .waiting
+            .update_value(|waiting| waiting.push_back(walking));
+        return;
+    }
+    crate::writing::history::walk_now(desk, walking);
+}
+
+/// Walks the steps asked for while the book was not settled, in their order,
+/// until one of them sends a change, whose answer the next one waits for.
+fn walk_the_waiting(desk: WritingDesk) {
+    while untrack(|| desk.structure.settled()) {
+        let Some(walking) = desk
+            .history
+            .waiting
+            .try_update_value(VecDeque::pop_front)
+            .flatten()
+        else {
+            return;
+        };
+        crate::writing::history::walk_now(desk, walking);
+    }
+}
+
+/// Leaves a heading the caret is in, so what is written there is saved first,
+/// and the heading takes in a title the walk gives it.
+fn walk_now(desk: WritingDesk, walking: Walking) {
+    if let Some(heading) = document()
+        .active_element()
+        .and_then(|active| active.dyn_into::<HtmlElement>().ok())
+        .filter(|active| active.matches(".heading-row .heading").unwrap_or(false))
+    {
+        _ = heading.blur();
+    }
     let history = desk.history;
     let Some(step) = history.next(walking) else {
         return;
