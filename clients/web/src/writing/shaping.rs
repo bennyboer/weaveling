@@ -2,7 +2,7 @@ use leptos::prelude::*;
 
 use crate::outline::model::{Attachment, Outline, SectionId};
 use crate::outline::service;
-use crate::outline::service::{NewAttachment, NewSection};
+use crate::outline::service::{NewAttachment, NewSection, Placement};
 use crate::projects::model::ProjectId;
 use crate::scenes::model::SceneId;
 use crate::shared::networking::http::ApiError;
@@ -24,6 +24,11 @@ pub(super) enum Intent {
     },
     Lift {
         section: SectionId,
+    },
+    Place {
+        section: SectionId,
+        under: Option<SectionId>,
+        after: Option<SectionId>,
     },
     Attach {
         attachment: Attachment,
@@ -106,6 +111,11 @@ impl Intent {
             }
             Self::Nest { section } => service::demote(&on.id, section, version).await?,
             Self::Lift { section } => service::promote(&on.id, section, version).await?,
+            Self::Place {
+                section,
+                under,
+                after,
+            } => service::place(placement(on, section, under, after)).await?,
             Self::Attach {
                 attachment,
                 to,
@@ -158,6 +168,22 @@ impl Intent {
 
     async fn read(project: &ProjectId) -> Result<Outline, ApiError> {
         service::open(project).await
+    }
+}
+
+/// A section to be put under a section and after a sibling, on the outline as it stands.
+fn placement<'a>(
+    on: &'a Outline,
+    section: &'a SectionId,
+    under: &Option<SectionId>,
+    after: &Option<SectionId>,
+) -> Placement<'a> {
+    Placement {
+        outline: &on.id,
+        section,
+        under: under.clone(),
+        after: after.clone(),
+        on: on.version,
     }
 }
 

@@ -949,6 +949,26 @@ redo-moved-since = { $shape ->
     [unnamed] Die Szene wurde inzwischen verschoben. Der Schritt wurde nicht wiederholt.
    *[several] Die Szenen wurden inzwischen verschoben. Der Schritt wurde nicht wiederholt.
 }
+undone-section = { $kind ->
+    [nested] Rückgängig gemacht: „{ $section }“ eingerückt.
+    [lifted] Rückgängig gemacht: „{ $section }“ herausgerückt.
+   *[renamed] Rückgängig gemacht: zurück in „{ $section }“ umbenannt.
+}
+redone-section = { $kind ->
+    [nested] Wiederholt: „{ $section }“ eingerückt.
+    [lifted] Wiederholt: „{ $section }“ herausgerückt.
+   *[renamed] Wiederholt: in „{ $section }“ umbenannt.
+}
+undo-section-since = { $kind ->
+    [renamed] „{ $section }“ wurde inzwischen umbenannt. Der Schritt wurde nicht rückgängig gemacht.
+   *[moved] „{ $section }“ wurde inzwischen verschoben. Der Schritt wurde nicht rückgängig gemacht.
+}
+redo-section-since = { $kind ->
+    [renamed] „{ $section }“ wurde inzwischen umbenannt. Der Schritt wurde nicht wiederholt.
+   *[moved] „{ $section }“ wurde inzwischen verschoben. Der Schritt wurde nicht wiederholt.
+}
+undo-section-gone = Die Änderung war in einem Abschnitt, den es nicht mehr gibt. Sie wurde nicht rückgängig gemacht.
+redo-section-gone = Die Änderung war in einem Abschnitt, den es nicht mehr gibt. Sie wurde nicht wiederholt.
 scene-trashed = „{ $scene }“ liegt jetzt im Papierkorb. Dort kannst du die Szene 30 Tage lang wiederherstellen.
 scene-trashed-unnamed = Die Szene liegt jetzt im Papierkorb. Dort kannst du sie 30 Tage lang wiederherstellen.
 scene-being-written = { $who } schreibt gerade in dieser Szene. Du kannst sie danach löschen.

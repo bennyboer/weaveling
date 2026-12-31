@@ -952,6 +952,26 @@ redo-moved-since = { $shape ->
     [unnamed] A cena foi movida nesse meio-tempo. Por isso esse passo não foi refeito.
    *[several] As cenas foram movidas nesse meio-tempo. Por isso esse passo não foi refeito.
 }
+undone-section = { $kind ->
+    [nested] Desfeito: “{ $section }” aninhada.
+    [lifted] Desfeito: “{ $section }” subiu um nível.
+   *[renamed] Desfeito: renomeada de volta para “{ $section }”.
+}
+redone-section = { $kind ->
+    [nested] Refeito: “{ $section }” aninhada.
+    [lifted] Refeito: “{ $section }” subiu um nível.
+   *[renamed] Refeito: renomeada para “{ $section }”.
+}
+undo-section-since = { $kind ->
+    [renamed] “{ $section }” foi renomeada nesse meio-tempo. Por isso esse passo não foi desfeito.
+   *[moved] “{ $section }” foi movida nesse meio-tempo. Por isso esse passo não foi desfeito.
+}
+redo-section-since = { $kind ->
+    [renamed] “{ $section }” foi renomeada nesse meio-tempo. Por isso esse passo não foi refeito.
+   *[moved] “{ $section }” foi movida nesse meio-tempo. Por isso esse passo não foi refeito.
+}
+undo-section-gone = Essa alteração estava em uma seção que não existe mais. Por isso não foi desfeita.
+redo-section-gone = Essa alteração estava em uma seção que não existe mais. Por isso não foi refeita.
 scene-trashed = “{ $scene }” está na lixeira. Você pode restaurá-la lá por 30 dias.
 scene-trashed-unnamed = A cena está na lixeira. Você pode restaurá-la lá por 30 dias.
 scene-being-written = { $who } está escrevendo nesta cena agora. Você pode excluí-la depois.

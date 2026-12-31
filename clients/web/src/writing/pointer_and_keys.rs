@@ -110,6 +110,7 @@ fn typed(event: &KeyboardEvent, desk: WritingDesk) {
         && in_the_book(event)
     {
         event.prevent_default();
+        crate::writing::pointer_and_keys::heading_saved(event);
         crate::writing::history::walk(desk, walking);
         return;
     }
@@ -137,6 +138,17 @@ fn walking_asked(event: &KeyboardEvent) -> Option<Walking> {
 
 /// Whether a key pressed is meant for the book: in a scene's text, or nowhere one writes.
 /// A field, a heading and a dialog keep the browser's own undo.
+/// Leaves a heading the keys were pressed in, so what is written in it is saved as a step first.
+fn heading_saved(event: &KeyboardEvent) {
+    if let Some(heading) = event
+        .target()
+        .and_then(|target| target.dyn_into::<HtmlElement>().ok())
+        .filter(|target| target.matches(".heading-row .heading").unwrap_or(false))
+    {
+        _ = heading.blur();
+    }
+}
+
 fn in_the_book(event: &KeyboardEvent) -> bool {
     let Some(target) = event
         .target()
@@ -144,7 +156,12 @@ fn in_the_book(event: &KeyboardEvent) -> bool {
     else {
         return true;
     };
-    if target.closest(".ProseMirror").ok().flatten().is_some() {
+    if target
+        .closest(".ProseMirror, .heading-row .heading")
+        .ok()
+        .flatten()
+        .is_some()
+    {
         return true;
     }
     let editable = target

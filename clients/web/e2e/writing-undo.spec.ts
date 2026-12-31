@@ -1,11 +1,15 @@
 import { test, expect, type Page } from "./support/test";
 
-import { API } from "./support/shell";
+import { aBookShaped } from "./support/book";
+import { aNewProject, API } from "./support/shell";
 import {
   aBookInTheWritingView,
   flow,
+  heading,
   menuItem,
+  openTheWritingView,
   projectOf,
+  projectsOutline,
   saveState,
   scene,
   sceneActions,
@@ -15,6 +19,28 @@ import {
 const told = (page: Page) => page.locator(".toast.info");
 
 const PAUSE_BETWEEN_STEPS = 700;
+
+async function theShape(page: Page) {
+  const outline = await projectsOutline(page);
+  const sections: { section: string; title: string; parent: string | null }[] =
+    outline.sections;
+  const titleOf = (id: string | null) =>
+    sections.find((section) => section.section === id)?.title ?? null;
+
+  return sections.map((section) => [section.title, titleOf(section.parent)]);
+}
+
+async function aShapedBookInTheWritingView(
+  page: Page,
+  named: string,
+  sections: { title: string; under?: string; after?: string }[],
+) {
+  await aNewProject(page, named);
+  const shaped = await aBookShaped(page, sections);
+  await openTheWritingView(page);
+
+  return shaped;
+}
 
 const grip = (page: Page, id: string) =>
   flow(page)
@@ -326,4 +352,143 @@ test("a scene another author moved since is not carried back, and the toast says
   ]);
   // and: there is nothing left to undo
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+});
+
+test("a section nested with Tab is lifted back with ctrl+z, and nested again with ctrl+y", async ({
+  page,
+}) => {
+  // given: two sections, the second nested with Tab
+  await aShapedBookInTheWritingView(page, "NestedBack", [
+    { title: "Part One" },
+    { title: "Part Two", after: "Part One" },
+  ]);
+  await heading(page, "Part Two").click();
+  await page.keyboard.press("Tab");
+  await expect
+    .poll(() => theShape(page))
+    .toEqual([
+      ["Part One", null],
+      ["Part Two", "Part One"],
+    ]);
+
+  // when: ctrl+z is pressed
+  await page.keyboard.press("Control+z");
+
+  // then: it is at the top again
+  await expect
+    .poll(() => theShape(page))
+    .toEqual([
+      ["Part One", null],
+      ["Part Two", null],
+    ]);
+  await expect(told(page)).toContainText("Undone: nested “Part Two”.");
+
+  // when: ctrl+y is pressed
+  await page.keyboard.press("Control+y");
+
+  // then: it is nested again
+  await expect
+    .poll(() => theShape(page))
+    .toEqual([
+      ["Part One", null],
+      ["Part Two", "Part One"],
+    ]);
+  await expect(told(page)).toContainText("Redone: nested “Part Two”.");
+});
+
+test("a section lifted with the ones after it is put back with them in one step", async ({
+  page,
+}) => {
+  // given: a part of three chapters, the second lifted out, taking the third along
+  await aShapedBookInTheWritingView(page, "LiftedBack", [
+    { title: "Part One" },
+    { title: "Chapter 1", under: "Part One" },
+    { title: "Chapter 2", under: "Part One", after: "Chapter 1" },
+    { title: "Chapter 3", under: "Part One", after: "Chapter 2" },
+  ]);
+  await heading(page, "Chapter 2").click();
+  await page.keyboard.press("Shift+Tab");
+  await expect
+    .poll(() => theShape(page))
+    .toEqual([
+      ["Part One", null],
+      ["Chapter 1", "Part One"],
+      ["Chapter 2", null],
+      ["Chapter 3", "Chapter 2"],
+    ]);
+
+  // when: ctrl+z is pressed
+  await page.keyboard.press("Control+z");
+
+  // then: all three chapters are in the part again, in their order
+  await expect
+    .poll(() => theShape(page))
+    .toEqual([
+      ["Part One", null],
+      ["Chapter 1", "Part One"],
+      ["Chapter 2", "Part One"],
+      ["Chapter 3", "Part One"],
+    ]);
+  await expect(told(page)).toContainText("Undone: lifted “Chapter 2”.");
+});
+
+test("a heading renamed in the flow gets its title back with ctrl+z, even before it was saved", async ({
+  page,
+}) => {
+  // given: a section whose heading is being renamed
+  await aShapedBookInTheWritingView(page, "RenamedBack", [{ title: "Part One" }]);
+  await heading(page, "Part One").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(": The Loom");
+
+  // when: ctrl+z is pressed at once, in the heading
+  await page.keyboard.press("Control+z");
+
+  // then: the heading reads as before
+  await expect(heading(page, "Part One")).toHaveText("Part One");
+  // and: the title is saved so
+  await expect.poll(() => theShape(page)).toEqual([["Part One", null]]);
+  await expect(told(page)).toContainText("Undone: renamed back to “Part One”.");
+
+  // when: ctrl+y is pressed
+  await page.keyboard.press("Control+y");
+
+  // then: the new title is back
+  await expect(heading(page, "Part One: The Loom")).toBeVisible();
+  await expect
+    .poll(() => theShape(page))
+    .toEqual([["Part One: The Loom", null]]);
+});
+
+test("a heading another author renamed since keeps their title, and the toast says so", async ({
+  page,
+}) => {
+  // given: a section renamed in the flow
+  const { outline, ids } = await aShapedBookInTheWritingView(page, "RenamedSince", [
+    { title: "Part One" },
+  ]);
+  await heading(page, "Part One").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Draft");
+  await page.keyboard.press("Enter");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await expect.poll(() => theShape(page)).toEqual([["Part One Draft", null]]);
+  // and: another author renames it meanwhile
+  const renamed = await page.request.patch(
+    `${API}/outlines/${outline}/sections/${ids["Part One"]}`,
+    { data: { title: "Their Part" } },
+  );
+  expect(renamed.ok(), await renamed.text()).toBe(true);
+  await expect(heading(page, "Their Part")).toBeVisible();
+
+  // when: ctrl+z is pressed
+  await page.keyboard.press("Control+z");
+
+  // then: the toast says it was renamed since
+  await expect(told(page)).toContainText(
+    "“Their Part” was renamed since. So that step was not undone.",
+  );
+  // and: their title stays
+  await page.waitForTimeout(500);
+  expect(await theShape(page)).toEqual([["Their Part", null]]);
 });

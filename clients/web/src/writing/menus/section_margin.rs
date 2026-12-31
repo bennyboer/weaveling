@@ -45,13 +45,13 @@ fn section_actions(section: StoredValue<SectionId>, desk: WritingDesk) -> AnyVie
         nests.then(|| {
             margin_menu::keyed_item("menu-nest", ("Tab", "keys-tab"), move || {
                 desk.margin.close();
-                heading::nest(section.get_value(), desk);
+                crate::writing::section_steps::nest(section.get_value(), desk);
             })
         }),
         lifts.then(|| {
             margin_menu::keyed_item("menu-lift", ("Shift+Tab", "keys-shift-tab"), move || {
                 desk.margin.close();
-                heading::lift(section.get_value(), desk);
+                crate::writing::section_steps::lift(section.get_value(), desk);
             })
         }),
         margin_menu::item("menu-remove-section", false, move || {

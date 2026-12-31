@@ -949,6 +949,26 @@ redo-moved-since = { $shape ->
     [unnamed] La scène a été déplacée entre-temps. Cette étape n’a donc pas été rétablie.
    *[several] Les scènes ont été déplacées entre-temps. Cette étape n’a donc pas été rétablie.
 }
+undone-section = { $kind ->
+    [nested] Annulé : « { $section } » imbriquée.
+    [lifted] Annulé : « { $section } » remontée d’un niveau.
+   *[renamed] Annulé : renommée à nouveau « { $section } ».
+}
+redone-section = { $kind ->
+    [nested] Rétabli : « { $section } » imbriquée.
+    [lifted] Rétabli : « { $section } » remontée d’un niveau.
+   *[renamed] Rétabli : renommée « { $section } ».
+}
+undo-section-since = { $kind ->
+    [renamed] « { $section } » a été renommée entre-temps. Cette étape n’a donc pas été annulée.
+   *[moved] « { $section } » a été déplacée entre-temps. Cette étape n’a donc pas été annulée.
+}
+redo-section-since = { $kind ->
+    [renamed] « { $section } » a été renommée entre-temps. Cette étape n’a donc pas été rétablie.
+   *[moved] « { $section } » a été déplacée entre-temps. Cette étape n’a donc pas été rétablie.
+}
+undo-section-gone = Cette modification était dans une section qui n’existe plus. Elle n’a donc pas été annulée.
+redo-section-gone = Cette modification était dans une section qui n’existe plus. Elle n’a donc pas été rétablie.
 scene-trashed = « { $scene } » est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
 scene-trashed-unnamed = La scène est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
 scene-being-written = { $who } écrit dans cette scène en ce moment. Vous pourrez la supprimer ensuite.

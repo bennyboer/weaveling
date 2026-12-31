@@ -346,12 +346,27 @@ impl Structure {
         });
     }
 
-    pub fn nest(self, section: SectionId) {
-        self.working.intend(Intent::Nest { section });
+    pub fn nested(self, section: SectionId) -> Landed {
+        self.working.intended(Intent::Nest { section })
     }
 
-    pub fn lift(self, section: SectionId) {
-        self.working.intend(Intent::Lift { section });
+    pub fn lifted(self, section: SectionId) -> Landed {
+        self.working.intended(Intent::Lift { section })
+    }
+
+    /// Puts a section, with everything inside it, under a section and after a sibling:
+    /// at the top where there is no section, first where there is no sibling.
+    pub fn placed(
+        self,
+        section: SectionId,
+        under: Option<SectionId>,
+        after: Option<SectionId>,
+    ) -> Landed {
+        self.working.intended(Intent::Place {
+            section,
+            under,
+            after,
+        })
     }
 
     pub fn pin(self, section: SectionId, ideas: Vec<IdeaId>) {

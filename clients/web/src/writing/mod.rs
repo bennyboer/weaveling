@@ -49,6 +49,7 @@ mod scene_copies;
 mod scene_ideas;
 mod scene_in_flow;
 mod scene_moves;
+mod section_steps;
 mod settings;
 mod settings_dialog;
 mod shaping;

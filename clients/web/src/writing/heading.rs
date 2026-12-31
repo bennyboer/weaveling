@@ -19,20 +19,6 @@ pub fn level_of(depth: usize) -> usize {
     depth.min(2) + 2
 }
 
-pub fn nest(section: SectionId, desk: WritingDesk) {
-    if untrack(|| desk.structure.can_nest(&section)) {
-        desk.walk.arrive_when_drawn(Stop::Heading(section.clone()));
-        desk.structure.nest(section);
-    }
-}
-
-pub fn lift(section: SectionId, desk: WritingDesk) {
-    if untrack(|| desk.structure.can_lift(&section)) {
-        desk.walk.arrive_when_drawn(Stop::Heading(section.clone()));
-        desk.structure.lift(section);
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeptTitle {
     saved: StoredValue<String>,
@@ -188,8 +174,10 @@ impl SectionHeading {
                     kept: self.kept,
                 })),
             Saved::Retitled => {
-                self.kept.saved.set_value(mine.clone());
-                self.desk.structure.retitle(self.id.get_value(), mine);
+                let from = self.kept.saved.get_value();
+                self.kept.keep(mine.clone(), mine.clone());
+                self.heard.set_value(mine.clone());
+                crate::writing::section_steps::renamed(self.id.get_value(), from, mine, self.desk);
             }
             Saved::Unchanged => {}
         }
@@ -212,8 +200,8 @@ impl SectionHeading {
             event.prevent_default();
             self.save();
             match event.shift_key() {
-                true => lift(id, self.desk),
-                false => nest(id, self.desk),
+                true => crate::writing::section_steps::lift(id, self.desk),
+                false => crate::writing::section_steps::nest(id, self.desk),
             }
 
             return;

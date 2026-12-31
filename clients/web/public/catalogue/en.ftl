@@ -952,6 +952,26 @@ redo-moved-since = { $shape ->
     [unnamed] The scene was moved since. So that step was not redone.
    *[several] The scenes were moved since. So that step was not redone.
 }
+undone-section = { $kind ->
+    [nested] Undone: nested “{ $section }”.
+    [lifted] Undone: lifted “{ $section }”.
+   *[renamed] Undone: renamed back to “{ $section }”.
+}
+redone-section = { $kind ->
+    [nested] Redone: nested “{ $section }”.
+    [lifted] Redone: lifted “{ $section }”.
+   *[renamed] Redone: renamed to “{ $section }”.
+}
+undo-section-since = { $kind ->
+    [renamed] “{ $section }” was renamed since. So that step was not undone.
+   *[moved] “{ $section }” was moved since. So that step was not undone.
+}
+redo-section-since = { $kind ->
+    [renamed] “{ $section }” was renamed since. So that step was not redone.
+   *[moved] “{ $section }” was moved since. So that step was not redone.
+}
+undo-section-gone = That change was in a section that is gone. So it was not undone.
+redo-section-gone = That change was in a section that is gone. So it was not redone.
 scene-trashed = “{ $scene }” went into the trash. You can restore it there for 30 days.
 scene-trashed-unnamed = The scene went into the trash. You can restore it there for 30 days.
 scene-being-written = { $who } is writing in this scene right now. You can delete it afterwards.
