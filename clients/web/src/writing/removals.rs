@@ -61,9 +61,25 @@ pub struct Removing {
 /// Takes the scenes out of the book, then removes the sections in the order given,
 /// and keeps that as one step once the server took all of it.
 pub fn remove(desk: WritingDesk, scenes: Vec<SceneId>, sections: Vec<SectionId>) {
-    let Some(mut book) = untrack(|| desk.structure.read(Outline::clone)) else {
+    let Some(removing) = crate::writing::removals::removing(desk, scenes, sections) else {
         return;
     };
+    let landed = crate::writing::removals::walked(desk, &removing, Walking::Forth);
+    task::spawn_local(async move {
+        if crate::writing::removals::all_landed(desk, landed).await {
+            desk.history.took(Step::Removed(removing));
+        }
+    });
+}
+
+/// The act of taking the scenes out of the book and removing the sections in the order given,
+/// each section as it stands once the scenes and the sections before it are gone.
+pub fn removing(
+    desk: WritingDesk,
+    scenes: Vec<SceneId>,
+    sections: Vec<SectionId>,
+) -> Option<Removing> {
+    let mut book = untrack(|| desk.structure.read(Outline::clone))?;
     let scenes: Vec<SceneMove> = scenes
         .into_iter()
         .map(|scene| SceneMove::to(desk.structure, scene, None))
@@ -83,16 +99,11 @@ pub fn remove(desk: WritingDesk, scenes: Vec<SceneId>, sections: Vec<SectionId>)
         })
         .collect();
 
-    let removing = Removing { scenes, sections };
-    let landed = crate::writing::removals::walked(desk, &removing, Walking::Forth);
-    task::spawn_local(async move {
-        if crate::writing::removals::all_landed(desk, landed).await {
-            desk.history.took(Step::Removed(removing));
-        }
-    });
+    Some(Removing { scenes, sections })
 }
 
-async fn all_landed(desk: WritingDesk, landed: Vec<Landed>) -> bool {
+/// Whether every command was taken by the server. The first refusal is told.
+pub async fn all_landed(desk: WritingDesk, landed: Vec<Landed>) -> bool {
     for landing in landed {
         if let Err(failure) = landing.await {
             desk.structure.refused(failure);
@@ -105,7 +116,7 @@ async fn all_landed(desk: WritingDesk, landed: Vec<Landed>) -> bool {
 
 /// Sends the commands that walk the act: forth takes the scenes out and removes the sections,
 /// back restores the sections, the last removed first, and puts the scenes back.
-fn walked(desk: WritingDesk, removing: &Removing, walking: Walking) -> Vec<Landed> {
+pub fn walked(desk: WritingDesk, removing: &Removing, walking: Walking) -> Vec<Landed> {
     match walking {
         Walking::Forth => {
             let out: Vec<SceneId> = removing.sections.iter().flat_map(Removal::scenes).collect();
@@ -172,7 +183,7 @@ pub fn walk(desk: WritingDesk, removing: &Removing, walking: Walking) -> bool {
 /// Whether the book is as the act left it: walked back, none of the sections is there,
 /// what they are put under, behind and around still is, and nothing that was attached to them
 /// or taken out is in the book; walked forth, the sections are there and each scene sits where it was.
-fn fits(structure: Structure, removing: &Removing, walking: Walking) -> bool {
+pub fn fits(structure: Structure, removing: &Removing, walking: Walking) -> bool {
     let scenes_sit = removing
         .scenes
         .iter()

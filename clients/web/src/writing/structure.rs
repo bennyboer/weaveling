@@ -412,10 +412,6 @@ impl Structure {
         self.in_the_trash
     }
 
-    pub fn remove(self, section: SectionId) {
-        self.working.intend(Intent::Remove { section });
-    }
-
     pub fn removed(self, section: SectionId) -> Landed {
         self.working.intended(Intent::Remove { section })
     }

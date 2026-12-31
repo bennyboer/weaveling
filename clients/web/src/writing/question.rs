@@ -271,8 +271,7 @@ fn renamed(titles: RenamedTitles, answer: Answer, desk: WritingDesk) {
 }
 
 /// The chosen scenes taken out of the book or moved into the trash, and the chosen sections removed,
-/// the last first. Taken out, it is one step the history keeps; with the trash, the scenes are one step,
-/// and the sections removed with them wait to join it.
+/// the last first, as one step the history keeps.
 fn removed_chosen(
     scenes: Vec<SceneId>,
     sections: Vec<SectionId>,
@@ -290,12 +289,7 @@ fn removed_chosen(
             crate::writing::scene_moves::moved(desk, moves);
         }
         Answer::TakenOut => crate::writing::removals::remove(desk, scenes, sections),
-        _ => {
-            crate::writing::trashed::trash(desk, scenes);
-            for section in sections {
-                desk.structure.remove(section);
-            }
-        }
+        _ => crate::writing::trashed::trash(desk, scenes, sections),
     }
 }
 

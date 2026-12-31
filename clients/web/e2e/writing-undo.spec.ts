@@ -789,3 +789,51 @@ test("a scene restored from the trash since is not restored again, and the toast
   // and: the scene stays
   await expect.poll(() => scenesInTheFlow(page)).toEqual([first, second]);
 });
+
+test("chosen scenes and headings moved to the trash together come back together in one step", async ({
+  page,
+}) => {
+  // given: two sections of a scene each, the second's heading and scene chosen and moved to the trash
+  const made = await aBookInTheWritingView(page, "ChosenTrashed", {
+    "Part One": 1,
+    "Part Two": 1,
+  });
+  const [first] = made["Part One"];
+  const [second] = made["Part Two"];
+  const ids = await theSectionIds(page);
+  await scene(page, second).click();
+  await page.keyboard.type("Text.");
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.press("Shift+ArrowUp");
+  await page.keyboard.press("Shift+ArrowUp");
+  await page.keyboard.press("Delete");
+  await asked(page).getByRole("button", { name: "Move to trash" }).click();
+  await expect(told(page)).toContainText("went into the trash");
+  await expect(flow(page).getByRole("heading")).toHaveText(["Part One"]);
+  await expect.poll(() => scenesInTheFlow(page)).toEqual([first]);
+  await expect.poll(() => sceneOnServerStatus(page, second)).toBe(409);
+
+  // when: ctrl+z is pressed once
+  await page.keyboard.press("Control+z");
+
+  // then: the section is back with its id, and its scene in it
+  await expect.poll(() => theSectionIds(page)).toEqual(ids);
+  await expect(flow(page).getByRole("heading")).toHaveText(["Part One", "Part Two"]);
+  await expect.poll(() => scenesInTheFlow(page)).toEqual([first, second]);
+  await expect(told(page)).toContainText("Undone: removed what was chosen.");
+  // and: the scene is out of the trash, in its place
+  await expect.poll(() => sceneOnServerStatus(page, second)).toBe(200);
+  expect(await theBook(page)).toEqual([
+    ["Part One", [first]],
+    ["Part Two", [second]],
+  ]);
+
+  // when: ctrl+y is pressed
+  await page.keyboard.press("Control+y");
+
+  // then: both go again
+  await expect(flow(page).getByRole("heading")).toHaveText(["Part One"]);
+  await expect.poll(() => scenesInTheFlow(page)).toEqual([first]);
+  await expect(told(page)).toContainText("Redone: removed what was chosen.");
+  await expect.poll(() => sceneOnServerStatus(page, second)).toBe(409);
+});

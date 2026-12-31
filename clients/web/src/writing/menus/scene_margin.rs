@@ -79,7 +79,7 @@ fn scene_actions(scene: StoredValue<SceneId>, desk: WritingDesk) -> AnyView {
         }),
         margin_menu::item("menu-delete-scene", true, move || {
             desk.margin.close();
-            crate::writing::trashed::trash(desk, vec![scene.get_value()]);
+            crate::writing::trashed::trash(desk, vec![scene.get_value()], Vec::new());
         }),
     )
         .into_any()
