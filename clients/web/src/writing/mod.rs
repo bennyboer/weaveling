@@ -20,6 +20,7 @@ mod heading;
 mod history;
 mod image_choice;
 mod images;
+mod in_the_trash;
 mod inspecting;
 mod inspector;
 mod labels;

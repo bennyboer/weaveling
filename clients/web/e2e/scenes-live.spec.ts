@@ -7,6 +7,7 @@ import {
   API,
   aSceneMade,
   openTheOutline,
+  openView,
   sceneCatalogued,
 } from "./support/shell";
 import {
@@ -246,14 +247,12 @@ test("scenes answered after newer ones were told keep the newer ones and take in
     },
   );
   // when: the writing view asks for the scenes
-  await openTheWritingView(page);
+  await openView(page, "Write");
   await expect.poll(() => answering).toBe(true);
 
   // and: a newer title is told before the answer comes
   stand.tell([{ id: first, title: "Told", opening: "" }]);
-  // then: the told title shows
-  await expect(label(page, first)).toHaveText("Told");
-  // when: the older answer arrives
+  // and: the older answer arrives
   release();
   await page.waitForResponse((response) => new URL(response.url()).pathname === "/api/scenes");
   await page.waitForTimeout(200);

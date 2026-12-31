@@ -126,6 +126,7 @@ impl IdeaInspector {
                         kind: TrashedKind::Idea,
                         ids: vec![idea.id.to_string()],
                         open_trash,
+                        restored: Arc::new(|_| {}),
                         refused,
                     },
                 );

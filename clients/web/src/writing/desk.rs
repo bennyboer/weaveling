@@ -94,7 +94,7 @@ impl WritingDesk {
         let scenes = SceneCopies::of(problems, saving);
         let structure = Structure::open(project, problems, saving, scenes);
         let viewport = Viewport::around_the_window(saving);
-        let loose = LooseScenes::of(structure, scenes);
+        let loose = LooseScenes::of(structure);
         let editors = Editors::none();
         let walk = Walk::through(WalkedThrough {
             structure,
@@ -180,14 +180,16 @@ impl WritingDesk {
         let (followed, _) = scenes_followed::follow(
             project,
             move |listed| {
+                self.structure.in_the_trash().listed(listed);
                 self.labels.remember(listed);
                 self.loose.remember(listed);
             },
             move |summary| {
+                self.structure.in_the_trash().told_kept(&summary.id);
                 self.labels.take_in_title(summary);
                 self.loose.include(vec![summary.id.clone()]);
             },
-            move |gone| self.loose.let_go(gone),
+            move |gone| self.structure.in_the_trash().told_gone(gone),
             move |failure| self.problems.tell(failure),
         );
         StoredValue::new_local(followed);

@@ -478,11 +478,15 @@ test("moved to the trash, the chosen scenes are gone from the book", async ({ pa
   // when: they are moved to the trash
   await removing(page).getByRole("button", { name: "Move to trash" }).click();
 
-  // then: the book keeps only the first
-  await expect.poll(() => theBook(page)).toEqual([["Part One", [first]]]);
+  // then: the book shows only the first
+  await expect(scene(page, second)).toHaveCount(0);
+  await expect(scene(page, third)).toHaveCount(0);
+  await expect(scene(page, first)).toBeVisible();
   // and: the two scenes are gone
   await expect.poll(() => sceneExists(page, second)).toBe(false);
   await expect.poll(() => sceneExists(page, third)).toBe(false);
+  // and: the outline keeps their places
+  expect(await theBook(page)).toEqual([["Part One", [first, second, third]]]);
 });
 
 test("a chosen heading removes its section with the sections inside it and all their scenes", async ({

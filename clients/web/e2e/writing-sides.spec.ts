@@ -358,6 +358,28 @@ test("a scene outside the book goes into the trash at once", async ({ page }) =>
     .toBe(409);
 });
 
+test("a scene outside the book comes back with the toast's Undo", async ({ page }) => {
+  // given: a scene outside the book, deleted
+  await aNewProject(page, "LooseUndone");
+  await aBookWithScenes(page, { "Part One": 1 });
+  const loose = await aLooseScene(page);
+  await openTheWritingView(page);
+  await openTheLooseSide(page);
+  await sceneActions(page, loose).click();
+  await menuItem(page, "Delete scene").click();
+  await expect(scene(page, loose)).toHaveCount(0);
+
+  // when: the toast's Undo is pressed
+  await page.locator(".toast.info").getByRole("button", { name: "Undo" }).click();
+
+  // then: it is outside the book again
+  await expect(scene(page, loose)).toBeVisible();
+  // and: kept on the server
+  await expect
+    .poll(async () => (await sceneOnServer(page, loose)).status())
+    .toBe(200);
+});
+
 test("Escape in the section dialog leaves the scene outside the book", async ({
   page,
 }) => {

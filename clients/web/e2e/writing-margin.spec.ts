@@ -1,4 +1,4 @@
-import { test, expect } from "./support/test";
+import { test, expect, type Page } from "./support/test";
 
 import { aBookShaped, aBookWithScenes } from "./support/book";
 import { aLooseScene, aNewProject, API } from "./support/shell";
@@ -201,6 +201,11 @@ test("deleting a scene asks nothing and tells it went into the trash", async ({ 
   await expect(page.getByRole("heading", { name: "Trash", exact: true })).toBeVisible();
 });
 
+const scenesInTheFlow = (page: Page) =>
+  flow(page)
+    .locator("[data-scene]")
+    .evaluateAll((shown) => [...new Set(shown.map((one) => one.getAttribute("data-scene")))]);
+
 test("a deleted scene goes from the book into the trash", async ({ page }) => {
   // given: a book of two scenes open in the writing view
   await aNewProject(page, "DeleteScene");
@@ -216,7 +221,8 @@ test("a deleted scene goes from the book into the trash", async ({ page }) => {
   // then: it is gone from the book
   await expect(scene(page, first)).toHaveCount(0);
   await expect(scene(page, second)).toBeVisible();
-  expect(await theBook(page)).toEqual([["Part One", [second]]]);
+  // and: the outline keeps its place
+  expect(await theBook(page)).toEqual([["Part One", [first, second]]]);
   // and: a toast says it went into the trash
   await expect(page.locator(".toast.info")).toContainText(
     "went into the trash. You can restore it there for 30 days.",
@@ -225,6 +231,54 @@ test("a deleted scene goes from the book into the trash", async ({ page }) => {
   await expect
     .poll(async () => (await sceneOnServer(page, first)).status())
     .toBe(409);
+});
+
+test("a deleted scene comes back in its place with the toast's Undo", async ({ page }) => {
+  // given: a book of three scenes open in the writing view
+  await aNewProject(page, "DeleteUndone");
+  const scenes = await aBookWithScenes(page, { "Part One": 3 });
+  const [first, second, third] = scenes["Part One"];
+  await openTheWritingView(page);
+  await expect(scene(page, second)).toBeVisible();
+  // and: the middle one deleted
+  await sceneActions(page, second).click();
+  await menuItem(page, "Delete scene").click();
+  await expect(scene(page, second)).toHaveCount(0);
+
+  // when: the toast's Undo is pressed
+  await page.locator(".toast.info").getByRole("button", { name: "Undo" }).click();
+
+  // then: it is back between the other two
+  await expect(scene(page, second)).toBeVisible();
+  await expect.poll(() => scenesInTheFlow(page)).toEqual([first, second, third]);
+  // and: it is kept on the server again
+  await expect
+    .poll(async () => (await sceneOnServer(page, second)).status())
+    .toBe(200);
+  // and: in its place in the outline
+  expect(await theBook(page)).toEqual([["Part One", [first, second, third]]]);
+});
+
+test("a scene in the trash stays out of the flow after a reload", async ({ page }) => {
+  // given: a book of two scenes open in the writing view
+  await aNewProject(page, "DeleteReloaded");
+  const scenes = await aBookWithScenes(page, { "Part One": 2 });
+  const [first, second] = scenes["Part One"];
+  await openTheWritingView(page);
+  await expect(scene(page, first)).toBeVisible();
+  // and: the first deleted
+  await sceneActions(page, first).click();
+  await menuItem(page, "Delete scene").click();
+  await expect
+    .poll(async () => (await sceneOnServer(page, first)).status())
+    .toBe(409);
+
+  // when: the page is loaded again
+  await page.reload();
+
+  // then: only the second shows
+  await expect(scene(page, second)).toBeVisible();
+  await expect.poll(() => scenesInTheFlow(page)).toEqual([second]);
 });
 
 test("an empty section is removed at once", async ({ page }) => {

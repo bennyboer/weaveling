@@ -8,7 +8,6 @@ use crate::speech;
 use crate::trash::model::TrashedKind;
 use crate::trash::told::WentIntoTheTrash;
 use crate::writing::desk::WritingDesk;
-use crate::writing::side::Side;
 
 /// Moves scenes into the project's trash and says so, in a toast that undoes it at once
 /// or leads to the trash, where they can be restored later.
@@ -37,11 +36,9 @@ pub fn trash(desk: WritingDesk, scenes: Vec<SceneId>) {
         .iter()
         .map(|scene| scene.as_str().to_owned())
         .collect();
+    let in_the_trash = desk.structure.in_the_trash();
     for scene in scenes {
-        match desk.side {
-            Side::Book => desk.structure.delete(scene),
-            Side::Loose => desk.loose.delete(scene),
-        }
+        in_the_trash.put_in(scene);
     }
 
     crate::trash::told::tell(
@@ -55,6 +52,9 @@ pub fn trash(desk: WritingDesk, scenes: Vec<SceneId>) {
             kind: TrashedKind::Scene,
             ids,
             open_trash: desk.open_trash.get_value(),
+            restored: Arc::new(move |scene: &str| {
+                in_the_trash.taken_out(&SceneId::from(scene.to_owned()));
+            }),
             refused: desk.problems,
         },
     );

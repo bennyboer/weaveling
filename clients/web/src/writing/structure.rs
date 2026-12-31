@@ -12,6 +12,7 @@ use crate::shared::networking::http::ApiError;
 use crate::shared::networking::problem::Refused;
 use crate::shared::networking::working_copy::{Landed, WorkingCopy};
 use crate::writing::cursor_kept;
+use crate::writing::in_the_trash::InTheTrash;
 use crate::writing::rearranged;
 use crate::writing::rearranged::Removed;
 use crate::writing::saving::Saving;
@@ -20,6 +21,7 @@ use crate::writing::shaping::{Intent, Naming, Spot};
 use outline_contract::OutlineEventDTO;
 
 /// The book's outline as the writing view holds it, and the changes made to it.
+/// It shows no scene that lies in the trash, though the outline keeps its place.
 /// Every question it answers is tracked, so a view that asks one is drawn again when the outline
 /// changes. An act that only decides on the outline as it stands asks inside `untrack`.
 #[derive(Clone, Copy)]
@@ -34,6 +36,7 @@ pub struct Structure {
     removed_by_others: RwSignal<Vec<Removed>>,
     overtaken: RwSignal<u64>,
     problems: Refused,
+    in_the_trash: InTheTrash,
 }
 
 impl Structure {
@@ -51,7 +54,7 @@ impl Structure {
             move |on: Outline, intent: Intent| {
                 let project = project.get_value();
 
-                async move { intent.made_on(&on, &project, (added, naming), scenes).await }
+                async move { intent.made_on(&on, &project, (added, naming)).await }
             },
             move || {
                 let project = project.get_value();
@@ -62,11 +65,17 @@ impl Structure {
         );
         let unanswered = Memo::new(move |_| working.unanswered());
         saving.while_unanswered(unanswered.into());
+        let in_the_trash = InTheTrash::nothing_known(scenes);
 
         let structure = Self {
             project,
             working,
-            outline: Memo::new(move |_| working.shown()),
+            outline: Memo::new(move |_| {
+                working
+                    .shown()
+                    .filter(|_| in_the_trash.is_known())
+                    .map(|book| in_the_trash.left_out_of(book))
+            }),
             unanswered,
             added,
             naming,
@@ -74,6 +83,7 @@ impl Structure {
             removed_by_others: RwSignal::new(Vec::new()),
             overtaken,
             problems,
+            in_the_trash,
         };
 
         working.noticing_others(move |before, after, taking_in| {
@@ -397,8 +407,9 @@ impl Structure {
         })
     }
 
-    pub fn delete(self, scene: SceneId) {
-        self.working.intend(Intent::Delete { scene });
+    /// The project's scenes that lie in the trash, which the book leaves out.
+    pub fn in_the_trash(self) -> InTheTrash {
+        self.in_the_trash
     }
 
     pub fn remove(self, section: SectionId) {

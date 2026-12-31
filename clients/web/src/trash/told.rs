@@ -20,6 +20,8 @@ pub struct WentIntoTheTrash {
     pub kind: TrashedKind,
     pub ids: Vec<String>,
     pub open_trash: Arc<dyn Fn() + Send + Sync>,
+    /// Told of each thing taken out of the trash again, by its id.
+    pub restored: Arc<dyn Fn(&str) + Send + Sync>,
     pub refused: Refused,
 }
 
@@ -31,11 +33,14 @@ pub fn tell(toasts: Toasts, went: WentIntoTheTrash) {
         kind,
         ids,
         open_trash,
+        restored,
         refused,
     } = went;
     let undo = Answer {
         label: Arc::new(|| speech::say("toast-undo")),
-        chosen: Arc::new(move || crate::trash::told::restore(kind, ids.clone(), refused)),
+        chosen: Arc::new(move || {
+            crate::trash::told::restore(kind, ids.clone(), restored.clone(), refused);
+        }),
     };
     let open = Answer {
         label: Arc::new(|| speech::say("toast-open-trash")),
@@ -60,11 +65,17 @@ pub fn opening_the_trash(project: &ProjectId) -> Arc<dyn Fn() + Send + Sync> {
 }
 
 /// Takes things out of the trash again, as soon as they went in.
-fn restore(kind: TrashedKind, ids: Vec<String>, refused: Refused) {
+fn restore(
+    kind: TrashedKind,
+    ids: Vec<String>,
+    restored: Arc<dyn Fn(&str) + Send + Sync>,
+    refused: Refused,
+) {
     task::spawn_local(async move {
         for id in ids {
-            if let Err(failure) = service::restore(kind, &id).await {
-                refused.tell(failure);
+            match service::restore(kind, &id).await {
+                Ok(()) => restored(&id),
+                Err(failure) => refused.tell(failure),
             }
         }
     });

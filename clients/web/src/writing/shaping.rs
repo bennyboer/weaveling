@@ -7,7 +7,6 @@ use crate::projects::model::ProjectId;
 use crate::scenes::model::SceneId;
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::working_copy;
-use crate::writing::scene_copies::SceneCopies;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Intent {
@@ -37,9 +36,6 @@ pub(super) enum Intent {
     },
     Detach {
         attachment: Attachment,
-    },
-    Delete {
-        scene: SceneId,
     },
     Remove {
         section: SectionId,
@@ -93,7 +89,6 @@ impl Intent {
             StoredValue<Option<SectionId>>,
             StoredValue<Option<Naming>, LocalStorage>,
         ),
-        scenes: SceneCopies,
     ) -> Result<Outline, ApiError> {
         let version = on.version;
         let told = match self {
@@ -137,12 +132,6 @@ impl Intent {
             }
             Self::Detach { attachment } => {
                 service::detach(&on.id, attachment, version).await?;
-
-                return Self::read(project).await;
-            }
-            Self::Delete { scene } => {
-                service::detach(&on.id, &Attachment::Scene(scene.clone()), version).await?;
-                scenes.deleted(scene.clone()).await;
 
                 return Self::read(project).await;
             }
