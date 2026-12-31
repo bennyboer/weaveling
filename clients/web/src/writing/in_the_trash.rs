@@ -1,10 +1,10 @@
 use std::collections::HashSet;
 
 use leptos::prelude::*;
-use leptos::task;
 
 use crate::outline::model::{Attachment, Outline};
 use crate::scenes::model::{SceneId, SceneSummary};
+use crate::shared::networking::http::ApiError;
 use crate::writing::scene_copies::SceneCopies;
 
 /// The project's scenes that lie in the trash, as the writing view knows them, so that the book
@@ -33,15 +33,27 @@ impl InTheTrash {
     }
 
     /// Puts a scene into the trash, leaving it out at once, and takes it back in should that fail.
-    pub fn put_in(self, scene: SceneId) {
+    /// Tells whether it went in.
+    pub fn put_in(self, scene: SceneId) -> impl Future<Output = bool> + 'static {
         _ = self.put.try_update(|put| put.insert(scene.clone()));
         let deleting = self.scenes.deleted(scene.clone());
 
-        task::spawn_local(async move {
-            if !deleting.await {
+        async move {
+            let gone = deleting.await;
+            if !gone {
                 self.taken_out(&scene);
             }
-        });
+
+            gone
+        }
+    }
+
+    /// Takes a scene out of the trash again, and back in once the server restored it.
+    pub async fn restore(self, scene: SceneId) -> Result<(), ApiError> {
+        crate::scenes::service::restore(scene.as_str()).await?;
+        self.taken_out(&scene);
+
+        Ok(())
     }
 
     /// A scene restored here, or one that did not go into the trash after all.

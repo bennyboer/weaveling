@@ -271,8 +271,8 @@ fn renamed(titles: RenamedTitles, answer: Answer, desk: WritingDesk) {
 }
 
 /// The chosen scenes taken out of the book or moved into the trash, and the chosen sections removed,
-/// the last first. Taken out, it is one step the history keeps; with the trash, it waits for the trash
-/// to be a step.
+/// the last first. Taken out, it is one step the history keeps; with the trash, the scenes are one step,
+/// and the sections removed with them wait to join it.
 fn removed_chosen(
     scenes: Vec<SceneId>,
     sections: Vec<SectionId>,

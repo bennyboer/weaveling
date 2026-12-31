@@ -15,6 +15,7 @@ use crate::writing::desk::WritingDesk;
 use crate::writing::removals::Removing;
 use crate::writing::scene_moves::SceneMove;
 use crate::writing::section_steps::SectionStep;
+use crate::writing::trashed::Trashing;
 use crate::writing::viewport::SCENE_PLACE;
 use crate::writing::walk::{Stop, Towards};
 
@@ -32,6 +33,8 @@ pub enum Step {
     Section(SectionStep),
     /// Scenes taken out and sections removed in one act.
     Removed(Removing),
+    /// Scenes moved into the trash in one act.
+    Trashed(Trashing),
 }
 
 /// The steps that may be undone, the last one taken last,
@@ -62,7 +65,7 @@ impl Steps {
             .chain(&self.redoable)
             .filter_map(|step| match step {
                 Step::Text(scene) => Some(scene.clone()),
-                Step::Moved(_) | Step::Section(_) | Step::Removed(_) => None,
+                Step::Moved(_) | Step::Section(_) | Step::Removed(_) | Step::Trashed(_) => None,
             })
             .collect()
     }
@@ -140,6 +143,26 @@ impl History {
                 Walking::Forth => steps.redoable.pop(),
             })
             .flatten()
+    }
+
+    /// Takes a step out of those that may be undone, the latest if it is there more than once.
+    /// Tells whether it was there.
+    fn took_out(self, step: &Step) -> bool {
+        self.steps
+            .try_update(|steps| {
+                let at = steps.undoable.iter().rposition(|taken| taken == step)?;
+                Some(steps.undoable.remove(at))
+            })
+            .flatten()
+            .is_some()
+    }
+
+    /// Forgets a step that turned out not to fit after it was walked, either way.
+    pub fn forget(self, step: &Step) {
+        _ = self.steps.try_update(|steps| {
+            steps.undoable.retain(|taken| taken != step);
+            steps.redoable.retain(|undone| undone != step);
+        });
     }
 
     fn walked(self, step: Step, walking: Walking) {
@@ -233,15 +256,28 @@ fn walk_now(desk: WritingDesk, walking: Walking) {
     {
         _ = heading.blur();
     }
-    let history = desk.history;
-    let Some(step) = history.next(walking) else {
+    let Some(step) = desk.history.next(walking) else {
         return;
     };
+    crate::writing::history::walk_step(desk, step, walking);
+}
+
+/// Undoes a step wherever it stands among those that may be undone, as a toast about it asks.
+/// One undone already, or no longer kept, is left as it is.
+pub fn undo_step(desk: WritingDesk, step: Step) {
+    if desk.history.took_out(&step) {
+        crate::writing::history::walk_step(desk, step, Walking::Back);
+    }
+}
+
+fn walk_step(desk: WritingDesk, step: Step, walking: Walking) {
+    let history = desk.history;
     let walked = match &step {
         Step::Text(scene) => crate::writing::history::walked_text(desk, scene, walking),
         Step::Moved(moves) => crate::writing::history::walked_moves(desk, moves, walking),
         Step::Section(step) => crate::writing::section_steps::walk(desk, step, walking),
         Step::Removed(removing) => crate::writing::removals::walk(desk, removing, walking),
+        Step::Trashed(trashing) => crate::writing::trashed::walk(desk, trashing, walking),
     };
 
     if walked {

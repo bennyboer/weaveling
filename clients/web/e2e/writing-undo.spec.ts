@@ -703,3 +703,89 @@ test("a section added and filled since is not taken back, and the toast says so"
   await page.waitForTimeout(500);
   expect(await theSectionIds(page)).toContain(added);
 });
+
+const scenesInTheFlow = (page: Page) =>
+  flow(page)
+    .locator("[data-scene]")
+    .evaluateAll((shown) => [...new Set(shown.map((one) => one.getAttribute("data-scene")))]);
+
+const sceneOnServerStatus = async (page: Page, id: string) =>
+  (await page.request.get(`${API}/scenes/${id}`)).status();
+
+async function deleted(page: Page, id: string) {
+  await sceneActions(page, id).click();
+  await menuItem(page, "Delete scene").click();
+  await expect(told(page)).toContainText("went into the trash");
+}
+
+test("a scene deleted comes back in its place with ctrl+z, and goes again with ctrl+y", async ({
+  page,
+}) => {
+  // given: three scenes, the middle one deleted
+  const scenes = await aBookInTheWritingView(page, "TrashedBack", { "Part One": 3 });
+  const [first, second, third] = scenes["Part One"];
+  await deleted(page, second);
+
+  // when: ctrl+z is pressed
+  await page.keyboard.press("Control+z");
+
+  // then: it is back between the other two
+  await expect.poll(() => scenesInTheFlow(page)).toEqual([first, second, third]);
+  await expect(told(page)).toContainText("Undone: deleted a scene.");
+  // and: out of the trash on the server
+  await expect.poll(() => sceneOnServerStatus(page, second)).toBe(200);
+
+  // when: ctrl+y is pressed
+  await page.keyboard.press("Control+y");
+
+  // then: it goes into the trash again
+  await expect.poll(() => scenesInTheFlow(page)).toEqual([first, third]);
+  await expect(told(page)).toContainText("Redone: deleted a scene.");
+  await expect.poll(() => sceneOnServerStatus(page, second)).toBe(409);
+  // and: the outline still keeps its place
+  expect(await theBook(page)).toEqual([["Part One", [first, second, third]]]);
+});
+
+test("the toast's Undo walks the same step, so ctrl+y takes it again", async ({ page }) => {
+  // given: a scene deleted
+  const scenes = await aBookInTheWritingView(page, "TrashedToast", { "Part One": 2 });
+  const [first, second] = scenes["Part One"];
+  await deleted(page, first);
+
+  // when: the toast's Undo is pressed
+  await told(page).getByRole("button", { name: "Undo" }).click();
+
+  // then: it is back
+  await expect.poll(() => scenesInTheFlow(page)).toEqual([first, second]);
+  await expect(told(page)).toContainText("Undone: deleted a scene.");
+
+  // when: ctrl+y is pressed
+  await page.keyboard.press("Control+y");
+
+  // then: it goes into the trash again
+  await expect.poll(() => scenesInTheFlow(page)).toEqual([second]);
+  await expect.poll(() => sceneOnServerStatus(page, first)).toBe(409);
+});
+
+test("a scene restored from the trash since is not restored again, and the toast says so", async ({
+  page,
+}) => {
+  // given: a scene deleted
+  const scenes = await aBookInTheWritingView(page, "TrashedSince", { "Part One": 2 });
+  const [first, second] = scenes["Part One"];
+  await deleted(page, first);
+  // and: restored from the trash meanwhile
+  const restored = await page.request.post(`${API}/scenes/${first}/restore`);
+  expect(restored.ok(), await restored.text()).toBe(true);
+  await expect.poll(() => scenesInTheFlow(page)).toEqual([first, second]);
+
+  // when: ctrl+z is pressed
+  await page.keyboard.press("Control+z");
+
+  // then: the toast says it is no longer in the trash
+  await expect(told(page)).toContainText(
+    "The scene is no longer in the trash. So that step was not undone.",
+  );
+  // and: the scene stays
+  await expect.poll(() => scenesInTheFlow(page)).toEqual([first, second]);
+});

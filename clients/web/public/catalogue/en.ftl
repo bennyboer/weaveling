@@ -990,6 +990,26 @@ redone-removed = { $shape ->
 }
 undo-removed-since = Something there was changed since. So that step was not undone.
 redo-removed-since = Something there was changed since. So that step was not redone.
+undone-trashed = { $shape ->
+    [named] Undone: deleted “{ $scene }”.
+    [unnamed] Undone: deleted a scene.
+   *[several] Undone: deleted { $count } scenes.
+}
+redone-trashed = { $shape ->
+    [named] Redone: deleted “{ $scene }”.
+    [unnamed] Redone: deleted a scene.
+   *[several] Redone: deleted { $count } scenes.
+}
+undo-trashed-since = { $shape ->
+    [named] “{ $scene }” is no longer in the trash. So that step was not undone.
+    [unnamed] The scene is no longer in the trash. So that step was not undone.
+   *[several] The scenes are no longer in the trash. So that step was not undone.
+}
+redo-trashed-since = { $shape ->
+    [named] “{ $scene }” was deleted since. So that step was not redone.
+    [unnamed] The scene was deleted since. So that step was not redone.
+   *[several] The scenes were deleted since. So that step was not redone.
+}
 scene-trashed = “{ $scene }” went into the trash. You can restore it there for 30 days.
 scene-trashed-unnamed = The scene went into the trash. You can restore it there for 30 days.
 scene-being-written = { $who } is writing in this scene right now. You can delete it afterwards.

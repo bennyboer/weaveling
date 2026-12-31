@@ -990,6 +990,26 @@ redone-removed = { $shape ->
 }
 undo-removed-since = Algo ali mudou nesse meio-tempo. Por isso esse passo não foi desfeito.
 redo-removed-since = Algo ali mudou nesse meio-tempo. Por isso esse passo não foi refeito.
+undone-trashed = { $shape ->
+    [named] Desfeito: “{ $scene }” excluída.
+    [unnamed] Desfeito: uma cena excluída.
+   *[several] Desfeito: { $count } cenas excluídas.
+}
+redone-trashed = { $shape ->
+    [named] Refeito: “{ $scene }” excluída.
+    [unnamed] Refeito: uma cena excluída.
+   *[several] Refeito: { $count } cenas excluídas.
+}
+undo-trashed-since = { $shape ->
+    [named] “{ $scene }” não está mais na lixeira. Por isso esse passo não foi desfeito.
+    [unnamed] A cena não está mais na lixeira. Por isso esse passo não foi desfeito.
+   *[several] As cenas não estão mais na lixeira. Por isso esse passo não foi desfeito.
+}
+redo-trashed-since = { $shape ->
+    [named] “{ $scene }” foi excluída nesse meio-tempo. Por isso esse passo não foi refeito.
+    [unnamed] A cena foi excluída nesse meio-tempo. Por isso esse passo não foi refeito.
+   *[several] As cenas foram excluídas nesse meio-tempo. Por isso esse passo não foi refeito.
+}
 scene-trashed = “{ $scene }” está na lixeira. Você pode restaurá-la lá por 30 dias.
 scene-trashed-unnamed = A cena está na lixeira. Você pode restaurá-la lá por 30 dias.
 scene-being-written = { $who } está escrevendo nesta cena agora. Você pode excluí-la depois.

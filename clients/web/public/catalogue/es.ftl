@@ -990,6 +990,26 @@ redone-removed = { $shape ->
 }
 undo-removed-since = Algo ahí cambió mientras tanto. Por eso no se deshizo ese paso.
 redo-removed-since = Algo ahí cambió mientras tanto. Por eso no se rehízo ese paso.
+undone-trashed = { $shape ->
+    [named] Deshecho: eliminada «{ $scene }».
+    [unnamed] Deshecho: eliminada una escena.
+   *[several] Deshecho: eliminadas { $count } escenas.
+}
+redone-trashed = { $shape ->
+    [named] Rehecho: eliminada «{ $scene }».
+    [unnamed] Rehecho: eliminada una escena.
+   *[several] Rehecho: eliminadas { $count } escenas.
+}
+undo-trashed-since = { $shape ->
+    [named] «{ $scene }» ya no está en la papelera. Por eso no se deshizo ese paso.
+    [unnamed] La escena ya no está en la papelera. Por eso no se deshizo ese paso.
+   *[several] Las escenas ya no están en la papelera. Por eso no se deshizo ese paso.
+}
+redo-trashed-since = { $shape ->
+    [named] «{ $scene }» se eliminó mientras tanto. Por eso no se rehízo ese paso.
+    [unnamed] La escena se eliminó mientras tanto. Por eso no se rehízo ese paso.
+   *[several] Las escenas se eliminaron mientras tanto. Por eso no se rehízo ese paso.
+}
 scene-trashed = «{ $scene }» está en la papelera. Puedes restaurarla allí durante 30 días.
 scene-trashed-unnamed = La escena está en la papelera. Puedes restaurarla allí durante 30 días.
 scene-being-written = { $who } está escribiendo en esta escena ahora mismo. Puedes eliminarla después.

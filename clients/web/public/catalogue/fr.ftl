@@ -987,6 +987,26 @@ redone-removed = { $shape ->
 }
 undo-removed-since = Quelque chose a changé là entre-temps. Cette étape n’a donc pas été annulée.
 redo-removed-since = Quelque chose a changé là entre-temps. Cette étape n’a donc pas été rétablie.
+undone-trashed = { $shape ->
+    [named] Annulé : « { $scene } » supprimée.
+    [unnamed] Annulé : une scène supprimée.
+   *[several] Annulé : { $count } scènes supprimées.
+}
+redone-trashed = { $shape ->
+    [named] Rétabli : « { $scene } » supprimée.
+    [unnamed] Rétabli : une scène supprimée.
+   *[several] Rétabli : { $count } scènes supprimées.
+}
+undo-trashed-since = { $shape ->
+    [named] « { $scene } » n’est plus dans la corbeille. Cette étape n’a donc pas été annulée.
+    [unnamed] La scène n’est plus dans la corbeille. Cette étape n’a donc pas été annulée.
+   *[several] Les scènes ne sont plus dans la corbeille. Cette étape n’a donc pas été annulée.
+}
+redo-trashed-since = { $shape ->
+    [named] « { $scene } » a été supprimée entre-temps. Cette étape n’a donc pas été rétablie.
+    [unnamed] La scène a été supprimée entre-temps. Cette étape n’a donc pas été rétablie.
+   *[several] Les scènes ont été supprimées entre-temps. Cette étape n’a donc pas été rétablie.
+}
 scene-trashed = « { $scene } » est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
 scene-trashed-unnamed = La scène est dans la corbeille. Vous pouvez l’y restaurer pendant 30 jours.
 scene-being-written = { $who } écrit dans cette scène en ce moment. Vous pourrez la supprimer ensuite.

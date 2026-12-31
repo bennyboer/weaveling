@@ -987,6 +987,26 @@ redone-removed = { $shape ->
 }
 undo-removed-since = Dort wurde inzwischen etwas geändert. Der Schritt wurde nicht rückgängig gemacht.
 redo-removed-since = Dort wurde inzwischen etwas geändert. Der Schritt wurde nicht wiederholt.
+undone-trashed = { $shape ->
+    [named] Rückgängig gemacht: „{ $scene }“ gelöscht.
+    [unnamed] Rückgängig gemacht: eine Szene gelöscht.
+   *[several] Rückgängig gemacht: { $count } Szenen gelöscht.
+}
+redone-trashed = { $shape ->
+    [named] Wiederholt: „{ $scene }“ gelöscht.
+    [unnamed] Wiederholt: eine Szene gelöscht.
+   *[several] Wiederholt: { $count } Szenen gelöscht.
+}
+undo-trashed-since = { $shape ->
+    [named] „{ $scene }“ liegt nicht mehr im Papierkorb. Der Schritt wurde nicht rückgängig gemacht.
+    [unnamed] Die Szene liegt nicht mehr im Papierkorb. Der Schritt wurde nicht rückgängig gemacht.
+   *[several] Die Szenen liegen nicht mehr im Papierkorb. Der Schritt wurde nicht rückgängig gemacht.
+}
+redo-trashed-since = { $shape ->
+    [named] „{ $scene }“ wurde inzwischen gelöscht. Der Schritt wurde nicht wiederholt.
+    [unnamed] Die Szene wurde inzwischen gelöscht. Der Schritt wurde nicht wiederholt.
+   *[several] Die Szenen wurden inzwischen gelöscht. Der Schritt wurde nicht wiederholt.
+}
 scene-trashed = „{ $scene }“ liegt jetzt im Papierkorb. Dort kannst du die Szene 30 Tage lang wiederherstellen.
 scene-trashed-unnamed = Die Szene liegt jetzt im Papierkorb. Dort kannst du sie 30 Tage lang wiederherstellen.
 scene-being-written = { $who } schreibt gerade in dieser Szene. Du kannst sie danach löschen.

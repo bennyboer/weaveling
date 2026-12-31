@@ -14,15 +14,11 @@ use crate::trash::model::TrashedKind;
 use crate::trash::service;
 
 /// What went into a project's trash, as a toast tells it: what it says,
-/// the things it may take out again at once, and where a failure to do so is shown.
+/// how it is taken out again at once, and the way to the trash.
 pub struct WentIntoTheTrash {
     pub saying: Said,
-    pub kind: TrashedKind,
-    pub ids: Vec<String>,
+    pub undo: Arc<dyn Fn() + Send + Sync>,
     pub open_trash: Arc<dyn Fn() + Send + Sync>,
-    /// Told of each thing taken out of the trash again, by its id.
-    pub restored: Arc<dyn Fn(&str) + Send + Sync>,
-    pub refused: Refused,
 }
 
 /// Says that things went into the trash, in a toast that undoes it at once
@@ -30,17 +26,12 @@ pub struct WentIntoTheTrash {
 pub fn tell(toasts: Toasts, went: WentIntoTheTrash) {
     let WentIntoTheTrash {
         saying,
-        kind,
-        ids,
+        undo,
         open_trash,
-        restored,
-        refused,
     } = went;
     let undo = Answer {
         label: Arc::new(|| speech::say("toast-undo")),
-        chosen: Arc::new(move || {
-            crate::trash::told::restore(kind, ids.clone(), restored.clone(), refused);
-        }),
+        chosen: undo,
     };
     let open = Answer {
         label: Arc::new(|| speech::say("toast-open-trash")),
@@ -65,18 +56,19 @@ pub fn opening_the_trash(project: &ProjectId) -> Arc<dyn Fn() + Send + Sync> {
 }
 
 /// Takes things out of the trash again, as soon as they went in.
-fn restore(
+pub fn restoring(
     kind: TrashedKind,
     ids: Vec<String>,
-    restored: Arc<dyn Fn(&str) + Send + Sync>,
     refused: Refused,
-) {
-    task::spawn_local(async move {
-        for id in ids {
-            match service::restore(kind, &id).await {
-                Ok(()) => restored(&id),
-                Err(failure) => refused.tell(failure),
+) -> Arc<dyn Fn() + Send + Sync> {
+    Arc::new(move || {
+        let ids = ids.clone();
+        task::spawn_local(async move {
+            for id in ids {
+                if let Err(failure) = service::restore(kind, &id).await {
+                    refused.tell(failure);
+                }
             }
-        }
-    });
+        });
+    })
 }

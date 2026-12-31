@@ -10,12 +10,14 @@ use leptos_router::hooks;
 use leptos_router::location::State;
 
 use crate::ideas::idea_inspector::IdeaInspector;
+use crate::ideas::model::Idea;
 use crate::ideas::service as idea_service;
 use crate::members::roles::Roles;
 use crate::shared::browser::route;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::shared::components::toasts::Toasts;
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 use crate::trash::model::TrashedKind;
 use crate::trash::told::WentIntoTheTrash;
@@ -115,21 +117,7 @@ impl IdeaInspector {
                 if let Err(failure) = deleted {
                     return refused.tell(failure);
                 }
-                let named = idea.title.trim().to_owned();
-                crate::trash::told::tell(
-                    toasts,
-                    WentIntoTheTrash {
-                        saying: Arc::new(move || match named.as_str() {
-                            "" => speech::say("idea-trashed-unnamed"),
-                            named => speech::say_with("idea-trashed", &[("idea", named.into())]),
-                        }),
-                        kind: TrashedKind::Idea,
-                        ids: vec![idea.id.to_string()],
-                        open_trash,
-                        restored: Arc::new(|_| {}),
-                        refused,
-                    },
-                );
+                crate::ideas::inspector::tell_trashed(toasts, &idea, open_trash, refused);
                 if let Some(to) = gone_to {
                     let left = State::new(Some(idea.id.to_string().into()));
                     _ = navigate.try_with_value(|navigate| {
@@ -157,6 +145,31 @@ impl IdeaInspector {
             })
         }
     }
+}
+
+fn tell_trashed(
+    toasts: Toasts,
+    idea: &Idea,
+    open_trash: Arc<dyn Fn() + Send + Sync>,
+    refused: Refused,
+) {
+    let named = idea.title.trim().to_owned();
+
+    crate::trash::told::tell(
+        toasts,
+        WentIntoTheTrash {
+            saying: Arc::new(move || match named.as_str() {
+                "" => speech::say("idea-trashed-unnamed"),
+                named => speech::say_with("idea-trashed", &[("idea", named.into())]),
+            }),
+            undo: crate::trash::told::restoring(
+                TrashedKind::Idea,
+                vec![idea.id.to_string()],
+                refused,
+            ),
+            open_trash,
+        },
+    );
 }
 
 fn place(icon: Icon, at: String, named: String) -> impl IntoView {

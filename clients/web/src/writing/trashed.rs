@@ -1,45 +1,162 @@
 use std::sync::Arc;
 
+use fluent_bundle::FluentValue;
 use leptos::prelude::*;
+use leptos::task;
 
 use crate::members::listed::Member;
 use crate::scenes::model::SceneId;
+use crate::shared::components::toasts::Answer;
 use crate::speech;
-use crate::trash::model::TrashedKind;
 use crate::trash::told::WentIntoTheTrash;
 use crate::writing::desk::WritingDesk;
+use crate::writing::history::{Step, Walking};
 
-/// Moves scenes into the project's trash and says so, in a toast that undoes it at once
-/// or leads to the trash, where they can be restored later.
+/// Scenes moved into the trash in one act, as the history keeps it, with the name of the first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Trashing {
+    scenes: Vec<SceneId>,
+    named: String,
+}
+
+impl Trashing {
+    /// How the toasts name the scenes: by the first one's name, or by their count.
+    fn shape(&self) -> Vec<(&'static str, FluentValue<'static>)> {
+        match (self.scenes.len(), self.named.as_str()) {
+            (1, "") => vec![("shape", "unnamed".into())],
+            (1, named) => vec![
+                ("shape", "named".into()),
+                ("scene", named.to_owned().into()),
+            ],
+            (count, _) => vec![("shape", "several".into()), ("count", count.into())],
+        }
+    }
+}
+
+/// Moves scenes into the project's trash, and once the server took them, keeps that as one step
+/// and says so, in a toast that undoes the step or leads to the trash, where they can be restored later.
 /// While someone else is writing in one of the scenes, nothing is moved, and a toast says who.
 pub fn trash(desk: WritingDesk, scenes: Vec<SceneId>) {
     let Some(first) = scenes.first() else {
         return;
     };
-    let writing = scenes
-        .iter()
-        .map(|scene| untrack(|| desk.presence.in_scene(scene)))
-        .find_map(|present| writer_among(&present));
-    if let Some(who) = writing {
-        desk.toasts.tell(match who {
-            Some(who) => speech::say_with("scene-being-written", &[("who", who.into())]),
-            None => speech::say("scene-being-written-unnamed"),
-        });
+    if crate::writing::trashed::someone_writing_in(desk, &scenes) {
         return;
     }
     let named = untrack(|| desk.labels.of_scene(first))
         .shown
         .trim()
         .to_owned();
-    let count = scenes.len();
-    let ids = scenes
-        .iter()
-        .map(|scene| scene.as_str().to_owned())
-        .collect();
+
+    crate::writing::trashed::put_in(desk, scenes, named, move |trashing| {
+        desk.history.took(Step::Trashed(trashing.clone()));
+        crate::writing::trashed::tell_trashed(desk, trashing);
+    });
+}
+
+/// Walks a step that moved scenes into the trash: back by restoring them while each still lies there,
+/// forth by moving them in again while none of them does. Else the toast says it no longer fits.
+pub fn walk(desk: WritingDesk, trashing: &Trashing, walking: Walking) -> bool {
     let in_the_trash = desk.structure.in_the_trash();
-    for scene in scenes {
-        in_the_trash.put_in(scene);
+    let fits = match walking {
+        Walking::Back => trashing
+            .scenes
+            .iter()
+            .all(|scene| untrack(|| in_the_trash.was_put(scene))),
+        Walking::Forth => trashing.scenes.iter().all(|scene| {
+            !untrack(|| in_the_trash.was_put(scene))
+                && (untrack(|| desk.structure.holds(scene))
+                    || desk.loose.in_order_untracked().contains(scene))
+        }),
+    };
+    if !fits {
+        crate::writing::trashed::tell_unfit(desk, trashing, walking);
+        return false;
     }
+
+    match walking {
+        Walking::Back => crate::writing::trashed::restore(desk, trashing.clone()),
+        Walking::Forth => {
+            if crate::writing::trashed::someone_writing_in(desk, &trashing.scenes) {
+                return false;
+            }
+            let Trashing { scenes, named } = trashing.clone();
+            crate::writing::trashed::put_in(desk, scenes, named, move |trashing| {
+                crate::writing::trashed::tell_walked(desk, &trashing, Walking::Forth);
+            });
+        }
+    }
+
+    true
+}
+
+/// Moves the scenes into the trash, and once the server took them, goes on with those it took.
+fn put_in(
+    desk: WritingDesk,
+    scenes: Vec<SceneId>,
+    named: String,
+    then: impl FnOnce(Trashing) + 'static,
+) {
+    let in_the_trash = desk.structure.in_the_trash();
+    let putting: Vec<_> = scenes
+        .iter()
+        .map(|scene| in_the_trash.put_in(scene.clone()))
+        .collect();
+
+    task::spawn_local(async move {
+        let mut taken = Vec::new();
+        for (scene, putting) in scenes.into_iter().zip(putting) {
+            if putting.await {
+                taken.push(scene);
+            }
+        }
+        let scenes = taken;
+        if !scenes.is_empty() {
+            then(Trashing { scenes, named });
+        }
+    });
+}
+
+/// Takes the scenes out of the trash again. One that can no longer be is said in a toast,
+/// and the step is dropped.
+fn restore(desk: WritingDesk, trashing: Trashing) {
+    let in_the_trash = desk.structure.in_the_trash();
+
+    task::spawn_local(async move {
+        let mut restored = true;
+        for scene in &trashing.scenes {
+            restored &= in_the_trash.restore(scene.clone()).await.is_ok();
+        }
+        match restored {
+            true => crate::writing::trashed::tell_walked(desk, &trashing, Walking::Back),
+            false => {
+                desk.history.forget(&Step::Trashed(trashing.clone()));
+                crate::writing::trashed::tell_unfit(desk, &trashing, Walking::Back);
+            }
+        }
+    });
+}
+
+/// Whether someone else is writing in one of the scenes, which a toast then says.
+fn someone_writing_in(desk: WritingDesk, scenes: &[SceneId]) -> bool {
+    let writing = scenes
+        .iter()
+        .map(|scene| untrack(|| desk.presence.in_scene(scene)))
+        .find_map(|present| writer_among(&present));
+    let Some(who) = writing else {
+        return false;
+    };
+    desk.toasts.tell(match who {
+        Some(who) => speech::say_with("scene-being-written", &[("who", who.into())]),
+        None => speech::say("scene-being-written-unnamed"),
+    });
+
+    true
+}
+
+fn tell_trashed(desk: WritingDesk, trashing: Trashing) {
+    let count = trashing.scenes.len();
+    let named = trashing.named.clone();
 
     crate::trash::told::tell(
         desk.toasts,
@@ -49,15 +166,38 @@ pub fn trash(desk: WritingDesk, scenes: Vec<SceneId>) {
                 (1, named) => speech::say_with("scene-trashed", &[("scene", named.into())]),
                 (count, _) => speech::say_with("scenes-trashed", &[("count", count.into())]),
             }),
-            kind: TrashedKind::Scene,
-            ids,
-            open_trash: desk.open_trash.get_value(),
-            restored: Arc::new(move |scene: &str| {
-                in_the_trash.taken_out(&SceneId::from(scene.to_owned()));
+            undo: Arc::new(move || {
+                crate::writing::history::undo_step(desk, Step::Trashed(trashing.clone()));
             }),
-            refused: desk.problems,
+            open_trash: desk.open_trash.get_value(),
         },
     );
+}
+
+fn tell_walked(desk: WritingDesk, trashing: &Trashing, walking: Walking) {
+    let (told, answer, back) = match walking {
+        Walking::Back => ("undone-trashed", "toast-redo", Walking::Forth),
+        Walking::Forth => ("redone-trashed", "toast-undo", Walking::Back),
+    };
+    let again = Answer {
+        label: Arc::new(move || speech::say(answer)),
+        chosen: Arc::new(move || crate::writing::history::walk(desk, back)),
+    };
+    let trashing = trashing.clone();
+
+    desk.toasts.tell_answerable(
+        Arc::new(move || speech::say_with(told, &trashing.shape())),
+        vec![again],
+    );
+}
+
+fn tell_unfit(desk: WritingDesk, trashing: &Trashing, walking: Walking) {
+    let told = match walking {
+        Walking::Back => "undo-trashed-since",
+        Walking::Forth => "redo-trashed-since",
+    };
+
+    desk.toasts.tell(speech::say_with(told, &trashing.shape()));
 }
 
 /// Whether someone else is in a scene, and their name if the members tell one.
@@ -83,6 +223,16 @@ mod tests {
         }
     }
 
+    fn trashing(scenes: &[&str], named: &str) -> Trashing {
+        Trashing {
+            scenes: scenes
+                .iter()
+                .map(|scene| SceneId::from((*scene).to_owned()))
+                .collect(),
+            named: named.to_owned(),
+        }
+    }
+
     #[test]
     fn nobody_else_in_the_scene_lets_it_be_trashed() {
         // expect: no writer among nobody
@@ -102,5 +252,24 @@ mod tests {
             Some(None)
         );
         assert_eq!(writer_among(&[("account_bo".to_owned(), None)]), Some(None));
+    }
+
+    #[test]
+    fn a_step_is_told_by_the_name_of_its_scene_or_by_their_count() {
+        // expect: one named scene by its name
+        assert_eq!(
+            trashing(&["scene_a"], "The arrival").shape(),
+            vec![("shape", "named".into()), ("scene", "The arrival".into())]
+        );
+        // and: one without a name as a scene
+        assert_eq!(
+            trashing(&["scene_a"], "").shape(),
+            vec![("shape", "unnamed".into())]
+        );
+        // and: several by their count, whatever the first is named
+        assert_eq!(
+            trashing(&["scene_a", "scene_b"], "The arrival").shape(),
+            vec![("shape", "several".into()), ("count", 2.into())]
+        );
     }
 }
