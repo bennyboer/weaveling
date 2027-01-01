@@ -17,6 +17,7 @@ import {
   scene,
   sceneActions,
   sceneOnServer,
+  inspector,
   inspectorTab,
   sectionActions,
   statusNote,
@@ -193,7 +194,7 @@ test("with every scene in the work, the switch stays out of the way and the othe
   ).toBeVisible();
 });
 
-test("a scene outside the work is offered its own ways, and Enter twice begins nothing", async ({
+test("a scene outside the work is offered its own ways, comments kept on it, and Enter twice begins nothing", async ({
   page,
 }) => {
   // given: a scene outside the work, written in on its side
@@ -216,7 +217,7 @@ test("a scene outside the work is offered its own ways, and Enter twice begins n
   await expect(
     flow(page).getByRole("menuitem"),
     "taking out of the work means nothing for a scene not in it",
-  ).toHaveText(["Rename", "Bring into the work…", "Delete scene"]);
+  ).toHaveText(["Rename", "Bring into the work…", "Comment", "Delete scene"]);
   // and: no scene was begun
   await expect(flow(page).locator(".scene")).toHaveCount(1);
   // and: the scene has two line breaks
@@ -224,6 +225,18 @@ test("a scene outside the work is offered its own ways, and Enter twice begins n
     scene(page, loose).locator("p"),
     "with no next scene to begin, Enter twice is two line breaks like anywhere else",
   ).toHaveText(["Alone.", "", "Still here."]);
+
+  // when: a comment on it is begun from its menu, written and kept
+  await menuItem(page, "Comment").click();
+  const comments = inspector(page).getByRole("region", { name: "Comments" });
+  const box = comments.getByRole("region", { name: "A new comment" });
+  await box.locator(".ProseMirror").click();
+  await page.keyboard.type("Does this belong anywhere?");
+  await box.getByRole("button", { name: "Comment", exact: true }).click();
+
+  // then: it is kept on the scene, as on any scene of the live work
+  await expect(box).toHaveCount(0);
+  await expect(comments.locator(".note")).toContainText("Does this belong anywhere?");
 });
 
 test("writing outside the work leaves where you left off in the work alone", async ({
