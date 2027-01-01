@@ -327,6 +327,14 @@ fn agent_of(giver: GiverDTO) -> Agent {
     }
 }
 
+/// How `given_by=` names a writer, the system named as itself, as no comment of its own is ever heard of.
+pub fn writer_named(writer: &Agent) -> String {
+    match to_giver_dto(writer) {
+        Some(giver) => giver.to_string(),
+        None => "system".to_owned(),
+    }
+}
+
 /// How `given_by=` names whoever gave comments; the system gives none.
 fn to_giver_dto(giver: &Agent) -> Option<GiverDTO> {
     match giver {

@@ -1,8 +1,8 @@
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use comments_contract::{
-    AboutDTO, COUNTED_AT_ONCE, CommentDTO, DraftCommentRequest, ReadingCopyPlaceDTO,
-    RewriteCommentRequest, refused,
+    AboutDTO, COUNTED_AT_ONCE, ChangeVisibilityRequest, CommentDTO, DraftCommentRequest,
+    ReadingCopyPlaceDTO, RewriteCommentRequest, VisibilityDTO, refused,
 };
 use live::testing::Subscriber;
 use serde_json::json;
@@ -87,6 +87,83 @@ async fn whoever_may_read_the_project_is_told_of_comments_given_there_as_it_chan
         frame["event"],
         json!({ "kind": "gone", "subject": "reading_copy:copy_loom" })
     );
+}
+
+async fn seen_by(server: &TestServer, piece: &str, visibility: VisibilityDTO) {
+    server
+        .put(&format!("/comments/{piece}/visibility"))
+        .json(&ChangeVisibilityRequest { visibility })
+        .await
+        .assert_status_ok();
+}
+
+#[tokio::test]
+async fn a_comment_only_its_writer_sees_is_told_to_them_alone_and_to_the_others_once_widened_and_gone_once_narrowed()
+ {
+    // given: ada and bea following the loom's comments, and a draft of ada's that only she sees
+    let comments = wiring::a_workbench().await;
+    let bea_socket = support::socket_as(&comments, "account_bea");
+    let mut bea = following_the_loom(&bea_socket).await;
+    let ada_socket = support::socket_as(&comments, "account_ada");
+    let mut ada_following = following_the_loom(&ada_socket).await;
+    let ada = support::as_(&comments, "account_ada");
+    let drafted = ada
+        .post("/comments")
+        .json(&DraftCommentRequest {
+            visibility: VisibilityDTO::Private,
+            about: support::a_passage(),
+            text: support::saying("Check the tides."),
+        })
+        .await;
+    drafted.assert_status(StatusCode::CREATED);
+    let mine = drafted.json::<CommentDTO>();
+
+    // when: ada submits it
+    support::submitting_on(&ada, READING_COPY)
+        .await
+        .assert_status_ok();
+
+    // then: ada is told it changed, and bea hears nothing of it
+    let frame = ada_following.frame().await;
+    assert_eq!(
+        (&frame["of"], &frame["event"]["kind"]),
+        (&json!(mine.id), &json!("changed"))
+    );
+    bea.nothing().await;
+
+    // when: ada lets the members see it
+    seen_by(&ada, &mine.id, VisibilityDTO::Members).await;
+
+    // then: bea is told it changed, as ada is
+    let frame = bea.frame().await;
+    assert_eq!(
+        (&frame["of"], &frame["event"]["kind"]),
+        (&json!(mine.id), &json!("changed"))
+    );
+    assert_eq!(ada_following.frame().await["event"]["kind"], "changed");
+
+    // when: ada keeps it to herself again
+    seen_by(&ada, &mine.id, VisibilityDTO::Private).await;
+
+    // then: bea is told it is gone, and nothing more of it
+    let frame = bea.frame().await;
+    assert_eq!(
+        (&frame["of"], &frame["event"]["kind"]),
+        (&json!(mine.id), &json!("gone"))
+    );
+    bea.nothing().await;
+    // and: ada hears it gone from what everyone hears, and changed in what she alone hears
+    assert_eq!(ada_following.frame().await["event"]["kind"], "gone");
+    assert_eq!(ada_following.frame().await["event"]["kind"], "changed");
+
+    // when: ada deletes it
+    ada.delete(&format!("/comments/{}", mine.id))
+        .await
+        .assert_status_no_content();
+
+    // then: only ada is told
+    assert_eq!(ada_following.frame().await["event"]["kind"], "changed");
+    bea.nothing().await;
 }
 
 #[tokio::test]

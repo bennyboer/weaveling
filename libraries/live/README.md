@@ -9,7 +9,7 @@ Lets an open browser learn that something changed, without asking again and agai
 - `Broadcaster<BoardChanges>`: a board.
 - `Broadcaster<MembershipChanges>`: the one channel that every member listens to. It is filtered for each member.
 
-Any `Clone + PartialEq` type that is `Send` and `Sync` is a `Channel`. `tell(channel, frame)` sends a frame. `hear(channel)` returns a `Hearing` to read frames from. It is not an error if nobody is listening. A listener that falls too far behind is dropped, so it does not hold up the others. It is in memory and per process. That is all one server needs.
+Any `Clone + PartialEq` type that is `Send` and `Sync` is a `Channel`. `tell(channel, frame)` sends a frame. `hear(channel)` returns a `Hearing` to read frames from, and `hear_any(channels)` one that reads the frames of several channels in the order told. It is not an error if nobody is listening. A listener that falls too far behind is dropped, so it does not hold up the others. It is in memory and per process. That is all one server needs.
 
 Here, a board's changes are sent based on what was published. Everyone who may read the board can follow them. A test receives them the same way the browser does:
 
@@ -72,7 +72,7 @@ Subscribing again under the same id replaces what that id followed. Closing the 
 
 A subscription waits only for the watch, next to its frames. Once the watch wakes up, the gate is asked inside the loop's own body. So a frame that arrives while the gate is answering cannot cancel the question. *Fixed on 2026-11-02, from the integrity audit.* The bug was: a removed member kept receiving frames when a frame won the race against the gate's answer. This happened mostly when a frame arrived on the same channel.
 
-**A `GatedTopic`** is the topic of a feature that only asks a gate. It holds its name, its broadcaster, how to get the channel from what the subscription is about, and the gate. These are such topics: ideas, scenes, their quotation restylings, word counts, and a single project. Boards and outlines ask their gates the same way, and also report their version.
+**A `GatedTopic`** is the topic of a feature that only asks a gate. It holds its name, its broadcaster, how to get the channel from what the subscription is about, and the gate. With `also_hearing_their_own`, each follower also hears a channel of their own, derived from the channel followed and the follower, for what only they may hear. These are such topics: ideas, scenes, their quotation restylings, word counts, and a single project. Boards and outlines ask their gates the same way, and also report their version.
 
 **Each subscription runs on its own.** A subscription that falls behind, loses its access, or cannot be filtered ends alone. It receives `ToldDTO::Ended` with the reason: `behind`, `access-lost`, `failed`, `not-there` or `unknown-topic`. The socket and the other subscriptions continue. Everything a subscription receives is sent as a `ToldDTO::Frame` under its id.
 
