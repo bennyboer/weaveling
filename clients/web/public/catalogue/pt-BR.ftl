@@ -502,7 +502,9 @@ comments-seen-by-anyone = Qualquer pessoa
 comments-seen-by-members = Os membros
 comments-seen-by-readers = Os leitores
 comments-seen-by-you-and-the-authors = Você e os autores
+comments-seen-by-only-me = Só eu
 comments-seen-by-readers-hint = Depois de enviado, todos os leitores desta cópia o veem, convidados também. Eles podem respondê-lo.
+comments-seen-by-only-me-hint = Só você o vê, mesmo depois de enviado.
 comments-your-comment = Seu comentário
 comments-your-comment-placeholder = O que você achou?
 comments-save-draft = Salvar o rascunho
@@ -525,6 +527,10 @@ comments-submit-fate = { $count ->
 comments-submit-fate-readers = { $count ->
         [one] Todos os leitores desta cópia veem seu comentário para os leitores, convidados também.
        *[other] Todos os leitores desta cópia veem seus { $count } comentários para os leitores, convidados também.
+    }
+comments-submit-fate-only-me = { $count ->
+        [one] Só você vê seu comentário marcado “Só eu”, mesmo depois de enviado.
+       *[other] Só você vê seus { $count } comentários marcados “Só eu”, mesmo depois de enviados.
     }
 comments-submit-cancel = Ainda não
 comments-given = Comentários · { $count }

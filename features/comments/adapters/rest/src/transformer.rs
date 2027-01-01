@@ -75,6 +75,8 @@ pub fn visibility_of(visibility: VisibilityDTO) -> Visibility {
     match visibility {
         VisibilityDTO::Members => Visibility::Members,
         VisibilityDTO::Readers => Visibility::Readers,
+        // TODO C4b: kept for its writer alone
+        VisibilityDTO::Private => Visibility::Members,
     }
 }
 

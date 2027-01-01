@@ -143,18 +143,25 @@ impl CommentsColumn {
         }
     }
 
-    /// Paints the passages of the drafts, the members' comments not done and done,
-    /// and the comments for the readers in the text, each in the colour of who sees it.
+    /// Paints the passages of the drafts, the members' comments not done, your own alone not done,
+    /// both of them done, and the comments for the readers in the text, each in the colour of who sees it.
     pub(super) fn mark_in_the_text(self) {
         let given = self.shown;
         let members =
             Memo::new(move |_| given.with(|given| listed::given_among(given, Visibility::Members)));
         let readers =
             Memo::new(move |_| given.with(|given| listed::given_among(given, Visibility::Readers)));
+        let only_me =
+            Memo::new(move |_| given.with(|given| listed::given_among(given, Visibility::Private)));
         let not_done =
             Memo::new(move |_| members.with(|members| listed::done_among(members, false, false)));
-        let done =
-            Memo::new(move |_| members.with(|members| listed::done_among(members, true, false)));
+        let only_me_not_done =
+            Memo::new(move |_| only_me.with(|only_me| listed::done_among(only_me, false, false)));
+        let done = Memo::new(move |_| {
+            let mut done = members.with(|members| listed::done_among(members, true, false));
+            done.extend(only_me.with(|only_me| listed::done_among(only_me, true, false)));
+            done
+        });
         crate::comments::column::following::marked_in_the_text(
             DRAFTS_IN_THE_TEXT,
             self.drafts,
@@ -163,6 +170,11 @@ impl CommentsColumn {
         crate::comments::column::following::marked_in_the_text(
             GIVEN_IN_THE_TEXT,
             not_done,
+            self.work,
+        );
+        crate::comments::column::following::marked_in_the_text(
+            ONLY_ME_IN_THE_TEXT,
+            only_me_not_done,
             self.work,
         );
         crate::comments::column::following::marked_in_the_text(DONE_IN_THE_TEXT, done, self.work);
@@ -198,9 +210,11 @@ pub(super) fn pointed_at_once_drawn(piece: CommentId, frames_left: u32) {
 }
 
 /// The names the passages of comments are painted under in the text, as `::highlight(name)` styles them:
-/// your drafts, the members' comments not done yet and those done, and the comments for the readers.
+/// your drafts, the members' comments not done yet, your own alone not done yet, those done,
+/// and the comments for the readers.
 const DRAFTS_IN_THE_TEXT: &str = "comments-draft";
 const GIVEN_IN_THE_TEXT: &str = "comments-given";
+const ONLY_ME_IN_THE_TEXT: &str = "comments-only-me";
 const DONE_IN_THE_TEXT: &str = "comments-done";
 const READERS_IN_THE_TEXT: &str = "comments-readers";
 

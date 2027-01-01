@@ -23,7 +23,7 @@ pub(super) fn on_the_whole(column: CommentsColumn) -> impl IntoView {
         ))
 }
 
-/// A draft being started, about what it says above the field; whoever may write for the readers chooses who sees it.
+/// A draft being started, about what it says above the field; a member chooses who sees it, a guest does not.
 pub(super) fn a_new_draft(about: About, column: CommentsColumn) -> impl IntoView {
     let shown_about = note::about_shown(&about, column);
     let about = StoredValue::new(about);
@@ -48,15 +48,13 @@ pub(super) fn a_new_draft(about: About, column: CommentsColumn) -> impl IntoView
         .class(("for-the-readers", move || {
             visibility.get() == Visibility::Readers
         }))
+        .class(("only-me", move || visibility.get() == Visibility::Private))
         .attr("aria-label", speech::said("comments-new-draft"))
         .child((
             shown_about,
-            move || {
-                column
-                    .writing_for_the_readers
-                    .get()
-                    .then(|| crate::comments::seen_by::chosen(visibility))
-            },
+            column.allowed.seeing_others.then(|| {
+                crate::comments::seen_by::chosen(visibility, column.writing_for_the_readers)
+            }),
             composer::composer(Composing {
                 held: Vec::new(),
                 saved_as: "comments-save-draft",

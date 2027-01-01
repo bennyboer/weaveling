@@ -197,10 +197,12 @@ impl CopyForFeedback {
                     .child(speech::said("comment-on-live-later")),
                 self.failed.shown(),
                 move || {
-                    self.commenting
-                        .may_write_for_the_readers()
-                        .get()
-                        .then(|| crate::comments::seen_by::chosen(self.new_copy.visibility))
+                    self.commenting.may_write_for_the_readers().get().then(|| {
+                        crate::comments::seen_by::chosen(
+                            self.new_copy.visibility,
+                            Signal::stored(true),
+                        )
+                    })
                 },
                 composer::composer(Composing {
                     held: Vec::new(),

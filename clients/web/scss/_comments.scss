@@ -106,6 +106,21 @@
       border-left-color: color-mix(in srgb, var(--readers) 60%, transparent);
     }
 
+    /* A comment for its writer alone is grey and dashed, as nobody else ever sees it. */
+    &.only-me {
+      border-style: dashed;
+      border-color: color-mix(in srgb, var(--muted) 70%, transparent);
+
+      &.writing {
+        border-color: var(--muted);
+      }
+    }
+
+    &.only-me .quote {
+      border-left-style: dashed;
+      border-left-color: color-mix(in srgb, var(--muted) 70%, transparent);
+    }
+
 
     > .hint {
       margin: 0;
@@ -842,6 +857,12 @@
   text-underline-offset: 0.3em;
 }
 
+::highlight(comments-only-me) {
+  text-decoration: underline dashed color-mix(in srgb, var(--muted) 80%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+}
+
 ::highlight(comments-done) {
   text-decoration: underline dotted color-mix(in srgb, var(--muted) 55%, transparent);
   text-decoration-thickness: 1px;
@@ -1049,6 +1070,7 @@
 body.comments-marks-off,
 body.focused {
   ::highlight(comments-given),
+  ::highlight(comments-only-me),
   ::highlight(comments-done),
   ::highlight(comments-draft) {
     text-decoration: none;
@@ -1405,7 +1427,7 @@ body.focused {
   }
 }
 
-/* Who sees a comment, in its colour: teal for the readers, amber for the members. */
+/* Who sees a comment, in its colour: teal for the readers, amber for the members, grey and dashed for only me. */
 .seen-mark {
   --seen: var(--accent);
   align-self: flex-start;
@@ -1418,6 +1440,12 @@ body.focused {
 
   &.readers {
     --seen: var(--readers);
+  }
+
+  &.only-me {
+    --seen: var(--muted);
+    border: 1px dashed color-mix(in srgb, var(--muted) 70%, transparent);
+    background: transparent;
   }
 
   .who & {

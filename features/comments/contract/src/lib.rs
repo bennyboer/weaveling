@@ -293,6 +293,7 @@ pub mod order {
 pub mod seen_by {
     pub const READERS: &str = "readers";
     pub const MEMBERS: &str = "members";
+    pub const PRIVATE: &str = "private";
 }
 
 /// What comments given are, as `GET /comments/on?status=` asks for it.
@@ -400,13 +401,14 @@ fn is_unset(set: &bool) -> bool {
 }
 
 /// Who sees a comment: the members of the project, or every reader of the reading copy it is on, guests too,
-/// which only an owner or an author writes for. A reply is seen as the piece it replies to.
+/// which only an owner or an author writes for, or its writer alone. A reply is seen as the piece it replies to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum VisibilityDTO {
     #[default]
     Members,
     Readers,
+    Private,
 }
 
 /// A comment, as whoever may see it finds it.

@@ -14,18 +14,20 @@ use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// Who sees a comment: every reader of its copy, the members of the project,
-/// or, where it is a guest's own, the guest and the authors.
+/// where it is a guest's own, the guest and the authors, or its writer alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SeenBy {
     TheReaders,
     TheMembers,
     YouAndTheAuthors,
+    OnlyMe,
 }
 
 impl SeenBy {
     pub(crate) fn of(piece: &Comment) -> Self {
         match (piece.visibility, piece.by_a_guest && piece.by_you) {
             (Visibility::Readers, _) => Self::TheReaders,
+            (Visibility::Private, _) => Self::OnlyMe,
             (Visibility::Members, true) => Self::YouAndTheAuthors,
             (Visibility::Members, false) => Self::TheMembers,
         }
@@ -36,6 +38,7 @@ impl SeenBy {
             Self::TheReaders => "comments-seen-by-readers",
             Self::TheMembers => "comments-seen-by-members",
             Self::YouAndTheAuthors => "comments-seen-by-you-and-the-authors",
+            Self::OnlyMe => "comments-seen-by-only-me",
         }
     }
 
@@ -45,14 +48,20 @@ impl SeenBy {
             Self::TheReaders => "readers",
             Self::TheMembers => "members",
             Self::YouAndTheAuthors => "you-and-the-authors",
+            Self::OnlyMe => "only-me",
         }
     }
 
     /// Who sees a comment, as it is called; nobody named where it is called nothing known.
     pub(crate) fn read(called: &str) -> Option<Self> {
-        [Self::TheReaders, Self::TheMembers, Self::YouAndTheAuthors]
-            .into_iter()
-            .find(|seen| seen.called() == called)
+        [
+            Self::TheReaders,
+            Self::TheMembers,
+            Self::YouAndTheAuthors,
+            Self::OnlyMe,
+        ]
+        .into_iter()
+        .find(|seen| seen.called() == called)
     }
 }
 

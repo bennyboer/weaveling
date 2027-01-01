@@ -144,7 +144,7 @@ impl Commenting {
 
 /// Whether a piece is a comment given and not done yet, which is what is counted as left to do.
 fn left_to_do(piece: &Comment) -> bool {
-    !piece.draft && !piece.done && piece.visibility == Visibility::Members
+    !piece.draft && !piece.done && piece.visibility != Visibility::Readers
 }
 
 /// Brings a comment in the column into sight and makes it pulse a moment, as places in the text do.

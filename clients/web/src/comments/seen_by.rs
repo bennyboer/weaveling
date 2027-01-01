@@ -5,9 +5,12 @@ use crate::comments::model::Visibility;
 use crate::comments::piece_shown::SeenBy;
 use crate::speech;
 
-/// Who will see a comment being begun, chosen by whoever may write for the readers: the members, as they see every comment,
-/// or the readers too, which it says once chosen.
-pub(crate) fn chosen(visibility: RwSignal<Visibility>) -> impl IntoView {
+/// Who will see a comment being begun, chosen by a member: the members, the readers too where they may write for them,
+/// or only themselves, each said once chosen where it is not the members.
+pub(crate) fn chosen(
+    visibility: RwSignal<Visibility>,
+    for_the_readers: Signal<bool>,
+) -> impl IntoView {
     let choice = move |shown: Visibility, said: &'static str| {
         crate::shared::components::button_group::group_button(
             Signal::derive(move || visibility.get() == shown),
@@ -25,20 +28,27 @@ pub(crate) fn chosen(visibility: RwSignal<Visibility>) -> impl IntoView {
             speech::said("comments-seen-by"),
             (
                 choice(Visibility::Members, "comments-seen-by-members"),
-                choice(Visibility::Readers, "comments-seen-by-readers"),
+                move || {
+                    for_the_readers
+                        .get()
+                        .then(|| choice(Visibility::Readers, "comments-seen-by-readers"))
+                },
+                choice(Visibility::Private, "comments-seen-by-only-me"),
             ),
         ),
         move || {
-            (visibility.get() == Visibility::Readers).then(|| {
-                html::p()
-                    .class("hint")
-                    .child(speech::said("comments-seen-by-readers-hint"))
-            })
+            let hint = match visibility.get() {
+                Visibility::Members => None,
+                Visibility::Readers => Some("comments-seen-by-readers-hint"),
+                Visibility::Private => Some("comments-seen-by-only-me-hint"),
+            };
+
+            hint.map(|hint| html::p().class("hint").child(speech::said(hint)))
         },
     ))
 }
 
-/// The picker narrowing comments to those seen by someone: anyone, the readers, and the members,
+/// The picker narrowing comments to those seen by someone: anyone, the readers, the members and only oneself,
 /// or, for a guest, their own, seen by them and the authors.
 pub(crate) fn picker(chosen: RwSignal<Option<SeenBy>>, as_a_guest: bool) -> impl IntoView {
     let option = move |value: Option<SeenBy>, said: &'static str| {
@@ -62,6 +72,7 @@ pub(crate) fn picker(chosen: RwSignal<Option<SeenBy>>, as_a_guest: bool) -> impl
                 option(None, "comments-seen-by-anyone"),
                 option(Some(SeenBy::TheReaders), SeenBy::TheReaders.said()),
                 option(Some(theirs), theirs.said()),
+                (!as_a_guest).then(|| option(Some(SeenBy::OnlyMe), SeenBy::OnlyMe.said())),
             )),
     ))
 }

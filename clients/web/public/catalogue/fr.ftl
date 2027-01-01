@@ -502,7 +502,9 @@ comments-seen-by-anyone = Tout le monde
 comments-seen-by-members = Les membres
 comments-seen-by-readers = Les lecteurs
 comments-seen-by-you-and-the-authors = Vous et les auteurs
+comments-seen-by-only-me = Moi seul
 comments-seen-by-readers-hint = Une fois envoyé, tous les lecteurs de cette copie le voient, invités compris. Ils peuvent y répondre.
+comments-seen-by-only-me-hint = Vous seul le voyez, même une fois envoyé.
 comments-your-comment = Votre commentaire
 comments-your-comment-placeholder = Qu’en pensez-vous ?
 comments-save-draft = Enregistrer le brouillon
@@ -525,6 +527,10 @@ comments-submit-fate = { $count ->
 comments-submit-fate-readers = { $count ->
         [one] Votre commentaire pour les lecteurs est vu par tous les lecteurs de cette copie, invités compris.
        *[other] Vos { $count } commentaires pour les lecteurs sont vus par tous les lecteurs de cette copie, invités compris.
+    }
+comments-submit-fate-only-me = { $count ->
+        [one] Vous seul voyez votre commentaire marqué « Moi seul », même une fois envoyé.
+       *[other] Vous seul voyez vos { $count } commentaires marqués « Moi seul », même une fois envoyés.
     }
 comments-submit-cancel = Pas encore
 comments-given = Commentaires · { $count }

@@ -3488,6 +3488,82 @@ test("an author comments on a passage for the readers, chosen in the new draft, 
   );
 });
 
+/// Comments for their writer alone drafted answered as the server will once it keeps them, as they were asked for.
+async function onlyMeDrafted(page: Page) {
+  const asked: { about: unknown; text: unknown }[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/comments",
+    (route) => {
+      const body = route.request().postDataJSON();
+      if (body.visibility !== "private") {
+        return route.fallback();
+      }
+      asked.push(body);
+      return route.fulfill({
+        json: {
+          id: `comment_only_me_${asked.length}`,
+          about: body.about,
+          visibility: "private",
+          text: body.text,
+          draft: true,
+          by_you: true,
+          written_at: "2026-12-17T10:00:00Z",
+        },
+      });
+    },
+  );
+
+  return asked;
+}
+
+test("a member comments on a passage for themselves alone, chosen in the new draft, grey and dashed", async ({
+  page,
+}) => {
+  // given: a copy of a written work, comments for their writer alone answered as drafted
+  await aCopyOfAWorkWritten(page, "ReadingOnlyMe");
+  const asked = await onlyMeDrafted(page);
+
+  // when: a stretch is selected and a comment begun on it
+  await selecting(page, "came in", "one by one");
+  await work(page).getByRole("button", { name: "Comment", exact: true }).click();
+
+  // then: the draft offers the members, the readers and only me
+  const drafting = commentsColumn(page).getByRole("region", { name: "A new draft" });
+  const seenBy = drafting.getByRole("group", { name: "Seen by" });
+  await expect(seenBy.getByRole("button")).toHaveText(["The members", "The readers", "Only me"]);
+
+  // when: only me is chosen
+  await seenBy.getByRole("button", { name: "Only me" }).click();
+
+  // then: it says only its writer sees it, grey and dashed
+  await expect(seenBy.getByRole("button", { name: "Only me" })).toHaveAttribute("aria-pressed", "true");
+  await expect(drafting).toContainText("Only you see it, even once submitted.");
+  await expect(drafting).toHaveClass(/only-me/);
+
+  // when: it is written and saved
+  await commentsColumn(page).getByRole("textbox", { name: "Your comment" }).click();
+  await page.keyboard.type("Check the tides.");
+  await page.keyboard.press("ControlOrMeta+Enter");
+
+  // then: it is drafted for its writer alone on the passage
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0].about).toMatchObject({
+    kind: "reading_copy",
+    place: { kind: "passage", quote: "came in one by one" },
+  });
+  // and: it waits with the drafts, naming only me as who sees it
+  const drafts = commentsColumn(page).locator(".drafts");
+  await expect(drafts.locator(".note.only-me .seen-mark")).toHaveText("Only me");
+
+  // when: submitting is asked for
+  await drafts.locator(".submit").click();
+
+  // then: the question says only its writer will see it
+  await expect(page.getByRole("dialog", { name: "Submit your feedback?" })).toContainText(
+    "Only you see your comment marked Only me, even once submitted.",
+  );
+});
+
 test("an author comments on the whole copy for the readers, kept as seen by the readers", async ({
   page,
 }) => {
@@ -3686,10 +3762,10 @@ test("comments for the readers and for the members stand in one list, each namin
   );
 });
 
-test("the comments are narrowed to those seen by the readers or by the members, in the column and in the text", async ({
+test("the comments are narrowed to those seen by the readers, by the members or only by you, in the column and in the text", async ({
   page,
 }) => {
-  // given: a copy of a written work, a comment for the readers and one for the members on the same passage
+  // given: a copy of a written work, a comment for the readers, one for the members and your own alone on the same passage
   await aCopyOfAWorkWritten(page, "ReadingSeenBy");
   const copy = new URL(page.url()).pathname.split("/").pop();
   const lastScene = await work(page).locator(".scene").last().getAttribute("data-scene");
@@ -3716,6 +3792,7 @@ test("the comments are narrowed to those seen by the readers or by the members, 
         json: [
           given("comment_ada", "readers", "Read this closely."),
           given("comment_hedy", "members", "Slow start."),
+          { ...given("comment_own", "private", "Check the tides."), by_you: true, written_by: "You" },
         ],
       }),
   );
@@ -3728,10 +3805,10 @@ test("the comments are narrowed to those seen by the readers or by the members, 
 
   // then: the column's head offers who the comments are seen by, anyone at first
   const seenBy = page.getByRole("combobox", { name: /^Seen by/ });
-  await expect(seenBy.locator("option")).toHaveText(["Anyone", "The readers", "The members"]);
+  await expect(seenBy.locator("option")).toHaveText(["Anyone", "The readers", "The members", "Only me"]);
   await expect(seenBy).toHaveValue("");
   const given_ = commentsColumn(page).getByRole("region", { name: "Comments given" });
-  await expect(given_.getByRole("heading")).toHaveText("Comments · 2");
+  await expect(given_.getByRole("heading")).toHaveText("Comments · 3");
 
   // when: those seen by the readers are chosen
   await seenBy.selectOption("readers");
@@ -3752,6 +3829,17 @@ test("the comments are narrowed to those seen by the readers or by the members, 
   await expect(given_).not.toContainText("Read this closely.");
   await expect.poll(() => painted("comments-readers")).toBe(0);
   await expect.poll(() => painted("comments-given")).toBe(1);
+  await expect.poll(() => painted("comments-only-me")).toBe(0);
+
+  // when: those seen only by you are chosen
+  await seenBy.selectOption("only-me");
+
+  // then: only your own is listed, named as seen only by you and painted grey in the text
+  await expect(given_.getByRole("heading")).toHaveText("Comments · 1");
+  await expect(given_).toContainText("Check the tides.");
+  await expect(given_.locator(".note.only-me .seen-mark")).toHaveText("Only me");
+  await expect.poll(() => painted("comments-only-me")).toBe(1);
+  await expect.poll(() => painted("comments-given")).toBe(0);
 });
 
 test("an author comments on a section for the readers from its comment button, kept as seen by the readers there", async ({
@@ -5561,7 +5649,7 @@ test("the comments view asks for what is seen by the readers or by the members, 
     );
 
   // then: it offers anyone, the readers and the members, anyone chosen
-  await expect(seenBy.locator("option")).toHaveText(["Anyone", "The readers", "The members"]);
+  await expect(seenBy.locator("option")).toHaveText(["Anyone", "The readers", "The members", "Only me"]);
   await expect(seenBy).toHaveValue("");
 
   // when: those seen by the readers are chosen

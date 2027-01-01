@@ -502,7 +502,9 @@ comments-seen-by-anyone = Alle
 comments-seen-by-members = Die Mitglieder
 comments-seen-by-readers = Die Lesenden
 comments-seen-by-you-and-the-authors = Du und die Autor:innen
+comments-seen-by-only-me = Nur ich
 comments-seen-by-readers-hint = Sobald du ihn abschickst, sehen alle Lesenden dieser Kopie den Kommentar, auch Gäste. Sie können darauf antworten.
+comments-seen-by-only-me-hint = Nur du siehst ihn, auch nach dem Absenden.
 comments-your-comment = Dein Kommentar
 comments-your-comment-placeholder = Was denkst du?
 comments-save-draft = Entwurf speichern
@@ -525,6 +527,10 @@ comments-submit-fate = { $count ->
 comments-submit-fate-readers = { $count ->
         [one] Deinen Kommentar für die Lesenden sehen alle Lesenden dieser Kopie, auch Gäste.
        *[other] Deine { $count } Kommentare für die Lesenden sehen alle Lesenden dieser Kopie, auch Gäste.
+    }
+comments-submit-fate-only-me = { $count ->
+        [one] Deinen Kommentar mit „Nur ich“ siehst nur du, auch nach dem Absenden.
+       *[other] Deine { $count } Kommentare mit „Nur ich“ siehst nur du, auch nach dem Absenden.
     }
 comments-submit-cancel = Noch nicht
 comments-given = Kommentare · { $count }

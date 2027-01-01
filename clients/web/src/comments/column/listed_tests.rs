@@ -171,6 +171,7 @@ fn who_sees_a_comment_is_read_back_from_what_it_is_called() {
         SeenBy::TheReaders,
         SeenBy::TheMembers,
         SeenBy::YouAndTheAuthors,
+        SeenBy::OnlyMe,
     ] {
         assert_eq!(SeenBy::read(seen.called()), Some(seen));
     }
@@ -179,9 +180,13 @@ fn who_sees_a_comment_is_read_back_from_what_it_is_called() {
 
 #[test]
 fn a_comment_names_who_sees_it() {
-    // given: a comment for the readers, one for the members, and a guest's own
+    // given: a comment for the readers, one for the members, one for its writer alone, and a guest's own
     let readers = a_piece("readers", Visibility::Readers);
     let members = a_piece("members", Visibility::Members);
+    let private = Comment {
+        by_you: true,
+        ..a_piece("private", Visibility::Private)
+    };
     let a_guests_own = Comment {
         by_a_guest: true,
         by_you: true,
@@ -195,6 +200,7 @@ fn a_comment_names_who_sees_it() {
     // expect: each names who sees it
     assert_eq!(SeenBy::of(&readers), SeenBy::TheReaders);
     assert_eq!(SeenBy::of(&members), SeenBy::TheMembers);
+    assert_eq!(SeenBy::of(&private), SeenBy::OnlyMe);
     assert_eq!(SeenBy::of(&a_guests_own), SeenBy::YouAndTheAuthors);
     // and: a member finds another guest's comment seen by the members
     assert_eq!(SeenBy::of(&another_guests), SeenBy::TheMembers);

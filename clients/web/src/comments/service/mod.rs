@@ -243,7 +243,7 @@ pub async fn until_listed_among_your_drafts(copy: &ReadingCopyId, draft: &Commen
     }
 }
 
-/// Starts a draft of a comment for the members or for the readers, which only you see until you submit it.
+/// Starts a draft of a comment for the members, for the readers or for you alone, which only you see until you submit it.
 pub async fn draft(
     about: &About,
     visibility: Visibility,
@@ -254,6 +254,7 @@ pub async fn draft(
         visibility: match visibility {
             Visibility::Members => VisibilityDTO::Members,
             Visibility::Readers => VisibilityDTO::Readers,
+            Visibility::Private => VisibilityDTO::Private,
         },
         text: text
             .iter()

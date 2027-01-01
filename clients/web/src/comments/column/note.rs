@@ -109,6 +109,11 @@ impl Note {
             .with_value(|piece| piece.visibility == Visibility::Readers)
     }
 
+    fn only_me(self) -> bool {
+        self.piece
+            .with_value(|piece| piece.visibility == Visibility::Private)
+    }
+
     fn yours(self) -> bool {
         self.piece.with_value(|piece| piece.by_you)
     }
@@ -122,6 +127,7 @@ impl Note {
                 .class("note")
                 .class(("draft", draft))
                 .class(("for-the-readers", for_the_readers))
+                .class(("only-me", self.only_me()))
                 .class(("leaving", move || self.leaving.get()))
                 .attr("data-comments", piece.id.to_string())
                 .child((

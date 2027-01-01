@@ -76,6 +76,7 @@ fn submitting_asked(column: CommentsColumn, asking: RwSignal<bool>) -> impl Into
         (
             move || fate(drafts, Visibility::Members, "comments-submit-fate"),
             move || fate(drafts, Visibility::Readers, "comments-submit-fate-readers"),
+            move || fate(drafts, Visibility::Private, "comments-submit-fate-only-me"),
             html::div().class("dialog-actions").child((
                 html::button()
                     .r#type("button")

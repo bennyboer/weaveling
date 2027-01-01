@@ -127,6 +127,7 @@ impl Chosen {
         match self.seen_by.get_untracked()? {
             SeenBy::TheReaders => Some(seen_by::READERS),
             SeenBy::TheMembers | SeenBy::YouAndTheAuthors => Some(seen_by::MEMBERS),
+            SeenBy::OnlyMe => Some(seen_by::PRIVATE),
         }
     }
 

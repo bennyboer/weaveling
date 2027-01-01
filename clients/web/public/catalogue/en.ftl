@@ -502,7 +502,9 @@ comments-seen-by-anyone = Anyone
 comments-seen-by-members = The members
 comments-seen-by-readers = The readers
 comments-seen-by-you-and-the-authors = You and the authors
+comments-seen-by-only-me = Only me
 comments-seen-by-readers-hint = Every reader of this copy sees it once submitted, guests too. They may reply to it.
+comments-seen-by-only-me-hint = Only you see it, even once submitted.
 comments-your-comment = Your comment
 comments-your-comment-placeholder = What do you think?
 comments-save-draft = Save the draft
@@ -525,6 +527,10 @@ comments-submit-fate = { $count ->
 comments-submit-fate-readers = { $count ->
         [one] Every reader of this copy sees your comment for the readers, guests too.
        *[other] Every reader of this copy sees your { $count } comments for the readers, guests too.
+    }
+comments-submit-fate-only-me = { $count ->
+        [one] Only you see your comment marked Only me, even once submitted.
+       *[other] Only you see your { $count } comments marked Only me, even once submitted.
     }
 comments-submit-cancel = Not yet
 comments-given = Comments · { $count }

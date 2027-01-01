@@ -34,12 +34,14 @@ pub enum About {
 }
 
 /// Who sees a comment: the members of the project,
-/// or every reader of the copy, guests too, which only an owner or an author writes for.
+/// every reader of the copy, guests too, which only an owner or an author writes for,
+/// or its writer alone.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Visibility {
     #[default]
     Members,
     Readers,
+    Private,
 }
 
 /// What a comment is, as the comments tells it.
@@ -47,6 +49,7 @@ pub fn to_visibility(dto: VisibilityDTO) -> Visibility {
     match dto {
         VisibilityDTO::Members => Visibility::Members,
         VisibilityDTO::Readers => Visibility::Readers,
+        VisibilityDTO::Private => Visibility::Private,
     }
 }
 
