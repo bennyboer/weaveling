@@ -12,6 +12,7 @@ use crate::shared::components::icons::Icon;
 use crate::speech;
 use crate::writing::side::Side;
 use crate::writing::structure::Structure;
+use crate::writing::walk::Stop;
 
 /// The name of the section shown in the writing view's address, as in `…/write?section=…`.
 const IN_THE_ADDRESS: &str = "section";
@@ -66,16 +67,95 @@ pub fn picked() -> Memo<Option<SectionId>> {
 }
 
 /// The section the writing view shows alone: the one picked in the address, while the work holds it.
-/// The loose side shows no section.
-pub fn shown_in(structure: Structure, side: Side) -> Memo<Option<SectionId>> {
-    let picked = crate::writing::section_shown::picked();
+/// The loose side shows no section. The whole work is shown again, and the pick let go,
+/// when the work turns out not to hold the section picked, and before the view lands outside it.
+#[derive(Clone, Copy)]
+pub struct SectionShown {
+    structure: Structure,
+    section: Memo<Option<SectionId>>,
+    whole_work: StoredValue<Box<dyn Fn()>, LocalStorage>,
+}
 
-    Memo::new(move |_| match side {
-        Side::Loose => None,
-        Side::Work => picked
-            .get()
-            .filter(|section| !structure.sections_within(section).is_empty()),
-    })
+impl SectionShown {
+    pub fn of(structure: Structure, side: Side) -> Self {
+        let picked = crate::writing::section_shown::picked();
+        let shown = Self {
+            structure,
+            section: Memo::new(move |_| match side {
+                Side::Loose => None,
+                Side::Work => picked
+                    .get()
+                    .filter(|section| !structure.sections_within(section).is_empty()),
+            }),
+            whole_work: StoredValue::new_local(Box::new(
+                crate::writing::section_shown::showing_the_whole_work(),
+            )),
+        };
+        if side == Side::Work {
+            shown.let_go_of_a_pick_not_in_the_work(picked);
+        }
+
+        shown
+    }
+
+    /// The section shown, or none while the whole work is shown.
+    pub fn section(self) -> Option<SectionId> {
+        self.section.get()
+    }
+
+    /// Shows the whole work before the view lands on a stop outside the section shown.
+    pub fn make_room_for(self, stop: &Stop) {
+        let Some(shown) = self.section.get_untracked() else {
+            return;
+        };
+        let outside = untrack(|| {
+            let landed_in = match stop {
+                Stop::Heading(section) | Stop::Opening(section) => Some(section.clone()),
+                Stop::Scene(scene) => self.structure.section_holding(scene),
+            };
+
+            landed_in
+                .is_some_and(|section| !self.structure.sections_within(&shown).contains(&section))
+        });
+
+        if outside {
+            self.whole_work.with_value(|show| show());
+        }
+    }
+
+    fn let_go_of_a_pick_not_in_the_work(self, picked: Memo<Option<SectionId>>) {
+        Effect::new(move |_| {
+            let gone = picked.get().is_some() && self.section.get().is_none();
+
+            if gone && self.structure.is_open() {
+                self.whole_work.with_value(|show| show());
+            }
+        });
+    }
+}
+
+/// Shows the whole work in place of the section picked: the pick leaves the address,
+/// which keeps the rest of what it asks for, and this browser forgets it.
+fn showing_the_whole_work() -> impl Fn() {
+    let params = hooks::use_params_map();
+    let navigate = hooks::use_navigate();
+
+    move || {
+        let Some(project) = params.read_untracked().get("project") else {
+            return;
+        };
+        crate::writing::section_shown::remember(&project, None);
+        let Some(here) = route::here_without(&[IN_THE_ADDRESS]) else {
+            return;
+        };
+        navigate(
+            &here,
+            NavigateOptions {
+                replace: true,
+                ..Default::default()
+            },
+        );
+    }
 }
 
 /// Where the writing view of a project shows the given section, or the whole work.
@@ -106,8 +186,10 @@ pub fn back_to_the_last_pick() {
             return;
         }
         if let Some(section) = crate::writing::section_shown::remembered(&project) {
+            let mut asked = query.read_untracked().clone();
+            asked.insert(IN_THE_ADDRESS, section.to_string());
             navigate(
-                &address(&project, Some(&section)),
+                &format!("{}{}", route::writing(&project), asked.to_query_string()),
                 NavigateOptions {
                     replace: true,
                     ..Default::default()

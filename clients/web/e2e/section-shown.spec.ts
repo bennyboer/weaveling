@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./support/test";
 
-import { aNewProject, openTheBoard } from "./support/shell";
+import { aNewProject, API, openTheBoard } from "./support/shell";
 import { aWorkShaped, aWorkWithScenes } from "./support/work";
 import {
   flow,
@@ -38,23 +38,37 @@ async function show(page: Page, named: string) {
   await expect(sectionShown(page)).toHaveText(named);
 }
 
+async function twoBooksWrittenIn(page: Page) {
+  await aNewProject(page, "Landing");
+  const scenes = await aWorkWithScenes(page, { "Book 1": 1, "Book 2": 1 });
+  await openTheWritingView(page);
+  await scene(page, scenes["Book 1"][0]).click();
+  await page.keyboard.type("Salt on the window.");
+  await expect(saveState(page)).toHaveText("All saved");
+
+  return { first: scenes["Book 1"][0], second: scenes["Book 2"][0] };
+}
+
+const writingAt = (page: Page, scene: string) =>
+  `${new URL(page.url()).pathname}?scene=${scene}`;
+
 async function aTrilogyInTheWritingView(page: Page) {
   await aNewProject(page, "Trilogy");
-  const { ids } = await aWorkShaped(page, [
+  const shaped = await aWorkShaped(page, [
     { title: "Book 1" },
     { title: "Chapter One", under: "Book 1" },
     { title: "Book 2", after: "Book 1" },
   ]);
   await openTheWritingView(page);
 
-  return ids;
+  return shaped;
 }
 
 test("the path's step offers the whole work and every section, and keeps the pick in the address", async ({
   page,
 }) => {
   // given: a work of two books, the first with a chapter, open in the writing view
-  const ids = await aTrilogyInTheWritingView(page);
+  const { ids } = await aTrilogyInTheWritingView(page);
 
   // then: the path's step shows the whole work
   await expect(sectionShown(page)).toHaveText("The whole work");
@@ -99,7 +113,7 @@ test("the writing view opens again on the section last picked in this browser", 
   page,
 }) => {
   // given: the second book picked in the writing view
-  const ids = await aTrilogyInTheWritingView(page);
+  const { ids } = await aTrilogyInTheWritingView(page);
   await sectionShown(page).click();
   await sections(page).filter({ hasText: "Book 2" }).click();
   await expect(sectionShown(page)).toHaveText("Book 2");
@@ -198,4 +212,74 @@ test("the count of the whole counts the section shown", async ({ page }) => {
   await show(page, "The whole work");
   // then: it counts every word of the work
   await expect(wordCount(page)).toHaveText("3 words in the work");
+});
+
+test("a section picked that is gone shows the whole work, and the pick is let go", async ({
+  page,
+}) => {
+  // given: the second book of a work shown alone
+  const { outline, ids } = await aTrilogyInTheWritingView(page);
+  await show(page, "Book 2");
+  await expect(headings(page)).toHaveText(["Book 2"]);
+
+  // when: the second book is removed elsewhere
+  const removed = await page.request.delete(
+    `${API}/outlines/${outline}/sections/${ids["Book 2"]}`,
+  );
+  expect(removed.ok(), await removed.text()).toBe(true);
+
+  // then: the whole work is shown, and the address names no section
+  await expect(headings(page)).toHaveText(["Book 1", "Chapter One"]);
+  await expect(page).toHaveURL(/\/write$/);
+  await expect(sectionShown(page)).toHaveText("The whole work");
+
+  // when: the writing view is left and opened again
+  await openTheBoard(page);
+  await openTheWritingView(page);
+  // then: the whole work is still shown, as the browser let the pick go
+  await expect(page).toHaveURL(/\/write$/);
+  await expect(headings(page)).toHaveText(["Book 1", "Chapter One"]);
+});
+
+test("a link to a scene outside the section shown shows the whole work, and one inside keeps it", async ({
+  page,
+}) => {
+  // given: two books, each with a scene, the second book picked in this browser
+  const { first, second } = await twoBooksWrittenIn(page);
+  await show(page, "Book 2");
+
+  // when: a link to the scene of the first book is followed
+  await page.goto(writingAt(page, first));
+  // then: the whole work is shown, the scene is written in, and the address names neither
+  await expect(headings(page)).toHaveText(["Book 1", "Book 2"]);
+  await expect(scene(page, first)).toBeFocused();
+  await expect(sectionShown(page)).toHaveText("The whole work");
+  await expect(page).toHaveURL(/\/write$/);
+
+  // when: the second book is picked again, and a link to its own scene is followed
+  await show(page, "Book 2");
+  await page.goto(writingAt(page, second));
+  // then: the second book is still shown alone, with its scene written in
+  await expect(sectionShown(page)).toHaveText("Book 2");
+  await expect(headings(page)).toHaveText(["Book 2"]);
+  await expect(scene(page, second)).toBeFocused();
+  // and: the address drops the scene and keeps the section
+  await expect(page).toHaveURL(/\/write\?section=[^&]+$/);
+});
+
+test("undoing a change outside the section shown shows the whole work first", async ({
+  page,
+}) => {
+  // given: words written in the first book, and the second book shown alone
+  const { first } = await twoBooksWrittenIn(page);
+  await show(page, "Book 2");
+  await expect(headings(page)).toHaveText(["Book 2"]);
+
+  // when: undo is pressed
+  await page.locator(".status-note .steps .undo").click();
+
+  // then: the whole work is shown, with the words undone in the first book
+  await expect(sectionShown(page)).toHaveText("The whole work");
+  await expect(headings(page)).toHaveText(["Book 1", "Book 2"]);
+  await expect(scene(page, first)).not.toContainText("Salt on the window.");
 });

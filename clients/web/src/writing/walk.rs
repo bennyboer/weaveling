@@ -8,6 +8,7 @@ use crate::scenes::model::SceneId;
 use crate::scenes::prose::ProseEditor;
 use crate::writing::editors::Editors;
 use crate::writing::loose_scenes::LooseScenes;
+use crate::writing::section_shown::SectionShown;
 use crate::writing::side::Side;
 use crate::writing::structure::Structure;
 use crate::writing::viewport::Viewport;
@@ -55,7 +56,7 @@ pub struct WalkedThrough {
 #[derive(Clone, Copy)]
 pub struct Walk {
     structure: Structure,
-    shown: Memo<Option<SectionId>>,
+    shown: SectionShown,
     editors: Editors,
     lines: StoredValue<HashMap<Stop, HtmlElement>, LocalStorage>,
     awaited: StoredValue<Option<Stop>>,
@@ -78,7 +79,7 @@ impl Walk {
 
         Self {
             structure,
-            shown: crate::writing::section_shown::shown_in(structure, side),
+            shown: SectionShown::of(structure, side),
             side,
             loose,
             editors,
@@ -90,8 +91,8 @@ impl Walk {
         }
     }
 
-    /// The section the walk keeps to and the view shows alone, or none while the whole work is shown.
-    pub fn shown(self) -> Memo<Option<SectionId>> {
+    /// The section the walk keeps to and the view shows alone.
+    pub fn shown(self) -> SectionShown {
         self.shown
     }
 
@@ -134,6 +135,7 @@ impl Walk {
     }
 
     fn land(self, scene: SceneId, spot: Spot) {
+        self.shown.make_room_for(&Stop::Scene(scene.clone()));
         if self
             .editors
             .with_editor(&scene, |editor| spot.landed(editor))
@@ -157,6 +159,7 @@ impl Walk {
     }
 
     pub fn arrive_when_drawn(self, stop: Stop) {
+        self.shown.make_room_for(&stop);
         self.awaited.set_value(Some(stop));
     }
 
@@ -164,10 +167,12 @@ impl Walk {
         self.lines.update_value(|lines| _ = lines.remove(stop));
     }
 
-    fn reading_order(self) -> Vec<Stop> {
+    /// The stops the walk goes through, in reading order: those of the section shown, or of the
+    /// whole work, or the loose scenes.
+    pub fn reading_order(self) -> Vec<Stop> {
         match self.side {
             Side::Work => untrack(|| {
-                let shown = self.shown.get();
+                let shown = self.shown.section();
 
                 self.structure
                     .read(|work| crate::writing::walk::stops_shown(work, shown.as_ref()))
@@ -189,6 +194,7 @@ impl Walk {
     }
 
     pub fn arrive(self, at: &Stop, towards: Towards) -> bool {
+        self.shown.make_room_for(at);
         match at {
             Stop::Scene(scene) => {
                 let mounted = self

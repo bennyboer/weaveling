@@ -175,7 +175,7 @@ fn not_done_count(not_done: u32) -> impl IntoView {
 /// The sections the contents list: those of the section shown, or of the whole work.
 fn sections_listed(desk: WritingDesk) -> Vec<(usize, Section)> {
     desk.structure
-        .sections_shown(desk.walk.shown().get().as_ref())
+        .sections_shown(desk.walk.shown().section().as_ref())
 }
 
 fn nests(desk: WritingDesk, section: &SectionId) -> bool {

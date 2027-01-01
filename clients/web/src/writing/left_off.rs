@@ -9,7 +9,6 @@ use crate::writing::loose_scenes::LooseScenes;
 use crate::writing::side::Side;
 use crate::writing::structure::Structure;
 use crate::writing::viewport::Viewport;
-use crate::writing::walk;
 use crate::writing::walk::{Stop, Towards, Walk};
 
 /// The project a writer left off in, and the parts of the desk that take them back there.
@@ -120,17 +119,7 @@ impl LeftOff {
             Side::Loose => self.loose.in_order_untracked().contains(scene),
         });
 
-        let read = match self.side {
-            Side::Work => {
-                untrack(|| self.structure.read(walk::stops_in_reading_order)).unwrap_or_default()
-            }
-            Side::Loose => self
-                .loose
-                .in_order_untracked()
-                .into_iter()
-                .map(Stop::Scene)
-                .collect(),
-        };
+        let read = self.walk.reading_order();
         let first_scene = read.iter().find_map(|stop| match stop {
             Stop::Scene(scene) => Some(scene.clone()),
             _ => None,

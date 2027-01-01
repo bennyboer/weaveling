@@ -121,11 +121,8 @@ fn land_where_asked(
             None => {
                 if following.is_some()
                     && let Ok(history) = window().history()
+                    && let Some(here) = route::here_without(&["scene", "asset"])
                 {
-                    let here = match side {
-                        Side::Work => route::writing(&project),
-                        Side::Loose => route::loose_scenes(&project),
-                    };
                     let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&here));
                 }
                 untrack(|| desk.left_off.land(following.clone(), asset.clone()));

@@ -170,6 +170,11 @@ jobs:
         working-directory: clients/web
         run: npm run build:js
 
+      - name: build the app, so the tests wait only for its server to start
+        run: cargo leptos build --split --project weaveling
+        env:
+          LEPTOS_SITE_ROOT: target/site-tests
+
       - name: start NATS with JetStream, as compose.yaml does
         if: matrix.suite.nats
         run: |

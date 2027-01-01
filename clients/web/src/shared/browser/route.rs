@@ -5,6 +5,16 @@ use crate::readings::reading_copies::ReadingCopyId;
 use crate::scenes::model::SceneId;
 use crate::speech;
 
+/// The address the browser shows now, with the named parts of its query left out.
+pub fn here_without(names: &[&str]) -> Option<String> {
+    let here = web_sys::Url::new(&leptos::prelude::window().location().href().ok()?).ok()?;
+    for name in names {
+        here.search_params().delete(name);
+    }
+
+    Some(format!("{}{}", here.pathname(), here.search()))
+}
+
 pub const WORKSPACE: &str = "/";
 pub const TRASH: &str = "/trash";
 pub const INVITATION: &str = "/invitation";

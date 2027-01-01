@@ -158,7 +158,7 @@ impl StatusNote {
                 .r#type("button")
                 .class("word-count")
                 .attr("title", move || {
-                    match (desk.word_count.counted(), desk.walk.shown().get()) {
+                    match (desk.word_count.counted(), desk.walk.shown().section()) {
                         (Counted::Section, None) => speech::say("count-whole-work"),
                         (Counted::Section, Some(_)) => speech::say("count-section-shown"),
                         (Counted::Work, _) => speech::say("count-section"),
@@ -222,7 +222,7 @@ impl StatusNote {
 fn counted(desk: WritingDesk) -> String {
     let words = in_words(desk.word_count.words());
     let section = match desk.word_count.counted() {
-        Counted::Work => match desk.walk.shown().get() {
+        Counted::Work => match desk.walk.shown().section() {
             None => {
                 return speech::say_with("words-in-the-work", &[("words", words.as_str().into())]);
             }
