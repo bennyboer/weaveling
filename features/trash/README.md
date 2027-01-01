@@ -4,7 +4,7 @@ This feature lists what lies in each project's trash: the scenes and ideas delet
 
 It owns nothing in the trash and takes no command. It is a read model only. Each owning feature keeps its own trash with [`trash-keeping`](../../libraries/trash-keeping/README.md), and restores and purges through its own routes: `POST /ideas/{id}/restore` and `/purge`, `POST /scenes/{id}/restore` and `/purge`. The client calls those directly.
 
-- **`list-the-trash`** receives `idea.trashed`, `idea.restored` and `idea.deleted`, and `scene.trashed`, `scene.restored` and `scene.deleted`. A trashing lists the thing with the title it had, the account that deleted it if an account did, when, and until when. A restoring takes it off the list. A deletion forgets it.
+- **`list-the-trash`** receives `idea.trashed`, `idea.restored` and `idea.deleted`, `scene.trashed`, `scene.restored` and `scene.deleted`, and `comment.trashed`, `comment.restored`, `comment.deleted` and `comment.erased`. A trashing lists the thing with the title it had, the account that deleted it if an account did, when, and until when; a comment also with its reading copy, whether it is a reply, how many replies wait with it, and whether its writer alone saw it. A restoring takes it off the list. A deletion forgets it, and so does a comment erased as its writer left, since its title holds their words. A comment its writer alone saw is listed to them alone.
 - `GET /trash?project=…` returns the things in a project's trash, the newest first. The trash page shows them, and the link to the page tells whether there are any.
 
 **Two lists in one, and two kinds of thing.** A scene and an idea are keyed by their kind and id together. So neither feature needs to know the other's ids.

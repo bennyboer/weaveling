@@ -38,6 +38,7 @@ impl Display for ProjectLink {
 pub enum Kind {
     Scene,
     Idea,
+    Comment,
 }
 
 impl Kind {
@@ -46,6 +47,7 @@ impl Kind {
         match self {
             Self::Scene => "scene",
             Self::Idea => "idea",
+            Self::Comment => "comment",
         }
     }
 
@@ -54,13 +56,15 @@ impl Kind {
         match named {
             "scene" => Some(Self::Scene),
             "idea" => Some(Self::Idea),
+            "comment" => Some(Self::Comment),
             _ => None,
         }
     }
 }
 
-/// A scene or an idea in a project's trash, as the list keeps it: what it was called when it was deleted,
+/// A scene, an idea or a comment in a project's trash, as the list keeps it: what it was called when it was deleted,
 /// the account that deleted it if an account did, when it was deleted, and until when it can be restored.
+/// A comment also says what else it was.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listed {
     pub kind: Kind,
@@ -70,6 +74,18 @@ pub struct Listed {
     pub deleted_by: Option<AccountId>,
     pub trashed_at: OffsetDateTime,
     pub until: OffsetDateTime,
+    pub comment: Option<TrashedComment>,
+}
+
+/// What else a comment in the trash was: the reading copy it was given on, if any, whether it replies to another,
+/// how many replies wait with it, and whether its writer alone saw it.
+/// A comment its writer alone saw is listed to them alone, and only they could delete it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TrashedComment {
+    pub reading_copy: Option<String>,
+    pub reply: bool,
+    pub replies: u32,
+    pub private: bool,
 }
 
 /// Where a page of a project's trash starts: right after the thing deleted at this moment, of this kind and with this id.

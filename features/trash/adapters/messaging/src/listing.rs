@@ -1,3 +1,4 @@
+use comments_contract::CommentEventDTO;
 use eventsourcing::AccountId;
 use ideas_contract::IdeaEventDTO;
 use inbox::KeptHandler;
@@ -6,11 +7,11 @@ use projects_contract::context::PROJECT;
 use scenes_contract::{SceneDeletedDTO, SceneRestoredDTO, SceneTrashedDTO};
 use time::OffsetDateTime;
 use transactions::Transaction;
-use trash_core::{Kind, Listed, ProjectLink, TrashCore};
+use trash_core::{Kind, Listed, ProjectLink, TrashCore, TrashedComment};
 
 const ACCOUNT: &str = "account";
 
-/// Keeps the list of each project's trash, from what ideas and scenes tell of going into the trash,
+/// Keeps the list of each project's trash, from what ideas, scenes and comments tell of going into the trash,
 /// coming back out of it, and being deleted for good.
 pub struct ListTheTrashListener {
     trash: TrashCore,
@@ -26,6 +27,10 @@ impl ListTheTrashListener {
             ideas_contract::TRASHED | ideas_contract::RESTORED | ideas_contract::DELETED => {
                 self.list_idea(transaction, message).await
             }
+            comments_contract::TRASHED
+            | comments_contract::RESTORED
+            | comments_contract::DELETED
+            | comments_contract::ERASED => self.list_comment(transaction, message).await,
             scenes_contract::TRASHED => {
                 let trashed: SceneTrashedDTO = message.payload_as()?;
                 let listed = Listed {
@@ -36,6 +41,7 @@ impl ListTheTrashListener {
                     deleted_by: trashed.deleted_by.map(AccountId::from),
                     trashed_at: message.occurred_at,
                     until: until_in(&trashed.until)?,
+                    comment: None,
                 };
                 Ok(self
                     .trash
@@ -99,6 +105,7 @@ impl ListTheTrashListener {
                         .map(AccountId::from),
                     trashed_at: message.occurred_at,
                     until: until_in(&until)?,
+                    comment: None,
                 };
                 self.trash
                     .remember_trashed(Some(transaction), &listed, version)
@@ -121,6 +128,71 @@ impl ListTheTrashListener {
     }
 }
 
+impl ListTheTrashListener {
+    /// A comment erased as its writer left is forgotten like one deleted for good, as its title held their words.
+    async fn list_comment(
+        &self,
+        transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        let published = eventpublishing::published_in::<CommentEventDTO>(message)?;
+        let id = published.aggregate.id;
+        let version = published.aggregate.version;
+        let project = || {
+            published
+                .context
+                .get(PROJECT)
+                .cloned()
+                .ok_or("a comment tells not the project it is in")
+        };
+        match published.event.body {
+            CommentEventDTO::Trashed {
+                until,
+                title,
+                reading_copy,
+                reply,
+                replies,
+                private,
+            } => {
+                let listed = Listed {
+                    kind: Kind::Comment,
+                    id,
+                    project: ProjectLink::from(project()?),
+                    title,
+                    deleted_by: (published.agent.kind == ACCOUNT)
+                        .then_some(published.agent.id)
+                        .flatten()
+                        .map(AccountId::from),
+                    trashed_at: message.occurred_at,
+                    until: until_in(&until)?,
+                    comment: Some(TrashedComment {
+                        reading_copy,
+                        reply,
+                        replies,
+                        private,
+                    }),
+                };
+                self.trash
+                    .remember_trashed(Some(transaction), &listed, version)
+                    .await?;
+            }
+            CommentEventDTO::Restored => {
+                self.trash
+                    .remember_restored(Some(transaction), Kind::Comment, &id, &project()?, version)
+                    .await?;
+            }
+            CommentEventDTO::Deleted | CommentEventDTO::Erased => {
+                self.trash
+                    .forget(Some(transaction), Kind::Comment, &id, message.occurred_at)
+                    .await?;
+            }
+            _ => {}
+        }
+
+        Ok(())
+    }
+}
+
 fn until_in(written: &str) -> Result<OffsetDateTime, Failure> {
     Ok(clock::text::read(written).ok_or("until when a thing stays in the trash is no time")?)
 }
@@ -135,6 +207,10 @@ impl KeptHandler for ListTheTrashListener {
         scenes_contract::TRASHED,
         scenes_contract::RESTORED,
         scenes_contract::DELETED,
+        comments_contract::TRASHED,
+        comments_contract::RESTORED,
+        comments_contract::DELETED,
+        comments_contract::ERASED,
     ];
 
     async fn take_in(

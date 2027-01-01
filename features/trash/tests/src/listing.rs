@@ -5,7 +5,7 @@ use messaging::{Message, RoutingKey};
 use scenes_contract::{SceneDeletedDTO, SceneRestoredDTO, SceneTrashedDTO};
 use serde::Serialize;
 use serde_json::{Value, json};
-use trash_core::{Kind, Listed, ProjectLink, TrashList};
+use trash_core::{Kind, Listed, ProjectLink, TrashList, TrashedComment};
 
 use crate::wiring::{PROJECT, Wired};
 
@@ -23,7 +23,12 @@ impl Wired {
 
     async fn listed(&self) -> Vec<Listed> {
         self.list
-            .in_project(&ProjectLink::from(PROJECT), None, 100)
+            .in_project(
+                &ProjectLink::from(PROJECT),
+                Some(&AccountId::from("account_ada")),
+                None,
+                100,
+            )
             .await
             .expect("listing should succeed")
     }
@@ -85,7 +90,8 @@ fn scene_trashed(version: u64, at: i64) -> Message {
 }
 
 #[tokio::test]
-async fn it_listens_for_ideas_and_scenes_going_into_the_trash_coming_back_and_being_deleted() {
+async fn it_listens_for_ideas_scenes_and_comments_going_into_the_trash_coming_back_and_being_deleted()
+ {
     // when: what it listens to is asked
     let keys: Vec<String> = hearing()
         .await
@@ -105,6 +111,10 @@ async fn it_listens_for_ideas_and_scenes_going_into_the_trash_coming_back_and_be
             scenes_contract::TRASHED,
             scenes_contract::RESTORED,
             scenes_contract::DELETED,
+            comments_contract::TRASHED,
+            comments_contract::RESTORED,
+            comments_contract::DELETED,
+            comments_contract::ERASED,
         ]
     );
 }
@@ -128,6 +138,7 @@ async fn an_idea_deleted_by_an_account_is_listed_with_its_title_who_deleted_it_a
             deleted_by: Some(AccountId::from("account_ada")),
             trashed_at: clock::at(1_000),
             until: clock::at(31_000),
+            comment: None,
         }]
     );
 }
@@ -201,6 +212,7 @@ async fn a_scene_is_listed_until_it_is_restored_or_deleted_for_good() {
             deleted_by: Some(AccountId::from("account_ada")),
             trashed_at: clock::at(1_000),
             until: clock::at(31_000),
+            comment: None,
         }]
     );
 
@@ -257,4 +269,126 @@ async fn an_idea_telling_not_its_project_is_refused() {
 
     // then: it is refused, so it is not lost silently
     assert!(refused.is_err());
+}
+
+fn of_a_comment(routing: &str, version: u64, event: Value, at: i64) -> Message {
+    eventpublishing::published_in_context(
+        routing,
+        "comment",
+        "comment_1",
+        version,
+        event,
+        json!({ "project": PROJECT }),
+        &ada(),
+        clock::at(at),
+    )
+}
+
+fn comment_trashed(version: u64, private: bool, at: i64) -> Message {
+    of_a_comment(
+        comments_contract::TRASHED,
+        version,
+        json!({
+            "name": "TRASHED",
+            "until": clock::text::serialize(clock::at(at + 30_000)),
+            "title": "Which boats?",
+            "reading_copy": "copy_1",
+            "reply": false,
+            "replies": 1,
+            "private": private,
+            "version": 1,
+        }),
+        at,
+    )
+}
+
+#[tokio::test]
+async fn a_comment_is_listed_with_what_else_it_was_until_it_is_restored() {
+    // given: the trash hearing
+    let hearing = hearing().await;
+
+    // when: a comment's trashing by ada is heard
+    hearing.hears(comment_trashed(3, false, 1_000)).await;
+
+    // then: it is listed by what it said, with its copy and its replies
+    assert_eq!(
+        hearing.listed().await,
+        vec![Listed {
+            kind: Kind::Comment,
+            id: "comment_1".to_owned(),
+            project: ProjectLink::from(PROJECT),
+            title: "Which boats?".to_owned(),
+            deleted_by: Some(AccountId::from("account_ada")),
+            trashed_at: clock::at(1_000),
+            until: clock::at(31_000),
+            comment: Some(TrashedComment {
+                reading_copy: Some("copy_1".to_owned()),
+                reply: false,
+                replies: 1,
+                private: false,
+            }),
+        }]
+    );
+
+    // when: its restoring is heard
+    hearing
+        .hears(of_a_comment(
+            comments_contract::RESTORED,
+            4,
+            json!({ "name": "RESTORED", "version": 1 }),
+            2_000,
+        ))
+        .await;
+
+    // then: it is not listed
+    assert!(hearing.listed().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_comment_deleted_for_good_or_erased_leaves_the_list_and_stays_off_it() {
+    for (routing, name) in [
+        (comments_contract::DELETED, "DELETED"),
+        (comments_contract::ERASED, "ERASED"),
+    ] {
+        // given: a comment in the trash
+        let hearing = hearing().await;
+        hearing.hears(comment_trashed(3, false, 1_000)).await;
+
+        // when: it is deleted for good or erased, and its trashing heard again late
+        hearing
+            .hears(of_a_comment(
+                routing,
+                4,
+                json!({ "name": name, "version": 1 }),
+                2_000,
+            ))
+            .await;
+        hearing.hears(comment_trashed(3, false, 1_000)).await;
+
+        // then: it is not listed
+        assert!(hearing.listed().await.is_empty(), "{routing}");
+    }
+}
+
+#[tokio::test]
+async fn a_private_comment_is_listed_to_its_writer_alone() {
+    // given: ada's private comment in the trash
+    let hearing = hearing().await;
+    hearing.hears(comment_trashed(3, true, 1_000)).await;
+
+    // when: bea lists the trash
+    let by_bea = hearing
+        .list
+        .in_project(
+            &ProjectLink::from(PROJECT),
+            Some(&AccountId::from("account_bea")),
+            None,
+            100,
+        )
+        .await
+        .expect("listing should succeed");
+
+    // then: she finds nothing, while ada finds it
+    assert!(by_bea.is_empty());
+    assert_eq!(hearing.listed().await.len(), 1);
 }

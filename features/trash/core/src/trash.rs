@@ -54,6 +54,7 @@ impl TrashCore {
     }
 
     /// A page of the things in the project's trash, the newest first, for its owners and authors.
+    /// A comment its writer alone saw is listed to its writer alone.
     /// It starts after the place given, if any, and lists at most as many as asked for.
     pub async fn in_project(
         &self,
@@ -67,7 +68,12 @@ impl TrashCore {
 
         Ok(self
             .list
-            .in_project(&ProjectLink::from(project), after.as_ref(), at_most)
+            .in_project(
+                &ProjectLink::from(project),
+                agent.account(),
+                after.as_ref(),
+                at_most,
+            )
             .await?)
     }
 

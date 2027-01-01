@@ -3,9 +3,9 @@ use axum::http::StatusCode;
 use axum_test::TestServer;
 use eventsourcing::{AccountId, Agent, Version};
 use transactions::{InMemoryTransactions, Transactions};
-use trash_contract::kind::{IDEA, SCENE};
-use trash_contract::{PAGE, TrashPageDTO, TrashedDTO};
-use trash_core::{Kind, Listed, ProjectLink, TrashList};
+use trash_contract::kind::{COMMENT, IDEA, SCENE};
+use trash_contract::{PAGE, TrashPageDTO, TrashedCommentDTO, TrashedDTO};
+use trash_core::{Kind, Listed, ProjectLink, TrashList, TrashedComment};
 
 use crate::wiring::PROJECT;
 
@@ -18,6 +18,7 @@ fn a_thing(kind: Kind, id: &str, deleted_by: Option<&str>, at: i64) -> Listed {
         deleted_by: deleted_by.map(AccountId::from),
         trashed_at: clock::at(at),
         until: clock::at(at + 30_000),
+        comment: None,
     }
 }
 
@@ -129,6 +130,50 @@ async fn an_author_of_the_project_is_told_its_trash_the_newest_first() {
                 comment: None,
             },
         ]
+    );
+}
+
+#[tokio::test]
+async fn a_comment_is_told_with_what_else_it_was_and_a_private_one_to_its_writer_alone() {
+    // given: a reply bea deleted, and a private comment of ada's, in the trash of a project both write in
+    let reply = Listed {
+        comment: Some(TrashedComment {
+            reading_copy: Some("copy_1".to_owned()),
+            reply: true,
+            replies: 0,
+            private: false,
+        }),
+        ..a_thing(Kind::Comment, "comment_1", Some("account_bea"), 1_000)
+    };
+    let private = Listed {
+        comment: Some(TrashedComment {
+            private: true,
+            ..TrashedComment::default()
+        }),
+        ..a_thing(Kind::Comment, "comment_2", Some("account_mary"), 2_000)
+    };
+    let Accounts { ada, .. } = a_trash_of_ada_holding(&[(reply, 2), (private, 2)]).await;
+
+    // when: ada asks for the trash
+    let response = ada.get(&format!("/trash?project={PROJECT}")).await;
+
+    // then: she is told the reply with what else it was, and not mary's private comment
+    response.assert_status_ok();
+    assert_eq!(
+        response.json::<TrashPageDTO>().trashed,
+        vec![TrashedDTO {
+            kind: COMMENT.to_owned(),
+            id: "comment_1".to_owned(),
+            title: "The comment_1".to_owned(),
+            deleted_by: Some("account_bea".to_owned()),
+            until: clock::text::serialize(clock::at(31_000)),
+            comment: Some(TrashedCommentDTO {
+                reading_copy: Some("copy_1".to_owned()),
+                reply: true,
+                replies: 0,
+                private: false,
+            }),
+        }]
     );
 }
 

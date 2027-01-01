@@ -7,6 +7,10 @@ CREATE TABLE trash_list (
     deleted_by  TEXT,
     trashed_at  INTEGER,
     kept_until  INTEGER,
+    reading_copy TEXT,
+    reply       BOOLEAN,
+    replies     INTEGER,
+    private     BOOLEAN,
     PRIMARY KEY (kind, id)
 );
 

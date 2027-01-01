@@ -1,6 +1,7 @@
 use std::error::Error;
 
 use async_trait::async_trait;
+use eventsourcing::AccountId;
 use thiserror::Error;
 use time::OffsetDateTime;
 use transactions::Transaction;
@@ -21,12 +22,14 @@ impl CatalogError {
 }
 
 /// Personal data: what the author wrote, as the title of each thing in the trash, and the account that deleted it.
-/// `trash_list` keeps each scene and idea put into the trash, with its project, title, who deleted it,
+/// `trash_list` keeps each scene, idea and comment put into the trash, with its project, title, who deleted it,
 /// when and until when (`trashed_at`, `kept_until`), and the version of the thing it was told at.
+/// A comment's title is the start of what it said; beside it are its reading copy, whether it is a reply,
+/// how many replies wait with it, and whether its writer alone saw it.
 /// The account that deleted a thing is kept no longer than the thing lies in the trash, at most 30 days:
 /// a restoring or the deletion for good forgets it, so an account deleted meanwhile is not heard here.
 /// A thing restored keeps only its version, so a late, older message cannot list it again.
-/// A thing deleted for good leaves a tombstone of its kind, `scene` or `idea`, in the feature's `tombstones` table.
+/// A thing deleted for good leaves a tombstone of its kind, `scene`, `idea` or `comment`, in the feature's `tombstones` table.
 /// Kept to list a project's trash.
 /// Cleaned up: `list-the-trash` forgets a thing once it is deleted for good, by its feature's purge
 /// or with its project, and lays a tombstone.
@@ -60,11 +63,13 @@ pub trait TrashList: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
-    /// The things in the project's trash, the newest first, then by kind and id.
+    /// The things in the project's trash the viewer may see, the newest first, then by kind and id:
+    /// a comment its writer alone saw only where the viewer deleted it, as only its writer can.
     /// It starts after the place given, if any, and lists at most as many as asked for.
     async fn in_project(
         &self,
         project: &ProjectLink,
+        viewer: Option<&AccountId>,
         after: Option<&After>,
         at_most: usize,
     ) -> Result<Vec<Listed>, CatalogError>;

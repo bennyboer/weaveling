@@ -4,7 +4,7 @@ use eventsourcing::AccountId;
 use time::OffsetDateTime;
 use tombstones::Tombstones;
 use transactions::{Transaction, Transactions};
-use trash_core::{After, CatalogError, Kind, Listed, ProjectLink, TrashList};
+use trash_core::{After, CatalogError, Kind, Listed, ProjectLink, TrashList, TrashedComment};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -110,7 +110,12 @@ fn a_thing(kind: Kind, id: &str, trashed_at: i64) -> Listed {
         deleted_by: Some(AccountId::from("account_ada")),
         trashed_at: clock::at(trashed_at),
         until: clock::at(trashed_at + 30_000),
+        comment: None,
     }
+}
+
+fn ada() -> AccountId {
+    AccountId::from("account_ada")
 }
 
 async fn put_in(list: &Committing<'_, impl TrashList>, listed: &Listed, version: u64) {
@@ -120,7 +125,7 @@ async fn put_in(list: &Committing<'_, impl TrashList>, listed: &Listed, version:
 }
 
 async fn listed(list: &Committing<'_, impl TrashList>, project: &str) -> Vec<Listed> {
-    list.in_project(&a_project(project), None, 100)
+    list.in_project(&a_project(project), Some(&ada()), None, 100)
         .await
         .expect("listing should succeed")
 }
@@ -139,12 +144,13 @@ pub async fn the_trash_is_listed_in_pages_that_start_after_the_last_one(
 
     // when: they are listed two at a time, each page after the last thing of the one before
     let first = list
-        .in_project(&a_project("project_1"), None, 2)
+        .in_project(&a_project("project_1"), Some(&ada()), None, 2)
         .await
         .expect("listing should succeed");
     let second = list
         .in_project(
             &a_project("project_1"),
+            Some(&ada()),
             Some(&After::of(first.last().expect("the first page holds two"))),
             2,
         )
@@ -153,6 +159,7 @@ pub async fn the_trash_is_listed_in_pages_that_start_after_the_last_one(
     let third = list
         .in_project(
             &a_project("project_1"),
+            Some(&ada()),
             Some(&After::of(
                 second.last().expect("the second page holds two"),
             )),
@@ -209,6 +216,46 @@ pub async fn a_thing_deleted_by_no_account_is_listed_without_one(
 
     // then: it is listed without one
     assert_eq!(listed(list, "project_1").await, vec![idea]);
+}
+
+pub async fn a_comment_is_listed_with_what_else_it_was_and_a_private_one_to_its_writer_alone(
+    list: &Committing<'_, impl TrashList>,
+) {
+    // given: a reply in the copy, with what else it was, and a private comment ada deleted
+    let reply = Listed {
+        comment: Some(TrashedComment {
+            reading_copy: Some("copy_1".to_owned()),
+            reply: true,
+            replies: 2,
+            private: false,
+        }),
+        ..a_thing(Kind::Comment, "comment_1", 2_000)
+    };
+    let private = Listed {
+        comment: Some(TrashedComment {
+            private: true,
+            ..TrashedComment::default()
+        }),
+        ..a_thing(Kind::Comment, "comment_2", 1_000)
+    };
+    put_in(list, &reply, 2).await;
+    put_in(list, &private, 2).await;
+
+    // when: ada and bea each list the trash
+    let by_ada = listed(list, "project_1").await;
+    let by_bea = list
+        .in_project(
+            &a_project("project_1"),
+            Some(&AccountId::from("account_bea")),
+            None,
+            100,
+        )
+        .await
+        .expect("listing should succeed");
+
+    // then: ada finds both as told, bea only the reply
+    assert_eq!(by_ada, vec![reply.clone(), private]);
+    assert_eq!(by_bea, vec![reply]);
 }
 
 pub async fn a_restored_thing_is_not_listed(list: &Committing<'_, impl TrashList>) {
@@ -358,6 +405,10 @@ macro_rules! conformance_tests {
             a_thing_deleted_by_no_account_is_listed_without_one
         );
         $crate::suite::conformance_case!($workbench, a_restored_thing_is_not_listed);
+        $crate::suite::conformance_case!(
+            $workbench,
+            a_comment_is_listed_with_what_else_it_was_and_a_private_one_to_its_writer_alone
+        );
         $crate::suite::conformance_case!(
             $workbench,
             a_late_trashing_does_not_undo_a_newer_restoring

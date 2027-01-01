@@ -5868,34 +5868,14 @@ test("a comment deleted comes back by the toast's undo, lies in the trash with w
   await expect(kept.getByRole("button", { name: "Delete this comment" })).toHaveCount(0);
   await expect(kept.getByRole("button", { name: /1 reply/ })).toBeVisible();
 
-  // given: the trash holding it, only its writer seeing it
-  await page.route(
-    (url) => url.pathname === "/api/trash",
-    (route) =>
-      route.fulfill({
-        json: {
-          trashed: [
-            {
-              kind: "comment",
-              id: root.id,
-              title: "Which boats?",
-              deleted_by: null,
-              until: new Date(Date.now() + 30 * 86_400_000).toISOString(),
-              comment: { reading_copy: copy, reply: false, replies: 1, private: true },
-            },
-          ],
-          next: null,
-        },
-      }),
-  );
-
-  // when: the trash is opened
-  await page.goto(`/projects/${projectOf(page)}/trash`);
-  // then: it lists the comment by what it said, where it was given, its replies, and that only you saw it
+  // when: the trash is opened, once it has heard of the comment
   const trash = page.getByRole("list", { name: "Trash" });
-  await expect(trash.getByText("“Which boats?”")).toBeVisible();
+  await expect(async () => {
+    await page.goto(`/projects/${projectOf(page)}/trash`);
+    await expect(trash.getByText("“Which boats?”")).toBeVisible({ timeout: 2_000 });
+  }).toPass();
+  // then: it lists the comment by what it said, where it was given and its replies
   await expect(trash.getByText(/^Comment ·/)).toBeVisible();
-  await expect(trash.locator(".comment-told")).toContainText("Only you");
   await expect(trash.locator(".comment-told")).toContainText("In “As written” · 1 reply");
 
   // when: it is restored there

@@ -7,24 +7,28 @@ use time::OffsetDateTime;
 use tombstones::{PostgresTombstones, Tombstones};
 use transactions::Transaction;
 use transactions::postgres;
-use trash_core::{After, CatalogError, Kind, Listed, ProjectLink, TrashList};
+use trash_core::{After, CatalogError, Kind, Listed, ProjectLink, TrashList, TrashedComment};
 
 const NOTE: &str = "
-    INSERT INTO trash_list (kind, id, project, version, title, deleted_by, trashed_at, kept_until)
-    SELECT $1, $2, $3, $4, $5, $6, $7, $8
+    INSERT INTO trash_list (kind, id, project, version, title, deleted_by, trashed_at, kept_until,
+                            reading_copy, reply, replies, private)
+    SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
     WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = $1 AND id = $2)
     ON CONFLICT (kind, id) DO UPDATE
     SET project = excluded.project, version = excluded.version, title = excluded.title,
-        deleted_by = excluded.deleted_by, trashed_at = excluded.trashed_at, kept_until = excluded.kept_until
+        deleted_by = excluded.deleted_by, trashed_at = excluded.trashed_at, kept_until = excluded.kept_until,
+        reading_copy = excluded.reading_copy, reply = excluded.reply, replies = excluded.replies,
+        private = excluded.private
     WHERE trash_list.version < excluded.version
 ";
 
 const FORGET: &str = "DELETE FROM trash_list WHERE kind = $1 AND id = $2";
 
 const IN_PROJECT: &str = "
-    SELECT kind, id, project, title, deleted_by, trashed_at, kept_until
+    SELECT kind, id, project, title, deleted_by, trashed_at, kept_until, reading_copy, reply, replies, private
     FROM trash_list
     WHERE project = $1 AND trashed_at IS NOT NULL
+    AND (private IS NOT TRUE OR deleted_by IS NOT DISTINCT FROM CAST($6 AS TEXT))
     AND (
         CAST($2 AS BIGINT) IS NULL
         OR trashed_at < $2
@@ -82,6 +86,26 @@ fn listed_from(row: &PgRow) -> Result<Listed, CatalogError> {
             .map(AccountId::from),
         trashed_at: moment(row, "trashed_at")?,
         until: moment(row, "kept_until")?,
+        comment: (kind == Kind::Comment.as_str())
+            .then(|| comment_from(row))
+            .transpose()?,
+    })
+}
+
+fn comment_from(row: &PgRow) -> Result<TrashedComment, CatalogError> {
+    let replies: Option<i64> = row.try_get("replies").map_err(CatalogError::backend)?;
+
+    Ok(TrashedComment {
+        reading_copy: row.try_get("reading_copy").map_err(CatalogError::backend)?,
+        reply: row
+            .try_get::<Option<bool>, _>("reply")
+            .map_err(CatalogError::backend)?
+            .unwrap_or_default(),
+        replies: u32::try_from(replies.unwrap_or_default()).map_err(CatalogError::backend)?,
+        private: row
+            .try_get::<Option<bool>, _>("private")
+            .map_err(CatalogError::backend)?
+            .unwrap_or_default(),
     })
 }
 
@@ -95,6 +119,7 @@ impl PostgresTrashList {
         version: u64,
         listed: Option<&Listed>,
     ) -> Result<(), CatalogError> {
+        let comment = listed.and_then(|listed| listed.comment.as_ref());
         sqlx::query(NOTE)
             .bind(kind.as_str())
             .bind(id)
@@ -108,6 +133,14 @@ impl PostgresTrashList {
             )
             .bind(listed.map(|listed| clock::in_microseconds(listed.trashed_at)))
             .bind(listed.map(|listed| clock::in_microseconds(listed.until)))
+            .bind(
+                listed
+                    .and_then(|listed| listed.comment.as_ref())
+                    .and_then(|comment| comment.reading_copy.as_deref()),
+            )
+            .bind(comment.map(|comment| comment.reply))
+            .bind(comment.map(|comment| i64::from(comment.replies)))
+            .bind(comment.map(|comment| comment.private))
             .execute(postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -171,6 +204,7 @@ impl TrashList for PostgresTrashList {
     async fn in_project(
         &self,
         project: &ProjectLink,
+        viewer: Option<&AccountId>,
         after: Option<&After>,
         at_most: usize,
     ) -> Result<Vec<Listed>, CatalogError> {
@@ -180,6 +214,7 @@ impl TrashList for PostgresTrashList {
             .bind(after.map(|after| after.kind.as_str()))
             .bind(after.map(|after| after.id.as_str()))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
+            .bind(viewer.map(AccountId::as_str))
             .fetch_all(&self.pool)
             .await
             .map_err(CatalogError::backend)?
