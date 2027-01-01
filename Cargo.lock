@@ -8742,6 +8742,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-outline-support"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.24",
+ "time",
+ "tokio",
+ "weaveling-clock",
+ "weaveling-eventsourcing",
+ "weaveling-snapshots",
+ "weaveling-test-harness",
+ "weaveling-tombstones",
+ "weaveling-transactions",
+]
+
+[[package]]
 name = "weaveling-outline-tests"
 version = "0.1.0"
 dependencies = [
