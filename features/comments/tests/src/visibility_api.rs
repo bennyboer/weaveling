@@ -243,16 +243,18 @@ async fn only_its_writer_changes_who_sees_a_comment_as_they_may_write_never_a_re
 }
 
 #[tokio::test]
-async fn a_guest_keeps_their_comment_seen_by_the_members() {
+async fn a_guest_never_changes_who_sees_their_comment() {
     // given: priya, a guest reading the loom's copy, and her comment given there
     let comments = crate::for_the_readers_api::priya_reading().await;
     let priya = support::as_guest(&comments, "guest_priya");
     let hers = given(&priya, VisibilityDTO::Members, support::saying("Mine.")).await;
 
-    // when: she narrows it to herself alone
+    // when: she narrows it to herself alone, and widens it to the readers
     let narrowed = changed(&priya, &hers.id, VisibilityDTO::Private).await;
+    let widened = changed(&priya, &hers.id, VisibilityDTO::Readers).await;
 
-    // then: it is refused, as a guest's comments are always seen by the members
-    narrowed.assert_status(StatusCode::FORBIDDEN);
-    assert_eq!(support::refusal(&narrowed), refused::ONLY_ME_BY_MEMBERS);
+    // then: neither admits her, as a guest's comments are always seen by the members
+    for refused in [narrowed, widened] {
+        refused.assert_status(StatusCode::UNAUTHORIZED);
+    }
 }

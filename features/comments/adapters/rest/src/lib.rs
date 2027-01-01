@@ -201,7 +201,7 @@ pub fn router(comments: CommentsCore) -> Routes {
             },
         )
         .route(
-            "/comments/{comments}",
+            "/comments/{comment}",
             routing::delete(delete),
             RouteOptions {
                 admitted: &[SignedIn, Guest],
@@ -209,7 +209,7 @@ pub fn router(comments: CommentsCore) -> Routes {
             },
         )
         .route(
-            "/comments/{comments}/text",
+            "/comments/{comment}/text",
             routing::put(rewrite),
             RouteOptions {
                 admitted: &[SignedIn, Guest],
@@ -217,15 +217,15 @@ pub fn router(comments: CommentsCore) -> Routes {
             },
         )
         .route(
-            "/comments/{comments}/visibility",
+            "/comments/{comment}/visibility",
             routing::put(visibility_changed),
             RouteOptions {
-                admitted: &[SignedIn, Guest],
+                admitted: &[SignedIn],
                 limit: TimeLimit::default(),
             },
         )
         .route(
-            "/comments/{comments}/done",
+            "/comments/{comment}/done",
             routing::put(marked_done).delete(marked_not_done),
             RouteOptions {
                 admitted: &[SignedIn],
@@ -233,7 +233,7 @@ pub fn router(comments: CommentsCore) -> Routes {
             },
         )
         .route(
-            "/comments/{comments}/restore",
+            "/comments/{comment}/restore",
             routing::post(restore),
             RouteOptions {
                 admitted: &[SignedIn],
@@ -241,7 +241,7 @@ pub fn router(comments: CommentsCore) -> Routes {
             },
         )
         .route(
-            "/comments/{comments}/purge",
+            "/comments/{comment}/purge",
             routing::post(purge_now),
             RouteOptions {
                 admitted: &[SignedIn],
