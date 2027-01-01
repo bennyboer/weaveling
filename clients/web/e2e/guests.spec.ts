@@ -861,7 +861,7 @@ test("a link from a mail about a reply mentioning a guest leads to it in its thr
   // then: the guest's view opens at it
   await expect(page).toHaveURL(/\/guest\/reading\?feedback=feedback_ada$/);
   // and: the feedback column is open, her comment's thread open and Ada's reply pointed out there
-  const column = page.getByRole("complementary", { name: "Feedback" });
+  const column = page.getByRole("complementary", { name: "Comments" });
   const reply = column
     .locator('.note[data-feedback="feedback_priya"]')
     .getByRole("region", { name: "Replies" })
@@ -1123,7 +1123,7 @@ test("a guest comments on a scene, keeps it as a draft and submits it", async ({
   const scene = page.locator(".work .scene").first();
   await scene.hover();
   await scene.getByRole("button", { name: "Comment on this scene" }).click();
-  const column = page.getByRole("complementary", { name: "Feedback" });
+  const column = page.getByRole("complementary", { name: "Comments" });
   await expect(
     column.getByRole("textbox", { name: "Your comment" }),
     "typed before the field took the focus, a space would press the button again",
@@ -1144,7 +1144,7 @@ test("a guest comments on a scene, keeps it as a draft and submits it", async ({
 
   // then: it is given, as she asked
   await expect(drafts).toHaveCount(0);
-  await expect(column.getByRole("region", { name: "Feedback given" })).toContainText(
+  await expect(column.getByRole("region", { name: "Comments given" })).toContainText(
     "Lovely loom.",
   );
   expect(asked.submitted).toEqual(["feedback_1"]);
@@ -1188,15 +1188,15 @@ test("a guest finds the authors' comments for the readers beside her own, each n
   // when: she reads
   await page.goto("/guest/reading");
   await expect(page.getByText("The shuttle flew across the loom.")).toBeVisible();
-  const column = page.getByRole("complementary", { name: "Feedback" });
+  const column = page.getByRole("complementary", { name: "Comments" });
   if (!(await column.isVisible())) {
     await page.locator('.drawer-tab[aria-controls="reading-feedback"]').click();
   }
 
   // then: every comment stands in one list, the authors' both still to do, whether marked done or not
-  const given = column.getByRole("region", { name: "Feedback given" });
+  const given = column.getByRole("region", { name: "Comments given" });
   await expect(column.locator("section.given")).toHaveCount(1);
-  await expect(given.getByRole("heading")).toHaveText("Feedback · 3");
+  await expect(given.getByRole("heading")).toHaveText("Comments · 3");
   await expect(given.getByRole("button", { name: "Not done · 2" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -1222,7 +1222,7 @@ test("a guest finds the authors' comments for the readers beside her own, each n
   await seenBy.selectOption("you-and-the-authors");
 
   // then: only her own is counted
-  await expect(given.getByRole("heading")).toHaveText("Feedback · 1");
+  await expect(given.getByRole("heading")).toHaveText("Comments · 1");
   // and: she is offered a comment on the whole copy, with no choice of who sees it
   await expect(column.getByRole("button", { name: "Comment on the whole copy" })).toBeVisible();
   await column.getByRole("button", { name: "Comment on the whole copy" }).click();
@@ -1265,7 +1265,7 @@ test("a guest replying to a comment for the readers is told only they and the au
   );
   await page.goto("/guest/reading");
   await expect(page.getByText("The shuttle flew across the loom.")).toBeVisible();
-  const column = page.getByRole("complementary", { name: "Feedback" });
+  const column = page.getByRole("complementary", { name: "Comments" });
   if (!(await column.isVisible())) {
     await page.locator('.drawer-tab[aria-controls="reading-feedback"]').click();
   }
@@ -1735,7 +1735,7 @@ test("a guest reads the authors' reply to their feedback, mentioning her, and re
   if ((await opening.getAttribute("aria-expanded")) === "false") {
     await opening.click();
   }
-  const column = page.getByRole("complementary", { name: "Feedback" });
+  const column = page.getByRole("complementary", { name: "Comments" });
   const hers = column.locator('.note[data-feedback="feedback_priya"]');
   await expect(hers).toContainText("Lovely loom.");
 

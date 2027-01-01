@@ -129,7 +129,7 @@ impl FeedbackPiece {
             .child((
                 html::a()
                     .class("back")
-                    .href(self.project.with_value(|project| route::feedback(project)))
+                    .href(self.project.with_value(|project| route::comments(project)))
                     .child((
                         icons::mark(Icon::Back),
                         html::span().child(speech::said("feedback-all")),
@@ -165,7 +165,7 @@ impl ShownPiece {
         let piece = StoredValue::new(piece);
         let id = move || piece.with_value(|piece| piece.id.clone());
         let navigate = StoredValue::new(hooks::use_navigate());
-        let all_feedback = page.project.with_value(|project| route::feedback(project));
+        let all_feedback = page.project.with_value(|project| route::comments(project));
 
         Self {
             piece,
@@ -198,7 +198,7 @@ impl ShownPiece {
     fn page(self) -> String {
         self.page.project.with_value(|project| {
             self.piece
-                .with_value(|piece| route::feedback_piece(project, &piece.id))
+                .with_value(|piece| route::comment(project, &piece.id))
         })
     }
 

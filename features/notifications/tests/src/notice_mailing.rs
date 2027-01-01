@@ -284,7 +284,7 @@ async fn a_notice_by_mail_is_mailed_to_the_address_of_its_account_and_recorded_a
     assert!(
         sent[0]
             .body
-            .contains("https://weaveling.example/projects/project_1/feedback/feedback_1")
+            .contains("https://weaveling.example/projects/project_1/comments/feedback_1")
     );
     // and: it is recorded as delivered by mail
     assert_eq!(

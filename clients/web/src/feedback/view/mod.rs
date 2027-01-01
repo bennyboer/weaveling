@@ -134,7 +134,7 @@ impl FeedbackView {
 
         blocks::page_within(PageFrame {
             style_class: "feedback-view",
-            heading: speech::said("view-feedback"),
+            heading: speech::said("view-comments"),
             lead: None,
             tabs: (),
             content: (

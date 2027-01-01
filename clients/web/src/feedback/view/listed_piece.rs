@@ -80,7 +80,7 @@ impl ListedPiece {
     pub(super) fn page(self) -> String {
         self.shown_in.slug.with_value(|project| {
             self.piece
-                .with_value(|piece| route::feedback_piece(project, &piece.id))
+                .with_value(|piece| route::comment(project, &piece.id))
         })
     }
 

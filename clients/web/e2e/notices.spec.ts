@@ -204,7 +204,7 @@ test("a mention is in the bell, saying who mentioned one and where, leading to t
   await showing.first().click();
 
   // then: it leads to the comment's own page
-  await expect(page).toHaveURL(/\/projects\/project_1\/feedback\/feedback_1$/);
+  await expect(page).toHaveURL(/\/projects\/project_1\/comments\/feedback_1$/);
   // and: the bell is closed and the mention put away
   await expect(notifications(page)).toHaveCount(0);
   await expect.poll(() => server.dismissed).toEqual(["notice_3"]);
@@ -329,7 +329,7 @@ test("a reply in a thread one watches is in the bell after the feedback, leading
     .click();
 
   // then: it leads to the comment's own page, the notice put away
-  await expect(page).toHaveURL(/\/projects\/project_1\/feedback\/feedback_1$/);
+  await expect(page).toHaveURL(/\/projects\/project_1\/comments\/feedback_1$/);
   await expect.poll(() => server.dismissed).toEqual(["notice_20"]);
 });
 

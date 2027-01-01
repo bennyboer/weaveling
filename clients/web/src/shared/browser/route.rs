@@ -172,13 +172,13 @@ pub fn members_invited(project: &str) -> String {
     format!("/projects/{project}/members/invited")
 }
 
-pub fn feedback(project: &str) -> String {
-    format!("/projects/{project}/feedback")
+pub fn comments(project: &str) -> String {
+    format!("/projects/{project}/comments")
 }
 
-/// A piece of feedback on a page of its own, so it can be linked to.
-pub fn feedback_piece(project: &str, piece: &FeedbackId) -> String {
-    format!("/projects/{project}/feedback/{piece}")
+/// A comment on a page of its own, so it can be linked to.
+pub fn comment(project: &str, piece: &FeedbackId) -> String {
+    format!("/projects/{project}/comments/{piece}")
 }
 
 pub fn pool(project: &str) -> String {

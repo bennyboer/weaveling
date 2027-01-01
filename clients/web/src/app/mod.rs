@@ -30,6 +30,7 @@ use crate::accounts::invitation::InvitationPage;
 use crate::accounts::sign_in::SignInPage;
 use crate::accounts::unreachable::UnreachablePage;
 use crate::accounts::{CurrentSession, Screen, SignInState};
+use crate::app::feedback::FeedbackMovedPage;
 use crate::app::lazy::{
     BlockedRoute, BoardRoute, FeedbackPieceRoute, FeedbackRoute, GuestReadingRoute, IdeaRoute,
     IdeasRoute, InstanceAccountsRoute, InstanceInvitationsRoute, InstanceRoute,
@@ -212,8 +213,10 @@ fn work(overlays: Overlays, session: CurrentSession) -> impl IntoView {
             <Route path=path!("/projects/:project/board") view={Lazy::<BoardRoute>::new()} />
             <Route path=path!("/projects/:project/outline") view={Lazy::<OutlineRoute>::new()} />
             <Route path=path!("/projects/:project/ideas") view={Lazy::<IdeasRoute>::new()} />
-            <Route path=path!("/projects/:project/feedback") view={Lazy::<FeedbackRoute>::new()} />
-            <Route path=path!("/projects/:project/feedback/:piece") view={Lazy::<FeedbackPieceRoute>::new()} />
+            <Route path=path!("/projects/:project/comments") view={Lazy::<FeedbackRoute>::new()} />
+            <Route path=path!("/projects/:project/comments/:piece") view={Lazy::<FeedbackPieceRoute>::new()} />
+            <Route path=path!("/projects/:project/feedback") view=FeedbackMovedPage />
+            <Route path=path!("/projects/:project/feedback/:piece") view=FeedbackMovedPage />
             <Route path=path!("/projects/:project/members") view={Lazy::<MembersRoute>::new()} />
             <Route path=path!("/projects/:project/members/invited") view={Lazy::<MembersInvitedRoute>::new()} />
             <Route path=path!("/projects/:project/write") view={Lazy::<WriteRoute>::new()} />

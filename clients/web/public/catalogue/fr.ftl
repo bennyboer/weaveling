@@ -5,7 +5,7 @@ view-read = Lire
 view-board = Tableau
 view-outline = Plan
 view-ideas = Idées
-view-feedback = Retours
+view-comments = Commentaires
 status-bar = État
 
 theme = Thème
@@ -477,7 +477,7 @@ reading-no-copies = Aucune copie de lecture pour l’instant.
 reading-copy = Copie de lecture
 copy-by-you = Vous
 copy-by-a-former-member = Un ancien membre
-feedback = Retours
+feedback = Commentaires
 feedback-nothing-yet = Rien n’a encore été dit sur cette copie.
 feedback-nobody-reads = Personne ne lit encore cette copie
 feedback-nobody-reads-comment-first = Avant de la partager, vous pouvez laisser des commentaires à vos lecteurs. Expliquez un choix ou demandez un avis précis. Sélectionnez un passage, choisissez Commenter, puis Les lecteurs.
@@ -526,8 +526,8 @@ feedback-submit-fate-readers = { $count ->
        *[other] Vos { $count } commentaires pour les lecteurs sont vus par tous les lecteurs de cette copie, invités compris.
     }
 feedback-submit-cancel = Pas encore
-feedback-given = Retours · { $count }
-feedback-given-named = Retours envoyés
+feedback-given = Commentaires · { $count }
+feedback-given-named = Commentaires envoyés
 feedback-showing = Afficher
 feedback-not-done = À traiter · { $count }
 feedback-done = Traités · { $count }
@@ -555,9 +555,9 @@ feedback-flag-section = { $count ->
         [one] { $count } commentaire à traiter sur cette section
        *[other] { $count } commentaires à traiter sur cette section
     }
-feedback-marks = Retours dans le texte
-feedback-marks-hide = Masquer les retours dans le texte
-feedback-marks-show = Afficher les retours dans le texte
+feedback-marks = Commentaires dans le texte
+feedback-marks-hide = Masquer les commentaires dans le texte
+feedback-marks-show = Afficher les commentaires dans le texte
 feedback-open-in-copy = Ouvrir dans la copie
 feedback-show-done = Afficher les traités · { $count }
 feedback-filter-pending = À traiter
@@ -575,7 +575,7 @@ feedback-by-everyone = Tout le monde
 feedback-in-copy = dans « { $copy } »
 feedback-kind-text = Texte
 feedback-whole-work = L’œuvre entière
-feedback-none-yet = Pas encore de retours. Demandez à vos lecteurs test des retours sur une copie de lecture.
+feedback-none-yet = Pas encore de commentaires. Demandez à vos lecteurs test de commenter une copie de lecture.
 feedback-to-reading = Vers la vue de lecture
 feedback-show-more = Afficher plus
 feedback-pending-tab = { $count ->
@@ -588,7 +588,7 @@ feedback-given-since = { $count ->
     }
 feedback-hide-done = Masquer les traités
 feedback-mark-done-title = Marquer comme traité
-mark-card = Retours sur ces mots
+mark-card = Commentaires sur ces mots
 mark-card-replies = { $count ->
         [one] { $count } réponse
        *[other] { $count } réponses
@@ -606,7 +606,7 @@ feedback-change-comment = Modifier ce commentaire
 feedback-delete-comment = Supprimer ce commentaire
 feedback-delete-yours-asked = Supprimer définitivement votre commentaire ?
 feedback-piece = Commentaire
-feedback-all = Tous les retours
+feedback-all = Tous les commentaires
 feedback-piece-not-there = Ce commentaire n’existe pas, ou plus.
 feedback-on-its-page = Ce commentaire sur une page à lui, pour y renvoyer
 feedback-open-page = Ouvrir sur une page à lui

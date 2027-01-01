@@ -5,7 +5,7 @@ view-read = Leer
 view-board = Tablero
 view-outline = Esquema
 view-ideas = Ideas
-view-feedback = Comentarios
+view-comments = Comentarios
 status-bar = Estado
 
 theme = Tema

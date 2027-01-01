@@ -136,7 +136,7 @@ impl InspectedPiece {
                     piece.done,
                     piece_shown::deleting_asked_of(piece),
                     route::feedback_in_reading_copy(project, reading_copy, &piece.id),
-                    route::feedback_piece(project, &piece.id),
+                    route::comment(project, &piece.id),
                 )
             })
         });

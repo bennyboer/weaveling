@@ -5,7 +5,7 @@ view-read = Read
 view-board = Board
 view-outline = Outline
 view-ideas = Ideas
-view-feedback = Feedback
+view-comments = Comments
 status-bar = Status
 
 theme = Theme
@@ -477,7 +477,7 @@ reading-no-copies = No reading copies yet.
 reading-copy = Reading copy
 copy-by-you = You
 copy-by-a-former-member = A former member
-feedback = Feedback
+feedback = Comments
 feedback-nothing-yet = Nothing said about this copy yet.
 feedback-nobody-reads = Nobody reads this copy yet
 feedback-nobody-reads-comment-first = Before you share it, you can leave comments for your readers. Explain a choice or ask for close feedback. Select a passage, choose Comment, then The readers.
@@ -526,8 +526,8 @@ feedback-submit-fate-readers = { $count ->
        *[other] Every reader of this copy sees your { $count } comments for the readers, guests too.
     }
 feedback-submit-cancel = Not yet
-feedback-given = Feedback · { $count }
-feedback-given-named = Feedback given
+feedback-given = Comments · { $count }
+feedback-given-named = Comments given
 feedback-showing = Show
 feedback-not-done = Not done · { $count }
 feedback-done = Done · { $count }
@@ -555,9 +555,9 @@ feedback-flag-section = { $count ->
         [one] 1 comment not done on this section
        *[other] { $count } comments not done on this section
     }
-feedback-marks = Feedback in the text
-feedback-marks-hide = Hide feedback in the text
-feedback-marks-show = Show feedback in the text
+feedback-marks = Comments in the text
+feedback-marks-hide = Hide comments in the text
+feedback-marks-show = Show comments in the text
 feedback-open-in-copy = Open in the copy
 feedback-show-done = Show done · { $count }
 feedback-filter-pending = Pending
@@ -575,7 +575,7 @@ feedback-by-everyone = Everyone
 feedback-in-copy = in “{ $copy }”
 feedback-kind-text = Text
 feedback-whole-work = The whole work
-feedback-none-yet = No feedback yet. Ask your test readers for feedback on a reading copy.
+feedback-none-yet = No comments yet. Ask your test readers to comment on a reading copy.
 feedback-to-reading = To the reading view
 feedback-show-more = Show more
 feedback-pending-tab = { $count ->
@@ -588,7 +588,7 @@ feedback-given-since = { $count ->
     }
 feedback-hide-done = Hide done
 feedback-mark-done-title = Mark as done
-mark-card = Feedback on these words
+mark-card = Comments on these words
 mark-card-replies = { $count ->
         [one] 1 reply
        *[other] { $count } replies
@@ -606,7 +606,7 @@ feedback-change-comment = Change this comment
 feedback-delete-comment = Delete this comment
 feedback-delete-yours-asked = Delete your comment for good?
 feedback-piece = Comment
-feedback-all = All feedback
+feedback-all = All comments
 feedback-piece-not-there = This comment is not there, or not any more.
 feedback-on-its-page = This comment on a page of its own, to link to
 feedback-open-page = Open on a page of its own

@@ -186,7 +186,7 @@ fn told(
                 Some(Sharable::ReadingCopy(copy)) => {
                     format!("/shared-with-you/reading-copy/{copy}?feedback={feedback}")
                 }
-                None => format!("/projects/{project}/feedback/{feedback}"),
+                None => format!("/projects/{project}/comments/{feedback}"),
             };
 
             crate::notice_mail::mentioned(&wording, &comment, quote.as_ref())
@@ -216,7 +216,7 @@ fn told(
                 Some(Sharable::ReadingCopy(copy)) => {
                     format!("/shared-with-you/reading-copy/{copy}?feedback={thread}")
                 }
-                None => format!("/projects/{project}/feedback/{thread}"),
+                None => format!("/projects/{project}/comments/{thread}"),
             };
 
             crate::notice_mail::replied(&wording, &the_thread, by_a_guest.as_ref())
@@ -819,7 +819,7 @@ mod tests {
             format!(
                 "Ada Lovelace mentioned you\n\n\
                  Ada Lovelace mentioned you in a comment in The Loom.\n\n\
-                 Open the comment:\nhttps://weaveling.example/projects/project_1/feedback/feedback_1\n\n\
+                 Open the comment:\nhttps://weaveling.example/projects/project_1/comments/feedback_1\n\n\
                  --\n{SETTINGS}{NO_MORE}"
             )
         );
@@ -873,7 +873,7 @@ mod tests {
         assert!(mail.body.starts_with(
             "Ada Lovelace replied\n\n\
              Ada Lovelace replied to a comment in The Loom.\n\n\
-             Show the thread:\nhttps://weaveling.example/projects/project_1/feedback/feedback_1\n\n"
+             Show the thread:\nhttps://weaveling.example/projects/project_1/comments/feedback_1\n\n"
         ));
         // and: why bo gets it
         assert!(

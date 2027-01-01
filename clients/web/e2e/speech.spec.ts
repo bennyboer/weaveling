@@ -67,10 +67,10 @@ test.describe("a browser asking for German", () => {
     await expect(views.getByRole("link")).toHaveText([
       "Schreiben",
       "Lesen",
+      "Kommentare",
       "Pinnwand",
       "Gliederung",
       "Ideen",
-      "Feedback",
     ]);
     // and: the theme and the way back to every project speak german
     await expect(

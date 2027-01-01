@@ -375,10 +375,10 @@ test("on a phone the views are switched from the path alone, its step naming the
   await expect(views(page).getByRole("link")).toHaveText([
     "Write",
     "Read",
+    "Comments",
     "Board",
     "Outline",
     "Ideas",
-    "Feedback",
   ]);
   await expect(button).toHaveAttribute("aria-expanded", "true");
 
@@ -473,10 +473,10 @@ test("the writing view comes first among a project's views", async ({
   await expect(views(page).getByRole("link")).toHaveText([
     "Write",
     "Read",
+    "Comments",
     "Board",
     "Outline",
     "Ideas",
-    "Feedback",
   ]);
 });
 

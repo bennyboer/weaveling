@@ -5,7 +5,7 @@ view-read = Lesen
 view-board = Pinnwand
 view-outline = Gliederung
 view-ideas = Ideen
-view-feedback = Feedback
+view-comments = Kommentare
 status-bar = Status
 
 theme = Farbschema
@@ -477,7 +477,7 @@ reading-no-copies = Noch keine Lesekopien.
 reading-copy = Lesekopie
 copy-by-you = Du
 copy-by-a-former-member = Ein ehemaliges Mitglied
-feedback = Feedback
+feedback = Kommentare
 feedback-nothing-yet = Zu dieser Kopie wurde noch nichts gesagt.
 feedback-nobody-reads = Noch liest niemand diese Kopie
 feedback-nobody-reads-comment-first = Bevor du sie teilst, kannst du Kommentare für deine Lesenden hinterlassen. Erkläre eine Entscheidung oder bitte um genaues Feedback. Markiere eine Stelle, wähle Kommentieren und dann Die Lesenden.
@@ -526,8 +526,8 @@ feedback-submit-fate-readers = { $count ->
        *[other] Deine { $count } Kommentare für die Lesenden sehen alle Lesenden dieser Kopie, auch Gäste.
     }
 feedback-submit-cancel = Noch nicht
-feedback-given = Feedback · { $count }
-feedback-given-named = Gegebenes Feedback
+feedback-given = Kommentare · { $count }
+feedback-given-named = Gegebene Kommentare
 feedback-showing = Zeigen
 feedback-not-done = Offen · { $count }
 feedback-done = Erledigt · { $count }
@@ -555,9 +555,9 @@ feedback-flag-section = { $count ->
         [one] 1 offener Kommentar zu diesem Abschnitt
        *[other] { $count } offene Kommentare zu diesem Abschnitt
     }
-feedback-marks = Feedback im Text
-feedback-marks-hide = Feedback im Text ausblenden
-feedback-marks-show = Feedback im Text zeigen
+feedback-marks = Kommentare im Text
+feedback-marks-hide = Kommentare im Text ausblenden
+feedback-marks-show = Kommentare im Text zeigen
 feedback-open-in-copy = In der Kopie öffnen
 feedback-show-done = Erledigte zeigen · { $count }
 feedback-filter-pending = Offen
@@ -575,7 +575,7 @@ feedback-by-everyone = Allen
 feedback-in-copy = in „{ $copy }“
 feedback-kind-text = Text
 feedback-whole-work = Das ganze Werk
-feedback-none-yet = Noch kein Feedback. Bitte deine Testleser:innen um Feedback zu einer Lesekopie.
+feedback-none-yet = Noch keine Kommentare. Bitte deine Testleser:innen, eine Lesekopie zu kommentieren.
 feedback-to-reading = Zur Leseansicht
 feedback-show-more = Mehr zeigen
 feedback-pending-tab = { $count ->
@@ -588,7 +588,7 @@ feedback-given-since = { $count ->
     }
 feedback-hide-done = Erledigte ausblenden
 feedback-mark-done-title = Als erledigt markieren
-mark-card = Feedback zu dieser Auswahl
+mark-card = Kommentare zu dieser Auswahl
 mark-card-replies = { $count ->
         [one] 1 Antwort
        *[other] { $count } Antworten
@@ -606,7 +606,7 @@ feedback-change-comment = Diesen Kommentar ändern
 feedback-delete-comment = Diesen Kommentar löschen
 feedback-delete-yours-asked = Deinen Kommentar endgültig löschen?
 feedback-piece = Kommentar
-feedback-all = Alles Feedback
+feedback-all = Alle Kommentare
 feedback-piece-not-there = Diesen Kommentar gibt es nicht, oder nicht mehr.
 feedback-on-its-page = Dieser Kommentar auf einer eigenen Seite, zum Verlinken
 feedback-open-page = Auf eigener Seite öffnen

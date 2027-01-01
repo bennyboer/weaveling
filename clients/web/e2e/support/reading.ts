@@ -89,7 +89,7 @@ export async function toTheLastStep(page: Page) {
 }
 
 export const feedback = (page: Page) =>
-  page.getByRole("complementary", { name: "Feedback" });
+  page.getByRole("complementary", { name: "Comments" });
 
 export const feedbackTab = (page: Page) =>
   page.locator('.drawer-tab[aria-controls="reading-feedback"]');

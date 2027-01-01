@@ -3644,9 +3644,9 @@ test("comments for the readers and for the members stand in one list, each namin
   }
 
   // then: every comment given stands in one list, those not done shown
-  const given_ = feedback(page).getByRole("region", { name: "Feedback given" });
+  const given_ = feedback(page).getByRole("region", { name: "Comments given" });
   await expect(feedback(page).locator("section.given")).toHaveCount(1);
-  await expect(given_.getByRole("heading")).toHaveText("Feedback · 3");
+  await expect(given_.getByRole("heading")).toHaveText("Comments · 3");
   await expect(given_.getByRole("button", { name: "Not done · 2" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -3676,11 +3676,11 @@ test("comments for the readers and for the members stand in one list, each namin
   await expect(given_).not.toContainText("Read this closely.");
 
   // when: the list is folded
-  await given_.getByRole("button", { name: "Feedback · 3" }).click();
+  await given_.getByRole("button", { name: "Comments · 3" }).click();
 
   // then: only its heading is left
   await expect(given_.locator(".note")).toHaveCount(0);
-  await expect(given_.getByRole("button", { name: "Feedback · 3" })).toHaveAttribute(
+  await expect(given_.getByRole("button", { name: "Comments · 3" })).toHaveAttribute(
     "aria-expanded",
     "false",
   );
@@ -3730,14 +3730,14 @@ test("the comments are narrowed to those seen by the readers or by the members, 
   const seenBy = page.getByRole("combobox", { name: /^Seen by/ });
   await expect(seenBy.locator("option")).toHaveText(["Anyone", "The readers", "The members"]);
   await expect(seenBy).toHaveValue("");
-  const given_ = feedback(page).getByRole("region", { name: "Feedback given" });
-  await expect(given_.getByRole("heading")).toHaveText("Feedback · 2");
+  const given_ = feedback(page).getByRole("region", { name: "Comments given" });
+  await expect(given_.getByRole("heading")).toHaveText("Comments · 2");
 
   // when: those seen by the readers are chosen
   await seenBy.selectOption("readers");
 
   // then: only the one for the readers is listed and painted in the text
-  await expect(given_.getByRole("heading")).toHaveText("Feedback · 1");
+  await expect(given_.getByRole("heading")).toHaveText("Comments · 1");
   await expect(given_).toContainText("Read this closely.");
   await expect(given_).not.toContainText("Slow start.");
   await expect.poll(() => painted("feedback-readers")).toBe(1);
@@ -3747,7 +3747,7 @@ test("the comments are narrowed to those seen by the readers or by the members, 
   await seenBy.selectOption("members");
 
   // then: only the one for the members is listed and painted in the text
-  await expect(given_.getByRole("heading")).toHaveText("Feedback · 1");
+  await expect(given_.getByRole("heading")).toHaveText("Comments · 1");
   await expect(given_).toContainText("Slow start.");
   await expect(given_).not.toContainText("Read this closely.");
   await expect.poll(() => painted("feedback-readers")).toBe(0);
@@ -4377,7 +4377,7 @@ test("your drafts are submitted together, then shown as feedback given, not done
     await feedbackTab(page).click();
   }
   const drafts = feedback(page).getByRole("region", { name: "Your drafts" });
-  const given = feedback(page).getByRole("region", { name: "Feedback given" });
+  const given = feedback(page).getByRole("region", { name: "Comments given" });
   await expect(drafts.locator(".note")).toHaveCount(2);
   await expect(given).toHaveCount(0);
 
@@ -4397,7 +4397,7 @@ test("your drafts are submitted together, then shown as feedback given, not done
   // then: no drafts are left, and both are feedback given, not done
   await expect(drafts).toHaveCount(0);
   await expect(
-    given.getByRole("heading", { name: "Feedback · 2" }),
+    given.getByRole("heading", { name: "Comments · 2" }),
   ).toBeVisible();
   await expect(
     given.getByRole("button", { name: "Not done · 2" }),
@@ -4447,7 +4447,7 @@ test("your drafts are submitted together, then shown as feedback given, not done
     .click();
   // then: one is left
   await expect(
-    given.getByRole("heading", { name: "Feedback · 1" }),
+    given.getByRole("heading", { name: "Comments · 1" }),
   ).toBeVisible();
 });
 
@@ -4598,7 +4598,7 @@ test("feedback given is marked done and not done again, its mark in the text and
   if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
     await feedbackTab(page).click();
   }
-  const given = feedback(page).getByRole("region", { name: "Feedback given" });
+  const given = feedback(page).getByRole("region", { name: "Comments given" });
   const marked = (name: string) => () =>
     page.evaluate((name) => {
       const highlight = (
@@ -4701,9 +4701,9 @@ test("a scene's feedback is in its inspector in the writing view, grouped by cop
   // then: its feedback is there, under the copy it was given in
   const given = page
     .getByRole("complementary", { name: "This scene" })
-    .getByRole("region", { name: "Feedback" });
+    .getByRole("region", { name: "Comments" });
   await expect(
-    given.getByRole("heading", { name: "Feedback · 2" }),
+    given.getByRole("heading", { name: "Comments · 2" }),
   ).toBeVisible();
   const inCopy = given.getByRole("region", { name: "As written" });
   await expect(inCopy.locator(".note")).toHaveCount(2);
@@ -4730,7 +4730,7 @@ test("a scene's feedback is in its inspector in the writing view, grouped by cop
 
   // then: one is left to do, and what is done is put away
   await expect(
-    given.getByRole("heading", { name: "Feedback · 1" }),
+    given.getByRole("heading", { name: "Comments · 1" }),
   ).toBeVisible();
   await expect(
     page.locator(
@@ -4831,7 +4831,7 @@ test("a section's own feedback is in its inspector, and the writing view's conte
   // then: its own feedback is there, and not the scene's
   const given = page
     .getByRole("complementary", { name: "This section" })
-    .getByRole("region", { name: "Feedback" });
+    .getByRole("region", { name: "Comments" });
   await expect(given.locator(".note")).toHaveCount(1);
   await expect(given.locator(".note")).toContainText("On the whole section");
   await expect(given.locator(".note")).toContainText("Slow start.");
@@ -4945,7 +4945,7 @@ test("resting on a mark in a copy shows the feedback on its words, each opened i
   await page.mouse.move(at.x, at.y);
 
   // then: a card shows both comments on those words, oldest first, each to be opened in the column
-  const card = page.getByRole("dialog", { name: "Feedback on these words" });
+  const card = page.getByRole("dialog", { name: "Comments on these words" });
   await expect(card.locator(".mark-piece")).toHaveCount(2);
   await expect(card.locator(".mark-piece .said")).toHaveText(["Which boats?", "Too many boats."]);
 
@@ -4995,7 +4995,7 @@ test("a piece opened in the column from its mark is brought into sight there and
   // when: the comment on "boats" is opened in the column from its mark
   const at = await overTheMark(page, "feedback-given");
   await page.mouse.move(at.x, at.y);
-  const card = page.getByRole("dialog", { name: "Feedback on these words" });
+  const card = page.getByRole("dialog", { name: "Comments on these words" });
   await card.locator(".mark-piece").hover();
   await card.getByRole("button", { name: "Open in the column" }).click();
 
@@ -5059,7 +5059,7 @@ test("where marks lie in each other, the card shows the pieces on the very lette
   if ((await feedbackTab(page).getAttribute("aria-expanded")) === "true") {
     await feedbackTab(page).click();
   }
-  const card = page.getByRole("dialog", { name: "Feedback on these words" });
+  const card = page.getByRole("dialog", { name: "Comments on these words" });
   const said = card.locator(".mark-piece .said");
 
   for (const [letter, at, shown] of [
@@ -5095,7 +5095,7 @@ test.describe("on a touch screen", () => {
     // then: the column opens with the first comment in sight, and no card shows
     await expect(feedbackTab(page)).toHaveAttribute("aria-expanded", "true");
     await expect(feedback(page).getByText("Which boats?")).toBeInViewport();
-    await expect(page.getByRole("dialog", { name: "Feedback on these words" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Comments on these words" })).toHaveCount(0);
   });
 });
 
@@ -5133,7 +5133,7 @@ test("resting on a mark in the writing view shows its comment, in its copy, mark
   await page.mouse.move(at.x, at.y);
 
   // then: a card shows the comment, in the copy it was given in
-  const card = page.getByRole("dialog", { name: "Feedback on these words" });
+  const card = page.getByRole("dialog", { name: "Comments on these words" });
   await expect(card.locator(".mark-piece .said")).toHaveText(["Which boats?"]);
   await expect(card).toContainText("In “As written”");
 
@@ -5143,7 +5143,7 @@ test("resting on a mark in the writing view shows its comment, in its copy, mark
 
   // then: the scene's feedback is there
   await expect(
-    page.getByRole("complementary", { name: "This scene" }).getByRole("region", { name: "Feedback" }),
+    page.getByRole("complementary", { name: "This scene" }).getByRole("region", { name: "Comments" }),
   ).toContainText("Which boats?");
 
   // when: the pointer rests on the mark again, and the comment is marked done
@@ -5218,7 +5218,7 @@ test("feedback pending is marked in the writing view's text by its words, which 
   await expect.poll(painted(page, "feedback-given")).toEqual(["boats"]);
 
   // when: the marks are switched off
-  const marks = page.getByRole("button", { name: "Feedback in the text" });
+  const marks = page.getByRole("button", { name: "Comments in the text" });
   await expect(marks).toHaveAttribute("aria-pressed", "true");
   await marks.click();
 
@@ -5226,7 +5226,7 @@ test("feedback pending is marked in the writing view's text by its words, which 
   await expect(page.locator("body")).toHaveClass(/feedback-marks-off/);
   await page.reload();
   await expect(
-    page.getByRole("button", { name: "Feedback in the text" }),
+    page.getByRole("button", { name: "Comments in the text" }),
   ).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("body")).toHaveClass(/feedback-marks-off/);
 });
@@ -5257,7 +5257,7 @@ test("a reader switches feedback's marks off in a copy, and they stay off there"
   await expect.poll(painted(page, "feedback-draft")).toEqual(["boats"]);
 
   // when: the marks are switched off
-  const switched = page.getByRole("button", { name: "Feedback in the text" });
+  const switched = page.getByRole("button", { name: "Comments in the text" });
   const status = (await page
     .getByRole("contentinfo", { name: "Status" })
     .boundingBox())!;
@@ -5294,12 +5294,12 @@ test("the feedback view of a project nobody gave feedback on says how to get som
 
   // when: its feedback view is opened
   await views(page)
-    .getByRole("link", { name: /^Feedback/ })
+    .getByRole("link", { name: /^Comments/ })
     .click();
 
   // then: it says there is none yet, and leads to the reading view
-  await expect(page).toHaveURL(/\/feedback$/);
-  await expect(feedbackView(page)).toContainText("No feedback yet.");
+  await expect(page).toHaveURL(/\/comments$/);
+  await expect(feedbackView(page)).toContainText("No comments yet.");
   await expect(
     feedbackView(page).getByRole("link", { name: "To the reading view" }),
   ).toHaveAttribute("href", /\/read$/);
@@ -5324,12 +5324,12 @@ test("the feedback view asks for the work's outline alone, not its whole text, t
 
   // when: its feedback view is opened
   await views(page)
-    .getByRole("link", { name: /^Feedback/ })
+    .getByRole("link", { name: /^Comments/ })
     .click();
 
   // then: it asked for the outline, and read no work
   await outlineAsked;
-  await expect(feedbackView(page)).toContainText("No feedback yet.");
+  await expect(feedbackView(page)).toContainText("No comments yet.");
   expect(workAsked, "naming a section or a scene needs the outline, not the text").toBe(0);
 });
 
@@ -5366,7 +5366,7 @@ test("the feedback view lists what is pending newest first, each told by its kin
 
   // when: the feedback view is opened
   await views(page)
-    .getByRole("link", { name: /^Feedback/ })
+    .getByRole("link", { name: /^Comments/ })
     .click();
 
   // then: the tab and the filter count both pending
@@ -5455,7 +5455,7 @@ test("the feedback view narrows to what is about one scene, one section with eve
   expect(submitted.ok(), await submitted.text()).toBe(true);
   // and: the feedback view open on everything
   await views(page)
-    .getByRole("link", { name: /^Feedback/ })
+    .getByRole("link", { name: /^Comments/ })
     .click();
   const notes = feedbackView(page).locator(".note");
   const about = feedbackView(page).getByLabel("About");
@@ -5510,7 +5510,7 @@ test("the feedback view asks for what is seen by the readers or by the members, 
   const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   await views(page)
-    .getByRole("link", { name: /^Feedback/ })
+    .getByRole("link", { name: /^Comments/ })
     .click();
   await expect(feedbackView(page).locator(".note")).toHaveCount(1);
   const seenBy = feedbackView(page).getByLabel("Seen by");
@@ -5581,7 +5581,7 @@ test("feedback given is deleted once asked, an owner's of anyone, in the copy an
   if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
     await feedbackTab(page).click();
   }
-  const given = feedback(page).getByRole("region", { name: "Feedback given" });
+  const given = feedback(page).getByRole("region", { name: "Comments given" });
   const graces = given.locator(".note", { hasText: "Grace says" });
   await expect(graces.locator(".who")).toContainText("Grace");
 
@@ -5603,7 +5603,7 @@ test("feedback given is deleted once asked, an owner's of anyone, in the copy an
   // then: only yours is left, read again too
   await expect(graces).toHaveCount(0);
   await expect(
-    given.getByRole("heading", { name: "Feedback · 1" }),
+    given.getByRole("heading", { name: "Comments · 1" }),
   ).toBeVisible();
   await page.reload();
   await expect(given.locator(".note")).toHaveCount(1);
@@ -5614,7 +5614,7 @@ test("feedback given is deleted once asked, an owner's of anyone, in the copy an
 
   // when: it is deleted from the feedback view, once asked
   await views(page)
-    .getByRole("link", { name: /^Feedback/ })
+    .getByRole("link", { name: /^Comments/ })
     .click();
   const notes = feedbackView(page).locator(".note");
   await expect(notes).toHaveCount(2);
@@ -5655,7 +5655,7 @@ test("feedback given elsewhere shows without reading again in the copy's column 
     await feedbackTab(page).click();
   }
   await following;
-  const given = feedback(page).getByRole("region", { name: "Feedback given" });
+  const given = feedback(page).getByRole("region", { name: "Comments given" });
 
   // when: feedback is given in the copy elsewhere
   await aDraftOn(page, { kind: "whole" }, "Lovely.");
@@ -5669,7 +5669,7 @@ test("feedback given elsewhere shows without reading again in the copy's column 
 
   // when: the feedback view is open, and the piece is marked done elsewhere
   await views(page)
-    .getByRole("link", { name: /^Feedback/ })
+    .getByRole("link", { name: /^Comments/ })
     .click();
   const notes = feedbackView(page).locator(".note");
   await expect(notes).toHaveCount(1);
@@ -5729,7 +5729,7 @@ test("a comment given is replied to in the copy's column, the reply sent at once
     await feedbackTab(page).click();
   }
   const note = feedback(page)
-    .getByRole("region", { name: "Feedback given" })
+    .getByRole("region", { name: "Comments given" })
     .locator(".note", { hasText: "Which boats?" });
   const thread = note.getByRole("region", { name: "Replies" });
 
@@ -5845,7 +5845,7 @@ test("a comment's thread is read and replied to in the feedback view, and read i
 
   // when: the feedback view is opened, and the comment's thread
   await views(page)
-    .getByRole("link", { name: /^Feedback/ })
+    .getByRole("link", { name: /^Comments/ })
     .click();
   const thread = feedbackView(page)
     .locator(".note", { hasText: "Slow start." })
@@ -5876,7 +5876,7 @@ test("a comment's thread is read and replied to in the feedback view, and read i
     .click();
   const inInspector = page
     .getByRole("complementary", { name: "This scene" })
-    .getByRole("region", { name: "Feedback" })
+    .getByRole("region", { name: "Comments" })
     .getByRole("region", { name: "Replies" });
 
   // then: the comment counts both replies, and opens them
@@ -5901,7 +5901,7 @@ test("replies given elsewhere show in a comment's thread as they come, open or n
   }
   await following;
   const note = feedback(page)
-    .getByRole("region", { name: "Feedback given" })
+    .getByRole("region", { name: "Comments given" })
     .locator(".note", { hasText: "Which boats?" });
   const thread = note.getByRole("region", { name: "Replies" });
   const replyElsewhere = async (saying: string) => {
@@ -5935,7 +5935,7 @@ test("replies given elsewhere show in a comment's thread as they come, open or n
   expect(marked.ok(), await marked.text()).toBe(true);
   // then: it is among what is done, its thread still open with both replies
   await feedback(page)
-    .getByRole("region", { name: "Feedback given" })
+    .getByRole("region", { name: "Comments given" })
     .getByRole("button", { name: "Done · 1", exact: true })
     .click();
   await expect(thread.locator(".reply")).toHaveCount(2);
@@ -5947,7 +5947,7 @@ test("replies given elsewhere show in a comment's thread as they come, open or n
   await expect(thread.locator(".reply")).toHaveCount(1);
 });
 
-test("a comment is on a page of its own, opened from the feedback view, its link copied there, its thread open, and gone once deleted there", async ({
+test("a comment is on a page of its own, opened from the comments view, its link copied there, its thread open, and gone once deleted there", async ({
   page,
 }) => {
   // given: a copy with a comment given and replied to
@@ -5972,13 +5972,13 @@ test("a comment is on a page of its own, opened from the feedback view, its link
 
   // when: the feedback view is opened, and the comment's time followed
   await views(page)
-    .getByRole("link", { name: /^Feedback/ })
+    .getByRole("link", { name: /^Comments/ })
     .click();
   const listed = feedbackView(page).locator(".note").first();
   await listed.getByRole("link", { name: "Open on a page of its own" }).click();
 
   // then: the comment is on its own page, its thread open with the reply
-  await expect(page).toHaveURL(new RegExp(`/feedback/${root.id}$`));
+  await expect(page).toHaveURL(new RegExp(`/comments/${root.id}$`));
   const piece = page.locator(".feedback-piece .note");
   await expect(piece).toHaveCount(1);
   await expect(piece).toContainText("Which boats?");
@@ -5994,8 +5994,13 @@ test("a comment is on a page of its own, opened from the feedback view, its link
     .toBe(page.url());
   // and: the way back leads to all the feedback
   await expect(
-    page.getByRole("link", { name: "All feedback" }),
-  ).toHaveAttribute("href", /\/feedback$/);
+    page.getByRole("link", { name: "All comments" }),
+  ).toHaveAttribute("href", /\/comments$/);
+  // when: its address from before the comments view, as old mails have it, is opened
+  await page.goto(page.url().replace("/comments/", "/feedback/"));
+  // then: it leads on to the comment's page
+  await expect(page).toHaveURL(new RegExp(`/comments/${root.id}$`));
+  await expect(piece).toContainText("Which boats?");
 
   // when: it is deleted there, once asked
   await piece.getByRole("button", { name: "Delete this comment" }).click();
@@ -6005,7 +6010,7 @@ test("a comment is on a page of its own, opened from the feedback view, its link
     .click();
 
   // then: all the feedback is shown again, the comment gone from it
-  await expect(page).toHaveURL(/\/feedback$/);
+  await expect(page).toHaveURL(/\/comments$/);
   await expect(feedbackView(page).locator(".note")).toHaveCount(0);
 
   // when: the comment's page is opened again
@@ -6040,7 +6045,7 @@ test("a reply's link opens its thread on the page of the comment it answers, the
   expect(replied.ok(), await replied.text()).toBe(true);
   const reply = (await replied.json()) as { id: string };
   await views(page)
-    .getByRole("link", { name: /^Feedback/ })
+    .getByRole("link", { name: /^Comments/ })
     .click();
   await expect(feedbackView(page).locator(".note")).toHaveCount(1);
 
@@ -6239,7 +6244,7 @@ test("in the feedback view, @ in a reply offers the guests the copy's feedback m
 
   // when: the feedback view is opened, a reply begun on the comment, and "@" typed with the start of her name
   await views(page)
-    .getByRole("link", { name: /^Feedback/ })
+    .getByRole("link", { name: /^Comments/ })
     .click();
   const thread = feedbackView(page)
     .locator(".note", { hasText: "Slow start." })

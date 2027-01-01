@@ -55,7 +55,7 @@ async function feedbackOnTheScene(page: Page, id: string) {
 
   return page
     .getByRole("complementary", { name: "This scene" })
-    .getByRole("region", { name: "Feedback" });
+    .getByRole("region", { name: "Comments" });
 }
 
 test("a reader member and a guest each comment on a passage, and the authors find both at their passages in the writing view", async ({
@@ -103,7 +103,7 @@ test("a reader member and a guest each comment on a passage, and the authors fin
   // and: she submits it
   await theDraftSubmitted(hedys);
   // then: it is given
-  await expect(feedback(hedys).getByRole("region", { name: "Feedback given" })).toContainText(
+  await expect(feedback(hedys).getByRole("region", { name: "Comments given" })).toContainText(
     "Which boats?",
   );
 
@@ -154,7 +154,7 @@ test("a reader member and a guest each comment on a passage, and the authors fin
   // and: she submits it
   await theDraftSubmitted(priyas);
   // then: it is given
-  await expect(feedback(priyas).getByRole("region", { name: "Feedback given" })).toContainText(
+  await expect(feedback(priyas).getByRole("region", { name: "Comments given" })).toContainText(
     "Which fish?",
   );
 

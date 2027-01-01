@@ -118,7 +118,7 @@ fn leads_to(told: &Told) -> Option<(String, &'static str)> {
             subject,
         } => Some((
             subject.as_ref().map_or_else(
-                || route::feedback_piece(project, feedback),
+                || route::comment(project, feedback),
                 |subject| route::shared_subject_at(subject.kind(), subject.id(), feedback),
             ),
             "notice-mentioned-open",
@@ -136,7 +136,7 @@ fn leads_to(told: &Told) -> Option<(String, &'static str)> {
             ..
         } => Some((
             subject.as_ref().map_or_else(
-                || route::feedback_piece(project, feedback),
+                || route::comment(project, feedback),
                 |subject| route::shared_subject_at(subject.kind(), subject.id(), feedback),
             ),
             "notice-replied-open",

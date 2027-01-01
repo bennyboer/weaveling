@@ -282,9 +282,9 @@ fn in_a_project(project: &str, rest: &[&str]) -> Vec<Crumb> {
         ["board"] => vec![Crumb::view("view-board", None)],
         ["outline"] => vec![Crumb::view("view-outline", None)],
         ["ideas"] => vec![Crumb::view("view-ideas", None)],
-        ["feedback"] => vec![Crumb::view("view-feedback", None)],
-        ["feedback", _] => vec![
-            Crumb::view("view-feedback", Some(route::feedback(project))),
+        ["comments"] => vec![Crumb::view("view-comments", None)],
+        ["comments", _] => vec![
+            Crumb::view("view-comments", Some(route::comments(project))),
             Crumb::said("feedback-piece", None),
         ],
         ["ideas", idea] => vec![
@@ -318,11 +318,11 @@ mod tests {
     }
 
     #[test]
-    fn a_piece_of_feedback_on_its_own_page_is_under_the_feedback_view() {
-        // given: a piece of feedback's own page
-        let crumbs = crumbs_of("/projects/the-loom~project_1/feedback/feedback_1");
+    fn a_comment_on_its_own_page_is_under_the_comments_view() {
+        // given: a comment's own page
+        let crumbs = crumbs_of("/projects/the-loom~project_1/comments/feedback_1");
 
-        // expect: the project, the feedback view leading back to all of it, and the comment
+        // expect: the project, the comments view leading back to all of them, and the comment
         assert_eq!(
             crumbs
                 .iter()
@@ -331,13 +331,13 @@ mod tests {
             vec![
                 Label::Home,
                 Label::Project("the-loom~project_1".to_owned()),
-                Label::View("view-feedback"),
+                Label::View("view-comments"),
                 Label::Said("feedback-piece"),
             ]
         );
         assert_eq!(
             crumbs[2].leads_to.as_deref(),
-            Some("/projects/the-loom~project_1/feedback")
+            Some("/projects/the-loom~project_1/comments")
         );
     }
 

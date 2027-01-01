@@ -211,7 +211,7 @@ impl Note {
         let project = self.column.project.get_value()?;
 
         self.given()
-            .then(|| piece_shown::piece_links(route::feedback_piece(&project, &self.id()), true))
+            .then(|| piece_shown::piece_links(route::comment(&project, &self.id()), true))
     }
 
     /// Its mark done, on what was given; a guest finds none on the comments for the readers.

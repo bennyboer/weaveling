@@ -5,7 +5,7 @@ view-read = Ler
 view-board = Quadro
 view-outline = Estrutura
 view-ideas = Ideias
-view-feedback = Comentários
+view-comments = Comentários
 status-bar = Status
 
 theme = Tema

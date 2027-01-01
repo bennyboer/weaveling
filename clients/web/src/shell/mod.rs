@@ -38,7 +38,7 @@ pub enum Viewing {
     Board,
     Outline,
     Ideas,
-    Feedback,
+    Comments,
     Write,
     Read,
 }
@@ -49,7 +49,7 @@ impl Viewing {
             Self::Board => "view-board",
             Self::Outline => "view-outline",
             Self::Ideas => "view-ideas",
-            Self::Feedback => "view-feedback",
+            Self::Comments => "view-comments",
             Self::Write => "view-write",
             Self::Read => "view-read",
         }
@@ -60,7 +60,7 @@ impl Viewing {
             Self::Board => route::board(project),
             Self::Outline => route::outline(project),
             Self::Ideas => route::pool(project),
-            Self::Feedback => route::feedback(project),
+            Self::Comments => route::comments(project),
             Self::Write => route::writing(project),
             Self::Read => route::reading(project),
         }
@@ -199,10 +199,10 @@ impl Views {
         [
             Viewing::Write,
             Viewing::Read,
+            Viewing::Comments,
             Viewing::Board,
             Viewing::Outline,
             Viewing::Ideas,
-            Viewing::Feedback,
         ]
         .into_iter()
         .filter(|view| writing || *view != Viewing::Write)
@@ -269,7 +269,7 @@ pub(crate) fn views_switch(views: Views, here: bool) -> impl IntoView {
             .attr("aria-current", here.then_some("page"))
             .child((
                 html::span().child(speech::said(named)),
-                (views.here != Some(Viewing::Feedback)).then(|| counted(pending)),
+                (views.here != Some(Viewing::Comments)).then(|| counted(pending)),
                 icons::mark(Icon::Open),
             )),
         disclosure.shown(move || {
@@ -306,7 +306,7 @@ fn tab(
 ) -> impl IntoView {
     let at = view.at(&project);
     let here = here == Some(view);
-    let counted = (view == Viewing::Feedback).then(|| counted(pending));
+    let counted = (view == Viewing::Comments).then(|| counted(pending));
 
     view! {
         <A
