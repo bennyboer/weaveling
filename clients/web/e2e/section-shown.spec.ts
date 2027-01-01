@@ -1,8 +1,15 @@
 import { test, expect, type Page } from "./support/test";
 
 import { aNewProject, openTheBoard } from "./support/shell";
-import { aWorkShaped } from "./support/work";
-import { flow, openTheWritingView } from "./support/writing";
+import { aWorkShaped, aWorkWithScenes } from "./support/work";
+import {
+  flow,
+  openTheWritingView,
+  rail,
+  saveState,
+  scene,
+  wordCount,
+} from "./support/writing";
 
 const path = (page: Page) => page.getByRole("navigation", { name: "Path" });
 
@@ -14,6 +21,16 @@ const sections = (page: Page) =>
     .getByRole("link");
 
 const headings = (page: Page) => flow(page).getByRole("heading");
+
+const listed = (page: Page) =>
+  rail(page)
+    .locator("li")
+    .evaluateAll((rows) =>
+      rows.map(
+        (row) =>
+          `${(row as HTMLElement).style.getPropertyValue("--depth")} ${row.querySelector(".rail-entry")!.textContent}`,
+      ),
+    );
 
 async function show(page: Page, named: string) {
   await sectionShown(page).click();
@@ -130,4 +147,55 @@ test("the writing view shows only the section picked, with everything inside it"
   await show(page, "The whole work");
   // then: every section is in the text again
   await expect(headings(page)).toHaveText(["Book 1", "Chapter One", "Book 2"]);
+});
+
+test("the contents list only the section shown, nested from it", async ({
+  page,
+}) => {
+  // given: a work of two books, the first with a chapter, open in the writing view with its contents
+  await aTrilogyInTheWritingView(page);
+  await page.getByRole("button", { name: "Contents", exact: true }).click();
+  await expect.poll(() => listed(page)).toEqual([
+    "0 Book 1",
+    "1 Chapter One",
+    "0 Book 2",
+  ]);
+
+  // when: the first book is picked
+  await show(page, "Book 1");
+  // then: the contents list the first book and its chapter
+  await expect.poll(() => listed(page)).toEqual(["0 Book 1", "1 Chapter One"]);
+
+  // when: the chapter is picked
+  await show(page, "Chapter One");
+  // then: the contents list the chapter alone, nested from nothing
+  await expect.poll(() => listed(page)).toEqual(["0 Chapter One"]);
+});
+
+test("the count of the whole counts the section shown", async ({ page }) => {
+  // given: two books, with words written in a scene of each
+  await aNewProject(page, "Counted");
+  const scenes = await aWorkWithScenes(page, { "Book 1": 1, "Book 2": 1 });
+  await openTheWritingView(page);
+  await scene(page, scenes["Book 1"][0]).click();
+  await page.keyboard.type("one two");
+  await scene(page, scenes["Book 2"][0]).click();
+  await page.keyboard.type("three");
+  await expect(saveState(page)).toHaveText("All saved");
+
+  // when: the second book is picked
+  await show(page, "Book 2");
+  // then: the count offers to count the section shown
+  await expect(wordCount(page)).toHaveAttribute("title", "Count the section shown");
+
+  // when: the count is switched
+  await wordCount(page).click();
+  // then: it counts the words of the second book alone
+  await expect(wordCount(page)).toHaveText("1 word in “Book 2”");
+  await expect(wordCount(page)).toHaveAttribute("title", "Count the section being written");
+
+  // when: the whole work is picked again
+  await show(page, "The whole work");
+  // then: it counts every word of the work
+  await expect(wordCount(page)).toHaveText("3 words in the work");
 });

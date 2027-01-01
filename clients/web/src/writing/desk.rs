@@ -118,7 +118,7 @@ impl WritingDesk {
             margin: Margin::closed(),
             saving,
             writing_in,
-            word_count: WordCount::of(structure, writing_in),
+            word_count: WordCount::of(structure, writing_in, walk.shown()),
             left_off: LeftOff::in_project(LeftOffIn {
                 project: project.clone(),
                 side,

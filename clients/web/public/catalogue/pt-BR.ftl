@@ -349,6 +349,7 @@ status-more = Mais
 writing-settings = Configurações de escrita
 count-whole-work = Contar a obra toda
 count-section = Contar a seção em que você escreve
+count-section-shown = Contar a seção exibida
 digit-group = { "." }
 words =
     { $count ->

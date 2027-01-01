@@ -349,6 +349,7 @@ status-more = More
 writing-settings = Writing settings
 count-whole-work = Count the whole work
 count-section = Count the section being written
+count-section-shown = Count the section shown
 digit-group = { "," }
 words =
     { $count ->

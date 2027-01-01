@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use leptos::prelude::*;
 
+use crate::outline::model::SectionId;
 use crate::scenes::model::SceneId;
 use crate::statistics::model::SceneWordCount;
 use crate::writing::structure::Structure;
@@ -17,16 +18,18 @@ pub enum Counted {
 pub struct WordCount {
     structure: Structure,
     writing_in: WritingIn,
+    shown: Memo<Option<SectionId>>,
     words: RwSignal<HashMap<SceneId, usize>>,
     counting_here: StoredValue<HashSet<SceneId>>,
     counted: RwSignal<Counted>,
 }
 
 impl WordCount {
-    pub fn of(structure: Structure, writing_in: WritingIn) -> Self {
+    pub fn of(structure: Structure, writing_in: WritingIn, shown: Memo<Option<SectionId>>) -> Self {
         Self {
             structure,
             writing_in,
+            shown,
             words: RwSignal::new(HashMap::new()),
             counting_here: StoredValue::new(HashSet::new()),
             counted: RwSignal::new(Counted::Section),
@@ -96,7 +99,10 @@ impl WordCount {
 
     pub fn words(self) -> usize {
         let scenes = match self.counted() {
-            Counted::Work => self.structure.every_scene(),
+            Counted::Work => match self.shown.get() {
+                Some(shown) => self.structure.scenes_within(&shown),
+                None => self.structure.every_scene(),
+            },
             Counted::Section => self
                 .writing_in
                 .section()

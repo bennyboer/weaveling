@@ -174,17 +174,19 @@ impl Structure {
         .unwrap_or_default()
     }
 
-    /// Each section shown with how deep it is nested, in reading order:
-    /// all of them, or the section shown and every section inside it.
+    /// Each section shown in reading order, with how deep it is nested in what is shown:
+    /// all of them, or the section shown and every section inside it, the section shown at nought.
     pub fn sections_shown(self, shown: Option<&SectionId>) -> Vec<(usize, Section)> {
         let Some(shown) = shown else {
             return self.sections();
         };
         let within: HashSet<SectionId> = self.sections_within(shown).into_iter().collect();
+        let outside = self.depth_of(shown);
 
         self.sections()
             .into_iter()
             .filter(|(_, section)| within.contains(&section.section))
+            .map(|(depth, section)| (depth - outside, section))
             .collect()
     }
 

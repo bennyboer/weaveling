@@ -157,9 +157,12 @@ impl StatusNote {
             Side::Work => html::button()
                 .r#type("button")
                 .class("word-count")
-                .attr("title", move || match desk.word_count.counted() {
-                    Counted::Section => speech::say("count-whole-work"),
-                    Counted::Work => speech::say("count-section"),
+                .attr("title", move || {
+                    match (desk.word_count.counted(), desk.walk.shown().get()) {
+                        (Counted::Section, None) => speech::say("count-whole-work"),
+                        (Counted::Section, Some(_)) => speech::say("count-section-shown"),
+                        (Counted::Work, _) => speech::say("count-section"),
+                    }
                 })
                 .on(ev::click, move |_| desk.word_count.toggle())
                 .child(move || counted(desk))
@@ -218,21 +221,25 @@ impl StatusNote {
 
 fn counted(desk: WritingDesk) -> String {
     let words = in_words(desk.word_count.words());
-
-    match desk.word_count.counted() {
-        Counted::Work => speech::say_with("words-in-the-work", &[("words", words.as_str().into())]),
-        Counted::Section => match desk
-            .writing_in
-            .section()
-            .and_then(|section| desk.structure.title_of(&section))
-            .filter(|title| !title.trim().is_empty())
-        {
-            Some(title) => speech::say_with(
-                "words-in-section",
-                &[("words", words.into()), ("section", title.into())],
-            ),
-            None => speech::say_with("words-in-this-section", &[("words", words.as_str().into())]),
+    let section = match desk.word_count.counted() {
+        Counted::Work => match desk.walk.shown().get() {
+            None => {
+                return speech::say_with("words-in-the-work", &[("words", words.as_str().into())]);
+            }
+            shown => shown,
         },
+        Counted::Section => desk.writing_in.section(),
+    };
+
+    match section
+        .and_then(|section| desk.structure.title_of(&section))
+        .filter(|title| !title.trim().is_empty())
+    {
+        Some(title) => speech::say_with(
+            "words-in-section",
+            &[("words", words.into()), ("section", title.into())],
+        ),
+        None => speech::say_with("words-in-this-section", &[("words", words.as_str().into())]),
     }
 }
 

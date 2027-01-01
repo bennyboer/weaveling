@@ -76,22 +76,28 @@ pub fn contents(desk: WritingDesk) -> impl IntoView {
 fn folding_everything(desk: WritingDesk) -> impl IntoView {
     let rail = desk.work_rail;
     let all_unfolded = move || {
-        desk.structure.sections().iter().all(|(_, section)| {
-            let nests = nests(desk, &section.section);
+        crate::writing::contents::sections_listed(desk)
+            .iter()
+            .all(|(_, section)| {
+                let nests = nests(desk, &section.section);
 
-            match rail.fold_of(&section.section, nests) {
-                Fold::Open => true,
-                Fold::Outlined => crate::outline::model::scenes_in(&section.attachments).is_empty(),
-                Fold::Folded => !foldable(desk, section),
-            }
-        })
+                match rail.fold_of(&section.section, nests) {
+                    Fold::Open => true,
+                    Fold::Outlined => {
+                        crate::outline::model::scenes_in(&section.attachments).is_empty()
+                    }
+                    Fold::Folded => !foldable(desk, section),
+                }
+            })
     };
 
     let all_folded = move || {
-        desk.structure.sections().iter().all(|(_, section)| {
-            !foldable(desk, section)
-                || rail.fold_of(&section.section, nests(desk, &section.section)) == Fold::Folded
-        })
+        crate::writing::contents::sections_listed(desk)
+            .iter()
+            .all(|(_, section)| {
+                !foldable(desk, section)
+                    || rail.fold_of(&section.section, nests(desk, &section.section)) == Fold::Folded
+            })
     };
 
     (
@@ -120,7 +126,7 @@ fn entries(desk: WritingDesk, not_done: Option<PendingHere>) -> Vec<Entry> {
     let mut entries = Vec::new();
     let mut folded_below: Option<(usize, usize)> = None;
 
-    for (depth, section) in desk.structure.sections() {
+    for (depth, section) in crate::writing::contents::sections_listed(desk) {
         let scenes = crate::outline::model::scenes_in(&section.attachments);
         let in_it = not_done.map_or(0, |not_done| not_done.on_section(&section.section))
             + scenes.iter().map(on_scene).sum::<u32>();
@@ -164,6 +170,12 @@ fn not_done_count(not_done: u32) -> impl IntoView {
             .attr("title", said)
             .child(not_done.to_string())
     })
+}
+
+/// The sections the contents list: those of the section shown, or of the whole work.
+fn sections_listed(desk: WritingDesk) -> Vec<(usize, Section)> {
+    desk.structure
+        .sections_shown(desk.walk.shown().get().as_ref())
 }
 
 fn nests(desk: WritingDesk, section: &SectionId) -> bool {

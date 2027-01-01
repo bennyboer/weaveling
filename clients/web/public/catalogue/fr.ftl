@@ -349,6 +349,7 @@ status-more = Plus
 writing-settings = Réglages d’écriture
 count-whole-work = Compter toute l’œuvre
 count-section = Compter la section en cours d’écriture
+count-section-shown = Compter la section affichée
 digit-group = { "\u202F" }
 words =
     { $count ->
