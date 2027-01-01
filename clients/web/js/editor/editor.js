@@ -10,6 +10,14 @@ import {
 } from "y-prosemirror";
 
 import { SceneBody } from "./body.js";
+import {
+  commenting,
+  commentsIn,
+  holdingTheSelection,
+  lettingGo,
+  markedWhereHeld,
+  seeing,
+} from "./commenting.js";
 import { copiedPicture, holdsAFigure, holdsText } from "./copying.js";
 import {
   FigureView,
@@ -76,6 +84,8 @@ export class ProseEditor {
     this.toToolbar = () => {};
     this.linkAsked = () => {};
     this.commentAsked = () => {};
+    this.commentsMarked = () => {};
+    this.toldComments = null;
     this.figuresPasted = () => {};
     this.figuresCopied = () => {};
     this.stepTaken = () => {};
@@ -106,6 +116,7 @@ export class ProseEditor {
         if (tr.docChanged) {
           editor.uploads.mapped(tr.mapping);
           editor.changed(textOf(this.state.doc));
+          editor.tellComments();
         }
         if ((tr.docChanged || tr.selectionSet) && this.hasFocus()) {
           editor.caretMoved(this.state.selection.head);
@@ -220,6 +231,7 @@ export class ProseEditor {
         },
       }),
       markingWhereWritten(),
+      commenting(),
       captioning(),
       this.uploads.plugin(),
       ySyncPlugin(this.fragment),
@@ -393,6 +405,47 @@ export class ProseEditor {
     const { from, to } = this.view.state.selection;
 
     return this.view.state.doc.textBetween(from, to, " ", " ");
+  }
+
+  holdForAComment() {
+    this.view.dispatch(holdingTheSelection(this.view.state));
+  }
+
+  letGoOfTheComment() {
+    const tr = lettingGo(this.view.state);
+    if (tr) {
+      this.view.dispatch(tr);
+    }
+  }
+
+  markComment(id) {
+    const tr = markedWhereHeld(this.view.state, id);
+    if (tr) {
+      this.view.dispatch(tr);
+    }
+
+    return tr !== null;
+  }
+
+  onCommentsMarked(commentsMarked) {
+    this.commentsMarked = commentsMarked;
+    this.toldComments = null;
+    this.tellComments();
+  }
+
+  tellComments() {
+    if (!this.view) {
+      return;
+    }
+    const told = JSON.stringify(commentsIn(this.view.state.doc));
+    if (told !== this.toldComments) {
+      this.toldComments = told;
+      this.commentsMarked(told);
+    }
+  }
+
+  seeComments(told) {
+    this.view.dispatch(seeing(this.view.state, JSON.parse(told)));
   }
 
   setLink(typed) {

@@ -159,6 +159,9 @@ impl WritingDesk {
     fn settle_in(self, project: &ProjectId) {
         drawer::keep_apart(self.work_rail.drawer(), self.inspector.drawer());
         provide_context(self.live_comments);
+        self.live_comments.marked_by(move |scene, kept| {
+            crate::writing::commenting::mark_the_passage(self, scene, kept);
+        });
         self.follow_the_project(project);
     }
 

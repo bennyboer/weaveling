@@ -70,6 +70,7 @@ struct Listening {
     to_toolbar: Closure<dyn Fn()>,
     link_asked: Closure<dyn Fn()>,
     comment_asked: Closure<dyn Fn()>,
+    comments_marked: Closure<dyn Fn(String)>,
     images_given: Closure<dyn Fn(Array, u32)>,
     figures_pasted: Closure<dyn Fn(Array)>,
     figures_copied: Closure<dyn Fn(Array)>,
@@ -180,9 +181,10 @@ impl SceneInFlow {
                 scene.with_value(|scene| desk.formatting.link_asked(scene));
             }),
             comment_asked: Closure::new(move || {
-                scene.with_value(|scene| {
-                    crate::writing::commenting::begin_on_the_passage(scene, desk)
-                });
+                crate::writing::commenting::begin_on_the_passage(&scene.get_value(), desk);
+            }),
+            comments_marked: Closure::new(move |told: String| {
+                crate::writing::commenting::see_what_is_marked(scene.get_value(), desk, &told);
             }),
             images_given: Closure::new(move |files: Array, ticket: u32| {
                 ImagesInto {
@@ -277,6 +279,7 @@ impl Listening {
         editor.on_to_toolbar(&self.to_toolbar);
         editor.on_link_asked(&self.link_asked);
         editor.on_comment_asked(&self.comment_asked);
+        editor.on_comments_marked(&self.comments_marked);
         editor.on_images_given(&self.images_given);
         editor.on_figures_pasted(&self.figures_pasted);
         editor.on_figures_copied(&self.figures_copied);

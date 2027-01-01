@@ -39,6 +39,31 @@ export function assetOf(told) {
   return AN_ASSET.test(asset) ? asset : "";
 }
 
+const A_COMMENT = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function commentOf(told) {
+  const comment = String(told ?? "");
+
+  return A_COMMENT.test(comment) ? comment : "";
+}
+
+const comment = {
+  attrs: { id: {} },
+  inclusive: false,
+  excludes: "",
+  parseDOM: [
+    {
+      tag: "span[data-comment]",
+      getAttrs: (dom) => {
+        const id = commentOf(dom.dataset.comment);
+
+        return id ? { id } : false;
+      },
+    },
+  ],
+  toDOM: (mark) => ["span", { "data-comment": commentOf(mark.attrs.id) }, 0],
+};
+
 const figure = {
   attrs: { asset: { default: "" }, size: { default: "full" } },
   content: "text*",
@@ -114,5 +139,6 @@ export const schema = new Schema({
         0,
       ],
     })
-    .addToEnd("speech", { toDOM: () => ["span", 0] }),
+    .addToEnd("speech", { toDOM: () => ["span", 0] })
+    .addToEnd("comment", comment),
 });

@@ -100,6 +100,21 @@ extern "C" {
     #[wasm_bindgen(method, js_name = selectedText)]
     pub fn selected_text(this: &ProseEditor) -> String;
 
+    #[wasm_bindgen(method, js_name = holdForAComment)]
+    pub fn hold_for_a_comment(this: &ProseEditor);
+
+    #[wasm_bindgen(method, js_name = letGoOfTheComment)]
+    pub fn let_go_of_the_comment(this: &ProseEditor);
+
+    #[wasm_bindgen(method, js_name = markComment)]
+    pub fn mark_comment(this: &ProseEditor, id: &str) -> bool;
+
+    #[wasm_bindgen(method, js_name = onCommentsMarked)]
+    pub fn on_comments_marked(this: &ProseEditor, marked: &Closure<dyn Fn(String)>);
+
+    #[wasm_bindgen(method, js_name = seeComments)]
+    pub fn see_comments(this: &ProseEditor, told: &str);
+
     #[wasm_bindgen(method, js_name = setLink)]
     pub fn set_link(this: &ProseEditor, typed: &str) -> bool;
 

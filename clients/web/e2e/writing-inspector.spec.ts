@@ -844,6 +844,16 @@ async function keptOnTheLiveWork(page: Page) {
       return route.fulfill({ json: [...given, ...kept] });
     },
   );
+  await page.route(
+    (url) => url.pathname === "/api/comments/pieces",
+    async (route) => {
+      const asked = new URL(route.request().url()).searchParams.get("ids")?.split(",") ?? [];
+
+      return route.fulfill({
+        json: kept.filter((comment) => asked.includes(comment.id as string) && !comment.hidden),
+      });
+    },
+  );
 
   return kept;
 }
@@ -929,3 +939,68 @@ test("a comment on the live work is begun from the toolbar, Ctrl+Alt+M, the scen
   await expect(inInspector).toBeVisible();
 });
 
+test("a comment kept on a passage marks it in the text: drawn only while seen, no step to undo, moved along by a paste", async ({
+  page,
+  context,
+}) => {
+  // given: a passage in a scene, commented on for its writer alone
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await aNewProject(page, "LiveCommentMarks");
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
+  await openTheWritingView(page);
+  const kept = await keptOnTheLiveWork(page);
+  await scene(page, first).click();
+  await page.keyboard.type("The lamps swung over the harbour.");
+  await page.keyboard.press("Shift+Home");
+  await page.keyboard.press("Control+Alt+KeyM");
+  const box = flow(page).getByRole("region", { name: "A new comment" });
+  await box.getByRole("button", { name: "Only me" }).click();
+  await box.locator(".ProseMirror").click();
+  await page.keyboard.type("Name the lamps later.");
+
+  // when: it is kept
+  await box.getByRole("button", { name: "Comment", exact: true }).click();
+
+  // then: the passage carries it in the text, drawn as a comment only its writer sees
+  const marked = scene(page, first).locator('[data-comment="comment_live_1"]');
+  await expect(marked).toHaveText("The lamps swung over the harbour.");
+  await expect(scene(page, first).locator(".commented.only-me")).toHaveText(
+    "The lamps swung over the harbour.",
+  );
+
+  // when: more is typed after it, and undone
+  await scene(page, first).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Slowly.");
+  await page.keyboard.press("ControlOrMeta+Z");
+
+  // then: only the typing goes, the comment stays
+  await expect.poll(() => shown(page, first)).toBe("The lamps swung over the harbour.");
+  await expect(marked).toHaveText("The lamps swung over the harbour.");
+
+  // when: the passage is copied and pasted onto a new line
+  await page.keyboard.press("End");
+  await page.keyboard.press("Shift+Home");
+  await page.keyboard.press("ControlOrMeta+C");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ControlOrMeta+V");
+
+  // then: the comment went along with it, and left the first line
+  const lines = scene(page, first).locator("p");
+  await expect(lines).toHaveCount(2);
+  await expect(lines.nth(1).locator('[data-comment="comment_live_1"]')).toHaveText(
+    "The lamps swung over the harbour.",
+  );
+  await expect(lines.nth(0).locator("[data-comment]")).toHaveCount(0);
+
+  // when: the comment is no longer one the member may see, and the view is opened again
+  kept[0].hidden = true;
+  await page.reload();
+
+  // then: the mark stays in the text, but nothing is drawn for it
+  await expect(scene(page, first).locator('[data-comment="comment_live_1"]')).toHaveText(
+    "The lamps swung over the harbour.",
+  );
+  await expect(scene(page, first).locator(".commented")).toHaveCount(0);
+});

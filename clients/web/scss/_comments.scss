@@ -1553,3 +1553,20 @@ body.focused {
     height: 0.8rem;
   }
 }
+
+.ProseMirror {
+  .commented {
+    background: color-mix(in srgb, var(--readers) 14%, transparent);
+    border-bottom: 2px solid color-mix(in srgb, var(--readers) 55%, transparent);
+
+    &.only-me {
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      border-bottom-style: dashed;
+      border-bottom-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    }
+  }
+
+  .being-commented {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+}

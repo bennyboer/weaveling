@@ -1,9 +1,11 @@
+use std::sync::Arc;
+
 use leptos::prelude::*;
 use leptos::{IntoView, html};
 
 use crate::comments::composer;
 use crate::comments::composer::Composing;
-use crate::comments::model::{About, CommentBlock, LiveWorkPlace, Visibility};
+use crate::comments::model::{About, CommentBlock, CommentId, LiveWorkPlace, Visibility};
 use crate::comments::service;
 use crate::scenes::model::SceneId;
 use crate::speech;
@@ -14,7 +16,11 @@ use crate::speech;
 pub struct LiveWorkComments {
     begun: RwSignal<Option<Begun>>,
     kept: RwSignal<u32>,
+    marking: StoredValue<Option<Marking>>,
 }
+
+/// Marks the passage a comment was kept on in its scene's text, or lets go of the passage where none was kept.
+type Marking = Arc<dyn Fn(&SceneId, Option<&CommentId>) + Send + Sync>;
 
 /// What a comment on the live work is begun on, and for a passage where its box hangs beside it,
 /// as the style of the scene's row places it.
@@ -29,17 +35,39 @@ impl LiveWorkComments {
         Self {
             begun: RwSignal::new(None),
             kept: RwSignal::new(0),
+            marking: StoredValue::new(None),
         }
+    }
+
+    /// What marks a passage once its comment is kept, and lets go of it otherwise.
+    pub fn marked_by(self, marking: impl Fn(&SceneId, Option<&CommentId>) + Send + Sync + 'static) {
+        self.marking.set_value(Some(Arc::new(marking)));
     }
 
     /// Begins a comment on a place in the live work, in place of one begun before.
     /// A passage's box hangs where `placed` puts it in the scene's row; a scene's or section's stands in the inspector.
     pub fn begin(self, place: LiveWorkPlace, placed: String) {
+        self.let_go_of_the_passage(None);
         self.begun.set(Some(Begun { place, placed }));
     }
 
     pub fn stop(self) {
+        self.let_go_of_the_passage(None);
         self.begun.set(None);
+    }
+
+    /// Marks the passage begun on with the comment kept on it, or lets go of it where none was.
+    fn let_go_of_the_passage(self, kept: Option<&CommentId>) {
+        let scene = self.begun.with_untracked(|begun| match begun {
+            Some(Begun {
+                place: LiveWorkPlace::Passage { scene, .. },
+                ..
+            }) => Some(scene.clone()),
+            _ => None,
+        });
+        if let (Some(scene), Some(marking)) = (scene, self.marking.get_value()) {
+            marking(&scene, kept);
+        }
     }
 
     /// How many comments were kept here, so a list can ask again as it changes.
@@ -85,7 +113,8 @@ impl LiveWorkComments {
 
             async move {
                 match service::comment_on_the_live_work(&about, visibility, &text).await {
-                    Ok(_) => {
+                    Ok(kept) => {
+                        self.let_go_of_the_passage(Some(&kept.id));
                         self.kept.update(|kept| *kept += 1);
                         self.stop();
                     }
