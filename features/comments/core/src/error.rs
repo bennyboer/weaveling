@@ -54,6 +54,8 @@ pub enum CommentsError {
         "only the authors and owners of a project leave comments for the readers on its reading copies"
     )]
     ReadersWrittenForByAuthorsAlone,
+    #[error("only the members of a project leave comments for themselves alone, never its guests")]
+    OnlyMeByMembersAlone,
     #[error("a reply is never marked done, as being done stays with the comment it replies to")]
     ReplyNotMarked,
     #[error("a reply is sent at once, never drafted")]

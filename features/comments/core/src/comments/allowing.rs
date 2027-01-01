@@ -68,6 +68,18 @@ impl CommentsCore {
         }
     }
 
+    /// Refuses a comment for its writer alone from a guest, whose comments the members always see.
+    pub(crate) async fn assert_may_write_for_themselves_in(
+        &self,
+        agent: &Agent,
+        project: &ProjectLink,
+    ) -> Result<(), CommentsError> {
+        match self.comes_as_a_guest(agent, project).await? {
+            true => Err(CommentsError::OnlyMeByMembersAlone),
+            false => Ok(()),
+        }
+    }
+
     /// Whether the agent may read the project, as its members and the instance decide.
     /// A caller holding a transaction passes it, so the answer needs no second connection.
     pub(crate) async fn may_read(

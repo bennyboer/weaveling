@@ -21,6 +21,8 @@ pub struct Asked {
     pub visibilities_from_anyone: Vec<Visibility>,
     /// Only what is seen so, where asked.
     pub seen_by: Option<Visibility>,
+    /// Whoever reads them: of the comments for their writer alone, only theirs are held, and none with nobody named.
+    pub read_by: Option<Agent>,
     /// Only what is on the scenes and sections within this section of the project's work, as its outline reads now,
     /// in a copy or not. The listings take it for the places within it before they ask the catalog.
     pub within: Option<SectionLink>,
@@ -91,5 +93,7 @@ impl Asked {
             && self
                 .seen_by
                 .is_none_or(|seen_by| piece.visibility == seen_by)
+            && (piece.visibility != Visibility::Private
+                || self.read_by.as_ref() == Some(&piece.written_by))
     }
 }

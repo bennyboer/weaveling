@@ -27,6 +27,8 @@ mod listing_asks;
 #[cfg(test)]
 mod mentions_api;
 #[cfg(test)]
+mod only_me_api;
+#[cfg(test)]
 mod pending_drafts_api;
 #[cfg(test)]
 mod replies_api;

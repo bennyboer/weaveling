@@ -28,6 +28,7 @@ pub(crate) enum WrittenSubject {
 pub(crate) enum WrittenVisibility {
     Members,
     Readers,
+    Private,
 }
 
 pub(crate) fn written_agent(agent: &Agent) -> WrittenAgent {
@@ -66,6 +67,7 @@ pub(crate) fn written_visibility(visibility: Visibility) -> WrittenVisibility {
     match visibility {
         Visibility::Members => WrittenVisibility::Members,
         Visibility::Readers => WrittenVisibility::Readers,
+        Visibility::Private => WrittenVisibility::Private,
     }
 }
 
@@ -73,6 +75,7 @@ pub(crate) fn read_visibility(written: WrittenVisibility) -> Visibility {
     match written {
         WrittenVisibility::Members => Visibility::Members,
         WrittenVisibility::Readers => Visibility::Readers,
+        WrittenVisibility::Private => Visibility::Private,
     }
 }
 

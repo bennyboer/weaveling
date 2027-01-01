@@ -3488,40 +3488,11 @@ test("an author comments on a passage for the readers, chosen in the new draft, 
   );
 });
 
-/// Comments for their writer alone drafted answered as the server will once it keeps them, as they were asked for.
-async function onlyMeDrafted(page: Page) {
-  const asked: { about: unknown; text: unknown }[] = [];
-  await page.route(
-    (url) => url.pathname === "/api/comments",
-    (route) => {
-      const body = route.request().postDataJSON();
-      if (body.visibility !== "private") {
-        return route.fallback();
-      }
-      asked.push(body);
-      return route.fulfill({
-        json: {
-          id: `comment_only_me_${asked.length}`,
-          about: body.about,
-          visibility: "private",
-          text: body.text,
-          draft: true,
-          by_you: true,
-          written_at: "2026-12-17T10:00:00Z",
-        },
-      });
-    },
-  );
-
-  return asked;
-}
-
 test("a member comments on a passage for themselves alone, chosen in the new draft, grey and dashed", async ({
   page,
 }) => {
-  // given: a copy of a written work, comments for their writer alone answered as drafted
+  // given: a copy of a written work
   await aCopyOfAWorkWritten(page, "ReadingOnlyMe");
-  const asked = await onlyMeDrafted(page);
 
   // when: a stretch is selected and a comment begun on it
   await selecting(page, "came in", "one by one");
@@ -3545,12 +3516,20 @@ test("a member comments on a passage for themselves alone, chosen in the new dra
   await page.keyboard.type("Check the tides.");
   await page.keyboard.press("ControlOrMeta+Enter");
 
-  // then: it is drafted for its writer alone on the passage
-  await expect.poll(() => asked.length).toBe(1);
-  expect(asked[0].about).toMatchObject({
-    kind: "reading_copy",
-    place: { kind: "passage", quote: "came in one by one" },
-  });
+  // then: the server keeps it as a draft for its writer alone on the passage
+  const copy = new URL(page.url()).pathname.split("/").pop();
+  await expect
+    .poll(async () =>
+      (
+        await (
+          await page.request.get(`${API}/comments/drafts?subjects=reading_copy:${copy}`)
+        ).json()
+      ).map((draft: { visibility: string; about: { place: { quote?: string } } }) => [
+        draft.visibility,
+        draft.about.place.quote,
+      ]),
+    )
+    .toEqual([["private", "came in one by one"]]);
   // and: it waits with the drafts, naming only me as who sees it
   const drafts = commentsColumn(page).locator(".drafts");
   await expect(drafts.locator(".note.only-me .seen-mark")).toHaveText("Only me");
@@ -3559,9 +3538,16 @@ test("a member comments on a passage for themselves alone, chosen in the new dra
   await drafts.locator(".submit").click();
 
   // then: the question says only its writer will see it
-  await expect(page.getByRole("dialog", { name: "Submit your feedback?" })).toContainText(
-    "Only you see your comment marked Only me, even once submitted.",
-  );
+  const asked = page.getByRole("dialog", { name: "Submit your feedback?" });
+  await expect(asked).toContainText("Only you see your comment marked Only me, even once submitted.");
+
+  // when: it is submitted
+  await asked.getByRole("button", { name: "Submit 1 comment" }).click();
+
+  // then: it is given, still named as seen only by you
+  const given = commentsColumn(page).getByRole("region", { name: "Comments given" });
+  await expect(given.locator(".note.only-me .seen-mark")).toHaveText("Only me");
+  await expect(given).toContainText("Check the tides.");
 });
 
 test("an author comments on the whole copy for the readers, kept as seen by the readers", async ({
@@ -5627,7 +5613,7 @@ test("the comments view narrows to one copy, and to a section picked on its path
   await expect(pending).toHaveText("Pending · 3");
 });
 
-test("the comments view asks for what is seen by the readers or by the members, as chosen", async ({
+test("the comments view asks for what is seen by the readers, by the members or only by you, as chosen", async ({
   page,
 }) => {
   // given: a copy of a written work with a comment submitted, and the comments view open on everything
@@ -5648,7 +5634,7 @@ test("the comments view asks for what is seen by the readers or by the members, 
         new URL(request.url()).searchParams.has("limit"),
     );
 
-  // then: it offers anyone, the readers and the members, anyone chosen
+  // then: it offers anyone, the readers, the members and only me, anyone chosen
   await expect(seenBy.locator("option")).toHaveText(["Anyone", "The readers", "The members", "Only me"]);
   await expect(seenBy).toHaveValue("");
 
@@ -5658,6 +5644,19 @@ test("the comments view asks for what is seen by the readers or by the members, 
 
   // then: the server is asked for those alone
   expect(new URL((await asked).url()).searchParams.get("seen_by")).toBe("readers");
+
+  // when: those seen only by you are chosen
+  asked = page.waitForRequest(
+    (request) =>
+      new URL(request.url()).pathname === "/api/comments/on" &&
+      new URL(request.url()).searchParams.get("seen_by") === "private",
+  );
+  await seenBy.selectOption("only-me");
+
+  // then: the server is asked for those alone, and finds none, the comment being seen by the members
+  const answered = await (await asked).response();
+  expect(await answered?.json()).toEqual([]);
+  await expect(commentsView(page).locator(".note")).toHaveCount(0);
 
   // when: anyone is chosen again
   asked = pageAsked();

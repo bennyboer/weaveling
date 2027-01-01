@@ -120,6 +120,11 @@ fn a_comment_for_the_readers(mut piece: CataloguedComment) -> CataloguedComment 
     piece
 }
 
+fn a_comment_for_its_writer_alone(mut piece: CataloguedComment) -> CataloguedComment {
+    piece.visibility = Visibility::Private;
+    piece
+}
+
 fn submitted_at(mut piece: CataloguedComment, seconds: i64) -> CataloguedComment {
     piece.submitted_at = Some(at(seconds));
     piece
@@ -723,6 +728,94 @@ pub async fn what_is_asked_for_is_narrowed_to_who_sees_it(
     assert_eq!(
         submitted(catalog, &in_the_loom(), None, &Page::default()).await,
         [for_readers.id, for_members.id]
+    );
+}
+
+pub async fn a_comment_for_its_writer_alone_is_listed_counted_and_pending_for_them_alone(
+    catalog: &Committing<'_, impl CommentCatalog>,
+) {
+    // given: ada's comment for herself alone and bea's for the members, both given on a scene of the loom copy,
+    // and ada's draft for herself alone
+    let only_ada = a_comment_for_its_writer_alone(submitted_at(
+        a_draft(in_copy("copy_loom", on_scene("scene_harbour")), 1),
+        10,
+    ));
+    let for_members = by(
+        submitted_at(
+            a_draft(in_copy("copy_loom", on_scene("scene_harbour")), 2),
+            20,
+        ),
+        bea(),
+    );
+    let drafted_for_ada =
+        a_comment_for_its_writer_alone(a_draft(in_copy("copy_loom", on_scene("scene_harbour")), 3));
+    kept(catalog, &[&only_ada, &for_members, &drafted_for_ada]).await;
+    let read_by = |reader: Agent| Asked {
+        read_by: Some(reader),
+        ..in_the_loom()
+    };
+    let on_the_copy = [Subject::ReadingCopy(ReadingCopyLink::from("copy_loom"))];
+    let counted = async |asker: Agent| {
+        let counted = catalog
+            .uncommitted()
+            .counted_on(&on_the_copy, &asker)
+            .await
+            .expect("counting should succeed");
+        (counted[0].submitted, counted[0].not_done)
+    };
+    let pending = async |asked: Asked| {
+        catalog
+            .uncommitted()
+            .pending(&asked)
+            .await
+            .expect("counting should succeed")
+            .total
+    };
+
+    // expect: ada finds both, bea and nobody named only the comment for the members
+    assert_eq!(
+        submitted(catalog, &read_by(ada()), None, &Page::default()).await,
+        [only_ada.id, for_members.id]
+    );
+    assert_eq!(
+        submitted(catalog, &read_by(bea()), None, &Page::default()).await,
+        [for_members.id]
+    );
+    assert_eq!(
+        submitted(catalog, &in_the_loom(), None, &Page::default()).await,
+        [for_members.id]
+    );
+    // and: it is counted as given and pending for ada alone, and for the system, which counts for everyone
+    assert_eq!(counted(ada()).await, (2, 2));
+    assert_eq!(counted(bea()).await, (1, 1));
+    assert_eq!(counted(Agent::System).await, (2, 2));
+    assert_eq!(pending(read_by(ada())).await, 2);
+    assert_eq!(pending(read_by(bea())).await, 1);
+    // and: her draft for herself alone is among her drafts, whoever is named as reading
+    assert_eq!(
+        ids(&catalog
+            .uncommitted()
+            .drafts_of(&in_the_loom(), &ada())
+            .await
+            .expect("asking should succeed")),
+        [drafted_for_ada.id]
+    );
+    // and: ada is among no givers for it
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .givers_in(&ProjectLink::from("project_loom"))
+            .await
+            .expect("asking should succeed"),
+        [bea()]
+    );
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .givers_on(&on_the_copy[0])
+            .await
+            .expect("asking should succeed"),
+        [bea()]
     );
 }
 
@@ -1489,6 +1582,10 @@ macro_rules! comments_conformance_tests {
         $crate::comments_suite::comments_conformance_case!(
             $workbench,
             what_is_asked_for_is_narrowed_to_who_sees_it
+        );
+        $crate::comments_suite::comments_conformance_case!(
+            $workbench,
+            a_comment_for_its_writer_alone_is_listed_counted_and_pending_for_them_alone
         );
         $crate::comments_suite::comments_conformance_case!(
             $workbench,

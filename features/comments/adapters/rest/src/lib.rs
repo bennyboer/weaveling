@@ -258,6 +258,7 @@ impl AskedFor {
             None => Ok(None),
             Some(seen_by::READERS) => Ok(Some(Visibility::Readers)),
             Some(seen_by::MEMBERS) => Ok(Some(Visibility::Members)),
+            Some(seen_by::PRIVATE) => Ok(Some(Visibility::Private)),
             Some(unknown) => Err(Problem::rejected(
                 refused::SEEN_BY_UNKNOWN,
                 format!("comments are seen by the readers or by the members, never by {unknown}"),
@@ -729,6 +730,9 @@ pub(crate) fn problem_of(refusal: CommentsError) -> Problem {
         }
         CommentsError::ReadersWrittenForByAuthorsAlone => {
             Problem::forbidden(refused::FOR_THE_READERS_BY_AUTHORS, refusal)
+        }
+        CommentsError::OnlyMeByMembersAlone => {
+            Problem::forbidden(refused::ONLY_ME_BY_MEMBERS, refusal)
         }
         CommentsError::Catalog(_)
         | CommentsError::ReadingCopies(_)

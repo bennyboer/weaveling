@@ -194,6 +194,7 @@ refused-comment-reading-copy-closed = Cette copie de lecture est fermée, on ne 
 refused-comment-reading-copy-unknown = Cette copie de lecture est encore en préparation. Réessaie dans un instant.
 refused-comment-marked-by-authors = Seuls les auteurs et les propriétaires du projet marquent un retour comme traité.
 refused-comment-for-the-readers-by-authors = Seuls les auteurs et les propriétaires du projet écrivent des commentaires pour les lecteurs.
+refused-comment-only-me-by-members = Seuls les membres du projet écrivent des commentaires pour eux seuls.
 refused-comment-reply-not-marked = Une réponse n’est jamais marquée comme traitée ; marquez plutôt le commentaire auquel elle répond.
 refused-comment-mention-unknown = Seule une personne du projet peut être mentionnée.
 refused-guests-purpose-blank = Dites à quoi sert le lien.

@@ -17,8 +17,8 @@ use crate::link::{ProjectLink, ReadingCopyLink};
 use crate::piece::{MentionedAsGuests, SharedSubject, Visibility};
 
 impl CommentsCore {
-    /// A piece as the agent may find it: a draft only by whoever wrote it, comments submitted by anyone.
-    /// Someone else's draft is not there for them at all.
+    /// A piece as the agent may find it: a draft or a comment for its writer alone only by whoever wrote it,
+    /// comments submitted by anyone. Someone else's draft or comment for themselves alone is not there for them at all.
     /// To anyone who may not read its project, it is not there either.
     /// It is read from its own events, not from the catalog, so a piece just written is found at once.
     pub(crate) async fn found(
@@ -35,7 +35,7 @@ impl CommentsCore {
         let found = CataloguedComment::of(id, &standing.state)
             .filter(|_| !standing.state.is_deleted())
             .ok_or(CommentsError::CommentNotThere)?;
-        if found.is_draft() && &found.written_by != agent {
+        if !found.is_found_by(agent) {
             return Err(CommentsError::CommentNotThere);
         }
         self.assert_may_see(&found, agent).await?;
@@ -122,7 +122,10 @@ impl CommentsCore {
         page.assert_within_limit()?;
         let page = &page.as_asked();
         let read_as = self.readable(asked, agent).await?;
-        let asked = &self.within_taken_in(asked).await?;
+        let asked = &Asked {
+            read_by: Some(agent.clone()),
+            ..self.within_taken_in(asked).await?
+        };
         let in_threads_alone = asked
             .subjects
             .as_ref()
@@ -186,7 +189,7 @@ impl CommentsCore {
             let Some(piece) = kept.remove(&id) else {
                 continue;
             };
-            if piece.is_draft() && &piece.written_by != agent {
+            if !piece.is_found_by(agent) {
                 continue;
             }
             let comes_as_a_guest = self
@@ -366,6 +369,11 @@ impl CommentsCore {
         asked.assert_within_limit()?;
         self.assert_may_count_pending(asked, agent).await?;
         let asked = &self.within_taken_in(asked).await?;
+
+        let asked = &Asked {
+            read_by: Some(agent.clone()),
+            ..asked.clone()
+        };
 
         Ok(self.comments.pending(asked).await?)
     }

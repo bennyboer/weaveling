@@ -159,7 +159,7 @@ async fn a_reply_is_always_kept_for_the_members() {
 }
 
 /// The comments, with priya, a guest of the loom's copy who consents to be mentioned.
-async fn priya_reading() -> Fed {
+pub(crate) async fn priya_reading() -> Fed {
     let comments = wiring::a_workbench().await;
     let priya = GuestId::from("guest_priya");
     comments

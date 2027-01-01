@@ -37,11 +37,12 @@ const WRITTEN_BY: &str = "SELECT written_by_kind, written_by_id FROM comments WH
 
 const FORGET: &str = "DELETE FROM comments WHERE comment = $1 RETURNING project, written_by_kind, written_by_id, subject_kind, subject_id";
 
-/// Which pieces are asked for, as the first ten parameters name them: the project;
+/// Which pieces are asked for, as the first twelve parameters name them: the project;
 /// the subjects' kinds and ids, none if not asked by; whether places are named, and their kinds and ids;
 /// the givers' kinds and ids;
 /// the visibilities held besides, whoever left them, where only some givers are asked for;
-/// and, as the tenth, the one visibility asked for, if any.
+/// as the tenth, the one visibility asked for, if any;
+/// and as the eleventh and twelfth whoever reads them, whose comments for themselves alone are held alone.
 /// With no subjects named it is comments on the work alone, as replies are asked for by the piece they are given on.
 const ASKED: &str = "
     ($1::TEXT IS NULL OR project = $1)
@@ -53,6 +54,7 @@ const ASKED: &str = "
          OR (written_by_kind, written_by_id) IN (SELECT * FROM UNNEST($7::TEXT[], $8::TEXT[]))
          OR visibility = ANY($9::TEXT[]))
     AND ($10::TEXT IS NULL OR visibility = $10)
+    AND (visibility <> 'private' OR (written_by_kind = $11::TEXT AND written_by_id = $12::TEXT))
 ";
 
 const GIVERS_IN: &str = "SELECT giver_kind, giver_id FROM givers WHERE project = $1 ORDER BY submitted_at, written_at, comment";
@@ -61,12 +63,12 @@ const GIVERS_IN: &str = "SELECT giver_kind, giver_id FROM givers WHERE project =
 const GIVERS_ON: &str = "
     SELECT written_by_kind, written_by_id FROM comments
     WHERE subject_kind = $1 AND subject_id = $2
-      AND submitted_at IS NOT NULL AND text IS NOT NULL
+      AND submitted_at IS NOT NULL AND text IS NOT NULL AND visibility <> 'private'
     UNION
     SELECT reply.written_by_kind, reply.written_by_id FROM comments AS given
     JOIN comments AS reply ON reply.subject_kind = 'comment' AND reply.subject_id = given.comment
     WHERE given.subject_kind = $1 AND given.subject_id = $2
-      AND reply.submitted_at IS NOT NULL AND reply.text IS NOT NULL
+      AND reply.submitted_at IS NOT NULL AND reply.text IS NOT NULL AND reply.visibility <> 'private'
 ";
 
 /// A giver's row made again from their first piece submitted in the project, or gone with the last of them.
@@ -79,6 +81,7 @@ const FIND_GIVER: &str = "
     FROM comments
     WHERE project = $1 AND written_by_kind = $2 AND written_by_id = $3
       AND submitted_at IS NOT NULL AND subject_kind <> 'comment' AND text IS NOT NULL
+      AND visibility <> 'private'
     ORDER BY submitted_at, written_at, comment
     LIMIT 1
 ";
@@ -113,8 +116,8 @@ const FORGET_OLD_WRITER_TOMBSTONES: &str = "
 
 const COUNTED_ON: &str = "
     SELECT subject_kind, subject_id,
-           COUNT(*) FILTER (WHERE submitted_at IS NOT NULL) AS submitted,
-           COUNT(*) FILTER (WHERE submitted_at IS NOT NULL AND NOT done AND visibility = 'members') AS not_done,
+           COUNT(*) FILTER (WHERE submitted_at IS NOT NULL AND (visibility <> 'private' OR $3 = 'system' OR (written_by_kind = $3 AND written_by_id = $4))) AS submitted,
+           COUNT(*) FILTER (WHERE submitted_at IS NOT NULL AND NOT done AND visibility <> 'readers' AND (visibility <> 'private' OR $3 = 'system' OR (written_by_kind = $3 AND written_by_id = $4))) AS not_done,
            COUNT(*) FILTER (WHERE submitted_at IS NULL AND written_by_kind = $3 AND written_by_id = $4) AS your_drafts
     FROM comments
     WHERE (subject_kind, subject_id) IN (SELECT * FROM UNNEST($1::TEXT[], $2::TEXT[]))
@@ -150,9 +153,14 @@ impl PostgresCommentCatalog {
     }
 }
 
-/// A query with the pieces asked for bound as its first ten parameters.
+/// A query with the pieces asked for bound as its first twelve parameters.
 /// The SQL is built only from this module's constants, so it holds nothing anyone asked with.
 fn asking(sql: String, asked: &Asked) -> Query<'static, Postgres, PgArguments> {
+    let (reader_kind, reader_id) = asked
+        .read_by
+        .as_ref()
+        .map(kept::writers::to_columns)
+        .map_or((None, None), |(kind, id)| (Some(kind), Some(id)));
     let (subject_kinds, subject_ids): (Vec<String>, Vec<String>) = asked
         .subjects
         .iter()
@@ -195,6 +203,8 @@ fn asking(sql: String, asked: &Asked) -> Query<'static, Postgres, PgArguments> {
                 .collect::<Vec<&str>>(),
         )
         .bind(asked.seen_by.map(kept::comments::to_visibility_column))
+        .bind(reader_kind)
+        .bind(reader_id)
 }
 
 /// Whoever a row names in the two columns given, as their kind and their id.
@@ -397,10 +407,14 @@ impl CommentCatalog for PostgresCommentCatalog {
     ) -> Result<Vec<CataloguedComment>, CatalogError> {
         let sql = format!(
             "SELECT {COLUMNS} FROM comments
-             WHERE {ASKED} AND submitted_at IS NULL AND written_by_kind = $11 AND written_by_id = $12
+             WHERE {ASKED} AND submitted_at IS NULL AND written_by_kind = $13 AND written_by_id = $14
              ORDER BY written_at, comment"
         );
         let (writer_kind, writer_id) = kept::writers::to_columns(writer);
+        let asked = &Asked {
+            read_by: Some(writer.clone()),
+            ..asked.clone()
+        };
         let rows = asking(sql, asked)
             .bind(writer_kind)
             .bind(writer_id)
@@ -424,14 +438,14 @@ impl CommentCatalog for PostgresCommentCatalog {
         let sql = format!(
             "SELECT {COLUMNS} FROM comments
              WHERE {ASKED} AND submitted_at IS NOT NULL
-               AND ($11::BOOLEAN IS NULL OR done = $11)
-               AND ($12::TEXT IS NULL
-                    OR NOT EXISTS (SELECT 1 FROM comments after WHERE after.comment = $12)
+               AND ($13::BOOLEAN IS NULL OR done = $13)
+               AND ($14::TEXT IS NULL
+                    OR NOT EXISTS (SELECT 1 FROM comments after WHERE after.comment = $14)
                     OR (submitted_at, written_at, comment) {onwards}
                        (SELECT after.submitted_at, after.written_at, after.comment
-                        FROM comments after WHERE after.comment = $12))
+                        FROM comments after WHERE after.comment = $14))
              ORDER BY submitted_at {direction}, written_at {direction}, comment {direction}
-             LIMIT $13"
+             LIMIT $15"
         );
         let rows = asking(sql, asked)
             .bind(status.map(|status| status == Status::Done))
@@ -450,7 +464,7 @@ impl CommentCatalog for PostgresCommentCatalog {
     async fn pending(&self, asked: &Asked) -> Result<Pending, CatalogError> {
         let sql = format!(
             "SELECT place_kind, place_id FROM comments
-             WHERE {ASKED} AND submitted_at IS NOT NULL AND NOT done AND visibility = 'members'"
+             WHERE {ASKED} AND submitted_at IS NOT NULL AND NOT done AND visibility <> 'readers'"
         );
         let rows = asking(sql, asked)
             .fetch_all(&self.pool)

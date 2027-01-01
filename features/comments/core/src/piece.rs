@@ -29,13 +29,15 @@ const ERASED: EventName = EventName::of("ERASED");
 const MENTIONED: EventName = EventName::of("MENTIONED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
-/// Who sees a comment: the members of the project, or every reader of the reading copy it is on, guests too,
-/// which only the authors write for. A reply is always kept as seen by the members.
+/// Who sees a comment: the members of the project, every reader of the reading copy it is on, guests too,
+/// which only the authors write for, or its writer alone, which only a member writes.
+/// A reply is kept as seen by the members, or by its writer alone in the thread of a comment seen so.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Visibility {
     #[default]
     Members,
     Readers,
+    Private,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +52,7 @@ pub enum CommentCommand {
     Reply {
         project: ProjectLink,
         to: CommentId,
+        visibility: Visibility,
         text: CommentText,
         mentioned_as_guests: Option<MentionedAsGuests>,
         /// The passage its thread is on, for the quote of whom it mentions.
@@ -472,6 +475,7 @@ impl Aggregate for Comment {
             CommentCommand::Reply {
                 project,
                 to,
+                visibility,
                 text: comment,
                 mentioned_as_guests,
                 thread_passage,
@@ -485,7 +489,7 @@ impl Aggregate for Comment {
                     CommentEvent::Drafted {
                         project,
                         about: About::Comment { comment: to },
-                        visibility: Visibility::Members,
+                        visibility,
                         text: comment,
                     },
                     CommentEvent::Submitted {

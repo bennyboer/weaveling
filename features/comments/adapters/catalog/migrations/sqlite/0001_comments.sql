@@ -6,7 +6,8 @@ CREATE TABLE comments (
     place_kind TEXT,
     place_id TEXT,
     about TEXT NOT NULL,
-    -- 'members', seen by the project, or 'readers', which the authors write for every reader of a copy.
+    -- 'members', seen by the project, 'readers', which the authors write for every reader of a copy,
+    -- or 'private', seen by its writer alone.
     visibility TEXT NOT NULL,
     -- NULL once the piece was erased, keeping its place without its words.
     text TEXT,
@@ -30,11 +31,11 @@ CREATE INDEX comments_firsts_by_giver ON comments (project, written_by_kind, wri
     WHERE submitted_at IS NOT NULL AND subject_kind <> 'comment';
 
 -- What is pending, counted without reading what is done, nor the replies, which are never pending,
--- nor the comments for the readers, which are the authors' own.
+-- nor the comments for the readers, which are the authors' own; a comment for its writer alone is pending for them.
 CREATE INDEX comments_pending_by_place ON comments (project, place_kind, place_id)
-    WHERE submitted_at IS NOT NULL AND NOT done AND visibility = 'members' AND subject_kind <> 'comment';
+    WHERE submitted_at IS NOT NULL AND NOT done AND visibility <> 'readers' AND subject_kind <> 'comment';
 CREATE INDEX comments_pending_by_subject ON comments (subject_kind, subject_id)
-    WHERE submitted_at IS NOT NULL AND NOT done AND visibility = 'members';
+    WHERE submitted_at IS NOT NULL AND NOT done AND visibility <> 'readers';
 
 -- Whoever gave comments in a project, with their first piece submitted, so they are listed without reading all of it.
 CREATE TABLE givers (

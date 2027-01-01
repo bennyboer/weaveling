@@ -116,6 +116,7 @@ enum StoredCommentEvent {
 enum StoredVisibility {
     Members,
     Readers,
+    Private,
 }
 
 impl From<Visibility> for StoredVisibility {
@@ -123,6 +124,7 @@ impl From<Visibility> for StoredVisibility {
         match visibility {
             Visibility::Members => Self::Members,
             Visibility::Readers => Self::Readers,
+            Visibility::Private => Self::Private,
         }
     }
 }
@@ -132,6 +134,7 @@ impl From<StoredVisibility> for Visibility {
         match stored {
             StoredVisibility::Members => Self::Members,
             StoredVisibility::Readers => Self::Readers,
+            StoredVisibility::Private => Self::Private,
         }
     }
 }

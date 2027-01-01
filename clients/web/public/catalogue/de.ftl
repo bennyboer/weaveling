@@ -194,6 +194,7 @@ refused-comment-reading-copy-closed = Diese Lesekopie ist geschlossen, darin kan
 refused-comment-reading-copy-unknown = Diese Lesekopie wird noch eingerichtet. Versuche es gleich noch einmal.
 refused-comment-marked-by-authors = Nur die Autor:innen und Eigentümer:innen des Projekts markieren Feedback als erledigt.
 refused-comment-for-the-readers-by-authors = Nur die Autor:innen und Eigentümer:innen des Projekts schreiben Kommentare für die Lesenden.
+refused-comment-only-me-by-members = Nur Mitglieder des Projekts schreiben Kommentare nur für sich.
 refused-comment-reply-not-marked = Eine Antwort wird nie als erledigt markiert; markiere stattdessen den Kommentar, auf den sie antwortet.
 refused-comment-mention-unknown = Erwähnt werden kann nur, wer im Projekt ist.
 refused-guests-purpose-blank = Sag, wofür der Link ist.

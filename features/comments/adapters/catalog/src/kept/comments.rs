@@ -273,6 +273,7 @@ pub(crate) fn to_visibility_column(visibility: Visibility) -> &'static str {
     match visibility {
         Visibility::Members => MEMBERS,
         Visibility::Readers => "readers",
+        Visibility::Private => "private",
     }
 }
 
@@ -282,6 +283,7 @@ pub(crate) fn to_visibility(text: &str) -> Result<Visibility, CatalogError> {
     match text {
         MEMBERS => Ok(Visibility::Members),
         "readers" => Ok(Visibility::Readers),
+        "private" => Ok(Visibility::Private),
         _ => Err(CatalogError::Backend(
             format!("a piece seen by nobody known: {text}").into(),
         )),

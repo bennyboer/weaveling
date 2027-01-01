@@ -194,6 +194,7 @@ refused-comment-reading-copy-closed = This reading copy is closed, so no more fe
 refused-comment-reading-copy-unknown = This reading copy is still being set up. Try again in a moment.
 refused-comment-marked-by-authors = Only the authors and owners of the project mark feedback done.
 refused-comment-for-the-readers-by-authors = Only the authors and owners of the project write comments for the readers.
+refused-comment-only-me-by-members = Only the members of the project keep comments for themselves alone.
 refused-comment-reply-not-marked = A reply is never marked done; mark the comment it answers instead.
 refused-comment-mention-unknown = Only someone in the project can be mentioned.
 refused-guests-purpose-blank = Say what the link is for.

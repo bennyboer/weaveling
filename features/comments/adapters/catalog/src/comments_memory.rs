@@ -4,7 +4,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use comments_core::{
     Asked, CatalogError, CataloguedComment, CommentCatalog, CommentId, Counted, Order, Page,
-    Pending, ProjectLink, Status, Subject, WithTheirComments,
+    Pending, ProjectLink, Status, Subject, Visibility, WithTheirComments,
 };
 use eventsourcing::Agent;
 use time::OffsetDateTime;
@@ -133,6 +133,10 @@ impl CommentCatalog for InMemoryCommentCatalog {
         asked: &Asked,
         writer: &Agent,
     ) -> Result<Vec<CataloguedComment>, CatalogError> {
+        let asked = &Asked {
+            read_by: Some(writer.clone()),
+            ..asked.clone()
+        };
         let mut drafts: Vec<CataloguedComment> = self
             .read()
             .iter()
@@ -312,6 +316,7 @@ impl CommentCatalog for InMemoryCommentCatalog {
             .filter(|piece| {
                 !piece.is_draft()
                     && !piece.is_erased()
+                    && piece.visibility != Visibility::Private
                     && !piece.about.subject().is_comment()
                     && &piece.project == project
             })
@@ -338,6 +343,7 @@ impl CommentCatalog for InMemoryCommentCatalog {
         for piece in pieces.iter().filter(|piece| {
             !piece.is_draft()
                 && !piece.is_erased()
+                && piece.visibility != Visibility::Private
                 && (piece.about.subject() == *subject || threads.contains(&piece.about.subject()))
         }) {
             if !givers.contains(&piece.written_by) {
@@ -360,7 +366,12 @@ impl CommentCatalog for InMemoryCommentCatalog {
             .map(|subject| {
                 let on: Vec<&CataloguedComment> = pieces
                     .iter()
-                    .filter(|piece| &piece.about.subject() == subject)
+                    .filter(|piece| {
+                        &piece.about.subject() == subject
+                            && (piece.visibility != Visibility::Private
+                                || asker == &Agent::System
+                                || &piece.written_by == asker)
+                    })
                     .collect();
 
                 Counted {

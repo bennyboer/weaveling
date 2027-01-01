@@ -332,6 +332,7 @@ fn a_reply() -> Comment {
         CommentCommand::Reply {
             project: ProjectLink::from("project_loom"),
             to: the_root(),
+            visibility: Visibility::Members,
             text: saying("The fishing boats."),
             mentioned_as_guests: None,
             thread_passage: None,
@@ -827,6 +828,7 @@ fn a_reply_tells_of_whom_it_mentions_at_once_and_never_of_its_writer() {
         CommentCommand::Reply {
             project: ProjectLink::from("project_loom"),
             to: the_root(),
+            visibility: Visibility::Members,
             text: mentioning(&["account_otto", "account_bea"]),
             mentioned_as_guests: None,
             thread_passage: None,
@@ -856,6 +858,7 @@ fn a_reply_tells_of_whom_it_mentions_as_they_read_it_an_account_outside_the_proj
         CommentCommand::Reply {
             project: ProjectLink::from("project_loom"),
             to: the_root(),
+            visibility: Visibility::Members,
             text: mentioning(&["account_otto", "account_bea", "account_marta"]),
             mentioned_as_guests: Some(mentioned_as_guests),
             thread_passage: None,
@@ -885,6 +888,7 @@ fn a_reply_quotes_what_it_says_on_the_passage_its_thread_is_on() {
         CommentCommand::Reply {
             project: ProjectLink::from("project_loom"),
             to: the_root(),
+            visibility: Visibility::Members,
             text: mentioning(&["account_bea"]),
             mentioned_as_guests: None,
             thread_passage: Some("The fishing boats.".to_owned()),

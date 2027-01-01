@@ -51,6 +51,7 @@ pub fn to_dto(comment: &ListedComment, asking: &Agent) -> CommentDTO {
         visibility: match comment.visibility {
             Visibility::Members => VisibilityDTO::Members,
             Visibility::Readers => VisibilityDTO::Readers,
+            Visibility::Private => VisibilityDTO::Private,
         },
         text: comment
             .text
@@ -75,8 +76,7 @@ pub fn visibility_of(visibility: VisibilityDTO) -> Visibility {
     match visibility {
         VisibilityDTO::Members => Visibility::Members,
         VisibilityDTO::Readers => Visibility::Readers,
-        // TODO C4b: kept for its writer alone
-        VisibilityDTO::Private => Visibility::Members,
+        VisibilityDTO::Private => Visibility::Private,
     }
 }
 
@@ -312,6 +312,7 @@ pub fn asked_of(asked: AskedDTO) -> Result<Asked, Problem> {
             .then(|| asked.given_by.into_iter().map(agent_of).collect()),
         visibilities_from_anyone: Vec::new(),
         seen_by: None,
+        read_by: None,
         within: None,
     })
 }

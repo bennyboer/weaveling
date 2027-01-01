@@ -579,6 +579,7 @@ pub mod refused {
     pub const MARKED_BY_AUTHORS: &str = "comment-marked-by-authors";
     /// Only the authors and owners of a project leave comments for the readers on its reading copies.
     pub const FOR_THE_READERS_BY_AUTHORS: &str = "comment-for-the-readers-by-authors";
+    pub const ONLY_ME_BY_MEMBERS: &str = "comment-only-me-by-members";
     /// Being done stays with the comment a reply answers; the reply itself is never marked.
     pub const REPLY_NOT_MARKED: &str = "comment-reply-not-marked";
     /// Someone mentioned who may not read the project.
@@ -588,7 +589,7 @@ pub mod refused {
 
     pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
 
-    pub const EVERY: [&str; 27] = [
+    pub const EVERY: [&str; 28] = [
         COMMENT_BLANK,
         COMMENT_CONTROL_CHARACTER,
         COMMENT_TOO_LONG,
@@ -612,6 +613,7 @@ pub mod refused {
         READING_COPY_UNKNOWN,
         MARKED_BY_AUTHORS,
         FOR_THE_READERS_BY_AUTHORS,
+        ONLY_ME_BY_MEMBERS,
         REPLY_NOT_MARKED,
         MENTION_UNKNOWN,
         TOO_OFTEN,

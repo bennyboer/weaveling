@@ -244,6 +244,10 @@ impl CommentsCore {
             self.assert_may_write_for_the_readers_in(agent, &project)
                 .await?;
         }
+        if visibility == Visibility::Private {
+            self.assert_may_write_for_themselves_in(agent, &project)
+                .await?;
+        }
         self.assert_mentioning_only_the_mentionable(
             agent,
             comment.mentioned(),
@@ -298,6 +302,10 @@ impl CommentsCore {
                     thread_passage: root.about.passage().map(str::to_owned),
                     project: root.project,
                     to: root.id,
+                    visibility: match root.visibility {
+                        Visibility::Private => Visibility::Private,
+                        Visibility::Members | Visibility::Readers => Visibility::Members,
+                    },
                     text: comment,
                     mentioned_as_guests,
                     submission,

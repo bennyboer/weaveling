@@ -37,10 +37,11 @@ const WRITTEN_BY: &str = "SELECT written_by_kind, written_by_id FROM comments WH
 
 const FORGET: &str = "DELETE FROM comments WHERE comment = ?1 RETURNING project, written_by_kind, written_by_id, subject_kind, subject_id";
 
-/// Which pieces are asked for, as the first six parameters name them, each list as JSON:
+/// Which pieces are asked for, as the first eight parameters name them, each list as JSON:
 /// the project; the subjects as `[kind, id]`, none if not asked by; the places likewise; the givers likewise;
 /// the visibilities held besides, whoever left them, where only some givers are asked for;
-/// and, as the sixth, the one visibility asked for, if any.
+/// as the sixth, the one visibility asked for, if any;
+/// and as the seventh and eighth whoever reads them, whose comments for themselves alone are held alone.
 /// With no subjects named it is comments on the work alone, as replies are asked for by the piece they are given on.
 const ASKED: &str = "
     (?1 IS NULL OR project = ?1)
@@ -53,6 +54,7 @@ const ASKED: &str = "
              SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?4))
          OR visibility IN (SELECT value FROM json_each(?5)))
     AND (?6 IS NULL OR visibility = ?6)
+    AND (visibility <> 'private' OR (written_by_kind = ?7 AND written_by_id = ?8))
 ";
 
 const GIVERS_IN: &str = "SELECT giver_kind, giver_id FROM givers WHERE project = ?1 ORDER BY submitted_at, written_at, comment";
@@ -61,12 +63,12 @@ const GIVERS_IN: &str = "SELECT giver_kind, giver_id FROM givers WHERE project =
 const GIVERS_ON: &str = "
     SELECT written_by_kind, written_by_id FROM comments
     WHERE subject_kind = ?1 AND subject_id = ?2
-      AND submitted_at IS NOT NULL AND text IS NOT NULL
+      AND submitted_at IS NOT NULL AND text IS NOT NULL AND visibility <> 'private'
     UNION
     SELECT reply.written_by_kind, reply.written_by_id FROM comments AS given
     JOIN comments AS reply ON reply.subject_kind = 'comment' AND reply.subject_id = given.comment
     WHERE given.subject_kind = ?1 AND given.subject_id = ?2
-      AND reply.submitted_at IS NOT NULL AND reply.text IS NOT NULL
+      AND reply.submitted_at IS NOT NULL AND reply.text IS NOT NULL AND reply.visibility <> 'private'
 ";
 
 /// A giver's row made again from their first piece submitted in the project, or gone with the last of them.
@@ -79,6 +81,7 @@ const FIND_GIVER: &str = "
     FROM comments
     WHERE project = ?1 AND written_by_kind = ?2 AND written_by_id = ?3
       AND submitted_at IS NOT NULL AND subject_kind <> 'comment' AND text IS NOT NULL
+      AND visibility <> 'private'
     ORDER BY submitted_at, written_at, comment
     LIMIT 1
 ";
@@ -113,8 +116,8 @@ const FORGET_OLD_WRITER_TOMBSTONES: &str = "
 
 const COUNTED_ON: &str = "
     SELECT subject_kind, subject_id,
-           COUNT(*) FILTER (WHERE submitted_at IS NOT NULL) AS submitted,
-           COUNT(*) FILTER (WHERE submitted_at IS NOT NULL AND NOT done AND visibility = 'members') AS not_done,
+           COUNT(*) FILTER (WHERE submitted_at IS NOT NULL AND (visibility <> 'private' OR ?2 = 'system' OR (written_by_kind = ?2 AND written_by_id = ?3))) AS submitted,
+           COUNT(*) FILTER (WHERE submitted_at IS NOT NULL AND NOT done AND visibility <> 'readers' AND (visibility <> 'private' OR ?2 = 'system' OR (written_by_kind = ?2 AND written_by_id = ?3))) AS not_done,
            COUNT(*) FILTER (WHERE submitted_at IS NULL AND written_by_kind = ?2 AND written_by_id = ?3) AS your_drafts
     FROM comments
     WHERE (subject_kind, subject_id) IN (
@@ -155,9 +158,14 @@ fn as_json<T: serde::Serialize>(listed: &T) -> String {
     serde_json::to_string(listed).expect("what is asked for is plain data")
 }
 
-/// A query with the pieces asked for bound as its first six parameters.
+/// A query with the pieces asked for bound as its first eight parameters.
 /// The SQL is built only from this module's constants, so it holds nothing anyone asked with.
 fn asking(sql: String, asked: &Asked) -> Query<'static, Sqlite, SqliteArguments> {
+    let (reader_kind, reader_id) = asked
+        .read_by
+        .as_ref()
+        .map(kept::writers::to_columns)
+        .map_or((None, None), |(kind, id)| (Some(kind), Some(id)));
     let subjects = asked.subjects.as_ref().map(|subjects| {
         as_json(
             &subjects
@@ -203,6 +211,8 @@ fn asking(sql: String, asked: &Asked) -> Query<'static, Sqlite, SqliteArguments>
                 .collect::<Vec<&str>>(),
         ))
         .bind(asked.seen_by.map(kept::comments::to_visibility_column))
+        .bind(reader_kind)
+        .bind(reader_id)
 }
 
 /// Whoever a row names in the two columns given, as their kind and their id.
@@ -398,10 +408,14 @@ impl CommentCatalog for SqliteCommentCatalog {
     ) -> Result<Vec<CataloguedComment>, CatalogError> {
         let sql = format!(
             "SELECT {COLUMNS} FROM comments
-             WHERE {ASKED} AND submitted_at IS NULL AND written_by_kind = ?7 AND written_by_id = ?8
+             WHERE {ASKED} AND submitted_at IS NULL AND written_by_kind = ?9 AND written_by_id = ?10
              ORDER BY written_at, comment"
         );
         let (writer_kind, writer_id) = kept::writers::to_columns(writer);
+        let asked = &Asked {
+            read_by: Some(writer.clone()),
+            ..asked.clone()
+        };
         let rows = asking(sql, asked)
             .bind(writer_kind)
             .bind(writer_id)
@@ -425,14 +439,14 @@ impl CommentCatalog for SqliteCommentCatalog {
         let sql = format!(
             "SELECT {COLUMNS} FROM comments
              WHERE {ASKED} AND submitted_at IS NOT NULL
-               AND (?7 IS NULL OR done = ?7)
-               AND (?8 IS NULL
-                    OR NOT EXISTS (SELECT 1 FROM comments after WHERE after.comment = ?8)
+               AND (?9 IS NULL OR done = ?9)
+               AND (?10 IS NULL
+                    OR NOT EXISTS (SELECT 1 FROM comments after WHERE after.comment = ?10)
                     OR (submitted_at, written_at, comment) {onwards}
                        (SELECT after.submitted_at, after.written_at, after.comment
-                        FROM comments after WHERE after.comment = ?8))
+                        FROM comments after WHERE after.comment = ?10))
              ORDER BY submitted_at {direction}, written_at {direction}, comment {direction}
-             LIMIT COALESCE(?9, -1)"
+             LIMIT COALESCE(?11, -1)"
         );
         let rows = asking(sql, asked)
             .bind(status.map(|status| status == Status::Done))
@@ -451,7 +465,7 @@ impl CommentCatalog for SqliteCommentCatalog {
     async fn pending(&self, asked: &Asked) -> Result<Pending, CatalogError> {
         let sql = format!(
             "SELECT place_kind, place_id FROM comments
-             WHERE {ASKED} AND submitted_at IS NOT NULL AND NOT done AND visibility = 'members'"
+             WHERE {ASKED} AND submitted_at IS NOT NULL AND NOT done AND visibility <> 'readers'"
         );
         let rows = asking(sql, asked)
             .fetch_all(&self.pool)

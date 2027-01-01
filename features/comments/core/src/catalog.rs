@@ -354,9 +354,14 @@ impl CataloguedComment {
     }
 
     /// Whether it is left for the authors to work through: a comment given and not done yet.
-    /// A comment for the readers is the authors' own, so it is never pending.
+    /// A comment for the readers is the authors' own, so it is never pending; one for its writer alone is pending for them.
     pub fn is_pending(&self) -> bool {
-        !self.is_draft() && !self.done && self.visibility == Visibility::Members
+        !self.is_draft() && !self.done && self.visibility != Visibility::Readers
+    }
+
+    /// Whether the agent finds it: a draft or a comment for its writer alone only by whoever wrote it.
+    pub fn is_found_by(&self, agent: &Agent) -> bool {
+        (!self.is_draft() && self.visibility != Visibility::Private) || &self.written_by == agent
     }
 
     /// Whom what it says mentions; nobody once it was erased.
