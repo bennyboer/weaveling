@@ -94,6 +94,12 @@ extern "C" {
     #[wasm_bindgen(method, js_name = onLinkAsked)]
     pub fn on_link_asked(this: &ProseEditor, asked: &Closure<dyn Fn()>);
 
+    #[wasm_bindgen(method, js_name = onCommentAsked)]
+    pub fn on_comment_asked(this: &ProseEditor, asked: &Closure<dyn Fn()>);
+
+    #[wasm_bindgen(method, js_name = selectedText)]
+    pub fn selected_text(this: &ProseEditor) -> String;
+
     #[wasm_bindgen(method, js_name = setLink)]
     pub fn set_link(this: &ProseEditor, typed: &str) -> bool;
 

@@ -75,6 +75,7 @@ export class ProseEditor {
     this.selectionShown = () => {};
     this.toToolbar = () => {};
     this.linkAsked = () => {};
+    this.commentAsked = () => {};
     this.figuresPasted = () => {};
     this.figuresCopied = () => {};
     this.stepTaken = () => {};
@@ -224,6 +225,23 @@ export class ProseEditor {
       ySyncPlugin(this.fragment),
       this.presence.cursors(),
       yUndoPlugin({ undoManager: this.body.steps }),
+      new Plugin({
+        props: {
+          handleKeyDown: (view, event) => {
+            const commenting =
+              event.code === "KeyM" &&
+              event.altKey &&
+              (event.ctrlKey || event.metaKey) &&
+              !event.shiftKey;
+            if (!commenting || view.state.selection.empty) {
+              return false;
+            }
+            this.commentAsked();
+
+            return true;
+          },
+        },
+      }),
       keymap({
         "Mod-i": toggleMark(schema.marks.em),
         "Mod-b": toggleMark(schema.marks.strong),
@@ -365,6 +383,16 @@ export class ProseEditor {
 
   onLinkAsked(linkAsked) {
     this.linkAsked = linkAsked;
+  }
+
+  onCommentAsked(commentAsked) {
+    this.commentAsked = commentAsked;
+  }
+
+  selectedText() {
+    const { from, to } = this.view.state.selection;
+
+    return this.view.state.doc.textBetween(from, to, " ", " ");
   }
 
   setLink(typed) {

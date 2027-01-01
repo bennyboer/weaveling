@@ -1,4 +1,4 @@
-use crate::comments::model::Comment;
+use crate::comments::model::{Comment, LiveWorkPlace};
 use crate::comments::piece_shown::SeenBy;
 use crate::comments::service::Asked;
 use crate::outline::model::SectionId;
@@ -33,6 +33,14 @@ impl Inspected {
                 sections: vec![section.clone()],
                 ..Asked::in_project(project)
             },
+        }
+    }
+
+    /// All of it, as a comment on the live work is begun on it.
+    pub(super) fn as_a_whole(&self) -> LiveWorkPlace {
+        match self {
+            Self::Scene(scene) => LiveWorkPlace::Scene(scene.clone()),
+            Self::Section(section) => LiveWorkPlace::Section(section.clone()),
         }
     }
 

@@ -12,6 +12,7 @@ use crate::comments::followed;
 use crate::comments::followed::FollowedComments;
 use crate::comments::inspected::held::Inspected;
 use crate::comments::inspected::piece::InspectedPiece;
+use crate::comments::live_work::LiveWorkComments;
 use crate::comments::mentioning::Mentionable;
 use crate::comments::model::{Comment, CommentId};
 use crate::comments::piece_shown::SeenBy;
@@ -103,21 +104,23 @@ impl InspectedComments {
             .with_value(|inspected| inspected.asked(project));
         let (inspected, given) = (self.inspected, self.given);
         let followed = expect_context::<FollowedComments>();
-        Effect::new(move |heard_before: Option<()>| {
+        let live = use_context::<LiveWorkComments>();
+        Effect::new(move |kept_before: Option<u32>| {
             let heard = followed.heard();
-            if heard_before.is_none() || heard.missed {
+            let kept = live.map_or(0, LiveWorkComments::kept);
+            if kept_before.is_none_or(|before| before != kept) || heard.missed {
                 let asked = asked.clone();
                 leptos::task::spawn_local(async move {
                     if let Ok(found) = service::submitted(&asked, None).await {
                         _ = given.try_set(found);
                     }
                 });
-                return;
+                return kept;
             }
             given.update(|given| given.retain(|piece| !heard.is_gone(&piece.id)));
             let changed = heard.changed_on_the_work();
             if changed.is_empty() {
-                return;
+                return kept;
             }
             leptos::task::spawn_local(async move {
                 if let Ok(found) = service::pieces(&changed).await {
@@ -130,6 +133,8 @@ impl InspectedComments {
                     _ = given.try_update(|given| followed::taken_in(given, &changed, on_it, true));
                 }
             });
+
+            kept
         });
     }
 
@@ -171,6 +176,8 @@ impl InspectedComments {
 
     fn view(self) -> impl IntoView {
         let shown = self.shown;
+        let live = use_context::<LiveWorkComments>();
+        let whole = self.inspected.with_value(Inspected::as_a_whole);
 
         html::section()
             .class("comments-on-scene")
@@ -188,7 +195,9 @@ impl InspectedComments {
                             .with(|given| !given.is_empty())
                             .then(|| crate::comments::seen_by::picker(self.seen_by))
                     },
+                    live.map(|live| beginning(live, whole.clone())),
                 )),
+                live.map(|live| live.in_the_inspector(whole.clone())),
                 move || {
                     self.empty_said()
                         .map(|said| html::p().class("empty").child(speech::said(said)))
@@ -219,4 +228,22 @@ impl InspectedComments {
                 ),
             })
     }
+}
+
+/// What begins a comment on all of what is inspected, in the live work.
+fn beginning(
+    live: LiveWorkComments,
+    whole: crate::comments::model::LiveWorkPlace,
+) -> impl IntoView {
+    let begun = whole.clone();
+
+    html::button()
+        .r#type("button")
+        .class("beginning")
+        .disabled(move || live.begun_on(&begun))
+        .on(ev::click, move |_| live.begin(whole.clone(), String::new()))
+        .child((
+            crate::shared::components::icons::mark(crate::shared::components::icons::Icon::Plus),
+            speech::said("comments-comment"),
+        ))
 }

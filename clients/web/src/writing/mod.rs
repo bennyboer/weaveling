@@ -1,6 +1,8 @@
 mod beginnings;
 mod bringing_back;
 mod choosing;
+/// A comment begun on the live work: on the passage chosen, or on all of a scene or section.
+mod commenting;
 mod contents;
 mod copying;
 mod cursor_kept;

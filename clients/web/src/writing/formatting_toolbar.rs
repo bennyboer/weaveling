@@ -254,6 +254,19 @@ fn buttons(
                 .on(ev::pointerdown, |event| event.prevent_default())
                 .on(ev::click, move |_| desk.formatting.ask_for_a_link())
                 .child(icons::mark(Icon::Link)),
+            html::button()
+                .r#type("button")
+                .class("commenting")
+                .attr("aria-label", move || speech::say("comments-comment"))
+                .attr("aria-keyshortcuts", "Control+Alt+M")
+                .attr("title", move || speech::say("formatting-comment"))
+                .on(ev::pointerdown, |event| event.prevent_default())
+                .on(ev::click, move |_| {
+                    scene.with_value(|scene| {
+                        crate::writing::commenting::begin_on_the_passage(scene, desk)
+                    })
+                })
+                .child(icons::mark(Icon::Comment)),
             FormatButton {
                 icon: Icon::ClearFormatting,
                 label: "formatting-clear",

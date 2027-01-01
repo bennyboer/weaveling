@@ -71,6 +71,13 @@ fn scene_actions(scene: StoredValue<SceneId>, desk: WritingDesk) -> AnyView {
             })
             .into_any(),
         },
+        margin_menu::item("comments-comment", false, move || {
+            desk.margin.close();
+            crate::writing::commenting::begin_on_the_whole(
+                Inspected::Scene(scene.get_value()),
+                desk,
+            );
+        }),
         (desk.side == Side::Work).then(|| {
             margin_menu::item("menu-share-copy", false, move || {
                 desk.margin.close();

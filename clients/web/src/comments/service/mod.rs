@@ -263,6 +263,15 @@ pub async fn draft(
     crate::comments::model::to_comment(drafted)
 }
 
+/// Keeps a comment on the live work at once, for the members or for you alone, as nobody is asked to submit it.
+pub async fn comment_on_the_live_work(
+    about: &About,
+    visibility: Visibility,
+    text: &[CommentBlock],
+) -> Result<Comment, ApiError> {
+    crate::comments::service::draft(about, visibility, text).await
+}
+
 /// Rewrites what a piece of your comments say.
 pub async fn rewrite(comment: &CommentId, text: &[CommentBlock]) -> Result<Comment, ApiError> {
     let payload = RewriteCommentRequest {

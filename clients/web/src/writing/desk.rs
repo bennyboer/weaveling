@@ -4,6 +4,7 @@ use leptos::prelude::*;
 use leptos::task;
 use statistics_contract::WordCountDTO;
 
+use crate::comments::live_work::LiveWorkComments;
 use crate::projects::model::ProjectId;
 use crate::scenes::followed as scenes_followed;
 use crate::scenes::prose::SyncConnection;
@@ -83,6 +84,7 @@ pub struct WritingDesk {
     pub sharing: Sharing,
     pub connection: StoredValue<SyncConnection, LocalStorage>,
     pub toasts: Toasts,
+    pub live_comments: LiveWorkComments,
     /// Leads to the project's trash, from wherever in the view it is asked for.
     pub open_trash: StoredValue<Arc<dyn Fn() + Send + Sync>>,
 }
@@ -145,12 +147,19 @@ impl WritingDesk {
             sharing: Sharing::nothing(),
             connection: history.connection(),
             toasts: expect_context::<Toasts>(),
+            live_comments: LiveWorkComments::none(),
             open_trash: StoredValue::new(crate::trash::told::opening_the_trash(project)),
         };
-        drawer::keep_apart(desk.work_rail.drawer(), desk.inspector.drawer());
-        desk.follow_the_project(project);
+        desk.settle_in(project);
 
         desk
+    }
+
+    /// Keeps the drawers apart, shares the comment begun on the live work with the inspector, and follows the project.
+    fn settle_in(self, project: &ProjectId) {
+        drawer::keep_apart(self.work_rail.drawer(), self.inspector.drawer());
+        provide_context(self.live_comments);
+        self.follow_the_project(project);
     }
 
     /// Follows who is writing here, the project's scenes and their word counts.

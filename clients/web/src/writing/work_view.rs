@@ -320,6 +320,7 @@ fn scene_row(section: Option<SectionId>, scene: SceneId, desk: WritingDesk) -> i
                 menus::scene_margin(scene.clone(), desk),
                 presence::shown(scene.clone(), desk.presence),
                 formatting_toolbar::toolbar(scene.clone(), desk),
+                desk.live_comments.beside_a_passage_in(scene.clone()),
                 SceneInFlow::of(scene.clone(), desk).view(),
             )),
         section.map(|section| {

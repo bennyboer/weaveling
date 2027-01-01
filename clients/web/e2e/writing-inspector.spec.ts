@@ -811,3 +811,121 @@ test("a section removed meanwhile is told as removed in the tray", async ({
   await expect(inspectedSection(page)).toContainText("This section was removed.");
 });
 
+async function keptOnTheLiveWork(page: Page) {
+  const kept: Record<string, unknown>[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/comments",
+    async (route) => {
+      if (route.request().method() !== "POST") {
+        return route.fallback();
+      }
+      const asked = route.request().postDataJSON();
+      const comment = {
+        id: `comment_live_${kept.length + 1}`,
+        about: asked.about,
+        visibility: asked.visibility,
+        text: asked.text,
+        draft: false,
+        by_you: true,
+        written_at: new Date().toISOString(),
+        submitted_at: new Date().toISOString(),
+      };
+      kept.push(comment);
+
+      return route.fulfill({ status: 201, json: comment });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/comments/on",
+    async (route) => {
+      const found = await route.fetch();
+      const given = (await found.json()) as object[];
+
+      return route.fulfill({ json: [...given, ...kept] });
+    },
+  );
+
+  return kept;
+}
+
+test("a comment on the live work is begun from the toolbar, Ctrl+Alt+M, the scene's menu and the inspector, and kept at once", async ({
+  page,
+}) => {
+  // given: a scene written in the writing view, and the live work's comments kept as the server will keep them
+  await aNewProject(page, "LiveComments");
+  const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
+  await openTheWritingView(page);
+  const kept = await keptOnTheLiveWork(page);
+  await scene(page, first).click();
+  await page.keyboard.type("The lamps swung over the harbour.");
+
+  // when: a passage is chosen and the toolbar's Comment pressed
+  await page.keyboard.press("Shift+Home");
+  await page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: "Comment" }).click();
+
+  // then: a box hangs beside the passage, quoting it, for the members at first
+  const box = flow(page).getByRole("region", { name: "A new comment" });
+  await expect(box).toBeVisible();
+  await expect(box.locator(".quote")).toHaveText("“The lamps swung over the harbour.”");
+  await expect(box.getByRole("button", { name: "The members" })).toHaveAttribute("aria-pressed", "true");
+  await expect(box.getByRole("button", { name: "The readers" })).toHaveCount(0);
+
+  // when: a comment only its writer sees is written and kept
+  await box.getByRole("button", { name: "Only me" }).click();
+  await box.locator(".ProseMirror").click();
+  await page.keyboard.type("Name the lamps later.");
+  await box.getByRole("button", { name: "Comment", exact: true }).click();
+
+  // then: it was kept on the passage of the live scene, only for its writer, and the box is gone
+  await expect(box).toHaveCount(0);
+  expect(kept).toHaveLength(1);
+  expect(kept[0].about).toEqual({
+    kind: "live_work",
+    place: { kind: "passage", scene: first, quote: "The lamps swung over the harbour." },
+  });
+  expect(kept[0].visibility).toBe("private");
+
+  // when: the passage is chosen again and Ctrl+Alt+M pressed
+  await scene(page, first).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Shift+Home");
+  await page.keyboard.press("Control+Alt+KeyM");
+  // then: the box hangs there again, and Escape leaves it
+  await expect(box).toBeVisible();
+  await box.locator(".ProseMirror").click();
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveCount(0);
+
+  // when: the scene's menu offers to comment on all of it
+  await flow(page)
+    .locator(`.scene-row:has([data-scene="${first}"])`)
+    .getByRole("button", { name: "Scene actions" })
+    .click();
+  await page.getByRole("menuitem", { name: "Comment" }).click();
+
+  // then: the inspector opens with the box, and the comment kept before is listed there
+  const comments = inspector(page).getByRole("region", { name: "Comments" });
+  const inInspector = comments.getByRole("region", { name: "A new comment" });
+  await expect(inInspector).toBeVisible();
+  await expect(inInspector.locator(".quote")).toHaveCount(0);
+  await expect(comments.locator(".note")).toContainText("Name the lamps later.");
+  await expect(comments.getByRole("button", { name: "Comment" }).first()).toBeDisabled();
+
+  // when: a comment for the members is written on the whole scene
+  await inInspector.locator(".ProseMirror").click();
+  await page.keyboard.type("Too quiet an opening.");
+  await inInspector.getByRole("button", { name: "Comment", exact: true }).click();
+
+  // then: it is kept on the scene and listed beside the first
+  await expect(inInspector).toHaveCount(0);
+  expect(kept[1].about).toEqual({ kind: "live_work", place: { kind: "scene", scene: first } });
+  expect(kept[1].visibility).toBe("members");
+  await expect(comments.locator(".note")).toHaveCount(2);
+  await expect(comments.locator(".note").nth(1)).toContainText("On the whole scene");
+
+  // when: the inspector's own button begins another
+  await comments.locator(".comments-head").getByRole("button", { name: "Comment" }).click();
+  // then: the box is there again
+  await expect(inInspector).toBeVisible();
+});
+

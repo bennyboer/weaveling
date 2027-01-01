@@ -57,6 +57,13 @@ fn section_actions(section: StoredValue<SectionId>, desk: WritingDesk) -> AnyVie
         margin_menu::item("menu-remove-section", false, move || {
             remove(section.get_value(), desk);
         }),
+        margin_menu::item("comments-comment", false, move || {
+            desk.margin.close();
+            crate::writing::commenting::begin_on_the_whole(
+                Inspected::Section(section.get_value()),
+                desk,
+            );
+        }),
         margin_menu::item("menu-share-copy", false, move || {
             desk.margin.close();
             desk.sharing

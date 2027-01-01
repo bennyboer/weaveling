@@ -557,9 +557,10 @@
   }
 }
 
-/* Where a comment is written: the copy's column and the dialog on the live work, and, for replies, the comments view and the inspector. */
+/* Where a comment is written: the copy's column, the dialog and the box on the live work, and, for replies, the comments view and the inspector. */
 .drawer.reading-comments,
 .dialog.comment-on-live,
+.comment-box,
 .comments-on-scene,
 .comments-view {
   .comment-on {
@@ -1478,4 +1479,77 @@ body.focused {
 .dialog.submit-comments .dialog-actions {
   flex-direction: column-reverse;
   align-items: stretch;
+}
+
+/* A comment begun on the live work: beside its passage in the scene's row, or in the inspector for all of a scene or section. */
+.comment-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.85rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.625rem;
+  background: var(--raised);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.16);
+
+  &.only-me {
+    border-style: dashed;
+    border-color: var(--muted);
+  }
+
+  > .quote {
+    margin: 0;
+    padding-left: 0.6rem;
+    border-left: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+    font: italic 400 0.875rem/1.45 var(--heading);
+    color: var(--muted);
+  }
+
+  &.only-me > .quote {
+    border-left-style: dashed;
+    border-left-color: var(--muted);
+  }
+
+  .refused {
+    margin: 0;
+    font: 400 0.75rem/1.45 var(--reading);
+    color: var(--alarm);
+  }
+
+  &.beside {
+    position: absolute;
+    top: var(--above);
+    left: calc(100% + 1.5rem);
+    z-index: 21;
+    width: 20rem;
+
+    @media (max-width: 90rem) {
+      top: calc(var(--below) + 0.5rem);
+      left: 0;
+      width: min(100%, 24rem);
+    }
+  }
+}
+
+.comments-on-scene .beginning {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--raised);
+  color: var(--ink);
+  font: 400 0.75rem/1.4 var(--reading);
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  svg {
+    width: 0.8rem;
+    height: 0.8rem;
+  }
 }
