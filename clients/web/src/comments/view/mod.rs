@@ -221,7 +221,7 @@ impl CommentsView {
 
         html::div().class("narrowing").child((
             pickers::about_picker(self.chosen.narrowed, self.copies),
-            crate::comments::seen_by::picker(self.chosen.seen_by, false),
+            crate::comments::seen_by::picker(self.chosen.seen_by),
             pickers::giver_picker(self.chosen.by, self.givers),
             html::button()
                 .r#type("button")

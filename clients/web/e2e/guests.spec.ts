@@ -1216,13 +1216,8 @@ test("a guest finds the authors' comments for the readers beside her own, each n
   await expect(hers).toContainText("The loom scene drags.");
   await expect(hers.locator(".seen-mark")).toHaveText("You and the authors");
 
-  // when: she narrows the comments to those seen by her and the authors
-  const seenBy = page.getByRole("combobox", { name: /^Seen by/ });
-  await expect(seenBy.locator("option")).toHaveText(["Anyone", "The readers", "You and the authors"]);
-  await seenBy.selectOption("you-and-the-authors");
-
-  // then: only her own is counted
-  await expect(given.getByRole("heading")).toHaveText("Comments · 1");
+  // and: she is offered no choice of who the comments are seen by
+  await expect(page.getByRole("combobox", { name: /^Seen by/ })).toHaveCount(0);
   // and: she is offered a comment on the whole copy, with no choice of who sees it
   await expect(column.getByRole("button", { name: "Comment on the whole copy" })).toBeVisible();
   await column.getByRole("button", { name: "Comment on the whole copy" }).click();

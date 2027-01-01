@@ -286,8 +286,8 @@ impl CommentsColumn {
                     head: (
                         html::p().class("tally").child(speech::said("comments")),
                         move || {
-                            (!self.given.with(Vec::is_empty))
-                                .then(|| seen_by::picker(self.seen_by, !self.allowed.seeing_others))
+                            (self.allowed.seeing_others && !self.given.with(Vec::is_empty))
+                                .then(|| seen_by::picker(self.seen_by))
                         },
                     ),
                     body: self.body(nothing_said),

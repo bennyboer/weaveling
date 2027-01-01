@@ -154,13 +154,6 @@ fn comments_are_narrowed_to_those_seen_by_whoever_is_chosen() {
         ["members"]
     );
     assert_eq!(
-        named(&listed::seen_by_among(
-            &pieces,
-            Some(SeenBy::YouAndTheAuthors)
-        )),
-        ["own"]
-    );
-    assert_eq!(
         named(&listed::seen_by_among(&pieces, None)),
         ["readers", "members", "own"]
     );
