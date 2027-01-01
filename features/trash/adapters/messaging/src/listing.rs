@@ -7,7 +7,7 @@ use projects_contract::context::PROJECT;
 use scenes_contract::{SceneDeletedDTO, SceneRestoredDTO, SceneTrashedDTO};
 use time::OffsetDateTime;
 use transactions::Transaction;
-use trash_core::{Kind, Listed, ProjectLink, TrashCore, TrashedComment};
+use trash_core::{Kind, Listed, ProjectLink, TrashCore, Within};
 
 const ACCOUNT: &str = "account";
 
@@ -41,7 +41,9 @@ impl ListTheTrashListener {
                     deleted_by: trashed.deleted_by.map(AccountId::from),
                     trashed_at: message.occurred_at,
                     until: until_in(&trashed.until)?,
-                    comment: None,
+                    private: false,
+                    taken_along: 0,
+                    within: None,
                 };
                 Ok(self
                     .trash
@@ -105,7 +107,9 @@ impl ListTheTrashListener {
                         .map(AccountId::from),
                     trashed_at: message.occurred_at,
                     until: until_in(&until)?,
-                    comment: None,
+                    private: false,
+                    taken_along: 0,
+                    within: None,
                 };
                 self.trash
                     .remember_trashed(Some(transaction), &listed, version)
@@ -149,8 +153,7 @@ impl ListTheTrashListener {
             CommentEventDTO::Trashed {
                 until,
                 title,
-                reading_copy,
-                reply,
+                on,
                 replies,
                 private,
             } => {
@@ -165,12 +168,9 @@ impl ListTheTrashListener {
                         .map(AccountId::from),
                     trashed_at: message.occurred_at,
                     until: until_in(&until)?,
-                    comment: Some(TrashedComment {
-                        reading_copy,
-                        reply,
-                        replies,
-                        private,
-                    }),
+                    private,
+                    taken_along: replies,
+                    within: on.as_deref().and_then(crate::listing::within_of),
                 };
                 self.trash
                     .remember_trashed(Some(transaction), &listed, version)
@@ -191,6 +191,16 @@ impl ListTheTrashListener {
 
         Ok(())
     }
+}
+
+/// Where a comment lay: what it was given on, named as its kind and id after a colon.
+fn within_of(on: &str) -> Option<Within> {
+    let (kind, id) = on.split_once(':')?;
+
+    Some(Within {
+        kind: kind.to_owned(),
+        id: id.to_owned(),
+    })
 }
 
 fn until_in(written: &str) -> Result<OffsetDateTime, Failure> {

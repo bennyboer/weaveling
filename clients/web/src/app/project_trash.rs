@@ -19,7 +19,7 @@ use crate::shell;
 use crate::shell::Inside;
 use crate::speech;
 use crate::speech::Speech;
-use crate::trash::model::{Trashed, TrashedComment, TrashedKind};
+use crate::trash::model::{Trashed, TrashedKind, Within};
 use crate::trash::service;
 
 /// The trash of one project as its page shows it: the scenes, ideas and comments in it, the members who may have deleted them,
@@ -181,36 +181,40 @@ fn shown_title(trashed: &Trashed) -> String {
     }
 }
 
-/// What else a comment in the trash was: a reply, or the copy it was given on and how many replied,
-/// and whether only you saw it.
-fn comment_told(comment: TrashedComment, trash: ProjectTrash) -> impl IntoView {
+/// What else a thing in the trash was: where it lay, as a reply in a comment or in a reading copy,
+/// how many things went with it, and whether only you see it.
+fn told_beside(trashed: &Trashed, trash: ProjectTrash) -> impl IntoView + use<> {
     let speech = expect_context::<Speech>();
+    let within = trashed.within.clone();
+    let taken_along = trashed
+        .kind
+        .taken_along()
+        .filter(|_| trashed.taken_along > 0)
+        .map(|message| (message, trashed.taken_along));
     let told = move || {
         let mut told = Vec::new();
-        if comment.reply {
-            told.push(speech.say("trashed-comment-reply"));
+        match &within {
+            Some(Within::Comment) => told.push(speech.say("trashed-within-comment")),
+            Some(Within::ReadingCopy(copy)) => {
+                if let Some(named) = trash.copies.with(|copies| copies.get(copy).cloned()) {
+                    told.push(
+                        speech.say_with("trashed-within-reading-copy", &[("copy", named.into())]),
+                    );
+                }
+            }
+            None => {}
         }
-        if let Some(named) = comment
-            .reading_copy
-            .as_ref()
-            .and_then(|copy| trash.copies.with(|copies| copies.get(copy).cloned()))
-        {
-            told.push(speech.say_with("trashed-comment-in", &[("copy", named.into())]));
-        }
-        if comment.replies > 0 {
-            told.push(speech.say_with(
-                "trashed-comment-replies",
-                &[("count", comment.replies.into())],
-            ));
+        if let Some((message, count)) = taken_along {
+            told.push(speech.say_with(message, &[("count", count.into())]));
         }
         told.join(" · ")
     };
 
-    html::span().class("comment-told").child((
-        comment.private.then(|| {
+    html::span().class("told-beside").child((
+        trashed.private.then(|| {
             html::span()
                 .class("seen-mark only-me")
-                .child(speech::said("trashed-comment-only-me"))
+                .child(speech::said("trashed-private"))
         }),
         told,
     ))
@@ -243,13 +247,13 @@ fn trashed_row(trashed: Trashed, trash: ProjectTrash, may_change: Memo<bool>) ->
         ),
     };
     let title = shown_title(&trashed);
-    let comment = trashed.comment.clone();
+    let beside = told_beside(&trashed, trash);
     let trashed = StoredValue::new(trashed);
 
     html::li().child((
         html::div().class("what").child((
             html::span().class("name").child(title),
-            comment.map(|comment| comment_told(comment, trash)),
+            beside,
             html::span().class("stamp").child((
                 told,
                 html::span()

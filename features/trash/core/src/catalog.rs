@@ -24,8 +24,8 @@ impl CatalogError {
 /// Personal data: what the author wrote, as the title of each thing in the trash, and the account that deleted it.
 /// `trash_list` keeps each scene, idea and comment put into the trash, with its project, title, who deleted it,
 /// when and until when (`trashed_at`, `kept_until`), and the version of the thing it was told at.
-/// A comment's title is the start of what it said; beside it are its reading copy, whether it is a reply,
-/// how many replies wait with it, and whether its writer alone saw it.
+/// Beside each are whether it is private, listed only to whoever deleted it, how many things went with it,
+/// and where it lay (`within_kind`, `within_id`). A comment's title is the start of what it said.
 /// The account that deleted a thing is kept no longer than the thing lies in the trash, at most 30 days:
 /// a restoring or the deletion for good forgets it, so an account deleted meanwhile is not heard here.
 /// A thing restored keeps only its version, so a late, older message cannot list it again.

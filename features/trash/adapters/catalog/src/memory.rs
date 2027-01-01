@@ -6,7 +6,7 @@ use eventsourcing::AccountId;
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transaction;
-use trash_core::{After, CatalogError, Kind, Listed, ProjectLink, TrashList, TrashedComment};
+use trash_core::{After, CatalogError, Kind, Listed, ProjectLink, TrashList, Within};
 
 mod snapshotted;
 #[cfg(test)]
@@ -19,7 +19,9 @@ struct InTheTrash {
     deleted_by: Option<AccountId>,
     trashed_at: OffsetDateTime,
     until: OffsetDateTime,
-    comment: Option<TrashedComment>,
+    private: bool,
+    taken_along: u32,
+    within: Option<Within>,
 }
 
 #[derive(Debug, Clone)]
@@ -107,7 +109,9 @@ impl TrashList for InMemoryTrashList {
                 deleted_by: listed.deleted_by.clone(),
                 trashed_at: listed.trashed_at,
                 until: listed.until,
-                comment: listed.comment.clone(),
+                private: listed.private,
+                taken_along: listed.taken_along,
+                within: listed.within.clone(),
             }),
         };
 
@@ -161,11 +165,7 @@ impl TrashList for InMemoryTrashList {
             .filter(|(_, kept)| &kept.project == project)
             .filter_map(|((kind, id), kept)| {
                 let in_the_trash = kept.in_the_trash.as_ref()?;
-                let private = in_the_trash
-                    .comment
-                    .as_ref()
-                    .is_some_and(|comment| comment.private);
-                if private && in_the_trash.deleted_by.as_ref() != viewer {
+                if in_the_trash.private && in_the_trash.deleted_by.as_ref() != viewer {
                     return None;
                 }
 
@@ -177,7 +177,9 @@ impl TrashList for InMemoryTrashList {
                     deleted_by: in_the_trash.deleted_by.clone(),
                     trashed_at: in_the_trash.trashed_at,
                     until: in_the_trash.until,
-                    comment: in_the_trash.comment.clone(),
+                    private: in_the_trash.private,
+                    taken_along: in_the_trash.taken_along,
+                    within: in_the_trash.within.clone(),
                 })
             })
             .collect();

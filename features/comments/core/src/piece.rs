@@ -254,13 +254,12 @@ pub enum CommentEvent {
 }
 
 /// What is told of a comment going into the trash, so the trash can list it: the start of what it said,
-/// the reading copy it was given on, whether it replies to another, how many replies wait with it,
+/// what it was given on (a reading copy, or for a reply the comment it answers), how many replies wait with it,
 /// and whether its writer alone saw it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TrashedTold {
     pub title: String,
-    pub reading_copy: Option<ReadingCopyLink>,
-    pub reply: bool,
+    pub on: Option<Subject>,
     pub replies: u32,
     pub private: bool,
 }
@@ -409,8 +408,7 @@ impl Comment {
     fn told_as_trashed(&self, replies: u32) -> TrashedTold {
         TrashedTold {
             title: self.text().map(crate::quote::title_of).unwrap_or_default(),
-            reading_copy: self.about().and_then(crate::comments::reading_copy_of),
-            reply: self.is_reply(),
+            on: self.about().map(|about| about.subject()),
             replies,
             private: self.tells_nobody(),
         }

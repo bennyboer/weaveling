@@ -64,7 +64,8 @@ impl Kind {
 
 /// A scene, an idea or a comment in a project's trash, as the list keeps it: what it was called when it was deleted,
 /// the account that deleted it if an account did, when it was deleted, and until when it can be restored.
-/// A comment also says what else it was.
+/// A private thing is listed only to whoever deleted it. It also tells how many things went into the trash with it,
+/// and where it lay, if that is worth telling.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listed {
     pub kind: Kind,
@@ -74,18 +75,17 @@ pub struct Listed {
     pub deleted_by: Option<AccountId>,
     pub trashed_at: OffsetDateTime,
     pub until: OffsetDateTime,
-    pub comment: Option<TrashedComment>,
+    pub private: bool,
+    pub taken_along: u32,
+    pub within: Option<Within>,
 }
 
-/// What else a comment in the trash was: the reading copy it was given on, if any, whether it replies to another,
-/// how many replies wait with it, and whether its writer alone saw it.
-/// A comment its writer alone saw is listed to them alone, and only they could delete it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct TrashedComment {
-    pub reading_copy: Option<String>,
-    pub reply: bool,
-    pub replies: u32,
-    pub private: bool,
+/// Where a thing in the trash lay: another thing, by its kind and id, as the feature it belongs to names them.
+/// A comment lay in the reading copy it was given on, a reply in the comment it answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Within {
+    pub kind: String,
+    pub id: String,
 }
 
 /// Where a page of a project's trash starts: right after the thing deleted at this moment, of this kind and with this id.

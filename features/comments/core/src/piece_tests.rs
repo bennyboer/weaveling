@@ -1173,8 +1173,7 @@ fn comments_given_goes_into_the_trash_telling_what_names_it_and_comes_back_out()
             until: DRAFTED_AT + Duration::days(30),
             told: TrashedTold {
                 title: "Which boats?".to_owned(),
-                reading_copy: Some(ReadingCopyLink::from("copy_loom")),
-                reply: false,
+                on: Some(Subject::ReadingCopy(ReadingCopyLink::from("copy_loom"))),
                 replies: 2,
                 private: false,
             },

@@ -67,13 +67,13 @@ trashed-kind-scene = Cena
 trashed-kind-idea = Ideia
 trashed-kind-comment = Comentário
 trashed-comment-untitled = Um comentário sem texto
-trashed-comment-in = Em “{ $copy }”
-trashed-comment-reply = Uma resposta
-trashed-comment-replies = { $count ->
+trashed-within-reading-copy = Em “{ $copy }”
+trashed-within-comment = Uma resposta
+trashed-taken-along-comment = { $count ->
         [one] 1 resposta
        *[other] { $count } respostas
     }
-trashed-comment-only-me = Só você
+trashed-private = Só você
 trashed-by = Excluída por { $who }
 trash-delete-now = Excluir agora
 asked-delete-now = Excluir para sempre?

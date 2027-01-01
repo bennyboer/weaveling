@@ -1,6 +1,6 @@
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
-use trash_contract::{TrashedCommentDTO, TrashedDTO, kind};
+use trash_contract::{TrashedDTO, WithinDTO, kind};
 
 use crate::accounts::model::AccountId;
 use crate::members::model::Member;
@@ -26,10 +26,19 @@ impl TrashedKind {
             Self::Comment => "trashed-kind-comment",
         }
     }
+
+    /// How the things that went into the trash with one of this kind are counted, where any can.
+    pub fn taken_along(self) -> Option<&'static str> {
+        match self {
+            Self::Comment => Some("trashed-taken-along-comment"),
+            Self::Scene | Self::Idea => None,
+        }
+    }
 }
 
 /// A scene, an idea or a comment in a project's trash: what it was called, the account that deleted it
-/// if an account did, until when it can be restored, and for a comment what else it was.
+/// if an account did, until when it can be restored, whether only its deleter sees it, how many things went with it,
+/// and where it lay.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trashed {
     pub kind: TrashedKind,
@@ -37,25 +46,23 @@ pub struct Trashed {
     pub title: String,
     pub deleted_by: Option<AccountId>,
     pub until: OffsetDateTime,
-    pub comment: Option<TrashedComment>,
-}
-
-/// What else a comment in the trash was: the reading copy it was given on, whether it replied to another,
-/// how many replies it has, and whether only its writer saw it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct TrashedComment {
-    pub reading_copy: Option<ReadingCopyId>,
-    pub reply: bool,
-    pub replies: u32,
     pub private: bool,
+    pub taken_along: u32,
+    pub within: Option<Within>,
 }
 
-fn to_trashed_comment(told: TrashedCommentDTO) -> TrashedComment {
-    TrashedComment {
-        reading_copy: told.reading_copy.map(ReadingCopyId::from),
-        reply: told.reply,
-        replies: told.replies,
-        private: told.private,
+/// Where a thing in the trash lay, as far as the page tells it: in a reading copy, or in the comment a reply answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Within {
+    ReadingCopy(ReadingCopyId),
+    Comment,
+}
+
+fn to_within(told: WithinDTO) -> Option<Within> {
+    match told.kind.as_str() {
+        "reading_copy" => Some(Within::ReadingCopy(ReadingCopyId::from(told.id))),
+        "comment" => Some(Within::Comment),
+        _ => None,
     }
 }
 
@@ -71,7 +78,9 @@ pub fn to_trashed(told: TrashedDTO) -> Result<Trashed, ApiError> {
         title: told.title,
         deleted_by: told.deleted_by.map(AccountId::from),
         until: OffsetDateTime::parse(&told.until, &Rfc3339).map_err(|_| ApiError::Unexpected)?,
-        comment: told.comment.map(crate::trash::model::to_trashed_comment),
+        private: told.private,
+        taken_along: told.taken_along,
+        within: told.within.and_then(crate::trash::model::to_within),
     })
 }
 
@@ -127,7 +136,9 @@ mod tests {
             title: "Chapter One".to_owned(),
             deleted_by: deleted_by.map(str::to_owned),
             until: "2026-12-29T10:00:00Z".to_owned(),
-            comment: None,
+            private: false,
+            taken_along: 0,
+            within: None,
         }
     }
 
@@ -159,14 +170,14 @@ mod tests {
     }
 
     #[test]
-    fn a_comment_told_reads_with_its_copy_its_replies_and_whether_only_its_writer_saw_it() {
+    fn a_thing_told_reads_with_where_it_lay_what_went_with_it_and_whether_it_is_private() {
         // given: a private comment with two replies, on a copy, in the trash
         let comment = TrashedDTO {
-            comment: Some(TrashedCommentDTO {
-                reading_copy: Some("copy_1".to_owned()),
-                reply: false,
-                replies: 2,
-                private: true,
+            private: true,
+            taken_along: 2,
+            within: Some(WithinDTO {
+                kind: "reading_copy".to_owned(),
+                id: "copy_1".to_owned(),
             }),
             ..told(kind::COMMENT, Some("account_ada"))
         };
@@ -174,17 +185,35 @@ mod tests {
         // when: it is read
         let trashed = to_trashed(comment).expect("it reads");
 
-        // then: it is a comment, with what else it was
+        // then: it is a private comment, in the copy, with two things gone with it
         assert_eq!(trashed.kind, TrashedKind::Comment);
+        assert!(trashed.private);
+        assert_eq!(trashed.taken_along, 2);
         assert_eq!(
-            trashed.comment,
-            Some(TrashedComment {
-                reading_copy: Some(ReadingCopyId::from("copy_1".to_owned())),
-                reply: false,
-                replies: 2,
-                private: true,
-            })
+            trashed.within,
+            Some(Within::ReadingCopy(ReadingCopyId::from(
+                "copy_1".to_owned()
+            )))
         );
+    }
+
+    #[test]
+    fn a_thing_lying_where_the_page_tells_nothing_of_is_told_without_it() {
+        // given: a reply, and a thing lying in a board
+        let within = |kind: &str| TrashedDTO {
+            within: Some(WithinDTO {
+                kind: kind.to_owned(),
+                id: "thing_1".to_owned(),
+            }),
+            ..told(kind::COMMENT, None)
+        };
+
+        // expect: the reply lay in a comment, and the board is left out
+        assert_eq!(
+            to_trashed(within("comment")).expect("it reads").within,
+            Some(Within::Comment)
+        );
+        assert_eq!(to_trashed(within("board")).expect("it reads").within, None);
     }
 
     #[test]

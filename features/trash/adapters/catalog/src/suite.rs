@@ -4,7 +4,7 @@ use eventsourcing::AccountId;
 use time::OffsetDateTime;
 use tombstones::Tombstones;
 use transactions::{Transaction, Transactions};
-use trash_core::{After, CatalogError, Kind, Listed, ProjectLink, TrashList, TrashedComment};
+use trash_core::{After, CatalogError, Kind, Listed, ProjectLink, TrashList, Within};
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -110,7 +110,9 @@ fn a_thing(kind: Kind, id: &str, trashed_at: i64) -> Listed {
         deleted_by: Some(AccountId::from("account_ada")),
         trashed_at: clock::at(trashed_at),
         until: clock::at(trashed_at + 30_000),
-        comment: None,
+        private: false,
+        taken_along: 0,
+        within: None,
     }
 }
 
@@ -218,24 +220,20 @@ pub async fn a_thing_deleted_by_no_account_is_listed_without_one(
     assert_eq!(listed(list, "project_1").await, vec![idea]);
 }
 
-pub async fn a_comment_is_listed_with_what_else_it_was_and_a_private_one_to_its_writer_alone(
+pub async fn a_thing_is_listed_with_where_it_lay_and_what_went_with_it_and_a_private_one_to_its_deleter_alone(
     list: &Committing<'_, impl TrashList>,
 ) {
-    // given: a reply in the copy, with what else it was, and a private comment ada deleted
+    // given: a comment in a copy, with two replies gone with it, and a private comment ada deleted
     let reply = Listed {
-        comment: Some(TrashedComment {
-            reading_copy: Some("copy_1".to_owned()),
-            reply: true,
-            replies: 2,
-            private: false,
+        taken_along: 2,
+        within: Some(Within {
+            kind: "reading_copy".to_owned(),
+            id: "copy_1".to_owned(),
         }),
         ..a_thing(Kind::Comment, "comment_1", 2_000)
     };
     let private = Listed {
-        comment: Some(TrashedComment {
-            private: true,
-            ..TrashedComment::default()
-        }),
+        private: true,
         ..a_thing(Kind::Comment, "comment_2", 1_000)
     };
     put_in(list, &reply, 2).await;
@@ -407,7 +405,7 @@ macro_rules! conformance_tests {
         $crate::suite::conformance_case!($workbench, a_restored_thing_is_not_listed);
         $crate::suite::conformance_case!(
             $workbench,
-            a_comment_is_listed_with_what_else_it_was_and_a_private_one_to_its_writer_alone
+            a_thing_is_listed_with_where_it_lay_and_what_went_with_it_and_a_private_one_to_its_deleter_alone
         );
         $crate::suite::conformance_case!(
             $workbench,

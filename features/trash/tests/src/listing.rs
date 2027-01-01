@@ -5,7 +5,7 @@ use messaging::{Message, RoutingKey};
 use scenes_contract::{SceneDeletedDTO, SceneRestoredDTO, SceneTrashedDTO};
 use serde::Serialize;
 use serde_json::{Value, json};
-use trash_core::{Kind, Listed, ProjectLink, TrashList, TrashedComment};
+use trash_core::{Kind, Listed, ProjectLink, TrashList, Within};
 
 use crate::wiring::{PROJECT, Wired};
 
@@ -138,7 +138,9 @@ async fn an_idea_deleted_by_an_account_is_listed_with_its_title_who_deleted_it_a
             deleted_by: Some(AccountId::from("account_ada")),
             trashed_at: clock::at(1_000),
             until: clock::at(31_000),
-            comment: None,
+            private: false,
+            taken_along: 0,
+            within: None,
         }]
     );
 }
@@ -212,7 +214,9 @@ async fn a_scene_is_listed_until_it_is_restored_or_deleted_for_good() {
             deleted_by: Some(AccountId::from("account_ada")),
             trashed_at: clock::at(1_000),
             until: clock::at(31_000),
-            comment: None,
+            private: false,
+            taken_along: 0,
+            within: None,
         }]
     );
 
@@ -292,8 +296,7 @@ fn comment_trashed(version: u64, private: bool, at: i64) -> Message {
             "name": "TRASHED",
             "until": clock::text::serialize(clock::at(at + 30_000)),
             "title": "Which boats?",
-            "reading_copy": "copy_1",
-            "reply": false,
+            "on": "reading_copy:copy_1",
             "replies": 1,
             "private": private,
             "version": 1,
@@ -321,11 +324,11 @@ async fn a_comment_is_listed_with_what_else_it_was_until_it_is_restored() {
             deleted_by: Some(AccountId::from("account_ada")),
             trashed_at: clock::at(1_000),
             until: clock::at(31_000),
-            comment: Some(TrashedComment {
-                reading_copy: Some("copy_1".to_owned()),
-                reply: false,
-                replies: 1,
-                private: false,
+            private: false,
+            taken_along: 1,
+            within: Some(Within {
+                kind: "reading_copy".to_owned(),
+                id: "copy_1".to_owned(),
             }),
         }]
     );

@@ -5992,7 +5992,7 @@ test("a comment deleted comes back by the toast's undo, lies in the trash with w
   }).toPass();
   // then: it lists the comment by what it said, where it was given and its replies
   await expect(trash.getByText(/^Comment ·/)).toBeVisible();
-  await expect(trash.locator(".comment-told")).toContainText("In “As written” · 1 reply");
+  await expect(trash.locator(".told-beside")).toContainText("In “As written” · 1 reply");
 
   // when: it is restored there
   await trash.getByRole("button", { name: "Restore" }).click();

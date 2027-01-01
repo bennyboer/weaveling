@@ -92,8 +92,7 @@ fn to_event_dto(event: &CommentEvent) -> Option<CommentEventDTO> {
         CommentEvent::Trashed { until, told } => CommentEventDTO::Trashed {
             until: clock::text::serialize(*until),
             title: told.title.clone(),
-            reading_copy: told.reading_copy.as_ref().map(ToString::to_string),
-            reply: told.reply,
+            on: told.on.as_ref().map(to_subject_name),
             replies: told.replies,
             private: told.private,
         },

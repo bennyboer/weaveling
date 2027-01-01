@@ -7,25 +7,25 @@ use time::OffsetDateTime;
 use tombstones::{SqliteTombstones, Tombstones};
 use transactions::Transaction;
 use transactions::sqlite;
-use trash_core::{After, CatalogError, Kind, Listed, ProjectLink, TrashList, TrashedComment};
+use trash_core::{After, CatalogError, Kind, Listed, ProjectLink, TrashList, Within};
 
 const NOTE: &str = "
     INSERT INTO trash_list (kind, id, project, version, title, deleted_by, trashed_at, kept_until,
-                            reading_copy, reply, replies, private)
+                            private, taken_along, within_kind, within_id)
     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12
     WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = ?1 AND id = ?2)
     ON CONFLICT (kind, id) DO UPDATE
     SET project = excluded.project, version = excluded.version, title = excluded.title,
         deleted_by = excluded.deleted_by, trashed_at = excluded.trashed_at, kept_until = excluded.kept_until,
-        reading_copy = excluded.reading_copy, reply = excluded.reply, replies = excluded.replies,
-        private = excluded.private
+        private = excluded.private, taken_along = excluded.taken_along,
+        within_kind = excluded.within_kind, within_id = excluded.within_id
     WHERE trash_list.version < excluded.version
 ";
 
 const FORGET: &str = "DELETE FROM trash_list WHERE kind = ?1 AND id = ?2";
 
 const IN_PROJECT: &str = "
-    SELECT kind, id, project, title, deleted_by, trashed_at, kept_until, reading_copy, reply, replies, private
+    SELECT kind, id, project, title, deleted_by, trashed_at, kept_until, private, taken_along, within_kind, within_id
     FROM trash_list
     WHERE project = ?1 AND trashed_at IS NOT NULL
     AND (private IS NOT TRUE OR deleted_by IS ?6)
@@ -70,6 +70,7 @@ fn moment(row: &SqliteRow, column: &str) -> Result<OffsetDateTime, CatalogError>
 fn listed_from(row: &SqliteRow) -> Result<Listed, CatalogError> {
     let kind: String = row.try_get("kind").map_err(CatalogError::backend)?;
     let project: String = row.try_get("project").map_err(CatalogError::backend)?;
+    let taken_along: Option<i64> = row.try_get("taken_along").map_err(CatalogError::backend)?;
 
     Ok(Listed {
         kind: Kind::named(&kind).ok_or_else(|| {
@@ -86,27 +87,21 @@ fn listed_from(row: &SqliteRow) -> Result<Listed, CatalogError> {
             .map(AccountId::from),
         trashed_at: moment(row, "trashed_at")?,
         until: moment(row, "kept_until")?,
-        comment: (kind == Kind::Comment.as_str())
-            .then(|| comment_from(row))
-            .transpose()?,
-    })
-}
-
-fn comment_from(row: &SqliteRow) -> Result<TrashedComment, CatalogError> {
-    let replies: Option<i64> = row.try_get("replies").map_err(CatalogError::backend)?;
-
-    Ok(TrashedComment {
-        reading_copy: row.try_get("reading_copy").map_err(CatalogError::backend)?,
-        reply: row
-            .try_get::<Option<bool>, _>("reply")
-            .map_err(CatalogError::backend)?
-            .unwrap_or_default(),
-        replies: u32::try_from(replies.unwrap_or_default()).map_err(CatalogError::backend)?,
         private: row
             .try_get::<Option<bool>, _>("private")
             .map_err(CatalogError::backend)?
             .unwrap_or_default(),
+        taken_along: u32::try_from(taken_along.unwrap_or_default())
+            .map_err(CatalogError::backend)?,
+        within: within_from(row)?,
     })
+}
+
+fn within_from(row: &SqliteRow) -> Result<Option<Within>, CatalogError> {
+    let kind: Option<String> = row.try_get("within_kind").map_err(CatalogError::backend)?;
+    let id: Option<String> = row.try_get("within_id").map_err(CatalogError::backend)?;
+
+    Ok(kind.zip(id).map(|(kind, id)| Within { kind, id }))
 }
 
 impl SqliteTrashList {
@@ -119,7 +114,7 @@ impl SqliteTrashList {
         version: u64,
         listed: Option<&Listed>,
     ) -> Result<(), CatalogError> {
-        let comment = listed.and_then(|listed| listed.comment.as_ref());
+        let within = listed.and_then(|listed| listed.within.as_ref());
         sqlx::query(NOTE)
             .bind(kind.as_str())
             .bind(id)
@@ -133,14 +128,10 @@ impl SqliteTrashList {
             )
             .bind(listed.map(|listed| clock::in_microseconds(listed.trashed_at)))
             .bind(listed.map(|listed| clock::in_microseconds(listed.until)))
-            .bind(
-                listed
-                    .and_then(|listed| listed.comment.as_ref())
-                    .and_then(|comment| comment.reading_copy.as_deref()),
-            )
-            .bind(comment.map(|comment| comment.reply))
-            .bind(comment.map(|comment| i64::from(comment.replies)))
-            .bind(comment.map(|comment| comment.private))
+            .bind(listed.map(|listed| listed.private))
+            .bind(listed.map(|listed| i64::from(listed.taken_along)))
+            .bind(within.map(|within| within.kind.as_str()))
+            .bind(within.map(|within| within.id.as_str()))
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;

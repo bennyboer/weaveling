@@ -127,8 +127,7 @@ enum StoredCommentEvent {
 struct StoredTrashedTold {
     title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    reading_copy: Option<String>,
-    reply: bool,
+    on: Option<StoredSubject>,
     replies: u32,
     private: bool,
 }
@@ -137,23 +136,26 @@ impl From<&TrashedTold> for StoredTrashedTold {
     fn from(told: &TrashedTold) -> Self {
         Self {
             title: told.title.clone(),
-            reading_copy: told.reading_copy.as_ref().map(ToString::to_string),
-            reply: told.reply,
+            on: told.on.as_ref().map(StoredSubject::from),
             replies: told.replies,
             private: told.private,
         }
     }
 }
 
-impl From<StoredTrashedTold> for TrashedTold {
-    fn from(stored: StoredTrashedTold) -> Self {
-        Self {
+impl TryFrom<StoredTrashedTold> for TrashedTold {
+    type Error = Unreadable;
+
+    fn try_from(stored: StoredTrashedTold) -> Result<Self, Unreadable> {
+        Ok(Self {
             title: stored.title,
-            reading_copy: stored.reading_copy.map(ReadingCopyLink::from),
-            reply: stored.reply,
+            on: stored
+                .on
+                .map(|subject| Subject::try_from(subject).map_err(|_| Unreadable))
+                .transpose()?,
             replies: stored.replies,
             private: stored.private,
-        }
+        })
     }
 }
 
@@ -717,7 +719,7 @@ impl TryFrom<StoredCommentEvent> for CommentEvent {
             StoredCommentEvent::MarkedNotDone => Self::MarkedNotDone,
             StoredCommentEvent::Trashed { until, told } => Self::Trashed {
                 until: moment(&until)?,
-                told: TrashedTold::from(told),
+                told: TrashedTold::try_from(told)?,
             },
             StoredCommentEvent::Restored => Self::Restored,
             StoredCommentEvent::Deleted => Self::Deleted,
@@ -849,8 +851,7 @@ mod tests {
                 until: AT + Duration::days(30),
                 told: TrashedTold {
                     title: "Which boats?".to_owned(),
-                    reading_copy: Some(ReadingCopyLink::from("copy_loom")),
-                    reply: false,
+                    on: Some(Subject::ReadingCopy(ReadingCopyLink::from("copy_loom"))),
                     replies: 2,
                     private: true,
                 },

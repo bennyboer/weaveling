@@ -6,7 +6,7 @@ use axum::{Extension, Json};
 use eventsourcing::Agent;
 use serde::Deserialize;
 use serving::Problem;
-use trash_contract::{PAGE, TrashPageDTO, TrashedCommentDTO, TrashedDTO, refused};
+use trash_contract::{PAGE, TrashPageDTO, TrashedDTO, WithinDTO, refused};
 use trash_core::{After, Listed, TrashCore, TrashError};
 
 pub fn router(trash: TrashCore) -> Routes {
@@ -61,11 +61,11 @@ fn to_dto(listed: &Listed) -> TrashedDTO {
         title: listed.title.clone(),
         deleted_by: listed.deleted_by.as_ref().map(ToString::to_string),
         until: clock::text::serialize(listed.until),
-        comment: listed.comment.as_ref().map(|comment| TrashedCommentDTO {
-            reading_copy: comment.reading_copy.clone(),
-            reply: comment.reply,
-            replies: comment.replies,
-            private: comment.private,
+        private: listed.private,
+        taken_along: listed.taken_along,
+        within: listed.within.as_ref().map(|within| WithinDTO {
+            kind: within.kind.clone(),
+            id: within.id.clone(),
         }),
     }
 }

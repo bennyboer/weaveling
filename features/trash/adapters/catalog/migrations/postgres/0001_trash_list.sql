@@ -7,10 +7,10 @@ CREATE TABLE trash_list (
     deleted_by  TEXT COLLATE "C",
     trashed_at  BIGINT,
     kept_until  BIGINT,
-    reading_copy TEXT COLLATE "C",
-    reply       BOOLEAN,
-    replies     BIGINT,
     private     BOOLEAN,
+    taken_along BIGINT,
+    within_kind TEXT COLLATE "C",
+    within_id   TEXT COLLATE "C",
     PRIMARY KEY (kind, id)
 );
 

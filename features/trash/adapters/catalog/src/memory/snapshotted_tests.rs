@@ -16,7 +16,9 @@ fn listed(kind: Kind, id: &str, trashed_at: i64) -> Listed {
         deleted_by: Some(AccountId::from("account_ada")),
         trashed_at: clock::at(trashed_at),
         until: clock::at(trashed_at + 1_000),
-        comment: None,
+        private: false,
+        taken_along: 0,
+        within: None,
     }
 }
 

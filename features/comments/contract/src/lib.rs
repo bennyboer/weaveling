@@ -72,16 +72,15 @@ pub enum CommentEventDTO {
     #[serde(rename = "MARKED_NOT_DONE")]
     MarkedNotDone,
     /// It went into the project's trash until the time told, in RFC 3339. What the trash lists it by goes with it:
-    /// the start of what it said, the reading copy it was given on, whether it replies to another,
+    /// the start of what it said, what it was given on as `subjects=` names it (`reading_copy:<id>`, or for a reply
+    /// `comment:<id>`, the comment it answers),
     /// how many replies wait with it, and whether its writer alone saw it, who alone finds it listed then.
     #[serde(rename = "TRASHED")]
     Trashed {
         until: String,
         title: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        reading_copy: Option<String>,
-        #[serde(default)]
-        reply: bool,
+        on: Option<String>,
         #[serde(default)]
         replies: u32,
         #[serde(default)]
