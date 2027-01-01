@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use comments_contract::{GivenCommentChangeDTO, SubjectDTO};
-use comments_core::{CommentId, CommentsFollowers, Hearers, ProjectLink, Subject};
+use comments_core::{CommentId, CommentsFollowers, ProjectLink, Subject};
 use live::Teller;
 use transactions::Transaction;
 
@@ -24,19 +24,12 @@ impl TellingFollowers {
         transaction: &mut Transaction,
         project: &ProjectLink,
         piece: &CommentId,
-        hearers: &Hearers,
         change: GivenCommentChangeDTO,
     ) {
-        let channel = match hearers {
-            Hearers::TheProject => GivenCommentChanges::in_project(project.clone()),
-            Hearers::ItsWriterAlone(writer) => {
-                GivenCommentChanges::heard_by(project.clone(), writer)
-            }
-        };
-        let (teller, piece) = (self.teller.clone(), piece.to_string());
+        let (teller, project, piece) = (self.teller.clone(), project.clone(), piece.to_string());
 
         transaction.after_commit(async move {
-            teller.tell(channel, &piece, change);
+            teller.tell(GivenCommentChanges(project), &piece, change);
         });
     }
 }
@@ -48,13 +41,11 @@ impl CommentsFollowers for TellingFollowers {
         project: &ProjectLink,
         piece: &CommentId,
         subject: &Subject,
-        hearers: &Hearers,
     ) {
         self.told(
             transaction,
             project,
             piece,
-            hearers,
             GivenCommentChangeDTO::Changed {
                 subject: to_subject_name(subject),
             },
@@ -67,13 +58,11 @@ impl CommentsFollowers for TellingFollowers {
         project: &ProjectLink,
         piece: &CommentId,
         subject: &Subject,
-        hearers: &Hearers,
     ) {
         self.told(
             transaction,
             project,
             piece,
-            hearers,
             GivenCommentChangeDTO::Gone {
                 subject: to_subject_name(subject),
             },

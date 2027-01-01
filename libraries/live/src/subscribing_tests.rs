@@ -171,15 +171,6 @@ fn served_with(broadcaster: Broadcaster<String>) -> Live {
             |about| about.get("of").cloned(),
             gate.clone(),
         )),
-        Arc::new(
-            GatedTopic::new(
-                "gated-with-their-own",
-                broadcaster.clone(),
-                |about| about.get("of").cloned(),
-                gate.clone(),
-            )
-            .also_hearing_their_own(|channel, agent| format!("{channel}:{agent:?}")),
-        ),
         Arc::new(Refusing("failing", Refused::Failed)),
     ]);
 
@@ -247,30 +238,6 @@ async fn a_subscription_hears_its_own_frames_under_its_id_and_no_others() {
     // then: it hears its own under its id
     assert_eq!(socket.told().await, framed("a", "mine", 2));
     // and: nothing else
-    socket.nothing().await;
-}
-
-#[tokio::test]
-async fn a_gated_subscription_hears_its_channel_and_the_followers_own_beside_it_and_no_other() {
-    // given: a subscription to a topic that lets each follower hear their own channel too
-    let live = served();
-    let mut socket = opened(&live).await;
-    subscribe(&mut socket, "a", "gated-with-their-own", "board").await;
-
-    // when: frames are told for someone else, for everyone, and for the follower alone
-    live.broadcaster.tell(
-        "board:Account(AccountId(\"bea\"))".to_owned(),
-        frame("bea", 1),
-    );
-    live.broadcaster
-        .tell("board".to_owned(), frame("everyone", 2));
-    live.broadcaster
-        .tell("board:Local".to_owned(), frame("follower", 3));
-
-    // then: it hears what is for everyone and what is for the follower, in the order told
-    assert_eq!(socket.told().await, framed("a", "everyone", 2));
-    assert_eq!(socket.told().await, framed("a", "follower", 3));
-    // and: nothing of what is for someone else
     socket.nothing().await;
 }
 

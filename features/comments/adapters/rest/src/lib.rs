@@ -1,3 +1,4 @@
+mod following;
 mod telling;
 mod transformer;
 
@@ -26,7 +27,7 @@ use comments_core::{
     Status, Subject, Visibility,
 };
 use eventsourcing::Agent;
-use live::{About, AccessWatch, Broadcaster, Gate, GatedTopic, Topic};
+use live::{About, AccessWatch, Broadcaster, Gate, Topic};
 use serde::Deserialize;
 use serving::Problem;
 
@@ -47,67 +48,28 @@ impl Gate for ReadersGate {
     }
 }
 
-/// The changes to the comments given in one project: those everyone following it hears,
-/// or those one writer alone hears, of the comments only they see, named as `given_by=` names them.
+/// The changes to the comments given in one project.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct GivenCommentChanges {
-    #[serde(with = "live::as_text")]
-    pub project: ProjectLink,
-    pub heard_by_writer_alone: Option<String>,
-}
-
-impl GivenCommentChanges {
-    /// What everyone following `project` hears.
-    pub fn in_project(project: ProjectLink) -> Self {
-        Self {
-            project,
-            heard_by_writer_alone: None,
-        }
-    }
-
-    /// What `writer` alone hears in `project`, of the comments only they see.
-    pub fn heard_by(project: ProjectLink, writer: &Agent) -> Self {
-        Self {
-            project,
-            heard_by_writer_alone: Some(transformer::writer_named(writer)),
-        }
-    }
-}
+pub struct GivenCommentChanges(#[serde(with = "live::as_text")] pub ProjectLink);
 
 impl Display for GivenCommentChanges {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        Display::fmt(&self.project, f)
+        Display::fmt(&self.0, f)
     }
 }
 
 fn given_comments_changes_of(about: &About) -> Option<GivenCommentChanges> {
     about
         .get("project")
-        .map(|project| GivenCommentChanges::in_project(ProjectLink::from(project.as_str())))
+        .map(|project| GivenCommentChanges(ProjectLink::from(project.as_str())))
 }
 
-fn heard_by_the_follower_alone(
-    followed: &GivenCommentChanges,
-    follower: &Agent,
-) -> GivenCommentChanges {
-    GivenCommentChanges::heard_by(followed.project.clone(), follower)
-}
-
-/// Whoever may read a project follows the comments given in it under `comments`, about `{ project }`,
-/// and hears beside them of the comments only they see.
+/// Whoever may read a project follows the comments given in it under `comments`, about `{ project }`.
 pub fn topic(
     comments: CommentsCore,
     broadcaster: Broadcaster<GivenCommentChanges>,
 ) -> Arc<dyn Topic> {
-    Arc::new(
-        GatedTopic::new(
-            "comments",
-            broadcaster,
-            given_comments_changes_of,
-            Arc::new(ReadersGate(comments)),
-        )
-        .also_hearing_their_own(heard_by_the_follower_alone),
-    )
+    Arc::new(following::CommentsTopic::new(comments, broadcaster))
 }
 
 pub fn router(comments: CommentsCore) -> Routes {

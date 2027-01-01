@@ -77,14 +77,12 @@ impl Admission {
 }
 
 /// The topic of a feature that only needs a gate.
-/// Each subscription listens to one channel, which `channel_of` derives from what the subscription is about,
-/// and, where the topic says so, to a channel of the follower's own beside it.
+/// Each subscription listens to one channel, which `channel_of` derives from what the subscription is about.
 /// It listens only while the gate lets it in.
 pub struct GatedTopic<C> {
     named: &'static str,
     broadcaster: Broadcaster<C>,
     channel_of: fn(&About) -> Option<C>,
-    own_channel_of: Option<fn(&C, &Agent) -> C>,
     gate: Arc<dyn Gate>,
 }
 
@@ -99,16 +97,8 @@ impl<C: Channel> GatedTopic<C> {
             named,
             broadcaster,
             channel_of,
-            own_channel_of: None,
             gate,
         }
-    }
-
-    /// Lets each follower also hear a channel of its own, as `own_channel_of` derives it from the channel
-    /// followed and the follower, for what only that follower may hear of it.
-    pub fn also_hearing_their_own(mut self, own_channel_of: fn(&C, &Agent) -> C) -> Self {
-        self.own_channel_of = Some(own_channel_of);
-        self
     }
 }
 
@@ -123,11 +113,7 @@ impl<C: Channel + Display> Topic for GatedTopic<C> {
             return Err(Refused::NotThere);
         };
         let about = channel.to_string();
-        let channels = match self.own_channel_of {
-            Some(own_channel_of) => vec![own_channel_of(&channel, agent), channel],
-            None => vec![channel],
-        };
-        let hearing = self.broadcaster.hear_any(channels);
+        let hearing = self.broadcaster.hear(channel);
         let admission = admitted(self.gate.clone(), agent, &about).await?;
 
         Ok(Subscribed::hearing(hearing).while_admitted(admission))

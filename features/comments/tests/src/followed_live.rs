@@ -152,7 +152,7 @@ async fn a_comment_only_its_writer_sees_is_told_to_them_alone_and_to_the_others_
         (&json!(mine.id), &json!("gone"))
     );
     bea.nothing().await;
-    // and: ada hears it gone from what everyone hears, and changed in what she alone hears
+    // and: ada hears it gone, then changed, so her own screen asks for it again
     assert_eq!(ada_following.frame().await["event"]["kind"], "gone");
     assert_eq!(ada_following.frame().await["event"]["kind"], "changed");
 
@@ -161,7 +161,7 @@ async fn a_comment_only_its_writer_sees_is_told_to_them_alone_and_to_the_others_
         .await
         .assert_status_no_content();
 
-    // then: only ada is told
+    // then: only ada is told it went into the trash
     assert_eq!(ada_following.frame().await["event"]["kind"], "changed");
     bea.nothing().await;
 }
@@ -202,9 +202,11 @@ async fn a_reply_is_told_of_as_given_on_the_comment_it_replies_to() {
     // when: otto deletes it for good
     support::deleted_for_good(&otto, &reply.id).await;
 
-    // then: bea is told it changed as it went into the trash, then that it is gone from the comment
-    assert_eq!(bea.frame().await["event"]["kind"], "changed");
-    let frame = bea.frame().await;
+    // then: bea is told it is gone from the comment, once told it went into the trash if it was still there to hear of
+    let mut frame = bea.frame().await;
+    if frame["event"]["kind"] == "changed" {
+        frame = bea.frame().await;
+    }
     assert_eq!(frame["of"], reply.id);
     assert_eq!(
         frame["event"],

@@ -7,9 +7,8 @@ use crate::comments;
 use crate::comments::CommentsCore;
 use crate::comments::sweeping::Settling;
 use crate::error::CommentsError;
-use crate::following::Hearers;
 use crate::id::CommentId;
-use crate::piece::Deleter;
+use crate::piece::{Deleter, Visibility};
 
 /// What cataloguing a piece found: kept as it stands, about something gone, to be erased,
 /// or written by a writer who is gone, to be settled as they asked.
@@ -24,8 +23,7 @@ impl CommentsCore {
     /// Keeps a piece in the catalog as its events now leave it, or forgets it once it is deleted;
     /// the listener of its events calls this, apart from the transaction the piece changed in.
     /// Whoever follows its project live is told once it is committed, where it was given and not a draft,
-    /// so they ask again only once the catalog shows the change. A piece only its writer sees is told to them alone,
-    /// and one narrowed to them is told to the others as gone. A piece kept already as it stands changes nothing
+    /// so they ask again only once the catalog shows the change; a piece kept already as it stands changes nothing
     /// and is told to nobody, as several events of one change are each heard.
     /// A piece of a writer who is gone, not settled yet as they asked, was missed by the sweep that went before:
     /// words to be erased are not kept, and either way it is found to be settled.
@@ -71,7 +69,6 @@ impl CommentsCore {
                 Catalogued::Kept
             };
             let withheld = orphaned || settling == Some(Settling::Erase);
-            let kept = self.comments.piece(Some(&mut *transaction), piece).await?;
             let Some(catalogued) = CataloguedComment::of(*piece, &standing.state)
                 .filter(|_| !standing.state.is_deleted() && !withheld)
             else {
@@ -79,51 +76,39 @@ impl CommentsCore {
                 if !standing.state.is_draft()
                     && let Some(subject) = forgotten
                 {
-                    let hearers = match &kept {
-                        Some(kept) => Hearers::of(kept.visibility, &kept.written_by),
-                        None => {
-                            Hearers::of(standing.state.visibility(), standing.state.written_by())
-                        }
-                    };
                     self.followers.given_gone(
                         transaction,
                         standing.state.project(),
                         piece,
                         &subject,
-                        &hearers,
                     );
                 }
 
                 return Ok(found);
             };
-            if kept.as_ref() == Some(&catalogued) {
+            let before = self.comments.piece(Some(&mut *transaction), piece).await?;
+            if before.as_ref() == Some(&catalogued) {
                 return Ok(found);
             }
             self.comments.keep(transaction, &catalogued).await?;
+            let narrowed_to_its_writer = catalogued.visibility == Visibility::Private
+                && before.is_some_and(|before| {
+                    !before.is_draft() && before.visibility != Visibility::Private
+                });
+            if narrowed_to_its_writer {
+                self.followers.given_gone(
+                    transaction,
+                    &catalogued.project,
+                    &catalogued.id,
+                    &catalogued.about.subject(),
+                );
+            }
             if !catalogued.is_draft() {
-                let hearers = Hearers::of(catalogued.visibility, &catalogued.written_by);
-                let subject = catalogued.about.subject();
-                if let Some(heard_before) = kept
-                    .filter(|kept| !kept.is_draft())
-                    .map(|kept| Hearers::of(kept.visibility, &kept.written_by))
-                    .filter(|heard_before| {
-                        heard_before == &Hearers::TheProject && heard_before != &hearers
-                    })
-                {
-                    self.followers.given_gone(
-                        transaction,
-                        &catalogued.project,
-                        &catalogued.id,
-                        &subject,
-                        &heard_before,
-                    );
-                }
                 self.followers.given_changed(
                     transaction,
                     &catalogued.project,
                     &catalogued.id,
-                    &subject,
-                    &hearers,
+                    &catalogued.about.subject(),
                 );
             }
 

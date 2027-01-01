@@ -26,9 +26,9 @@ pub struct Broadcaster<C> {
     told: Sender<Told<C>>,
 }
 
-/// The frames sent on some channels, starting from when the listening began.
+/// The frames sent on one channel, starting from when the listening began.
 pub struct Hearing<C> {
-    channels: Vec<C>,
+    channel: C,
     told: Receiver<Told<C>>,
 }
 
@@ -63,13 +63,8 @@ impl<C: Channel> Broadcaster<C> {
     }
 
     pub fn hear(&self, channel: C) -> Hearing<C> {
-        self.hear_any(vec![channel])
-    }
-
-    /// The frames sent on any of `channels`, so one follower hears what each of them carries, in the order told.
-    pub fn hear_any(&self, channels: Vec<C>) -> Hearing<C> {
         Hearing {
-            channels,
+            channel,
             told: self.told.subscribe(),
         }
     }
@@ -101,7 +96,7 @@ impl<C: Channel> Frames for Hearing<C> {
         loop {
             match self.told.recv().await {
                 Ok(told) => {
-                    if self.channels.contains(&told.channel) {
+                    if told.channel == self.channel {
                         return Some(told.frame);
                     }
                 }
@@ -138,23 +133,6 @@ mod tests {
 
         // then: it hears only its own
         assert_eq!(soon(&mut mine).await.as_deref(), Some("mine"));
-    }
-
-    #[tokio::test]
-    async fn a_hearer_of_several_channels_hears_each_of_them_and_no_other() {
-        // given: someone hearing two channels
-        let broadcaster = Broadcaster::new();
-        let mut both = broadcaster.hear_any(vec!["project_1", "project_1:ada"]);
-
-        // when: something is told on another channel, then on each of its own
-        broadcaster.tell("project_1:bea", "bea's".to_owned());
-        broadcaster.tell("project_1", "everyone's".to_owned());
-        broadcaster.tell("project_1:ada", "ada's".to_owned());
-
-        // then: it hears its own two, in the order told
-        assert_eq!(soon(&mut both).await.as_deref(), Some("everyone's"));
-        assert_eq!(soon(&mut both).await.as_deref(), Some("ada's"));
-        assert_eq!(soon(&mut both).await, None);
     }
 
     #[tokio::test]

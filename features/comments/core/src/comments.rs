@@ -23,6 +23,7 @@ pub(crate) mod sweeping;
 mod trashing;
 mod watching;
 
+use std::str::FromStr;
 use std::sync::Arc;
 
 use ::access::AccessAuthorizer;
@@ -45,6 +46,7 @@ use crate::catalog::{
 };
 use crate::error::CommentsError;
 use crate::following::CommentsFollowers;
+use crate::id::CommentId;
 use crate::link::ReadingCopyLink;
 use crate::piece::CommentEvent;
 use crate::service::CommentsService;
@@ -236,6 +238,21 @@ impl CommentsCore {
     /// Whether the agent may follow a project's comments live: whoever may read the project may.
     pub async fn may_follow(&self, project: &str, agent: &Agent) -> Result<bool, CommentsError> {
         Ok(self.authorizer.may(None, agent, Act::Read, project).await?)
+    }
+
+    /// Whether a follower of the project's comments may hear that a comment changed: not of someone else's comment
+    /// for themselves alone, nor of one that is not kept. It reads the one comment from the catalog and nothing else,
+    /// as it is asked for every change and every follower.
+    pub async fn may_hear_of(&self, comment: &str, agent: &Agent) -> Result<bool, CommentsError> {
+        let Ok(id) = CommentId::from_str(comment) else {
+            return Ok(false);
+        };
+
+        Ok(self
+            .comments
+            .piece(None, &id)
+            .await?
+            .is_some_and(|piece| piece.is_found_by(agent)))
     }
 
     pub fn watch_access(&self, project: &str) -> AccessWatch {

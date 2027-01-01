@@ -29,7 +29,7 @@ pub use comments::{
     REPLIES_PER_COMMENT, ReadingCopyParts, Remembered, Status,
 };
 pub use error::CommentsError;
-pub use following::{CommentsFollowers, Hearers, NobodyFollows};
+pub use following::{CommentsFollowers, NobodyFollows};
 pub use id::{CommentId, SubmissionId};
 pub use link::{KnownProjectGuestLink, ProjectLink, ReadingCopyLink, SceneLink, SectionLink};
 pub use piece::{
