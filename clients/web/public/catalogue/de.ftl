@@ -191,7 +191,7 @@ refused-feedback-giver-unknown = Feedback wird lokal oder von einem Konto gegebe
 refused-feedback-reading-copy-closed = Diese Lesekopie ist geschlossen, darin kann kein Feedback mehr gegeben werden.
 refused-feedback-reading-copy-unknown = Diese Lesekopie wird noch eingerichtet. Versuche es gleich noch einmal.
 refused-feedback-marked-by-authors = Nur die Autor:innen und Eigentümer:innen des Projekts markieren Feedback als erledigt.
-refused-feedback-remarked-by-authors = Nur die Autor:innen und Eigentümer:innen des Projekts hinterlassen Anmerkungen.
+refused-feedback-remarked-by-authors = Nur die Autor:innen und Eigentümer:innen des Projekts schreiben Kommentare für die Lesenden.
 refused-feedback-reply-not-marked = Eine Antwort wird nie als erledigt markiert; markiere stattdessen den Kommentar, auf den sie antwortet.
 refused-feedback-mention-unknown = Erwähnt werden kann nur, wer im Projekt ist.
 refused-guests-purpose-blank = Sag, wofür der Link ist.
@@ -479,7 +479,7 @@ copy-by-a-former-member = Ein ehemaliges Mitglied
 feedback = Feedback
 feedback-nothing-yet = Zu dieser Kopie wurde noch nichts gesagt.
 feedback-nobody-reads = Noch liest niemand diese Kopie
-feedback-nobody-reads-remarks = Bevor du sie teilst, kannst du Anmerkungen für deine Leser hinterlassen. Erkläre eine Entscheidung oder bitte um genaues Feedback. Markiere eine Stelle und wähle Anmerken.
+feedback-nobody-reads-comment-first = Bevor du sie teilst, kannst du Kommentare für deine Lesenden hinterlassen. Erkläre eine Entscheidung oder bitte um genaues Feedback. Markiere eine Stelle, wähle Kommentieren und dann Die Lesenden.
 feedback-your-drafts = Deine Entwürfe · { $count }
 feedback-your-drafts-named = Deine Entwürfe
 feedback-drafts-only-you = nur du siehst sie
@@ -510,26 +510,18 @@ feedback-submit = { $count ->
        *[other] { $count } Kommentare abschicken
     }
 feedback-submit-hint = Sobald du sie abschickst, sehen alle im Projekt sie.
+feedback-submit-hint-readers = Sobald du sie abschickst, sehen die Mitglieder sie. Die für die Lesenden sehen alle Lesenden dieser Kopie, auch Gäste.
 feedback-reply-read-by-the-guest = { $guest } ist Gast und liest deine Antwort mit.
 feedback-reply-reaches-guests-named = Gäste dieser Kopie sehen deine Antwort nur, wenn du sie mit @ nennst.
 feedback-reply-seen-by-authors = Nur du und die Autor:innen sehen deine Antwort.
-feedback-submit-hint-remarks = Sobald du sie abschickst, gehen die Kommentare ans Projekt und die Anmerkungen an alle Lesenden dieser Kopie, auch an Gäste.
-feedback-submit-fate-remarks = Anmerkungen sehen alle Lesenden dieser Kopie, auch Gäste.
-feedback-submit-remarks = { $count ->
-        [one] 1 Anmerkung abschicken
-       *[other] { $count } Anmerkungen abschicken
-    }
-feedback-submit-both = { $comments ->
-        [one] 1 Kommentar
-       *[other] { $comments } Kommentare
-    } und { $remarks ->
-        [one] 1 Anmerkung
-       *[other] { $remarks } Anmerkungen
-    } abschicken
 feedback-submit-asked = Feedback abschicken?
 feedback-submit-fate = { $count ->
         [one] Sobald du ihn abschickst, sehen alle im Projekt deinen Kommentar. Du kannst ihn danach noch ändern oder löschen.
        *[other] Sobald du sie abschickst, sehen alle im Projekt deine { $count } Kommentare. Du kannst sie danach noch ändern oder löschen.
+    }
+feedback-submit-fate-readers = { $count ->
+        [one] Deinen Kommentar für die Lesenden sehen alle Lesenden dieser Kopie, auch Gäste.
+       *[other] Deine { $count } Kommentare für die Lesenden sehen alle Lesenden dieser Kopie, auch Gäste.
     }
 feedback-submit-cancel = Noch nicht
 feedback-given = Feedback · { $count }
@@ -780,8 +772,8 @@ share-now = Direkt mit Lesern teilen
 share-now-hint = Alle Genannten bekommen einen eigenen Link. Er kommt per Mail oder als Benachrichtigung, wenn sie ein Konto haben.
 share-now-hint-no-mail = Diese Instanz verschickt keine Mails. Du kannst nur bekannte Gäste mit Konto wählen. Sie bekommen eine Benachrichtigung.
 share-now-unreachable = Diese Instanz verschickt keine Mails und kein bekannter Gast hat ein Konto. Noch kann niemand eingeladen werden.
-share-only-make = Nur erstellen, ich möchte vorher Anmerkungen hinzufügen
-share-only-make-hint = Noch wird niemand eingeladen. Teile die Kopie über ihr Menü, wenn deine Anmerkungen fertig sind.
+share-only-make = Nur erstellen, ich möchte vorher kommentieren
+share-only-make-hint = Noch wird niemand eingeladen. Teile die Kopie über ihr Menü, wenn deine Kommentare fertig sind.
 share-made-invited = { $count ->
         [one] Die Kopie ist erstellt und 1 Person ist eingeladen.
        *[other] Die Kopie ist erstellt und { $count } Personen sind eingeladen.
@@ -1358,11 +1350,6 @@ notice-feedback-given-comments = { $count ->
         [one] 1 Kommentar
        *[other] { $count } Kommentare
     }
-notice-feedback-given-remarks = { $count ->
-        [one] 1 Anmerkung
-       *[other] { $count } Anmerkungen
-    }
-notice-feedback-given-both = { $comments } und { $remarks }
 notice-feedback-open = Feedback anzeigen
 notice-replied-by = { $by } hat auf einen Kommentar in { $project } geantwortet.
 notice-replied = Jemand hat auf einen Kommentar in { $project } geantwortet.
@@ -1376,7 +1363,7 @@ notification-settings-mail-to = Mails gehen an { $email }, die Adresse, mit der 
 notification-settings-mentioned = Jemand erwähnt dich
 notification-settings-mentioned-hint = In einem Kommentar oder einer Antwort
 notification-settings-feedback = Feedback zu etwas, das du beobachtest
-notification-settings-feedback-hint = Kommentare und Anmerkungen. Was du erstellst, beobachtest du automatisch.
+notification-settings-feedback-hint = Kommentare für die Mitglieder und für die Lesenden. Was du erstellst, beobachtest du automatisch.
 notification-settings-replied = Antworten auf etwas, das du beobachtest
 notification-settings-replied-hint = Auf deine Kommentare, und wo du geantwortet hast
 notification-settings-shared = Etwas wird mit dir geteilt

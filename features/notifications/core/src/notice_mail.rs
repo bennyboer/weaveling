@@ -263,7 +263,7 @@ fn told(
     }
 }
 
-/// How much a submission of feedback held: its comments and its remarks.
+/// How much a submission of feedback held: its comments for the members, and those for the readers.
 struct Given {
     comments: u32,
     remarks: u32,
@@ -301,16 +301,11 @@ fn feedback_given(
         1 => wording.say(one, &[]),
         _ => wording.say(many, &[("count", &count.to_string())]),
     };
-    let comments = || counted("given-comment", "given-comments", given.comments);
-    let remarks = || counted("given-remark", "given-remarks", given.remarks);
-    let told = match (given.comments, given.remarks) {
-        (_, 0) => comments(),
-        (0, _) => remarks(),
-        _ => wording.say(
-            "given-both",
-            &[("comments", &comments()), ("remarks", &remarks())],
-        ),
-    };
+    let told = counted(
+        "given-comment",
+        "given-comments",
+        given.comments + given.remarks,
+    );
     let named = [
         ("by", who.as_str()),
         ("given", told.as_str()),
@@ -839,7 +834,7 @@ mod tests {
 
     #[test]
     fn the_mail_for_feedback_given_counts_what_was_left_says_why_and_leads_to_the_copy() {
-        // given: ada's submission on a copy of the loom, one comment and two remarks
+        // given: ada's submission on a copy of the loom, one comment for the members and two for the readers
         let about = About::FeedbackGiven {
             project: ProjectLink::from("project_1"),
             on: Sharable::ReadingCopy(ReadingCopyLink::from("copy_1")),
@@ -853,14 +848,11 @@ mod tests {
         // when: it is mailed to bo
         let mail = mailed(&about, &known());
 
-        // then: it counts what ada left, and leads to the copy
-        assert_eq!(
-            mail.subject,
-            "Ada Lovelace left 1 comment and 2 remarks in The Loom"
-        );
+        // then: it counts every comment ada left, whoever sees it, and leads to the copy
+        assert_eq!(mail.subject, "Ada Lovelace left 3 comments in The Loom");
         assert!(mail.body.starts_with(
             "Ada Lovelace left feedback\n\n\
-             Ada Lovelace left 1 comment and 2 remarks on a reading copy of The Loom.\n\n\
+             Ada Lovelace left 3 comments on a reading copy of The Loom.\n\n\
              Show the feedback:\nhttps://weaveling.example/projects/project_1/read/copy_1\n\n"
         ));
         // and: it says bo gets it for watching the copy, and how to stop

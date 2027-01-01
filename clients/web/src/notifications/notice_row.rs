@@ -165,27 +165,12 @@ fn leads_to(told: &Told) -> Option<(String, &'static str)> {
     }
 }
 
-/// How much feedback a submission held, as a notice of it says: its comments, its remarks, or both.
+/// How many comments a submission held, as a notice of it says, whoever sees them.
 fn given(speech: Speech, comments: u32, remarks: u32) -> String {
-    let counted =
-        |message: &'static str, count: u32| speech.say_with(message, &[("count", count.into())]);
-    match (comments, remarks) {
-        (_, 0) => counted("notice-feedback-given-comments", comments),
-        (0, _) => counted("notice-feedback-given-remarks", remarks),
-        _ => speech.say_with(
-            "notice-feedback-given-both",
-            &[
-                (
-                    "comments",
-                    counted("notice-feedback-given-comments", comments).into(),
-                ),
-                (
-                    "remarks",
-                    counted("notice-feedback-given-remarks", remarks).into(),
-                ),
-            ],
-        ),
-    }
+    speech.say_with(
+        "notice-feedback-given-comments",
+        &[("count", (comments + remarks).into())],
+    )
 }
 
 /// Stands for a notice from nobody named: a bell, quiet, or a mark for what went wrong.

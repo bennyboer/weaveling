@@ -14,7 +14,7 @@ use crate::speech::Speech;
 use crate::speech::language::Language;
 
 /// Whom a reading copy is shared with as it is made: whether it is shared with readers now at all,
-/// or only made, for the authors to leave remarks first; the addresses typed and known guests picked;
+/// or only made, for the authors to comment first; the addresses typed and known guests picked;
 /// and the language the invitations go out in. Where the instance mails nobody, only known guests
 /// with an account may be picked, as a notice reaches them; no address is invited.
 #[derive(Clone, Copy)]
@@ -119,7 +119,7 @@ impl Whom {
     }
 
     /// What happens once the copy is made, a card each: shared with readers now, the field to name them in
-    /// below it, or only made, for the authors to leave remarks first. Where nobody could be invited,
+    /// below it, or only made, for the authors to comment first. Where nobody could be invited,
     /// the first is greyed out and says why, and only making it stands chosen.
     pub(crate) fn choice(self) -> impl IntoView {
         let option = move |now: bool, named: &'static str, hint: Signal<String>| {

@@ -255,12 +255,12 @@ test("feedback left on a copy one watches is in the bell, counting what was left
   // when: the bell is opened
   await bell(page).click();
 
-  // then: the feedback comes after the mentions and before the roles, counting comments and remarks
+  // then: the feedback comes after the mentions and before the roles, counting every comment, whoever sees it
   await expect(notifications(page).getByRole("listitem")).toHaveText([
     /Ada Lovelace mentioned you in a comment in Shared\./,
-    /Ada Lovelace left 1 comment and 2 remarks on a reading copy of Shared\./,
+    /Ada Lovelace left 3 comments on a reading copy of Shared\./,
     /Someone left 3 comments on a reading copy of a project\./,
-    /Ada Lovelace left 1 remark on a reading copy of Shared\./,
+    /Ada Lovelace left 1 comment on a reading copy of Shared\./,
     /Ada Lovelace made you an author of Shared\./,
   ]);
 

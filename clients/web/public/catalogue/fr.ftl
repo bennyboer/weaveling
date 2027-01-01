@@ -191,7 +191,7 @@ refused-feedback-giver-unknown = Les retours sont donnés en local ou par un com
 refused-feedback-reading-copy-closed = Cette copie de lecture est fermée, on ne peut plus y donner de retour.
 refused-feedback-reading-copy-unknown = Cette copie de lecture est encore en préparation. Réessaie dans un instant.
 refused-feedback-marked-by-authors = Seuls les auteurs et les propriétaires du projet marquent un retour comme traité.
-refused-feedback-remarked-by-authors = Seuls les auteurs et les propriétaires du projet laissent des remarques.
+refused-feedback-remarked-by-authors = Seuls les auteurs et les propriétaires du projet écrivent des commentaires pour les lecteurs.
 refused-feedback-reply-not-marked = Une réponse n’est jamais marquée comme traitée ; marquez plutôt le commentaire auquel elle répond.
 refused-feedback-mention-unknown = Seule une personne du projet peut être mentionnée.
 refused-guests-purpose-blank = Dites à quoi sert le lien.
@@ -479,7 +479,7 @@ copy-by-a-former-member = Un ancien membre
 feedback = Retours
 feedback-nothing-yet = Rien n’a encore été dit sur cette copie.
 feedback-nobody-reads = Personne ne lit encore cette copie
-feedback-nobody-reads-remarks = Avant de la partager, vous pouvez laisser des remarques à vos lecteurs. Expliquez un choix ou demandez un avis précis. Sélectionnez un passage et choisissez Remarque.
+feedback-nobody-reads-comment-first = Avant de la partager, vous pouvez laisser des commentaires à vos lecteurs. Expliquez un choix ou demandez un avis précis. Sélectionnez un passage, choisissez Commenter, puis Les lecteurs.
 feedback-your-drafts = Vos brouillons · { $count }
 feedback-your-drafts-named = Vos brouillons
 feedback-drafts-only-you = vous seul les voyez
@@ -510,26 +510,18 @@ feedback-submit = { $count ->
        *[other] Envoyer { $count } commentaires
     }
 feedback-submit-hint = Une fois envoyés, tout le monde dans le projet les voit.
+feedback-submit-hint-readers = Une fois envoyés, les membres les voient. Ceux pour les lecteurs sont vus par tous les lecteurs de cette copie, invités compris.
 feedback-reply-read-by-the-guest = { $guest } est invité et lit aussi votre réponse.
 feedback-reply-reaches-guests-named = Les invités de cette copie ne voient votre réponse que si vous les nommez avec @.
 feedback-reply-seen-by-authors = Seuls vous et les auteurs voyez votre réponse.
-feedback-submit-hint-remarks = Une fois envoyés, les commentaires vont au projet, et les remarques à tous les lecteurs de cette copie, invités compris.
-feedback-submit-fate-remarks = Les remarques sont vues par tous les lecteurs de cette copie, invités compris.
-feedback-submit-remarks = { $count ->
-        [one] Envoyer 1 remarque
-       *[other] Envoyer { $count } remarques
-    }
-feedback-submit-both = Envoyer { $comments ->
-        [one] { $comments } commentaire
-       *[other] { $comments } commentaires
-    } et { $remarks ->
-        [one] { $remarks } remarque
-       *[other] { $remarks } remarques
-    }
 feedback-submit-asked = Envoyer vos retours ?
 feedback-submit-fate = { $count ->
         [one] Une fois envoyé, votre commentaire est visible par tout le monde dans le projet. Vous pourrez encore le modifier ou le supprimer ensuite.
        *[other] Une fois envoyés, vos { $count } commentaires sont visibles par tout le monde dans le projet. Vous pourrez encore les modifier ou les supprimer ensuite.
+    }
+feedback-submit-fate-readers = { $count ->
+        [one] Votre commentaire pour les lecteurs est vu par tous les lecteurs de cette copie, invités compris.
+       *[other] Vos { $count } commentaires pour les lecteurs sont vus par tous les lecteurs de cette copie, invités compris.
     }
 feedback-submit-cancel = Pas encore
 feedback-given = Retours · { $count }
@@ -780,8 +772,8 @@ share-now = La partager dès maintenant avec des lecteurs
 share-now-hint = Chaque personne nommée reçoit son propre lien. Il arrive par e-mail ou par une notification si elle a un compte.
 share-now-hint-no-mail = Cette instance n’envoie pas d’e-mails. Vous ne pouvez choisir que des invités connus avec un compte. Ils reçoivent une notification.
 share-now-unreachable = Cette instance n’envoie pas d’e-mails et aucun invité connu n’a de compte. Personne ne peut encore être invité.
-share-only-make = Seulement la créer, je veux d’abord ajouter des remarques
-share-only-make-hint = Personne n’est encore invité. Partagez la copie depuis son menu quand vos remarques sont prêtes.
+share-only-make = Seulement la créer, je veux d’abord commenter
+share-only-make-hint = Personne n’est encore invité. Partagez la copie depuis son menu quand vos commentaires sont prêts.
 share-made-invited = { $count ->
         [one] La copie est faite et 1 personne est invitée.
        *[other] La copie est faite et { $count } personnes sont invitées.
@@ -1361,11 +1353,6 @@ notice-feedback-given-comments = { $count ->
         [one] { $count } commentaire
        *[other] { $count } commentaires
     }
-notice-feedback-given-remarks = { $count ->
-        [one] { $count } remarque
-       *[other] { $count } remarques
-    }
-notice-feedback-given-both = { $comments } et { $remarks }
 notice-feedback-open = Voir les retours
 notice-replied-by = { $by } a répondu à un commentaire dans { $project }.
 notice-replied = Quelqu’un a répondu à un commentaire dans { $project }.
@@ -1379,7 +1366,7 @@ notification-settings-mail-to = Les e-mails vont à { $email }, l’adresse avec
 notification-settings-mentioned = Quelqu’un vous mentionne
 notification-settings-mentioned-hint = Dans un commentaire ou une réponse
 notification-settings-feedback = Retours sur ce que vous suivez
-notification-settings-feedback-hint = Commentaires et remarques. Vous suivez automatiquement ce que vous créez.
+notification-settings-feedback-hint = Commentaires pour les membres et pour les lecteurs. Vous suivez automatiquement ce que vous créez.
 notification-settings-replied = Réponses sur ce que vous suivez
 notification-settings-replied-hint = Sur vos commentaires, et là où vous avez répondu
 notification-settings-shared = Quelque chose est partagé avec vous

@@ -214,7 +214,7 @@ impl Note {
             .then(|| piece_shown::piece_links(route::feedback_piece(&project, &self.id()), true))
     }
 
-    /// Its mark done, on what was given; a guest finds none on the remarks.
+    /// Its mark done, on what was given; a guest finds none on the comments for the readers.
     fn done_mark(self) -> Option<impl IntoView> {
         let allowed = self.column.allowed;
         let done = self.piece.with_value(|piece| piece.done);

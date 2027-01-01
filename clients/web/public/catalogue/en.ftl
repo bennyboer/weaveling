@@ -191,7 +191,7 @@ refused-feedback-giver-unknown = Feedback is given locally or by an account.
 refused-feedback-reading-copy-closed = This reading copy is closed, so no more feedback can be given in it.
 refused-feedback-reading-copy-unknown = This reading copy is still being set up. Try again in a moment.
 refused-feedback-marked-by-authors = Only the authors and owners of the project mark feedback done.
-refused-feedback-remarked-by-authors = Only the authors and owners of the project leave remarks.
+refused-feedback-remarked-by-authors = Only the authors and owners of the project write comments for the readers.
 refused-feedback-reply-not-marked = A reply is never marked done; mark the comment it answers instead.
 refused-feedback-mention-unknown = Only someone in the project can be mentioned.
 refused-guests-purpose-blank = Say what the link is for.
@@ -479,7 +479,7 @@ copy-by-a-former-member = A former member
 feedback = Feedback
 feedback-nothing-yet = Nothing said about this copy yet.
 feedback-nobody-reads = Nobody reads this copy yet
-feedback-nobody-reads-remarks = Before you share it, you can leave remarks for your readers. Explain a choice or ask for close feedback. Select a passage and choose Remark.
+feedback-nobody-reads-comment-first = Before you share it, you can leave comments for your readers. Explain a choice or ask for close feedback. Select a passage, choose Comment, then The readers.
 feedback-your-drafts = Your drafts · { $count }
 feedback-your-drafts-named = Your drafts
 feedback-drafts-only-you = only you see these
@@ -510,26 +510,18 @@ feedback-submit = { $count ->
        *[other] Submit { $count } comments
     }
 feedback-submit-hint = Once submitted, everyone in the project sees them.
+feedback-submit-hint-readers = Once submitted, the members see them. Every reader of this copy sees those for the readers, guests too.
 feedback-reply-read-by-the-guest = { $guest } is a guest and reads your reply too.
 feedback-reply-reaches-guests-named = Guests reading this copy see your reply only where you name them with @.
 feedback-reply-seen-by-authors = Only you and the authors see your reply.
-feedback-submit-hint-remarks = Once submitted, the comments go to the project, the remarks to every reader of this copy, guests too.
-feedback-submit-fate-remarks = Remarks are seen by every reader of this copy, guests too.
-feedback-submit-remarks = { $count ->
-        [one] Submit 1 remark
-       *[other] Submit { $count } remarks
-    }
-feedback-submit-both = Submit { $comments ->
-        [one] 1 comment
-       *[other] { $comments } comments
-    } and { $remarks ->
-        [one] 1 remark
-       *[other] { $remarks } remarks
-    }
 feedback-submit-asked = Submit your feedback?
 feedback-submit-fate = { $count ->
         [one] Once submitted, your comment is visible to everyone in the project. You can still change or delete it afterwards.
        *[other] Once submitted, your { $count } comments are visible to everyone in the project. You can still change or delete them afterwards.
+    }
+feedback-submit-fate-readers = { $count ->
+        [one] Every reader of this copy sees your comment for the readers, guests too.
+       *[other] Every reader of this copy sees your { $count } comments for the readers, guests too.
     }
 feedback-submit-cancel = Not yet
 feedback-given = Feedback · { $count }
@@ -783,8 +775,8 @@ share-now = Share it with readers now
 share-now-hint = Everyone you name gets their own link. It comes by mail, or as a notice if they have an account.
 share-now-hint-no-mail = This instance sends no mail. You can only pick known guests with an account. They get a notice.
 share-now-unreachable = This instance sends no mail and no known guest has an account. Nobody can be invited yet.
-share-only-make = Only make it, I want to add remarks first
-share-only-make-hint = Nobody is invited yet. Share the copy from its menu when your remarks are done.
+share-only-make = Only make it, I want to comment first
+share-only-make-hint = Nobody is invited yet. Share the copy from its menu when your comments are done.
 share-made-invited = { $count ->
         [one] The copy is made and 1 person is invited.
        *[other] The copy is made and { $count } people are invited.
@@ -1361,11 +1353,6 @@ notice-feedback-given-comments = { $count ->
         [one] 1 comment
        *[other] { $count } comments
     }
-notice-feedback-given-remarks = { $count ->
-        [one] 1 remark
-       *[other] { $count } remarks
-    }
-notice-feedback-given-both = { $comments } and { $remarks }
 notice-feedback-open = Show the feedback
 notice-replied-by = { $by } replied to a comment in { $project }.
 notice-replied = Someone replied to a comment in { $project }.
@@ -1379,7 +1366,7 @@ notification-settings-mail-to = Mail goes to { $email }, the address you sign in
 notification-settings-mentioned = Someone mentions you
 notification-settings-mentioned-hint = In a comment or a reply
 notification-settings-feedback = Feedback on something you watch
-notification-settings-feedback-hint = Comments and remarks. You watch the things you create automatically.
+notification-settings-feedback-hint = Comments for the members and for the readers. You watch the things you create automatically.
 notification-settings-replied = Replies to something you watch
 notification-settings-replied-hint = On your comments, and where you replied
 notification-settings-shared = Something is shared with you

@@ -77,7 +77,7 @@ test("one chooses from one's account how to hear of each kind of notice, kept at
   await expect(way(page, /Feedback on something you watch/)).toHaveValue("bell-and-mail");
   await expect(way(page, /Replies to something you watch/)).toHaveValue("bell-and-mail");
   await expect(
-    page.getByText("Comments and remarks. You watch the things you create automatically."),
+    page.getByText("Comments for the members and for the readers. You watch the things you create automatically."),
   ).toBeVisible();
   await expect(way(page, /Something is shared with you/)).toHaveValue("bell-and-mail");
   await expect(way(page, /Your role changes/)).toHaveValue("bell");

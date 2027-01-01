@@ -2117,7 +2117,7 @@ test("people named on the last step are invited into the copy once it is made, a
   );
 });
 
-test("a copy only made, for remarks first, invites nobody, though people were named before", async ({
+test("a copy only made, to comment first, invites nobody, though people were named before", async ({
   page,
 }) => {
   // given: an instance that mails guests, and a project's share dialog on its last step
@@ -2166,7 +2166,7 @@ test("where nobody could be invited, sharing now is greyed out and says why, and
   );
   // and: only making the copy stands chosen, the button making it
   await expect(
-    sharing(page).getByRole("radio", { name: /^Only make it, I want to add remarks first/ }),
+    sharing(page).getByRole("radio", { name: /^Only make it, I want to comment first/ }),
   ).toBeChecked();
   await expect(
     sharing(page).getByRole("button", { name: "Make the copy", exact: true }),
@@ -3065,7 +3065,7 @@ async function feedbackOpened(page: Page) {
   }
 }
 
-test("a copy nobody reads yet says so to its owner in its empty column, points to remarks, and is shared from there", async ({
+test("a copy nobody reads yet says so to its owner in its empty column, points to comments for the readers, and is shared from there", async ({
   page,
 }) => {
   // given: an owner reading a copy nobody is invited to and no guest joined
@@ -3074,10 +3074,10 @@ test("a copy nobody reads yet says so to its owner in its empty column, points t
   await aCopyReadAs(page, "ReadingNobodyReads", "owner");
   await feedbackOpened(page);
 
-  // then: its empty column says nobody reads it yet, and how to leave remarks first
+  // then: its empty column says nobody reads it yet, and how to leave comments for the readers first
   const nobody = feedback(page).locator(".nobody-reads");
   await expect(nobody.getByRole("heading")).toHaveText("Nobody reads this copy yet");
-  await expect(nobody).toContainText("Select a passage and choose Remark");
+  await expect(nobody).toContainText("Select a passage, choose Comment, then The readers.");
 
   // when: sharing it is asked for there
   await nobody.getByRole("button", { name: "Share…" }).click();
@@ -3479,12 +3479,12 @@ test("an author comments on a passage for the readers, chosen in the new draft, 
     kind: "reading_copy",
     place: { kind: "passage", quote: "came in one by one" },
   });
-  // and: it waits with the drafts, naming the readers as who sees it, the button submitting it as a remark
+  // and: it waits with the drafts, naming the readers as who sees it, the button submitting it as a comment
   const drafts = feedback(page).locator(".drafts");
   await expect(drafts.locator(".note.remark .seen-mark")).toHaveText("The readers");
-  await expect(drafts.locator(".submit")).toHaveText("Submit 1 remark");
+  await expect(drafts.locator(".submit")).toHaveText("Submit 1 comment");
   await expect(drafts).toContainText(
-    "the remarks to every reader of this copy, guests too",
+    "Every reader of this copy sees those for the readers, guests too.",
   );
 });
 
@@ -3512,7 +3512,7 @@ test("an author comments on the whole copy for the readers, kept as a remark", a
   // then: it waits among the drafts as a remark on the whole copy
   const drafts = feedback(page).locator(".drafts");
   await expect(drafts.locator(".note.remark")).toContainText("Read it in one go, please.");
-  await expect(drafts.locator(".submit")).toHaveText("Submit 1 remark");
+  await expect(drafts.locator(".submit")).toHaveText("Submit 1 comment");
   // and: the server keeps it as a remark
   const copy = new URL(page.url()).pathname.split("/").pop();
   await expect
@@ -3535,7 +3535,7 @@ test("an author comments on the whole copy for the readers, kept as a remark", a
   ).toBeVisible();
 });
 
-test("drafts of comments and remarks are submitted together, the button counting both", async ({
+test("drafts for the members and for the readers are submitted together, the button counting every comment", async ({
   page,
 }) => {
   // given: a copy of a written work, with a draft of a comment and one of a remark
@@ -3578,21 +3578,23 @@ test("drafts of comments and remarks are submitted together, the button counting
     await feedbackTab(page).click();
   }
 
-  // then: only the remark is marked as one, and the button counts both
+  // then: only the one for the readers is in their colour, and the button counts both
   const drafts = feedback(page).locator(".drafts");
   await expect(drafts.locator(".note.remark")).toHaveCount(1);
-  await expect(drafts.locator(".submit")).toHaveText("Submit 1 comment and 1 remark");
+  await expect(drafts.locator(".submit")).toHaveText("Submit 2 comments");
 
   // when: they are submitted
   await drafts.locator(".submit").click();
   const asking = page.getByRole("dialog", { name: "Submit your feedback?" });
 
-  // then: the question counts the comment alone, and tells who sees the remarks
+  // then: the question tells who sees each, counted
   await expect(asking).toContainText("Once submitted, your comment is visible to everyone");
-  await expect(asking).toContainText("Remarks are seen by every reader of this copy");
+  await expect(asking).toContainText(
+    "Every reader of this copy sees your comment for the readers, guests too.",
+  );
 
   // when: it is confirmed
-  await asking.getByRole("button", { name: "Submit 1 comment and 1 remark" }).click();
+  await asking.getByRole("button", { name: "Submit 2 comments" }).click();
 
   // then: both are submitted together
   await expect.poll(() => submitted).toEqual(["feedback_comment", "feedback_remark"]);

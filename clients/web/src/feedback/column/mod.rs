@@ -1,6 +1,6 @@
 /// What begins feedback in the column: on the whole copy, and a new draft being written.
 mod beginning;
-/// What begins comments and remarks on places in the reading view, and what the column shares with it.
+/// What begins comments on places in the reading view, and what the column shares with it.
 mod commenting;
 /// How the column keeps up: it follows what is heard about the copy's feedback,
 /// points out the piece asked for, and marks the feedback in the text.

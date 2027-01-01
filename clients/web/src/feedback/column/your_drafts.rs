@@ -8,28 +8,14 @@ use crate::feedback::model::{Feedback, FeedbackKind};
 use crate::shared::components::dialog;
 use crate::speech;
 
-/// What the button that submits your drafts says: how many comments, how many remarks, or both.
+/// What the button that submits your drafts says: how many comments, whoever sees them.
 fn submitted_said(drafts: &[Feedback]) -> String {
-    let remarks = drafts
-        .iter()
-        .filter(|draft| draft.kind == FeedbackKind::Remark)
-        .count();
-    let comments = drafts.len() - remarks;
-
-    match (comments, remarks) {
-        (_, 0) => speech::say_with("feedback-submit", &[("count", comments.into())]),
-        (0, _) => speech::say_with("feedback-submit-remarks", &[("count", remarks.into())]),
-        _ => speech::say_with(
-            "feedback-submit-both",
-            &[("comments", comments.into()), ("remarks", remarks.into())],
-        ),
-    }
+    speech::say_with("feedback-submit", &[("count", drafts.len().into())])
 }
 
-fn any_remark(drafts: &[Feedback]) -> bool {
-    drafts
-        .iter()
-        .any(|draft| draft.kind == FeedbackKind::Remark)
+/// How many of your drafts are seen by those the kind names once submitted.
+fn counted(drafts: &[Feedback], kind: FeedbackKind) -> usize {
+    drafts.iter().filter(|draft| draft.kind == kind).count()
 }
 
 /// Your drafts in a dashed box, with the button that submits them all together.
@@ -60,10 +46,12 @@ pub(super) fn your_drafts(column: FeedbackColumn) -> impl IntoView {
                 .on(ev::click, move |_| asking.set(true))
                 .child(move || drafts.with(|drafts| submitted_said(drafts))),
             html::p().class("hint").child(move || {
-                speech::say(match drafts.with(|drafts| any_remark(drafts)) {
-                    true => "feedback-submit-hint-remarks",
-                    false => "feedback-submit-hint",
-                })
+                speech::say(
+                    match drafts.with(|drafts| counted(drafts, FeedbackKind::Remark)) {
+                        0 => "feedback-submit-hint",
+                        _ => "feedback-submit-hint-readers",
+                    },
+                )
             }),
             move || {
                 asking.get().then(|| {
@@ -83,26 +71,8 @@ fn submitting_asked(column: FeedbackColumn, asking: RwSignal<bool>) -> impl Into
         "submit-feedback",
         close,
         (
-            move || {
-                let comments = drafts.with(|drafts| {
-                    drafts
-                        .iter()
-                        .filter(|piece| piece.kind == FeedbackKind::Comment)
-                        .count()
-                });
-
-                (comments > 0).then(|| {
-                    html::p().child(speech::say_with(
-                        "feedback-submit-fate",
-                        &[("count", comments.into())],
-                    ))
-                })
-            },
-            move || {
-                drafts
-                    .with(|drafts| any_remark(drafts))
-                    .then(|| html::p().child(speech::said("feedback-submit-fate-remarks")))
-            },
+            move || fate(drafts, FeedbackKind::Comment, "feedback-submit-fate"),
+            move || fate(drafts, FeedbackKind::Remark, "feedback-submit-fate-readers"),
             html::div().class("dialog-actions").child((
                 html::button()
                     .r#type("button")
@@ -119,4 +89,15 @@ fn submitting_asked(column: FeedbackColumn, asking: RwSignal<bool>) -> impl Into
             )),
         ),
     )
+}
+
+/// What becomes of your drafts seen by those the kind names, counted, where there are any.
+fn fate(
+    drafts: Memo<Vec<Feedback>>,
+    kind: FeedbackKind,
+    said: &'static str,
+) -> Option<impl IntoView> {
+    let count = drafts.with(|drafts| counted(drafts, kind));
+
+    (count > 0).then(|| html::p().child(speech::say_with(said, &[("count", count.into())])))
 }

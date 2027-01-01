@@ -10,7 +10,7 @@ use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::speech;
 
 /// What a copy's empty column says to an owner or an author, while nobody is invited to it and no guest joined:
-/// that nobody reads it yet, that remarks can be left for its readers before it is shared, and a way to share it,
+/// that nobody reads it yet, that comments can be left for its readers before it is shared, and a way to share it,
 /// as its menu has. Once anyone could read it, or for anyone else, only that nothing is said about it yet.
 pub fn nothing_said_yet(
     slug: String,
@@ -81,7 +81,7 @@ impl NothingSaidYet {
     fn nobody_reads_yet(self) -> impl IntoView {
         html::section().class("nobody-reads").child((
             html::h3().child(speech::said("feedback-nobody-reads")),
-            html::p().child(speech::said("feedback-nobody-reads-remarks")),
+            html::p().child(speech::said("feedback-nobody-reads-comment-first")),
             html::button()
                 .r#type("button")
                 .class("primary")

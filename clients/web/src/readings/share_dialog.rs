@@ -49,7 +49,7 @@ impl wizard::Step for Step {
 /// how long it is open and kept, and last who it is shared with, summing up the steps before.
 /// It starts with the whole work chosen, or with the section or the scene it was asked for from,
 /// once the work's sections are known. Back keeps what was chosen. The last step asks whether it is shared
-/// with readers now or only made, for the authors to leave remarks first. Once made, whoever was named
+/// with readers now or only made, for the authors to comment first. Once made, whoever was named
 /// is invited into it, the copy is opened, and a quiet note tells how the inviting went.
 pub fn share_dialog(
     slug: String,

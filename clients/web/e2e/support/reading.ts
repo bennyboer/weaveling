@@ -77,7 +77,7 @@ export const next = (page: Page) => sharing(page).getByRole("button", { name: "N
 /// Chooses on the last step to only make the copy, inviting nobody yet.
 export async function onlyMade(page: Page) {
   await sharing(page)
-    .getByRole("radio", { name: /^Only make it, I want to add remarks first/ })
+    .getByRole("radio", { name: /^Only make it, I want to comment first/ })
     .check();
 }
 

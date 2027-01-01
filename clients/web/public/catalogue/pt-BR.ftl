@@ -191,7 +191,7 @@ refused-feedback-giver-unknown = Os comentários são dados localmente ou por um
 refused-feedback-reading-copy-closed = Esta cópia de leitura está fechada, não é mais possível comentar nela.
 refused-feedback-reading-copy-unknown = Esta cópia de leitura ainda está sendo preparada. Tente de novo em instantes.
 refused-feedback-marked-by-authors = Somente quem escreve ou é dono do projeto marca comentários como feitos.
-refused-feedback-remarked-by-authors = Só os autores e proprietários do projeto deixam observações.
+refused-feedback-remarked-by-authors = Só os autores e proprietários do projeto escrevem comentários para os leitores.
 refused-feedback-reply-not-marked = Uma resposta nunca é marcada como feita; marque o comentário a que ela responde.
 refused-feedback-mention-unknown = Só é possível mencionar alguém do projeto.
 refused-guests-purpose-blank = Diga para que serve o link.
@@ -479,7 +479,7 @@ copy-by-a-former-member = Um ex-membro
 feedback = Comentários
 feedback-nothing-yet = Nada foi dito sobre esta cópia ainda.
 feedback-nobody-reads = Ninguém lê esta cópia ainda
-feedback-nobody-reads-remarks = Antes de compartilhar você pode deixar observações para seus leitores. Explique uma escolha ou peça um retorno detalhado. Selecione um trecho e escolha Observação.
+feedback-nobody-reads-comment-first = Antes de compartilhar você pode deixar comentários para seus leitores. Explique uma escolha ou peça um retorno detalhado. Selecione um trecho, escolha Comentar e depois Os leitores.
 feedback-your-drafts = Seus rascunhos · { $count }
 feedback-your-drafts-named = Seus rascunhos
 feedback-drafts-only-you = só você os vê
@@ -510,26 +510,18 @@ feedback-submit = { $count ->
        *[other] Enviar { $count } comentários
     }
 feedback-submit-hint = Depois de enviados, todos no projeto os veem.
+feedback-submit-hint-readers = Depois de enviados, os membros os veem. Todos os leitores desta cópia veem os que são para os leitores, convidados também.
 feedback-reply-read-by-the-guest = { $guest } é convidado e também lê sua resposta.
 feedback-reply-reaches-guests-named = Os convidados desta cópia só veem sua resposta se você os mencionar com @.
 feedback-reply-seen-by-authors = Só você e os autores veem sua resposta.
-feedback-submit-hint-remarks = Depois de enviados, os comentários vão para o projeto e as observações para todos os leitores desta cópia, convidados também.
-feedback-submit-fate-remarks = As observações são vistas por todos os leitores desta cópia, convidados também.
-feedback-submit-remarks = { $count ->
-        [one] Enviar 1 observação
-       *[other] Enviar { $count } observações
-    }
-feedback-submit-both = Enviar { $comments ->
-        [one] { $comments } comentário
-       *[other] { $comments } comentários
-    } e { $remarks ->
-        [one] { $remarks } observação
-       *[other] { $remarks } observações
-    }
 feedback-submit-asked = Enviar seus comentários?
 feedback-submit-fate = { $count ->
         [one] Depois de enviado, todos no projeto veem seu comentário. Você ainda pode alterá-lo ou apagá-lo depois.
        *[other] Depois de enviados, todos no projeto veem seus { $count } comentários. Você ainda pode alterá-los ou apagá-los depois.
+    }
+feedback-submit-fate-readers = { $count ->
+        [one] Todos os leitores desta cópia veem seu comentário para os leitores, convidados também.
+       *[other] Todos os leitores desta cópia veem seus { $count } comentários para os leitores, convidados também.
     }
 feedback-submit-cancel = Ainda não
 feedback-given = Comentários · { $count }
@@ -783,8 +775,8 @@ share-now = Compartilhar já com leitores
 share-now-hint = Cada pessoa que você nomear recebe um link próprio. Ele chega por e-mail ou por um aviso se ela tiver conta.
 share-now-hint-no-mail = Esta instância não envia e-mails. Você só pode escolher convidados conhecidos com conta. Eles recebem um aviso.
 share-now-unreachable = Esta instância não envia e-mails e nenhum convidado conhecido tem conta. Ninguém pode ser convidado ainda.
-share-only-make = Só criar, quero adicionar observações antes
-share-only-make-hint = Ninguém é convidado ainda. Compartilhe a cópia pelo menu dela quando suas observações estiverem prontas.
+share-only-make = Só criar, quero comentar antes
+share-only-make-hint = Ninguém é convidado ainda. Compartilhe a cópia pelo menu dela quando seus comentários estiverem prontos.
 share-made-invited = { $count ->
         [one] A cópia está feita e 1 pessoa foi convidada.
        *[other] A cópia está feita e { $count } pessoas foram convidadas.
@@ -1364,11 +1356,6 @@ notice-feedback-given-comments = { $count ->
         [one] { $count } comentário
        *[other] { $count } comentários
     }
-notice-feedback-given-remarks = { $count ->
-        [one] { $count } observação
-       *[other] { $count } observações
-    }
-notice-feedback-given-both = { $comments } e { $remarks }
 notice-feedback-open = Ver o retorno
 notice-replied-by = { $by } respondeu a um comentário em { $project }.
 notice-replied = Alguém respondeu a um comentário em { $project }.
@@ -1382,7 +1369,7 @@ notification-settings-mail-to = O e-mail vai para { $email }, o endereço com qu
 notification-settings-mentioned = Alguém menciona você
 notification-settings-mentioned-hint = Em um comentário ou uma resposta
 notification-settings-feedback = Retorno sobre algo que você acompanha
-notification-settings-feedback-hint = Comentários e observações. Você acompanha automaticamente o que cria.
+notification-settings-feedback-hint = Comentários para os membros e para os leitores. Você acompanha automaticamente o que cria.
 notification-settings-replied = Respostas em algo que você acompanha
 notification-settings-replied-hint = Nos seus comentários, e onde você respondeu
 notification-settings-shared = Algo é compartilhado com você
