@@ -1153,20 +1153,22 @@ test("a guest comments on a scene, keeps it as a draft and submits it", async ({
   await expect(column.getByRole("button", { name: "By reader" })).toHaveCount(0);
 });
 
-test("a guest finds the remarks from the authors, done or not, with nothing to mark done and no remark to leave", async ({
+test("a guest finds the authors' comments for the readers beside her own, each naming who sees it, none of the authors' done", async ({
   page,
 }) => {
-  // given: Priya reading in the guest's view, the authors having left two remarks, one of them done
+  // given: Priya reading in the guest's view, the authors having left two comments for the readers,
+  // one marked done, and her own comment marked done
   await aServerWithAccounts(page);
   await guestReadingAnswered(page);
-  const remark = (id: string, done: boolean, text: string) => ({
+  const piece = (id: string, kind: string, done: boolean, text: string, hers: boolean) => ({
     id,
     about: { kind: "reading_copy", reading_copy: "copy_lena", place: { kind: "whole" } },
-    kind: "remark",
+    kind,
     comment: [{ kind: "paragraph", runs: [{ kind: "text", text }] }],
     draft: false,
-    by_you: false,
-    written_by: "Ada",
+    by_you: hers,
+    by_a_guest: hers,
+    written_by: hers ? "Priya" : "Ada",
     written_at: "2026-12-17T10:00:00Z",
     submitted_at: "2026-12-17T10:05:00Z",
     done,
@@ -1176,8 +1178,9 @@ test("a guest finds the remarks from the authors, done or not, with nothing to m
     (route) =>
       route.fulfill({
         json: [
-          remark("feedback_left", false, "Read this closely."),
-          remark("feedback_settled", true, "Heard enough here."),
+          piece("feedback_left", "remark", false, "Read this closely.", false),
+          piece("feedback_settled", "remark", true, "Heard enough here.", false),
+          piece("feedback_hers", "comment", true, "The loom scene drags.", true),
         ],
       }),
   );
@@ -1190,13 +1193,28 @@ test("a guest finds the remarks from the authors, done or not, with nothing to m
     await page.locator('.drawer-tab[aria-controls="reading-feedback"]').click();
   }
 
-  // then: both remarks are there, from the authors, whether done or not
-  const fromTheAuthors = column.getByRole("region", { name: "From the authors" });
-  await expect(fromTheAuthors.getByRole("heading")).toHaveText("From the authors · 2");
-  await expect(fromTheAuthors).toContainText("Read this closely.");
-  await expect(fromTheAuthors).toContainText("Heard enough here.");
-  // and: nothing in them is marked or to be marked done
-  await expect(fromTheAuthors.locator(".done-toggle, .done-mark")).toHaveCount(0);
+  // then: every comment stands in one list, the authors' both still to do, whether marked done or not
+  const given = column.getByRole("region", { name: "Feedback given" });
+  await expect(column.locator("section.given")).toHaveCount(1);
+  await expect(given.getByRole("heading")).toHaveText("Feedback · 3");
+  await expect(given.getByRole("button", { name: "Not done · 2" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(given).toContainText("Read this closely.");
+  await expect(given).toContainText("Heard enough here.");
+  // and: the authors' name the readers as who sees them, nothing in them marked or to be marked done
+  const theAuthors = given.locator(".note.remark");
+  await expect(theAuthors.locator(".seen-mark")).toHaveText(["The readers", "The readers"]);
+  await expect(theAuthors.locator(".done-toggle, .done-mark")).toHaveCount(0);
+
+  // when: those done are shown
+  await given.getByRole("button", { name: "Done · 1", exact: true }).click();
+
+  // then: her own shows, seen by her and the authors
+  const hers = given.locator('.note[data-feedback="feedback_hers"]');
+  await expect(hers).toContainText("The loom scene drags.");
+  await expect(hers.locator(".seen-mark")).toHaveText("You and the authors");
   // and: she is offered a comment on the whole copy, with no choice of who sees it
   await expect(column.getByRole("button", { name: "Comment on the whole copy" })).toBeVisible();
   await column.getByRole("button", { name: "Comment on the whole copy" }).click();

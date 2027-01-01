@@ -498,6 +498,7 @@ feedback-new-draft = Un nouveau brouillon
 feedback-seen-by = Visible par
 feedback-seen-by-members = Les membres
 feedback-seen-by-readers = Les lecteurs
+feedback-seen-by-you-and-the-authors = Vous et les auteurs
 feedback-seen-by-readers-hint = Une fois envoyé, tous les lecteurs de cette copie le voient, invités compris. Ils peuvent y répondre.
 feedback-your-comment = Votre commentaire
 feedback-your-comment-placeholder = Qu’en pensez-vous ?
@@ -509,11 +510,6 @@ feedback-submit = { $count ->
        *[other] Envoyer { $count } commentaires
     }
 feedback-submit-hint = Une fois envoyés, tout le monde dans le projet les voit.
-feedback-remark = Remarque
-feedback-remarks = Remarques · { $count }
-feedback-remarks-named = Remarques
-feedback-from-the-authors = Des auteurs · { $count }
-feedback-from-the-authors-named = Des auteurs
 feedback-reply-read-by-the-guest = { $guest } est invité et lit aussi votre réponse.
 feedback-reply-reaches-guests-named = Les invités de cette copie ne voient votre réponse que si vous les nommez avec @.
 feedback-reply-seen-by-authors = Seuls vous et les auteurs voyez votre réponse.

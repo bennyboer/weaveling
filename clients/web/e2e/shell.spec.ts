@@ -11,7 +11,11 @@ import {
   views,
   viewsSwitch,
 } from "./support/shell";
+import { withAccounts } from "./support/signed-in";
 import { projectOf } from "./support/writing";
+
+const OPERATORS_BAR =
+  "the bar holds the rebuilds only for the operator, as whom these tests sign in without accounts";
 
 const statusBar = (page: import("@playwright/test").Page) =>
   page.getByRole("contentinfo", { name: "Status" });
@@ -45,6 +49,7 @@ const laidOut = (page: import("@playwright/test").Page) =>
 test("the board fills the window between the masthead with its path and the status bar", async ({
   page,
 }) => {
+  test.skip(withAccounts, OPERATORS_BAR);
   // given: a project open on its board
   await aNewProject(page, "Filling");
 
@@ -65,6 +70,7 @@ test("the board fills the window between the masthead with its path and the stat
 });
 
 test("the status bar sits along the bottom of every view", async ({ page }) => {
+  test.skip(withAccounts, OPERATORS_BAR);
   // expect: the status bar runs along the bottom of the projects, the board, the outline and the ideas
   const atTheBottom = async () => {
     await expect(statusBar(page)).toBeVisible();
@@ -90,6 +96,7 @@ test("the status bar sits along the bottom of every view", async ({ page }) => {
 });
 
 test("the status bar never hides the end of a long page", async ({ page }) => {
+  test.skip(withAccounts, OPERATORS_BAR);
   // given: a short window
   await page.setViewportSize({ width: 1000, height: 420 });
   // and: a page of many ideas
@@ -118,6 +125,24 @@ test("the status bar never hides the end of a long page", async ({ page }) => {
     contentSeen.y + contentSeen.height,
     "scrolled to the end, the page must end above the bar rather than under it",
   ).toBeLessThanOrEqual(barSeen.y + 1);
+});
+
+test("with nothing to tell there is no status bar, and the board reaches the window's foot", async ({
+  page,
+}) => {
+  test.skip(!withAccounts, "without accounts the tests sign in as the operator, whose bar holds the rebuilds");
+
+  // given: a project open on its board, for an author who is no operator
+  await aNewProject(page, "Nothing to tell");
+
+  // when: the page is measured
+  const seen = await laidOut(page);
+
+  // then: there is no status bar
+  await expect(statusBar(page)).toBeHidden();
+  // and: the board reaches the window's foot
+  expect(seen.corkboard!.top + seen.corkboard!.height).toBe(seen.window.height);
+  expect(seen.scrollHeight).toBe(seen.window.height);
 });
 
 test("the pool keeps a narrow column in the middle", async ({ page }) => {

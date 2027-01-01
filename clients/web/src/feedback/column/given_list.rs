@@ -17,7 +17,7 @@ enum Showing {
     ByReader,
 }
 
-/// A list of what was given in the column, the comments or the remarks: folded open or away,
+/// The list of what was given in the column, whoever sees it: folded open or away,
 /// and shown as chosen, what is not done, what is done, or each reader's together.
 /// Built once, it unfolds and turns to a piece asked to be shown in the column, where it holds that piece.
 #[derive(Clone, Copy)]
@@ -37,7 +37,13 @@ impl GivenList {
             showing: RwSignal::new(Showing::NotDone),
             open: RwSignal::new(true),
             done: Memo::new(move |_| {
-                pieces.with(|pieces| pieces.iter().filter(|piece| piece.done).count())
+                let as_a_guest = !column.allowed.seeing_others;
+                pieces.with(|pieces| {
+                    pieces
+                        .iter()
+                        .filter(|piece| listed::done_as_seen(piece, as_a_guest))
+                        .count()
+                })
             }),
         };
         list.show_what_is_asked();
@@ -55,7 +61,7 @@ impl GivenList {
                 pieces
                     .iter()
                     .find(|piece| piece.id == asked)
-                    .map(|piece| piece.done)
+                    .map(|piece| listed::done_as_seen(piece, !self.column.allowed.seeing_others))
             });
             if let Some(done) = done {
                 let wanted = if done {
@@ -134,7 +140,10 @@ impl GivenList {
     /// The pieces done, or those not done, saying so where there are none.
     fn done_or_not(self, wanted: bool) -> impl IntoView {
         let pieces = self.pieces;
-        let shown = Memo::new(move |_| pieces.with(|pieces| listed::done_among(pieces, wanted)));
+        let as_a_guest = !self.column.allowed.seeing_others;
+        let shown = Memo::new(move |_| {
+            pieces.with(|pieces| listed::done_among(pieces, wanted, as_a_guest))
+        });
 
         (
             move || {
@@ -190,7 +199,7 @@ impl GivenList {
     }
 }
 
-/// The feedback everyone submitted, under its count, shown as chosen.
+/// The comments everyone submitted, whoever sees them, under their count, shown as chosen.
 pub(super) fn given_feedback(given: Memo<Vec<Feedback>>, column: FeedbackColumn) -> impl IntoView {
     let list = GivenList::of(given, column);
 
@@ -222,34 +231,4 @@ fn folding(
             .on(ev::click, move |_| open.update(|open| *open = !*open))
             .child((icons::mark(Icon::Chevron), html::span().child(named))),
     )
-}
-
-/// The remarks the authors left on the copy, above the feedback, for every reader of it.
-/// Whoever may mark them done chooses between those not done and those done, as with the feedback;
-/// a guest finds them all together as what the authors say, nothing of them marked.
-pub(super) fn remarks_given(remarks: Memo<Vec<Feedback>>, column: FeedbackColumn) -> impl IntoView {
-    let list = GivenList::of(remarks, column);
-    let (named, title) = match column.allowed.seeing_others {
-        true => ("feedback-remarks-named", "feedback-remarks"),
-        false => (
-            "feedback-from-the-authors-named",
-            "feedback-from-the-authors",
-        ),
-    };
-
-    html::section()
-        .class("given remarks")
-        .attr("aria-label", speech::said(named))
-        .child((
-            folding(
-                move || speech::say_with(title, &[("count", list.count().into())]),
-                list.open,
-            ),
-            move || {
-                list.open.get().then(|| match column.allowed.marking.get() {
-                    true => list.shown_as_chosen(false).into_any(),
-                    false => note::notes(remarks, column).into_any(),
-                })
-            },
-        ))
 }

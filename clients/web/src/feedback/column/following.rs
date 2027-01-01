@@ -6,7 +6,7 @@ use crate::feedback::column::listed;
 use crate::feedback::column::{FEEDBACK, FeedbackColumn};
 use crate::feedback::followed;
 use crate::feedback::followed::FollowedFeedback;
-use crate::feedback::model::{About, Feedback, FeedbackId, ReadingCopyPlace};
+use crate::feedback::model::{About, Feedback, FeedbackId, FeedbackKind, ReadingCopyPlace};
 use crate::feedback::service;
 use crate::feedback::service::Asked;
 use crate::feedback::thread;
@@ -129,11 +129,20 @@ impl FeedbackColumn {
         });
     }
 
-    /// Paints the passages of the drafts, the comments not done and done, and the remarks in the text.
+    /// Paints the passages of the drafts, the members' comments not done and done,
+    /// and the comments for the readers in the text, each in the colour of who sees it.
     pub(super) fn mark_in_the_text(self) {
-        let comments = self.comments;
-        let not_done = Memo::new(move |_| comments.with(|given| listed::done_among(given, false)));
-        let done = Memo::new(move |_| comments.with(|given| listed::done_among(given, true)));
+        let given = self.given;
+        let members = Memo::new(move |_| {
+            given.with(|given| listed::given_among(given, FeedbackKind::Comment))
+        });
+        let readers = Memo::new(move |_| {
+            given.with(|given| listed::given_among(given, FeedbackKind::Remark))
+        });
+        let not_done =
+            Memo::new(move |_| members.with(|members| listed::done_among(members, false, false)));
+        let done =
+            Memo::new(move |_| members.with(|members| listed::done_among(members, true, false)));
         crate::feedback::column::following::marked_in_the_text(
             DRAFTS_IN_THE_TEXT,
             self.drafts,
@@ -146,8 +155,8 @@ impl FeedbackColumn {
         );
         crate::feedback::column::following::marked_in_the_text(DONE_IN_THE_TEXT, done, self.work);
         crate::feedback::column::following::marked_in_the_text(
-            REMARKS_IN_THE_TEXT,
-            self.remarks,
+            READERS_IN_THE_TEXT,
+            readers,
             self.work,
         );
     }
@@ -177,11 +186,11 @@ pub(super) fn pointed_at_once_drawn(piece: FeedbackId, frames_left: u32) {
 }
 
 /// The names the passages of feedback are painted under in the text, as `::highlight(name)` styles them:
-/// your drafts, the feedback given and not done yet, and what is done.
+/// your drafts, the members' comments not done yet and those done, and the comments for the readers.
 const DRAFTS_IN_THE_TEXT: &str = "feedback-draft";
 const GIVEN_IN_THE_TEXT: &str = "feedback-given";
 const DONE_IN_THE_TEXT: &str = "feedback-done";
-const REMARKS_IN_THE_TEXT: &str = "feedback-remark";
+const READERS_IN_THE_TEXT: &str = "feedback-remark";
 
 /// Marks the passages of some feedback in the copy's text under a name, whenever that feedback or the text change,
 /// and no more once the copy is left.

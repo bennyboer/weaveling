@@ -126,7 +126,7 @@ impl Note {
                 .attr("data-feedback", piece.id.to_string())
                 .child((
                     (!draft).then(|| piece_shown::who(piece)),
-                    (remark && draft).then(piece_shown::remark_mark),
+                    draft.then(|| piece_shown::seen_mark(piece_shown::SeenBy::of(piece))),
                     about_shown(&piece.about, self.column),
                     move || match being_changed.get() {
                         true => self.rewritten().into_any(),

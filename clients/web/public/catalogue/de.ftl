@@ -498,6 +498,7 @@ feedback-new-draft = Ein neuer Entwurf
 feedback-seen-by = Sichtbar für
 feedback-seen-by-members = Die Mitglieder
 feedback-seen-by-readers = Die Lesenden
+feedback-seen-by-you-and-the-authors = Du und die Autor:innen
 feedback-seen-by-readers-hint = Sobald du ihn abschickst, sehen alle Lesenden dieser Kopie den Kommentar, auch Gäste. Sie können darauf antworten.
 feedback-your-comment = Dein Kommentar
 feedback-your-comment-placeholder = Was denkst du?
@@ -509,11 +510,6 @@ feedback-submit = { $count ->
        *[other] { $count } Kommentare abschicken
     }
 feedback-submit-hint = Sobald du sie abschickst, sehen alle im Projekt sie.
-feedback-remark = Anmerkung
-feedback-remarks = Anmerkungen · { $count }
-feedback-remarks-named = Anmerkungen
-feedback-from-the-authors = Von den Autor:innen · { $count }
-feedback-from-the-authors-named = Von den Autor:innen
 feedback-reply-read-by-the-guest = { $guest } ist Gast und liest deine Antwort mit.
 feedback-reply-reaches-guests-named = Gäste dieser Kopie sehen deine Antwort nur, wenn du sie mit @ nennst.
 feedback-reply-seen-by-authors = Nur du und die Autor:innen sehen deine Antwort.

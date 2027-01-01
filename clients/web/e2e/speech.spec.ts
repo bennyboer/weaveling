@@ -72,14 +72,11 @@ test.describe("a browser asking for German", () => {
       "Ideen",
       "Feedback",
     ]);
-    // and: the theme, the status bar and the way back to every project speak german
+    // and: the theme and the way back to every project speak german
     await expect(
       page
         .getByRole("group", { name: "Farbschema" })
         .getByRole("button", { name: "Wie das System" }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("contentinfo", { name: "Status" }),
     ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Alle Projekte" }),

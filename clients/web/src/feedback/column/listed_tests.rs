@@ -2,6 +2,7 @@ use time::OffsetDateTime;
 
 use crate::feedback::column::listed;
 use crate::feedback::model::{About, Feedback, FeedbackId, FeedbackKind, ReadingCopyPlace};
+use crate::feedback::piece_shown::SeenBy;
 use crate::readings::reading_copies::ReadingCopyId;
 
 fn a_piece(id: &str, kind: FeedbackKind) -> Feedback {
@@ -53,6 +54,19 @@ fn only_your_drafts_are_listed_as_drafts() {
 }
 
 #[test]
+fn every_comment_given_is_listed_together_without_drafts() {
+    // given: a comment for the members and one for the readers submitted, and a draft
+    let feedback = [
+        a_piece("members", FeedbackKind::Comment),
+        a_piece("readers", FeedbackKind::Remark),
+        a_draft("draft", true),
+    ];
+
+    // expect: both given are listed, in their order, the draft left out
+    assert_eq!(named(&listed::given(&feedback)), ["members", "readers"]);
+}
+
+#[test]
 fn comments_and_remarks_given_are_listed_apart_without_drafts() {
     // given: a comment and a remark submitted, and a draft
     let feedback = [
@@ -84,8 +98,58 @@ fn pieces_done_and_not_done_are_told_apart() {
     ];
 
     // expect: each side finds only its own
-    assert_eq!(named(&listed::done_among(&pieces, true)), ["done"]);
-    assert_eq!(named(&listed::done_among(&pieces, false)), ["open"]);
+    assert_eq!(named(&listed::done_among(&pieces, true, false)), ["done"]);
+    assert_eq!(named(&listed::done_among(&pieces, false, false)), ["open"]);
+}
+
+#[test]
+fn a_guest_never_finds_a_comment_for_the_readers_done() {
+    // given: a comment for the readers and one for the members, both marked done
+    let pieces = [
+        Feedback {
+            done: true,
+            ..a_piece("readers", FeedbackKind::Remark)
+        },
+        Feedback {
+            done: true,
+            ..a_piece("members", FeedbackKind::Comment)
+        },
+    ];
+
+    // expect: a guest finds the one for the readers still to do
+    assert_eq!(named(&listed::done_among(&pieces, true, true)), ["members"]);
+    assert_eq!(
+        named(&listed::done_among(&pieces, false, true)),
+        ["readers"]
+    );
+    // and: a member finds both done
+    assert_eq!(
+        named(&listed::done_among(&pieces, true, false)),
+        ["readers", "members"]
+    );
+}
+
+#[test]
+fn a_comment_names_who_sees_it() {
+    // given: a comment for the readers, one for the members, and a guest's own
+    let readers = a_piece("readers", FeedbackKind::Remark);
+    let members = a_piece("members", FeedbackKind::Comment);
+    let a_guests_own = Feedback {
+        by_a_guest: true,
+        by_you: true,
+        ..a_piece("own", FeedbackKind::Comment)
+    };
+    let another_guests = Feedback {
+        by_a_guest: true,
+        ..a_piece("theirs", FeedbackKind::Comment)
+    };
+
+    // expect: each names who sees it
+    assert_eq!(SeenBy::of(&readers), SeenBy::TheReaders);
+    assert_eq!(SeenBy::of(&members), SeenBy::TheMembers);
+    assert_eq!(SeenBy::of(&a_guests_own), SeenBy::YouAndTheAuthors);
+    // and: a member finds another guest's comment seen by the members
+    assert_eq!(SeenBy::of(&another_guests), SeenBy::TheMembers);
 }
 
 #[test]

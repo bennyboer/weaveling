@@ -73,7 +73,7 @@ impl ShownReply {
                             .then(|| piece_shown::named(reply.by_you, reply.written_by.as_ref())),
                         marked: Marked {
                             a_guest: reply.by_a_guest && !reply.by_you,
-                            a_remark: false,
+                            seen: None,
                         },
                         at: reply.written_at,
                         edited: reply.edited,

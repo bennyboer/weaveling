@@ -13,11 +13,48 @@ use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::speech;
 
-/// The mark of a remark, beside who left it or on a draft of one.
-pub(crate) fn remark_mark() -> impl IntoView {
+/// Who sees a comment: every reader of its copy, the members of the project,
+/// or, where it is a guest's own, the guest and the authors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SeenBy {
+    TheReaders,
+    TheMembers,
+    YouAndTheAuthors,
+}
+
+impl SeenBy {
+    pub(crate) fn of(piece: &Feedback) -> Self {
+        match (piece.kind, piece.by_a_guest && piece.by_you) {
+            (FeedbackKind::Remark, _) => Self::TheReaders,
+            (FeedbackKind::Comment, true) => Self::YouAndTheAuthors,
+            (FeedbackKind::Comment, false) => Self::TheMembers,
+        }
+    }
+
+    fn said(self) -> &'static str {
+        match self {
+            Self::TheReaders => "feedback-seen-by-readers",
+            Self::TheMembers => "feedback-seen-by-members",
+            Self::YouAndTheAuthors => "feedback-seen-by-you-and-the-authors",
+        }
+    }
+
+    /// The class the badge is coloured by, as the column colours who sees a comment.
+    fn class(self) -> &'static str {
+        match self {
+            Self::TheReaders => "seen-mark readers",
+            Self::TheMembers => "seen-mark members",
+            Self::YouAndTheAuthors => "seen-mark you-and-the-authors",
+        }
+    }
+}
+
+/// The badge naming who sees a comment, beside who wrote it or on a draft.
+pub(crate) fn seen_mark(seen: SeenBy) -> impl IntoView {
     html::span()
-        .class("remark-mark")
-        .child(speech::said("feedback-remark"))
+        .class(seen.class())
+        .attr("title", speech::said("feedback-seen-by"))
+        .child(speech::said(seen.said()))
 }
 
 /// Who wrote a piece of feedback, as the column names them: you, their name, or a member where it is not known.
@@ -241,17 +278,18 @@ pub(crate) fn who_leading_to(piece: &Feedback, page: String) -> impl IntoView + 
     })
 }
 
-/// How a writer is marked beside their name: as a guest, unless it is you, and a remark as one.
+/// How a writer is marked beside their name: as a guest, unless it is you, and who sees what they wrote,
+/// where that is told.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Marked {
     pub a_guest: bool,
-    pub a_remark: bool,
+    pub seen: Option<SeenBy>,
 }
 
 fn marked(piece: &Feedback) -> Marked {
     Marked {
         a_guest: piece.by_a_guest && !piece.by_you,
-        a_remark: piece.kind == FeedbackKind::Remark,
+        seen: Some(SeenBy::of(piece)),
     }
 }
 
@@ -266,7 +304,7 @@ pub(crate) struct Byline {
     pub page: Option<String>,
 }
 
-/// Who wrote something, marked where they are a guest or it is a remark, and when, and whether it was edited since;
+/// Who wrote something, marked where they are a guest and with who sees it, and when, and whether it was edited since;
 /// the time leads to a page of its own where there is one.
 /// Something erased has no writer left: it says it was deleted, its initial left empty.
 pub(crate) fn who_wrote(byline: Byline) -> impl IntoView + use<> {
@@ -305,7 +343,7 @@ pub(crate) fn who_wrote(byline: Byline) -> impl IntoView + use<> {
                 .class("guest-mark")
                 .child(speech::said("feedback-guest"))
         }),
-        marked.a_remark.then(remark_mark),
+        marked.seen.map(seen_mark),
         html::small().child((
             when,
             edited.then(|| (" \u{b7} ", speech::said("feedback-edited"))),

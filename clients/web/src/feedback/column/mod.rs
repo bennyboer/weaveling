@@ -5,7 +5,7 @@ mod commenting;
 /// How the column keeps up: it follows what is heard about the copy's feedback,
 /// points out the piece asked for, and marks the feedback in the text.
 mod following;
-/// The lists of what was given in the column: the comments and the remarks.
+/// The list of what was given in the column, whoever sees it.
 mod given_list;
 /// Which pieces each list of the column holds, worked out without signals.
 mod listed;
@@ -25,7 +25,7 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
 use crate::feedback::column::commenting::Writing;
-use crate::feedback::model::{About, Feedback, FeedbackId, FeedbackKind, ReadingCopyPlace};
+use crate::feedback::model::{About, Feedback, FeedbackId, ReadingCopyPlace};
 use crate::feedback::service;
 use crate::feedback::thread;
 use crate::feedback::under_the_mark;
@@ -55,7 +55,7 @@ pub struct ReadingCopyShown {
 }
 
 /// The feedback on a reading copy as the column holds it: what is being written in it, what last failed,
-/// and the drafts, comments and remarks it shows, each in its own list.
+/// and the drafts and the comments given it shows, each in its own list.
 /// Built once, it asks for the copy's feedback and follows it live, marks it in the text,
 /// and points out a piece asked for; the views only read it and ask it to act.
 #[derive(Clone, Copy)]
@@ -73,8 +73,7 @@ pub struct FeedbackColumn {
     /// A piece asked to be shown in the column, as from its mark in the text: the list holding it shows it.
     asked: RwSignal<Option<FeedbackId>>,
     drafts: Memo<Vec<Feedback>>,
-    comments: Memo<Vec<Feedback>>,
-    remarks: Memo<Vec<Feedback>>,
+    given: Memo<Vec<Feedback>>,
     submitting: Action<(), ()>,
 }
 
@@ -118,12 +117,7 @@ impl FeedbackColumn {
             project: StoredValue::new(project),
             asked: RwSignal::new(None),
             drafts,
-            comments: Memo::new(move |_| {
-                feedback.with(|feedback| listed::given_among(feedback, FeedbackKind::Comment))
-            }),
-            remarks: Memo::new(move |_| {
-                feedback.with(|feedback| listed::given_among(feedback, FeedbackKind::Remark))
-            }),
+            given: Memo::new(move |_| feedback.with(|feedback| listed::given(feedback))),
             submitting,
         };
         column.forget_what_failed_once_writing();
@@ -140,21 +134,15 @@ impl FeedbackColumn {
         self.drafts
     }
 
-    /// The comments everyone submitted, done or not.
-    fn comments(self) -> Memo<Vec<Feedback>> {
-        self.comments
-    }
-
-    /// The remarks the authors left, done or not.
-    fn remarks(self) -> Memo<Vec<Feedback>> {
-        self.remarks
+    /// The comments everyone submitted, done or not, whoever sees them.
+    fn given(self) -> Memo<Vec<Feedback>> {
+        self.given
     }
 
     /// Whether nothing is said about the copy yet, and nothing is being written.
     fn nothing_said(self) -> bool {
         self.drafts.with(Vec::is_empty)
-            && self.comments.with(Vec::is_empty)
-            && self.remarks.with(Vec::is_empty)
+            && self.given.with(Vec::is_empty)
             && self.writing.with(Option::is_none)
     }
 
@@ -258,8 +246,7 @@ impl FeedbackColumn {
     /// What the column holds: what begins feedback or a draft begun, what failed, and the lists.
     fn body(self, nothing_said: Option<ViewFn>) -> impl IntoView {
         let any_drafts = Memo::new(move |_| !self.drafts.with(Vec::is_empty));
-        let any_comments = Memo::new(move |_| !self.comments.with(Vec::is_empty));
-        let any_remarks = Memo::new(move |_| !self.remarks.with(Vec::is_empty));
+        let any_given = Memo::new(move |_| !self.given.with(Vec::is_empty));
 
         (
             move || match self.writing.get() {
@@ -275,25 +262,17 @@ impl FeedbackColumn {
             },
             move || any_drafts.get().then(|| your_drafts::your_drafts(self)),
             move || {
-                any_remarks
+                any_given
                     .get()
-                    .then(|| given_list::remarks_given(self.remarks(), self))
-            },
-            move || {
-                any_comments
-                    .get()
-                    .then(|| given_list::given_feedback(self.comments(), self))
+                    .then(|| given_list::given_feedback(self.given(), self))
             },
         )
     }
 
-    /// The card on the comments and remarks marked in the text, leading to each in the column.
+    /// The card on the comments marked in the text, leading to each in the column.
     fn card_on_the_marks(self) -> impl IntoView {
         let marked = move || {
-            let pieces: Vec<Feedback> = self.comments.with_untracked(|comments| {
-                self.remarks
-                    .with_untracked(|remarks| comments.iter().chain(remarks).cloned().collect())
-            });
+            let pieces: Vec<Feedback> = self.given.get_untracked();
 
             pieces
                 .into_iter()

@@ -3479,9 +3479,9 @@ test("an author comments on a passage for the readers, chosen in the new draft, 
     kind: "reading_copy",
     place: { kind: "passage", quote: "came in one by one" },
   });
-  // and: it waits with the drafts, marked as a remark, the button submitting it as one
+  // and: it waits with the drafts, naming the readers as who sees it, the button submitting it as a remark
   const drafts = feedback(page).locator(".drafts");
-  await expect(drafts.locator(".note.remark .remark-mark")).toHaveText("Remark");
+  await expect(drafts.locator(".note.remark .seen-mark")).toHaveText("The readers");
   await expect(drafts.locator(".submit")).toHaveText("Submit 1 remark");
   await expect(drafts).toContainText(
     "the remarks to every reader of this copy, guests too",
@@ -3599,7 +3599,7 @@ test("drafts of comments and remarks are submitted together, the button counting
   await expect(drafts).toHaveCount(0);
 });
 
-test("remarks stand above the feedback, chosen as not done or done, both sections folding, and are no feedback left to do", async ({
+test("comments for the readers and for the members stand in one list, each naming who sees it, those for the readers no feedback left to do", async ({
   page,
 }) => {
   // given: a copy of a written work, with a remark left, a remark done, and a comment given
@@ -3641,45 +3641,44 @@ test("remarks stand above the feedback, chosen as not done or done, both section
     await feedbackTab(page).click();
   }
 
-  // then: the remarks stand in their own section, above the feedback, the one not done shown
-  const remarks = feedback(page).getByRole("region", { name: "Remarks" });
+  // then: every comment given stands in one list, those not done shown
   const given_ = feedback(page).getByRole("region", { name: "Feedback given" });
-  await expect(remarks.getByRole("heading")).toHaveText("Remarks · 2");
-  await expect(remarks.locator(".note.remark")).toHaveCount(1);
-  await expect(remarks).toContainText("Read this closely.");
-  await expect(feedback(page).locator("section.given")).toHaveText([/^Remarks/, /^Feedback/]);
-  // and: they are chosen like the feedback, though not by reader, as the authors left them all
-  await expect(remarks.getByRole("button", { name: "Not done · 1" })).toHaveAttribute(
+  await expect(feedback(page).locator("section.given")).toHaveCount(1);
+  await expect(given_.getByRole("heading")).toHaveText("Feedback · 3");
+  await expect(given_.getByRole("button", { name: "Not done · 2" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await expect(remarks.getByRole("button", { name: "By reader" })).toHaveCount(0);
-  // and: the feedback holds the comment alone
-  await expect(given_.getByRole("heading")).toHaveText("Feedback · 1");
-  await expect(given_).not.toContainText("Read this closely.");
-  // and: its passage is painted as a remark in the text, not as feedback
+  await expect(given_).toContainText("Read this closely.");
+  await expect(given_).toContainText("Slow start.");
+  // and: each names who sees it, the one for the readers in their colour
+  const left = given_.locator('.note[data-feedback="feedback_left"]');
+  await expect(left).toHaveClass(/remark/);
+  await expect(left.locator(".seen-mark")).toHaveText("The readers");
+  const hedys = given_.locator('.note[data-feedback="feedback_hedy"]');
+  await expect(hedys).not.toHaveClass(/remark/);
+  await expect(hedys.locator(".seen-mark")).toHaveText("The members");
+  // and: the passage for the readers is painted in their colour, not as the members' feedback
   await expect
     .poll(() => page.evaluate(() => CSS.highlights.get("feedback-remark")?.size ?? 0))
     .toBe(1);
   expect(await page.evaluate(() => CSS.highlights.get("feedback-given")?.size ?? 0)).toBe(0);
-  // and: the remark on the last scene counts as nothing left to do in the contents
+  // and: the comment for the readers on the last scene counts as nothing left to do in the contents
   await expect(contents(page).locator(".not-done")).toHaveCount(0);
 
-  // when: the remarks done are shown
-  await remarks.getByRole("button", { name: "Done · 1", exact: true }).click();
+  // when: those done are shown
+  await given_.getByRole("button", { name: "Done · 1", exact: true }).click();
 
-  // then: the remark done shows instead
-  await expect(remarks).toContainText("Heard enough here.");
-  await expect(remarks).not.toContainText("Read this closely.");
+  // then: the one done shows instead
+  await expect(given_).toContainText("Heard enough here.");
+  await expect(given_).not.toContainText("Read this closely.");
 
-  // when: the remarks and the feedback are folded
-  await remarks.getByRole("button", { name: "Remarks · 2" }).click();
-  await given_.getByRole("button", { name: "Feedback · 1" }).click();
+  // when: the list is folded
+  await given_.getByRole("button", { name: "Feedback · 3" }).click();
 
-  // then: only their headings are left
-  await expect(remarks.locator(".note")).toHaveCount(0);
+  // then: only its heading is left
   await expect(given_.locator(".note")).toHaveCount(0);
-  await expect(remarks.getByRole("button", { name: "Remarks · 2" })).toHaveAttribute(
+  await expect(given_.getByRole("button", { name: "Feedback · 3" })).toHaveAttribute(
     "aria-expanded",
     "false",
   );
