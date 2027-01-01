@@ -46,7 +46,7 @@ impl KeptHandler for CatalogueWatchesListener {
 const AN_ACCOUNT: &str = "account";
 
 /// Starts whoever gave a piece watching its thread as it is submitted, so they are told of the replies on it:
-/// a comment's or a remark's own thread, or the thread a reply was sent in. Anyone but an account watches nothing.
+/// a comment's own thread, or the thread a reply was sent in. Anyone but an account watches nothing.
 pub struct WatchThreadsWrittenInListener {
     feedback: FeedbackCore,
 }

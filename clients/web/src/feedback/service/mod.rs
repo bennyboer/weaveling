@@ -245,7 +245,7 @@ pub async fn until_listed_among_your_drafts(copy: &ReadingCopyId, draft: &Feedba
     }
 }
 
-/// Starts a draft of a comment or of a remark, which only you see until you submit it.
+/// Starts a draft of a comment for the members or for the readers, which only you see until you submit it.
 pub async fn draft(
     about: &About,
     visibility: Visibility,

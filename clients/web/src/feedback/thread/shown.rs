@@ -17,7 +17,7 @@ use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// A thread as it is shown under its piece, for as long as it is: who reads a reply there, and the reply being sent.
-/// Built under the piece, it asks for the replies once opened, or once a reply to a remark is begun,
+/// Built under the piece, it asks for the replies once opened, or once a reply to a comment for the readers is begun,
 /// so the field knows whether a guest replied, and takes in what is heard on it.
 #[derive(Clone, Copy)]
 pub(super) struct ShownThread {
@@ -28,7 +28,7 @@ pub(super) struct ShownThread {
 
 impl ShownThread {
     pub(super) fn under(thread: Thread, read_by: ReadByGuests) -> Self {
-        if read_by.on_a_remark && !read_by.replying_as_a_guest {
+        if read_by.for_the_readers && !read_by.replying_as_a_guest {
             Effect::new(move |_| {
                 if thread.writing.get() && !thread.asked.get_untracked() {
                     thread.asked_anew();

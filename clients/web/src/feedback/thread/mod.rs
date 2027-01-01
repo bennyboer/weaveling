@@ -63,11 +63,11 @@ impl Threads {
 }
 
 /// Who reads a thread from outside the project, as far as the one replying should know it:
-/// whether it hangs off a remark, every reader's to see, the guest whose comment it is, if any,
+/// whether it hangs off a comment for the readers, every reader's to see, the guest whose comment it is, if any,
 /// and whether whoever replies is a guest themselves.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ReadByGuests {
-    pub on_a_remark: bool,
+    pub for_the_readers: bool,
     pub guest_who_gave_it: Option<String>,
     pub replying_as_a_guest: bool,
 }
@@ -76,7 +76,7 @@ impl ReadByGuests {
     /// The thread of a piece, as a member or, where so, a guest replies there.
     pub fn of(piece: &Feedback, replying_as_a_guest: bool) -> Self {
         Self {
-            on_a_remark: piece.visibility == Visibility::Readers,
+            for_the_readers: piece.visibility == Visibility::Readers,
             guest_who_gave_it: (piece.by_a_guest && !piece.by_you)
                 .then(|| piece.written_by.clone())
                 .flatten(),
@@ -85,19 +85,19 @@ impl ReadByGuests {
     }
 
     /// What the reply field says of who reads the reply, where a guest does, and only then:
-    /// in the thread of a guest's comment, that the guest reads it; in a remark's thread,
+    /// in the thread of a guest's comment, that the guest reads it; in the thread of a comment for the readers,
     /// once a guest replied there, that guests see a reply only where it names them;
-    /// and to a guest replying to a remark, that only they and the authors see it.
+    /// and to a guest replying to a comment for the readers, that only they and the authors see it.
     fn said(&self, a_guest_replied: bool) -> Option<String> {
         match (self.replying_as_a_guest, &self.guest_who_gave_it) {
             (true, _) => self
-                .on_a_remark
+                .for_the_readers
                 .then(|| speech::say("feedback-reply-seen-by-authors")),
             (false, Some(guest)) => Some(speech::say_with(
                 "feedback-reply-read-by-the-guest",
                 &[("guest", guest.as_str().into())],
             )),
-            (false, None) => (self.on_a_remark && a_guest_replied)
+            (false, None) => (self.for_the_readers && a_guest_replied)
                 .then(|| speech::say("feedback-reply-reaches-guests-named")),
         }
     }
@@ -143,15 +143,15 @@ mod tests {
 
     #[test]
     fn nothing_is_said_where_no_guest_reads_the_reply() {
-        // given: a member replying to a member's comment, and to a remark no guest replied to
+        // given: a member replying to a member's comment, and to a comment for the readers no guest replied to
         let on_a_comment = ReadByGuests::default();
-        let on_a_remark = ReadByGuests {
-            on_a_remark: true,
+        let for_the_readers = ReadByGuests {
+            for_the_readers: true,
             ..ReadByGuests::default()
         };
 
         // expect: nothing is said of who reads it
         assert_eq!(on_a_comment.said(true), None);
-        assert_eq!(on_a_remark.said(false), None);
+        assert_eq!(for_the_readers.said(false), None);
     }
 }

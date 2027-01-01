@@ -209,8 +209,8 @@ impl FeedbackCore {
         self.listed(submitted).await
     }
 
-    /// Starts a draft of a comment or a remark about something, which only whoever writes it sees until they submit it,
-    /// on a reading copy while it is open. A remark is left only by the authors and owners of the copy's project.
+    /// Starts a draft of a comment for the members or for the readers about something, which only whoever writes it sees until they submit it,
+    /// on a reading copy while it is open. A comment for the readers is left only by the authors and owners of the copy's project.
     /// On a copy not heard of yet, as one just made is heard of a moment later, the draft is kept pending,
     /// and becomes an ordinary draft once the copy is heard of, where it fits it.
     pub async fn draft(
@@ -241,7 +241,8 @@ impl FeedbackCore {
         COMMENTS_PER_READING_COPY.assert_room_for(1, counted.submitted)?;
         DRAFTS_PER_READING_COPY.assert_room_for(1, counted.your_drafts)?;
         if visibility == Visibility::Readers {
-            self.assert_may_remark_in(agent, &project).await?;
+            self.assert_may_write_for_the_readers_in(agent, &project)
+                .await?;
         }
         self.assert_mentioning_only_the_mentionable(
             agent,

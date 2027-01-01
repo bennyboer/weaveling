@@ -166,10 +166,10 @@ fn leads_to(told: &Told) -> Option<(String, &'static str)> {
 }
 
 /// How many comments a submission held, as a notice of it says, whoever sees them.
-fn given(speech: Speech, comments: u32, remarks: u32) -> String {
+fn given(speech: Speech, comments: u32) -> String {
     speech.say_with(
         "notice-feedback-given-comments",
-        &[("count", (comments + remarks).into())],
+        &[("count", comments.into())],
     )
 }
 
@@ -249,12 +249,10 @@ fn said(speech: Speech, news: &News) -> String {
             ));
             crate::notifications::notice_row::not_delivered(undelivered)
         }
-        Told::FeedbackGiven {
-            comments, remarks, ..
-        } => {
+        Told::FeedbackGiven { comments, .. } => {
             told.push((
                 "given",
-                crate::notifications::notice_row::given(speech, *comments, *remarks).into(),
+                crate::notifications::notice_row::given(speech, *comments).into(),
             ));
             by_or_not(news, "notice-feedback-given-by", "notice-feedback-given")
         }

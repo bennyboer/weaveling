@@ -115,7 +115,7 @@ fn a_draft(about: About, written_at: i64) -> CataloguedFeedback {
     }
 }
 
-fn a_remark(mut piece: CataloguedFeedback) -> CataloguedFeedback {
+fn a_comment_for_the_readers(mut piece: CataloguedFeedback) -> CataloguedFeedback {
     piece.visibility = Visibility::Readers;
     piece
 }
@@ -516,9 +516,9 @@ pub async fn what_is_pending_is_counted_by_scene_by_section_and_in_all(
     catalog: &Committing<'_, impl FeedbackCatalog>,
 ) {
     // given: two pieces pending on a scene, one on a section, one on the whole copy, one done, a draft,
-    // and a remark given on the scene, which is the authors' own and never pending
+    // and a comment for the readers given on the scene, which is the authors' own and never pending
     for piece in [
-        a_remark(submitted_at(
+        a_comment_for_the_readers(submitted_at(
             a_draft(in_copy("copy_loom", on_scene("scene_harbour")), 7),
             70,
         )),
@@ -566,11 +566,11 @@ pub async fn what_is_pending_is_counted_by_scene_by_section_and_in_all(
     assert_eq!(pending.total, 4);
 }
 
-pub async fn a_remark_is_kept_as_one_and_counted_as_given_but_never_as_not_done(
+pub async fn a_comment_for_the_readers_is_counted_as_given_but_never_as_not_done(
     catalog: &Committing<'_, impl FeedbackCatalog>,
 ) {
-    // given: a remark and a comment given on the loom copy
-    let remark = a_remark(submitted_at(
+    // given: a comment for the readers and one for the members given on the loom copy
+    let for_readers = a_comment_for_the_readers(submitted_at(
         a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 1),
         10,
     ));
@@ -578,12 +578,12 @@ pub async fn a_remark_is_kept_as_one_and_counted_as_given_but_never_as_not_done(
         a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 2),
         20,
     );
-    kept(catalog, &[&remark, &comment]).await;
+    kept(catalog, &[&for_readers, &comment]).await;
 
-    // when: the remark is read back, and the copy counted
+    // when: the comment for the readers is read back, and the copy counted
     let found = catalog
         .uncommitted()
-        .piece(None, &remark.id)
+        .piece(None, &for_readers.id)
         .await
         .expect("finding should succeed");
     let counted = catalog
@@ -595,8 +595,8 @@ pub async fn a_remark_is_kept_as_one_and_counted_as_given_but_never_as_not_done(
         .await
         .expect("counting should succeed");
 
-    // then: it is a remark still
-    assert_eq!(found, Some(remark));
+    // then: it is a comment for the readers still
+    assert_eq!(found, Some(for_readers));
     // and: both are given, the comment alone not done
     assert_eq!((counted[0].submitted, counted[0].not_done), (2, 1));
 }
@@ -604,8 +604,8 @@ pub async fn a_remark_is_kept_as_one_and_counted_as_given_but_never_as_not_done(
 pub async fn where_some_givers_are_asked_for_the_kinds_asked_for_are_held_too_whoever_gave_them(
     catalog: &Committing<'_, impl FeedbackCatalog>,
 ) {
-    // given: ada's remark and ada's comment given on the loom copy, and bea's comment
-    let remark = a_remark(submitted_at(
+    // given: ada's comment for the readers and ada's comment given on the loom copy, and bea's comment
+    let for_readers = a_comment_for_the_readers(submitted_at(
         a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 1),
         10,
     ));
@@ -620,15 +620,15 @@ pub async fn where_some_givers_are_asked_for_the_kinds_asked_for_are_held_too_wh
         ),
         bea(),
     );
-    kept(catalog, &[&remark, &adas, &beas]).await;
+    kept(catalog, &[&for_readers, &adas, &beas]).await;
     let asked = |visibilities_from_anyone: Vec<Visibility>| Asked {
         given_by: Some(vec![bea()]),
         visibilities_from_anyone,
         ..in_the_loom()
     };
 
-    // when: bea's feedback is asked for, with the remarks and without
-    let with_remarks = catalog
+    // when: bea's feedback is asked for, with the comments for the readers and without
+    let with_comments_for_the_readers = catalog
         .uncommitted()
         .submitted(&asked(vec![Visibility::Readers]), None, &Page::default())
         .await
@@ -639,8 +639,11 @@ pub async fn where_some_givers_are_asked_for_the_kinds_asked_for_are_held_too_wh
         .await
         .expect("asking should succeed");
 
-    // then: the remark is held beside hers where asked, ada's comment never
-    assert_eq!(with_remarks, vec![remark, beas.clone()]);
+    // then: the comment for the readers is held beside hers where asked, ada's comment never
+    assert_eq!(
+        with_comments_for_the_readers,
+        vec![for_readers, beas.clone()]
+    );
     assert_eq!(without, vec![beas]);
 }
 
@@ -1402,7 +1405,7 @@ macro_rules! feedback_conformance_tests {
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
-            a_remark_is_kept_as_one_and_counted_as_given_but_never_as_not_done
+            a_comment_for_the_readers_is_counted_as_given_but_never_as_not_done
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,

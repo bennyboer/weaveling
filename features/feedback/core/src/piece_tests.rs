@@ -931,7 +931,6 @@ fn a_submission() -> Submission {
         id: *SUBMISSION,
         subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
         comments: 1,
-        remarks: 0,
         watchers: vec![Watcher::Account(AccountId::from("account_bea"))],
         by_a_guest: None,
     }

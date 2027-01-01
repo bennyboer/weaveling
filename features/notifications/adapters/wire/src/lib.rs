@@ -34,7 +34,6 @@ pub fn to_about_dto(about: &About) -> AboutDTO {
             on: Sharable::ReadingCopy(copy),
             submission,
             comments,
-            remarks,
             by,
             by_a_guest,
         } => AboutDTO::FeedbackGiven {
@@ -42,7 +41,6 @@ pub fn to_about_dto(about: &About) -> AboutDTO {
             subject: SharedDTO::ReadingCopy(copy.to_string()),
             submission: submission.to_string(),
             comments: *comments,
-            remarks: *remarks,
             by: by.as_ref().map(ToString::to_string),
             by_a_guest: by_a_guest.as_ref().map(|guest| GuestGiverDTO {
                 name: guest.name.clone(),

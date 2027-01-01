@@ -3403,8 +3403,8 @@ test("a passage selected in a copy is commented on from the offer beside it", as
   ).toHaveText("„came in one by one“");
 });
 
-/// Remarks drafted answered as the server will once it keeps them: a draft of a remark, as it was asked for.
-async function remarksDrafted(page: Page) {
+/// Comments for the readers drafted answered as the server will once it keeps them: a draft of a comment for the readers, as it was asked for.
+async function forTheReadersDrafted(page: Page) {
   const asked: { about: unknown; comment: unknown }[] = [];
   await page.route(
     (url) => url.pathname === "/api/feedback",
@@ -3416,7 +3416,7 @@ async function remarksDrafted(page: Page) {
       asked.push(body);
       return route.fulfill({
         json: {
-          id: `feedback_remark_${asked.length}`,
+          id: `feedback_for_the_readers_${asked.length}`,
           about: body.about,
           visibility: "readers",
           comment: body.comment,
@@ -3434,9 +3434,9 @@ async function remarksDrafted(page: Page) {
 test("an author comments on a passage for the readers, chosen in the new draft, drafted to be submitted for every reader", async ({
   page,
 }) => {
-  // given: a copy of a written work, remarks answered as drafted
-  await aCopyOfAWorkWritten(page, "ReadingRemarkPassage");
-  const asked = await remarksDrafted(page);
+  // given: a copy of a written work, comments for the readers answered as drafted
+  await aCopyOfAWorkWritten(page, "ReadingForTheReadersPassage");
+  const asked = await forTheReadersDrafted(page);
 
   // when: a stretch is selected
   await selecting(page, "came in", "one by one");
@@ -3445,7 +3445,7 @@ test("an author comments on a passage for the readers, chosen in the new draft, 
   await expect(
     work(page).getByRole("button", { name: "Comment", exact: true }),
   ).toBeVisible();
-  await expect(work(page).getByRole("button", { name: "Remark", exact: true })).toHaveCount(0);
+  await expect(work(page).getByRole("button", { name: "Comment for the readers", exact: true })).toHaveCount(0);
 
   // when: the comment is begun
   await work(page).getByRole("button", { name: "Comment", exact: true }).click();
@@ -3455,7 +3455,7 @@ test("an author comments on a passage for the readers, chosen in the new draft, 
   await expect(drafting.locator(".quote")).toHaveText("“came in one by one”");
   const seenBy = drafting.getByRole("group", { name: "Seen by" });
   await expect(seenBy.getByRole("button", { name: "The members" })).toHaveAttribute("aria-pressed", "true");
-  await expect(drafting).not.toHaveClass(/remark/);
+  await expect(drafting).not.toHaveClass(/for-the-readers/);
   await expect(
     feedback(page).getByRole("textbox", { name: "Your comment" }),
   ).toBeFocused();
@@ -3466,14 +3466,14 @@ test("an author comments on a passage for the readers, chosen in the new draft, 
   // then: it says every reader will see it, in the readers' colour
   await expect(seenBy.getByRole("button", { name: "The readers" })).toHaveAttribute("aria-pressed", "true");
   await expect(drafting).toContainText("Every reader of this copy sees it once submitted");
-  await expect(drafting).toHaveClass(/remark/);
+  await expect(drafting).toHaveClass(/for-the-readers/);
 
   // when: it is written and saved
   await feedback(page).getByRole("textbox", { name: "Your comment" }).click();
   await page.keyboard.type("Too slow?");
   await page.keyboard.press("ControlOrMeta+Enter");
 
-  // then: it is drafted as a remark on the passage
+  // then: it is drafted for the readers on the passage
   await expect.poll(() => asked.length).toBe(1);
   expect(asked[0].about).toMatchObject({
     kind: "reading_copy",
@@ -3481,18 +3481,18 @@ test("an author comments on a passage for the readers, chosen in the new draft, 
   });
   // and: it waits with the drafts, naming the readers as who sees it, the button submitting it as a comment
   const drafts = feedback(page).locator(".drafts");
-  await expect(drafts.locator(".note.remark .seen-mark")).toHaveText("The readers");
+  await expect(drafts.locator(".note.for-the-readers .seen-mark")).toHaveText("The readers");
   await expect(drafts.locator(".submit")).toHaveText("Submit 1 comment");
   await expect(drafts).toContainText(
     "Every reader of this copy sees those for the readers, guests too.",
   );
 });
 
-test("an author comments on the whole copy for the readers, kept as a remark", async ({
+test("an author comments on the whole copy for the readers, kept as seen by the readers", async ({
   page,
 }) => {
   // given: a copy of a written work
-  await aCopyOfAWorkWritten(page, "ReadingRemarkWhole");
+  await aCopyOfAWorkWritten(page, "ReadingForTheReadersWhole");
   if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
     await feedbackTab(page).click();
   }
@@ -3509,11 +3509,11 @@ test("an author comments on the whole copy for the readers, kept as a remark", a
   await page.keyboard.type("Read it in one go, please.");
   await page.keyboard.press("ControlOrMeta+Enter");
 
-  // then: it waits among the drafts as a remark on the whole copy
+  // then: it waits among the drafts as one for the readers on the whole copy
   const drafts = feedback(page).locator(".drafts");
-  await expect(drafts.locator(".note.remark")).toContainText("Read it in one go, please.");
+  await expect(drafts.locator(".note.for-the-readers")).toContainText("Read it in one go, please.");
   await expect(drafts.locator(".submit")).toHaveText("Submit 1 comment");
-  // and: the server keeps it as a remark
+  // and: the server keeps it as seen by the readers
   const copy = new URL(page.url()).pathname.split("/").pop();
   await expect
     .poll(
@@ -3538,8 +3538,8 @@ test("an author comments on the whole copy for the readers, kept as a remark", a
 test("drafts for the members and for the readers are submitted together, the button counting every comment", async ({
   page,
 }) => {
-  // given: a copy of a written work, with a draft of a comment and one of a remark
-  await aCopyOfAWorkWritten(page, "ReadingRemarkSubmit");
+  // given: a copy of a written work, with a draft of a comment and one of a comment for the readers
+  await aCopyOfAWorkWritten(page, "ReadingForTheReadersSubmit");
   const copy = new URL(page.url()).pathname.split("/").pop();
   const wrote = (text: string) => [{ kind: "paragraph", runs: [{ kind: "text", text }] }];
   const draft = (id: string, visibility: string, text: string) => ({
@@ -3553,7 +3553,7 @@ test("drafts for the members and for the readers are submitted together, the but
   });
   const drafted = [
     draft("feedback_comment", "members", "Slow start."),
-    draft("feedback_remark", "readers", "Read it in one go."),
+    draft("feedback_for_the_readers", "readers", "Read it in one go."),
   ];
   await page.route(
     (url) => url.pathname === "/api/feedback/drafts",
@@ -3580,7 +3580,7 @@ test("drafts for the members and for the readers are submitted together, the but
 
   // then: only the one for the readers is in their colour, and the button counts both
   const drafts = feedback(page).locator(".drafts");
-  await expect(drafts.locator(".note.remark")).toHaveCount(1);
+  await expect(drafts.locator(".note.for-the-readers")).toHaveCount(1);
   await expect(drafts.locator(".submit")).toHaveText("Submit 2 comments");
 
   // when: they are submitted
@@ -3597,15 +3597,15 @@ test("drafts for the members and for the readers are submitted together, the but
   await asking.getByRole("button", { name: "Submit 2 comments" }).click();
 
   // then: both are submitted together
-  await expect.poll(() => submitted).toEqual(["feedback_comment", "feedback_remark"]);
+  await expect.poll(() => submitted).toEqual(["feedback_comment", "feedback_for_the_readers"]);
   await expect(drafts).toHaveCount(0);
 });
 
 test("comments for the readers and for the members stand in one list, each naming who sees it, those for the readers no feedback left to do", async ({
   page,
 }) => {
-  // given: a copy of a written work, with a remark left, a remark done, and a comment given
-  await aCopyOfAWorkWritten(page, "ReadingRemarksGiven");
+  // given: a copy of a written work, with a comment for the readers left, a comment for the readers done, and a comment given
+  await aCopyOfAWorkWritten(page, "ReadingForTheReadersGiven");
   const copy = new URL(page.url()).pathname.split("/").pop();
   const lastScene = await work(page).locator(".scene").last().getAttribute("data-scene");
   const given = (id: string, visibility: string, done: boolean, text: string, place: object) => ({
@@ -3655,14 +3655,14 @@ test("comments for the readers and for the members stand in one list, each namin
   await expect(given_).toContainText("Slow start.");
   // and: each names who sees it, the one for the readers in their colour
   const left = given_.locator('.note[data-feedback="feedback_left"]');
-  await expect(left).toHaveClass(/remark/);
+  await expect(left).toHaveClass(/for-the-readers/);
   await expect(left.locator(".seen-mark")).toHaveText("The readers");
   const hedys = given_.locator('.note[data-feedback="feedback_hedy"]');
-  await expect(hedys).not.toHaveClass(/remark/);
+  await expect(hedys).not.toHaveClass(/for-the-readers/);
   await expect(hedys.locator(".seen-mark")).toHaveText("The members");
   // and: the passage for the readers is painted in their colour, not as the members' feedback
   await expect
-    .poll(() => page.evaluate(() => CSS.highlights.get("feedback-remark")?.size ?? 0))
+    .poll(() => page.evaluate(() => CSS.highlights.get("feedback-readers")?.size ?? 0))
     .toBe(1);
   expect(await page.evaluate(() => CSS.highlights.get("feedback-given")?.size ?? 0)).toBe(0);
   // and: the comment for the readers on the last scene counts as nothing left to do in the contents
@@ -3740,7 +3740,7 @@ test("the comments are narrowed to those seen by the readers or by the members, 
   await expect(given_.getByRole("heading")).toHaveText("Feedback · 1");
   await expect(given_).toContainText("Read this closely.");
   await expect(given_).not.toContainText("Slow start.");
-  await expect.poll(() => painted("feedback-remark")).toBe(1);
+  await expect.poll(() => painted("feedback-readers")).toBe(1);
   await expect.poll(() => painted("feedback-given")).toBe(0);
 
   // when: those seen by the members are chosen
@@ -3750,15 +3750,15 @@ test("the comments are narrowed to those seen by the readers or by the members, 
   await expect(given_.getByRole("heading")).toHaveText("Feedback · 1");
   await expect(given_).toContainText("Slow start.");
   await expect(given_).not.toContainText("Read this closely.");
-  await expect.poll(() => painted("feedback-remark")).toBe(0);
+  await expect.poll(() => painted("feedback-readers")).toBe(0);
   await expect.poll(() => painted("feedback-given")).toBe(1);
 });
 
-test("an author comments on a section for the readers from its comment button, kept as a remark there", async ({
+test("an author comments on a section for the readers from its comment button, kept as seen by the readers there", async ({
   page,
 }) => {
   // given: a copy of a written work
-  await aCopyOfAWorkWritten(page, "ReadingRemarkHere");
+  await aCopyOfAWorkWritten(page, "ReadingForTheReadersHere");
   const morning = work(page).locator(".section-head", {
     has: page.getByRole("heading", { name: "Morning", exact: true }),
   });
@@ -3779,7 +3779,7 @@ test("an author comments on a section for the readers from its comment button, k
   await page.keyboard.type("The storm comes back later.");
   await page.keyboard.press("ControlOrMeta+Enter");
 
-  // then: it is kept as a remark on the section
+  // then: it is kept as seen by the readers on the section
   const copy = new URL(page.url()).pathname.split("/").pop();
   await expect
     .poll(async () =>
@@ -3801,7 +3801,7 @@ test("on a phone a scene's comment button begins a comment at once, who sees it 
   page,
 }) => {
   // given: a copy of a written work, read on a phone
-  await aCopyOfAWorkWritten(page, "ReadingRemarkHerePhone");
+  await aCopyOfAWorkWritten(page, "ReadingForTheReadersHerePhone");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   const firstScene = work(page).locator(".scene").first();
@@ -3815,9 +3815,9 @@ test("on a phone a scene's comment button begins a comment at once, who sees it 
   await expect(drafting.getByRole("group", { name: "Seen by" })).toBeVisible();
 });
 
-/// The copy's feedback answered as given: a guest's comment, a remark, and a member's comment,
-/// each with its thread, the remark's holding a guest's reply where asked.
-async function threadsAnswered(page: Page, aGuestRepliedToTheRemark: boolean) {
+/// The copy's feedback answered as given: a guest's comment, a comment for the readers, and a member's comment,
+/// each with its thread, the one for the readers holding a guest's reply where asked.
+async function threadsAnswered(page: Page, aGuestRepliedToTheOneForTheReaders: boolean) {
   const copy = new URL(page.url()).pathname.split("/").pop();
   const at = { written_at: "2026-12-17T10:00:00Z", submitted_at: "2026-12-17T10:05:00Z" };
   const wrote = (text: string) => [{ kind: "paragraph", runs: [{ kind: "text", text }] }];
@@ -3830,19 +3830,19 @@ async function threadsAnswered(page: Page, aGuestRepliedToTheRemark: boolean) {
     by_you: false,
     written_by: by,
     by_a_guest: guest,
-    replies: id === "feedback_remark" && aGuestRepliedToTheRemark ? 1 : 0,
+    replies: id === "feedback_for_the_readers" && aGuestRepliedToTheOneForTheReaders ? 1 : 0,
     ...at,
   });
   await page.route(
     (url) => url.pathname === "/api/feedback/on",
     (route) => {
       const subjects = new URL(route.request().url()).searchParams.get("subjects") ?? "";
-      if (subjects === "feedback:feedback_remark" && aGuestRepliedToTheRemark) {
+      if (subjects === "feedback:feedback_for_the_readers" && aGuestRepliedToTheOneForTheReaders) {
         return route.fulfill({
           json: [
             {
               id: "feedback_priyas_reply",
-              about: { kind: "feedback", feedback: "feedback_remark" },
+              about: { kind: "feedback", feedback: "feedback_for_the_readers" },
               comment: wrote("A little vague."),
               draft: false,
               by_you: false,
@@ -3860,7 +3860,7 @@ async function threadsAnswered(page: Page, aGuestRepliedToTheRemark: boolean) {
       return route.fulfill({
         json: [
           piece("feedback_priyas", "members", "Priya", true, "Lovely boats."),
-          piece("feedback_remark", "readers", "Otto", false, "Read this closely."),
+          piece("feedback_for_the_readers", "readers", "Otto", false, "Read this closely."),
           piece("feedback_hedys", "members", "Hedy", false, "Slow start."),
         ],
       });
@@ -3883,7 +3883,7 @@ async function replyBegunTo(page: Page, piece: string) {
 test("the reply field says where a guest reads the reply, and nothing where none does", async ({
   page,
 }) => {
-  // given: a copy, its feedback holding a guest's comment, a remark nobody replied to yet, and a member's comment
+  // given: a copy, its feedback holding a guest's comment, a comment for the readers nobody replied to yet, and a member's comment
   await aCopyOfAWorkWritten(page, "ReadingReplyReadBy");
   await threadsAnswered(page, false);
 
@@ -3895,29 +3895,29 @@ test("the reply field says where a guest reads the reply, and nothing where none
     "Priya is a guest and reads your reply too.",
   );
 
-  // when: replies to the remark and to the member's comment are begun
-  const toTheRemark = await replyBegunTo(page, "feedback_remark");
+  // when: replies to the comment for the readers and to the member's comment are begun
+  const toTheOneForTheReaders = await replyBegunTo(page, "feedback_for_the_readers");
   const toHedy = await replyBegunTo(page, "feedback_hedys");
 
   // then: neither says anything, as no guest reads them
-  await expect(toTheRemark.getByRole("textbox")).toBeVisible();
-  await expect(toTheRemark.locator(".read-by")).toHaveCount(0);
+  await expect(toTheOneForTheReaders.getByRole("textbox")).toBeVisible();
+  await expect(toTheOneForTheReaders.locator(".read-by")).toHaveCount(0);
   await expect(toHedy.getByRole("textbox")).toBeVisible();
   await expect(toHedy.locator(".read-by")).toHaveCount(0);
 });
 
-test("once a guest replied to a remark, the reply field says guests see a reply only where it names them", async ({
+test("once a guest replied to a comment for the readers, the reply field says guests see a reply only where it names them", async ({
   page,
 }) => {
-  // given: a copy, its remark replied to by a guest
+  // given: a copy, its comment for the readers replied to by a guest
   await aCopyOfAWorkWritten(page, "ReadingReplyReadByNamed");
   await threadsAnswered(page, true);
 
-  // when: a reply to the remark is begun
-  const toTheRemark = await replyBegunTo(page, "feedback_remark");
+  // when: a reply to the comment for the readers is begun
+  const toTheOneForTheReaders = await replyBegunTo(page, "feedback_for_the_readers");
 
   // then: it says guests see it only where it names them
-  await expect(toTheRemark.locator(".read-by")).toHaveText(
+  await expect(toTheOneForTheReaders.locator(".read-by")).toHaveText(
     "Guests reading this copy see your reply only where you name them with @.",
   );
 });
@@ -4020,11 +4020,11 @@ test("a passage commented on in the live work goes into a copy made for it, the 
   await expect(drafts.locator(".note .comment")).toHaveText("Which boats?");
 });
 
-test("an author comments on a passage in the live work for the readers, kept as a remark in a copy made for it", async ({
+test("an author comments on a passage in the live work for the readers, kept as seen by the readers in a copy made for it", async ({
   page,
 }) => {
   // given: a written work's live work being read
-  await aWorkWritten(page, "ReadingLiveRemark");
+  await aWorkWritten(page, "ReadingLiveForTheReaders");
   await openTheReadingView(page);
   await expect(work(page)).toContainText("The boats came in");
 
@@ -4044,7 +4044,7 @@ test("an author comments on a passage in the live work for the readers, kept as 
     .getByRole("button", { name: "Make the copy and keep the draft" })
     .click();
 
-  // then: the copy is read, the draft kept in it as a remark on the passage
+  // then: the copy is read, the draft kept in it for the readers on the passage
   await expect(page).toHaveURL(/\/read\/[^/]+$/);
   const copy = new URL(page.url()).pathname.split("/").pop();
   await expect

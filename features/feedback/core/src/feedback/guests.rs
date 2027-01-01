@@ -30,7 +30,7 @@ impl FeedbackCore {
     }
 
     /// Whether a guest may look on a subject: a copy they were let in to, or there the thread of a piece of theirs
-    /// or of a remark the authors left.
+    /// or of a comment for the readers the authors left.
     pub(crate) async fn open_to_guest(
         &self,
         subject: &Subject,
@@ -39,15 +39,17 @@ impl FeedbackCore {
         match subject {
             Subject::Feedback(root) => match self.feedback.piece(None, root).await? {
                 Some(root) => Ok(self.own_on_the_subject_joined(&root, guest).await?
-                    || self.remark_on_the_subject_joined(&root, guest).await?),
+                    || self
+                        .comment_for_the_readers_on_the_subject_joined(&root, guest)
+                        .await?),
                 None => Ok(false),
             },
             Subject::ReadingCopy(copy) => self.let_in_while_open(guest, copy).await,
         }
     }
 
-    /// Whether a piece is a remark the authors gave on a copy the guest was let in to, which every reader of it sees.
-    pub(crate) async fn remark_on_the_subject_joined(
+    /// Whether a piece is a comment for the readers the authors gave on a copy the guest was let in to, which every reader of it sees.
+    pub(crate) async fn comment_for_the_readers_on_the_subject_joined(
         &self,
         piece: &CataloguedFeedback,
         guest: &Agent,
@@ -62,9 +64,9 @@ impl FeedbackCore {
         }
     }
 
-    /// The replies in remarks' threads a guest sees, by each remark, all of them read together:
+    /// The replies a guest sees in the threads of comments for the readers, by each of them, all of them read together:
     /// their own, and those that name them. Those of the other readers stay theirs and the authors',
-    /// so guests never see each other. A remark nobody replied to them on is left out.
+    /// so guests never see each other. A comment for the readers nobody replied to them on is left out.
     pub(crate) async fn replies_seen_by_guest(
         &self,
         roots: Vec<FeedbackId>,
@@ -84,7 +86,7 @@ impl FeedbackCore {
             .await?
         {
             if let Some(root) = reply.about.replying_to()
-                && for_guest_in_a_remark_thread(&reply, guest)
+                && for_guest_in_a_thread_for_the_readers(&reply, guest)
             {
                 *seen.entry(*root).or_default() += 1;
             }
@@ -93,18 +95,18 @@ impl FeedbackCore {
         Ok(seen)
     }
 
-    /// The pieces listed for a guest, each remark counting only the replies they see in its thread.
+    /// The pieces listed for a guest, each comment for the readers counting only the replies they see in its thread.
     pub(crate) async fn as_a_guest_sees_them(
         &self,
         mut listed: Vec<ListedFeedback>,
         guest: &Agent,
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
-        let remarks: Vec<FeedbackId> = listed
+        let for_the_readers: Vec<FeedbackId> = listed
             .iter()
             .filter(|piece| piece.visibility == Visibility::Readers && !piece.is_draft())
             .map(|piece| piece.id)
             .collect();
-        let seen = self.replies_seen_by_guest(remarks, guest).await?;
+        let seen = self.replies_seen_by_guest(for_the_readers, guest).await?;
         for piece in &mut listed {
             if piece.visibility == Visibility::Readers && !piece.is_draft() {
                 piece.replies = seen.get(&piece.id).copied().unwrap_or(0);
@@ -182,7 +184,7 @@ impl FeedbackCore {
     }
 
     /// Whether a piece is visible to a guest: their own on a copy they were let in to, or a reply in the thread of one,
-    /// whoever wrote it; a remark the authors left there, and in its thread their own replies and those that name them.
+    /// whoever wrote it; a comment for the readers the authors left there, and in its thread their own replies and those that name them.
     pub(crate) async fn visible_to_guest(
         &self,
         piece: &CataloguedFeedback,
@@ -197,11 +199,15 @@ impl FeedbackCore {
                     return Ok(true);
                 }
 
-                Ok(self.remark_on_the_subject_joined(&root, guest).await?
-                    && for_guest_in_a_remark_thread(piece, guest))
+                Ok(self
+                    .comment_for_the_readers_on_the_subject_joined(&root, guest)
+                    .await?
+                    && for_guest_in_a_thread_for_the_readers(piece, guest))
             }
             None => Ok(self.own_on_the_subject_joined(piece, guest).await?
-                || self.remark_on_the_subject_joined(piece, guest).await?),
+                || self
+                    .comment_for_the_readers_on_the_subject_joined(piece, guest)
+                    .await?),
         }
     }
 
@@ -221,8 +227,8 @@ impl FeedbackCore {
     }
 }
 
-/// Whether a reply in a remark's thread is for the guest: their own, or one naming them.
-fn for_guest_in_a_remark_thread(reply: &CataloguedFeedback, guest: &Agent) -> bool {
+/// Whether a reply in the thread of a comment for the readers is for the guest: their own, or one naming them.
+fn for_guest_in_a_thread_for_the_readers(reply: &CataloguedFeedback, guest: &Agent) -> bool {
     &reply.written_by == guest
         || reply
             .mentioned()

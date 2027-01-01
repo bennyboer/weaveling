@@ -41,11 +41,11 @@ async fn priya_joined() -> Fed {
 }
 
 #[tokio::test]
-async fn a_guest_leaves_no_remarks() {
+async fn a_guest_writes_nothing_for_the_readers() {
     // given: priya, a guest of the loom's copy
     let feedback = priya_joined().await;
 
-    // when: she asks to draft a remark
+    // when: she asks to draft a comment for the readers
     let asked = support::as_guest(&feedback, "guest_priya")
         .post("/feedback")
         .json(&DraftFeedbackRequest {
@@ -55,9 +55,12 @@ async fn a_guest_leaves_no_remarks() {
         })
         .await;
 
-    // then: it is refused, as remarks are the authors'
+    // then: it is refused, as comments for the readers are the authors'
     asked.assert_status(StatusCode::FORBIDDEN);
-    assert_eq!(support::refusal(&asked), refused::REMARKED_BY_AUTHORS);
+    assert_eq!(
+        support::refusal(&asked),
+        refused::FOR_THE_READERS_BY_AUTHORS
+    );
 }
 
 #[tokio::test]

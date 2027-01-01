@@ -19,7 +19,7 @@ use crate::wiring::Fed;
 
 const JUST_MADE: &str = "copy_just_made";
 
-/// Begins a comment or a remark on the whole of a copy.
+/// Begins a comment for the members or for the readers on the whole of a copy.
 async fn drafting_on(
     server: &TestServer,
     copy: &str,
@@ -168,7 +168,7 @@ async fn a_draft_on_a_copy_not_heard_of_yet_is_taken_and_becomes_a_draft_once_th
 
 #[tokio::test]
 async fn a_draft_waiting_on_a_copy_it_does_not_fit_is_dropped_once_the_copy_is_heard_of() {
-    // given: a comment by zed, who is no member of the loom, and a remark by bea, who only reads it,
+    // given: a comment by zed, who is no member of the loom, and a comment for the readers by bea, who only reads it,
     // both begun on a copy not heard of yet
     let feedback = wiring::a_workbench().await;
     let zed = support::as_(&feedback, "account_zed");
@@ -181,7 +181,7 @@ async fn a_draft_waiting_on_a_copy_it_does_not_fit_is_dropped_once_the_copy_is_h
     // when: the copy is heard of as a copy of the loom
     heard_made(&feedback).await;
 
-    // then: neither became a draft, as zed may not give on it and bea leaves no remarks
+    // then: neither became a draft, as zed may not give on it and bea leaves no comments for the readers
     assert!(!begun(&feedback, &by_zed.id).await);
     assert!(!begun(&feedback, &by_bea.id).await);
     assert!(drafts_on_it(&bea).await.is_empty());

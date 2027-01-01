@@ -25,15 +25,15 @@
     font-size: 0.9rem;
   }
 
-  /* A copy nobody reads yet points to remarks, in their colour, and to sharing it. */
+  /* A copy nobody reads yet points to comments for the readers, in their colour, and to sharing it. */
   .nobody-reads {
     display: flex;
     flex-direction: column;
     gap: 0.625rem;
     padding: 1rem;
-    border: 1px solid color-mix(in srgb, var(--remark) 45%, var(--line));
+    border: 1px solid color-mix(in srgb, var(--readers) 45%, var(--line));
     border-radius: 0.75rem;
-    background: color-mix(in srgb, var(--remark) 7%, var(--raised));
+    background: color-mix(in srgb, var(--readers) 7%, var(--raised));
 
     h3 {
       margin: 0;
@@ -91,19 +91,19 @@
       border-color: color-mix(in srgb, var(--accent) 60%, transparent);
     }
 
-    /* A remark is teal where feedback is amber, and every reader of the copy sees it. */
-    &.remark {
-      border-color: color-mix(in srgb, var(--remark) 50%, transparent);
-      background: color-mix(in srgb, var(--remark) 6%, var(--raised));
+    /* A comment for the readers is teal where feedback is amber, and every reader of the copy sees it. */
+    &.for-the-readers {
+      border-color: color-mix(in srgb, var(--readers) 50%, transparent);
+      background: color-mix(in srgb, var(--readers) 6%, var(--raised));
 
       &.writing {
         border-style: solid;
-        border-color: var(--remark);
+        border-color: var(--readers);
       }
     }
 
-    &.remark .quote {
-      border-left-color: color-mix(in srgb, var(--remark) 60%, transparent);
+    &.for-the-readers .quote {
+      border-left-color: color-mix(in srgb, var(--readers) 60%, transparent);
     }
 
 
@@ -835,9 +835,9 @@
   text-underline-offset: 0.3em;
 }
 
-::highlight(feedback-remark) {
-  background-color: color-mix(in srgb, var(--remark) 14%, transparent);
-  text-decoration: underline solid color-mix(in srgb, var(--remark) 70%, transparent);
+::highlight(feedback-readers) {
+  background-color: color-mix(in srgb, var(--readers) 14%, transparent);
+  text-decoration: underline solid color-mix(in srgb, var(--readers) 70%, transparent);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.3em;
 }
@@ -1054,7 +1054,7 @@ body.focused {
     text-decoration: none;
   }
 
-  ::highlight(feedback-remark) {
+  ::highlight(feedback-readers) {
     background-color: transparent;
     text-decoration: none;
   }
@@ -1417,7 +1417,7 @@ body.focused {
   white-space: nowrap;
 
   &.readers {
-    --seen: var(--remark);
+    --seen: var(--readers);
   }
 
   .who & {

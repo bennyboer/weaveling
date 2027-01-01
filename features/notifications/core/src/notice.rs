@@ -147,13 +147,12 @@ pub enum About {
     /// It comes to the account alone, by the bell, so it reaches them another way; `to` is whom it was for.
     NotDelivered { to: Undelivered, about: Box<About> },
     /// Someone left feedback on something the account watches, a reading copy of a project:
-    /// one submission of theirs, counting its comments and remarks there.
+    /// one submission of theirs, counting its comments there.
     FeedbackGiven {
         project: ProjectLink,
         on: Sharable,
         submission: SubmissionLink,
         comments: u32,
-        remarks: u32,
         by: Option<AccountId>,
         by_a_guest: Option<GuestGiver>,
     },

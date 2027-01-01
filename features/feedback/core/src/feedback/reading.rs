@@ -58,7 +58,7 @@ impl FeedbackCore {
     }
 
     /// How much feedback each subject holds, in the order asked, at most `COUNTED_AT_ONCE` of them.
-    /// To a guest, a remark's thread counts only the replies they see in it.
+    /// To a guest, the thread of a comment for the readers counts only the replies they see in it.
     pub async fn counted_on(
         &self,
         subjects: Vec<Subject>,
@@ -78,20 +78,22 @@ impl FeedbackCore {
             return Ok(counted);
         }
         let mut remembered = AnsweredOnce::default();
-        let mut remarks = Vec::new();
+        let mut for_the_readers = Vec::new();
         for root in self.feedback.pieces(&threads).await? {
             if root.visibility == Visibility::Readers
                 && self
                     .comes_as_a_guest_as_remembered(&mut remembered, agent, &root.project)
                     .await?
             {
-                remarks.push(root.id);
+                for_the_readers.push(root.id);
             }
         }
-        let seen = self.replies_seen_by_guest(remarks.clone(), agent).await?;
+        let seen = self
+            .replies_seen_by_guest(for_the_readers.clone(), agent)
+            .await?;
         for count in &mut counted {
             if let Subject::Feedback(root) = &count.subject
-                && remarks.contains(root)
+                && for_the_readers.contains(root)
             {
                 let seen = seen.get(root).copied().unwrap_or(0);
                 count.submitted = seen;
@@ -103,8 +105,8 @@ impl FeedbackCore {
     }
 
     /// The feedback submitted where asked, in every copy, oldest first, and if asked only what is pending or done;
-    /// a guest finds their own on the copy and the authors' remarks, everyone's replies in the threads of their own,
-    /// and in a remark's thread their own replies and those that name them.
+    /// a guest finds their own on the copy and the authors' comments for the readers, everyone's replies in the threads of their own,
+    /// and in the thread of a comment for the readers their own replies and those that name them.
     /// Drafts are left out, as only their writers see them. At most `COUNTED_AT_ONCE` subjects and places are looked on at once,
     /// so the writing view asks only for those in sight, and at most `COUNTED_AT_ONCE` pieces are listed at once,
     /// whether or not a page of them is asked for.
@@ -306,7 +308,7 @@ impl FeedbackCore {
 
     /// Who may be mentioned on a subject besides the project's members: whoever gave feedback on the open reading copy
     /// of the project it lies in, the copy itself or, for a thread, that of the comment it hangs off,
-    /// and in a thread whoever replied there, as a guest may have only replied to a remark;
+    /// and in a thread whoever replied there, as a guest may have only replied to a comment for the readers;
     /// an account outside the project as itself, a guest only where whom the project knows them as consents
     /// to be told of mentions by mail; in the order of their ids. On a copy closed, or of another project, nobody.
     pub(crate) async fn givers_to_mention(

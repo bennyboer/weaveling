@@ -469,7 +469,7 @@ pub struct PendingDTO {
 /// `GET /feedback/on` lists no more pieces at once either, whether or not it is asked for a `limit=`.
 pub const COUNTED_AT_ONCE: usize = 100;
 
-/// A draft begun, as `POST /feedback` takes it: a comment, a remark, or a reply, which is always a comment.
+/// A draft begun, as `POST /feedback` takes it: a comment for the members or for the readers, or a reply, which is always for the members.
 /// A request naming no kind begins a comment. A draft on a reading copy made a moment ago, which the feedback
 /// has not heard of yet, is taken at once and listed among your drafts once the copy is heard of, where it fits the copy;
 /// one that does not, or whose copy is not heard of within an hour, is dropped.
@@ -485,14 +485,13 @@ pub const WATCHED: &str = "feedback-watches.watched";
 pub const STOPPED_WATCHING: &str = "feedback-watches.stopped-watching";
 
 /// The submission a piece was submitted in, told on each of its pieces, so whoever watches its subject is told once:
-/// its id, the subject it was given on, as `subjects=` names it, how many comments and remarks it held there,
+/// its id, the subject it was given on, as `subjects=` names it, how many comments it held there,
 /// the watchers to tell, and whoever gave it, where they are a guest to its project.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct SubmissionDTO {
     pub id: String,
     pub subject: String,
     pub comments: u32,
-    pub remarks: u32,
     pub watchers: Vec<WatcherDTO>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by_a_guest: Option<GuestGiverDTO>,
@@ -568,8 +567,8 @@ pub mod refused {
     /// not heard of yet. An account's draft on a copy not heard of yet is taken, and waits on the copy.
     pub const READING_COPY_UNKNOWN: &str = "feedback-reading-copy-unknown";
     pub const MARKED_BY_AUTHORS: &str = "feedback-marked-by-authors";
-    /// Only the authors and owners of a project leave remarks on its reading copies.
-    pub const REMARKED_BY_AUTHORS: &str = "feedback-remarked-by-authors";
+    /// Only the authors and owners of a project leave comments for the readers on its reading copies.
+    pub const FOR_THE_READERS_BY_AUTHORS: &str = "feedback-for-the-readers-by-authors";
     /// Being done stays with the comment a reply answers; the reply itself is never marked.
     pub const REPLY_NOT_MARKED: &str = "feedback-reply-not-marked";
     /// Someone mentioned who may not read the project.
@@ -600,7 +599,7 @@ pub mod refused {
         READING_COPY_CLOSED,
         READING_COPY_UNKNOWN,
         MARKED_BY_AUTHORS,
-        REMARKED_BY_AUTHORS,
+        FOR_THE_READERS_BY_AUTHORS,
         REPLY_NOT_MARKED,
         MENTION_UNKNOWN,
         TOO_OFTEN,

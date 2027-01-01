@@ -68,7 +68,6 @@ fn to_event_dto(event: &FeedbackEvent) -> Option<FeedbackEventDTO> {
                 id: submission.id.to_string(),
                 subject: crate::publishing::to_subject_name(&submission.subject),
                 comments: submission.comments,
-                remarks: submission.remarks,
                 watchers: submission
                     .watchers
                     .iter()
@@ -300,14 +299,13 @@ mod tests {
 
     #[test]
     fn a_submission_tells_its_watchers_each_by_what_they_are_and_a_guest_who_gave_it() {
-        // given: a piece submitted by a guest going by Priya, in a submission of one comment and two remarks,
+        // given: a piece submitted by a guest going by Priya, in a submission of one comment for the members and two for the readers,
         // telling ada, and marta in the copy shared with her
         let submitting = FeedbackEvent::Submitted {
             submission: Some(Submission {
                 id: SubmissionId::generate(OffsetDateTime::UNIX_EPOCH),
                 subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
                 comments: 1,
-                remarks: 2,
                 watchers: vec![
                     Watcher::Account(AccountId::from("account_ada")),
                     Watcher::AccountAsGuest {

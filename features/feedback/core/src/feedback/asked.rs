@@ -16,7 +16,7 @@ pub struct Asked {
     pub places: Option<Places>,
     pub given_by: Option<Vec<Agent>>,
     /// Where only some givers are asked for, pieces of these kinds are held too, whoever left them,
-    /// as a guest reads the authors' remarks beside their own feedback.
+    /// as a guest reads the authors' comments for the readers beside their own feedback.
     pub visibilities_from_anyone: Vec<Visibility>,
 }
 

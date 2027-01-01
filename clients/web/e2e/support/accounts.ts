@@ -231,7 +231,6 @@ export type Noticed = {
         subject: { kind: "reading-copy"; id: string };
         submission: string;
         comments: number;
-        remarks: number;
         by?: string;
         by_a_guest?: { name?: string };
       }

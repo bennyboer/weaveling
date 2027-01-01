@@ -699,8 +699,8 @@ pub(crate) fn problem_of(refusal: FeedbackError) -> Problem {
         FeedbackError::MarkedByAuthorsAlone => {
             Problem::forbidden(refused::MARKED_BY_AUTHORS, refusal)
         }
-        FeedbackError::RemarkedByAuthorsAlone => {
-            Problem::forbidden(refused::REMARKED_BY_AUTHORS, refusal)
+        FeedbackError::ReadersWrittenForByAuthorsAlone => {
+            Problem::forbidden(refused::FOR_THE_READERS_BY_AUTHORS, refusal)
         }
         FeedbackError::Catalog(_)
         | FeedbackError::ReadingCopies(_)

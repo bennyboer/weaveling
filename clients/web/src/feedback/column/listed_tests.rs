@@ -67,11 +67,11 @@ fn every_comment_given_is_listed_together_without_drafts() {
 }
 
 #[test]
-fn comments_and_remarks_given_are_listed_apart_without_drafts() {
-    // given: a comment and a remark submitted, and a draft
+fn comments_given_are_listed_apart_by_who_sees_them_without_drafts() {
+    // given: a comment for the members and one for the readers submitted, and a draft
     let feedback = [
         a_piece("comment", Visibility::Members),
-        a_piece("remark", Visibility::Readers),
+        a_piece("readers", Visibility::Readers),
         a_draft("draft", true),
     ];
 
@@ -82,7 +82,7 @@ fn comments_and_remarks_given_are_listed_apart_without_drafts() {
     );
     assert_eq!(
         named(&listed::given_among(&feedback, Visibility::Readers)),
-        ["remark"]
+        ["readers"]
     );
 }
 

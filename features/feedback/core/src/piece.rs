@@ -136,7 +136,7 @@ pub enum Deleter {
 }
 
 /// The submission a piece was submitted in, as whoever watches its subject is told of it, once for all its pieces:
-/// which submission it was, the subject it was given on, how many comments and remarks it held there,
+/// which submission it was, the subject it was given on, how many comments it held there,
 /// the accounts to tell, and whoever gave it, where they are a guest to its project.
 /// Each piece of the submission carries it, so it is heard whichever piece is heard first.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,7 +144,6 @@ pub struct Submission {
     pub id: SubmissionId,
     pub subject: Subject,
     pub comments: u32,
-    pub remarks: u32,
     pub watchers: Vec<Watcher>,
     pub by_a_guest: Option<GuestGiver>,
 }

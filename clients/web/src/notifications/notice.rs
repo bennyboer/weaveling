@@ -39,7 +39,6 @@ pub enum Told {
         project: String,
         copy: String,
         comments: u32,
-        remarks: u32,
         by_a_guest: Option<GuestGiver>,
     },
     /// Someone replied in a thread the account watches, leading to the comment the thread is on;

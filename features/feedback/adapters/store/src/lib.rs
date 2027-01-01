@@ -22,7 +22,6 @@ struct StoredSubmission {
     id: String,
     subject: StoredSubject,
     comments: u32,
-    remarks: u32,
     watchers: Vec<StoredWatcher>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     by_a_guest: Option<StoredGuestGiver>,
@@ -569,7 +568,6 @@ impl From<&FeedbackEvent> for StoredFeedbackEvent {
                     id: submission.id.to_string(),
                     subject: StoredSubject::from(&submission.subject),
                     comments: submission.comments,
-                    remarks: submission.remarks,
                     watchers: submission
                         .watchers
                         .iter()
@@ -645,7 +643,6 @@ impl TryFrom<StoredFeedbackEvent> for FeedbackEvent {
                             subject: Subject::try_from(submission.subject)
                                 .map_err(|_| Unreadable)?,
                             comments: submission.comments,
-                            remarks: submission.remarks,
                             watchers: submission.watchers.into_iter().map(Watcher::from).collect(),
                             by_a_guest: submission
                                 .by_a_guest
@@ -764,7 +761,6 @@ mod tests {
                     id: SubmissionId::generate(time::OffsetDateTime::UNIX_EPOCH),
                     subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
                     comments: 1,
-                    remarks: 2,
                     watchers: vec![
                         Watcher::Account(AccountId::from("account_otto")),
                         Watcher::AccountAsGuest {

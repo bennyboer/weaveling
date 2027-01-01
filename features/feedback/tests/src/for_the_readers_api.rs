@@ -12,7 +12,7 @@ use crate::support::READING_COPY;
 use crate::wiring;
 use crate::wiring::Fed;
 
-async fn remarked(
+async fn drafted_for_the_readers(
     server: &axum_test::TestServer,
     about: AboutDTO,
     said: &str,
@@ -28,23 +28,25 @@ async fn remarked(
 }
 
 #[tokio::test]
-async fn an_author_drafts_a_remark_and_submits_it_with_their_comments_each_kept_as_what_it_is() {
+async fn an_author_drafts_a_comment_for_the_readers_and_submits_it_with_the_others_each_kept_as_seen()
+ {
     // given: the feedback, and otto, an author of the loom
     let feedback = wiring::a_workbench().await;
     let otto = support::as_(&feedback, "account_otto");
 
-    // when: he drafts a remark and a comment, and submits them together
-    let remark = remarked(&otto, support::a_passage(), "Read this closely.").await;
-    remark.assert_status(StatusCode::CREATED);
-    let remark = remark.json::<FeedbackDTO>();
+    // when: he drafts a comment for the readers and one for the members, and submits them together
+    let for_readers =
+        drafted_for_the_readers(&otto, support::a_passage(), "Read this closely.").await;
+    for_readers.assert_status(StatusCode::CREATED);
+    let for_readers = for_readers.json::<FeedbackDTO>();
     let comment = support::drafted(&otto, support::a_passage(), support::saying("Too slow.")).await;
     support::submitting_on(&otto, READING_COPY)
         .await
         .assert_status_ok();
 
-    // then: the remark was drafted as one, the comment as a comment
-    assert_eq!(remark.visibility, VisibilityDTO::Readers);
-    assert!(remark.draft);
+    // then: the comment for the readers was drafted as one, the comment as a comment
+    assert_eq!(for_readers.visibility, VisibilityDTO::Readers);
+    assert!(for_readers.draft);
     assert_eq!(comment.visibility, VisibilityDTO::Members);
     // and: both are given, each still what it is
     let given = support::on_the_copy(&otto).await;
@@ -55,7 +57,7 @@ async fn an_author_drafts_a_remark_and_submits_it_with_their_comments_each_kept_
     assert_eq!(
         kinds,
         vec![
-            (remark.id, VisibilityDTO::Readers, false),
+            (for_readers.id, VisibilityDTO::Readers, false),
             (comment.id, VisibilityDTO::Members, false),
         ]
     );
@@ -70,18 +72,18 @@ async fn an_author_drafts_a_remark_and_submits_it_with_their_comments_each_kept_
 }
 
 #[tokio::test]
-async fn a_remark_is_left_by_the_owners_and_authors_alone() {
+async fn comments_for_the_readers_are_written_by_the_owners_and_authors_alone() {
     // given: the feedback, ada an owner and bea a reader of the loom
     let feedback = wiring::a_workbench().await;
 
-    // when: each drafts a remark
-    let by_ada = remarked(
+    // when: each drafts a comment for the readers
+    let by_ada = drafted_for_the_readers(
         &support::as_(&feedback, "account_ada"),
         support::a_passage(),
         "Mine.",
     )
     .await;
-    let by_bea = remarked(
+    let by_bea = drafted_for_the_readers(
         &support::as_(&feedback, "account_bea"),
         support::a_passage(),
         "Mine too.",
@@ -92,7 +94,10 @@ async fn a_remark_is_left_by_the_owners_and_authors_alone() {
     by_ada.assert_status(StatusCode::CREATED);
     // and: the reader's is refused, as she may give comments alone
     by_bea.assert_status(StatusCode::FORBIDDEN);
-    assert_eq!(support::refusal(&by_bea), refused::REMARKED_BY_AUTHORS);
+    assert_eq!(
+        support::refusal(&by_bea),
+        refused::FOR_THE_READERS_BY_AUTHORS
+    );
     assert_eq!(
         support::on_the_copy(&support::as_(&feedback, "account_bea")).await,
         vec![]
@@ -100,7 +105,7 @@ async fn a_remark_is_left_by_the_owners_and_authors_alone() {
 }
 
 #[tokio::test]
-async fn a_reply_is_never_a_remark() {
+async fn a_reply_is_always_kept_for_the_members() {
     // given: a comment of ada's given on the copy
     let feedback = wiring::a_workbench().await;
     let ada = support::as_(&feedback, "account_ada");
@@ -109,15 +114,15 @@ async fn a_reply_is_never_a_remark() {
         .await
         .assert_status_ok();
 
-    // when: otto, an author, asks to remark on it as on a thread
-    let replied = remarked(
+    // when: otto, an author, asks to write for the readers on it as on a thread
+    let replied = drafted_for_the_readers(
         &support::as_(&feedback, "account_otto"),
         AboutDTO::Feedback { feedback: given.id },
         "Agreed.",
     )
     .await;
 
-    // then: it is refused, as only a reading copy holds remarks
+    // then: it is refused, as only a reading copy holds comments for the readers
     replied.assert_status(StatusCode::BAD_REQUEST);
     assert_eq!(support::refusal(&replied), refused::SUBJECT_UNKNOWN);
 }
@@ -153,17 +158,17 @@ async fn priya_reading() -> Fed {
     feedback
 }
 
-/// A remark of otto's, an author of the loom, given on the copy.
-async fn a_remark_given(feedback: &Fed) -> FeedbackDTO {
+/// A comment for the readers of otto's, an author of the loom, given on the copy.
+async fn a_comment_for_the_readers_given(feedback: &Fed) -> FeedbackDTO {
     let otto = support::as_(feedback, "account_otto");
-    let remark = remarked(&otto, support::a_passage(), "Read this closely.")
+    let for_readers = drafted_for_the_readers(&otto, support::a_passage(), "Read this closely.")
         .await
         .json::<FeedbackDTO>();
     support::submitting_on(&otto, READING_COPY)
         .await
         .assert_status_ok();
 
-    remark
+    for_readers
 }
 
 async fn replied(
@@ -226,13 +231,13 @@ async fn replies_counted(server: &axum_test::TestServer, root: &str) -> u32 {
 }
 
 #[tokio::test]
-async fn a_guest_reads_the_authors_remarks_on_their_copy_beside_their_own_feedback_and_no_one_else_s()
+async fn a_guest_reads_the_authors_comments_for_the_readers_on_their_copy_beside_their_own_feedback_and_no_one_else_s()
  {
-    // given: priya reading the loom's copy, otto's remark given on it and another drafted,
+    // given: priya reading the loom's copy, otto's comment for the readers given on it and another drafted,
     // ada's comment given, and priya's own
     let feedback = priya_reading().await;
-    let remark = a_remark_given(&feedback).await;
-    remarked(
+    let for_readers = a_comment_for_the_readers_given(&feedback).await;
+    drafted_for_the_readers(
         &support::as_(&feedback, "account_otto"),
         support::a_passage(),
         "Not yet.",
@@ -257,47 +262,47 @@ async fn a_guest_reads_the_authors_remarks_on_their_copy_beside_their_own_feedba
         .map(|piece| (piece.id, piece.visibility))
         .collect();
 
-    // then: she finds the remark given and her own comment, neither ada's comment nor the remark drafted
+    // then: she finds the comment for the readers given and her own comment, neither ada's comment nor the comment for the readers drafted
     assert_eq!(
         seen,
         vec![
-            (remark.id, VisibilityDTO::Readers),
+            (for_readers.id, VisibilityDTO::Readers),
             (hers.id, VisibilityDTO::Members),
         ]
     );
 }
 
 #[tokio::test]
-async fn in_the_thread_of_a_remark_a_guest_sees_their_own_replies_and_those_naming_them_and_members_see_all()
+async fn in_a_thread_for_the_readers_a_guest_sees_their_own_replies_and_those_naming_them_and_members_see_all()
  {
-    // given: priya reading the loom's copy, and otto's remark given on it
+    // given: priya reading the loom's copy, and otto's comment for the readers given on it
     let feedback = priya_reading().await;
-    let remark = a_remark_given(&feedback).await;
+    let for_readers = a_comment_for_the_readers_given(&feedback).await;
     let priya = support::as_guest(&feedback, "guest_priya");
     let ada = support::as_(&feedback, "account_ada");
 
     // when: priya replies to it, bea, a reader, replies, ada replies naming priya, and otto naming nobody
-    let hers = replied(&priya, &remark.id, support::saying("A little vague.")).await;
+    let hers = replied(&priya, &for_readers.id, support::saying("A little vague.")).await;
     let beas = replied(
         &support::as_(&feedback, "account_bea"),
-        &remark.id,
+        &for_readers.id,
         support::saying("Fine by me."),
     )
     .await;
-    let naming = replied(&ada, &remark.id, naming_priya(" thank you.")).await;
+    let naming = replied(&ada, &for_readers.id, naming_priya(" thank you.")).await;
     let ottos = replied(
         &support::as_(&feedback, "account_otto"),
-        &remark.id,
+        &for_readers.id,
         support::saying("Noted."),
     )
     .await;
 
     // then: priya finds her own reply and the one naming her, and counts them alone
     assert_eq!(
-        thread_of(&priya, &remark.id).await,
+        thread_of(&priya, &for_readers.id).await,
         vec![hers.clone(), naming.clone()]
     );
-    assert_eq!(replies_counted(&priya, &remark.id).await, 2);
+    assert_eq!(replies_counted(&priya, &for_readers.id).await, 2);
     assert_eq!(support::on_the_copy(&priya).await[0].replies, 2);
     // and: bea's reply is not there for her, even asked for by its id
     let asked = priya
@@ -307,8 +312,8 @@ async fn in_the_thread_of_a_remark_a_guest_sees_their_own_replies_and_those_nami
     assert_eq!(asked, vec![]);
     // and: ada, a member, finds every reply
     assert_eq!(
-        thread_of(&ada, &remark.id).await,
+        thread_of(&ada, &for_readers.id).await,
         vec![hers, beas, naming, ottos]
     );
-    assert_eq!(replies_counted(&ada, &remark.id).await, 4);
+    assert_eq!(replies_counted(&ada, &for_readers.id).await, 4);
 }

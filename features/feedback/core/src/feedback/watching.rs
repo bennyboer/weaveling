@@ -12,7 +12,7 @@ use crate::error::FeedbackError;
 use crate::feedback::{FeedbackCore, limit};
 use crate::id::{FeedbackId, SubmissionId};
 use crate::link::{ProjectLink, ReadingCopyLink};
-use crate::piece::{GuestGiver, SharedSubject, Submission, Visibility, Watcher};
+use crate::piece::{GuestGiver, SharedSubject, Submission, Watcher};
 use crate::watches::{WATCHES_KIND, Watches, WatchesCommand};
 
 impl FeedbackCore {
@@ -238,7 +238,7 @@ impl FeedbackCore {
     }
 
     /// The submission the drafts are submitted in, one for each subject they are given on, as whoever watches it is told:
-    /// how many comments and remarks it holds there, the accounts that watch it and may still read it,
+    /// how many comments it holds there, the accounts that watch it and may still read it,
     /// but neither whoever gave it nor anyone it mentions, as a mention is told once, as the mention,
     /// and whoever gave it, where they are a guest to its project.
     pub(crate) async fn submissions_of(
@@ -267,17 +267,13 @@ impl FeedbackCore {
                         id: SubmissionId::generate(self.clock.now()),
                         subject: subject.clone(),
                         comments: 0,
-                        remarks: 0,
                         watchers,
                         by_a_guest: self.as_a_guest_giver(agent, &draft.project).await?,
                     },
                 );
             }
             if let Some(submission) = submissions.get_mut(&subject) {
-                match draft.visibility {
-                    Visibility::Members => submission.comments += 1,
-                    Visibility::Readers => submission.remarks += 1,
-                }
+                submission.comments += 1;
             }
         }
 
@@ -306,7 +302,6 @@ impl FeedbackCore {
             id: SubmissionId::generate(self.clock.now()),
             subject: thread.clone(),
             comments: 1,
-            remarks: 0,
             watchers: self
                 .watchers_to_tell(thread, project, agent, &mentioned)
                 .await?,
@@ -377,7 +372,7 @@ impl FeedbackCore {
     }
 
     /// Starts whoever gave a piece watching its thread, so they are told of the replies on it:
-    /// a comment's or a remark's own, or the thread a reply was sent in, as the submission it was given in names it.
+    /// a comment's own, or the thread a reply was sent in, as the submission it was given in names it.
     /// A thread deleted by then is watched by nobody, as the watches on it may have been ended before.
     /// Its listener calls this, in the transaction it hears the piece submitted in.
     pub async fn watch_thread_written_in(

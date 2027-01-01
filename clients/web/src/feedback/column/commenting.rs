@@ -29,34 +29,34 @@ pub struct Commenting {
     pub(super) feedback: RwSignal<Vec<Feedback>>,
     pub(super) writing: RwSignal<Option<Writing>>,
     on_the_live_work: RwSignal<Option<ReadingCopyPlace>>,
-    pub(super) remarking: Signal<bool>,
+    pub(super) writing_for_the_readers: Signal<bool>,
 }
 
 impl Commenting {
     pub fn in_reading_copy(
         reading_copy: ReadingCopyId,
         drawer: Drawer,
-        remarking: Signal<bool>,
+        writing_for_the_readers: Signal<bool>,
     ) -> Self {
         Self {
             reading_copy: StoredValue::new(Some((reading_copy, drawer))),
-            ..Self::on_the_live_work(remarking)
+            ..Self::on_the_live_work(writing_for_the_readers)
         }
     }
 
-    pub fn on_the_live_work(remarking: Signal<bool>) -> Self {
+    pub fn on_the_live_work(writing_for_the_readers: Signal<bool>) -> Self {
         Self {
             reading_copy: StoredValue::new(None),
             feedback: RwSignal::new(Vec::new()),
             writing: RwSignal::new(None),
             on_the_live_work: RwSignal::new(None),
-            remarking,
+            writing_for_the_readers,
         }
     }
 
     /// Whether you may write comments the readers see, as an owner or an author of the project.
     pub fn may_write_for_the_readers(self) -> Signal<bool> {
-        self.remarking
+        self.writing_for_the_readers
     }
 
     /// The place a comment on the live work was begun about, while it waits for a copy to be made for it.
@@ -89,7 +89,7 @@ impl Commenting {
         self.draft_on(place).is_some()
     }
 
-    /// How many comments given are not done yet, in the whole copy; remarks are the authors' own and not counted.
+    /// How many comments given are not done yet, in the whole copy; comments for the readers are the authors' own and not counted.
     pub fn not_done(self) -> usize {
         self.feedback
             .with(|feedback| feedback.iter().filter(|piece| left_to_do(piece)).count())

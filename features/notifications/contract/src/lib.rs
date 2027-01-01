@@ -89,14 +89,13 @@ pub enum AboutDTO {
         about: Box<AboutDTO>,
     },
     /// Someone left feedback on something the account watches, a reading copy of a project:
-    /// one submission of theirs, counting its comments and remarks there.
+    /// one submission of theirs, counting its comments there.
     FeedbackGiven {
         project: String,
         /// What it was left on.
         subject: SharedDTO,
         submission: String,
         comments: u32,
-        remarks: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

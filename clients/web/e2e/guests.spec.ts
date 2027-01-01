@@ -1204,7 +1204,7 @@ test("a guest finds the authors' comments for the readers beside her own, each n
   await expect(given).toContainText("Read this closely.");
   await expect(given).toContainText("Heard enough here.");
   // and: the authors' name the readers as who sees them, nothing in them marked or to be marked done
-  const theAuthors = given.locator(".note.remark");
+  const theAuthors = given.locator(".note.for-the-readers");
   await expect(theAuthors.locator(".seen-mark")).toHaveText(["The readers", "The readers"]);
   await expect(theAuthors.locator(".done-toggle, .done-mark")).toHaveCount(0);
 
@@ -1230,10 +1230,10 @@ test("a guest finds the authors' comments for the readers beside her own, each n
   await expect(column.getByRole("group", { name: "Seen by" })).toHaveCount(0);
 });
 
-test("a guest replying to a remark is told only they and the authors see the reply, and nothing on their own comment", async ({
+test("a guest replying to a comment for the readers is told only they and the authors see the reply, and nothing on their own comment", async ({
   page,
 }) => {
-  // given: Priya reading in the guest's view, the authors' remark and her own comment given
+  // given: Priya reading in the guest's view, the authors' comment for the readers and her own comment given
   await aServerWithAccounts(page);
   await guestReadingAnswered(page);
   const piece = (id: string, visibility: string, by: string, mine: boolean) => ({
@@ -1257,7 +1257,7 @@ test("a guest replying to a remark is told only they and the authors see the rep
 
       return route.fulfill({
         json: [
-          piece("feedback_remark", "readers", "Ada", false),
+          piece("feedback_for_the_readers", "readers", "Ada", false),
           piece("feedback_hers", "members", "Priya", true),
         ],
       });
@@ -1270,18 +1270,18 @@ test("a guest replying to a remark is told only they and the authors see the rep
     await page.locator('.drawer-tab[aria-controls="reading-feedback"]').click();
   }
 
-  // when: she begins a reply to the remark, and one to her own comment
+  // when: she begins a reply to the comment for the readers, and one to her own comment
   const replyTo = async (id: string) => {
     const note = column.locator(`.note[data-feedback="${id}"]`);
     await note.getByRole("button", { name: "Reply to this comment" }).click();
 
     return note.locator(".reply");
   };
-  const toTheRemark = await replyTo("feedback_remark");
+  const toTheOneForTheReaders = await replyTo("feedback_for_the_readers");
   const toHerOwn = await replyTo("feedback_hers");
 
-  // then: the remark's says only she and the authors see it, her own comment's nothing
-  await expect(toTheRemark.locator(".read-by")).toHaveText(
+  // then: the reply to the one for the readers says only she and the authors see it, her own comment's nothing
+  await expect(toTheOneForTheReaders.locator(".read-by")).toHaveText(
     "Only you and the authors see your reply.",
   );
   await expect(toHerOwn.getByRole("textbox")).toBeVisible();

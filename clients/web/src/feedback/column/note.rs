@@ -104,7 +104,7 @@ impl Note {
         self.piece.with_value(|piece| !piece.draft)
     }
 
-    fn remark(self) -> bool {
+    fn for_the_readers(self) -> bool {
         self.piece
             .with_value(|piece| piece.visibility == Visibility::Readers)
     }
@@ -115,13 +115,13 @@ impl Note {
 
     fn view(self) -> impl IntoView {
         let being_changed = Memo::new(move |_| self.column.being_changed(&self.id()));
-        let (draft, remark) = (!self.given(), self.remark());
+        let (draft, for_the_readers) = (!self.given(), self.for_the_readers());
 
         self.piece.with_value(|piece| {
             html::article()
                 .class("note")
                 .class(("draft", draft))
-                .class(("remark", remark))
+                .class(("for-the-readers", for_the_readers))
                 .class(("leaving", move || self.leaving.get()))
                 .attr("data-feedback", piece.id.to_string())
                 .child((
@@ -219,7 +219,7 @@ impl Note {
         let allowed = self.column.allowed;
         let done = self.piece.with_value(|piece| piece.done);
 
-        (self.given() && (!self.remark() || allowed.seeing_others)).then(|| {
+        (self.given() && (!self.for_the_readers() || allowed.seeing_others)).then(|| {
             piece_shown::done_mark(done, self.shown_done, self.marking_done, allowed.marking)
         })
     }

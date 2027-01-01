@@ -38,7 +38,10 @@ async fn submission_of(events: &Arc<InMemoryEventStore<FeedbackEvent>>, piece: &
         .expect("the piece was submitted in a submission")
 }
 
-async fn remarked(server: &axum_test::TestServer, comment: Vec<CommentBlockDTO>) -> FeedbackDTO {
+async fn drafted_for_the_readers(
+    server: &axum_test::TestServer,
+    comment: Vec<CommentBlockDTO>,
+) -> FeedbackDTO {
     server
         .post("/feedback")
         .json(&DraftFeedbackRequest {
@@ -71,7 +74,7 @@ fn mentioning_hedy() -> Vec<CommentBlockDTO> {
 }
 
 #[tokio::test]
-async fn a_submission_counts_its_comments_and_remarks_and_tells_whoever_watches_but_its_giver_and_whom_it_mentions()
+async fn a_submission_counts_its_comments_and_tells_whoever_watches_but_its_giver_and_whom_it_mentions()
  {
     // given: the feedback, ada, bea, otto and hedy watching the loom's copy
     let feedback = wiring::a_workbench().await;
@@ -84,19 +87,19 @@ async fn a_submission_counts_its_comments_and_remarks_and_tells_whoever_watches_
     feedback.settle().await;
     let otto = support::as_(&feedback, "account_otto");
 
-    // when: otto submits a comment and two remarks, one of them mentioning hedy
+    // when: otto submits a comment for the members and two for the readers, one of them mentioning hedy
     let comment = support::drafted(&otto, support::a_passage(), support::saying("Slow.")).await;
-    let remark = remarked(&otto, support::saying("Read closely.")).await;
-    let mentioning = remarked(&otto, mentioning_hedy()).await;
+    let for_readers = drafted_for_the_readers(&otto, support::saying("Read closely.")).await;
+    let mentioning = drafted_for_the_readers(&otto, mentioning_hedy()).await;
     support::submitting_on(&otto, READING_COPY)
         .await
         .assert_status_ok();
 
-    // then: each piece carries the same submission, of one comment and two remarks
+    // then: each piece carries the same submission, of one comment for the members and two for the readers
     let submission = submission_of(&events, &comment.id).await;
-    assert_eq!(submission_of(&events, &remark.id).await, submission);
+    assert_eq!(submission_of(&events, &for_readers.id).await, submission);
     assert_eq!(submission_of(&events, &mentioning.id).await, submission);
-    assert_eq!((submission.comments, submission.remarks), (1, 2));
+    assert_eq!(submission.comments, 3);
     // and: it tells ada and bea, but neither otto, who gave it, nor hedy, told of it as mentioned
     assert_eq!(
         submission.watchers,
@@ -122,7 +125,7 @@ async fn a_submission_nobody_watches_tells_nobody() {
 
     // then: its submission tells nobody
     let submission = submission_of(&events, &comment.id).await;
-    assert_eq!((submission.comments, submission.remarks), (1, 0));
+    assert_eq!(submission.comments, 1);
     assert!(submission.watchers.is_empty());
 }
 
@@ -200,7 +203,7 @@ async fn whoever_wrote_a_comment_and_whoever_replied_is_told_of_the_replies_on_i
         submission.subject,
         Subject::Feedback(FeedbackId::from_str(&comment.id).expect("a piece's id"))
     );
-    assert_eq!((submission.comments, submission.remarks), (1, 0));
+    assert_eq!(submission.comments, 1);
     assert_eq!(
         submission.watchers,
         [Watcher::Account(AccountId::from("account_otto"))]

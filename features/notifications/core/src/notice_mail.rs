@@ -195,7 +195,6 @@ fn told(
             project,
             on: Sharable::ReadingCopy(copy),
             comments,
-            remarks,
             by_a_guest,
             ..
         } => crate::notice_mail::feedback_given(
@@ -203,7 +202,6 @@ fn told(
             &format!("/projects/{project}/read/{copy}"),
             Given {
                 comments: *comments,
-                remarks: *remarks,
             },
             by_a_guest.as_ref(),
         ),
@@ -266,7 +264,6 @@ fn told(
 /// How much a submission of feedback held: its comments for the members, and those for the readers.
 struct Given {
     comments: u32,
-    remarks: u32,
 }
 
 fn mentioned(wording: &Wording, comment: &str, quote: Option<&Quote>) -> Told {
@@ -301,11 +298,7 @@ fn feedback_given(
         1 => wording.say(one, &[]),
         _ => wording.say(many, &[("count", &count.to_string())]),
     };
-    let told = counted(
-        "given-comment",
-        "given-comments",
-        given.comments + given.remarks,
-    );
+    let told = counted("given-comment", "given-comments", given.comments);
     let named = [
         ("by", who.as_str()),
         ("given", told.as_str()),
@@ -834,13 +827,12 @@ mod tests {
 
     #[test]
     fn the_mail_for_feedback_given_counts_what_was_left_says_why_and_leads_to_the_copy() {
-        // given: ada's submission on a copy of the loom, one comment for the members and two for the readers
+        // given: ada's submission on a copy of the loom, three comments
         let about = About::FeedbackGiven {
             project: ProjectLink::from("project_1"),
             on: Sharable::ReadingCopy(ReadingCopyLink::from("copy_1")),
             submission: SubmissionLink::from("submission_1"),
-            comments: 1,
-            remarks: 2,
+            comments: 3,
             by: Some(AccountId::from("account_ada")),
             by_a_guest: None,
         };
@@ -848,7 +840,7 @@ mod tests {
         // when: it is mailed to bo
         let mail = mailed(&about, &known());
 
-        // then: it counts every comment ada left, whoever sees it, and leads to the copy
+        // then: it counts what ada left, and leads to the copy
         assert_eq!(mail.subject, "Ada Lovelace left 3 comments in The Loom");
         assert!(mail.body.starts_with(
             "Ada Lovelace left feedback\n\n\
@@ -898,7 +890,6 @@ mod tests {
             on: Sharable::ReadingCopy(ReadingCopyLink::from("copy_1")),
             submission: SubmissionLink::from("submission_1"),
             comments: 3,
-            remarks: 0,
             by: None,
             by_a_guest: None,
         };
@@ -919,7 +910,6 @@ mod tests {
             on: Sharable::ReadingCopy(ReadingCopyLink::from("copy_1")),
             submission: SubmissionLink::from("submission_1"),
             comments: 1,
-            remarks: 0,
             by,
             by_a_guest: Some(GuestGiver {
                 name: name.map(str::to_owned),

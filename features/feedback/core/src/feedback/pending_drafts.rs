@@ -181,7 +181,7 @@ impl FeedbackCore {
 
     /// Whether a draft that waited fits the copy heard of, as a draft begun on it now would:
     /// the copy is open, whoever wrote it may give on it, the copy holds no more feedback than it may,
-    /// a remark is an author's, and it mentions only the mentionable.
+    /// a comment for the readers is an author's, and it mentions only the mentionable.
     async fn fits(
         &self,
         draft: &PendingDraft,
@@ -201,7 +201,8 @@ impl FeedbackCore {
             crate::feedback::COMMENTS_PER_READING_COPY.assert_room_for(1, counted.submitted)?;
             crate::feedback::DRAFTS_PER_READING_COPY.assert_room_for(1, counted.your_drafts)?;
             if draft.visibility == Visibility::Readers {
-                self.assert_may_remark_in(writer, &known.project).await?;
+                self.assert_may_write_for_the_readers_in(writer, &known.project)
+                    .await?;
             }
             let mentioned: Vec<Mentioned> = draft.comment.mentioned();
             self.assert_mentioning_only_the_mentionable(
@@ -217,7 +218,7 @@ impl FeedbackCore {
             Ok(()) => Ok(true),
             Err(
                 FeedbackError::ProjectNotThere
-                | FeedbackError::RemarkedByAuthorsAlone
+                | FeedbackError::ReadersWrittenForByAuthorsAlone
                 | FeedbackError::MentionUnknown
                 | FeedbackError::LimitReached(_),
             ) => Ok(false),

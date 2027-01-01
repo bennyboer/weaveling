@@ -13,6 +13,8 @@ mod erasing_api;
 #[cfg(test)]
 mod followed_live;
 #[cfg(test)]
+mod for_the_readers_api;
+#[cfg(test)]
 mod guests_api;
 #[cfg(test)]
 mod guests_heard;
@@ -26,8 +28,6 @@ mod listing_asks;
 mod mentions_api;
 #[cfg(test)]
 mod pending_drafts_api;
-#[cfg(test)]
-mod remarks_api;
 #[cfg(test)]
 mod replies_api;
 #[cfg(test)]

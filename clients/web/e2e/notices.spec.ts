@@ -54,7 +54,6 @@ const MENTIONED_OUTSIDE_THE_PROJECT: Noticed = {
 const feedbackGiven = (
   id: string,
   comments: number,
-  remarks: number,
   by: string,
   names: Record<string, string> = {},
 ): Noticed => ({
@@ -66,7 +65,6 @@ const feedbackGiven = (
     subject: { kind: "reading-copy", id: "reading_copy_1" },
     submission: `submission_${id}`,
     comments,
-    remarks,
     by,
   },
   names,
@@ -239,12 +237,12 @@ test("feedback left on a copy one watches is in the bell, counting what was left
 }) => {
   // given: three submissions on a copy one watches, a mention and a role changed
   const server = await signedInNoticed(page, [
-    feedbackGiven("notice_10", 1, 2, "account_ada", {
+    feedbackGiven("notice_10", 3, "account_ada", {
       account_ada: "Ada Lovelace",
       project_1: "Shared",
     }),
-    feedbackGiven("notice_11", 3, 0, "account_gone"),
-    feedbackGiven("notice_12", 0, 1, "account_ada", {
+    feedbackGiven("notice_11", 3, "account_gone"),
+    feedbackGiven("notice_12", 1, "account_ada", {
       account_ada: "Ada Lovelace",
       project_1: "Shared",
     }),
@@ -305,7 +303,7 @@ test("a reply in a thread one watches is in the bell after the feedback, leading
         by: "account_gone",
       },
     },
-    feedbackGiven("notice_10", 1, 0, "account_ada", {
+    feedbackGiven("notice_10", 1, "account_ada", {
       account_ada: "Ada Lovelace",
       project_1: "Shared",
     }),
@@ -390,7 +388,6 @@ test("feedback and replies by a guest name the guest as one", async ({ page }) =
         subject: { kind: "reading-copy", id: "reading_copy_1" },
         submission: "submission_24",
         comments: 1,
-        remarks: 0,
         by: "account_ada",
         by_a_guest: {},
       },

@@ -49,10 +49,10 @@ impl FeedbackCore {
             .await
     }
 
-    /// Refuses a remark from anyone but the project's owners and authors, who may write in it.
-    /// Whoever asks may give feedback on the copy already, so a guest is told it is about remarks,
+    /// Refuses a comment for the readers from anyone but the project's owners and authors, who may write in it.
+    /// Whoever asks may give feedback on the copy already, so a guest is told it is about comments for the readers,
     /// not that the project is not there.
-    pub(crate) async fn assert_may_remark_in(
+    pub(crate) async fn assert_may_write_for_the_readers_in(
         &self,
         agent: &Agent,
         project: &ProjectLink,
@@ -64,7 +64,7 @@ impl FeedbackCore {
         {
             Ok(())
         } else {
-            Err(FeedbackError::RemarkedByAuthorsAlone)
+            Err(FeedbackError::ReadersWrittenForByAuthorsAlone)
         }
     }
 

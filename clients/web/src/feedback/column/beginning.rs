@@ -45,13 +45,15 @@ pub(super) fn a_new_draft(about: About, column: FeedbackColumn) -> impl IntoView
 
     html::section()
         .class("note draft writing")
-        .class(("remark", move || visibility.get() == Visibility::Readers))
+        .class(("for-the-readers", move || {
+            visibility.get() == Visibility::Readers
+        }))
         .attr("aria-label", speech::said("feedback-new-draft"))
         .child((
             shown_about,
             move || {
                 column
-                    .remarking
+                    .writing_for_the_readers
                     .get()
                     .then(|| crate::feedback::seen_by::chosen(visibility))
             },

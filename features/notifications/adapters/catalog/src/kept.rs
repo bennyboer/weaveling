@@ -31,7 +31,6 @@ pub enum KeptAbout {
         on: KeptSharable,
         submission: String,
         comments: u32,
-        remarks: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -259,7 +258,6 @@ pub fn to_kept_about(about: &About) -> KeptAbout {
             on: Sharable::ReadingCopy(copy),
             submission,
             comments,
-            remarks,
             by,
             by_a_guest,
             ..
@@ -267,7 +265,6 @@ pub fn to_kept_about(about: &About) -> KeptAbout {
             on: KeptSharable::ReadingCopy(copy.to_string()),
             submission: submission.to_string(),
             comments: *comments,
-            remarks: *remarks,
             by: by.as_ref().map(ToString::to_string),
             by_a_guest: by_a_guest.as_ref().map(KeptGuestGiver::from),
         },
@@ -397,7 +394,6 @@ fn read_in(
             on: KeptSharable::ReadingCopy(copy),
             submission,
             comments,
-            remarks,
             by,
             by_a_guest,
         } => Ok(About::FeedbackGiven {
@@ -405,7 +401,6 @@ fn read_in(
             on: Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str())),
             submission: SubmissionLink::from(submission.as_str()),
             comments,
-            remarks,
             by: by.map(AccountId::from),
             by_a_guest: by_a_guest.map(GuestGiver::from),
         }),

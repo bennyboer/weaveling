@@ -202,7 +202,7 @@ pub(super) fn pointed_at_once_drawn(piece: FeedbackId, frames_left: u32) {
 const DRAFTS_IN_THE_TEXT: &str = "feedback-draft";
 const GIVEN_IN_THE_TEXT: &str = "feedback-given";
 const DONE_IN_THE_TEXT: &str = "feedback-done";
-const READERS_IN_THE_TEXT: &str = "feedback-remark";
+const READERS_IN_THE_TEXT: &str = "feedback-readers";
 
 /// Marks the passages of some feedback in the copy's text under a name, whenever that feedback or the text change,
 /// and no more once the copy is left.

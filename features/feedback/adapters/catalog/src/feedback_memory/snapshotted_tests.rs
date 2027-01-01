@@ -56,7 +56,7 @@ fn a_comment_on_a_passage() -> CataloguedFeedback {
     }
 }
 
-fn an_erased_remark_in_reply(to: FeedbackId) -> CataloguedFeedback {
+fn an_erased_comment_for_the_readers_in_reply(to: FeedbackId) -> CataloguedFeedback {
     CataloguedFeedback {
         id: FeedbackId::generate(clock::at(2_000)),
         project: ProjectLink::from("project_loom"),
@@ -73,10 +73,10 @@ fn an_erased_remark_in_reply(to: FeedbackId) -> CataloguedFeedback {
 
 #[tokio::test]
 async fn the_feedback_put_back_is_found_as_it_was_with_the_writers_who_are_gone() {
-    // given: a comment on a passage, an erased remark replying to it, and a writer who is gone
+    // given: a comment on a passage, an erased comment for the readers replying to it, and a writer who is gone
     let catalog = InMemoryFeedbackCatalog::new();
     let comment = a_comment_on_a_passage();
-    let remark = an_erased_remark_in_reply(comment.id);
+    let for_readers = an_erased_comment_for_the_readers_in_reply(comment.id);
     let gone = Agent::Guest(GuestId::from("guest_bo"));
     let mut transaction = InMemoryTransactions::new()
         .begin()
@@ -87,7 +87,7 @@ async fn the_feedback_put_back_is_found_as_it_was_with_the_writers_who_are_gone(
         .await
         .expect("keeping should succeed");
     catalog
-        .keep(&mut transaction, &remark)
+        .keep(&mut transaction, &for_readers)
         .await
         .expect("keeping should succeed");
     catalog
@@ -113,10 +113,10 @@ async fn the_feedback_put_back_is_found_as_it_was_with_the_writers_who_are_gone(
     // then: each piece is found as it was
     assert_eq!(
         begun_anew
-            .pieces(&[comment.id, remark.id])
+            .pieces(&[comment.id, for_readers.id])
             .await
             .expect("reading should succeed"),
-        vec![comment, remark]
+        vec![comment, for_readers]
     );
 
     // and: the writer who is gone asked the same of their comments

@@ -69,7 +69,7 @@ pub struct FeedbackColumn {
     work: RwSignal<Option<Work>>,
     drawer: Drawer,
     allowed: Allowed,
-    remarking: Signal<bool>,
+    writing_for_the_readers: Signal<bool>,
     /// The project a piece's own page lies in; none where the column leads into no project.
     project: StoredValue<Option<String>>,
     /// A piece asked to be shown in the column, as from its mark in the text: the list holding it shows it.
@@ -121,7 +121,7 @@ impl FeedbackColumn {
             work,
             drawer,
             allowed,
-            remarking: commenting.remarking,
+            writing_for_the_readers: commenting.writing_for_the_readers,
             project: StoredValue::new(project),
             asked: RwSignal::new(None),
             drafts,

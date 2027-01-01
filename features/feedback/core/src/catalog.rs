@@ -321,7 +321,7 @@ impl CataloguedFeedback {
     }
 
     /// Whether it is left for the authors to work through: a comment given and not done yet.
-    /// A remark is the authors' own, so it is never pending.
+    /// A comment for the readers is the authors' own, so it is never pending.
     pub fn is_pending(&self) -> bool {
         !self.is_draft() && !self.done && self.visibility == Visibility::Members
     }

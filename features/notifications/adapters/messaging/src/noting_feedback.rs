@@ -16,7 +16,7 @@ use transactions::Transaction;
 use crate::noting::AN_ACCOUNT;
 
 /// Notes, for each watcher a submission of feedback tells, the one notice of it, however many of its pieces are heard:
-/// whoever gave it, its project, the reading copy it was given on, and how many comments and remarks it held there.
+/// whoever gave it, its project, the reading copy it was given on, and how many comments it held there.
 /// A reply, sent in a submission of its own on its thread, is noted as a reply, leading to the thread.
 /// Whoever gave it as a guest to the project is named so, a guest without an account by the name they went by.
 /// A piece in no submission tells nobody.
@@ -88,7 +88,6 @@ impl KeptHandler for NoteFeedbackGivenListener {
                         on: Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str())),
                         submission: SubmissionLink::from(submission.id.as_str()),
                         comments: submission.comments,
-                        remarks: submission.remarks,
                         by: by.clone(),
                         by_a_guest: by_a_guest.clone(),
                     },
@@ -240,13 +239,12 @@ mod tests {
         )
     }
 
-    /// Otto's submission on copy 1, of one comment and two remarks, telling ada and bea.
+    /// Otto's submission on copy 1, of one comment for the members and two for the readers, telling ada and bea.
     fn submission_by_otto() -> Value {
         json!({
             "id": "submission_1",
             "subject": "reading_copy:copy_1",
             "comments": 1,
-            "remarks": 2,
             "watchers": [{ "account": "account_ada" }, { "account": "account_bea" }],
         })
     }
@@ -292,7 +290,6 @@ mod tests {
             on: Sharable::ReadingCopy(ReadingCopyLink::from("copy_1")),
             submission: SubmissionLink::from("submission_1"),
             comments: 1,
-            remarks: 2,
             by: Some(AccountId::from("account_otto")),
             by_a_guest: None,
         }
@@ -348,7 +345,6 @@ mod tests {
                 "id": "submission_2",
                 "subject": "feedback:feedback_1",
                 "comments": 1,
-                "remarks": 0,
                 "watchers": [{ "account": "account_ada" }],
             }),
         );
@@ -403,7 +399,6 @@ mod tests {
             "id": "submission_3",
             "subject": "feedback:feedback_1",
             "comments": 1,
-            "remarks": 0,
             "watchers": [
                 { "account": "account_ada" },
                 { "account": "account_marta", "as_guest_in": { "kind": "reading-copy", "id": "copy_1" } },
@@ -449,7 +444,6 @@ mod tests {
             "id": "submission_4",
             "subject": "reading_copy:copy_1",
             "comments": 2,
-            "remarks": 0,
             "watchers": [{ "account": "account_ada" }],
             "by_a_guest": { "name": "Priya" },
         }));
@@ -471,7 +465,6 @@ mod tests {
                     on: Sharable::ReadingCopy(ReadingCopyLink::from("copy_1")),
                     submission: SubmissionLink::from("submission_4"),
                     comments: 2,
-                    remarks: 0,
                     by: None,
                     by_a_guest: Some(GuestGiver {
                         name: Some("Priya".to_owned()),

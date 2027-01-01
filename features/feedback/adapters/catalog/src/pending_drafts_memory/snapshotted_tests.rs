@@ -39,10 +39,10 @@ fn a_draft(written_at: i64, visibility: Visibility) -> PendingDraft {
 
 #[tokio::test]
 async fn the_drafts_put_back_still_wait_on_their_reading_copy() {
-    // given: a comment and a remark drafted on a reading copy not heard of yet
+    // given: a comment for the members and one for the readers drafted on a reading copy not heard of yet
     let drafts = InMemoryPendingDraftCatalog::new();
     let comment = a_draft(1_000, Visibility::Members);
-    let remark = a_draft(2_000, Visibility::Readers);
+    let for_readers = a_draft(2_000, Visibility::Readers);
     let mut transaction = InMemoryTransactions::new()
         .begin()
         .await
@@ -52,7 +52,7 @@ async fn the_drafts_put_back_still_wait_on_their_reading_copy() {
         .await
         .expect("keeping should succeed");
     drafts
-        .keep(&mut transaction, &remark)
+        .keep(&mut transaction, &for_readers)
         .await
         .expect("keeping should succeed");
     transaction
@@ -76,10 +76,10 @@ async fn the_drafts_put_back_still_wait_on_their_reading_copy() {
     );
     assert_eq!(
         begun_anew
-            .found(&remark.id)
+            .found(&for_readers.id)
             .await
             .expect("reading should succeed"),
-        Some(remark)
+        Some(for_readers)
     );
 
     // and: they write what they were given

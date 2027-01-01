@@ -105,7 +105,6 @@ enum StoredAbout {
         on: StoredSharable,
         submission: String,
         comments: u32,
-        remarks: u32,
         by: Option<String>,
         #[serde(default)]
         by_a_guest: Option<StoredGuestGiver>,
@@ -401,7 +400,6 @@ impl From<&About> for StoredAbout {
                 on: Sharable::ReadingCopy(copy),
                 submission,
                 comments,
-                remarks,
                 by,
                 by_a_guest,
             } => Self::FeedbackGiven {
@@ -409,7 +407,6 @@ impl From<&About> for StoredAbout {
                 on: StoredSharable::ReadingCopy(copy.to_string()),
                 submission: submission.to_string(),
                 comments: *comments,
-                remarks: *remarks,
                 by: by.as_ref().map(ToString::to_string),
                 by_a_guest: by_a_guest.as_ref().map(StoredGuestGiver::from),
             },
@@ -541,7 +538,6 @@ impl TryFrom<StoredAbout> for About {
                 on: StoredSharable::ReadingCopy(copy),
                 submission,
                 comments,
-                remarks,
                 by,
                 by_a_guest,
             } => Self::FeedbackGiven {
@@ -549,7 +545,6 @@ impl TryFrom<StoredAbout> for About {
                 on: Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str())),
                 submission: SubmissionLink::from(submission.as_str()),
                 comments,
-                remarks,
                 by: by.map(AccountId::from),
                 by_a_guest: by_a_guest.map(GuestGiver::from),
             },
