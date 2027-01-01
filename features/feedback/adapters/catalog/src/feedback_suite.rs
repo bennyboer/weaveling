@@ -647,6 +647,51 @@ pub async fn where_some_givers_are_asked_for_the_kinds_asked_for_are_held_too_wh
     assert_eq!(without, vec![beas]);
 }
 
+pub async fn what_is_asked_for_is_narrowed_to_who_sees_it(
+    catalog: &Committing<'_, impl FeedbackCatalog>,
+) {
+    // given: a comment for the readers and one for the members given on the loom copy
+    let for_readers = a_comment_for_the_readers(submitted_at(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 1),
+        10,
+    ));
+    let for_members = submitted_at(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 2),
+        20,
+    );
+    kept(catalog, &[&for_readers, &for_members]).await;
+    let seen_by = |seen_by: Visibility| Asked {
+        seen_by: Some(seen_by),
+        ..in_the_loom()
+    };
+
+    // expect: each is found where who sees it is asked for, and both where nobody is
+    assert_eq!(
+        submitted(
+            catalog,
+            &seen_by(Visibility::Readers),
+            None,
+            &Page::default()
+        )
+        .await,
+        [for_readers.id]
+    );
+    assert_eq!(
+        submitted(
+            catalog,
+            &seen_by(Visibility::Members),
+            None,
+            &Page::default()
+        )
+        .await,
+        [for_members.id]
+    );
+    assert_eq!(
+        submitted(catalog, &in_the_loom(), None, &Page::default()).await,
+        [for_readers.id, for_members.id]
+    );
+}
+
 pub async fn the_givers_in_a_project_are_listed_in_the_order_they_first_gave_any(
     catalog: &Committing<'_, impl FeedbackCatalog>,
 ) {
@@ -1406,6 +1451,10 @@ macro_rules! feedback_conformance_tests {
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
             a_comment_for_the_readers_is_counted_as_given_but_never_as_not_done
+        );
+        $crate::feedback_suite::feedback_conformance_case!(
+            $workbench,
+            what_is_asked_for_is_narrowed_to_who_sees_it
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,

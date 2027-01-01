@@ -37,9 +37,10 @@ const WRITTEN_BY: &str = "SELECT written_by_kind, written_by_id FROM feedback WH
 
 const FORGET: &str = "DELETE FROM feedback WHERE feedback = ?1 RETURNING project, written_by_kind, written_by_id, subject_kind, subject_id";
 
-/// Which pieces are asked for, as the first five parameters name them, each list as JSON:
+/// Which pieces are asked for, as the first six parameters name them, each list as JSON:
 /// the project; the subjects as `[kind, id]`, none if not asked by; the places likewise; the givers likewise;
-/// and the kinds held besides, whoever left them, where only some givers are asked for.
+/// the visibilities held besides, whoever left them, where only some givers are asked for;
+/// and, as the sixth, the one visibility asked for, if any.
 /// With no subjects named it is feedback on the work alone, as replies are asked for by the piece they are given on.
 const ASKED: &str = "
     (?1 IS NULL OR project = ?1)
@@ -51,6 +52,7 @@ const ASKED: &str = "
          OR (written_by_kind, written_by_id) IN (
              SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?4))
          OR visibility IN (SELECT value FROM json_each(?5)))
+    AND (?6 IS NULL OR visibility = ?6)
 ";
 
 const GIVERS_IN: &str = "SELECT giver_kind, giver_id FROM givers WHERE project = ?1 ORDER BY submitted_at, written_at, feedback";
@@ -154,7 +156,7 @@ fn as_json<T: serde::Serialize>(listed: &T) -> String {
     serde_json::to_string(listed).expect("what is asked for is plain data")
 }
 
-/// A query with the pieces asked for bound as its first five parameters.
+/// A query with the pieces asked for bound as its first six parameters.
 /// The SQL is built only from this module's constants, so it holds nothing anyone asked with.
 fn asking(sql: String, asked: &Asked) -> Query<'static, Sqlite, SqliteArguments> {
     let subjects = asked.subjects.as_ref().map(|subjects| {
@@ -201,6 +203,7 @@ fn asking(sql: String, asked: &Asked) -> Query<'static, Sqlite, SqliteArguments>
                 .map(|visibility| kept::feedback::to_visibility_column(*visibility))
                 .collect::<Vec<&str>>(),
         ))
+        .bind(asked.seen_by.map(kept::feedback::to_visibility_column))
 }
 
 /// Whoever a row names in the two columns given, as their kind and their id.
@@ -401,7 +404,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
     ) -> Result<Vec<CataloguedFeedback>, CatalogError> {
         let sql = format!(
             "SELECT {COLUMNS} FROM feedback
-             WHERE {ASKED} AND submitted_at IS NULL AND written_by_kind = ?6 AND written_by_id = ?7
+             WHERE {ASKED} AND submitted_at IS NULL AND written_by_kind = ?7 AND written_by_id = ?8
              ORDER BY written_at, feedback"
         );
         let (writer_kind, writer_id) = kept::writers::to_columns(writer);
@@ -428,14 +431,14 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         let sql = format!(
             "SELECT {COLUMNS} FROM feedback
              WHERE {ASKED} AND submitted_at IS NOT NULL
-               AND (?6 IS NULL OR done = ?6)
-               AND (?7 IS NULL
-                    OR NOT EXISTS (SELECT 1 FROM feedback after WHERE after.feedback = ?7)
+               AND (?7 IS NULL OR done = ?7)
+               AND (?8 IS NULL
+                    OR NOT EXISTS (SELECT 1 FROM feedback after WHERE after.feedback = ?8)
                     OR (submitted_at, written_at, feedback) {onwards}
                        (SELECT after.submitted_at, after.written_at, after.feedback
-                        FROM feedback after WHERE after.feedback = ?7))
+                        FROM feedback after WHERE after.feedback = ?8))
              ORDER BY submitted_at {direction}, written_at {direction}, feedback {direction}
-             LIMIT COALESCE(?8, -1)"
+             LIMIT COALESCE(?9, -1)"
         );
         let rows = asking(sql, asked)
             .bind(status.map(|status| status == Status::Done))

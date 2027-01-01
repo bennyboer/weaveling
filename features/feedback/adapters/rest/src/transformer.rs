@@ -308,6 +308,7 @@ pub fn asked_of(asked: AskedDTO) -> Result<Asked, Problem> {
         given_by: (!asked.given_by.is_empty())
             .then(|| asked.given_by.into_iter().map(agent_of).collect()),
         visibilities_from_anyone: Vec::new(),
+        seen_by: None,
     })
 }
 

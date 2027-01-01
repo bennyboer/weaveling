@@ -184,6 +184,7 @@ refused-feedback-not-yours = Nur wer diesen Kommentar geschrieben hat, darf ihn 
 refused-feedback-too-many-counted = Höchstens { $max } werden auf einmal abgefragt.
 refused-feedback-place-unnamed = Feedback wird zu Lesekopien, zu einem Projekt, zu Szenen oder zu Abschnitten abgefragt, zu genau einem davon.
 refused-feedback-status-unknown = Feedback ist offen oder erledigt; anderes wird nicht abgefragt.
+refused-feedback-seen-by-unknown = Kommentare sehen die Lesenden oder die Mitglieder; anderes wird nicht abgefragt.
 refused-feedback-order-unknown = Feedback wird nach ältestem oder neuestem zuerst aufgelistet.
 refused-feedback-subject-unknown = Feedback wird zu Lesekopien gegeben.
 refused-feedback-place-unknown = Eine Stelle im Text ist eine Szene oder ein Abschnitt.

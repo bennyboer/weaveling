@@ -184,6 +184,7 @@ refused-feedback-not-yours = Seule la personne qui a écrit ce commentaire peut 
 refused-feedback-too-many-counted = Au plus { $max } sont demandés à la fois.
 refused-feedback-place-unnamed = Les retours se demandent sur des copies de lecture, dans un projet, sur des scènes ou sur des sections, l’un d’eux.
 refused-feedback-status-unknown = Les retours sont à traiter ou traités ; rien d’autre ne se demande.
+refused-feedback-seen-by-unknown = Les commentaires sont vus par les lecteurs ou par les membres ; rien d’autre ne se demande.
 refused-feedback-order-unknown = Les retours se listent du plus ancien ou du plus récent d’abord.
 refused-feedback-subject-unknown = Les retours portent sur des copies de lecture.
 refused-feedback-place-unknown = Un endroit du texte est une scène ou une section.

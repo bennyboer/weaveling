@@ -1,4 +1,4 @@
-use feedback_contract::{order, status};
+use feedback_contract::{order, seen_by, status};
 use leptos::prelude::*;
 
 use crate::feedback::model::Feedback;
@@ -166,7 +166,10 @@ impl Chosen {
 
     /// Who the feedback asked for is seen by, as the server is asked for it; anyone where nobody is chosen.
     pub(super) fn seen_by(self) -> Option<&'static str> {
-        self.seen_by.get_untracked().map(SeenBy::called)
+        match self.seen_by.get_untracked()? {
+            SeenBy::TheReaders => Some(seen_by::READERS),
+            SeenBy::TheMembers | SeenBy::YouAndTheAuthors => Some(seen_by::MEMBERS),
+        }
     }
 
     pub(super) fn order(self) -> &'static str {

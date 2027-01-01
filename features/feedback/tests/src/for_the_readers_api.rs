@@ -72,6 +72,37 @@ async fn an_author_drafts_a_comment_for_the_readers_and_submits_it_with_the_othe
 }
 
 #[tokio::test]
+async fn the_feedback_given_is_asked_for_by_who_sees_it_and_nobody_else_is_heard_of() {
+    // given: otto's comment for the readers and his comment for the members, both submitted
+    let feedback = wiring::a_workbench().await;
+    let otto = support::as_(&feedback, "account_otto");
+    let for_readers = drafted_for_the_readers(&otto, support::a_passage(), "Read this closely.")
+        .await
+        .json::<FeedbackDTO>();
+    let for_members =
+        support::drafted(&otto, support::a_passage(), support::saying("Too slow.")).await;
+    support::submitting_on(&otto, READING_COPY)
+        .await
+        .assert_status_ok();
+    let on_the_copy = format!("/feedback/on?subjects=reading_copy:{READING_COPY}");
+    let ids = |found: Vec<FeedbackDTO>| found.into_iter().map(|piece| piece.id).collect::<Vec<_>>();
+
+    // when: what the readers see is asked for, and what the members see
+    let by_readers = otto.get(&format!("{on_the_copy}&seen_by=readers")).await;
+    let by_members = otto.get(&format!("{on_the_copy}&seen_by=members")).await;
+
+    // then: each finds its own comment alone
+    by_readers.assert_status_ok();
+    assert_eq!(ids(by_readers.json()), [for_readers.id]);
+    by_members.assert_status_ok();
+    assert_eq!(ids(by_members.json()), [for_members.id]);
+    // and: anyone else seeing it is refused
+    let unheard = otto.get(&format!("{on_the_copy}&seen_by=everyone")).await;
+    unheard.assert_status(StatusCode::BAD_REQUEST);
+    assert_eq!(support::refusal(&unheard), refused::SEEN_BY_UNKNOWN);
+}
+
+#[tokio::test]
 async fn comments_for_the_readers_are_written_by_the_owners_and_authors_alone() {
     // given: the feedback, ada an owner and bea a reader of the loom
     let feedback = wiring::a_workbench().await;

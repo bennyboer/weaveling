@@ -289,6 +289,12 @@ pub mod order {
     pub const NEWEST: &str = "newest";
 }
 
+/// Who sees the feedback `GET /feedback/on?seen_by=` asks for: every reader of its copy, or the members.
+pub mod seen_by {
+    pub const READERS: &str = "readers";
+    pub const MEMBERS: &str = "members";
+}
+
 /// What feedback given is, as `GET /feedback/on?status=` asks for it.
 pub mod status {
     pub const PENDING: &str = "pending";
@@ -558,6 +564,7 @@ pub mod refused {
     pub const TOO_MANY_COUNTED: &str = "feedback-too-many-counted";
     pub const PLACE_UNNAMED: &str = "feedback-place-unnamed";
     pub const STATUS_UNKNOWN: &str = "feedback-status-unknown";
+    pub const SEEN_BY_UNKNOWN: &str = "feedback-seen-by-unknown";
     pub const ORDER_UNKNOWN: &str = "feedback-order-unknown";
     pub const SUBJECT_UNKNOWN: &str = "feedback-subject-unknown";
     pub const PLACE_UNKNOWN: &str = "feedback-place-unknown";
@@ -578,7 +585,7 @@ pub mod refused {
 
     pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
 
-    pub const EVERY: [&str; 25] = [
+    pub const EVERY: [&str; 26] = [
         COMMENT_BLANK,
         COMMENT_CONTROL_CHARACTER,
         COMMENT_TOO_LONG,
@@ -592,6 +599,7 @@ pub mod refused {
         TOO_MANY_COUNTED,
         PLACE_UNNAMED,
         STATUS_UNKNOWN,
+        SEEN_BY_UNKNOWN,
         ORDER_UNKNOWN,
         SUBJECT_UNKNOWN,
         PLACE_UNKNOWN,

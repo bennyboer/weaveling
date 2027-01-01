@@ -20,10 +20,11 @@ use feedback_contract::{
     AboutDTO, AskedDTO, DraftFeedbackRequest, FeedbackCountDTO, FeedbackDTO, GiverDTO,
     ListedGiverDTO, MentionableDTO, MentionableQuery, PendingDTO, PlaceDTO, RewriteFeedbackRequest,
     SubjectDTO, SubmitDraftsRequest, UnknownKind, VisibilityDTO, WatchingDTO, order, refused,
-    status,
+    seen_by, status,
 };
 use feedback_core::{
     Asked, FeedbackCore, FeedbackError, InvalidComment, Order, Page, ProjectLink, Status, Subject,
+    Visibility,
 };
 use live::{About, AccessWatch, Broadcaster, Gate, GatedTopic, Topic};
 use serde::Deserialize;
@@ -193,13 +194,14 @@ pub fn router(feedback: FeedbackCore) -> Routes {
 }
 
 /// Which feedback is asked for, as `AskedDTO` tells it: `project=`, `subjects=`, `places=` and `given_by=`, each narrowing the others;
-/// and, if asked, only what is pending or done, a page at a time.
+/// and, if asked, only what is pending or done, only what is seen by the readers or the members, a page at a time.
 #[derive(Deserialize)]
 struct AskedFor {
     project: Option<String>,
     subjects: Option<String>,
     places: Option<String>,
     given_by: Option<String>,
+    seen_by: Option<String>,
     status: Option<String>,
     order: Option<String>,
     after: Option<String>,
@@ -236,7 +238,22 @@ impl AskedFor {
             ));
         }
 
-        transformer::asked_of(asked)
+        Ok(Asked {
+            seen_by: self.seen_by()?,
+            ..transformer::asked_of(asked)?
+        })
+    }
+
+    fn seen_by(&self) -> Result<Option<Visibility>, Problem> {
+        match self.seen_by.as_deref() {
+            None => Ok(None),
+            Some(seen_by::READERS) => Ok(Some(Visibility::Readers)),
+            Some(seen_by::MEMBERS) => Ok(Some(Visibility::Members)),
+            Some(unknown) => Err(Problem::rejected(
+                refused::SEEN_BY_UNKNOWN,
+                format!("feedback is seen by the readers or by the members, never by {unknown}"),
+            )),
+        }
     }
 
     /// Where what is pending is counted: neither a status nor a page, as it counts what is pending, all of it.

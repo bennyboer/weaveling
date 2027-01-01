@@ -184,6 +184,7 @@ refused-feedback-not-yours = Only whoever wrote this comment may change it.
 refused-feedback-too-many-counted = At most { $max } are asked for at once.
 refused-feedback-place-unnamed = Feedback is asked for on reading copies, in a project, on scenes or on sections, one of them.
 refused-feedback-status-unknown = Feedback is pending or done; nothing else is asked for.
+refused-feedback-seen-by-unknown = Comments are seen by the readers or by the members; nothing else is asked for.
 refused-feedback-order-unknown = Feedback is listed oldest or newest first.
 refused-feedback-subject-unknown = Feedback is given on reading copies.
 refused-feedback-place-unknown = A place in the text is a scene or a section.

@@ -7,7 +7,7 @@ use crate::feedback::limit;
 use crate::link::{SceneLink, SectionLink};
 use crate::piece::Visibility;
 
-/// Which feedback is asked for: in a project, on some subjects, at some places in them, given by some.
+/// Which feedback is asked for: in a project, on some subjects, at some places in them, given by some, seen by some.
 /// Each narrows what the others leave; what is not named does not narrow, so nothing named would be everything.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Asked {
@@ -18,6 +18,8 @@ pub struct Asked {
     /// Where only some givers are asked for, pieces of these kinds are held too, whoever left them,
     /// as a guest reads the authors' comments for the readers beside their own feedback.
     pub visibilities_from_anyone: Vec<Visibility>,
+    /// Only what is seen so, where asked.
+    pub seen_by: Option<Visibility>,
 }
 
 /// Places inside subjects, as each kind of subject has them: in a reading copy's text,
@@ -60,7 +62,7 @@ impl Asked {
         limit::assert_within(self.looked_on())
     }
 
-    /// Whether a piece is among those asked for: in the project, on a subject, at a place and by a giver named.
+    /// Whether a piece is among those asked for: in the project, on a subject, at a place, by a giver named and seen so.
     /// With no subjects named it is feedback on the work alone, as replies are asked for by the piece they are given on.
     pub fn holds(&self, piece: &CataloguedFeedback) -> bool {
         let subject = piece.about.subject();
@@ -82,5 +84,8 @@ impl Asked {
                 givers.contains(&piece.written_by)
                     || self.visibilities_from_anyone.contains(&piece.visibility)
             })
+            && self
+                .seen_by
+                .is_none_or(|seen_by| piece.visibility == seen_by)
     }
 }
