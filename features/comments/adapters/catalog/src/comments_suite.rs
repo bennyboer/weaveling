@@ -2,8 +2,9 @@ use std::collections::HashSet;
 
 use comments_core::{
     About, Asked, CatalogError, CataloguedComment, CommentBlock, CommentCatalog, CommentId,
-    CommentRun, CommentText, Counted, Order, Page, Places, ProjectLink, ReadingCopyLink,
-    ReadingCopyPlace, SceneLink, SectionLink, Status, Subject, Visibility, WithTheirComments,
+    CommentRun, CommentText, Counted, LiveWorkPlace, Order, Page, Places, ProjectLink,
+    ReadingCopyLink, ReadingCopyPlace, SceneLink, SectionLink, Status, Subject, Visibility,
+    WithTheirComments,
 };
 use eventsourcing::{AccountId, Agent, GuestId};
 use time::OffsetDateTime;
@@ -731,6 +732,102 @@ pub async fn what_is_asked_for_is_narrowed_to_who_sees_it(
     assert_eq!(
         submitted(catalog, &in_the_loom(), None, &Page::default()).await,
         [for_readers.id, for_members.id]
+    );
+}
+
+pub async fn comments_on_the_live_work_are_found_where_they_lie_beside_those_in_copies(
+    catalog: &Committing<'_, impl CommentCatalog>,
+) {
+    // given: comments kept on the loom's live work, on a passage of the harbour scene and on the morning section,
+    // one on the harbour scene in the loom copy, and one on another project's live work
+    let live_work = |project: &str, place: LiveWorkPlace| About::LiveWork {
+        project: ProjectLink::from(project),
+        place,
+    };
+    let on_a_passage = submitted_at(
+        a_draft(
+            live_work(
+                "project_loom",
+                LiveWorkPlace::Passage {
+                    scene: SceneLink::from("scene_harbour"),
+                    quote: "boats".to_owned(),
+                },
+            ),
+            1,
+        ),
+        1,
+    );
+    let on_the_section = submitted_at(
+        a_draft(
+            live_work(
+                "project_loom",
+                LiveWorkPlace::Section(SectionLink::from("section_morning")),
+            ),
+            2,
+        ),
+        2,
+    );
+    let in_the_copy = submitted_at(
+        a_draft(in_copy("copy_loom", on_scene("scene_harbour")), 3),
+        3,
+    );
+    let elsewhere = in_project(
+        submitted_at(
+            a_draft(
+                live_work(
+                    "project_fen",
+                    LiveWorkPlace::Scene(SceneLink::from("scene_harbour")),
+                ),
+                4,
+            ),
+            4,
+        ),
+        "project_fen",
+    );
+    kept(
+        catalog,
+        &[&on_a_passage, &on_the_section, &in_the_copy, &elsewhere],
+    )
+    .await;
+
+    // when: the loom's harbour scene is asked for, and the loom's live work counted
+    let on_the_harbour = Asked {
+        places: Some(Places::Text {
+            scenes: vec![SceneLink::from("scene_harbour")],
+            sections: Vec::new(),
+        }),
+        ..in_the_loom()
+    };
+    let found = submitted(catalog, &on_the_harbour, None, &Page::default()).await;
+    let the_live_work = Subject::LiveWork(ProjectLink::from("project_loom"));
+    let counted = catalog
+        .uncommitted()
+        .counted_on(std::slice::from_ref(&the_live_work), &ada())
+        .await
+        .expect("counting should succeed");
+
+    // then: the passage on the live scene is found beside the copy's comment there, and nothing of another project
+    assert_eq!(found, [on_a_passage.id, in_the_copy.id]);
+    // and: the passage reads back as kept
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .piece(None, &on_a_passage.id)
+            .await
+            .expect("finding should succeed"),
+        Some(on_a_passage.clone())
+    );
+    // and: the loom's live work holds its two comments
+    assert_eq!(counted[0].subject, the_live_work);
+    assert_eq!(counted[0].submitted, 2);
+    // and: asked for as a subject, the live work holds only its own comments
+    let on_it = Asked {
+        subjects: Some(vec![the_live_work]),
+        ..in_the_loom()
+    };
+    assert_eq!(
+        submitted(catalog, &on_it, None, &Page::default()).await,
+        [on_a_passage.id, on_the_section.id]
     );
 }
 
@@ -1801,6 +1898,10 @@ macro_rules! comments_conformance_tests {
         $crate::comments_suite::comments_conformance_case!(
             $workbench,
             what_is_asked_for_is_narrowed_to_who_sees_it
+        );
+        $crate::comments_suite::comments_conformance_case!(
+            $workbench,
+            comments_on_the_live_work_are_found_where_they_lie_beside_those_in_copies
         );
         $crate::comments_suite::comments_conformance_case!(
             $workbench,

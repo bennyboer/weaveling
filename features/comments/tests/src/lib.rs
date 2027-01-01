@@ -25,6 +25,8 @@ mod limits_api;
 #[cfg(test)]
 mod listing_asks;
 #[cfg(test)]
+mod live_work_api;
+#[cfg(test)]
 mod mentions_api;
 #[cfg(test)]
 mod only_me_api;

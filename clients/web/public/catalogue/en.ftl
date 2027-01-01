@@ -204,6 +204,7 @@ refused-comment-reading-copy-unknown = This reading copy is still being set up. 
 refused-comment-marked-by-authors = Only the authors and owners of the project mark feedback done.
 refused-comment-for-the-readers-by-authors = Only the authors and owners of the project write comments for the readers.
 refused-comment-only-me-by-members = Only the members of the project keep comments for themselves alone.
+refused-comment-no-readers-there = Only the members see what this comment is on. So it can't be for the readers.
 refused-comment-reply-not-marked = A reply is never marked done; mark the comment it answers instead.
 refused-comment-replied-to-by-others = Someone else replied to this comment, so who sees it stays as it is.
 refused-comment-reply-follows-its-thread = A reply is seen as the comment it answers. It changes only with that comment.

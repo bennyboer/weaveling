@@ -10,9 +10,9 @@ use std::str::FromStr;
 
 use comments_core::{
     About, BlockPath, CommentBlock, CommentEvent, CommentId, CommentRun, CommentText, GuestGiver,
-    Mentioned, MentionedReader, ProjectLink, Quote, Quoted, ReadingCopyLink, ReadingCopyPlace,
-    SceneLink, SectionLink, SharedSubject, Subject, Submission, SubmissionId, TrashedTold,
-    Visibility, Watcher,
+    LiveWorkPlace, Mentioned, MentionedReader, ProjectLink, Quote, Quoted, ReadingCopyLink,
+    ReadingCopyPlace, SceneLink, SectionLink, SharedSubject, Subject, Submission, SubmissionId,
+    TrashedTold, Visibility, Watcher,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -196,6 +196,17 @@ enum StoredAbout {
     Comment {
         comment: String,
     },
+    LiveWork {
+        project: String,
+        place: StoredLiveWorkPlace,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+enum StoredLiveWorkPlace {
+    Passage { scene: String, quote: String },
+    Scene(String),
+    Section(String),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -415,6 +426,19 @@ impl From<&About> for StoredAbout {
             About::Comment { comment: comments } => Self::Comment {
                 comment: comments.to_string(),
             },
+            About::LiveWork { project, place } => Self::LiveWork {
+                project: project.to_string(),
+                place: match place {
+                    LiveWorkPlace::Passage { scene, quote } => StoredLiveWorkPlace::Passage {
+                        scene: scene.to_string(),
+                        quote: quote.clone(),
+                    },
+                    LiveWorkPlace::Scene(scene) => StoredLiveWorkPlace::Scene(scene.to_string()),
+                    LiveWorkPlace::Section(section) => {
+                        StoredLiveWorkPlace::Section(section.to_string())
+                    }
+                },
+            },
         }
     }
 }
@@ -433,6 +457,21 @@ impl TryFrom<StoredAbout> for About {
             },
             StoredAbout::Comment { comment: comments } => Self::Comment {
                 comment: CommentId::from_str(&comments).map_err(|_| Unreadable)?,
+            },
+            StoredAbout::LiveWork { project, place } => Self::LiveWork {
+                project: ProjectLink::from(project),
+                place: match place {
+                    StoredLiveWorkPlace::Passage { scene, quote } => LiveWorkPlace::Passage {
+                        scene: SceneLink::from(scene),
+                        quote,
+                    },
+                    StoredLiveWorkPlace::Scene(scene) => {
+                        LiveWorkPlace::Scene(SceneLink::from(scene))
+                    }
+                    StoredLiveWorkPlace::Section(section) => {
+                        LiveWorkPlace::Section(SectionLink::from(section))
+                    }
+                },
             },
         })
     }

@@ -16,6 +16,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::outline::model::SectionId;
+use crate::projects::model::ProjectId;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::scenes::model::SceneId;
 use crate::shared::networking::http::ApiError;
@@ -32,7 +33,11 @@ pub enum About {
         reading_copy: ReadingCopyId,
         place: ReadingCopyPlace,
     },
-    LiveWork(LiveWorkPlace),
+    /// On the project's live work, which only its members see.
+    LiveWork {
+        project: ProjectId,
+        place: LiveWorkPlace,
+    },
 }
 
 impl About {
@@ -43,7 +48,7 @@ impl About {
                 reading_copy,
                 place,
             } => Some((reading_copy, place)),
-            Self::LiveWork(_) => None,
+            Self::LiveWork { .. } => None,
         }
     }
 
@@ -54,9 +59,10 @@ impl About {
                 place: ReadingCopyPlace::Scene(scene) | ReadingCopyPlace::Passage { scene, .. },
                 ..
             }
-            | Self::LiveWork(LiveWorkPlace::Scene(scene) | LiveWorkPlace::Passage { scene, .. }) => {
-                Some(scene)
-            }
+            | Self::LiveWork {
+                place: LiveWorkPlace::Scene(scene) | LiveWorkPlace::Passage { scene, .. },
+                ..
+            } => Some(scene),
             _ => None,
         }
     }
@@ -68,7 +74,10 @@ impl About {
                 place: ReadingCopyPlace::Section(section),
                 ..
             }
-            | Self::LiveWork(LiveWorkPlace::Section(section)) => Some(section),
+            | Self::LiveWork {
+                place: LiveWorkPlace::Section(section),
+                ..
+            } => Some(section),
             _ => None,
         }
     }
@@ -80,7 +89,10 @@ impl About {
                 place: ReadingCopyPlace::Passage { quote, .. },
                 ..
             }
-            | Self::LiveWork(LiveWorkPlace::Passage { quote, .. }) => Some(quote),
+            | Self::LiveWork {
+                place: LiveWorkPlace::Passage { quote, .. },
+                ..
+            } => Some(quote),
             _ => None,
         }
     }
@@ -338,16 +350,19 @@ pub fn to_about(dto: AboutDTO) -> Result<About, ApiError> {
             reading_copy: ReadingCopyId::from(reading_copy),
             place: crate::comments::model::to_reading_copy_place(place),
         }),
-        AboutDTO::LiveWork { place } => Ok(About::LiveWork(match place {
-            LiveWorkPlaceDTO::Passage { scene, quote } => LiveWorkPlace::Passage {
-                scene: SceneId::from(scene),
-                quote,
+        AboutDTO::LiveWork { project, place } => Ok(About::LiveWork {
+            project: ProjectId::from(project),
+            place: match place {
+                LiveWorkPlaceDTO::Passage { scene, quote } => LiveWorkPlace::Passage {
+                    scene: SceneId::from(scene),
+                    quote,
+                },
+                LiveWorkPlaceDTO::Scene { scene } => LiveWorkPlace::Scene(SceneId::from(scene)),
+                LiveWorkPlaceDTO::Section { section } => {
+                    LiveWorkPlace::Section(SectionId::from(section))
+                }
             },
-            LiveWorkPlaceDTO::Scene { scene } => LiveWorkPlace::Scene(SceneId::from(scene)),
-            LiveWorkPlaceDTO::Section { section } => {
-                LiveWorkPlace::Section(SectionId::from(section))
-            }
-        })),
+        }),
         AboutDTO::Comment { .. } => Err(ApiError::Unexpected),
     }
 }
@@ -407,7 +422,8 @@ pub fn to_about_dto(about: &About) -> AboutDTO {
                 ReadingCopyPlace::Whole => ReadingCopyPlaceDTO::Whole,
             },
         },
-        About::LiveWork(place) => AboutDTO::LiveWork {
+        About::LiveWork { project, place } => AboutDTO::LiveWork {
+            project: project.to_string(),
             place: match place {
                 LiveWorkPlace::Passage { scene, quote } => LiveWorkPlaceDTO::Passage {
                     scene: scene.to_string(),

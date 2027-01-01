@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use comments_core::{CatalogError, CommentId, ReadingCopyLink, Subject};
+use comments_core::{CatalogError, CommentId, ProjectLink, ReadingCopyLink, Subject};
 
 use crate::kept::NoLongerReadable;
 
@@ -9,6 +9,7 @@ pub(crate) fn to_columns(subject: &Subject) -> (String, String) {
     match subject {
         Subject::ReadingCopy(copy) => ("reading_copy".to_owned(), copy.to_string()),
         Subject::Comment(piece) => ("comment".to_owned(), piece.to_string()),
+        Subject::LiveWork(project) => ("live_work".to_owned(), project.to_string()),
     }
 }
 
@@ -16,6 +17,7 @@ pub(crate) fn to_columns(subject: &Subject) -> (String, String) {
 pub(crate) fn read(kind: &str, id: &str) -> Result<Subject, CatalogError> {
     match kind {
         "reading_copy" => Ok(Subject::ReadingCopy(ReadingCopyLink::from(id))),
+        "live_work" => Ok(Subject::LiveWork(ProjectLink::from(id))),
         "comment" => CommentId::from_str(id).map(Subject::Comment).map_err(|_| {
             CatalogError::backend(NoLongerReadable("the piece comments are given on"))
         }),

@@ -82,6 +82,7 @@ mod tests {
 
     use super::*;
     use crate::comments::model::{About, CommentId, LiveWorkPlace, ReadingCopyPlace, Visibility};
+    use crate::projects::model::ProjectId;
     use crate::readings::reading_copies::ReadingCopyId;
 
     fn on(place: ReadingCopyPlace) -> Comment {
@@ -137,7 +138,10 @@ mod tests {
 
     fn on_the_live_work(place: LiveWorkPlace) -> Comment {
         Comment {
-            about: About::LiveWork(place),
+            about: About::LiveWork {
+                project: ProjectId::from("project_1".to_owned()),
+                place,
+            },
             ..on(ReadingCopyPlace::Whole)
         }
     }

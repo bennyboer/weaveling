@@ -345,7 +345,7 @@ impl CommentsCore {
     ) -> Result<Vec<Watcher>, CommentsError> {
         let root = match subject {
             Subject::Comment(root) => self.comments.piece(None, root).await?,
-            Subject::ReadingCopy(_) => None,
+            Subject::ReadingCopy(_) | Subject::LiveWork(_) => None,
         };
         let mut watchers = Vec::new();
         for watcher in self.watchers.watchers_of(subject).await? {

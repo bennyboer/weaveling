@@ -1,6 +1,6 @@
 use crate::block_path::BlockPath;
 use crate::id::CommentId;
-use crate::link::{ReadingCopyLink, SceneLink, SectionLink};
+use crate::link::{ProjectLink, ReadingCopyLink, SceneLink, SectionLink};
 
 /// What a comment is about: the thing it is given on, and where in it.
 /// Each kind of thing brings its own places, so a place always belongs to the kind it is in.
@@ -12,6 +12,11 @@ pub enum About {
     },
     /// A reply: given on another comment, whose thread it is in.
     Comment { comment: CommentId },
+    /// On the project's live work, as its members write it.
+    LiveWork {
+        project: ProjectLink,
+        place: LiveWorkPlace,
+    },
 }
 
 /// The thing comments are given on, whatever place in it a piece is about.
@@ -21,6 +26,8 @@ pub enum About {
 pub enum Subject {
     ReadingCopy(ReadingCopyLink),
     Comment(CommentId),
+    /// A project's live work, which only its members see.
+    LiveWork(ProjectLink),
 }
 
 impl Subject {
@@ -47,11 +54,21 @@ pub enum ReadingCopyPlace {
     Whole,
 }
 
+/// Where in the live work a comment is: a passage of a scene, held by a mark in the scene's text
+/// that names the comment, with the words it was on when written; a scene; or a section.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LiveWorkPlace {
+    Passage { scene: SceneLink, quote: String },
+    Scene(SceneLink),
+    Section(SectionLink),
+}
+
 impl About {
     pub fn subject(&self) -> Subject {
         match self {
             Self::ReadingCopy { reading_copy, .. } => Subject::ReadingCopy(reading_copy.clone()),
             Self::Comment { comment: comments } => Subject::Comment(*comments),
+            Self::LiveWork { project, .. } => Subject::LiveWork(project.clone()),
         }
     }
 
@@ -61,7 +78,7 @@ impl About {
             Self::Comment {
                 comment: comments, ..
             } => Some(comments),
-            Self::ReadingCopy { .. } => None,
+            Self::ReadingCopy { .. } | Self::LiveWork { .. } => None,
         }
     }
 
@@ -71,8 +88,12 @@ impl About {
             Self::ReadingCopy {
                 place: ReadingCopyPlace::Passage { quote, .. },
                 ..
+            }
+            | Self::LiveWork {
+                place: LiveWorkPlace::Passage { quote, .. },
+                ..
             } => Some(quote),
-            Self::ReadingCopy { .. } | Self::Comment { .. } => None,
+            Self::ReadingCopy { .. } | Self::Comment { .. } | Self::LiveWork { .. } => None,
         }
     }
 
@@ -85,6 +106,10 @@ impl About {
                 }
                 ReadingCopyPlace::Section(_) | ReadingCopyPlace::Whole => None,
             },
+            Self::LiveWork { place, .. } => match place {
+                LiveWorkPlace::Passage { scene, .. } | LiveWorkPlace::Scene(scene) => Some(scene),
+                LiveWorkPlace::Section(_) => None,
+            },
             Self::Comment { .. } => None,
         }
     }
@@ -95,8 +120,12 @@ impl About {
             Self::ReadingCopy {
                 place: ReadingCopyPlace::Section(section),
                 ..
+            }
+            | Self::LiveWork {
+                place: LiveWorkPlace::Section(section),
+                ..
             } => Some(section),
-            Self::ReadingCopy { .. } | Self::Comment { .. } => None,
+            Self::ReadingCopy { .. } | Self::Comment { .. } | Self::LiveWork { .. } => None,
         }
     }
 
@@ -104,7 +133,11 @@ impl About {
     pub fn holds_something(&self) -> bool {
         match self {
             Self::ReadingCopy { place, .. } => place.holds_something(),
-            Self::Comment { .. } => true,
+            Self::LiveWork {
+                place: LiveWorkPlace::Passage { quote, .. },
+                ..
+            } => !quote.trim().is_empty(),
+            Self::Comment { .. } | Self::LiveWork { .. } => true,
         }
     }
 
@@ -112,7 +145,11 @@ impl About {
     pub fn quotes_little_enough(&self) -> bool {
         match self {
             Self::ReadingCopy { place, .. } => place.quotes_little_enough(),
-            Self::Comment { .. } => true,
+            Self::LiveWork {
+                place: LiveWorkPlace::Passage { quote, .. },
+                ..
+            } => quote.chars().count() <= ReadingCopyPlace::MAX_QUOTE_CHARS,
+            Self::Comment { .. } | Self::LiveWork { .. } => true,
         }
     }
 
@@ -120,7 +157,7 @@ impl About {
     pub fn lies_shallow_enough(&self) -> bool {
         match self {
             Self::ReadingCopy { place, .. } => place.lies_shallow_enough(),
-            Self::Comment { .. } => true,
+            Self::Comment { .. } | Self::LiveWork { .. } => true,
         }
     }
 }

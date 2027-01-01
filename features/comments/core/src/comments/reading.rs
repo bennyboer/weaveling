@@ -72,7 +72,7 @@ impl CommentsCore {
             .iter()
             .filter_map(|subject| match subject {
                 Subject::Comment(root) => Some(*root),
-                Subject::ReadingCopy(_) => None,
+                Subject::ReadingCopy(_) | Subject::LiveWork(_) => None,
             })
             .collect();
         if threads.is_empty() {
@@ -240,7 +240,7 @@ impl CommentsCore {
             .filter(|counted| counted.submitted > 0)
             .filter_map(|counted| match counted.subject {
                 Subject::Comment(piece) => Some(piece),
-                Subject::ReadingCopy(_) => None,
+                Subject::ReadingCopy(_) | Subject::LiveWork(_) => None,
             })
             .collect();
 
@@ -312,6 +312,7 @@ impl CommentsCore {
                 .piece(None, root)
                 .await?
                 .and_then(|root| crate::comments::reading_copy_of(&root.about)),
+            Subject::LiveWork(_) => None,
         })
     }
 

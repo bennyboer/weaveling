@@ -1,10 +1,11 @@
 use comments_contract::{
-    AboutDTO, AccountAsGuestDTO, CommentEventDTO, GuestGiverDTO, QuoteDTO, QuotedDTO,
-    ReadingCopyPlaceDTO, SharedSubjectDTO, SubjectDTO, SubmissionDTO, WatcherDTO, WatchesEventDTO,
+    AboutDTO, AccountAsGuestDTO, CommentEventDTO, GuestGiverDTO, LiveWorkPlaceDTO, QuoteDTO,
+    QuotedDTO, ReadingCopyPlaceDTO, SharedSubjectDTO, SubjectDTO, SubmissionDTO, WatcherDTO,
+    WatchesEventDTO,
 };
 use comments_core::{
-    About, CommentEvent, Mentioned, MentionedReader, Quote, Quoted, ReadingCopyPlace,
-    SharedSubject, Subject, Watcher, WatchesEvent,
+    About, CommentEvent, LiveWorkPlace, Mentioned, MentionedReader, Quote, Quoted,
+    ReadingCopyPlace, SharedSubject, Subject, Watcher, WatchesEvent,
 };
 use eventsourcing::Recorded;
 use messaging::Message;
@@ -31,6 +32,7 @@ fn to_subject_name(subject: &Subject) -> String {
     match subject {
         Subject::ReadingCopy(copy) => SubjectDTO::ReadingCopy(copy.to_string()),
         Subject::Comment(piece) => SubjectDTO::Comment(piece.to_string()),
+        Subject::LiveWork(project) => SubjectDTO::LiveWork(project.to_string()),
     }
     .to_string()
 }
@@ -167,6 +169,21 @@ fn to_about_dto(about: &About) -> AboutDTO {
                     section: section.to_string(),
                 },
                 ReadingCopyPlace::Whole => ReadingCopyPlaceDTO::Whole,
+            },
+        },
+        About::LiveWork { project, place } => AboutDTO::LiveWork {
+            project: project.to_string(),
+            place: match place {
+                LiveWorkPlace::Passage { scene, quote } => LiveWorkPlaceDTO::Passage {
+                    scene: scene.to_string(),
+                    quote: quote.clone(),
+                },
+                LiveWorkPlace::Scene(scene) => LiveWorkPlaceDTO::Scene {
+                    scene: scene.to_string(),
+                },
+                LiveWorkPlace::Section(section) => LiveWorkPlaceDTO::Section {
+                    section: section.to_string(),
+                },
             },
         },
         About::Comment {

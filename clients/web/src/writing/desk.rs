@@ -147,7 +147,7 @@ impl WritingDesk {
             sharing: Sharing::nothing(),
             connection: history.connection(),
             toasts: expect_context::<Toasts>(),
-            live_comments: LiveWorkComments::none(),
+            live_comments: LiveWorkComments::on(project),
             open_trash: StoredValue::new(crate::trash::told::opening_the_trash(project)),
         };
         desk.settle_in(project);

@@ -833,6 +833,7 @@ pub(crate) fn problem_of(refusal: CommentsError) -> Problem {
         CommentsError::OnlyMeByMembersAlone => {
             Problem::forbidden(refused::ONLY_ME_BY_MEMBERS, refusal)
         }
+        CommentsError::NoReadersThere => Problem::rejected(refused::NO_READERS_THERE, refusal),
         CommentsError::Catalog(_)
         | CommentsError::ReadingCopies(_)
         | CommentsError::Outlines(_)

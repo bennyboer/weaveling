@@ -5,8 +5,9 @@ use std::str::FromStr;
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use comments_core::Visibility;
 use comments_core::{
-    About, BlockPath, CatalogError, CommentBlock, CommentId, CommentRun, CommentText, Mentioned,
-    ReadingCopyLink, ReadingCopyPlace, SceneLink, SectionLink,
+    About, BlockPath, CatalogError, CommentBlock, CommentId, CommentRun, CommentText,
+    LiveWorkPlace, Mentioned, ProjectLink, ReadingCopyLink, ReadingCopyPlace, SceneLink,
+    SectionLink,
 };
 use eventsourcing::{AccountId, GuestId};
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,17 @@ pub(crate) enum KeptAbout {
     Comment {
         comment: String,
     },
+    LiveWork {
+        project: String,
+        place: KeptLiveWorkPlace,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) enum KeptLiveWorkPlace {
+    Passage { scene: String, quote: String },
+    Scene(String),
+    Section(String),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -104,6 +116,17 @@ pub(crate) fn kept_about(about: &About) -> KeptAbout {
         About::Comment { comment: comments } => KeptAbout::Comment {
             comment: comments.to_string(),
         },
+        About::LiveWork { project, place } => KeptAbout::LiveWork {
+            project: project.to_string(),
+            place: match place {
+                LiveWorkPlace::Passage { scene, quote } => KeptLiveWorkPlace::Passage {
+                    scene: scene.to_string(),
+                    quote: quote.clone(),
+                },
+                LiveWorkPlace::Scene(scene) => KeptLiveWorkPlace::Scene(scene.to_string()),
+                LiveWorkPlace::Section(section) => KeptLiveWorkPlace::Section(section.to_string()),
+            },
+        },
     }
 }
 
@@ -148,6 +171,19 @@ pub(crate) fn about_of(kept: KeptAbout) -> Result<About, CatalogError> {
             comment: CommentId::from_str(&comments).map_err(|_| {
                 CatalogError::backend(NoLongerReadable("the piece a reply answers"))
             })?,
+        },
+        KeptAbout::LiveWork { project, place } => About::LiveWork {
+            project: ProjectLink::from(project),
+            place: match place {
+                KeptLiveWorkPlace::Passage { scene, quote } => LiveWorkPlace::Passage {
+                    scene: SceneLink::from(scene),
+                    quote,
+                },
+                KeptLiveWorkPlace::Scene(scene) => LiveWorkPlace::Scene(SceneLink::from(scene)),
+                KeptLiveWorkPlace::Section(section) => {
+                    LiveWorkPlace::Section(SectionLink::from(section))
+                }
+            },
         },
     })
 }

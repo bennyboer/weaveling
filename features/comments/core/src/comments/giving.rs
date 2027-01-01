@@ -10,7 +10,7 @@ use crate::comments::Counted;
 use crate::comments::{CommentsCore, ListedComment, limit};
 use crate::error::CommentsError;
 use crate::id::CommentId;
-use crate::link::ReadingCopyLink;
+use crate::link::{ProjectLink, ReadingCopyLink};
 use crate::piece::{CommentCommand, Visibility};
 
 /// How many drafts and replies one account or guest may begin in each stretch of time, unless
@@ -26,6 +26,10 @@ pub const COMMENTS_PER_READING_COPY: Limit = Limit::of("comments on one reading 
 
 /// The replies to one comment.
 pub const REPLIES_PER_COMMENT: Limit = Limit::of("replies to one comment", 500);
+
+/// The comments kept on one project's live work.
+pub const COMMENTS_ON_THE_LIVE_WORK: Limit =
+    Limit::of("comments on one project's live work", 100_000);
 
 /// The drafts one person keeps on one reading copy.
 pub const DRAFTS_PER_READING_COPY: Limit = Limit::of("drafts on one reading copy", 1_000);
@@ -223,6 +227,12 @@ impl CommentsCore {
         let comment = CommentText::new(text)?;
         self.assert_about_something(&about)?;
         self.assert_may_give_more(agent).await?;
+        if let About::LiveWork { project, .. } = &about {
+            let project = project.clone();
+            return self
+                .kept_on_the_live_work(project, about, visibility, comment, agent)
+                .await;
+        }
         let reading_copy = comments::drafted_on(&about)?;
         if self.is_not_heard_of_yet(&reading_copy).await? {
             let pending = self
@@ -270,6 +280,42 @@ impl CommentsCore {
         self.count_given(agent).await?;
 
         Ok(drafted)
+    }
+
+    /// Keeps a comment on the project's live work at once, by whoever may read the project, for the members
+    /// or for its writer alone, as the live work is shared with nobody else.
+    async fn kept_on_the_live_work(
+        &self,
+        project: ProjectLink,
+        about: About,
+        visibility: Visibility,
+        text: CommentText,
+        agent: &Agent,
+    ) -> Result<ListedComment, CommentsError> {
+        self.assert_may_read(agent, &project).await?;
+        if visibility == Visibility::Readers {
+            return Err(CommentsError::NoReadersThere);
+        }
+        let on = Subject::LiveWork(project.clone());
+        let counted = self.counted(on.clone(), agent).await?;
+        COMMENTS_ON_THE_LIVE_WORK.assert_room_for(1, counted.submitted)?;
+        self.assert_mentioning_only_the_mentionable(agent, text.mentioned(), &project, &on)
+            .await?;
+
+        let kept = self
+            .begun(
+                CommentCommand::Keep {
+                    project,
+                    about,
+                    visibility,
+                    text,
+                },
+                agent,
+            )
+            .await?;
+        self.count_given(agent).await?;
+
+        Ok(kept)
     }
 
     /// Replies on a piece given, sent at once, by whoever may read its project, while the copy it was given in is open.

@@ -52,7 +52,7 @@ pub async fn watched_among(copies: &[ReadingCopyId]) -> Result<HashSet<ReadingCo
                 .into_iter()
                 .filter_map(|subject| match subject {
                     SubjectDTO::ReadingCopy(copy) => Some(ReadingCopyId::from(copy)),
-                    SubjectDTO::Comment(_) => None,
+                    SubjectDTO::Comment(_) | SubjectDTO::LiveWork(_) => None,
                 }),
         );
     }

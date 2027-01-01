@@ -18,6 +18,7 @@ pub enum AboutDTO {
         comment: String,
     },
     LiveWork {
+        project: String,
         place: LiveWorkPlaceDTO,
     },
 }
@@ -175,11 +176,13 @@ pub struct AskedDTO {
     pub given_by: Vec<GiverDTO>,
 }
 
-/// A subject named in `subjects=`: a reading copy, or a comment, whose thread of replies is asked for alone.
+/// A subject named in `subjects=`: a reading copy, a comment, whose thread of replies is asked for alone,
+/// or a project's live work.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SubjectDTO {
     ReadingCopy(String),
     Comment(String),
+    LiveWork(String),
 }
 
 /// A place named in `places=`.
@@ -216,6 +219,7 @@ impl fmt::Display for SubjectDTO {
         match self {
             Self::ReadingCopy(id) => write!(f, "reading_copy:{id}"),
             Self::Comment(id) => write!(f, "comment:{id}"),
+            Self::LiveWork(id) => write!(f, "live_work:{id}"),
         }
     }
 }
@@ -263,6 +267,7 @@ impl SubjectDTO {
         listed(named, |kind, id| match kind {
             "reading_copy" => Some(Self::ReadingCopy(id.to_owned())),
             "comment" => Some(Self::Comment(id.to_owned())),
+            "live_work" => Some(Self::LiveWork(id.to_owned())),
             _ => None,
         })
     }
@@ -631,6 +636,7 @@ pub mod refused {
     /// Only the authors and owners of a project leave comments for the readers on its reading copies.
     pub const FOR_THE_READERS_BY_AUTHORS: &str = "comment-for-the-readers-by-authors";
     pub const ONLY_ME_BY_MEMBERS: &str = "comment-only-me-by-members";
+    pub const NO_READERS_THERE: &str = "comment-no-readers-there";
     /// Being done stays with the comment a reply answers; the reply itself is never marked.
     pub const REPLY_NOT_MARKED: &str = "comment-reply-not-marked";
     /// Someone else replied to the comment, so who sees it stays as it is.
@@ -644,7 +650,7 @@ pub mod refused {
 
     pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
 
-    pub const EVERY: [&str; 30] = [
+    pub const EVERY: [&str; 31] = [
         COMMENT_BLANK,
         COMMENT_CONTROL_CHARACTER,
         COMMENT_TOO_LONG,
@@ -669,6 +675,7 @@ pub mod refused {
         MARKED_BY_AUTHORS,
         FOR_THE_READERS_BY_AUTHORS,
         ONLY_ME_BY_MEMBERS,
+        NO_READERS_THERE,
         REPLY_NOT_MARKED,
         REPLIED_TO_BY_OTHERS,
         REPLY_FOLLOWS_ITS_THREAD,

@@ -150,7 +150,7 @@ impl CommentsCore {
                 .into_iter()
                 .filter_map(|counted| match counted.subject {
                     Subject::Comment(piece) => Some((piece, counted.submitted)),
-                    Subject::ReadingCopy(_) => None,
+                    Subject::ReadingCopy(_) | Subject::LiveWork(_) => None,
                 })
                 .collect(),
         };

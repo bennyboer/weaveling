@@ -3,13 +3,13 @@ use std::str::FromStr;
 
 use comments_contract::{
     AboutDTO, AskedDTO, CommentBlockDTO, CommentCountDTO, CommentDTO, CommentRunDTO, GiverDTO,
-    ListedGiverDTO, MentionableDTO, MentionedDTO, PendingDTO, PlaceDTO, ReadingCopyPlaceDTO,
-    SubjectDTO, VisibilityDTO, refused,
+    ListedGiverDTO, LiveWorkPlaceDTO, MentionableDTO, MentionedDTO, PendingDTO, PlaceDTO,
+    ReadingCopyPlaceDTO, SubjectDTO, VisibilityDTO, refused,
 };
 use comments_core::{
     About, Asked, BlockPath, CommentBlock, CommentId, CommentRun, CommentText, Counted, Giver,
-    ListedComment, Mentionable, Mentioned, MentionedAs, Pending, Places, ReadingCopyLink,
-    ReadingCopyPlace, SceneLink, SectionLink, Subject, Visibility,
+    ListedComment, LiveWorkPlace, Mentionable, Mentioned, MentionedAs, Pending, Places,
+    ProjectLink, ReadingCopyLink, ReadingCopyPlace, SceneLink, SectionLink, Subject, Visibility,
 };
 use eventsourcing::{AccountId, Agent, GuestId};
 use serving::Problem;
@@ -37,6 +37,7 @@ pub fn to_count_dto(counted: &Counted) -> CommentCountDTO {
         id: match &counted.subject {
             Subject::ReadingCopy(copy) => copy.to_string(),
             Subject::Comment(piece) => piece.to_string(),
+            Subject::LiveWork(project) => project.to_string(),
         },
         submitted: u32::try_from(counted.submitted).unwrap_or(u32::MAX),
         not_done: u32::try_from(counted.not_done).unwrap_or(u32::MAX),
@@ -107,6 +108,25 @@ fn to_about_dto(about: &About) -> AboutDTO {
         } => AboutDTO::Comment {
             comment: comments.to_string(),
         },
+        About::LiveWork { project, place } => AboutDTO::LiveWork {
+            project: project.to_string(),
+            place: to_live_work_place_dto(place),
+        },
+    }
+}
+
+fn to_live_work_place_dto(place: &LiveWorkPlace) -> LiveWorkPlaceDTO {
+    match place {
+        LiveWorkPlace::Passage { scene, quote } => LiveWorkPlaceDTO::Passage {
+            scene: scene.to_string(),
+            quote: quote.clone(),
+        },
+        LiveWorkPlace::Scene(scene) => LiveWorkPlaceDTO::Scene {
+            scene: scene.to_string(),
+        },
+        LiveWorkPlace::Section(section) => LiveWorkPlaceDTO::Section {
+            section: section.to_string(),
+        },
     }
 }
 
@@ -148,11 +168,19 @@ pub fn about_of(about: AboutDTO) -> Result<About, Problem> {
             refused::SUBJECT_UNKNOWN,
             "a reply is sent at once, never drafted",
         )),
-        // TODO C7c: the live work becomes a subject, its scenes, passages and sections kept at once.
-        AboutDTO::LiveWork { .. } => Err(Problem::rejected(
-            refused::SUBJECT_UNKNOWN,
-            "comments are given on reading copies",
-        )),
+        AboutDTO::LiveWork { project, place } => Ok(About::LiveWork {
+            project: ProjectLink::from(project),
+            place: match place {
+                LiveWorkPlaceDTO::Passage { scene, quote } => LiveWorkPlace::Passage {
+                    scene: SceneLink::from(scene),
+                    quote,
+                },
+                LiveWorkPlaceDTO::Scene { scene } => LiveWorkPlace::Scene(SceneLink::from(scene)),
+                LiveWorkPlaceDTO::Section { section } => {
+                    LiveWorkPlace::Section(SectionLink::from(section))
+                }
+            },
+        }),
     }
 }
 
@@ -363,6 +391,7 @@ pub fn subject_of(subject: SubjectDTO) -> Result<Subject, Problem> {
         SubjectDTO::ReadingCopy(copy) => {
             Ok(Subject::ReadingCopy(ReadingCopyLink::from(copy.as_str())))
         }
+        SubjectDTO::LiveWork(project) => Ok(Subject::LiveWork(ProjectLink::from(project))),
         SubjectDTO::Comment(piece) => {
             CommentId::from_str(&piece)
                 .map(Subject::Comment)

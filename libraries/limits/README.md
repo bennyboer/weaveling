@@ -16,6 +16,7 @@ How much the instance lets anyone do: how many of one thing may be kept in one p
 | `scenes_core::IDEA_LINKS_PER_SCENE` | 500 | scenes, linking an idea not linked yet |
 | `readings_core::READING_COPIES_PER_PROJECT` | 100 | readings, making a copy; the operator sets it otherwise with `limits.reading_copies_each_project` |
 | `comments_core::COMMENTS_PER_READING_COPY` | 10,000 | feedback, drafting on a copy |
+| `comments_core::COMMENTS_ON_THE_LIVE_WORK` | 100,000 | comments, keeping one on the live work |
 | `comments_core::REPLIES_PER_COMMENT` | 500 | feedback, replying |
 | `comments_core::DRAFTS_PER_READING_COPY` | 1,000 | feedback, drafting, for each giver |
 | `invitations_core::MEMBERS_PER_PROJECT` | 100 | invitations, inviting into a project |

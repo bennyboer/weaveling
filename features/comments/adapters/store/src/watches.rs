@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use comments_core::{CommentId, ReadingCopyLink, Subject, WatchesEvent};
+use comments_core::{CommentId, ProjectLink, ReadingCopyLink, Subject, WatchesEvent};
 use eventsourcing::Codec;
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +15,7 @@ enum StoredWatchesEvent {
 pub(crate) enum StoredSubject {
     ReadingCopy(String),
     Comment(String),
+    LiveWork(String),
 }
 
 /// How the event store keeps an account's watches.
@@ -40,6 +41,7 @@ impl From<&Subject> for StoredSubject {
         match subject {
             Subject::ReadingCopy(copy) => Self::ReadingCopy(copy.to_string()),
             Subject::Comment(piece) => Self::Comment(piece.to_string()),
+            Subject::LiveWork(project) => Self::LiveWork(project.to_string()),
         }
     }
 }
@@ -53,6 +55,7 @@ impl TryFrom<StoredSubject> for Subject {
             StoredSubject::Comment(piece) => {
                 Self::Comment(CommentId::from_str(&piece).map_err(|_| Unreadable)?)
             }
+            StoredSubject::LiveWork(project) => Self::LiveWork(ProjectLink::from(project)),
         })
     }
 }

@@ -51,6 +51,14 @@ pub enum CommentCommand {
         visibility: Visibility,
         text: CommentText,
     },
+    /// Keeps a comment at once, with no one to submit it to: it is drafted and submitted together,
+    /// telling whoever it mentions unless its writer alone sees it.
+    Keep {
+        project: ProjectLink,
+        about: About,
+        visibility: Visibility,
+        text: CommentText,
+    },
     /// Replies on a piece given, sent at once: the reply is drafted and submitted together.
     Reply {
         project: ProjectLink,
@@ -560,6 +568,40 @@ impl Aggregate for Comment {
                     text: comment,
                 }])
             }
+            CommentCommand::Keep {
+                project,
+                about,
+                visibility,
+                text,
+            } => {
+                if about.replying_to().is_some() {
+                    return Err(CommentRefused::RepliesSentAtOnce);
+                }
+                if !about.holds_something() {
+                    return Err(CommentRefused::PassageEmpty);
+                }
+                let told = visibility != Visibility::Private;
+                let mentioned = told
+                    .then(|| {
+                        told_of(text.mentioned(), agent, None, || {
+                            Quote::of(&text, about.passage())
+                        })
+                    })
+                    .flatten();
+
+                Ok([
+                    CommentEvent::Drafted {
+                        project,
+                        about,
+                        visibility,
+                        text,
+                    },
+                    CommentEvent::Submitted { submission: None },
+                ]
+                .into_iter()
+                .chain(mentioned)
+                .collect())
+            }
             CommentCommand::Reply {
                 project,
                 to,
@@ -663,9 +705,9 @@ impl Aggregate for Comment {
         }
 
         match command {
-            CommentCommand::Draft { .. } | CommentCommand::Reply { .. } => {
-                Err(CommentRefused::AlreadyDrafted)
-            }
+            CommentCommand::Draft { .. }
+            | CommentCommand::Keep { .. }
+            | CommentCommand::Reply { .. } => Err(CommentRefused::AlreadyDrafted),
             CommentCommand::Reword {
                 text: to,
                 mentioned_as_guests,

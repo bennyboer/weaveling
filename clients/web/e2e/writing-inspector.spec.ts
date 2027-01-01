@@ -811,49 +811,18 @@ test("a section removed meanwhile is told as removed in the tray", async ({
   await expect(inspectedSection(page)).toContainText("This section was removed.");
 });
 
-async function keptOnTheLiveWork(page: Page) {
+function keptOnTheLiveWork(page: Page) {
   const kept: Record<string, unknown>[] = [];
-  await page.route(
-    (url) => url.pathname === "/api/comments",
-    async (route) => {
-      if (route.request().method() !== "POST") {
-        return route.fallback();
-      }
-      const asked = route.request().postDataJSON();
-      const comment = {
-        id: `comment_live_${kept.length + 1}`,
-        about: asked.about,
-        visibility: asked.visibility,
-        text: asked.text,
-        draft: false,
-        by_you: true,
-        written_at: new Date().toISOString(),
-        submitted_at: new Date().toISOString(),
-      };
-      kept.push(comment);
-
-      return route.fulfill({ status: 201, json: comment });
-    },
-  );
-  await page.route(
-    (url) => url.pathname === "/api/comments/on",
-    async (route) => {
-      const found = await route.fetch();
-      const given = (await found.json()) as object[];
-
-      return route.fulfill({ json: [...given, ...kept] });
-    },
-  );
-  await page.route(
-    (url) => url.pathname === "/api/comments/pieces",
-    async (route) => {
-      const asked = new URL(route.request().url()).searchParams.get("ids")?.split(",") ?? [];
-
-      return route.fulfill({
-        json: kept.filter((comment) => asked.includes(comment.id as string) && !comment.hidden),
-      });
-    },
-  );
+  page.on("response", async (response) => {
+    const request = response.request();
+    if (
+      request.method() === "POST" &&
+      new URL(response.url()).pathname === "/api/comments" &&
+      response.status() === 201
+    ) {
+      kept.push(await response.json());
+    }
+  });
 
   return kept;
 }
@@ -861,11 +830,11 @@ async function keptOnTheLiveWork(page: Page) {
 test("a comment on the live work is begun from the toolbar, Ctrl+Alt+M, the scene's menu and the inspector, and kept at once", async ({
   page,
 }) => {
-  // given: a scene written in the writing view, and the live work's comments kept as the server will keep them
+  // given: a scene written in the writing view, and the comments the server keeps followed
   await aNewProject(page, "LiveComments");
   const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await openTheWritingView(page);
-  const kept = await keptOnTheLiveWork(page);
+  const kept = keptOnTheLiveWork(page);
   await scene(page, first).click();
   await page.keyboard.type("The lamps swung over the harbour.");
 
@@ -888,11 +857,13 @@ test("a comment on the live work is begun from the toolbar, Ctrl+Alt+M, the scen
 
   // then: it was kept on the passage of the live scene, only for its writer, and the box is gone
   await expect(box).toHaveCount(0);
-  expect(kept).toHaveLength(1);
+  await expect.poll(() => kept.length).toBe(1);
   expect(kept[0].about).toEqual({
     kind: "live_work",
+    project: expect.stringMatching(/^project_/),
     place: { kind: "passage", scene: first, quote: "The lamps swung over the harbour." },
   });
+  expect(kept[0].draft).toBe(false);
   expect(kept[0].visibility).toBe("private");
 
   // when: the passage is chosen again and Ctrl+Alt+M pressed
@@ -928,7 +899,12 @@ test("a comment on the live work is begun from the toolbar, Ctrl+Alt+M, the scen
 
   // then: it is kept on the scene and listed beside the first
   await expect(inInspector).toHaveCount(0);
-  expect(kept[1].about).toEqual({ kind: "live_work", place: { kind: "scene", scene: first } });
+  await expect.poll(() => kept.length).toBe(2);
+  expect(kept[1].about).toEqual({
+    kind: "live_work",
+    project: expect.stringMatching(/^project_/),
+    place: { kind: "scene", scene: first },
+  });
   expect(kept[1].visibility).toBe("members");
   await expect(comments.locator(".note")).toHaveCount(2);
   await expect(comments.locator(".note").nth(1)).toContainText("On the whole scene");
@@ -948,7 +924,7 @@ test("a comment kept on a passage marks it in the text: drawn only while seen, n
   await aNewProject(page, "LiveCommentMarks");
   const [first] = (await aWorkWithScenes(page, { "Part One": 1 }))["Part One"];
   await openTheWritingView(page);
-  const kept = await keptOnTheLiveWork(page);
+  const kept = keptOnTheLiveWork(page);
   await scene(page, first).click();
   await page.keyboard.type("The lamps swung over the harbour.");
   await page.keyboard.press("Shift+Home");
@@ -962,7 +938,9 @@ test("a comment kept on a passage marks it in the text: drawn only while seen, n
   await box.getByRole("button", { name: "Comment", exact: true }).click();
 
   // then: the passage carries it in the text, drawn as a comment only its writer sees
-  const marked = scene(page, first).locator('[data-comment="comment_live_1"]');
+  await expect.poll(() => kept.length).toBe(1);
+  const id = kept[0].id as string;
+  const marked = scene(page, first).locator(`[data-comment="${id}"]`);
   await expect(marked).toHaveText("The lamps swung over the harbour.");
   await expect(scene(page, first).locator(".commented.only-me")).toHaveText(
     "The lamps swung over the harbour.",
@@ -989,17 +967,18 @@ test("a comment kept on a passage marks it in the text: drawn only while seen, n
   // then: the comment went along with it, and left the first line
   const lines = scene(page, first).locator("p");
   await expect(lines).toHaveCount(2);
-  await expect(lines.nth(1).locator('[data-comment="comment_live_1"]')).toHaveText(
+  await expect(lines.nth(1).locator(`[data-comment="${id}"]`)).toHaveText(
     "The lamps swung over the harbour.",
   );
   await expect(lines.nth(0).locator("[data-comment]")).toHaveCount(0);
 
-  // when: the comment is no longer one the member may see, and the view is opened again
-  kept[0].hidden = true;
+  // when: the comment goes into the trash, so nobody may see it, and the view is opened again
+  const trashed = await page.request.delete(`${API}/comments/${id}`);
+  expect(trashed.ok(), await trashed.text()).toBe(true);
   await page.reload();
 
   // then: the mark stays in the text, but nothing is drawn for it
-  await expect(scene(page, first).locator('[data-comment="comment_live_1"]')).toHaveText(
+  await expect(scene(page, first).locator(`[data-comment="${id}"]`)).toHaveText(
     "The lamps swung over the harbour.",
   );
   await expect(scene(page, first).locator(".commented")).toHaveCount(0);

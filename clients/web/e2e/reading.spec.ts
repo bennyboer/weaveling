@@ -4922,6 +4922,7 @@ test("a scene's inspector holds the live work's comments beside its copies', nar
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
+  const project = page.url().match(/project_[0-9A-Za-z]+/)![0];
   const onTheLiveWork = (
     id: string,
     visibility: string,
@@ -4930,7 +4931,7 @@ test("a scene's inspector holds the live work's comments beside its copies', nar
     byYou: boolean,
   ) => ({
     id,
-    about: { kind: "live_work", place },
+    about: { kind: "live_work", project, place },
     visibility,
     text: [{ kind: "paragraph", runs: [{ kind: "text", text: said }] }],
     draft: false,

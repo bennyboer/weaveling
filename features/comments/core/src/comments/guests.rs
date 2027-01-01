@@ -45,6 +45,7 @@ impl CommentsCore {
                 None => Ok(false),
             },
             Subject::ReadingCopy(copy) => self.let_in_while_open(guest, copy).await,
+            Subject::LiveWork(_) => Ok(false),
         }
     }
 

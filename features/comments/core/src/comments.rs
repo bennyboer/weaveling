@@ -55,7 +55,8 @@ pub use asked::{Asked, Places};
 pub use cataloguing::Catalogued;
 pub use counted::Counted;
 pub use giving::{
-    COMMENTING_ALLOWED, COMMENTS_PER_READING_COPY, DRAFTS_PER_READING_COPY, REPLIES_PER_COMMENT,
+    COMMENTING_ALLOWED, COMMENTS_ON_THE_LIVE_WORK, COMMENTS_PER_READING_COPY,
+    DRAFTS_PER_READING_COPY, REPLIES_PER_COMMENT,
 };
 pub use limit::COUNTED_AT_ONCE;
 pub use listed_comment::{ListedComment, MentionedAs};
@@ -68,7 +69,7 @@ pub use status::Status;
 pub(crate) fn reading_copy_of(about: &About) -> Option<ReadingCopyLink> {
     match about.subject() {
         Subject::ReadingCopy(copy) => Some(copy),
-        Subject::Comment(_) => None,
+        Subject::Comment(_) | Subject::LiveWork(_) => None,
     }
 }
 

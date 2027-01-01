@@ -2,7 +2,7 @@
 
 use std::str::FromStr;
 
-use comments_core::{CatalogError, CommentId, ReadingCopyLink, Subject, Visibility};
+use comments_core::{CatalogError, CommentId, ProjectLink, ReadingCopyLink, Subject, Visibility};
 use eventsourcing::{AccountId, Agent, GuestId};
 use serde::{Deserialize, Serialize};
 use snapshots::Unreadable;
@@ -21,6 +21,7 @@ pub(crate) enum WrittenAgent {
 pub(crate) enum WrittenSubject {
     ReadingCopy(String),
     Comment(String),
+    LiveWork(String),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -53,6 +54,7 @@ pub(crate) fn written_subject(subject: &Subject) -> WrittenSubject {
     match subject {
         Subject::ReadingCopy(copy) => WrittenSubject::ReadingCopy(copy.to_string()),
         Subject::Comment(piece) => WrittenSubject::Comment(piece.to_string()),
+        Subject::LiveWork(project) => WrittenSubject::LiveWork(project.to_string()),
     }
 }
 
@@ -60,6 +62,7 @@ pub(crate) fn read_subject(written: WrittenSubject) -> Result<Subject, Unreadabl
     match written {
         WrittenSubject::ReadingCopy(copy) => Ok(Subject::ReadingCopy(ReadingCopyLink::from(copy))),
         WrittenSubject::Comment(piece) => Ok(Subject::Comment(read_comment_id(&piece)?)),
+        WrittenSubject::LiveWork(project) => Ok(Subject::LiveWork(ProjectLink::from(project))),
     }
 }
 

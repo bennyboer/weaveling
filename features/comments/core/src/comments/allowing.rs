@@ -194,7 +194,7 @@ impl CommentsCore {
             .iter()
             .filter_map(|subject| match subject {
                 Subject::ReadingCopy(reading_copy) => Some(reading_copy.clone()),
-                Subject::Comment(_) => None,
+                Subject::Comment(_) | Subject::LiveWork(_) => None,
             })
             .collect();
         let mut projects: Vec<ProjectLink> = self
@@ -204,6 +204,9 @@ impl CommentsCore {
             .map(|reading_copy| reading_copy.project)
             .collect();
         for subject in subjects {
+            if let Subject::LiveWork(project) = subject {
+                projects.push(project.clone());
+            }
             if let Subject::Comment(piece) = subject
                 && let Some(piece) = self.comments.piece(within.as_deref_mut(), piece).await?
             {

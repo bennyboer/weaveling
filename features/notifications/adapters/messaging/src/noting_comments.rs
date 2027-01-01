@@ -76,6 +76,7 @@ impl KeptHandler for NoteCommentsGivenListener {
                 )
                 .await;
             }
+            SubjectDTO::LiveWork(_) => return Ok(()),
         };
 
         for WatcherDTO::Account { account, .. } in &submission.watchers {

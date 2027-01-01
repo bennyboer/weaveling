@@ -86,6 +86,7 @@ pub(crate) fn to_subject_name(subject: &Subject) -> String {
     match subject {
         Subject::ReadingCopy(copy) => SubjectDTO::ReadingCopy(copy.to_string()),
         Subject::Comment(piece) => SubjectDTO::Comment(piece.to_string()),
+        Subject::LiveWork(project) => SubjectDTO::LiveWork(project.to_string()),
     }
     .to_string()
 }

@@ -135,7 +135,7 @@ impl PendingDraft {
     pub fn reading_copy(&self) -> Option<ReadingCopyLink> {
         match self.about.subject() {
             Subject::ReadingCopy(reading_copy) => Some(reading_copy),
-            Subject::Comment(_) => None,
+            Subject::Comment(_) | Subject::LiveWork(_) => None,
         }
     }
 }

@@ -58,6 +58,8 @@ pub enum CommentsError {
     ReadersWrittenForByAuthorsAlone,
     #[error("only the members of a project leave comments for themselves alone, never its guests")]
     OnlyMeByMembersAlone,
+    #[error("only the members see what this comment is on, so it is never for the readers")]
+    NoReadersThere,
     #[error("a reply is never marked done, as being done stays with the comment it replies to")]
     ReplyNotMarked,
     #[error("a reply is sent at once, never drafted")]

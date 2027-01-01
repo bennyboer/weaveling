@@ -7,6 +7,7 @@ use crate::comments::composer;
 use crate::comments::composer::Composing;
 use crate::comments::model::{About, CommentBlock, CommentId, LiveWorkPlace, Visibility};
 use crate::comments::service;
+use crate::projects::model::ProjectId;
 use crate::scenes::model::SceneId;
 use crate::speech;
 
@@ -14,6 +15,7 @@ use crate::speech;
 /// so the lists showing the live work's comments ask for them again.
 #[derive(Clone, Copy)]
 pub struct LiveWorkComments {
+    project: StoredValue<ProjectId>,
     begun: RwSignal<Option<Begun>>,
     kept: RwSignal<u32>,
     marking: StoredValue<Option<Marking>>,
@@ -31,8 +33,10 @@ struct Begun {
 }
 
 impl LiveWorkComments {
-    pub fn none() -> Self {
+    /// None begun yet on the project's live work.
+    pub fn on(project: &ProjectId) -> Self {
         Self {
+            project: StoredValue::new(project.clone()),
             begun: RwSignal::new(None),
             kept: RwSignal::new(0),
             marking: StoredValue::new(None),
@@ -105,7 +109,10 @@ impl LiveWorkComments {
     fn comment_box(self, place: LiveWorkPlace, placed: Option<String>) -> impl IntoView {
         let visibility = RwSignal::new(Visibility::Members);
         let refused = RwSignal::new(false);
-        let about = StoredValue::new(About::LiveWork(place.clone()));
+        let about = StoredValue::new(About::LiveWork {
+            project: self.project.get_value(),
+            place: place.clone(),
+        });
         let keeping = Action::new_local(move |text: &Vec<CommentBlock>| {
             let (about, visibility, text) =
                 (about.get_value(), visibility.get_untracked(), text.clone());

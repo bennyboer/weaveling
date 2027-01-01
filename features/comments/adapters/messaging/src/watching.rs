@@ -81,7 +81,7 @@ impl KeptHandler for WatchThreadsWrittenInListener {
             .and_then(|mut subjects| subjects.pop())
         {
             Some(SubjectDTO::Comment(root)) => root,
-            Some(SubjectDTO::ReadingCopy(_)) => told.aggregate.id,
+            Some(SubjectDTO::ReadingCopy(_) | SubjectDTO::LiveWork(_)) => told.aggregate.id,
             None => return Err("a submission tells no subject it was given on".into()),
         };
         let thread = CommentId::from_str(&thread)

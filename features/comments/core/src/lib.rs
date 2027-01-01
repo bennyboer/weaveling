@@ -14,7 +14,7 @@ mod quote;
 mod service;
 mod watches;
 
-pub use about::{About, ReadingCopyPlace, Subject};
+pub use about::{About, LiveWorkPlace, ReadingCopyPlace, Subject};
 pub use block_path::BlockPath;
 pub use catalog::{
     CatalogError, CataloguedComment, ClosedReadingCopy, CommentCatalog, DraftsDropped, KnownGuests,
@@ -23,10 +23,10 @@ pub use catalog::{
 };
 pub use comment::{CommentBlock, CommentRun, CommentText, InvalidCommentText, Mentioned};
 pub use comments::{
-    AccountParts, Asked, COMMENTING_ALLOWED, COMMENTS_PER_READING_COPY, COUNTED_AT_ONCE,
-    Catalogued, CommentsCore, CommentsStores, Counted, DRAFTS_PER_READING_COPY, Giver,
-    ListedComment, Mentionable, MentionedAs, Order, Page, Pending, Places, REPLIES_PER_COMMENT,
-    ReadingCopyParts, Remembered, Status,
+    AccountParts, Asked, COMMENTING_ALLOWED, COMMENTS_ON_THE_LIVE_WORK, COMMENTS_PER_READING_COPY,
+    COUNTED_AT_ONCE, Catalogued, CommentsCore, CommentsStores, Counted, DRAFTS_PER_READING_COPY,
+    Giver, ListedComment, Mentionable, MentionedAs, Order, Page, Pending, Places,
+    REPLIES_PER_COMMENT, ReadingCopyParts, Remembered, Status,
 };
 pub use error::CommentsError;
 pub use following::{CommentsFollowers, Hearers, NobodyFollows};

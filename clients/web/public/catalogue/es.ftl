@@ -204,6 +204,7 @@ refused-comment-reading-copy-unknown = Esta copia de lectura aún se está prepa
 refused-comment-marked-by-authors = Solo quienes escriben o poseen el proyecto marcan los comentarios como hechos.
 refused-comment-for-the-readers-by-authors = Solo los autores y propietarios del proyecto escriben comentarios para los lectores.
 refused-comment-only-me-by-members = Solo los miembros del proyecto escriben comentarios solo para sí.
+refused-comment-no-readers-there = Solo los miembros ven aquello sobre lo que trata este comentario. Así que no puede ser para los lectores.
 refused-comment-reply-not-marked = Una respuesta nunca se marca como hecha; marca en su lugar el comentario al que responde.
 refused-comment-replied-to-by-others = Otra persona respondió a este comentario, así que quién lo ve no cambia.
 refused-comment-reply-follows-its-thread = Una respuesta la ve quien ve el comentario. Solo cambia con él.
