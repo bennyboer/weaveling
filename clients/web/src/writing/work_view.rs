@@ -24,6 +24,7 @@ use crate::writing::opening;
 use crate::writing::presence;
 use crate::writing::scene_in_flow;
 use crate::writing::scene_in_flow::SceneInFlow;
+use crate::writing::section_shown::{Choice, SectionsToShow};
 use crate::writing::side::Side;
 use crate::writing::viewport::SCENE_PLACE;
 use crate::writing::walk::Stop;
@@ -38,6 +39,7 @@ pub(super) fn work_view(
     let side = desk.side;
     let open = Memo::new(move |_| desk.structure.is_open());
     let unshaped = Memo::new(move |_| desk.structure.is_unshaped());
+    crate::writing::work_view::tell_the_sections_to_show(desk);
 
     html::article()
         .class("writing")
@@ -78,6 +80,30 @@ pub(super) fn work_view(
                 Side::Loose => open.get().then(|| loose_side(desk)).into_any(),
             },
         ))
+}
+
+/// Tells the path which sections the work holds, so its step can offer each to show alone.
+/// Once the view is left, the path is told there are none.
+fn tell_the_sections_to_show(desk: WritingDesk) {
+    let to_show = expect_context::<SectionsToShow>();
+
+    Effect::new(move |_| {
+        to_show.tell(
+            desk.structure
+                .sections()
+                .into_iter()
+                .map(|(depth, section)| Choice {
+                    title: match section.title.trim() {
+                        "" => speech::say("heading-untitled"),
+                        _ => section.title,
+                    },
+                    section: section.section,
+                    depth,
+                })
+                .collect(),
+        );
+    });
+    on_cleanup(move || to_show.forget());
 }
 
 /// Something in the work took the focus: the offer to go back is let go, and what is written in is followed.

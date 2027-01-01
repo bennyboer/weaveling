@@ -20,6 +20,7 @@ enum Label {
     View(&'static str),
     Project(String),
     Idea(String),
+    SectionShown(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,6 +125,10 @@ fn step(crumb: Crumb, here: bool, folded: bool, views: Option<Views>) -> impl In
         .then_some(views)
         .flatten();
     let leads_to = crumb.leads_to.clone();
+    let section_shown = match &crumb.label {
+        Label::SectionShown(project) => Some(project.clone()),
+        _ => None,
+    };
     let named = move || {
         if home {
             (
@@ -136,14 +141,15 @@ fn step(crumb: Crumb, here: bool, folded: bool, views: Option<Views>) -> impl In
         }
     };
 
-    let shown = match (switching, leads_to, here) {
-        (Some(views), _, _) => shell::views_switch(views, here).into_any(),
-        (None, _, true) => html::span()
+    let shown = match (section_shown, switching, leads_to, here) {
+        (Some(project), _, _, _) => crate::writing::section_shown::switch(project).into_any(),
+        (None, Some(views), _, _) => shell::views_switch(views, here).into_any(),
+        (None, None, _, true) => html::span()
             .attr("aria-current", "page")
             .child(named)
             .into_any(),
-        (None, Some(href), false) => view! { <A href=href exact=true>{named}</A> }.into_any(),
-        (None, None, false) => html::span().class("passing").child(named).into_any(),
+        (None, None, Some(href), false) => view! { <A href=href exact=true>{named}</A> }.into_any(),
+        (None, None, None, false) => html::span().class("passing").child(named).into_any(),
     };
 
     html::li()
@@ -168,6 +174,7 @@ fn named(label: &Label) -> String {
             .name()
             .unwrap_or_else(|| route::named(segment)),
         Label::Idea(segment) => route::named(segment),
+        Label::SectionShown(_) => speech::say("section-shown"),
     }
 }
 
@@ -256,7 +263,13 @@ fn in_a_project(project: &str, rest: &[&str]) -> Vec<Crumb> {
     };
     let further = match rest {
         [] => vec![],
-        ["write"] => vec![Crumb::view("view-write", None)],
+        ["write"] => vec![
+            Crumb::view("view-write", Some(route::writing(project))),
+            Crumb {
+                label: Label::SectionShown(project.to_owned()),
+                leads_to: None,
+            },
+        ],
         ["write", "loose"] => vec![
             Crumb::view("view-write", Some(route::writing(project))),
             Crumb::said("writing-side-loose", None),
@@ -523,6 +536,24 @@ mod tests {
         assert_eq!(
             labels(route::TRASH),
             vec![Label::Home, Label::Said("trash-heading")]
+        );
+    }
+
+    #[test]
+    fn the_writing_view_ends_its_path_in_the_section_shown() {
+        // expect: the writing view leads back to the whole work, and the section shown is where one is
+        assert_eq!(
+            crumbs_of("/projects/loom-project_1/write")[2..],
+            [
+                Crumb {
+                    label: Label::View("view-write"),
+                    leads_to: Some(route::writing("loom-project_1")),
+                },
+                Crumb {
+                    label: Label::SectionShown("loom-project_1".to_owned()),
+                    leads_to: None,
+                },
+            ]
         );
     }
 

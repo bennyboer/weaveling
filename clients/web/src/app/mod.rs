@@ -53,6 +53,7 @@ use crate::shared::components::toasts::Toasts;
 use crate::shared::networking::unsent::Unsent;
 use crate::shell;
 use crate::speech::Speech;
+use crate::writing::section_shown::SectionsToShow;
 
 #[component]
 pub fn App() -> impl IntoView {
@@ -60,6 +61,7 @@ pub fn App() -> impl IntoView {
     let session = CurrentSession::asked();
     let screen = session.screen();
     provide_context(OpenProject::none());
+    provide_context(SectionsToShow::none());
     let speech = Speech::heard();
     provide_context(speech);
     provide_context(Toasts::none());

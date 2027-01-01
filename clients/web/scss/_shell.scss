@@ -769,13 +769,15 @@ body:not(:has(.status-note, .status-bar :is(.rebuilds-chip, .alarm))) {
 
   /* The view open, as a step of the path: a switch to the project's other views. */
   .views-switch,
-  .fold-switch {
+  .fold-switch,
+  .section-switch {
     position: relative;
     display: flex;
   }
 
   .views-button,
-  .fold-button {
+  .fold-button,
+  .section-button {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
@@ -817,7 +819,8 @@ body:not(:has(.status-note, .status-bar :is(.rebuilds-chip, .alarm))) {
   }
 
   .views-list,
-  .fold-list {
+  .fold-list,
+  .section-list {
     position: absolute;
     top: calc(100% + 0.3rem);
     left: 0;
@@ -853,6 +856,41 @@ body:not(:has(.status-note, .status-bar :is(.rebuilds-chip, .alarm))) {
       right: 1rem;
       left: 1rem;
       margin-top: 0.3rem;
+    }
+  }
+
+  /* The section the writing view shows: the whole work first, then each section indented as deep as it lies. */
+  .section-switch,
+  .section-button {
+    min-width: 0;
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  /* Deep sections are indented at most 40% of the list's width, and long titles wrap. */
+  .section-list {
+    max-width: min(28rem, calc(100vw - 2rem));
+    max-height: min(60vh, 28rem);
+    overflow-y: auto;
+
+    a {
+      justify-content: flex-start;
+      padding-left: calc(0.75rem + min(var(--depth, 0) * 1rem, 40%));
+    }
+
+    span {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    a:first-child {
+      margin-bottom: 0.3rem;
+      border-bottom: 1px solid var(--line);
+      border-radius: 0.3rem 0.3rem 0 0;
     }
   }
 
@@ -898,8 +936,12 @@ body:not(:has(.status-note, .status-bar :is(.rebuilds-chip, .alarm))) {
       white-space: nowrap;
     }
 
-    li:last-child {
-      flex-shrink: 0.25;
+    li:not(:last-child) {
+      flex-shrink: 4;
+    }
+
+    li:has(> .views-switch, > .fold-switch) {
+      flex: none;
     }
   }
 

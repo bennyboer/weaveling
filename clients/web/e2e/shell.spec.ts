@@ -395,10 +395,12 @@ test("on a phone a long path folds to its last two steps, and the fold lists the
 
   // when: the project is chosen from it
   await folded.getByRole("link", { name: title }).click();
-  // then: its writing opens, where the path is short enough to show in full
+  // then: its writing opens, the path folded to the writing view and the section shown
   await expect(page).toHaveURL(/\/write$/);
-  await expect(path.getByRole("button", { name: "The rest of the path" })).toHaveCount(0);
-  await expect(path.getByRole("link", { name: title })).toBeVisible();
+  await expect(path.getByRole("button", { name: "The rest of the path" })).toBeVisible();
+  await expect(viewsSwitch(page)).toHaveText("Write");
+  await expect(path.getByTitle("Section shown")).toHaveText("The whole work");
+  await expect(path.getByRole("link", { name: title })).toBeHidden();
 });
 
 test("on a wide window a long path shows every step and no fold", async ({ page }) => {

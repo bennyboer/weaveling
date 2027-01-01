@@ -48,6 +48,8 @@ mod scene_copies;
 mod scene_ideas;
 mod scene_in_flow;
 mod scene_moves;
+/// The section the writing view shows alone, picked in the path and kept in the address and the browser.
+pub mod section_shown;
 mod section_steps;
 mod settings;
 mod settings_dialog;

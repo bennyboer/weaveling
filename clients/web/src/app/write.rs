@@ -46,6 +46,9 @@ fn writing_on(side: Side) -> impl IntoView {
         StoredValue::new(untrack(|| hooks::use_query_map().read().get("scene")).map(SceneId::from));
     let asset = StoredValue::new(untrack(|| hooks::use_query_map().read().get("asset")));
 
+    if side == Side::Work {
+        crate::writing::section_shown::back_to_the_last_pick();
+    }
     let roles = expect_context::<Roles>();
 
     project_page::project_page(Viewing::Write, move |project| {
