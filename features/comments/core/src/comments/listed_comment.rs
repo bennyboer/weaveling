@@ -34,6 +34,8 @@ pub struct ListedComment {
     pub written_at: OffsetDateTime,
     /// How many replies are given on it.
     pub replies: usize,
+    /// Whether anyone but its writer replied to it, so who sees it stays as it is.
+    pub replied_to_by_others: bool,
     /// Whoever it mentions, as they are now.
     pub mentioned: HashMap<Mentioned, MentionedAs>,
 }
@@ -78,6 +80,7 @@ impl ListedComment {
             written_by_name: names.of(&draft.written_by),
             by_a_guest: false,
             replies: 0,
+            replied_to_by_others: false,
             id: draft.id,
             about: draft.about,
             visibility: draft.visibility,
@@ -94,6 +97,7 @@ impl ListedComment {
         piece: CataloguedComment,
         names: &Names,
         replies: &HashMap<CommentId, usize>,
+        replied_to_by_others: &HashSet<CommentId>,
         in_projects: &HashSet<(ProjectLink, AccountId)>,
         by_guests: &HashSet<CommentId>,
     ) -> Self {
@@ -120,6 +124,7 @@ impl ListedComment {
             written_by_name: names.of(&piece.written_by),
             by_a_guest: by_guests.contains(&piece.id),
             replies: replies.get(&piece.id).copied().unwrap_or(0),
+            replied_to_by_others: replied_to_by_others.contains(&piece.id),
             id: piece.id,
             about: piece.about,
             visibility: piece.visibility,

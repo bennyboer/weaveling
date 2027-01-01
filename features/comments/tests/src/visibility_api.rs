@@ -131,6 +131,28 @@ async fn once_someone_else_replied_who_sees_a_comment_stays_as_it_is() {
     // then: it is refused, as ada replied
     narrowed.assert_status(StatusCode::CONFLICT);
     assert_eq!(support::refusal(&narrowed), refused::REPLIED_TO_BY_OTHERS);
+    // and: the comment is listed as replied to by others
+    let listed = otto.get(&on_the_copy()).await.json::<Vec<CommentDTO>>();
+    assert!(listed[0].replied_to_by_others);
+}
+
+#[tokio::test]
+async fn a_comment_only_its_writer_replied_to_is_listed_as_replied_to_by_nobody_else() {
+    // given: otto's comment given on the copy, and his own reply to it
+    let comments = wiring::a_workbench().await;
+    let otto = support::as_(&comments, "account_otto");
+    let comment = given(&otto, VisibilityDTO::Members, support::saying("Slow.")).await;
+    replied(&otto, &comment.id, "Or not.")
+        .await
+        .assert_status(StatusCode::CREATED);
+    comments.settle().await;
+
+    // when: the comments on the copy are listed
+    let listed = otto.get(&on_the_copy()).await.json::<Vec<CommentDTO>>();
+
+    // then: it has a reply, and nobody else replied
+    assert_eq!(listed[0].replies, 1);
+    assert!(!listed[0].replied_to_by_others);
 }
 
 #[tokio::test]

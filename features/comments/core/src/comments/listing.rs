@@ -136,12 +136,31 @@ impl CommentsCore {
                 .collect(),
         };
 
+        let replied: Vec<CommentId> = replies
+            .iter()
+            .filter(|(_, replies)| **replies > 0)
+            .map(|(piece, _)| *piece)
+            .collect();
+        let replied_to_by_others = match replied.is_empty() {
+            true => HashSet::new(),
+            false => self.comments.replied_to_by_others(&replied).await?,
+        };
+
         let in_projects = self.mentioned_in_their_projects(&pieces).await?;
         let by_guests = self.written_by_guests(&pieces).await?;
 
         Ok(pieces
             .into_iter()
-            .map(|piece| ListedComment::of(piece, &names, &replies, &in_projects, &by_guests))
+            .map(|piece| {
+                ListedComment::of(
+                    piece,
+                    &names,
+                    &replies,
+                    &replied_to_by_others,
+                    &in_projects,
+                    &by_guests,
+                )
+            })
             .collect())
     }
 

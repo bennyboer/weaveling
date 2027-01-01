@@ -3584,7 +3584,7 @@ test("its writer changes who sees a comment given, either way, until someone els
     )
     .toEqual(["private"]);
 
-  // when: someone else replied to it
+  // when: someone else replied to it, told in its listing, as the suite's server knows nobody else to reply
   await page.route(
     (url) => url.pathname === "/api/comments/on",
     async (route) => {

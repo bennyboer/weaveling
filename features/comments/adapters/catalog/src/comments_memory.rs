@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
@@ -330,6 +330,28 @@ impl CommentCatalog for InMemoryCommentCatalog {
         }
 
         Ok(givers)
+    }
+
+    async fn replied_to_by_others(
+        &self,
+        comments: &[CommentId],
+    ) -> Result<HashSet<CommentId>, CatalogError> {
+        let pieces = self.read();
+
+        Ok(pieces
+            .iter()
+            .filter(|given| comments.contains(&given.id))
+            .filter(|given| {
+                pieces.iter().any(|reply| {
+                    reply.about.subject() == Subject::Comment(given.id)
+                        && !reply.is_draft()
+                        && !reply.is_erased()
+                        && reply.visibility != Visibility::Private
+                        && reply.written_by != given.written_by
+                })
+            })
+            .map(|given| given.id)
+            .collect())
     }
 
     async fn givers_on(&self, subject: &Subject) -> Result<Vec<Agent>, CatalogError> {

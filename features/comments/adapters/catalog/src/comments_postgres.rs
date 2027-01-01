@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 
 use async_trait::async_trait;
@@ -69,6 +69,15 @@ const GIVERS_ON: &str = "
     JOIN comments AS reply ON reply.subject_kind = 'comment' AND reply.subject_id = given.comment
     WHERE given.subject_kind = $1 AND given.subject_id = $2
       AND reply.submitted_at IS NOT NULL AND reply.text IS NOT NULL AND reply.visibility <> 'private'
+";
+
+/// The comments named that anyone but their writer replied to, in replies others may see.
+const REPLIED_TO_BY_OTHERS: &str = "
+    SELECT DISTINCT given.comment FROM comments AS given
+    JOIN comments AS reply ON reply.subject_kind = 'comment' AND reply.subject_id = given.comment
+    WHERE given.comment = ANY($1)
+      AND reply.submitted_at IS NOT NULL AND reply.text IS NOT NULL AND reply.visibility <> 'private'
+      AND NOT (reply.written_by_kind = given.written_by_kind AND reply.written_by_id = given.written_by_id)
 ";
 
 /// A giver's row made again from their first piece submitted in the project, or gone with the last of them.
@@ -622,6 +631,23 @@ impl CommentCatalog for PostgresCommentCatalog {
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())
+    }
+
+    async fn replied_to_by_others(
+        &self,
+        comments: &[CommentId],
+    ) -> Result<HashSet<CommentId>, CatalogError> {
+        let asked: Vec<String> = comments.iter().map(ToString::to_string).collect();
+        let found: Vec<String> = sqlx::query_scalar(REPLIED_TO_BY_OTHERS)
+            .bind(asked)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        found
+            .iter()
+            .map(|piece| CommentId::from_str(piece).map_err(CatalogError::backend))
+            .collect()
     }
 
     async fn givers_on(&self, subject: &Subject) -> Result<Vec<Agent>, CatalogError> {

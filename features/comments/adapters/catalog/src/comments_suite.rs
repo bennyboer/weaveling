@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use comments_core::{
     About, Asked, CatalogError, CataloguedComment, CommentBlock, CommentCatalog, CommentId,
     CommentRun, CommentText, Counted, Order, Page, Places, ProjectLink, ReadingCopyLink,
@@ -729,6 +731,58 @@ pub async fn what_is_asked_for_is_narrowed_to_who_sees_it(
         submitted(catalog, &in_the_loom(), None, &Page::default()).await,
         [for_readers.id, for_members.id]
     );
+}
+
+pub async fn comments_replied_to_by_anyone_but_their_writer_are_told_apart(
+    catalog: &Committing<'_, impl CommentCatalog>,
+) {
+    // given: ada's three comments, one replied to by bea, one by ada herself, one by bea in a reply since erased
+    let by_bea = submitted_at(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 1),
+        10,
+    );
+    let by_ada = submitted_at(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 2),
+        20,
+    );
+    let erased = submitted_at(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 3),
+        30,
+    );
+    let reply = |to: &CataloguedComment, n: i64, writer: Agent| {
+        by(
+            submitted_at(a_draft(About::Comment { comment: to.id }, n), 40),
+            writer,
+        )
+    };
+    let bea_replied = reply(&by_bea, 4, bea());
+    let ada_replied = reply(&by_ada, 5, ada());
+    let erased_reply = CataloguedComment {
+        text: None,
+        ..reply(&erased, 6, bea())
+    };
+    kept(
+        catalog,
+        &[
+            &by_bea,
+            &by_ada,
+            &erased,
+            &bea_replied,
+            &ada_replied,
+            &erased_reply,
+        ],
+    )
+    .await;
+
+    // when: which of them anyone else replied to is asked
+    let replied = catalog
+        .uncommitted()
+        .replied_to_by_others(&[by_bea.id, by_ada.id, erased.id])
+        .await
+        .expect("asking should succeed");
+
+    // then: only the one bea replied to is found
+    assert_eq!(replied, HashSet::from([by_bea.id]));
 }
 
 pub async fn a_comment_kept_again_as_seen_by_someone_else_is_found_as_it_is_seen_now(
@@ -1637,6 +1691,10 @@ macro_rules! comments_conformance_tests {
         $crate::comments_suite::comments_conformance_case!(
             $workbench,
             a_comment_kept_again_as_seen_by_someone_else_is_found_as_it_is_seen_now
+        );
+        $crate::comments_suite::comments_conformance_case!(
+            $workbench,
+            comments_replied_to_by_anyone_but_their_writer_are_told_apart
         );
         $crate::comments_suite::comments_conformance_case!(
             $workbench,

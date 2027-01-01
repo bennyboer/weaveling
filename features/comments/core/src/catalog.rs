@@ -509,6 +509,13 @@ pub trait CommentCatalog: Send + Sync {
     /// Whoever submitted comments in a project, in the order they first submitted any, what was erased left out.
     async fn givers_in(&self, project: &ProjectLink) -> Result<Vec<Agent>, CatalogError>;
 
+    /// The comments among those named that anyone but their writer replied to,
+    /// counting only replies submitted, not erased and not seen by their writer alone, as `givers_on` does.
+    async fn replied_to_by_others(
+        &self,
+        comments: &[CommentId],
+    ) -> Result<HashSet<CommentId>, CatalogError>;
+
     /// Whoever submitted comments on a subject, or a reply in a thread there, each once, in no order, what was erased left out:
     /// on a reading copy its comments and their replies, on a comment the replies to it.
     async fn givers_on(&self, subject: &Subject) -> Result<Vec<Agent>, CatalogError>;
