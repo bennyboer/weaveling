@@ -2,6 +2,7 @@ mod access;
 mod cataloguing;
 mod guests;
 mod names;
+mod outlines;
 mod publishing;
 mod reading_copies;
 mod rebuilding;
@@ -22,6 +23,7 @@ pub use names::{
     ERASE_ACCOUNT_COMMENTS, EraseAccountCommentsDTO, EraseCommentsOfDeletedAccountListener,
     RememberAccountNamesListener,
 };
+pub use outlines::KeepOutlinesListener;
 pub use publishing::{message_for, watches_message_for};
 pub use reading_copies::{
     RememberReadingCopiesListener, SWEEP_READING_COPY, SweepCommentsOfDeletedReadingCopyListener,

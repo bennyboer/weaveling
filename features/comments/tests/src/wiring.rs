@@ -11,8 +11,8 @@ use axum::response::Response;
 use chores::{Chore, InMemoryChoreLeases};
 use clock::{Clock, TickingClock};
 use comments_catalog::{
-    InMemoryCommentCatalog, InMemoryDraftsDropped, InMemoryKnownGuests, InMemoryKnownProjectGuests,
-    InMemoryPendingDraftCatalog, InMemoryWatchCatalog,
+    InMemoryCommentCatalog, InMemoryDraftsDropped, InMemoryKnownGuests, InMemoryKnownOutlines,
+    InMemoryKnownProjectGuests, InMemoryPendingDraftCatalog, InMemoryWatchCatalog,
 };
 use comments_core::{
     AccountParts, CommentEvent, CommentsCore, KnownReadingCopy, ProjectLink, ReadingCopyLink,
@@ -120,6 +120,7 @@ async fn wired(clock: Arc<dyn Clock>) -> Fed {
         drafts_dropped: Arc::new(InMemoryDraftsDropped::new(copies.as_kept())),
         accounts: AccountParts::of(Arc::new(InMemoryAccountPeople::new(tombstones.clone()))),
         guests: guests.clone(),
+        outlines: Arc::new(InMemoryKnownOutlines::new()),
         project_guests: project_guests.clone(),
         guest_access: guest_access.clone(),
         events: events.clone(),

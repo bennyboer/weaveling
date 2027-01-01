@@ -6,23 +6,24 @@ use accounts_support::InMemoryAccountPeople;
 use async_trait::async_trait;
 use chores::{Chore, ChoreLeases, InMemoryChoreLeases};
 use comments_catalog::{
-    InMemoryCommentCatalog, InMemoryDraftsDropped, InMemoryKnownGuests, InMemoryKnownProjectGuests,
-    InMemoryPendingDraftCatalog, InMemoryWatchCatalog,
+    InMemoryCommentCatalog, InMemoryDraftsDropped, InMemoryKnownGuests, InMemoryKnownOutlines,
+    InMemoryKnownProjectGuests, InMemoryPendingDraftCatalog, InMemoryWatchCatalog,
 };
 use comments_core::{
     AccountParts, CommentCatalog, CommentEvent, CommentsCore, CommentsStores, DraftsDropped,
-    KnownGuests, KnownProjectGuests, PendingDraftCatalog, ReadingCopyParts, Remembered,
-    WatchCatalog, WatchesEvent,
+    KnownGuests, KnownOutlines, KnownProjectGuests, PendingDraftCatalog, ReadingCopyParts,
+    Remembered, WatchCatalog, WatchesEvent,
 };
 use comments_messaging::{
     CatalogueCommentsListener, CatalogueWatchesListener, CommentCatalogRebuild,
     DropDraftsOfDeletedAccountListener, DropDraftsOfGuestsGoneListener,
     EraseCommentsOfDeletedAccountListener, EraseCommentsOfGuestsForgottenListener,
-    EraseOrphanedCommentsListener, LetGuestsCommentListener, RememberAccountNamesListener,
-    RememberGuestNamesListener, RememberKnownProjectGuestsListener, RememberReadingCopiesListener,
-    RememberRolesListener, RememberStandingListener, SettleLeftByWriterGoneListener,
-    StopWatchingDeletedThreadsListener, SweepCommentsOfDeletedReadingCopyListener,
-    WatchCatalogRebuild, WatchReadingCopiesMadeListener, WatchThreadsWrittenInListener,
+    EraseOrphanedCommentsListener, KeepOutlinesListener, LetGuestsCommentListener,
+    RememberAccountNamesListener, RememberGuestNamesListener, RememberKnownProjectGuestsListener,
+    RememberReadingCopiesListener, RememberRolesListener, RememberStandingListener,
+    SettleLeftByWriterGoneListener, StopWatchingDeletedThreadsListener,
+    SweepCommentsOfDeletedReadingCopyListener, WatchCatalogRebuild, WatchReadingCopiesMadeListener,
+    WatchThreadsWrittenInListener,
 };
 use comments_rest::{GivenCommentChanges, TellingFollowers};
 use eventsourcing::{EventStore, ForgetEndedStreams, InMemoryEventStore};
@@ -118,6 +119,8 @@ pub struct Ports {
     pub drafts_dropped: Arc<dyn DraftsDropped>,
     pub accounts: AccountParts,
     pub guests: Arc<dyn KnownGuests>,
+    /// The works' sections, so comments can be narrowed to one.
+    pub outlines: Arc<dyn KnownOutlines>,
     pub project_guests: Arc<dyn KnownProjectGuests>,
     pub guest_access: Arc<dyn KnownGuestAccess>,
     pub events: Arc<dyn EventStore<CommentEvent>>,
@@ -154,6 +157,7 @@ pub fn core(ports: &Ports, context: &Context, teller: Teller<GivenCommentChanges
             reading_copies: ports.reading_copies.clone(),
             accounts: ports.accounts.clone(),
             guests: ports.guests.clone(),
+            outlines: ports.outlines.clone(),
             project_guests: ports.project_guests.clone(),
             guest_access: ports.guest_access.clone(),
             access: ports.heard.access.clone(),
@@ -225,6 +229,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
             ))),
             Arc::new(hearing.inboxed(RememberGuestNamesListener::new(comments.clone()))),
             Arc::new(hearing.inboxed(RememberKnownProjectGuestsListener::new(comments.clone()))),
+            Arc::new(hearing.inboxed(KeepOutlinesListener::new(comments.clone()))),
             Arc::new(hearing.inboxed_effect(DropDraftsOfGuestsGoneListener::new(comments.clone()))),
             Arc::new(
                 hearing.inboxed_effect(EraseCommentsOfGuestsForgottenListener::new(
@@ -291,6 +296,7 @@ async fn kept_in_memory(
     let drafts_dropped = Arc::new(InMemoryDraftsDropped::new(reading_copies.clone()));
     let accounts = Arc::new(InMemoryAccountPeople::new(tombstones.clone()));
     let guests = Arc::new(InMemoryKnownGuests::new(tombstones.clone()));
+    let outlines = Arc::new(InMemoryKnownOutlines::new());
     let project_guests = Arc::new(InMemoryKnownProjectGuests::new(tombstones.clone()));
     let guest_access = Arc::new(InMemoryGuestAccess::new(tombstones.clone()));
     let events = InMemoryEventStore::enqueuing_to(outbox.clone(), comments_messaging::message_for);
@@ -320,6 +326,7 @@ async fn kept_in_memory(
     join("drafts-dropped", drafts_dropped.clone())?;
     join("accounts", accounts.clone())?;
     join("guests", guests.clone())?;
+    join("outlines", outlines.clone())?;
     join("project-guests", project_guests.clone())?;
     join("guest-access", guest_access.clone())?;
     join("watchers", watchers.clone())?;
@@ -333,6 +340,7 @@ async fn kept_in_memory(
         drafts_dropped,
         accounts: AccountParts::of(accounts),
         guests,
+        outlines,
         project_guests,
         guest_access,
         events: Arc::new(events),
@@ -392,6 +400,7 @@ impl Feature for CommentsFeature {
                 pool.clone(),
             ))),
             guests: Arc::new(comments_catalog::PostgresKnownGuests::new(pool.clone())),
+            outlines: Arc::new(comments_catalog::PostgresKnownOutlines::new(pool.clone())),
             project_guests: Arc::new(comments_catalog::PostgresKnownProjectGuests::new(
                 pool.clone(),
             )),
@@ -462,6 +471,7 @@ impl Feature for CommentsFeature {
                 pool.clone(),
             ))),
             guests: Arc::new(comments_catalog::SqliteKnownGuests::new(pool.clone())),
+            outlines: Arc::new(comments_catalog::SqliteKnownOutlines::new(pool.clone())),
             project_guests: Arc::new(comments_catalog::SqliteKnownProjectGuests::new(
                 pool.clone(),
             )),

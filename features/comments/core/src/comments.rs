@@ -10,6 +10,7 @@ mod letting_in;
 pub(crate) mod limit;
 mod listed_comment;
 mod listing;
+mod outlines;
 mod page;
 mod pending;
 mod pending_drafts;
@@ -35,8 +36,8 @@ use transactions::Transactions;
 
 use crate::about::{About, Subject};
 use crate::catalog::{
-    CommentCatalog, DraftsDropped, KnownGuests, KnownProjectGuests, PendingDraftCatalog,
-    WatchCatalog,
+    CommentCatalog, DraftsDropped, KnownGuests, KnownOutlines, KnownProjectGuests,
+    PendingDraftCatalog, WatchCatalog,
 };
 use crate::error::CommentsError;
 use crate::following::CommentsFollowers;
@@ -55,6 +56,7 @@ pub use giving::{
 pub use limit::COUNTED_AT_ONCE;
 pub use listed_comment::{ListedComment, MentionedAs};
 pub use listing::{Giver, Mentionable};
+pub use outlines::ToldSection;
 pub use page::{Order, Page};
 pub use pending::Pending;
 pub use status::Status;
@@ -91,11 +93,12 @@ pub struct CommentsStores {
 }
 
 /// What comments keep from other features' messages: the reading copies, the names of accounts and guests,
-/// the guests a project knows, the guests let in, and access.
+/// the guests a project knows, the guests let in, the works' outlines, and access.
 pub struct Remembered {
     pub reading_copies: ReadingCopyParts,
     pub accounts: AccountParts,
     pub guests: Arc<dyn KnownGuests>,
+    pub outlines: Arc<dyn KnownOutlines>,
     pub project_guests: Arc<dyn KnownProjectGuests>,
     pub guest_access: Arc<dyn KnownGuestAccess>,
     pub access: AccessAuthorizer,
@@ -145,6 +148,7 @@ pub struct CommentsCore {
     pub(crate) drafts_dropped: Arc<dyn DraftsDropped>,
     pub(crate) accounts: AccountParts,
     pub(crate) guests: Arc<dyn KnownGuests>,
+    pub(crate) outlines: Arc<dyn KnownOutlines>,
     pub(crate) project_guests: Arc<dyn KnownProjectGuests>,
     pub(crate) guest_access: Arc<dyn KnownGuestAccess>,
     pub(crate) followers: Arc<dyn CommentsFollowers>,
@@ -182,6 +186,7 @@ impl CommentsCore {
             reading_copies,
             accounts,
             guests,
+            outlines,
             project_guests,
             guest_access,
             access,
@@ -195,6 +200,7 @@ impl CommentsCore {
             drafts_dropped,
             accounts,
             guests,
+            outlines,
             project_guests,
             guest_access,
             followers,

@@ -1131,6 +1131,7 @@ refusal-by-comments-erase-orphaned = A piece of feedback about a deleted copy or
 refusal-by-comments-settle-left-by-writer-gone = A piece of feedback by someone who has left was not settled as they asked. Its words or their name may still be stored.
 refusal-by-comments-let-guests-in = A guest who joined did not reach the feedback feature. They may give no feedback on the reading copy they joined.
 refusal-by-comments-remember-account-names = An account's sign-up or deletion did not reach the feedback feature. Its feedback may name nobody who gave it, or still name a deleted account.
+refusal-by-comments-keep-outlines = A work's outline did not reach the comments feature. The Comments view may narrow a section to what it held before.
 refusal-by-comments-remember-guest-names = A guest who joined, was renamed or was forgotten did not reach the feedback feature. Their feedback is named by no name, by the name before, or still by the name of a guest forgotten.
 refusal-by-comments-remember-known-project-guests = Whom a project knows as its guest joined, consented, left or was forgotten, but the feedback feature was not told. A guest may be offered to mention though they withdrew their consent, or not offered though they gave it.
 refusal-by-comments-remember-reading-copies = A reading copy made, extended or deleted did not reach the feedback feature. Its feedback may be missing from its project's feedback, may still be given after the copy closed, or refused while it is open.

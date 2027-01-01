@@ -11,7 +11,7 @@ use crate::about::{About, Subject};
 use crate::comment::{CommentText, Mentioned};
 use crate::comments::{Asked, Counted, Page, Pending, Status};
 use crate::id::CommentId;
-use crate::link::{KnownProjectGuestLink, ProjectLink, ReadingCopyLink};
+use crate::link::{KnownProjectGuestLink, ProjectLink, ReadingCopyLink, SceneLink, SectionLink};
 use crate::piece::Visibility;
 
 #[derive(Debug, Error)]
@@ -211,6 +211,39 @@ pub trait KnownGuests: Send + Sync {
         guest: &GuestId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
+}
+
+/// A section of a work as its outline holds it, in reading order: how deep it lies, and the scenes attached to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutlinedSection {
+    pub section: SectionLink,
+    pub depth: u8,
+    pub scenes: Vec<SceneLink>,
+}
+
+/// The sections of each project's work, as the outline told them, so comments can be narrowed to a section
+/// and everything within it. A copy's scenes and sections keep the ids of those they came from, so the
+/// work's outline as it reads now narrows the comments in every copy too.
+/// An outline told at an older version than the one kept changes nothing, whatever the order the messages come in.
+/// A discarded outline is kept as one without sections, at the version it was discarded at, so a late outline
+/// does not bring its sections back.
+/// Personal data: none. `outlines` keeps only the ids of sections and scenes, how deep each section lies, and a version.
+/// Kept so that comments can be narrowed to a section of the work.
+/// Cleaned up: `comments-keep-outlines` empties a work's outline once it is discarded.
+#[async_trait]
+pub trait KnownOutlines: Send + Sync {
+    /// Keeps a work's sections, in reading order, as the outline told them at a version.
+    async fn keep_outline(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+        sections: &[OutlinedSection],
+        version: u64,
+    ) -> Result<(), CatalogError>;
+
+    /// The work's sections in reading order; none where no outline was told, or it was discarded.
+    async fn outline_of(&self, project: &ProjectLink)
+    -> Result<Vec<OutlinedSection>, CatalogError>;
 }
 
 /// Whom their project knows the guests as, and whether they consent there to be told of mentions by mail,

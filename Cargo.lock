@@ -7296,6 +7296,7 @@ dependencies = [
  "weaveling-inbox",
  "weaveling-messaging",
  "weaveling-outbox",
+ "weaveling-outline-contract",
  "weaveling-projects-contract",
  "weaveling-readings-contract",
  "weaveling-rebuilds-support",

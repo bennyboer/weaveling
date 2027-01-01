@@ -11,6 +11,10 @@ mod kept;
 mod known_project_guests_memory;
 #[cfg(test)]
 mod known_project_guests_suite;
+mod outlines_memory;
+#[cfg(test)]
+mod outlines_suite;
+mod outlines_written;
 mod pending_drafts_memory;
 #[cfg(test)]
 mod pending_drafts_suite;
@@ -31,6 +35,8 @@ mod guest_names_postgres;
 #[cfg(feature = "postgres")]
 mod known_project_guests_postgres;
 #[cfg(feature = "postgres")]
+mod outlines_postgres;
+#[cfg(feature = "postgres")]
 mod pending_drafts_postgres;
 #[cfg(feature = "postgres")]
 pub mod postgres;
@@ -48,6 +54,8 @@ mod guest_names_sqlite;
 #[cfg(feature = "sqlite")]
 mod known_project_guests_sqlite;
 #[cfg(feature = "sqlite")]
+mod outlines_sqlite;
+#[cfg(feature = "sqlite")]
 mod pending_drafts_sqlite;
 #[cfg(feature = "sqlite")]
 pub mod sqlite;
@@ -60,6 +68,7 @@ pub use comments_memory::InMemoryCommentCatalog;
 pub use drafts_dropped_memory::InMemoryDraftsDropped;
 pub use guest_names_memory::InMemoryKnownGuests;
 pub use known_project_guests_memory::InMemoryKnownProjectGuests;
+pub use outlines_memory::InMemoryKnownOutlines;
 pub use pending_drafts_memory::InMemoryPendingDraftCatalog;
 pub use watches_memory::InMemoryWatchCatalog;
 
@@ -71,6 +80,8 @@ pub use drafts_dropped_postgres::PostgresDraftsDropped;
 pub use guest_names_postgres::PostgresKnownGuests;
 #[cfg(feature = "postgres")]
 pub use known_project_guests_postgres::PostgresKnownProjectGuests;
+#[cfg(feature = "postgres")]
+pub use outlines_postgres::PostgresKnownOutlines;
 #[cfg(feature = "postgres")]
 pub use pending_drafts_postgres::PostgresPendingDraftCatalog;
 #[cfg(feature = "postgres")]
@@ -84,6 +95,8 @@ pub use drafts_dropped_sqlite::SqliteDraftsDropped;
 pub use guest_names_sqlite::SqliteKnownGuests;
 #[cfg(feature = "sqlite")]
 pub use known_project_guests_sqlite::SqliteKnownProjectGuests;
+#[cfg(feature = "sqlite")]
+pub use outlines_sqlite::SqliteKnownOutlines;
 #[cfg(feature = "sqlite")]
 pub use pending_drafts_sqlite::SqlitePendingDraftCatalog;
 #[cfg(feature = "sqlite")]
