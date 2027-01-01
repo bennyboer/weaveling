@@ -139,13 +139,10 @@ impl Note {
 
     /// Its comment open to be changed, in place of what it says.
     fn rewritten(self) -> impl IntoView {
-        let (held, kind) = self
-            .piece
-            .with_value(|piece| (piece.comment.clone(), piece.kind));
+        let held = self.piece.with_value(|piece| piece.comment.clone());
 
         composer::composer(Composing {
             held,
-            kind,
             saved_as: "feedback-save-draft",
             saving: self.rewriting.pending().into(),
             save: move |comment| _ = self.rewriting.dispatch(comment),

@@ -1197,9 +1197,11 @@ test("a guest finds the remarks from the authors, done or not, with nothing to m
   await expect(fromTheAuthors).toContainText("Heard enough here.");
   // and: nothing in them is marked or to be marked done
   await expect(fromTheAuthors.locator(".done-toggle, .done-mark")).toHaveCount(0);
-  // and: she is offered a comment on the whole copy, and no remark
+  // and: she is offered a comment on the whole copy, with no choice of who sees it
   await expect(column.getByRole("button", { name: "Comment on the whole copy" })).toBeVisible();
-  await expect(column.getByRole("button", { name: "Remark on the whole copy" })).toHaveCount(0);
+  await column.getByRole("button", { name: "Comment on the whole copy" }).click();
+  await expect(column.getByRole("region", { name: "A new draft" })).toBeVisible();
+  await expect(column.getByRole("group", { name: "Seen by" })).toHaveCount(0);
 });
 
 test("a guest replying to a remark is told only they and the authors see the reply, and nothing on their own comment", async ({

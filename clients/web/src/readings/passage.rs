@@ -7,7 +7,7 @@ use wasm_bindgen::closure::Closure;
 use web_sys::{Element, Node, Range};
 
 use crate::feedback::column::Commenting;
-use crate::feedback::model::{FeedbackKind, ReadingCopyPlace};
+use crate::feedback::model::ReadingCopyPlace;
 use crate::scenes::model::SceneId;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
@@ -26,7 +26,7 @@ struct Offer {
 const SETTLED_AFTER: Duration = Duration::from_millis(250);
 
 /// The offer to comment on what is selected in a copy's text: a button by the selection,
-/// and beside it one to leave a remark for whoever may, shown once a selection is made and gone once it is.
+/// shown once a selection is made and gone once it is.
 /// A selection made with the mouse or the keys is offered as the button or key is let go;
 /// one made by touch, which lets go of nothing the page hears, once it has rested a moment.
 #[derive(Clone, Copy)]
@@ -79,9 +79,9 @@ impl PassageOffer {
         }
     }
 
-    /// Begins feedback of a kind on the passage offered, and lets go of the selection.
-    fn begin(self, place: ReadingCopyPlace, kind: FeedbackKind) {
-        self.commenting.begin(place, kind);
+    /// Begins a comment on the passage offered, and lets go of the selection.
+    fn begin(self, place: ReadingCopyPlace) {
+        self.commenting.begin(place);
         if let Ok(Some(selection)) = window().get_selection() {
             _ = selection.remove_all_ranges();
         }
@@ -126,40 +126,21 @@ impl PassageOffer {
                     .class("passage-offer")
                     .style(("top", format!("{top}px")))
                     .style(("left", format!("{left}px")))
-                    .child((
-                        self.button(
-                            place,
-                            FeedbackKind::Comment,
-                            Icon::Comment,
-                            "feedback-comment-on-passage",
-                        ),
-                        self.commenting.may_remark().then(|| {
-                            self.button(
-                                place,
-                                FeedbackKind::Remark,
-                                Icon::Remark,
-                                "feedback-remark-on-passage",
-                            )
-                        }),
-                    ))
+                    .child(self.button(place))
             })
         }
     }
 
-    fn button(
-        self,
-        place: StoredValue<ReadingCopyPlace>,
-        kind: FeedbackKind,
-        icon: Icon,
-        named: &'static str,
-    ) -> impl IntoView {
+    fn button(self, place: StoredValue<ReadingCopyPlace>) -> impl IntoView {
         html::button()
             .r#type("button")
             .class("comment-passage")
-            .class(("remark", kind == FeedbackKind::Remark))
             .on(ev::pointerdown, |event| event.prevent_default())
-            .on(ev::click, move |_| self.begin(place.get_value(), kind))
-            .child((icons::mark(icon), html::span().child(speech::said(named))))
+            .on(ev::click, move |_| self.begin(place.get_value()))
+            .child((
+                icons::mark(Icon::Comment),
+                html::span().child(speech::said("feedback-comment-on-passage")),
+            ))
     }
 }
 

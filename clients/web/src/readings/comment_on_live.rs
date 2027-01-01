@@ -34,18 +34,18 @@ use crate::speech;
 const OPEN_FOR_DAYS: i64 = 30;
 const KEPT_FOR_DAYS: i64 = 90;
 
-/// Once a comment or a remark is begun on the live work, asks to make a reading copy of the whole work for it,
+/// Once a comment is begun on the live work, asks to make a reading copy of the whole work for it,
 /// as feedback is kept in a copy: the live work keeps changing.
 pub fn asked(slug: String, commenting: Commenting, work: RwSignal<Option<Work>>) -> impl IntoView {
     let begun = commenting.begun_on_the_live_work();
     let slug = StoredValue::new(slug);
 
     move || {
-        begun.get().map(|(place, kind)| {
+        begun.get().map(|place| {
             let copy_for_feedback = untrack(|| {
-                let new_copy = NewCopy::for_feedback(slug.get_value(), place, kind, work);
+                let new_copy = NewCopy::for_feedback(slug.get_value(), place, work);
 
-                CopyForFeedback::begun_at(new_copy, begun, work)
+                CopyForFeedback::begun_at(new_copy, begun, work, commenting)
             });
 
             view! { <Portal>{copy_for_feedback.view()}</Portal> }
@@ -53,19 +53,21 @@ pub fn asked(slug: String, commenting: Commenting, work: RwSignal<Option<Work>>)
     }
 }
 
-/// The dialog that makes a reading copy of the whole live work for a comment or a remark begun on it:
-/// the copy's name, how long it is open and kept, and the comment itself, drafted in the copy once it is made.
+/// The dialog that makes a reading copy of the whole live work for a comment begun on it:
+/// the copy's name, how long it is open and kept, who sees the comment, and the comment itself,
+/// drafted in the copy once it is made.
 #[derive(Clone, Copy)]
 struct CopyForFeedback {
     new_copy: NewCopy,
-    begun: RwSignal<Option<(ReadingCopyPlace, FeedbackKind)>>,
+    begun: RwSignal<Option<ReadingCopyPlace>>,
     work: RwSignal<Option<Work>>,
+    commenting: Commenting,
     failed: Refused,
     making: Act<Vec<CommentBlock>>,
 }
 
 /// The copy to make, as it is named and timed in the dialog, and the feedback begun that goes into it:
-/// where it was begun, the text seen there, and whether it is a comment or a remark.
+/// where it was begun, the text seen there, and who sees it.
 #[derive(Clone, Copy)]
 struct NewCopy {
     slug: StoredValue<String>,
@@ -74,17 +76,12 @@ struct NewCopy {
     deleted_on: Option<OffsetDateTime>,
     place: StoredValue<ReadingCopyPlace>,
     seen: StoredValue<Option<Text>>,
-    kind: FeedbackKind,
+    kind: RwSignal<FeedbackKind>,
 }
 
 impl NewCopy {
     /// A copy named for today, open and kept as long as one made for a comment is, for feedback begun at a place.
-    fn for_feedback(
-        slug: String,
-        place: ReadingCopyPlace,
-        kind: FeedbackKind,
-        work: RwSignal<Option<Work>>,
-    ) -> Self {
+    fn for_feedback(slug: String, place: ReadingCopyPlace, work: RwSignal<Option<Work>>) -> Self {
         let now = OffsetDateTime::now_utc();
         let here = UtcOffset::current_local_offset().unwrap_or(UtcOffset::UTC);
         let (open_until, deleted_on) = sharing::times(
@@ -110,7 +107,7 @@ impl NewCopy {
             deleted_on,
             place: StoredValue::new(place),
             seen: StoredValue::new(seen),
-            kind,
+            kind: RwSignal::new(FeedbackKind::Comment),
         }
     }
 
@@ -123,7 +120,7 @@ impl NewCopy {
             deleted_on: self.deleted_on,
             place: self.place.get_value(),
             seen: self.seen.get_value(),
-            kind: self.kind,
+            kind: self.kind.get_untracked(),
             comment,
         }
     }
@@ -132,10 +129,10 @@ impl NewCopy {
 impl CopyForFeedback {
     fn begun_at(
         new_copy: NewCopy,
-        begun: RwSignal<Option<(ReadingCopyPlace, FeedbackKind)>>,
+        begun: RwSignal<Option<ReadingCopyPlace>>,
         work: RwSignal<Option<Work>>,
+        commenting: Commenting,
     ) -> Self {
-        let kind = new_copy.kind;
         let failed = Refused::new();
         let navigate = hooks::use_navigate();
         let note = expect_context::<Toasts>();
@@ -152,7 +149,7 @@ impl CopyForFeedback {
                         begun.set(None);
                         Drawer::as_last_left(view::FEEDBACK_KEPT, true).open();
                         if moved {
-                            note.tell(crate::readings::comment_on_live::moved_said(kind));
+                            note.tell(speech::say("comment-on-live-passage-changed"));
                         }
                         navigate(
                             &route::reading_copy(&new_copy.slug.get_value(), &made.to_string()),
@@ -168,6 +165,7 @@ impl CopyForFeedback {
             new_copy,
             begun,
             work,
+            commenting,
             failed,
             making,
         }
@@ -182,17 +180,11 @@ impl CopyForFeedback {
         let close = move || self.close();
 
         dialog::modal(
-            Signal::derive(speech::said(match self.new_copy.kind {
-                FeedbackKind::Comment => "comment-on-live",
-                FeedbackKind::Remark => "remark-on-live",
-            })),
+            Signal::derive(speech::said("comment-on-live")),
             "comment-on-live",
             close,
             (
-                html::p().child(speech::said(match self.new_copy.kind {
-                    FeedbackKind::Comment => "comment-on-live-why",
-                    FeedbackKind::Remark => "remark-on-live-why",
-                })),
+                html::p().child(speech::said("comment-on-live-why")),
                 html::div().class("about").child(
                     self.new_copy
                         .place
@@ -204,9 +196,14 @@ impl CopyForFeedback {
                     .class("hint")
                     .child(speech::said("comment-on-live-later")),
                 self.failed.shown(),
+                move || {
+                    self.commenting
+                        .may_write_for_the_readers()
+                        .get()
+                        .then(|| crate::feedback::seen_by::chosen(self.new_copy.kind))
+                },
                 composer::composer(Composing {
                     held: Vec::new(),
-                    kind: self.new_copy.kind,
                     saved_as: "comment-on-live-make",
                     saving: Signal::derive(move || self.making.running()),
                     save: move |comment| self.making.start(comment),
@@ -256,7 +253,7 @@ impl CopyForFeedback {
     }
 }
 
-/// A comment or a remark on the live work, as it stood when the copy for it was asked to be made:
+/// A comment on the live work, as it stood when the copy for it was asked to be made:
 /// the copy's project, name and times, and where the feedback was begun, with the text seen there.
 struct Asked {
     project: ProjectId,
@@ -297,14 +294,6 @@ async fn drafted_in_a_new_copy(asked: Asked) -> Result<(ReadingCopyId, bool), Ap
     feedback::until_listed_among_your_drafts(&made.id, &drafted.id).await;
 
     Ok((made.id, moved))
-}
-
-/// What is told once feedback moved to its scene, so its passage can be selected again.
-fn moved_said(kind: FeedbackKind) -> String {
-    speech::say(match kind {
-        FeedbackKind::Comment => "comment-on-live-passage-changed",
-        FeedbackKind::Remark => "remark-on-live-passage-changed",
-    })
 }
 
 /// Where a comment on the live work is kept in the copy made for it: where it was begun,

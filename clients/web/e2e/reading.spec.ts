@@ -3268,7 +3268,6 @@ test("a section or a scene of a copy is commented on from the text, the feedback
   });
   await morning.hover();
   await morning.getByRole("button", { name: "Comment on “Morning”" }).click();
-  await morning.locator(".comment-here-menu").getByRole("button", { name: "Comment" }).click();
 
   // then: the feedback opens on a new draft about that section
   const drafting = feedback(page).getByRole("region", { name: "A new draft" });
@@ -3282,7 +3281,6 @@ test("a section or a scene of a copy is commented on from the text, the feedback
   await firstScene
     .getByRole("button", { name: "Comment on this scene" })
     .click();
-  await firstScene.locator(".comment-here-menu").getByRole("button", { name: "Comment" }).click();
   await expect(drafting).toContainText("On a scene in “Morning”");
   await page.keyboard.type("Lovely boats.");
   await page.keyboard.press("ControlOrMeta+Enter");
@@ -3316,12 +3314,11 @@ test("on the live work a scene offers a comment, which first asks to make a copy
   await openTheReadingView(page);
   await expect(work(page)).toContainText("Hedy counted them from the wall.");
 
-  // when: a scene is commented on, the comment chosen from its button's menu
+  // when: a scene is commented on
   await work(page)
     .getByRole("button", { name: "Comment on this scene" })
     .first()
     .click();
-  await work(page).locator(".comment-here-menu").getByRole("button", { name: "Comment" }).click();
 
   // then: it asks first to make a copy of the whole work, open 30 days and deleted after 90
   const asked = madeForTheComment(page);
@@ -3434,7 +3431,7 @@ async function remarksDrafted(page: Page) {
   return asked;
 }
 
-test("an author leaves a remark on a passage beside a comment, drafted to be submitted for every reader", async ({
+test("an author comments on a passage for the readers, chosen in the new draft, drafted to be submitted for every reader", async ({
   page,
 }) => {
   // given: a copy of a written work, remarks answered as drafted
@@ -3444,25 +3441,35 @@ test("an author leaves a remark on a passage beside a comment, drafted to be sub
   // when: a stretch is selected
   await selecting(page, "came in", "one by one");
 
-  // then: a remark is offered beside the comment
+  // then: only a comment is offered
   await expect(
     work(page).getByRole("button", { name: "Comment", exact: true }),
   ).toBeVisible();
-  const remark = work(page).getByRole("button", { name: "Remark", exact: true });
+  await expect(work(page).getByRole("button", { name: "Remark", exact: true })).toHaveCount(0);
 
-  // when: the remark is begun
-  await remark.click();
+  // when: the comment is begun
+  await work(page).getByRole("button", { name: "Comment", exact: true }).click();
 
-  // then: a new remark opens on the passage, saying every reader will see it
-  const drafting = feedback(page).getByRole("region", { name: "A new remark" });
-  await expect(drafting.locator(".remark-mark")).toHaveText("Remark");
+  // then: a new draft opens on the passage, seen by the members unless the readers are chosen
+  const drafting = feedback(page).getByRole("region", { name: "A new draft" });
   await expect(drafting.locator(".quote")).toHaveText("“came in one by one”");
-  await expect(drafting).toContainText("Every reader of this copy sees a remark");
+  const seenBy = drafting.getByRole("group", { name: "Seen by" });
+  await expect(seenBy.getByRole("button", { name: "The members" })).toHaveAttribute("aria-pressed", "true");
+  await expect(drafting).not.toHaveClass(/remark/);
+  await expect(
+    feedback(page).getByRole("textbox", { name: "Your comment" }),
+  ).toBeFocused();
+
+  // when: the readers are chosen
+  await seenBy.getByRole("button", { name: "The readers" }).click();
+
+  // then: it says every reader will see it, in the readers' colour
+  await expect(seenBy.getByRole("button", { name: "The readers" })).toHaveAttribute("aria-pressed", "true");
+  await expect(drafting).toContainText("Every reader of this copy sees it once submitted");
+  await expect(drafting).toHaveClass(/remark/);
 
   // when: it is written and saved
-  await expect(
-    feedback(page).getByRole("textbox", { name: "Your remark" }),
-  ).toBeFocused();
+  await feedback(page).getByRole("textbox", { name: "Your comment" }).click();
   await page.keyboard.type("Too slow?");
   await page.keyboard.press("ControlOrMeta+Enter");
 
@@ -3481,7 +3488,7 @@ test("an author leaves a remark on a passage beside a comment, drafted to be sub
   );
 });
 
-test("an author leaves a remark on the whole copy beside a comment on it, kept as a remark", async ({
+test("an author comments on the whole copy for the readers, kept as a remark", async ({
   page,
 }) => {
   // given: a copy of a written work
@@ -3490,13 +3497,15 @@ test("an author leaves a remark on the whole copy beside a comment on it, kept a
     await feedbackTab(page).click();
   }
 
-  // when: a remark on the whole copy is begun, written and saved
+  // when: a comment on the whole copy is begun for the readers, written and saved
   await feedback(page)
-    .getByRole("button", { name: "Remark on the whole copy" })
+    .getByRole("button", { name: "Comment on the whole copy" })
     .click();
-  await expect(
-    feedback(page).getByRole("textbox", { name: "Your remark" }),
-  ).toBeFocused();
+  await feedback(page)
+    .getByRole("group", { name: "Seen by" })
+    .getByRole("button", { name: "The readers" })
+    .click();
+  await feedback(page).getByRole("textbox", { name: "Your comment" }).click();
   await page.keyboard.type("Read it in one go, please.");
   await page.keyboard.press("ControlOrMeta+Enter");
 
@@ -3520,7 +3529,7 @@ test("an author leaves a remark on the whole copy beside a comment on it, kept a
       { message: "the drafts' list is kept by a listener, and catches up a moment after a draft is made" },
     )
     .toEqual([["remark", { kind: "whole" }]]);
-  // and: commenting on the whole copy is still offered beside it
+  // and: commenting on the whole copy is offered again
   await expect(
     feedback(page).getByRole("button", { name: "Comment on the whole copy" }),
   ).toBeVisible();
@@ -3676,7 +3685,7 @@ test("remarks stand above the feedback, chosen as not done or done, both section
   );
 });
 
-test("an author chooses a comment or a remark from a section's comment button, the remark kept as one there", async ({
+test("an author comments on a section for the readers from its comment button, kept as a remark there", async ({
   page,
 }) => {
   // given: a copy of a written work
@@ -3690,26 +3699,14 @@ test("an author chooses a comment or a remark from a section's comment button, t
   await morning.hover();
   await button.click();
 
-  // then: a menu offers a comment or a remark
-  const menu = morning.locator(".comment-here-menu");
-  await expect(button).toHaveAttribute("aria-expanded", "true");
-  await expect(menu.getByRole("button")).toHaveText(["Comment", "Remark"]);
-
-  // when: a click lands beside it
-  await page.mouse.click(5, 300);
-
-  // then: the menu closes
-  await expect(menu).toHaveCount(0);
-
-  // when: the remark is chosen, written and saved
-  await morning.hover();
-  await button.click();
-  await menu.getByRole("button", { name: "Remark" }).click();
-  const drafting = feedback(page).getByRole("region", { name: "A new remark" });
+  // then: a new draft on the section is begun at once, no menu between
+  const drafting = feedback(page).getByRole("region", { name: "A new draft" });
   await expect(drafting).toContainText("On “Morning”");
-  await expect(
-    feedback(page).getByRole("textbox", { name: "Your remark" }),
-  ).toBeFocused();
+  await expect(work(page).locator(".comment-here-menu")).toHaveCount(0);
+
+  // when: the readers are chosen, and it is written and saved
+  await drafting.getByRole("group", { name: "Seen by" }).getByRole("button", { name: "The readers" }).click();
+  await feedback(page).getByRole("textbox", { name: "Your comment" }).click();
   await page.keyboard.type("The storm comes back later.");
   await page.keyboard.press("ControlOrMeta+Enter");
 
@@ -3727,39 +3724,11 @@ test("an author chooses a comment or a remark from a section's comment button, t
       ]),
     )
     .toEqual([["remark", "section"]]);
-  // and: the button is filled, its menu marking the remark as drafted there, not the comment
+  // and: the button is filled, as a draft lies there
   await expect(button).toHaveClass(/drafted/);
-  await morning.hover();
-  await button.click();
-  await expect(menu.getByRole("button", { name: "Remark" })).toHaveClass(/drafted/);
-  await expect(menu.getByRole("button", { name: "Comment" })).not.toHaveClass(/drafted/);
 });
 
-test("opening a second comment menu closes the first, so only one stands open", async ({
-  page,
-}) => {
-  // given: a copy of a written work, the menu of its first section's comment button open
-  await aCopyOfAWorkWritten(page, "ReadingOneMenu");
-  const morning = work(page).locator(".section-head", {
-    has: page.getByRole("heading", { name: "Morning", exact: true }),
-  });
-  await morning.hover();
-  await morning.getByRole("button", { name: "Comment on “Morning”" }).click();
-  await expect(morning.locator(".comment-here-menu")).toBeVisible();
-
-  // when: the next section's comment button is clicked
-  const market = work(page).locator(".section-head", {
-    has: page.getByRole("heading", { name: "The market", exact: true }),
-  });
-  await market.hover();
-  await market.getByRole("button", { name: "Comment on “The market”" }).click();
-
-  // then: only that section's menu stands open
-  await expect(market.locator(".comment-here-menu")).toBeVisible();
-  await expect(work(page).locator(".comment-here-menu")).toHaveCount(1);
-});
-
-test("on a phone a scene's comment button offers a comment or a remark in a menu too", async ({
+test("on a phone a scene's comment button begins a comment at once, who sees it chosen in the draft", async ({
   page,
 }) => {
   // given: a copy of a written work, read on a phone
@@ -3768,14 +3737,13 @@ test("on a phone a scene's comment button offers a comment or a remark in a menu
   await page.reload();
   const firstScene = work(page).locator(".scene").first();
 
-  // when: its comment button is tapped, and the remark chosen
+  // when: its comment button is tapped
   await firstScene.getByRole("button", { name: "Comment on this scene" }).click();
-  await firstScene.locator(".comment-here-menu").getByRole("button", { name: "Remark" }).click();
 
-  // then: a new remark on the scene is begun
-  await expect(
-    feedback(page).getByRole("region", { name: "A new remark" }),
-  ).toContainText("On a scene in “Morning”");
+  // then: a new draft on the scene is begun, offering who sees it
+  const drafting = feedback(page).getByRole("region", { name: "A new draft" });
+  await expect(drafting).toContainText("On a scene in “Morning”");
+  await expect(drafting.getByRole("group", { name: "Seen by" })).toBeVisible();
 });
 
 /// The copy's feedback answered as given: a guest's comment, a remark, and a member's comment,
@@ -3983,7 +3951,7 @@ test("a passage commented on in the live work goes into a copy made for it, the 
   await expect(drafts.locator(".note .comment")).toHaveText("Which boats?");
 });
 
-test("an author remarks on a passage in the live work, the remark kept as one in a copy made for it", async ({
+test("an author comments on a passage in the live work for the readers, kept as a remark in a copy made for it", async ({
   page,
 }) => {
   // given: a written work's live work being read
@@ -3991,16 +3959,17 @@ test("an author remarks on a passage in the live work, the remark kept as one in
   await openTheReadingView(page);
   await expect(work(page)).toContainText("The boats came in");
 
-  // when: a passage is selected and remarked on
+  // when: a passage is selected and commented on
   await selecting(page, "boats", "came");
-  await work(page).getByRole("button", { name: "Remark", exact: true }).click();
+  await work(page).getByRole("button", { name: "Comment", exact: true }).click();
 
-  // then: it asks to make a copy for the remark
-  const asked = page.getByRole("dialog", { name: "Your remark goes into a reading copy" });
+  // then: it asks to make a copy for the comment, offering who sees it
+  const asked = page.getByRole("dialog", { name: "Your comment goes into a reading copy" });
   await expect(asked.locator(".quote")).toHaveText("“boats came”");
 
-  // when: the remark is written and the copy made
-  await asked.getByRole("textbox", { name: "Your remark" }).click();
+  // when: the readers are chosen, the comment written and the copy made
+  await asked.getByRole("group", { name: "Seen by" }).getByRole("button", { name: "The readers" }).click();
+  await asked.getByRole("textbox", { name: "Your comment" }).click();
   await page.keyboard.type("Read these closely.");
   await asked
     .getByRole("button", { name: "Make the copy and keep the draft" })
@@ -4257,17 +4226,10 @@ test("a section or scene you have a draft about keeps its comment button marked,
     work(page).locator(`.scene[data-scene="${scenes[0]}"] > .comment-here`),
   ).toHaveClass(/drafted/);
 
-  // when: the marked button is clicked, and the comment chosen, marked as drafted there
+  // when: the marked button is clicked
   await work(page)
     .locator(`.scene[data-scene="${scenes[0]}"] > .comment-here`)
     .click();
-  const chosen = work(page).locator(".comment-here-menu").getByRole("button", { name: "Comment" });
-  await expect(chosen).toHaveClass(/drafted/);
-  await expect(work(page).locator(".comment-here-menu").getByRole("button", { name: "Remark" })).not.toHaveClass(
-    /drafted/,
-  );
-  await chosen.click();
-
 
   // then: the draft there is opened to be changed and pointed at, and no new one begun
   await expect(commentField(page)).toHaveText("Lovely opening.");

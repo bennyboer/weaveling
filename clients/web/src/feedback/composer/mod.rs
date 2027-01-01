@@ -11,16 +11,14 @@ use wasm_bindgen::closure::Closure;
 
 use crate::feedback::composer::editor::{CommentEditor, Held};
 use crate::feedback::mentioning::{Mentionable, Someone};
-use crate::feedback::model::{CommentBlock, FeedbackKind};
+use crate::feedback::model::CommentBlock;
 use crate::speech;
 
-/// What a comment is written with: the blocks it begins with, whether it is a comment or a remark,
-/// the label of the button that saves it, and whether it is being saved.
+/// What a comment is written with: the blocks it begins with, the label of the button that saves it, and whether it is being saved.
 /// `save` is told the blocks written, and `cancel` that the writing was left.
 /// What the writer is told before saving stands between the field and its buttons.
 pub struct Composing<Save, Cancel, ToldBeforeSaving> {
     pub held: Vec<CommentBlock>,
-    pub kind: FeedbackKind,
     pub saved_as: &'static str,
     pub saving: Signal<bool>,
     pub save: Save,
@@ -42,7 +40,6 @@ pub fn composer(
 ) -> impl IntoView {
     let Composing {
         held,
-        kind,
         saved_as,
         saving,
         save,
@@ -74,7 +71,7 @@ pub fn composer(
                 false => toolbar::toolbar(composer).into_any(),
                 true => toolbar::link_field(composer).into_any(),
             },
-            comment_host(composer, host, kind),
+            comment_host(composer, host),
             move || offering(composer),
             told_before_saving,
             html::div().class("composer-actions").child((
@@ -328,18 +325,16 @@ fn above(at: usize, last: usize) -> usize {
     if at == 0 { last } else { at - 1 }
 }
 
-/// The field the editor is made in, named for what is written, a comment or a remark.
-fn comment_host(composer: Composer, host: NodeRef<html::Div>, kind: FeedbackKind) -> impl IntoView {
-    let (label, placeholder) = match kind {
-        FeedbackKind::Comment => ("feedback-your-comment", "feedback-your-comment-placeholder"),
-        FeedbackKind::Remark => ("feedback-your-remark", "feedback-your-remark-placeholder"),
-    };
-
+/// The field the editor is made in.
+fn comment_host(composer: Composer, host: NodeRef<html::Div>) -> impl IntoView {
     html::div()
         .node_ref(host)
         .class("comment-host")
-        .attr("data-label", speech::said(label))
-        .attr("data-placeholder", speech::said(placeholder))
+        .attr("data-label", speech::said("feedback-your-comment"))
+        .attr(
+            "data-placeholder",
+            speech::said("feedback-your-comment-placeholder"),
+        )
         .attr("data-blank", move || composer.blank.get().to_string())
 }
 

@@ -167,13 +167,13 @@ impl FeedbackColumn {
         self.submitting.pending().get()
     }
 
-    /// Begins a comment or a remark on the whole copy.
-    fn begin_on_the_whole(self, kind: FeedbackKind) {
+    /// Begins a comment on the whole copy.
+    fn begin_on_the_whole(self) {
         let whole = About::ReadingCopy {
             reading_copy: self.reading_copy.get_value(),
             place: ReadingCopyPlace::Whole,
         };
-        self.writing.set(Some(Writing::New(whole, kind)));
+        self.writing.set(Some(Writing::New(whole)));
     }
 
     /// Opens a piece of yours to be changed, which closes whatever else was being written.
@@ -263,8 +263,8 @@ impl FeedbackColumn {
 
         (
             move || match self.writing.get() {
-                Some(Writing::New(about, kind)) => {
-                    untrack(|| beginning::a_new_draft(about, kind, self)).into_any()
+                Some(Writing::New(about)) => {
+                    untrack(|| beginning::a_new_draft(about, self)).into_any()
                 }
                 _ => beginning::on_the_whole(self).into_any(),
             },

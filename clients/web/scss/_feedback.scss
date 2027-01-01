@@ -578,25 +578,23 @@
     }
   }
 
-  /* Whoever may leave remarks begins a comment or a remark on the whole copy, side by side. */
-  .on-the-whole {
+  /* Who sees a comment begun, chosen by whoever may write for the readers, above the field. */
+  .seen-by {
     display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.625rem;
 
-    .hint {
+    > .label {
       font: 400 0.75rem/1.4 var(--reading);
       color: var(--muted);
     }
 
-    .both {
-      display: flex;
-      gap: 0.5rem;
-
-      .comment-on {
-        flex: 1;
-        justify-content: center;
-      }
+    > .hint {
+      flex-basis: 100%;
+      margin: 0;
+      font: 400 0.75rem/1.45 var(--reading);
+      color: var(--muted);
     }
   }
 

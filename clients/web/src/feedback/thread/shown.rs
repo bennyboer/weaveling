@@ -6,7 +6,7 @@ use crate::feedback::composer;
 use crate::feedback::composer::Composing;
 use crate::feedback::followed::FollowedFeedback;
 use crate::feedback::mentioning::Mentionable;
-use crate::feedback::model::{CommentBlock, CommentRun, FeedbackKind, Reply};
+use crate::feedback::model::{CommentBlock, CommentRun, Reply};
 use crate::feedback::piece_shown;
 use crate::feedback::service;
 use crate::feedback::thread::ReadByGuests;
@@ -128,7 +128,6 @@ impl ShownThread {
             .class("reply")
             .child(composer::composer(Composing {
                 held: thread.quoting.get(),
-                kind: FeedbackKind::Comment,
                 saved_as: "feedback-send-reply",
                 saving: sending.pending().into(),
                 save: move |comment| _ = sending.dispatch(comment),

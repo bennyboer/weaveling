@@ -12,6 +12,8 @@ pub mod pending;
 /// A piece of feedback as it is shown wherever it is: who wrote it and when, what it is about,
 /// its done mark, and what leads to it or deletes it.
 pub mod piece_shown;
+/// Who sees a comment, as it is chosen where one is begun.
+pub mod seen_by;
 pub mod service;
 pub mod thread;
 pub mod under_the_mark;

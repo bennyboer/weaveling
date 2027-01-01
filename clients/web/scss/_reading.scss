@@ -814,56 +814,8 @@
     }
   }
 
-  /* For whoever may leave remarks, the comment button opens a menu: a comment or a remark. */
-  .comment-here-menu {
-    position: absolute;
-    top: 2.5rem;
-    left: -2.75rem;
-    z-index: 3;
-    display: flex;
-    flex-direction: column;
-    min-width: 10rem;
-    padding: 0.25rem;
-    border: 1px solid var(--line);
-    border-radius: 0.5rem;
-    background: var(--raised);
-    box-shadow: 0 6px 18px rgb(0 0 0 / 0.14);
-    font: 400 0.875rem/1 var(--reading);
-
-    button {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      min-height: 2.75rem;
-      padding: 0 0.75rem;
-      border: none;
-      border-radius: 0.375rem;
-      background: none;
-      color: var(--ink);
-      font: inherit;
-      text-align: left;
-      cursor: pointer;
-
-      svg {
-        width: 1rem;
-        height: 1rem;
-      }
-
-      /* A kind you have a draft of here, as the button is filled for it. */
-      &.drafted svg {
-        fill: color-mix(in srgb, currentColor 25%, transparent);
-      }
-
-      &:hover,
-      &:focus-visible {
-        background: color-mix(in srgb, var(--line) 60%, transparent);
-      }
-    }
-  }
-
   .section-head:hover > .comment-here,
   .scene:hover > .comment-here,
-  .comment-here[aria-expanded="true"],
   .comment-here:hover,
   .comment-here:focus-visible {
     opacity: 1;
@@ -911,12 +863,11 @@
   }
 }
 
-/* The offer to comment on a passage, standing below the last line selected and scrolling with the text;
-   whoever may leave remarks finds a remark offered beside it. */
+/* The offer to comment on a passage, standing below the last line selected and scrolling with the text. */
 .reading-view .work {
   position: relative;
 
-  /* One raised box holding the offers side by side, a thin line between them. */
+  /* One raised box holding the offer. */
   .passage-offer {
     position: absolute;
     z-index: 2;
@@ -941,10 +892,6 @@
     color: var(--ink);
     font: 400 0.8125rem/1 var(--reading);
     cursor: pointer;
-
-    & + .comment-passage {
-      border-left: 1px solid color-mix(in srgb, var(--muted) 45%, transparent);
-    }
 
     svg {
       width: 0.9rem;

@@ -4,7 +4,7 @@ use leptos::{IntoView, ev, html};
 use crate::feedback::comment_shown;
 use crate::feedback::composer;
 use crate::feedback::composer::Composing;
-use crate::feedback::model::{CommentBlock, FeedbackId, FeedbackKind, Reply};
+use crate::feedback::model::{CommentBlock, FeedbackId, Reply};
 use crate::feedback::piece_shown;
 use crate::feedback::piece_shown::{Byline, Marked};
 use crate::feedback::service;
@@ -110,7 +110,6 @@ impl ShownReply {
 
         composer::composer(Composing {
             held: self.reply.with_value(|reply| reply.comment.clone()),
-            kind: FeedbackKind::Comment,
             saved_as: "feedback-save-reply",
             saving: rewriting.pending().into(),
             save: move |comment| _ = rewriting.dispatch(comment),
