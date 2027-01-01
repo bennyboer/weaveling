@@ -1,0 +1,104 @@
+use std::collections::HashMap;
+
+use async_trait::async_trait;
+use comments_core::{CatalogError, KnownGuests};
+use eventsourcing::GuestId;
+use sqlx::{Row, SqlitePool};
+use time::OffsetDateTime;
+use tombstones::{SqliteTombstones, Tombstones};
+use transactions::Transaction;
+use transactions::sqlite;
+
+const NAMED: &str = "
+    INSERT INTO guest_names (guest, name, version)
+    SELECT ?1, ?2, ?3
+    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'guest' AND id = ?1)
+    ON CONFLICT (guest) DO UPDATE
+    SET name = excluded.name, version = excluded.version
+    WHERE guest_names.version < excluded.version
+";
+
+const FORGET: &str = "DELETE FROM guest_names WHERE guest = ?1";
+
+const NAMES_OF: &str = "
+    SELECT guest, name FROM guest_names
+    WHERE guest IN (SELECT value FROM json_each(?1))
+";
+
+/// The names guests go by, kept beside the comments.
+pub struct SqliteKnownGuests {
+    pool: SqlitePool,
+    tombstones: SqliteTombstones,
+}
+
+impl SqliteKnownGuests {
+    pub fn new(pool: SqlitePool) -> Self {
+        Self {
+            tombstones: SqliteTombstones::new(pool.clone()),
+            pool,
+        }
+    }
+}
+
+#[async_trait]
+impl KnownGuests for SqliteKnownGuests {
+    async fn keep_name(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        name: &str,
+        version: u64,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(NAMED)
+            .bind(guest.as_str())
+            .bind(name)
+            .bind(i64::try_from(version).map_err(CatalogError::backend)?)
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
+    }
+
+    async fn names_of(&self, guests: &[GuestId]) -> Result<HashMap<GuestId, String>, CatalogError> {
+        let asked: Vec<&str> = guests.iter().map(GuestId::as_str).collect();
+
+        sqlx::query(NAMES_OF)
+            .bind(serde_json::to_string(&asked).expect("guests are plain data"))
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?
+            .iter()
+            .map(|row| {
+                let guest: String = row.try_get("guest").map_err(CatalogError::backend)?;
+                let name: String = row.try_get("name").map_err(CatalogError::backend)?;
+
+                Ok((GuestId::from(guest), name))
+            })
+            .collect()
+    }
+
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        self.tombstones
+            .lay(
+                transaction,
+                crate::tombstone_kinds::GUEST,
+                guest.as_str(),
+                at,
+            )
+            .await
+            .map_err(CatalogError::backend)?;
+        sqlx::query(FORGET)
+            .bind(guest.as_str())
+            .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
+    }
+}

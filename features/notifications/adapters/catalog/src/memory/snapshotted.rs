@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    About, Channel, FeedbackLink, GuestGiver, GuestInvitationLink, GuestLink, InvitationLink,
+    About, Channel, CommentLink, GuestGiver, GuestInvitationLink, GuestLink, InvitationLink,
     InvitedInto, NoticeId, NoticeSummary, ProjectLink, Quote, Quoted, ReadingCopyLink, Role,
     Sharable, Shared, SubmissionLink, Undelivered,
 };
@@ -56,7 +56,7 @@ enum WrittenAbout {
     },
     Mentioned {
         project: String,
-        feedback: String,
+        comment: String,
         by: String,
         as_guest_in: Option<WrittenSharable>,
         quote: Option<WrittenQuote>,
@@ -64,7 +64,7 @@ enum WrittenAbout {
     GuestMentioned {
         guest: String,
         project: String,
-        feedback: String,
+        comment: String,
         subject_name: String,
         token: String,
         by: Option<String>,
@@ -87,7 +87,7 @@ enum WrittenAbout {
         to: WrittenUndelivered,
         about: Box<WrittenAbout>,
     },
-    FeedbackGiven {
+    CommentsGiven {
         project: String,
         on: WrittenSharable,
         submission: String,
@@ -255,13 +255,13 @@ impl From<&About> for WrittenAbout {
             },
             About::Mentioned {
                 project,
-                feedback,
+                comment: comments,
                 by,
                 as_guest_in,
                 quote,
             } => Self::Mentioned {
                 project: project.to_string(),
-                feedback: feedback.to_string(),
+                comment: comments.to_string(),
                 by: by.to_string(),
                 as_guest_in: as_guest_in.as_ref().map(WrittenSharable::from),
                 quote: quote.as_ref().map(WrittenQuote::from),
@@ -269,7 +269,7 @@ impl From<&About> for WrittenAbout {
             About::GuestMentioned {
                 guest,
                 project,
-                feedback,
+                comment: comments,
                 subject_name,
                 token,
                 by,
@@ -277,7 +277,7 @@ impl From<&About> for WrittenAbout {
             } => Self::GuestMentioned {
                 guest: guest.to_string(),
                 project: project.to_string(),
-                feedback: feedback.to_string(),
+                comment: comments.to_string(),
                 subject_name: subject_name.clone(),
                 token: token.clone(),
                 by: by.as_ref().map(AccountId::to_string),
@@ -315,14 +315,14 @@ impl From<&About> for WrittenAbout {
                 },
                 about: Box::new(Self::from(about.as_ref())),
             },
-            About::FeedbackGiven {
+            About::CommentsGiven {
                 project,
                 on,
                 submission,
                 comments,
                 by,
                 by_a_guest,
-            } => Self::FeedbackGiven {
+            } => Self::CommentsGiven {
                 project: project.to_string(),
                 on: WrittenSharable::from(on),
                 submission: submission.to_string(),
@@ -380,13 +380,13 @@ impl TryFrom<WrittenAbout> for About {
             },
             WrittenAbout::Mentioned {
                 project,
-                feedback,
+                comment: comments,
                 by,
                 as_guest_in,
                 quote,
             } => Self::Mentioned {
                 project: ProjectLink::from(project.as_str()),
-                feedback: FeedbackLink::from(feedback.as_str()),
+                comment: CommentLink::from(comments.as_str()),
                 by: AccountId::from(by),
                 as_guest_in: as_guest_in.map(Sharable::from),
                 quote: quote.map(Quote::from),
@@ -394,7 +394,7 @@ impl TryFrom<WrittenAbout> for About {
             WrittenAbout::GuestMentioned {
                 guest,
                 project,
-                feedback,
+                comment: comments,
                 subject_name,
                 token,
                 by,
@@ -402,7 +402,7 @@ impl TryFrom<WrittenAbout> for About {
             } => Self::GuestMentioned {
                 guest: GuestLink::from(guest.as_str()),
                 project: ProjectLink::from(project.as_str()),
-                feedback: FeedbackLink::from(feedback.as_str()),
+                comment: CommentLink::from(comments.as_str()),
                 subject_name,
                 token,
                 by: by.map(AccountId::from),
@@ -448,14 +448,14 @@ impl TryFrom<WrittenAbout> for About {
                     about: Box::new(Self::try_from(*about)?),
                 }
             }
-            WrittenAbout::FeedbackGiven {
+            WrittenAbout::CommentsGiven {
                 project,
                 on,
                 submission,
                 comments,
                 by,
                 by_a_guest,
-            } => Self::FeedbackGiven {
+            } => Self::CommentsGiven {
                 project: ProjectLink::from(project.as_str()),
                 on: Sharable::from(on),
                 submission: SubmissionLink::from(submission.as_str()),
@@ -472,7 +472,7 @@ impl TryFrom<WrittenAbout> for About {
                 as_guest_in,
             } => Self::Replied {
                 project: ProjectLink::from(project.as_str()),
-                thread: FeedbackLink::from(thread.as_str()),
+                thread: CommentLink::from(thread.as_str()),
                 submission: SubmissionLink::from(submission.as_str()),
                 by: by.map(AccountId::from),
                 by_a_guest: by_a_guest.map(GuestGiver::from),

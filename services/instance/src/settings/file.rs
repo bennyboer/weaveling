@@ -80,7 +80,7 @@ struct FiledLimits {
     starting_projects: FiledRateLimit,
     making_reading_copies: FiledRateLimit,
     uploading: FiledRateLimit,
-    giving_feedback: FiledRateLimit,
+    commenting: FiledRateLimit,
     inviting: FiledRateLimit,
     scenes_each_project: Option<toml::Value>,
     reading_copies_each_project: Option<toml::Value>,
@@ -238,13 +238,13 @@ impl Settings {
                 filed.limits.uploading.most,
             ),
             limits_uploading_per: setting(key("limits.uploading.per"), filed.limits.uploading.per),
-            limits_giving_feedback_most: setting(
-                key("limits.giving_feedback.most"),
-                filed.limits.giving_feedback.most,
+            limits_commenting_most: setting(
+                key("limits.commenting.most"),
+                filed.limits.commenting.most,
             ),
-            limits_giving_feedback_per: setting(
-                key("limits.giving_feedback.per"),
-                filed.limits.giving_feedback.per,
+            limits_commenting_per: setting(
+                key("limits.commenting.per"),
+                filed.limits.commenting.per,
             ),
             limits_inviting_most: setting(key("limits.inviting.most"), filed.limits.inviting.most),
             limits_inviting_per: setting(key("limits.inviting.per"), filed.limits.inviting.per),

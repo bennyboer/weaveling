@@ -16,7 +16,7 @@ use crate::speech;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Mentioned,
-    FeedbackGiven,
+    CommentsGiven,
     Replied,
     SharedWithYou,
     InvitedToProject,
@@ -39,7 +39,7 @@ pub struct Settings(pub Vec<(Kind, Way)>);
 impl Kind {
     pub const ALL: [Kind; 6] = [
         Kind::Mentioned,
-        Kind::FeedbackGiven,
+        Kind::CommentsGiven,
         Kind::Replied,
         Kind::SharedWithYou,
         Kind::InvitedToProject,
@@ -50,7 +50,7 @@ impl Kind {
     pub fn named(self) -> &'static str {
         match self {
             Self::Mentioned => "mentioned",
-            Self::FeedbackGiven => "feedback-given",
+            Self::CommentsGiven => "comments-given",
             Self::Replied => "replied",
             Self::SharedWithYou => "shared-with-you",
             Self::InvitedToProject => "invited-to-project",
@@ -66,7 +66,7 @@ impl Kind {
     fn title(self) -> &'static str {
         match self {
             Self::Mentioned => "notification-settings-mentioned",
-            Self::FeedbackGiven => "notification-settings-feedback",
+            Self::CommentsGiven => "notification-settings-comments",
             Self::Replied => "notification-settings-replied",
             Self::SharedWithYou => "notification-settings-shared",
             Self::InvitedToProject => "notification-settings-invited",
@@ -77,7 +77,7 @@ impl Kind {
     fn hint(self) -> &'static str {
         match self {
             Self::Mentioned => "notification-settings-mentioned-hint",
-            Self::FeedbackGiven => "notification-settings-feedback-hint",
+            Self::CommentsGiven => "notification-settings-comments-hint",
             Self::Replied => "notification-settings-replied-hint",
             Self::SharedWithYou => "notification-settings-shared-hint",
             Self::InvitedToProject => "notification-settings-invited-hint",
@@ -91,7 +91,7 @@ impl Kind {
         match self {
             Self::InvitedToProject => &[Way::Mail, Way::Nothing],
             Self::Mentioned
-            | Self::FeedbackGiven
+            | Self::CommentsGiven
             | Self::Replied
             | Self::SharedWithYou
             | Self::RoleChanged => &Way::ALL,

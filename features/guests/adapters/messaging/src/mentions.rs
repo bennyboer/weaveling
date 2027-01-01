@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use clock::Clock;
-use feedback_contract::{FeedbackEventDTO, MENTIONED, QuoteDTO, QuotedDTO};
+use comments_contract::{CommentEventDTO, MENTIONED, QuoteDTO, QuotedDTO};
 use guests_contract::{GuestMentionToldDTO, MENTION_TOLD, MentionQuoteDTO, MentionQuotedDTO};
 use guests_core::{GuestId, GuestsCore};
 use inbox::KeptHandler;
@@ -13,7 +13,7 @@ use transactions::Transaction;
 /// How a published event names an account as its agent.
 const AN_ACCOUNT: &str = "account";
 
-/// Tells each guest a piece of feedback newly mentions who is to be mailed of it: a one-time token is issued,
+/// Tells each guest a comment newly mentions who is to be mailed of it: a one-time token is issued,
 /// and `guest-mention.told` is put in the outbox for whoever mails it, in the same transaction.
 /// Anyone else is passed over, and told of nothing.
 pub struct TellMentionedGuestsListener {
@@ -70,8 +70,8 @@ impl KeptHandler for TellMentionedGuestsListener {
         transaction: &mut Transaction,
         message: &Message,
     ) -> Result<(), Failure> {
-        let told = eventpublishing::published_in::<FeedbackEventDTO>(message)?;
-        let FeedbackEventDTO::Mentioned { guests, quote, .. } = told.event.body else {
+        let told = eventpublishing::published_in::<CommentEventDTO>(message)?;
+        let CommentEventDTO::Mentioned { guests, quote, .. } = told.event.body else {
             return Err("this tells of no mention".into());
         };
         let quote = match quote {
@@ -102,7 +102,7 @@ impl KeptHandler for TellMentionedGuestsListener {
                         guest: named.clone(),
                         email: mail.email.to_string(),
                         token: mail.token.written(),
-                        feedback: told.aggregate.id.clone(),
+                        comment: told.aggregate.id.clone(),
                         project: mail.project.to_string(),
                         subject: crate::publishing::to_subject_dto(&mail.subject),
                         subject_name: mail.subject_name.clone(),

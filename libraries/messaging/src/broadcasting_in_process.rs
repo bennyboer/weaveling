@@ -67,7 +67,7 @@ mod tests {
     async fn what_is_broadcast_on_a_topic_reaches_everyone_hearing_it_in_order() {
         // given: two hearing the same topic, and one another topic
         let broadcasting = InProcessBroadcasting::new();
-        let given = Topic::named("feedback-given");
+        let given = Topic::named("comments-given");
         let mut first = broadcasting
             .hear(given)
             .await
@@ -98,7 +98,7 @@ mod tests {
     async fn what_was_broadcast_before_the_hearing_began_is_not_heard() {
         // given: something broadcast before anyone hears
         let broadcasting = InProcessBroadcasting::new();
-        let given = Topic::named("feedback-given");
+        let given = Topic::named("comments-given");
         broadcasting.broadcast(given, b"early".to_vec());
 
         // when: the hearing begins, and something more is broadcast
@@ -116,7 +116,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "only lowercase letters, digits and hyphens")]
     fn a_topic_named_with_a_dot_is_a_mistake() {
-        Topic::named("feedback.given");
+        Topic::named("comment.given");
     }
 
     #[test]

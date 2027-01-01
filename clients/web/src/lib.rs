@@ -6,7 +6,7 @@ mod appearances;
 mod assets;
 mod blocking;
 mod boards;
-mod feedback;
+mod comments;
 mod guests;
 mod ideas;
 mod instance;

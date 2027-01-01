@@ -98,7 +98,7 @@ pub async fn rename_copy(copy: &ReadingCopyId, name: &str) -> Result<ListedReadi
     crate::readings::reading_copies::to_listed_reading_copy(renamed)
 }
 
-/// Deletes a reading copy for good, with its feedback.
+/// Deletes a reading copy for good, with its comments.
 pub async fn delete_copy(copy: &ReadingCopyId) -> Result<(), ApiError> {
     let response = http::sent(Request::delete(&format!("{COPIES}/{copy}"))).await?;
 

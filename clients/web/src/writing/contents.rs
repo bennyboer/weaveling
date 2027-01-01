@@ -2,7 +2,7 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use web_sys::{ScrollIntoViewOptions, ScrollLogicalPosition};
 
-use crate::feedback::pending::PendingHere;
+use crate::comments::pending::PendingHere;
 use crate::outline::model::{Section, SectionId};
 use crate::scenes::model::SceneId;
 use crate::shared::components::drawer;

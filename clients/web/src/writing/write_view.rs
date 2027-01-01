@@ -4,9 +4,9 @@ use leptos_router::NavigateOptions;
 use leptos_router::hooks;
 use wasm_bindgen::JsValue;
 
-use crate::feedback::marks;
-use crate::feedback::marks::MarksWhileWriting;
-use crate::feedback::pending::PendingHere;
+use crate::comments::marks;
+use crate::comments::marks::MarksWhileWriting;
+use crate::comments::pending::PendingHere;
 use crate::projects::open_project::OpenProject;
 use crate::scenes::model::SceneId;
 use crate::shared::browser::route;
@@ -18,7 +18,7 @@ use crate::writing::focus;
 use crate::writing::going_back;
 use crate::writing::image_choice;
 use crate::writing::inspecting;
-use crate::writing::marked_feedback::MarkedFeedback;
+use crate::writing::marked_comments::MarkedComments;
 use crate::writing::placing;
 use crate::writing::pointer_and_keys;
 use crate::writing::question;
@@ -80,7 +80,7 @@ pub fn of_project(
         sharing::dialog(desk, project.get_value()),
         typewriter::typewriter_scrolling(desk),
         placing::placing(desk, project.get_value()),
-        MarkedFeedback::in_project(route::project_id(&project.get_value()), pending, desk).view(),
+        MarkedComments::in_project(route::project_id(&project.get_value()), pending, desk).view(),
     )
 }
 

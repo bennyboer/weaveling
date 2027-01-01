@@ -64,17 +64,17 @@ impl<B: Backend> Journey<B> {
             .to_owned()
     }
 
-    /// A draft on the whole of the copy by the guest of that session, begun once the feedback has let the guest in.
+    /// A draft on the whole of the copy by the guest of that session, begun once the comments have let the guest in.
     pub async fn drafted_as_guest(&self, session: &str, copy: &str, saying: &str) -> String {
-        self.heard_by_the_feedback(copy).await;
+        self.heard_by_the_comments(copy).await;
         let draft = json!({
             "about": { "kind": "reading_copy", "reading_copy": copy, "place": { "kind": "whole" } },
-            "comment": [{ "kind": "paragraph", "runs": [{ "kind": "text", "text": saying }] }],
+            "text": [{ "kind": "paragraph", "runs": [{ "kind": "text", "text": saying }] }],
         });
         for _ in 0..1_000 {
             let response = self
                 .server
-                .post("/api/feedback")
+                .post("/api/comments")
                 .clear_cookies()
                 .add_header(COOKIE, session)
                 .json(&draft)
@@ -85,13 +85,13 @@ impl<B: Backend> Journey<B> {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
 
-        panic!("the feedback should hear the guest joined, and take their draft")
+        panic!("the comments should hear the guest joined, and take their draft")
     }
 
     /// Submits the guest's drafts named together, as the client does.
     pub async fn submitted_as_guest(&self, session: &str, drafts: &[&str]) {
         self.server
-            .post("/api/feedback/submitted")
+            .post("/api/comments/submitted")
             .clear_cookies()
             .add_header(COOKIE, session)
             .json(&json!({ "drafts": drafts }))

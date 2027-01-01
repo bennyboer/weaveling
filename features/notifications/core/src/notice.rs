@@ -32,9 +32,9 @@ const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProjectLink(String);
 
-/// A piece of feedback, as the feedback feature names it.
+/// A comment, as the comments feature names it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct FeedbackLink(String);
+pub struct CommentLink(String);
 
 /// An invitation of guests, as the guests feature names it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -44,7 +44,7 @@ pub struct GuestInvitationLink(String);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ReadingCopyLink(String);
 
-/// A submission of feedback, as the feedback feature names it.
+/// A submission of comments, as the comments feature names it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SubmissionLink(String);
 
@@ -63,7 +63,7 @@ pub enum InvitedInto {
     Project { project: ProjectLink, role: Role },
 }
 
-/// What is shared with an account: which it is, and how it was named and until when it was open for feedback
+/// What is shared with an account: which it is, and how it was named and until when it was open for comments
 /// when it was shared.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shared {
@@ -81,7 +81,7 @@ pub enum Sharable {
 /// What a notice leads to, besides its project. Once the subject is gone, so are the notices about it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Subject {
-    Feedback(FeedbackLink),
+    Comment(CommentLink),
     GuestInvitation(GuestInvitationLink),
     Invitation(InvitationLink),
 }
@@ -108,21 +108,21 @@ pub enum About {
         role: Role,
         by: Option<AccountId>,
     },
-    /// Someone mentioned the account in a piece of feedback, given or replied.
+    /// Someone mentioned the account in a comment, given or replied.
     /// For an account that reads it as a guest, from outside the project, what is shared with it to read it in.
     Mentioned {
         project: ProjectLink,
-        feedback: FeedbackLink,
+        comment: CommentLink,
         by: AccountId,
         as_guest_in: Option<Sharable>,
         quote: Option<Quote>,
     },
-    /// Someone mentioned a guest without an account in a piece of feedback on what they joined, named as it was then.
+    /// Someone mentioned a guest without an account in a comment on what they joined, named as it was then.
     /// It is only ever mailed to the address the guest left, with the one-time token that signs them in once.
     GuestMentioned {
         guest: GuestLink,
         project: ProjectLink,
-        feedback: FeedbackLink,
+        comment: CommentLink,
         subject_name: String,
         token: String,
         by: Option<AccountId>,
@@ -146,9 +146,9 @@ pub enum About {
     /// A notice for someone else, about what the account did, could not be delivered to them.
     /// It comes to the account alone, by the bell, so it reaches them another way; `to` is whom it was for.
     NotDelivered { to: Undelivered, about: Box<About> },
-    /// Someone left feedback on something the account watches, a reading copy of a project:
+    /// Someone left comments on something the account watches, a reading copy of a project:
     /// one submission of theirs, counting its comments there.
-    FeedbackGiven {
+    CommentsGiven {
         project: ProjectLink,
         on: Sharable,
         submission: SubmissionLink,
@@ -161,7 +161,7 @@ pub enum About {
     /// For an account that reads it as a guest, from outside the project, what is shared with it to read it in.
     Replied {
         project: ProjectLink,
-        thread: FeedbackLink,
+        thread: CommentLink,
         submission: SubmissionLink,
         by: Option<AccountId>,
         by_a_guest: Option<GuestGiver>,
@@ -180,7 +180,7 @@ pub enum About {
     },
 }
 
-/// Whoever gave feedback as a guest to its project, as a notice of it names them:
+/// Whoever gave comments as a guest to its project, as a notice of it names them:
 /// a guest without an account by the name they went by as they gave it, where it is known,
 /// and an account outside the project by none, as the notice's `by` names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -269,7 +269,7 @@ pub enum NoticeEvent {
 /// `forget-old-notices` forgets one 30 days after it was dismissed.
 /// It forgets one never dismissed after 90 days, and one of a deleted project.
 /// `forget-notices-of-deleted-account` forgets every notice of a deleted account.
-/// `forget-notices-of-deleted-feedback` forgets the notices about deleted feedback.
+/// `forget-notices-of-deleted-comments` forgets the notices about deleted comments.
 /// `forget-notices-of-ended-invitation` forgets those about an ended invitation.
 /// `forget-notices-of-ended-guest-invitation` does the same for an invitation of guests.
 /// `forget-notices-of-forgotten-guest` forgets those for a guest who asked to be forgotten.
@@ -324,19 +324,19 @@ impl Display for ProjectLink {
     }
 }
 
-impl FeedbackLink {
+impl CommentLink {
     pub fn as_str(&self) -> &str {
         &self.0
     }
 }
 
-impl From<&str> for FeedbackLink {
+impl From<&str> for CommentLink {
     fn from(given: &str) -> Self {
         Self(given.to_owned())
     }
 }
 
-impl Display for FeedbackLink {
+impl Display for CommentLink {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         Display::fmt(&self.0, f)
     }
@@ -439,7 +439,7 @@ impl About {
             | Self::Mentioned { project, .. }
             | Self::GuestMentioned { project, .. }
             | Self::SharedWithYou { project, .. }
-            | Self::FeedbackGiven { project, .. }
+            | Self::CommentsGiven { project, .. }
             | Self::Replied { project, .. }
             | Self::Invited {
                 into: InvitedInto::Project { project, .. },
@@ -461,7 +461,7 @@ impl About {
             Self::RoleChanged { .. } => Some(NoticeKind::RoleChanged),
             Self::Mentioned { .. } => Some(NoticeKind::Mentioned),
             Self::SharedWithYou { .. } => Some(NoticeKind::SharedWithYou),
-            Self::FeedbackGiven { .. } => Some(NoticeKind::FeedbackGiven),
+            Self::CommentsGiven { .. } => Some(NoticeKind::CommentsGiven),
             Self::Replied { .. } => Some(NoticeKind::Replied),
             Self::Invited {
                 into: InvitedInto::Project { .. },
@@ -479,12 +479,16 @@ impl About {
     /// What it leads to besides its project, if anything.
     pub fn subject(&self) -> Option<Subject> {
         match self {
-            Self::RoleChanged { .. } | Self::FeedbackGiven { .. } => None,
-            Self::Mentioned { feedback, .. }
-            | Self::GuestMentioned { feedback, .. }
+            Self::RoleChanged { .. } | Self::CommentsGiven { .. } => None,
+            Self::Mentioned {
+                comment: comments, ..
+            }
+            | Self::GuestMentioned {
+                comment: comments, ..
+            }
             | Self::Replied {
-                thread: feedback, ..
-            } => Some(Subject::Feedback(feedback.clone())),
+                thread: comments, ..
+            } => Some(Subject::Comment(comments.clone())),
             Self::SharedWithYou { invitation, .. } => {
                 Some(Subject::GuestInvitation(invitation.clone()))
             }
@@ -500,7 +504,7 @@ impl About {
             Self::RoleChanged { .. }
             | Self::Mentioned { .. }
             | Self::SharedWithYou { .. }
-            | Self::FeedbackGiven { .. }
+            | Self::CommentsGiven { .. }
             | Self::Replied { .. }
             | Self::Invited { .. }
             | Self::NotDelivered { .. } => None,
@@ -546,7 +550,7 @@ impl About {
             Self::GuestMentioned {
                 guest,
                 project,
-                feedback,
+                comment: comments,
                 subject_name,
                 by,
                 quote,
@@ -554,7 +558,7 @@ impl About {
             } => Self::GuestMentioned {
                 guest,
                 project,
-                feedback,
+                comment: comments,
                 subject_name,
                 token: String::new(),
                 by,
@@ -562,7 +566,7 @@ impl About {
             },
             told @ (Self::RoleChanged { .. }
             | Self::Mentioned { .. }
-            | Self::FeedbackGiven { .. }
+            | Self::CommentsGiven { .. }
             | Self::Replied { .. }
             | Self::NotDelivered { .. }) => told,
         };
@@ -580,7 +584,7 @@ impl About {
             Self::RoleChanged { by, .. }
             | Self::GuestMentioned { by, .. }
             | Self::SharedWithYou { by, .. }
-            | Self::FeedbackGiven { by, .. }
+            | Self::CommentsGiven { by, .. }
             | Self::Replied { by, .. }
             | Self::Invited { by, .. } => by.as_ref(),
             Self::Mentioned { by, .. } => Some(by),
@@ -601,7 +605,7 @@ impl About {
             Self::RoleChanged { .. }
             | Self::Mentioned { .. }
             | Self::GuestMentioned { .. }
-            | Self::FeedbackGiven { .. }
+            | Self::CommentsGiven { .. }
             | Self::Replied { .. }
             | Self::NotDelivered { .. }
             | Self::Invited {
@@ -625,7 +629,7 @@ impl About {
             Self::RoleChanged { .. }
             | Self::Mentioned { .. }
             | Self::SharedWithYou { .. }
-            | Self::FeedbackGiven { .. }
+            | Self::CommentsGiven { .. }
             | Self::Replied { .. }
             | Self::NotDelivered { .. }
             | Self::Invited { .. } => true,
@@ -636,7 +640,7 @@ impl About {
         match self {
             Self::RoleChanged { by, .. }
             | Self::SharedWithYou { by, .. }
-            | Self::FeedbackGiven { by, .. }
+            | Self::CommentsGiven { by, .. }
             | Self::Replied { by, .. }
             | Self::Invited { by, .. } => by.iter().collect(),
             Self::GuestMentioned { by, quote, .. } => by
@@ -939,7 +943,7 @@ mod tests {
         // given: ada's mention, quoting a comment that mentions bo and a guest
         let about = About::Mentioned {
             project: ProjectLink::from("project_1"),
-            feedback: FeedbackLink::from("feedback_1"),
+            comment: CommentLink::from("comment_1"),
             by: AccountId::from("account_ada"),
             as_guest_in: None,
             quote: Some(Quote {

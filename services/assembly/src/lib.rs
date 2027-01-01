@@ -33,8 +33,8 @@ use axum::{middleware, routing};
 use boards_wiring::BoardFeature;
 use chores::InMemoryChoreLeases;
 use clock::Clock;
+use comments_wiring::CommentsFeature;
 use eventsourcing::Agent;
-use feedback_wiring::FeedbackFeature;
 use guests_wiring::RecognisingGuests;
 use ideas_wiring::IdeaFeature;
 use live::Topics;
@@ -205,9 +205,9 @@ impl Adapters {
                 }
             })
             .await?,
-            wiring::assemble_adjusted::<FeedbackFeature>(&storage, &context, |ports| {
-                feedback_wiring::Ports {
-                    giving_feedback: limits.giving_feedback,
+            wiring::assemble_adjusted::<CommentsFeature>(&storage, &context, |ports| {
+                comments_wiring::Ports {
+                    commenting: limits.commenting,
                     ..ports
                 }
             })

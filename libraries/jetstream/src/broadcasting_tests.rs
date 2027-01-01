@@ -33,7 +33,7 @@ async fn what_one_instance_broadcasts_reaches_every_instance_in_order() {
         .expect("the test's NATS should be reachable");
     let first = NatsBroadcasting::new(&bench.jetstream);
     let second = NatsBroadcasting::new(&other_instance);
-    let given = Topic::named("feedback-given");
+    let given = Topic::named("comments-given");
     let mut first_heard = first.hear(given).await.expect("the topic is heard");
     let mut second_heard = second.hear(given).await.expect("the topic is heard");
     let mut other_heard = second
@@ -80,7 +80,7 @@ async fn what_is_broadcast_is_neither_kept_nor_heard_by_a_listener() {
         .expect("the consumers should be declarable");
     // and: an instance hearing a topic
     let broadcasting = NatsBroadcasting::new(&bench.jetstream);
-    let given = Topic::named("feedback-given");
+    let given = Topic::named("comments-given");
     let mut heard = broadcasting.hear(given).await.expect("the topic is heard");
 
     // when: something is broadcast on the topic

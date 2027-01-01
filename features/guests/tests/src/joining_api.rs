@@ -473,7 +473,7 @@ async fn what_an_account_joined_is_shared_with_it_until_it_is_deleted_closed_or_
     // and: nobody else finds it shared with them
     assert_eq!(joined_by(&guests, "account_otto").await, vec![]);
 
-    // when: the loom is renamed, and its copy closes for feedback
+    // when: the loom is renamed, and its copy closes for comments
     guests
         .core
         .remember_project_name(None, "project_loom", "The Great Loom", Version::of(2))

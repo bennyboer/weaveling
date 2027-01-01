@@ -19,7 +19,7 @@ async fn with_accounts_every_store_kept_in_memory_joins_the_snapshots_under_a_na
         "accounts/secrets",
         "assets/contents",
         "blocks/catalog",
-        "feedback/feedback",
+        "comments/comments",
         "guests/sessions",
         "invitations/keys",
         "members/catalog",

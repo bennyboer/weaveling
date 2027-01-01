@@ -4,7 +4,7 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use web_sys::{ScrollIntoViewOptions, ScrollLogicalPosition};
 
-use crate::feedback::column::Commenting;
+use crate::comments::column::Commenting;
 use crate::outline::model::SectionId;
 use crate::readings::model::{OutlinedSection, Work};
 use crate::shared::components::drawer;

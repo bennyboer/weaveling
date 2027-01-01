@@ -2,8 +2,8 @@ use leptos::prelude::*;
 use leptos::{IntoView, html};
 
 use crate::assets::service as assets;
-use crate::feedback::column::Commenting;
-use crate::feedback::model::ReadingCopyPlace;
+use crate::comments::column::Commenting;
+use crate::comments::model::ReadingCopyPlace;
 use crate::outline::model::SectionId;
 use crate::readings::comment_here::CommentHere;
 use crate::readings::model::{Block, FigureSize, Marks, Run, Work};
@@ -93,7 +93,7 @@ fn section_part(
     commenting: Commenting,
 ) -> impl IntoView + use<> {
     let named = speech::say_with(
-        "feedback-comment-on-section",
+        "comments-comment-on-section",
         &[("section", title.as_str().into())],
     );
 
@@ -122,7 +122,7 @@ fn scene_part(
             .attr("data-scene", marked)
             .child((
                 CommentHere::on(place, commenting)
-                    .view(speech::say("feedback-comment-on-this-scene")),
+                    .view(speech::say("comments-comment-on-this-scene")),
                 move || {
                     text.get().map(|told| {
                         crate::readings::work_text::blocks_of(told.blocks().to_vec(), &[])

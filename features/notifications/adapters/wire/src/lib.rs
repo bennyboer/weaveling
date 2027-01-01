@@ -19,7 +19,7 @@ pub fn to_about_dto(about: &About) -> AboutDTO {
             as_guest_in,
         } => AboutDTO::Replied {
             project: project.to_string(),
-            feedback: thread.to_string(),
+            comment: thread.to_string(),
             submission: submission.to_string(),
             by: by.as_ref().map(ToString::to_string),
             by_a_guest: by_a_guest.as_ref().map(|guest| GuestGiverDTO {
@@ -29,14 +29,14 @@ pub fn to_about_dto(about: &About) -> AboutDTO {
                 Sharable::ReadingCopy(copy) => SharedDTO::ReadingCopy(copy.to_string()),
             }),
         },
-        About::FeedbackGiven {
+        About::CommentsGiven {
             project,
             on: Sharable::ReadingCopy(copy),
             submission,
             comments,
             by,
             by_a_guest,
-        } => AboutDTO::FeedbackGiven {
+        } => AboutDTO::CommentsGiven {
             project: project.to_string(),
             subject: SharedDTO::ReadingCopy(copy.to_string()),
             submission: submission.to_string(),
@@ -48,13 +48,13 @@ pub fn to_about_dto(about: &About) -> AboutDTO {
         },
         About::Mentioned {
             project,
-            feedback,
+            comment: comments,
             by,
             as_guest_in,
             ..
         } => AboutDTO::Mentioned {
             project: project.to_string(),
-            feedback: feedback.to_string(),
+            comment: comments.to_string(),
             by: by.to_string(),
             subject: as_guest_in.as_ref().map(|shared| match shared {
                 Sharable::ReadingCopy(copy) => SharedDTO::ReadingCopy(copy.to_string()),
@@ -62,13 +62,13 @@ pub fn to_about_dto(about: &About) -> AboutDTO {
         },
         About::GuestMentioned {
             project,
-            feedback,
+            comment: comments,
             subject_name,
             by,
             ..
         } => AboutDTO::GuestMentioned {
             project: project.to_string(),
-            feedback: feedback.to_string(),
+            comment: comments.to_string(),
             subject_name: subject_name.clone(),
             by: by.as_ref().map(ToString::to_string),
         },

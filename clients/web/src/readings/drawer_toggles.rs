@@ -1,17 +1,17 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::feedback::column as feedback;
-use crate::feedback::column::Commenting;
+use crate::comments::column as comments;
+use crate::comments::column::Commenting;
 use crate::readings::contents::CONTENTS;
 use crate::shared::components::drawer::Drawer;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::speech;
 
-/// On a phone the contents, and a copy's feedback, open from the status bar, as no tab may lie over the text.
-/// Where the drawers' edges hold no tab, as on a phone, the contents and a copy's feedback open from a bar above the text,
-/// each named, and the feedback with how much of it is not done yet.
+/// On a phone the contents, and a copy's comments, open from the status bar, as no tab may lie over the text.
+/// Where the drawers' edges hold no tab, as on a phone, the contents and a copy's comments open from a bar above the text,
+/// each named, and the comments with how much of it is not done yet.
 pub(crate) fn toggles(rail: Drawer, said: Option<(Drawer, Commenting)>) -> impl IntoView {
     html::div().class("drawer-toggles").child((
         DrawerToggle {
@@ -25,8 +25,8 @@ pub(crate) fn toggles(rail: Drawer, said: Option<(Drawer, Commenting)>) -> impl 
         said.map(|(said, commenting)| {
             DrawerToggle {
                 drawer: said,
-                named: "feedback",
-                controls: feedback::FEEDBACK,
+                named: "comments",
+                controls: comments::COMMENTS,
                 icon: Icon::Comment,
                 counted: Signal::derive(move || commenting.not_done()),
             }

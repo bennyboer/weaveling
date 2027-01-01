@@ -1,0 +1,122 @@
+use async_trait::async_trait;
+use eventsourcing::AccountId;
+use std::str::FromStr;
+
+use comments_contract::{
+    CommentEventDTO, DELETED, STOPPED_WATCHING, SUBMITTED, SubjectDTO, WATCHED, WatchesEventDTO,
+};
+use comments_core::{CommentId, CommentsCore};
+use inbox::KeptHandler;
+use messaging::{Failure, Handler, Message, WithoutInbox};
+use transactions::Transaction;
+
+/// Keeps who watches what in the list as each account's watches leave it, read back from them,
+/// apart from the transaction they changed in.
+pub struct CatalogueWatchesListener {
+    comments: CommentsCore,
+}
+
+impl CatalogueWatchesListener {
+    pub fn new(comments: CommentsCore) -> Self {
+        Self { comments }
+    }
+}
+
+#[async_trait]
+impl KeptHandler for CatalogueWatchesListener {
+    const NAME: &'static str = "catalogue-watches";
+    const LISTENS_TO: &'static [&'static str] = &[WATCHED, STOPPED_WATCHING];
+
+    async fn take_in(
+        &self,
+        transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        let told = eventpublishing::published_in::<WatchesEventDTO>(message)?;
+        let account = AccountId::from(told.aggregate.id.as_str());
+        self.comments
+            .catalogue_watches(Some(transaction), &account)
+            .await?;
+
+        Ok(())
+    }
+}
+
+/// Who gave a piece, as a published message names an account.
+const AN_ACCOUNT: &str = "account";
+
+/// Starts whoever gave a piece watching its thread as it is submitted, so they are told of the replies on it:
+/// a comment's own thread, or the thread a reply was sent in. Anyone but an account watches nothing.
+pub struct WatchThreadsWrittenInListener {
+    comments: CommentsCore,
+}
+
+impl WatchThreadsWrittenInListener {
+    pub fn new(comments: CommentsCore) -> Self {
+        Self { comments }
+    }
+}
+
+#[async_trait]
+impl KeptHandler for WatchThreadsWrittenInListener {
+    const NAME: &'static str = "comments-watch-threads-written-in";
+    const LISTENS_TO: &'static [&'static str] = &[SUBMITTED];
+
+    async fn take_in(
+        &self,
+        transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        let told = eventpublishing::published_in::<CommentEventDTO>(message)?;
+        let CommentEventDTO::Submitted { submission } = told.event.body else {
+            return Err("this tells of no comments submitted".into());
+        };
+        let (AN_ACCOUNT, Some(writer), Some(submission)) =
+            (told.agent.kind.as_str(), told.agent.id, submission)
+        else {
+            return Ok(());
+        };
+        let thread = match SubjectDTO::listed(&submission.subject)
+            .ok()
+            .and_then(|mut subjects| subjects.pop())
+        {
+            Some(SubjectDTO::Comment(root)) => root,
+            Some(SubjectDTO::ReadingCopy(_)) => told.aggregate.id,
+            None => return Err("a submission tells no subject it was given on".into()),
+        };
+        let thread = CommentId::from_str(&thread)
+            .map_err(|_| "a submission names no piece as its thread")?;
+
+        Ok(self
+            .comments
+            .watch_thread_written_in(Some(transaction), thread, &AccountId::from(writer))
+            .await?)
+    }
+}
+
+/// Ends every watch on the thread of a piece deleted, so nobody keeps watching a thread that is gone.
+/// An erased piece keeps its place and its replies, and its thread its watchers.
+pub struct StopWatchingDeletedThreadsListener {
+    comments: CommentsCore,
+}
+
+impl StopWatchingDeletedThreadsListener {
+    pub fn new(comments: CommentsCore) -> Self {
+        Self { comments }
+    }
+}
+
+#[async_trait]
+impl Handler for StopWatchingDeletedThreadsListener {
+    const NAME: &'static str = "comments-stop-watching-deleted-threads";
+    const LISTENS_TO: &'static [&'static str] = &[DELETED];
+    const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Sweep;
+
+    async fn take_in(&self, message: &Message) -> Result<(), Failure> {
+        let told = eventpublishing::published_in::<CommentEventDTO>(message)?;
+        let piece =
+            CommentId::from_str(&told.aggregate.id).map_err(|_| "the message names no comment")?;
+
+        Ok(self.comments.stop_watching_thread_of(piece).await?)
+    }
+}

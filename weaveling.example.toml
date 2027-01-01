@@ -207,7 +207,7 @@
 # uploading = { most = 100, per = "1h" }
 #
 # Drafts and replies begun. A guest is counted like an account.
-# giving_feedback = { most = 300, per = "1h" }
+# commenting = { most = 300, per = "1h" }
 #
 # People invited, into projects and to reading copies each. The two are
 # counted apart.

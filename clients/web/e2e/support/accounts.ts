@@ -221,12 +221,12 @@ export type Noticed = {
     | {
         kind: "mentioned";
         project: string;
-        feedback: string;
+        comment: string;
         by: string;
         subject?: { kind: "reading-copy"; id: string };
       }
     | {
-        kind: "feedback-given";
+        kind: "comments-given";
         project: string;
         subject: { kind: "reading-copy"; id: string };
         submission: string;
@@ -237,7 +237,7 @@ export type Noticed = {
     | {
         kind: "replied";
         project: string;
-        feedback: string;
+        comment: string;
         submission: string;
         by?: string;
         by_a_guest?: { name?: string };

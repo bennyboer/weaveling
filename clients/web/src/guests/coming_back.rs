@@ -2,8 +2,8 @@ use guests_contract::{CameBackDTO, SubjectDTO, refused};
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
 
-use crate::feedback::service as feedback;
-use crate::feedback::service::Asked;
+use crate::comments::service as comments;
+use crate::comments::service::Asked;
 use crate::guests::menu;
 use crate::guests::reading;
 use crate::guests::service;
@@ -33,7 +33,7 @@ pub fn came_back_page(token: String) -> impl IntoView {
 }
 
 /// The page a link a mail carried leads to, signing the guest in once: welcomed as on their own link,
-/// offered the piece of feedback the link leads to, if any; or told it works no more,
+/// offered the comment the link leads to, if any; or told it works no more,
 /// as it works once and only for a while.
 pub fn signed_in_once_page(token: String, leads_to: Option<String>) -> impl IntoView {
     crate::guests::coming_back::welcome_page("guest-sign-in-nowhere", leads_to, async move {
@@ -41,7 +41,7 @@ pub fn signed_in_once_page(token: String, leads_to: Option<String>) -> impl Into
     })
 }
 
-/// Welcomes a guest as the link followed answers, offered the piece of feedback it leads to, if any,
+/// Welcomes a guest as the link followed answers, offered the comment it leads to, if any,
 /// or says why it does not let them in, a link leading nowhere told so in the words given.
 fn welcome_page(
     nowhere: &'static str,
@@ -57,7 +57,7 @@ struct WelcomePage {
     back: RwSignal<Back>,
     /// What a link leading nowhere is told with.
     nowhere: &'static str,
-    /// The piece of feedback the link leads to, if any.
+    /// The comment the link leads to, if any.
     leads_to: StoredValue<Option<String>>,
 }
 
@@ -117,8 +117,8 @@ impl WelcomePage {
     }
 }
 
-/// Welcomes a guest back, with the way into what they read, at the piece of feedback the link leads to, if any,
-/// and the drafts of theirs waiting there, as the feedback counts them;
+/// Welcomes a guest back, with the way into what they read, at the comment the link leads to, if any,
+/// and the drafts of theirs waiting there, as the comments count them;
 /// and, for whoever followed a link not theirs, a way to leave on this device.
 #[derive(Clone, Copy)]
 struct Welcome {
@@ -134,7 +134,7 @@ impl Welcome {
         let SubjectDTO::ReadingCopy(copy) = came_back.subject.clone();
         task::spawn_local(async move {
             let asked = Asked::in_reading_copy(&ReadingCopyId::from(copy));
-            if let Ok(drafts) = feedback::drafts(&asked).await {
+            if let Ok(drafts) = comments::drafts(&asked).await {
                 _ = waiting.try_set(drafts.len());
             }
         });

@@ -42,7 +42,7 @@ invitations-core = { version = "0.1.0", path = "../../features/invitations/core"
 projects-core = { version = "0.1.0", path = "../../features/projects/core", package = "weaveling-projects-core" }
 readings-core = { version = "0.1.0", path = "../../features/readings/core", package = "weaveling-readings-core" }
 scenes-core = { version = "0.1.0", path = "../../features/scenes/core", package = "weaveling-scenes-core" }
-feedback-core = { version = "0.1.0", path = "../../features/feedback/core", package = "weaveling-feedback-core" }
+comments-core = { version = "0.1.0", path = "../../features/comments/core", package = "weaveling-comments-core" }
 assets-core = { version = "0.1.0", path = "../../features/assets/core", package = "weaveling-assets-core" }
 accounts-rest = { version = "0.1.0", path = "../../features/accounts/adapters/rest", package = "weaveling-accounts-rest" }
 rebuilds-wiring = { version = "0.1.0", path = "../../features/rebuilds/wiring", package = "weaveling-rebuilds-wiring" }
@@ -62,7 +62,7 @@ projects-wiring = { version = "0.1.0", path = "../../features/projects/wiring", 
 statistics-wiring = { version = "0.1.0", path = "../../features/statistics/wiring", package = "weaveling-statistics-wiring" }
 trash-wiring = { version = "0.1.0", path = "../../features/trash/wiring", package = "weaveling-trash-wiring" }
 readings-wiring = { version = "0.1.0", path = "../../features/readings/wiring", package = "weaveling-readings-wiring" }
-feedback-wiring = { version = "0.1.0", path = "../../features/feedback/wiring", package = "weaveling-feedback-wiring" }
+comments-wiring = { version = "0.1.0", path = "../../features/comments/wiring", package = "weaveling-comments-wiring" }
 assets-wiring = { version = "0.1.0", path = "../../features/assets/wiring", package = "weaveling-assets-wiring" }
 runtime = { version = "0.1.0", path = "../../libraries/runtime", package = "weaveling-runtime" }
 
@@ -93,7 +93,7 @@ postgres = [
     "statistics-wiring/postgres",
     "trash-wiring/postgres",
     "readings-wiring/postgres",
-    "feedback-wiring/postgres",
+    "comments-wiring/postgres",
     "assets-wiring/postgres",
 ]
 sqlite = [
@@ -118,7 +118,7 @@ sqlite = [
     "statistics-wiring/sqlite",
     "trash-wiring/sqlite",
     "readings-wiring/sqlite",
-    "feedback-wiring/sqlite",
+    "comments-wiring/sqlite",
     "assets-wiring/sqlite",
 ]
 

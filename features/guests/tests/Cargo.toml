@@ -36,7 +36,7 @@ transactions = { version = "0.1.0", path = "../../../libraries/transactions", pa
 
 accounts-contract = { version = "0.1.0", path = "../../accounts/contract", package = "weaveling-accounts-contract" }
 blocks-contract = { version = "0.1.0", path = "../../blocks/contract", package = "weaveling-blocks-contract" }
-feedback-contract = { version = "0.1.0", path = "../../feedback/contract", package = "weaveling-feedback-contract" }
+comments-contract = { version = "0.1.0", path = "../../comments/contract", package = "weaveling-comments-contract" }
 guests-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-guests-catalog" }
 guests-contract = { version = "0.1.0", path = "../contract", package = "weaveling-guests-contract" }
 guests-core = { version = "0.1.0", path = "../core", package = "weaveling-guests-core" }

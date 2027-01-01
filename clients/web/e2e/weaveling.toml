@@ -36,7 +36,7 @@ most = 100000
 [limits.uploading]
 most = 100000
 
-[limits.giving_feedback]
+[limits.commenting]
 most = 100000
 
 [limits.inviting]

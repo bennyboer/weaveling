@@ -2197,7 +2197,7 @@ fn the_limits_are_read_from_the_file_and_a_variable_wins_over_them() {
          tries = { signing_in = 8 }\n\
          [limits.making_reading_copies]\nmost = 3\n\
          [limits.uploading]\nper = \"10min\"\n\
-         [limits.giving_feedback]\nmost = 6\nper = \"30s\"\n\
+         [limits.commenting]\nmost = 6\nper = \"30s\"\n\
          [limits.inviting]\nmost = 7\nper = \"2h\"\n",
     );
 
@@ -2219,7 +2219,7 @@ fn the_limits_are_read_from_the_file_and_a_variable_wins_over_them() {
                 most: 100,
                 per: time::Duration::minutes(10),
             },
-            giving_feedback: RateLimit {
+            commenting: RateLimit {
                 most: 6,
                 per: time::Duration::seconds(30),
             },
@@ -2264,7 +2264,7 @@ fn the_limits_are_read_from_the_file_and_a_variable_wins_over_them() {
     );
     assert_eq!(limits.projects_each_account, 7);
     assert_eq!(limits.largest_request, 2 * 1024 * 1024);
-    assert_eq!(limits.giving_feedback.most, 6);
+    assert_eq!(limits.commenting.most, 6);
     assert_eq!(limits.reading_copies_each_project, 12);
     assert_eq!(limits.scenes_each_project, 50);
     // and: a tries limit set keeps how long its waits grow
@@ -2301,7 +2301,7 @@ fn a_limit_of_nought_unreadable_or_over_a_stretch_longer_than_a_day_is_refused_n
         (WEAVELING_LIMITS_LARGEST_REQUEST, "1024"),
         (WEAVELING_LIMITS_PROJECTS_EACH_ACCOUNT, "0"),
         (WEAVELING_LIMITS_INVITING_PER, "2d"),
-        (WEAVELING_LIMITS_GIVING_FEEDBACK_PER, "0s"),
+        (WEAVELING_LIMITS_COMMENTING_PER, "0s"),
         (WEAVELING_LIMITS_MAKING_READING_COPIES_PER, "soon"),
         (WEAVELING_LIMITS_SCENES_EACH_PROJECT, "many"),
         (WEAVELING_LIMITS_EACH_IP_ADDRESS_PER, "2d"),

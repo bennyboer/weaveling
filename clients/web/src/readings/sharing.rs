@@ -13,7 +13,7 @@ pub enum ChosenAtFirst {
     Scene(SceneId),
 }
 
-/// How long a copy is open for reading and feedback, as chosen.
+/// How long a copy is open for reading and comments, as chosen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpenFor {
     Days(i64),
@@ -21,7 +21,7 @@ pub enum OpenFor {
     Until(Date),
 }
 
-/// How long a copy is kept before it is deleted with its feedback, as chosen.
+/// How long a copy is kept before it is deleted with its comments, as chosen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeptFor {
     Days(i64),

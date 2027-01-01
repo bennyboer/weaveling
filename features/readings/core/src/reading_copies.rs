@@ -36,7 +36,7 @@ pub struct ListedReadingCopy {
     pub maker: Option<String>,
     pub made_at: OffsetDateTime,
     pub extent: Extent,
-    /// Until when its readers may read it and give feedback; none for no end.
+    /// Until when its readers may read it and give comments; none for no end.
     pub open_until: Option<OffsetDateTime>,
     /// When it is deleted for good; none to keep it.
     pub deleted_on: Option<OffsetDateTime>,

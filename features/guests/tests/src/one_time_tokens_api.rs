@@ -3,7 +3,7 @@ use axum_test::TestResponse;
 use clock::Clock;
 use std::sync::Arc;
 
-use feedback_contract::MENTIONED;
+use comments_contract::MENTIONED;
 use guests_contract::{
     CameBackDTO, ComeBackRequest, GuestMentionToldDTO, JoinAsGuestRequest, JoinedGuestDTO,
     MENTION_TOLD, MentionQuoteDTO, MentionQuotedDTO, SubjectDTO, purpose, refused,
@@ -259,7 +259,7 @@ async fn a_guest_not_consenting_without_an_address_shut_out_or_not_there_is_mail
     assert_eq!(mailed, [false, false, false, false]);
 }
 
-/// The feedback telling that ada's piece mentions the guests, by their ids.
+/// The comments telling that ada's piece mentions the guests, by their ids.
 fn ada_mentioned(guests: &[&GuestId]) -> Message {
     Message::opening(
         RoutingKey::parse(MENTIONED).expect("a declared key"),
@@ -270,7 +270,7 @@ fn ada_mentioned(guests: &[&GuestId]) -> Message {
                 "accounts": ["account_bea"],
                 "guests": guests.iter().map(ToString::to_string).collect::<Vec<_>>(),
             },
-            "aggregate": { "id": "feedback_1", "kind": "feedback", "version": 3 },
+            "aggregate": { "id": "comment_1", "kind": "comment", "version": 3 },
             "agent": { "kind": "account", "id": "account_ada" },
             "occurred_at": "2023-11-14T22:13:20Z",
             "context": { "project": "project_loom" },
@@ -328,7 +328,7 @@ async fn a_guest_mentioned_is_told_the_quote_each_guest_in_it_named_as_they_join
         ],
     });
 
-    // when: the feedback tells that ada's piece mentions her, quoting it
+    // when: the comments tells that ada's piece mentions her, quoting it
     let told = told_of(&guests, &mention).await;
 
     // then: she is told the quote, herself by her name, a guest never heard of unnamed, bea by her account
@@ -360,7 +360,7 @@ async fn a_guest_mentioned_is_told_with_a_token_that_signs_them_in_once_and_nobo
     .await;
     let jonas = joined(&guests, "Jonas", Some("jonas@example.org"), &[]).await;
 
-    // when: the feedback tells that ada's piece mentions them both
+    // when: the comments tells that ada's piece mentions them both
     let told = told_of(&guests, &ada_mentioned(&[&priya, &jonas])).await;
 
     // then: priya alone is told, at her address, of ada's piece on the loom's copy, by its name,
@@ -372,7 +372,7 @@ async fn a_guest_mentioned_is_told_with_a_token_that_signs_them_in_once_and_nobo
         (
             mail.guest.as_str(),
             mail.email.as_str(),
-            mail.feedback.as_str(),
+            mail.comment.as_str(),
             mail.project.as_str(),
             &mail.subject,
             mail.subject_name.as_str(),
@@ -382,7 +382,7 @@ async fn a_guest_mentioned_is_told_with_a_token_that_signs_them_in_once_and_nobo
         (
             priya.to_string().as_str(),
             "priya@example.org",
-            "feedback_1",
+            "comment_1",
             "project_loom",
             &SubjectDTO::ReadingCopy("copy_loom".to_owned()),
             "Chapters 1–3",

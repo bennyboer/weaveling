@@ -1,6 +1,6 @@
 use time::OffsetDateTime;
 
-use crate::feedback::model::FeedbackId;
+use crate::comments::model::CommentId;
 use crate::guests::model::Subject;
 use crate::invitations::to_you::InvitationToYou;
 use crate::members::listed::Role;
@@ -15,7 +15,7 @@ pub struct News {
     pub project_name: Option<String>,
     pub by: Option<String>,
     pub by_name: Option<String>,
-    /// Whether whoever it is from gave feedback as a guest to its project, so they are named as one.
+    /// Whether whoever it is from gave comments as a guest to its project, so they are named as one.
     pub by_a_guest: bool,
     pub told: Told,
 }
@@ -26,16 +26,16 @@ pub enum Told {
     RoleChanged {
         role: Role,
     },
-    /// Someone mentioned the account in a piece of feedback, which can be opened on its own page;
+    /// Someone mentioned the account in a comment, which can be opened on its own page;
     /// for an account outside the project, in the subject shared with it that it reads the piece in.
     Mentioned {
         project: String,
-        feedback: FeedbackId,
+        comment: CommentId,
         subject: Option<Subject>,
     },
-    /// Someone left feedback on a reading copy the account watches, in one submission,
+    /// Someone left comments on a reading copy the account watches, in one submission,
     /// leading to the copy.
-    FeedbackGiven {
+    CommentsGiven {
         project: String,
         copy: String,
         comments: u32,
@@ -45,7 +45,7 @@ pub enum Told {
     /// for an account outside the project, in the subject shared with it that it reads the thread in.
     Replied {
         project: String,
-        feedback: FeedbackId,
+        comment: CommentId,
         subject: Option<Subject>,
         by_a_guest: Option<GuestGiver>,
     },
@@ -63,7 +63,7 @@ pub enum Told {
     },
 }
 
-/// Whoever gave feedback as a guest to its project: a guest without an account by the name they went by,
+/// Whoever gave comments as a guest to its project: a guest without an account by the name they went by,
 /// where it is known, and an account outside the project by none, as the notice's names name it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuestGiver {
@@ -71,10 +71,10 @@ pub struct GuestGiver {
 }
 
 impl Told {
-    /// Whoever gave the feedback it tells of, where they are a guest to its project.
+    /// Whoever gave the comments it tells of, where they are a guest to its project.
     pub fn by_a_guest(&self) -> Option<&GuestGiver> {
         match self {
-            Self::FeedbackGiven { by_a_guest, .. } | Self::Replied { by_a_guest, .. } => {
+            Self::CommentsGiven { by_a_guest, .. } | Self::Replied { by_a_guest, .. } => {
                 by_a_guest.as_ref()
             }
             Self::RoleChanged { .. }
@@ -114,7 +114,7 @@ pub enum Group {
     Invitations,
     Shared,
     Mentions,
-    Feedback,
+    Comment,
     Replies,
     Roles,
 }
@@ -125,7 +125,7 @@ impl Group {
         Group::Invitations,
         Group::Shared,
         Group::Mentions,
-        Group::Feedback,
+        Group::Comment,
         Group::Replies,
         Group::Roles,
     ];
@@ -148,9 +148,9 @@ impl Notice {
                 ..
             }) => Group::Shared,
             Self::News(News {
-                told: Told::FeedbackGiven { .. },
+                told: Told::CommentsGiven { .. },
                 ..
-            }) => Group::Feedback,
+            }) => Group::Comment,
             Self::News(News {
                 told: Told::Replied { .. },
                 ..

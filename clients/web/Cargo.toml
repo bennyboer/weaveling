@@ -106,7 +106,7 @@ notifications-contract = { version = "0.1.0", path = "../../features/notificatio
 projects-contract = { version = "0.1.0", path = "../../features/projects/contract", package = "weaveling-projects-contract" }
 guests-contract = { version = "0.1.0", path = "../../features/guests/contract", package = "weaveling-guests-contract" }
 readings-contract = { version = "0.1.0", path = "../../features/readings/contract", package = "weaveling-readings-contract" }
-feedback-contract = { version = "0.1.0", path = "../../features/feedback/contract", package = "weaveling-feedback-contract" }
+comments-contract = { version = "0.1.0", path = "../../features/comments/contract", package = "weaveling-comments-contract" }
 statistics-contract = { version = "0.1.0", path = "../../features/statistics/contract", package = "weaveling-statistics-contract" }
 
 [features]

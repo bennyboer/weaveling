@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use futures_util::{Stream, StreamExt};
 use thiserror::Error;
 
-/// The name of a topic, saying what it carries, such as `feedback-given`,
+/// The name of a topic, saying what it carries, such as `comments-given`,
 /// and, for a kind of topic each feature has its own of, whose it is, such as `access` of `ideas`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Topic {

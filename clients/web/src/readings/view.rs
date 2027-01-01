@@ -3,12 +3,12 @@ use leptos::{IntoView, html};
 use live_contract::FrameDTO;
 use readings_contract::WorkChangeDTO;
 
-use crate::feedback::column::Allowed;
-use crate::feedback::column::Commenting;
-use crate::feedback::column::FeedbackColumn;
-use crate::feedback::column::ReadingCopyShown;
-use crate::feedback::marks as feedback_marks;
-use crate::feedback::mentioning::Mentionable;
+use crate::comments::column::Allowed;
+use crate::comments::column::Commenting;
+use crate::comments::column::CommentsColumn;
+use crate::comments::column::ReadingCopyShown;
+use crate::comments::marks as comments_marks;
+use crate::comments::mentioning::Mentionable;
 use crate::projects::model::ProjectId;
 use crate::projects::open_project::OpenProject;
 use crate::readings::comment_on_live;
@@ -39,11 +39,11 @@ pub(crate) use crate::readings::work_text::safe_link;
 const CONTENTS_KEPT: &str = "weaveling.reading-contents";
 /// Where how the text reads is kept on this device, for every work read here, the live one, a copy and the guest's view alike.
 const SET_UP_KEPT: &str = "reading";
-/// Where whether a copy's feedback was left open is kept.
-pub(crate) const FEEDBACK_KEPT: &str = "weaveling.reading-feedback";
+/// Where whether a copy's comments were left open is kept.
+pub(crate) const COMMENTS_KEPT: &str = "weaveling.reading-comments";
 /// Where the contents lie over the text, as on a phone, they start closed.
 const LYING_OVER_THE_TEXT: &str = "(width <= 60rem)";
-/// Where the contents and a copy's feedback do not both fit beside the text, the feedback starts closed.
+/// Where the contents and a copy's comments do not both fit beside the text, the comments starts closed.
 const ROOM_FOR_BOTH: &str = "(width > 82.5rem)";
 
 /// The work to read: the live work, or a reading copy of it.
@@ -57,7 +57,7 @@ pub fn reading_view(
 }
 
 /// The guest's view of the one reading copy they joined: its name above the text, the contents,
-/// and their own feedback on it, with nothing of the project around it.
+/// and their own comments on it, with nothing of the project around it.
 pub fn guest_reading_view(copy: ReadingCopyId, copy_gone: RwSignal<bool>) -> impl IntoView {
     ReadingView::as_a_guest(copy, copy_gone).view()
 }
@@ -70,7 +70,7 @@ struct Project {
 }
 
 /// A work as it is read: the live work or a reading copy of it, between the contents on the left
-/// and, in a copy, its feedback on the right.
+/// and, in a copy, its comments on the right.
 /// Built once, it reads the copy, or follows the live work as it is written.
 #[derive(Clone, Copy)]
 struct ReadingView {
@@ -84,13 +84,13 @@ struct ReadingView {
     /// The reading copy read, as it is listed.
     chosen: RwSignal<Option<ListedReadingCopy>>,
     rail: Drawer,
-    /// The drawer of a copy's feedback.
+    /// The drawer of a copy's comments.
     said: Drawer,
     commenting: Commenting,
     allowed: Allowed,
     set_up: SetUp,
     progress: Option<Progress>,
-    /// Whether feedback is marked in the text, switched below it; offered in a copy only.
+    /// Whether comments are marked in the text, switched below it; offered in a copy only.
     marks: Option<Switch>,
 }
 
@@ -125,7 +125,7 @@ impl ReadingView {
         });
         let marks = reading_copy
             .is_some()
-            .then(|| feedback_marks::marks_shown(feedback_marks::KEPT_WHILE_READING));
+            .then(|| comments_marks::marks_shown(comments_marks::KEPT_WHILE_READING));
         let allowed = Allowed::in_project(&slug);
         let commenting = match &reading_copy {
             Some(reading_copy) => {
@@ -166,7 +166,7 @@ impl ReadingView {
             gone: copy_gone,
         }
         .read();
-        let marks = feedback_marks::marks_shown(feedback_marks::KEPT_WHILE_READING);
+        let marks = comments_marks::marks_shown(comments_marks::KEPT_WHILE_READING);
 
         Self {
             project: None,
@@ -206,7 +206,7 @@ impl ReadingView {
         }
     }
 
-    /// The work read in its project: the switcher above it, and on the live work the copy to make for feedback begun.
+    /// The work read in its project: the switcher above it, and on the live work the copy to make for comments begun.
     fn in_the_project(self, project: Project) -> impl IntoView {
         let bar = (
             ReadingBar::of(WhatIsRead {
@@ -223,7 +223,7 @@ impl ReadingView {
             self.progress
                 .map(|progress| WayThrough::of(progress).view()),
         );
-        let feedback = self.reading_copy.map(|reading_copy| {
+        let comments = self.reading_copy.map(|reading_copy| {
             let nothing_said = ViewFn::from(move || {
                 crate::readings::nothing_said_yet::nothing_said_yet(
                     project.slug.get_value(),
@@ -233,7 +233,7 @@ impl ReadingView {
                 .into_any()
             });
 
-            self.feedback(reading_copy, Some(nothing_said)).into_any()
+            self.comments(reading_copy, Some(nothing_said)).into_any()
         });
         let on_the_live_work = self
             .reading_copy
@@ -241,13 +241,13 @@ impl ReadingView {
             .then(|| comment_on_live::asked(project.slug.get_value(), self.commenting, self.work));
 
         (
-            self.read(bar.into_any(), feedback),
+            self.read(bar.into_any(), comments),
             on_the_live_work,
             self.marks.map(crate::readings::view::marks_switched),
         )
     }
 
-    /// The one reading copy a guest joined: its name above the text, and their own feedback on it.
+    /// The one reading copy a guest joined: its name above the text, and their own comments on it.
     fn for_a_guest(self) -> impl IntoView {
         let bar = (
             html::div().class("reading-bar").child((
@@ -270,23 +270,23 @@ impl ReadingView {
             self.progress
                 .map(|progress| WayThrough::of(progress).view()),
         );
-        let feedback = self
+        let comments = self
             .reading_copy
-            .map(|reading_copy| self.feedback(reading_copy, None).into_any());
+            .map(|reading_copy| self.comments(reading_copy, None).into_any());
 
         (
-            self.read(bar.into_any(), feedback),
+            self.read(bar.into_any(), comments),
             self.marks.map(crate::readings::view::marks_switched),
         )
     }
 
-    /// The copy's feedback in its column; while nothing is said about it, the column shows what it is given for that.
-    fn feedback(
+    /// The copy's comments in its column; while nothing is said about it, the column shows what it is given for that.
+    fn comments(
         self,
         reading_copy: StoredValue<ReadingCopyId>,
         nothing_said: Option<ViewFn>,
     ) -> impl IntoView {
-        FeedbackColumn::on_reading_copy(ReadingCopyShown {
+        CommentsColumn::on_reading_copy(ReadingCopyShown {
             reading_copy: reading_copy.get_value(),
             commenting: self.commenting,
             drawer: self.said,
@@ -297,7 +297,7 @@ impl ReadingView {
         .view(nothing_said)
     }
 
-    /// The text between the contents on the left and, in a copy, its feedback on the right.
+    /// The text between the contents on the left and, in a copy, its comments on the right.
     /// The language the work is written in: a copy's as it was when the copy was made,
     /// and the live work's as the project's details name it now.
     fn language(self, open_project: Option<OpenProject>) -> Option<String> {
@@ -309,13 +309,13 @@ impl ReadingView {
         }
     }
 
-    fn read(self, bar: AnyView, feedback: Option<AnyView>) -> impl IntoView {
+    fn read(self, bar: AnyView, comments: Option<AnyView>) -> impl IntoView {
         let title = Memo::new(move |_| {
             self.work
                 .with(|held| held.as_ref().map(|held| held.title.clone()))
                 .unwrap_or_default()
         });
-        let toggled = feedback.is_some().then_some((self.said, self.commenting));
+        let toggled = comments.is_some().then_some((self.said, self.commenting));
         let open_project = use_context::<OpenProject>();
 
         (
@@ -337,17 +337,17 @@ impl ReadingView {
                             PassageOffer::in_the_text(self.commenting).view(),
                         )),
                 )),
-            feedback,
+            comments,
             crate::readings::drawer_toggles::toggles(self.rail, toggled),
         )
     }
 }
 
-/// The drawers of the contents and of a copy's feedback, each opening as it was last left;
+/// The drawers of the contents and of a copy's comments, each opening as it was last left;
 /// in a copy they are kept apart, where both do not fit beside the text.
 fn drawers(in_a_copy: bool) -> (Drawer, Drawer) {
     let rail = Drawer::as_last_left(CONTENTS_KEPT, !crate::readings::view::lying_over_the_text());
-    let said = Drawer::as_last_left(FEEDBACK_KEPT, crate::readings::view::room_for_both());
+    let said = Drawer::as_last_left(COMMENTS_KEPT, crate::readings::view::room_for_both());
     if in_a_copy {
         drawer::keep_apart(rail, said);
     }
@@ -435,16 +435,16 @@ impl CopyToRead {
     }
 }
 
-/// The switch in the status bar that marks feedback in the text or not, among the tools at its left.
+/// The switch in the status bar that marks comments in the text or not, among the tools at its left.
 fn marks_switched(marks: Switch) -> impl IntoView {
     html::div().class("status-note").child(
         html::div()
             .class("tools")
-            .child(feedback_marks::marks_switch(marks)),
+            .child(comments_marks::marks_switch(marks)),
     )
 }
 
-/// Whether the contents and a copy's feedback both fit beside the text.
+/// Whether the contents and a copy's comments both fit beside the text.
 fn room_for_both() -> bool {
     window()
         .match_media(ROOM_FOR_BOTH)

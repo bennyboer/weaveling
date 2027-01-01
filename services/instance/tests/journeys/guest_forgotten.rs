@@ -41,7 +41,7 @@ pub async fn a_guest_forgotten_by_their_own_ask_or_by_the_link_in_a_mail_keeps_t
         until(|| async {
             journey
                 .backend
-                .count("feedback", "SELECT count(*) FROM feedback")
+                .count("comments", "SELECT count(*) FROM comments")
                 .await
                 == 2
                 && journey
@@ -51,7 +51,7 @@ pub async fn a_guest_forgotten_by_their_own_ask_or_by_the_link_in_a_mail_keeps_t
                     == 2
         })
         .await,
-        "the feedback lists both comments, and the guests both guests"
+        "the comments list both comments, and the guests both guests"
     );
 
     // when: priya asks from her menu to be forgotten with her comments
@@ -71,34 +71,34 @@ pub async fn a_guest_forgotten_by_their_own_ask_or_by_the_link_in_a_mail_keeps_t
 
     // then: no word either of them gave is kept
     assert!(
-        until(|| async { journey.backend.count("feedback", words).await == 0 }).await,
-        "the feedback hears they were forgotten and erases what they wrote from its history"
+        until(|| async { journey.backend.count("comments", words).await == 0 }).await,
+        "the comments hear they were forgotten and erases what they wrote from its history"
     );
     assert!(
         until(|| async {
             journey
                 .backend
                 .count(
-                    "feedback",
-                    "SELECT count(*) FROM feedback WHERE comment LIKE '%own words%'",
+                    "comments",
+                    "SELECT count(*) FROM comments WHERE text LIKE '%own words%'",
                 )
                 .await
                 == 0
         })
         .await,
-        "the list of feedback catches up with the pieces erased"
+        "the list of comments catches up with the pieces erased"
     );
     // and: each comment keeps its place
     assert_eq!(
         journey
             .backend
-            .count("feedback", "SELECT count(*) FROM feedback")
+            .count("comments", "SELECT count(*) FROM comments")
             .await,
         2,
         "each piece stays where it was given, so the replies of others on it still read"
     );
     let given: Value = server
-        .get(&format!("/api/feedback/on?subjects=reading_copy:{copy}"))
+        .get(&format!("/api/comments/on?subjects=reading_copy:{copy}"))
         .await
         .json();
     assert!(
@@ -109,7 +109,7 @@ pub async fn a_guest_forgotten_by_their_own_ask_or_by_the_link_in_a_mail_keeps_t
     for (feature, counting) in [
         ("guests", "SELECT count(*) FROM guests"),
         ("guests", "SELECT count(*) FROM guest_sessions"),
-        ("feedback", "SELECT count(*) FROM guest_names"),
+        ("comments", "SELECT count(*) FROM guest_names"),
         (
             "notifications",
             "SELECT count(*) FROM notices WHERE guest IS NOT NULL",

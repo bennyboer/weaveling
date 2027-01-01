@@ -307,7 +307,7 @@ pub async fn keeping_a_refusal_again_keeps_it_once_as_first_kept(
 
     // when: it is kept again, as a listener hearing it twice would
     catalog
-        .keep(refusal, &given_up("note-feedback", &message))
+        .keep(refusal, &given_up("note-comments", &message))
         .await
         .expect("keeping again should succeed");
 
@@ -349,7 +349,7 @@ pub async fn refusals_are_found_by_listener_with_every_listener_counted(
 ) {
     // given: two refusals of one listener and one of another
     let captured = refused(catalog, "catalogue-idea", "idea.captured", 1_000).await;
-    refused(catalog, "note-feedback", "feedback.given", 1_010).await;
+    refused(catalog, "note-comments", "comment.given", 1_010).await;
     let retitled = refused(catalog, "catalogue-idea", "idea.retitled", 1_020).await;
 
     // when: those of the first listener are asked for
@@ -366,7 +366,7 @@ pub async fn refusals_are_found_by_listener_with_every_listener_counted(
         found.listeners,
         vec![
             (a_listener("catalogue-idea"), 2),
-            (a_listener("note-feedback"), 1)
+            (a_listener("note-comments"), 1)
         ]
     );
 }
@@ -376,7 +376,7 @@ pub async fn acknowledged_refusals_are_found_only_when_asked_for(
 ) {
     // given: two refusals, one of them acknowledged
     let open = refused(catalog, "catalogue-idea", "idea.captured", 1_000).await;
-    let acknowledged = refused(catalog, "note-feedback", "feedback.given", 1_010).await;
+    let acknowledged = refused(catalog, "note-comments", "comment.given", 1_010).await;
     catalog
         .acknowledge(acknowledged.id, clock::at(1_500))
         .await
@@ -625,7 +625,7 @@ pub async fn taking_all_back_hands_over_what_the_filter_matches_oldest_first(
 ) {
     // given: two refusals of one listener and one of another
     let captured = refused(catalog, "catalogue-idea", "idea.captured", 1_000).await;
-    let other = refused(catalog, "note-feedback", "feedback.given", 1_010).await;
+    let other = refused(catalog, "note-comments", "comment.given", 1_010).await;
     let retitled = refused(catalog, "catalogue-idea", "idea.retitled", 1_020).await;
 
     // when: all of the first listener are taken back
@@ -841,7 +841,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
         .keep(
             &mut transaction,
             RefusalId::generate(clock::at(1_021)),
-            &given_up("note-feedback", &a_message("feedback.given", 1_020)),
+            &given_up("note-comments", &a_message("comment.given", 1_020)),
         )
         .await
         .expect("keeping should succeed");

@@ -6,12 +6,12 @@ use leptos_router::hooks;
 use readings_contract::SharedDTO;
 use time::{OffsetDateTime, UtcOffset};
 
-use crate::feedback::column;
-use crate::feedback::column::Commenting;
-use crate::feedback::composer;
-use crate::feedback::composer::Composing;
-use crate::feedback::model::{About, CommentBlock, ReadingCopyPlace, Visibility};
-use crate::feedback::service as feedback;
+use crate::comments::column;
+use crate::comments::column::Commenting;
+use crate::comments::composer;
+use crate::comments::composer::Composing;
+use crate::comments::model::{About, CommentBlock, ReadingCopyPlace, Visibility};
+use crate::comments::service as comments;
 use crate::projects::model::ProjectId;
 use crate::readings::model::{Text, Work};
 use crate::readings::reading_copies::ReadingCopyId;
@@ -30,12 +30,12 @@ use crate::shared::networking::http::ApiError;
 use crate::shared::networking::problem::Refused;
 use crate::speech;
 
-/// How long a copy made for a comment is open for feedback, and kept before it is deleted with it, as when sharing one.
+/// How long a copy made for a comment is open for comments, and kept before it is deleted with it, as when sharing one.
 const OPEN_FOR_DAYS: i64 = 30;
 const KEPT_FOR_DAYS: i64 = 90;
 
 /// Once a comment is begun on the live work, asks to make a reading copy of the whole work for it,
-/// as feedback is kept in a copy: the live work keeps changing.
+/// as comments are kept in a copy: the live work keeps changing.
 pub fn asked(slug: String, commenting: Commenting, work: RwSignal<Option<Work>>) -> impl IntoView {
     let begun = commenting.begun_on_the_live_work();
     let slug = StoredValue::new(slug);
@@ -43,7 +43,7 @@ pub fn asked(slug: String, commenting: Commenting, work: RwSignal<Option<Work>>)
     move || {
         begun.get().map(|place| {
             let copy_for_feedback = untrack(|| {
-                let new_copy = NewCopy::for_feedback(slug.get_value(), place, work);
+                let new_copy = NewCopy::for_comments(slug.get_value(), place, work);
 
                 CopyForFeedback::begun_at(new_copy, begun, work, commenting)
             });
@@ -66,7 +66,7 @@ struct CopyForFeedback {
     making: Act<Vec<CommentBlock>>,
 }
 
-/// The copy to make, as it is named and timed in the dialog, and the feedback begun that goes into it:
+/// The copy to make, as it is named and timed in the dialog, and the comments begun that goes into it:
 /// where it was begun, the text seen there, and who sees it.
 #[derive(Clone, Copy)]
 struct NewCopy {
@@ -80,8 +80,8 @@ struct NewCopy {
 }
 
 impl NewCopy {
-    /// A copy named for today, open and kept as long as one made for a comment is, for feedback begun at a place.
-    fn for_feedback(slug: String, place: ReadingCopyPlace, work: RwSignal<Option<Work>>) -> Self {
+    /// A copy named for today, open and kept as long as one made for a comment is, for comments begun at a place.
+    fn for_comments(slug: String, place: ReadingCopyPlace, work: RwSignal<Option<Work>>) -> Self {
         let now = OffsetDateTime::now_utc();
         let here = UtcOffset::current_local_offset().unwrap_or(UtcOffset::UTC);
         let (open_until, deleted_on) = sharing::times(
@@ -112,7 +112,7 @@ impl NewCopy {
     }
 
     /// The copy as it stands now, with the comment written for it.
-    fn asked(self, comment: Vec<CommentBlock>) -> Asked {
+    fn asked(self, text: Vec<CommentBlock>) -> Asked {
         Asked {
             project: route::project_id(&self.slug.get_value()),
             name: self.name.get_untracked(),
@@ -121,7 +121,7 @@ impl NewCopy {
             place: self.place.get_value(),
             seen: self.seen.get_value(),
             visibility: self.visibility.get_untracked(),
-            comment,
+            text,
         }
     }
 }
@@ -147,7 +147,7 @@ impl CopyForFeedback {
                             return;
                         }
                         begun.set(None);
-                        Drawer::as_last_left(view::FEEDBACK_KEPT, true).open();
+                        Drawer::as_last_left(view::COMMENTS_KEPT, true).open();
                         if moved {
                             note.tell(speech::say("comment-on-live-passage-changed"));
                         }
@@ -200,7 +200,7 @@ impl CopyForFeedback {
                     self.commenting
                         .may_write_for_the_readers()
                         .get()
-                        .then(|| crate::feedback::seen_by::chosen(self.new_copy.visibility))
+                        .then(|| crate::comments::seen_by::chosen(self.new_copy.visibility))
                 },
                 composer::composer(Composing {
                     held: Vec::new(),
@@ -228,7 +228,7 @@ impl CopyForFeedback {
         ))
     }
 
-    /// Until when the copy is open for feedback, and when it is deleted.
+    /// Until when the copy is open for comments, and when it is deleted.
     fn times(self) -> impl IntoView {
         html::div().class("times").child((
             html::div().class("time").child((
@@ -254,7 +254,7 @@ impl CopyForFeedback {
 }
 
 /// A comment on the live work, as it stood when the copy for it was asked to be made:
-/// the copy's project, name and times, and where the feedback was begun, with the text seen there.
+/// the copy's project, name and times, and where the comments were begun, with the text seen there.
 struct Asked {
     project: ProjectId,
     name: String,
@@ -263,11 +263,11 @@ struct Asked {
     place: ReadingCopyPlace,
     seen: Option<Text>,
     visibility: Visibility,
-    comment: Vec<CommentBlock>,
+    text: Vec<CommentBlock>,
 }
 
-/// Makes a copy of the whole live work and drafts the feedback in it, once the copy lists it among your drafts;
-/// answers the copy made, and whether the feedback moved to its scene, as its passage changed.
+/// Makes a copy of the whole live work and drafts the comments in it, once the copy lists it among your drafts;
+/// answers the copy made, and whether the comments moved to its scene, as its passage changed.
 async fn drafted_in_a_new_copy(asked: Asked) -> Result<(ReadingCopyId, bool), ApiError> {
     let made = service::make_copy(CopyToMake {
         project: asked.project,
@@ -290,8 +290,8 @@ async fn drafted_in_a_new_copy(asked: Asked) -> Result<(ReadingCopyId, bool), Ap
         reading_copy: made.id.clone(),
         place,
     };
-    let drafted = feedback::draft(&about, asked.visibility, &asked.comment).await?;
-    feedback::until_listed_among_your_drafts(&made.id, &drafted.id).await;
+    let drafted = comments::draft(&about, asked.visibility, &asked.text).await?;
+    comments::until_listed_among_your_drafts(&made.id, &drafted.id).await;
 
     Ok((made.id, moved))
 }

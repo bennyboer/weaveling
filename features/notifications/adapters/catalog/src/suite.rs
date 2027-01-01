@@ -5,7 +5,7 @@ use transactions::{Transaction, Transactions, Tried};
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    About, CatalogError, Channel, Channels, FeedbackLink, Gone, GuestInvitationLink, GuestLink,
+    About, CatalogError, Channel, Channels, CommentLink, Gone, GuestInvitationLink, GuestLink,
     InvitationLink, InvitedInto, KnownProjects, NoticeCatalog, NoticeId, NoticeSummary,
     ProjectLink, ReadingCopyLink, Role, Sharable, Shared, Subject, Undelivered,
 };
@@ -517,7 +517,7 @@ pub async fn a_mention_reads_back_as_it_was_kept(catalog: &Committing<'_, impl N
     let summary = NoticeSummary {
         about: About::Mentioned {
             project: ProjectLink::from("project_1"),
-            feedback: FeedbackLink::from("feedback_1"),
+            comment: CommentLink::from("comment_1"),
             by: AccountId::from("account_ada"),
             as_guest_in: Some(Sharable::ReadingCopy(ReadingCopyLink::from("copy_1"))),
             quote: None,
@@ -539,7 +539,7 @@ pub async fn a_mention_of_a_guest_is_kept_for_no_account_and_found_by_its_commen
         about: About::GuestMentioned {
             guest: GuestLink::from("guest_lena"),
             project: ProjectLink::from("project_1"),
-            feedback: FeedbackLink::from("feedback_1"),
+            comment: CommentLink::from("comment_1"),
             subject_name: "Chapters 1–3".to_owned(),
             token: "guest_lena.secret".to_owned(),
             by: Some(AccountId::from("account_ada")),
@@ -553,7 +553,7 @@ pub async fn a_mention_of_a_guest_is_kept_for_no_account_and_found_by_its_commen
     // then: it is found by the comment, so it goes with it
     assert_eq!(
         catalog
-            .notices_about(&Subject::Feedback(FeedbackLink::from("feedback_1")))
+            .notices_about(&Subject::Comment(CommentLink::from("comment_1")))
             .await
             .expect("finding should succeed"),
         vec![summary.id]
@@ -725,25 +725,25 @@ pub async fn an_invitation_into_the_instance_names_no_project_and_reads_back_wit
 pub async fn the_notices_about_a_subject_are_found_for_whomever_dismissed_or_not(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
-    // given: bo and cy mentioned in feedback 1, bo's notice dismissed
-    let mention = |feedback: &str| About::Mentioned {
+    // given: bo and cy mentioned in comments 1, bo's notice dismissed
+    let mention = |comment: &str| About::Mentioned {
         project: ProjectLink::from("project_1"),
-        feedback: FeedbackLink::from(feedback),
+        comment: CommentLink::from(comment),
         by: AccountId::from("account_ada"),
         as_guest_in: None,
         quote: None,
     };
     let for_bo = NoticeSummary {
-        about: mention("feedback_1"),
+        about: mention("comment_1"),
         ..a_summary("account_bo", 1_000, 2, true)
     };
     let for_cy = NoticeSummary {
-        about: mention("feedback_1"),
+        about: mention("comment_1"),
         ..a_summary("account_cy", 2_000, 1, false)
     };
-    // and: cy mentioned in feedback 2, and a role changed
+    // and: cy mentioned in comments 2, and a role changed
     let elsewhere = NoticeSummary {
-        about: mention("feedback_2"),
+        about: mention("comment_2"),
         ..a_summary("account_cy", 3_000, 1, false)
     };
     let a_role = a_summary("account_bo", 4_000, 1, false);
@@ -751,9 +751,9 @@ pub async fn the_notices_about_a_subject_are_found_for_whomever_dismissed_or_not
         remembered(catalog, summary).await;
     }
 
-    // when: the notices about feedback 1 are asked for
+    // when: the notices about comments 1 are asked for
     let found = catalog
-        .notices_about(&Subject::Feedback(FeedbackLink::from("feedback_1")))
+        .notices_about(&Subject::Comment(CommentLink::from("comment_1")))
         .await
         .expect("finding should succeed");
 
@@ -971,10 +971,10 @@ pub async fn a_subject_or_a_guest_with_a_tombstone_is_told_apart_from_one_withou
         )
         .await
         .expect("asking should succeed");
-    let feedback = catalog
+    let comments = catalog
         .has_tombstone_of(
             None,
-            &Gone::Subject(Subject::Feedback(FeedbackLink::from("one"))),
+            &Gone::Subject(Subject::Comment(CommentLink::from("one"))),
         )
         .await
         .expect("asking should succeed");
@@ -996,7 +996,7 @@ pub async fn a_subject_or_a_guest_with_a_tombstone_is_told_apart_from_one_withou
 
     // then: only what was laid has a tombstone, told apart by its kind as well as its id
     assert_eq!(
-        (invitation, feedback, guest_invitation, guest, other_guest),
+        (invitation, comments, guest_invitation, guest, other_guest),
         (true, false, false, true, false)
     );
 }
@@ -1004,7 +1004,7 @@ pub async fn a_subject_or_a_guest_with_a_tombstone_is_told_apart_from_one_withou
 pub async fn old_subject_tombstones_are_forgotten_oldest_first_and_no_more_than_asked(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
-    // given: an invitation, a guest and feedback gone at different moments
+    // given: an invitation, a guest and comments gone at different moments
     catalog
         .lay_tombstone_of(
             &Gone::Subject(Subject::Invitation(InvitationLink::from("a"))),
@@ -1018,7 +1018,7 @@ pub async fn old_subject_tombstones_are_forgotten_oldest_first_and_no_more_than_
         .expect("laying a tombstone should succeed");
     catalog
         .lay_tombstone_of(
-            &Gone::Subject(Subject::Feedback(FeedbackLink::from("c"))),
+            &Gone::Subject(Subject::Comment(CommentLink::from("c"))),
             clock::at(9_000),
         )
         .await
@@ -1054,7 +1054,7 @@ pub async fn old_subject_tombstones_are_forgotten_oldest_first_and_no_more_than_
         catalog
             .has_tombstone_of(
                 None,
-                &Gone::Subject(Subject::Feedback(FeedbackLink::from("c")))
+                &Gone::Subject(Subject::Comment(CommentLink::from("c")))
             )
             .await
             .expect("asking should succeed")
@@ -1188,7 +1188,7 @@ pub async fn what_a_transaction_wrote_is_read_there_before_it_commits(
         about: About::GuestMentioned {
             guest: GuestLink::from("guest_lena"),
             project: ProjectLink::from("project_1"),
-            feedback: FeedbackLink::from("feedback_1"),
+            comment: CommentLink::from("comment_1"),
             subject_name: "Chapters 1–3".to_owned(),
             token: "guest_lena.secret".to_owned(),
             by: Some(AccountId::from("account_ada")),
@@ -1219,7 +1219,7 @@ pub async fn what_a_transaction_wrote_is_read_there_before_it_commits(
         uncommitted
             .notices_about(
                 &mut transaction,
-                &Subject::Feedback(FeedbackLink::from("feedback_1"))
+                &Subject::Comment(CommentLink::from("comment_1"))
             )
             .await
             .expect("finding should succeed"),

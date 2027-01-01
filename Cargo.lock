@@ -6545,9 +6545,9 @@ dependencies = [
  "weaveling-boards-wiring",
  "weaveling-chores",
  "weaveling-clock",
+ "weaveling-comments-core",
+ "weaveling-comments-wiring",
  "weaveling-eventsourcing",
- "weaveling-feedback-core",
- "weaveling-feedback-wiring",
  "weaveling-guests-core",
  "weaveling-guests-wiring",
  "weaveling-ideas-wiring",
@@ -7194,8 +7194,8 @@ dependencies = [
  "weaveling-assets-contract",
  "weaveling-blocks-contract",
  "weaveling-boards-contract",
+ "weaveling-comments-contract",
  "weaveling-email",
- "weaveling-feedback-contract",
  "weaveling-guests-contract",
  "weaveling-ideas-contract",
  "weaveling-invitations-contract",
@@ -7222,6 +7222,180 @@ name = "weaveling-clock"
 version = "0.1.0"
 dependencies = [
  "time",
+]
+
+[[package]]
+name = "weaveling-comments-catalog"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "time",
+ "tokio",
+ "weaveling-clock",
+ "weaveling-comments-core",
+ "weaveling-eventsourcing",
+ "weaveling-readings-support",
+ "weaveling-snapshots",
+ "weaveling-test-harness",
+ "weaveling-tombstones",
+ "weaveling-transactions",
+]
+
+[[package]]
+name = "weaveling-comments-contract"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "weaveling-limits",
+]
+
+[[package]]
+name = "weaveling-comments-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "thiserror 2.0.24",
+ "time",
+ "tokio",
+ "weaveling-access",
+ "weaveling-accounts-support",
+ "weaveling-authorizing",
+ "weaveling-clock",
+ "weaveling-context",
+ "weaveling-eventsourcing",
+ "weaveling-guests-support",
+ "weaveling-ids",
+ "weaveling-limits",
+ "weaveling-readings-support",
+ "weaveling-tombstones",
+ "weaveling-transactions",
+ "weaveling-words",
+]
+
+[[package]]
+name = "weaveling-comments-messaging"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "time",
+ "weaveling-access",
+ "weaveling-accounts-contract",
+ "weaveling-accounts-support",
+ "weaveling-clock",
+ "weaveling-comments-contract",
+ "weaveling-comments-core",
+ "weaveling-eventpublishing",
+ "weaveling-eventsourcing",
+ "weaveling-guests-contract",
+ "weaveling-guests-support",
+ "weaveling-inbox",
+ "weaveling-messaging",
+ "weaveling-outbox",
+ "weaveling-projects-contract",
+ "weaveling-readings-contract",
+ "weaveling-rebuilds-support",
+ "weaveling-transactions",
+]
+
+[[package]]
+name = "weaveling-comments-rest"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "serde",
+ "weaveling-admission",
+ "weaveling-clock",
+ "weaveling-comments-contract",
+ "weaveling-comments-core",
+ "weaveling-eventsourcing",
+ "weaveling-live",
+ "weaveling-serving",
+ "weaveling-transactions",
+]
+
+[[package]]
+name = "weaveling-comments-store"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "time",
+ "weaveling-clock",
+ "weaveling-comments-core",
+ "weaveling-eventsourcing",
+]
+
+[[package]]
+name = "weaveling-comments-tests"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "axum-test",
+ "serde_json",
+ "time",
+ "tokio",
+ "weaveling-access",
+ "weaveling-accounts-contract",
+ "weaveling-accounts-support",
+ "weaveling-admission",
+ "weaveling-chores",
+ "weaveling-clock",
+ "weaveling-comments-catalog",
+ "weaveling-comments-contract",
+ "weaveling-comments-core",
+ "weaveling-comments-messaging",
+ "weaveling-comments-rest",
+ "weaveling-comments-wiring",
+ "weaveling-eventpublishing",
+ "weaveling-eventsourcing",
+ "weaveling-guests-contract",
+ "weaveling-guests-support",
+ "weaveling-inbox",
+ "weaveling-limits",
+ "weaveling-live",
+ "weaveling-members-contract",
+ "weaveling-messaging",
+ "weaveling-outbox",
+ "weaveling-projects-contract",
+ "weaveling-readings-contract",
+ "weaveling-readings-support",
+ "weaveling-rebuilds-support",
+ "weaveling-tombstones",
+ "weaveling-transactions",
+ "weaveling-wiring",
+]
+
+[[package]]
+name = "weaveling-comments-wiring"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "sqlx",
+ "weaveling-accounts-support",
+ "weaveling-chores",
+ "weaveling-comments-catalog",
+ "weaveling-comments-core",
+ "weaveling-comments-messaging",
+ "weaveling-comments-rest",
+ "weaveling-comments-store",
+ "weaveling-eventsourcing",
+ "weaveling-guests-support",
+ "weaveling-limits",
+ "weaveling-live",
+ "weaveling-messaging",
+ "weaveling-outbox",
+ "weaveling-readings-support",
+ "weaveling-rebuilds-support",
+ "weaveling-tombstones",
+ "weaveling-transactions",
+ "weaveling-wiring",
 ]
 
 [[package]]
@@ -7308,180 +7482,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "weaveling-feedback-catalog"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "serde",
- "serde_json",
- "sqlx",
- "time",
- "tokio",
- "weaveling-clock",
- "weaveling-eventsourcing",
- "weaveling-feedback-core",
- "weaveling-readings-support",
- "weaveling-snapshots",
- "weaveling-test-harness",
- "weaveling-tombstones",
- "weaveling-transactions",
-]
-
-[[package]]
-name = "weaveling-feedback-contract"
-version = "0.1.0"
-dependencies = [
- "serde",
- "weaveling-limits",
-]
-
-[[package]]
-name = "weaveling-feedback-core"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "thiserror 2.0.24",
- "time",
- "tokio",
- "weaveling-access",
- "weaveling-accounts-support",
- "weaveling-authorizing",
- "weaveling-clock",
- "weaveling-context",
- "weaveling-eventsourcing",
- "weaveling-guests-support",
- "weaveling-ids",
- "weaveling-limits",
- "weaveling-readings-support",
- "weaveling-tombstones",
- "weaveling-transactions",
- "weaveling-words",
-]
-
-[[package]]
-name = "weaveling-feedback-messaging"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "serde",
- "serde_json",
- "time",
- "weaveling-access",
- "weaveling-accounts-contract",
- "weaveling-accounts-support",
- "weaveling-clock",
- "weaveling-eventpublishing",
- "weaveling-eventsourcing",
- "weaveling-feedback-contract",
- "weaveling-feedback-core",
- "weaveling-guests-contract",
- "weaveling-guests-support",
- "weaveling-inbox",
- "weaveling-messaging",
- "weaveling-outbox",
- "weaveling-projects-contract",
- "weaveling-readings-contract",
- "weaveling-rebuilds-support",
- "weaveling-transactions",
-]
-
-[[package]]
-name = "weaveling-feedback-rest"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "axum",
- "serde",
- "weaveling-admission",
- "weaveling-clock",
- "weaveling-eventsourcing",
- "weaveling-feedback-contract",
- "weaveling-feedback-core",
- "weaveling-live",
- "weaveling-serving",
- "weaveling-transactions",
-]
-
-[[package]]
-name = "weaveling-feedback-store"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "time",
- "weaveling-clock",
- "weaveling-eventsourcing",
- "weaveling-feedback-core",
-]
-
-[[package]]
-name = "weaveling-feedback-tests"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "axum",
- "axum-test",
- "serde_json",
- "time",
- "tokio",
- "weaveling-access",
- "weaveling-accounts-contract",
- "weaveling-accounts-support",
- "weaveling-admission",
- "weaveling-chores",
- "weaveling-clock",
- "weaveling-eventpublishing",
- "weaveling-eventsourcing",
- "weaveling-feedback-catalog",
- "weaveling-feedback-contract",
- "weaveling-feedback-core",
- "weaveling-feedback-messaging",
- "weaveling-feedback-rest",
- "weaveling-feedback-wiring",
- "weaveling-guests-contract",
- "weaveling-guests-support",
- "weaveling-inbox",
- "weaveling-limits",
- "weaveling-live",
- "weaveling-members-contract",
- "weaveling-messaging",
- "weaveling-outbox",
- "weaveling-projects-contract",
- "weaveling-readings-contract",
- "weaveling-readings-support",
- "weaveling-rebuilds-support",
- "weaveling-tombstones",
- "weaveling-transactions",
- "weaveling-wiring",
-]
-
-[[package]]
-name = "weaveling-feedback-wiring"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "sqlx",
- "weaveling-accounts-support",
- "weaveling-chores",
- "weaveling-eventsourcing",
- "weaveling-feedback-catalog",
- "weaveling-feedback-core",
- "weaveling-feedback-messaging",
- "weaveling-feedback-rest",
- "weaveling-feedback-store",
- "weaveling-guests-support",
- "weaveling-limits",
- "weaveling-live",
- "weaveling-messaging",
- "weaveling-outbox",
- "weaveling-readings-support",
- "weaveling-rebuilds-support",
- "weaveling-tombstones",
- "weaveling-transactions",
- "weaveling-wiring",
-]
-
-[[package]]
 name = "weaveling-guests-catalog"
 version = "0.1.0"
 dependencies = [
@@ -7559,10 +7559,10 @@ dependencies = [
  "weaveling-accounts-support",
  "weaveling-blocks-contract",
  "weaveling-clock",
+ "weaveling-comments-contract",
  "weaveling-email",
  "weaveling-eventpublishing",
  "weaveling-eventsourcing",
- "weaveling-feedback-contract",
  "weaveling-guests-catalog",
  "weaveling-guests-contract",
  "weaveling-guests-core",
@@ -7646,10 +7646,10 @@ dependencies = [
  "weaveling-blocks-contract",
  "weaveling-chores",
  "weaveling-clock",
+ "weaveling-comments-contract",
  "weaveling-email",
  "weaveling-eventpublishing",
  "weaveling-eventsourcing",
- "weaveling-feedback-contract",
  "weaveling-guests-catalog",
  "weaveling-guests-contract",
  "weaveling-guests-core",
@@ -8477,10 +8477,10 @@ dependencies = [
  "weaveling-accounts-contract",
  "weaveling-blocks-contract",
  "weaveling-clock",
+ "weaveling-comments-contract",
  "weaveling-email",
  "weaveling-eventpublishing",
  "weaveling-eventsourcing",
- "weaveling-feedback-contract",
  "weaveling-guests-contract",
  "weaveling-inbox",
  "weaveling-invitations-contract",

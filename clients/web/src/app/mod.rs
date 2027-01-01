@@ -1,5 +1,5 @@
 mod board;
-mod feedback;
+mod comments;
 mod idea;
 mod ideas;
 /// The views that are loaded only when they are opened.
@@ -30,9 +30,9 @@ use crate::accounts::invitation::InvitationPage;
 use crate::accounts::sign_in::SignInPage;
 use crate::accounts::unreachable::UnreachablePage;
 use crate::accounts::{CurrentSession, Screen, SignInState};
-use crate::app::feedback::FeedbackMovedPage;
+use crate::app::comments::FeedbackAddressMovedPage;
 use crate::app::lazy::{
-    BlockedRoute, BoardRoute, FeedbackPieceRoute, FeedbackRoute, GuestReadingRoute, IdeaRoute,
+    BlockedRoute, BoardRoute, CommentRoute, CommentsRoute, GuestReadingRoute, IdeaRoute,
     IdeasRoute, InstanceAccountsRoute, InstanceInvitationsRoute, InstanceRoute,
     InstanceStorageRoute, LooseScenesRoute, MembersInvitedRoute, MembersRoute,
     NotificationSettingsRoute, OutlineRoute, PersonRoute, ProjectRoute, ProjectTrashRoute,
@@ -41,7 +41,7 @@ use crate::app::lazy::{
 };
 use crate::app::missing::MissingPage;
 use crate::app::workspace::{WorkspacePage, WorkspacePageProps};
-use crate::feedback::followed::FollowedFeedback;
+use crate::comments::followed::FollowedComments;
 use crate::guests;
 use crate::instance::setup::SetUpPage;
 use crate::members::roles::Roles;
@@ -69,7 +69,7 @@ pub fn App() -> impl IntoView {
     provide_context(Unsent::nothing());
     provide_context(session);
     provide_context(Roles::followed());
-    provide_context(FollowedFeedback::none());
+    provide_context(FollowedComments::none());
     crate::accounts::follow_the_accounts_language(session, speech);
     crate::app::newer_build::offering_a_newer_build();
 
@@ -159,7 +159,7 @@ fn followed_page(following: Following, location: &Location) -> AnyView {
         Following::Shared(token) => guests::joining::invited_page(token).into_any(),
         Following::OwnLink(token) => guests::coming_back::came_back_page(token).into_any(),
         Following::SignInOnce => {
-            let leads_to = location.query.with_untracked(|query| query.get("feedback"));
+            let leads_to = location.query.with_untracked(|query| query.get("comment"));
             guests::coming_back::signed_in_once_page(token(), leads_to).into_any()
         }
         Following::GuestReading => {
@@ -213,10 +213,10 @@ fn work(overlays: Overlays, session: CurrentSession) -> impl IntoView {
             <Route path=path!("/projects/:project/board") view={Lazy::<BoardRoute>::new()} />
             <Route path=path!("/projects/:project/outline") view={Lazy::<OutlineRoute>::new()} />
             <Route path=path!("/projects/:project/ideas") view={Lazy::<IdeasRoute>::new()} />
-            <Route path=path!("/projects/:project/comments") view={Lazy::<FeedbackRoute>::new()} />
-            <Route path=path!("/projects/:project/comments/:piece") view={Lazy::<FeedbackPieceRoute>::new()} />
-            <Route path=path!("/projects/:project/feedback") view=FeedbackMovedPage />
-            <Route path=path!("/projects/:project/feedback/:piece") view=FeedbackMovedPage />
+            <Route path=path!("/projects/:project/comments") view={Lazy::<CommentsRoute>::new()} />
+            <Route path=path!("/projects/:project/comments/:comment") view={Lazy::<CommentRoute>::new()} />
+            <Route path=path!("/projects/:project/feedback") view=FeedbackAddressMovedPage />
+            <Route path=path!("/projects/:project/feedback/:comment") view=FeedbackAddressMovedPage />
             <Route path=path!("/projects/:project/members") view={Lazy::<MembersRoute>::new()} />
             <Route path=path!("/projects/:project/members/invited") view={Lazy::<MembersInvitedRoute>::new()} />
             <Route path=path!("/projects/:project/write") view={Lazy::<WriteRoute>::new()} />

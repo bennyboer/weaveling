@@ -449,7 +449,7 @@ test("a link made for an account joins only as that account, signing in first", 
   expect(joined).toEqual([{ as: "account", asked: { token: "ada-link" } }]);
 });
 
-test("what an account joined is shared with it, beside its projects, a copy closed for feedback greyed", async ({
+test("what an account joined is shared with it, beside its projects, a copy closed for comments greyed", async ({
   page,
 }) => {
   // given: ada signed in, who joined the loom's copy, open until 17 December, and the ferryman's, closed since
@@ -477,11 +477,11 @@ test("what an account joined is shared with it, beside its projects, a copy clos
         ],
       }),
   );
-  // and: two drafts of hers wait unsent in the loom's copy, counted as the feedback counts them
+  // and: two drafts of hers wait unsent in the loom's copy, counted as the comments count them
   const counted: string[] = [];
   const listedDrafts: string[] = [];
   await page.route(
-    (url) => url.pathname === "/api/feedback/counts",
+    (url) => url.pathname === "/api/comments/counts",
     (route) => {
       counted.push(new URL(route.request().url()).searchParams.get("subjects") ?? "");
       return route.fulfill({
@@ -490,7 +490,7 @@ test("what an account joined is shared with it, beside its projects, a copy clos
     },
   );
   await page.route(
-    (url) => url.pathname === "/api/feedback/drafts",
+    (url) => url.pathname === "/api/comments/drafts",
     (route) => {
       listedDrafts.push(route.request().url());
       return route.fulfill({ json: [] });
@@ -527,7 +527,7 @@ test("what an account joined is shared with it, beside its projects, a copy clos
     "reading_copy:copy_loom",
   ]);
   expect(listedDrafts).toEqual([]);
-  // and: the ferryman's, whose sharer is gone, is closed for feedback, greyed
+  // and: the ferryman's, whose sharer is gone, is closed for comments, greyed
   await expect(rows.nth(1)).toContainText("Reading copy");
   await expect(rows.nth(1)).not.toContainText("shared by");
   await expect(rows.nth(1)).toContainText("closed for feedback on 28 Nov 2026");
@@ -600,7 +600,7 @@ test("an account reads a copy shared with it as itself, in the guest's view unde
   // given: ada signed in, who joined Lena's copy
   await aServerWithAccounts(page);
   await guestReadingAnswered(page, { signedIn: false });
-  await feedbackAnswered(page);
+  await commentsAnswered(page);
   await page.route(
     (url) => url.pathname === "/api/guests/joined",
     (route) =>
@@ -737,19 +737,19 @@ test("a guest's own link brings them back as themselves, with their drafts waiti
   // given: Priya's own link, opened on another device, signed out
   await aServerWithAccounts(page);
   await ownLinksAnswered(page);
-  // and: two drafts of hers on the copy, as the feedback answers her
+  // and: two drafts of hers on the copy, as the comments answers her
   await page.route(
-    (url) => url.pathname === "/api/feedback/drafts",
+    (url) => url.pathname === "/api/comments/drafts",
     (route) =>
       route.fulfill({
-        json: ["feedback_1", "feedback_2"].map((id) => ({
+        json: ["comment_1", "comment_2"].map((id) => ({
           id,
           about: {
             kind: "reading_copy",
             reading_copy: "copy_lena",
             place: { kind: "whole" },
           },
-          comment: [],
+          text: [],
           draft: true,
           by_you: true,
           written_at: "2026-12-03T10:00:00Z",
@@ -806,9 +806,9 @@ test("a link from a mail about a reply mentioning a guest leads to it in its thr
   await guestReadingAnswered(page);
   const whole = { kind: "reading_copy", reading_copy: "copy_lena", place: { kind: "whole" } };
   const priyas = {
-    id: "feedback_priya",
+    id: "comment_priya",
     about: whole,
-    comment: [{ kind: "paragraph", runs: [{ kind: "text", text: "Lovely loom." }] }],
+    text: [{ kind: "paragraph", runs: [{ kind: "text", text: "Lovely loom." }] }],
     draft: false,
     by_you: true,
     written_by: "Priya",
@@ -818,9 +818,9 @@ test("a link from a mail about a reply mentioning a guest leads to it in its thr
     replies: 1,
   };
   const adas = {
-    id: "feedback_ada",
-    about: { kind: "feedback", feedback: "feedback_priya" },
-    comment: [
+    id: "comment_ada",
+    about: { kind: "comment", comment: "comment_priya" },
+    text: [
       {
         kind: "paragraph",
         runs: [
@@ -836,36 +836,36 @@ test("a link from a mail about a reply mentioning a guest leads to it in its thr
     submitted_at: "2026-12-03T11:00:00Z",
   };
   await page.route(
-    (url) => url.pathname === "/api/feedback/on",
+    (url) => url.pathname === "/api/comments/on",
     (route) => {
       const asked = new URL(route.request().url()).searchParams.get("subjects") ?? "";
-      return route.fulfill({ json: asked.startsWith("feedback:") ? [adas] : [priyas] });
+      return route.fulfill({ json: asked.startsWith("comment:") ? [adas] : [priyas] });
     },
   );
   await page.route(
-    (url) => url.pathname === "/api/feedback/pieces",
+    (url) => url.pathname === "/api/comments/pieces",
     (route) => {
       const ids = new URL(route.request().url()).searchParams.get("ids") ?? "";
       return route.fulfill({ json: [priyas, adas].filter((piece) => ids.includes(piece.id)) });
     },
   );
   await page.route(
-    (url) => url.pathname === "/api/feedback/drafts",
+    (url) => url.pathname === "/api/comments/drafts",
     (route) => route.fulfill({ json: [] }),
   );
-  await page.goto("/guest/sign-in?feedback=feedback_ada#mention-token");
+  await page.goto("/guest/sign-in?comment=comment_ada#mention-token");
 
   // when: she opens the comment from her welcome
   await page.getByRole("link", { name: "Open the comment" }).click();
 
   // then: the guest's view opens at it
-  await expect(page).toHaveURL(/\/guest\/reading\?feedback=feedback_ada$/);
-  // and: the feedback column is open, her comment's thread open and Ada's reply pointed out there
+  await expect(page).toHaveURL(/\/guest\/reading\?comment=comment_ada$/);
+  // and: the comments column is open, her comment's thread open and Ada's reply pointed out there
   const column = page.getByRole("complementary", { name: "Comments" });
   const reply = column
-    .locator('.note[data-feedback="feedback_priya"]')
+    .locator('.note[data-comments="comment_priya"]')
     .getByRole("region", { name: "Replies" })
-    .locator('.reply[data-feedback="feedback_ada"]');
+    .locator('.reply[data-comments="comment_ada"]');
   await expect(reply).toContainText("@Priya why so?");
   await expect(reply).toHaveClass(/pointed-at/);
 });
@@ -1064,19 +1064,19 @@ async function guestReadingAnswered(
 const A_DOT =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
-/// Answers the feedback on Lena's copy as the feedback would to Priya: her own drafts, and what she submitted.
+/// Answers the comments on Lena's copy as the comments would to Priya: her own drafts, and what she submitted.
 /// Tells what was submitted.
-async function feedbackAnswered(page: Page) {
+async function commentsAnswered(page: Page) {
   const pieces: Record<string, unknown>[] = [];
   const asked = { submitted: [] as string[] };
   await page.route(
-    (url) => url.pathname === "/api/feedback",
+    (url) => url.pathname === "/api/comments",
     (route) => {
-      const { about, comment } = route.request().postDataJSON();
+      const { about, text } = route.request().postDataJSON();
       const piece = {
-        id: `feedback_${pieces.length + 1}`,
+        id: `comment_${pieces.length + 1}`,
         about,
-        comment,
+        text,
         draft: true,
         by_you: true,
         written_by: "Priya",
@@ -1087,15 +1087,15 @@ async function feedbackAnswered(page: Page) {
     },
   );
   await page.route(
-    (url) => url.pathname === "/api/feedback/drafts",
+    (url) => url.pathname === "/api/comments/drafts",
     (route) => route.fulfill({ json: pieces.filter((piece) => piece.draft) }),
   );
   await page.route(
-    (url) => url.pathname === "/api/feedback/on",
+    (url) => url.pathname === "/api/comments/on",
     (route) => route.fulfill({ json: pieces.filter((piece) => !piece.draft) }),
   );
   await page.route(
-    (url) => url.pathname === "/api/feedback/submitted",
+    (url) => url.pathname === "/api/comments/submitted",
     (route) => {
       const { drafts } = route.request().postDataJSON();
       asked.submitted.push(...drafts);
@@ -1115,7 +1115,7 @@ test("a guest comments on a scene, keeps it as a draft and submits it", async ({
   // given: Priya reading in the guest's view
   await aServerWithAccounts(page);
   await guestReadingAnswered(page);
-  const asked = await feedbackAnswered(page);
+  const asked = await commentsAnswered(page);
   await page.goto("/guest/reading");
   await expect(page.getByText("The shuttle flew across the loom.")).toBeVisible();
 
@@ -1147,7 +1147,7 @@ test("a guest comments on a scene, keeps it as a draft and submits it", async ({
   await expect(column.getByRole("region", { name: "Comments given" })).toContainText(
     "Lovely loom.",
   );
-  expect(asked.submitted).toEqual(["feedback_1"]);
+  expect(asked.submitted).toEqual(["comment_1"]);
   // and: nothing of it leads into the project, nor is it offered by whoever gave it, as it is hers alone
   await expect(column.locator(".piece-links")).toHaveCount(0);
   await expect(column.getByRole("button", { name: "By reader" })).toHaveCount(0);
@@ -1164,7 +1164,7 @@ test("a guest finds the authors' comments for the readers beside her own, each n
     id,
     about: { kind: "reading_copy", reading_copy: "copy_lena", place: { kind: "whole" } },
     visibility,
-    comment: [{ kind: "paragraph", runs: [{ kind: "text", text }] }],
+    text: [{ kind: "paragraph", runs: [{ kind: "text", text }] }],
     draft: false,
     by_you: hers,
     by_a_guest: hers,
@@ -1174,13 +1174,13 @@ test("a guest finds the authors' comments for the readers beside her own, each n
     done,
   });
   await page.route(
-    (url) => url.pathname === "/api/feedback/on",
+    (url) => url.pathname === "/api/comments/on",
     (route) =>
       route.fulfill({
         json: [
-          piece("feedback_left", "readers", false, "Read this closely.", false),
-          piece("feedback_settled", "readers", true, "Heard enough here.", false),
-          piece("feedback_hers", "members", true, "The loom scene drags.", true),
+          piece("comment_left", "readers", false, "Read this closely.", false),
+          piece("comment_settled", "readers", true, "Heard enough here.", false),
+          piece("comment_hers", "members", true, "The loom scene drags.", true),
         ],
       }),
   );
@@ -1190,7 +1190,7 @@ test("a guest finds the authors' comments for the readers beside her own, each n
   await expect(page.getByText("The shuttle flew across the loom.")).toBeVisible();
   const column = page.getByRole("complementary", { name: "Comments" });
   if (!(await column.isVisible())) {
-    await page.locator('.drawer-tab[aria-controls="reading-feedback"]').click();
+    await page.locator('.drawer-tab[aria-controls="reading-comments"]').click();
   }
 
   // then: every comment stands in one list, the authors' both still to do, whether marked done or not
@@ -1212,7 +1212,7 @@ test("a guest finds the authors' comments for the readers beside her own, each n
   await given.getByRole("button", { name: "Done · 1", exact: true }).click();
 
   // then: her own shows, seen by her and the authors
-  const hers = given.locator('.note[data-feedback="feedback_hers"]');
+  const hers = given.locator('.note[data-comments="comment_hers"]');
   await expect(hers).toContainText("The loom scene drags.");
   await expect(hers.locator(".seen-mark")).toHaveText("You and the authors");
 
@@ -1240,7 +1240,7 @@ test("a guest replying to a comment for the readers is told only they and the au
     id,
     about: { kind: "reading_copy", reading_copy: "copy_lena", place: { kind: "whole" } },
     visibility,
-    comment: [{ kind: "paragraph", runs: [{ kind: "text", text: `Said by ${by}.` }] }],
+    text: [{ kind: "paragraph", runs: [{ kind: "text", text: `Said by ${by}.` }] }],
     draft: false,
     by_you: mine,
     written_by: by,
@@ -1248,17 +1248,17 @@ test("a guest replying to a comment for the readers is told only they and the au
     submitted_at: "2026-12-17T10:05:00Z",
   });
   await page.route(
-    (url) => url.pathname === "/api/feedback/on",
+    (url) => url.pathname === "/api/comments/on",
     (route) => {
       const subjects = new URL(route.request().url()).searchParams.get("subjects") ?? "";
-      if (subjects.startsWith("feedback:")) {
+      if (subjects.startsWith("comment:")) {
         return route.fulfill({ json: [] });
       }
 
       return route.fulfill({
         json: [
-          piece("feedback_for_the_readers", "readers", "Ada", false),
-          piece("feedback_hers", "members", "Priya", true),
+          piece("comment_for_the_readers", "readers", "Ada", false),
+          piece("comment_hers", "members", "Priya", true),
         ],
       });
     },
@@ -1267,18 +1267,18 @@ test("a guest replying to a comment for the readers is told only they and the au
   await expect(page.getByText("The shuttle flew across the loom.")).toBeVisible();
   const column = page.getByRole("complementary", { name: "Comments" });
   if (!(await column.isVisible())) {
-    await page.locator('.drawer-tab[aria-controls="reading-feedback"]').click();
+    await page.locator('.drawer-tab[aria-controls="reading-comments"]').click();
   }
 
   // when: she begins a reply to the comment for the readers, and one to her own comment
   const replyTo = async (id: string) => {
-    const note = column.locator(`.note[data-feedback="${id}"]`);
+    const note = column.locator(`.note[data-comments="${id}"]`);
     await note.getByRole("button", { name: "Reply to this comment" }).click();
 
     return note.locator(".reply");
   };
-  const toTheOneForTheReaders = await replyTo("feedback_for_the_readers");
-  const toHerOwn = await replyTo("feedback_hers");
+  const toTheOneForTheReaders = await replyTo("comment_for_the_readers");
+  const toHerOwn = await replyTo("comment_hers");
 
   // then: the reply to the one for the readers says only she and the authors see it, her own comment's nothing
   await expect(toTheOneForTheReaders.locator(".read-by")).toHaveText(
@@ -1656,18 +1656,18 @@ test("whoever followed a guest's own link not theirs leaves on this device", asy
   expect(asked.left).toBe(1);
 });
 
-test("a guest reads the authors' reply to their feedback, mentioning her, and replies in turn", async ({
+test("a guest reads the authors' reply to their comments, mentioning her, and replies in turn", async ({
   page,
 }) => {
-  // given: Priya reading in the guest's view, her feedback given, and Ada's reply to it, mentioning her
+  // given: Priya reading in the guest's view, her comments given, and Ada's reply to it, mentioning her
   await aServerWithAccounts(page);
   await guestReadingAnswered(page);
   const whole = { kind: "reading_copy", reading_copy: "copy_lena", place: { kind: "whole" } };
   const replies: Record<string, unknown>[] = [
     {
-      id: "feedback_ada",
-      about: { kind: "feedback", feedback: "feedback_priya" },
-      comment: [
+      id: "comment_ada",
+      about: { kind: "comment", comment: "comment_priya" },
+      text: [
         {
           kind: "paragraph",
           runs: [
@@ -1684,17 +1684,17 @@ test("a guest reads the authors' reply to their feedback, mentioning her, and re
     },
   ];
   await page.route(
-    (url) => url.pathname === "/api/feedback/on",
+    (url) => url.pathname === "/api/comments/on",
     (route) => {
       const asked = new URL(route.request().url()).searchParams.get("subjects") ?? "";
       return route.fulfill({
-        json: asked.startsWith("feedback:")
+        json: asked.startsWith("comment:")
           ? replies
           : [
               {
-                id: "feedback_priya",
+                id: "comment_priya",
                 about: whole,
-                comment: [{ kind: "paragraph", runs: [{ kind: "text", text: "Lovely loom." }] }],
+                text: [{ kind: "paragraph", runs: [{ kind: "text", text: "Lovely loom." }] }],
                 draft: false,
                 by_you: true,
                 written_by: "Priya",
@@ -1708,17 +1708,17 @@ test("a guest reads the authors' reply to their feedback, mentioning her, and re
     },
   );
   await page.route(
-    (url) => url.pathname === "/api/feedback/drafts",
+    (url) => url.pathname === "/api/comments/drafts",
     (route) => route.fulfill({ json: [] }),
   );
   await page.route(
-    (url) => url.pathname === "/api/feedback",
+    (url) => url.pathname === "/api/comments",
     (route) => {
-      const { about, comment } = route.request().postDataJSON();
+      const { about, text } = route.request().postDataJSON();
       const reply = {
-        id: `feedback_reply_${replies.length}`,
+        id: `comment_reply_${replies.length}`,
         about,
-        comment,
+        text,
         draft: false,
         by_you: true,
         written_by: "Priya",
@@ -1731,12 +1731,12 @@ test("a guest reads the authors' reply to their feedback, mentioning her, and re
     },
   );
   await page.goto("/guest/reading");
-  const opening = page.locator('.drawer-tab[aria-controls="reading-feedback"]');
+  const opening = page.locator('.drawer-tab[aria-controls="reading-comments"]');
   if ((await opening.getAttribute("aria-expanded")) === "false") {
     await opening.click();
   }
   const column = page.getByRole("complementary", { name: "Comments" });
-  const hers = column.locator('.note[data-feedback="feedback_priya"]');
+  const hers = column.locator('.note[data-comments="comment_priya"]');
   await expect(hers).toContainText("Lovely loom.");
 
   // when: she opens the replies to it

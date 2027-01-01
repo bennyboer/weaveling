@@ -9,7 +9,7 @@ use guests_contract::{FORGOTTEN, GuestMentionToldDTO, MENTION_TOLD, SubjectDTO, 
 use mailing::{Mail, Mailer, Unsent};
 use messaging::{Message, RoutingKey};
 use notifications_core::{
-    About, CLAIMS_HELD_AT_MOST, Channel, FeedbackLink, GuestInvitationLink, NotificationsCore,
+    About, CLAIMS_HELD_AT_MOST, Channel, CommentLink, GuestInvitationLink, NotificationsCore,
     Person, ProjectLink, ReadingCopyLink, Recipient, Sharable, Shared, Subject, Undelivered,
 };
 use serde_json::json;
@@ -28,7 +28,7 @@ fn priya_mentioned() -> Message {
             guest: "guest_priya".to_owned(),
             email: "priya@example.org".to_owned(),
             token: "guest_priya.secret".to_owned(),
-            feedback: "feedback_1".to_owned(),
+            comment: "comment_1".to_owned(),
             project: "project_1".to_owned(),
             subject: SubjectDTO::ReadingCopy("copy_1".to_owned()),
             subject_name: "Chapters 1–3".to_owned(),
@@ -464,7 +464,7 @@ async fn a_mail_recorded_leaves_no_claim_behind_to_be_recorded_again() {
             Recipient::Account(AccountId::from("account_bo")),
             About::Mentioned {
                 project: ProjectLink::from("project_1"),
-                feedback: FeedbackLink::from("feedback_1"),
+                comment: CommentLink::from("comment_1"),
                 by: AccountId::from("account_ada"),
                 as_guest_in: None,
                 quote: None,

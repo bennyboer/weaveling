@@ -4,7 +4,7 @@ import { aWorkWithScenes } from "./support/work";
 import { anotherAccount, letInAs } from "./support/members";
 import {
   work,
-  feedback,
+  commentsColumn,
   madeForTheComment,
   onlyMade,
   selecting,
@@ -26,7 +26,7 @@ test.skip(!withAccounts, "members and guests read only where there are accounts"
 
 /// Submits the one draft waiting in the copy being read, as its reader confirms it.
 async function theDraftSubmitted(page: Page) {
-  const drafts = feedback(page).getByRole("region", { name: "Your drafts" });
+  const drafts = commentsColumn(page).getByRole("region", { name: "Your drafts" });
   await expect(drafts.locator(".note")).toHaveCount(1);
   await drafts.getByRole("button", { name: "Submit 1 comment" }).click();
   await page
@@ -46,8 +46,8 @@ const pointedAt = (page: Page) =>
     return highlight ? [...highlight].map((words) => words.toString()) : [];
   });
 
-/// The feedback in the inspector of the scene, as the scene's flag opens it in the writing view.
-async function feedbackOnTheScene(page: Page, id: string) {
+/// The comments in the inspector of the scene, as the scene's flag opens it in the writing view.
+async function commentsOnTheScene(page: Page, id: string) {
   await page
     .locator(`.scene-row[data-scene-row="${id}"]`)
     .getByRole("button", { name: "1 comment not done on this scene" })
@@ -103,7 +103,7 @@ test("a reader member and a guest each comment on a passage, and the authors fin
   // and: she submits it
   await theDraftSubmitted(hedys);
   // then: it is given
-  await expect(feedback(hedys).getByRole("region", { name: "Comments given" })).toContainText(
+  await expect(commentsColumn(hedys).getByRole("region", { name: "Comments given" })).toContainText(
     "Which boats?",
   );
 
@@ -148,19 +148,19 @@ test("a reader member and a guest each comment on a passage, and the authors fin
   // when: she comments on a passage in the second section
   await selecting(priyas, "bought", "fish");
   await work(priyas).getByRole("button", { name: "Comment", exact: true }).click();
-  await expect(feedback(priyas).getByRole("textbox", { name: "Your comment" })).toBeFocused();
+  await expect(commentsColumn(priyas).getByRole("textbox", { name: "Your comment" })).toBeFocused();
   await priyas.keyboard.type("Which fish?");
   await priyas.keyboard.press("ControlOrMeta+Enter");
   // and: she submits it
   await theDraftSubmitted(priyas);
   // then: it is given
-  await expect(feedback(priyas).getByRole("region", { name: "Comments given" })).toContainText(
+  await expect(commentsColumn(priyas).getByRole("region", { name: "Comments given" })).toContainText(
     "Which fish?",
   );
 
-  // when: the owner opens the feedback on the first scene in the writing view
+  // when: the owner opens the comments on the first scene in the writing view
   await page.goto(writing);
-  const onTheHarbour = await feedbackOnTheScene(page, harbour);
+  const onTheHarbour = await commentsOnTheScene(page, harbour);
   // then: hedy's comment is there, under the copy it was given in, at its passage
   const inHedysCopy = onTheHarbour.getByRole("region", { name: "Hedy's reading" });
   await expect(inHedysCopy.locator(".note")).toHaveCount(1);
@@ -170,13 +170,13 @@ test("a reader member and a guest each comment on a passage, and the authors fin
   // when: it is opened in its copy
   await inHedysCopy.getByRole("link", { name: "Open in the copy" }).click();
   // then: hedy's copy is read, the words of her passage pointed at
-  await expect(page).toHaveURL(/\/read\/[^/?]+\?feedback=/);
+  await expect(page).toHaveURL(/\/read\/[^/?]+\?comment=/);
   await expect(page.locator(".reading-view .switcher")).toContainText("Hedy's reading");
   await expect.poll(() => pointedAt(page)).toEqual(["boats came"]);
 
-  // when: the owner opens the feedback on the second scene in the writing view
+  // when: the owner opens the comments on the second scene in the writing view
   await page.goto(writing);
-  const onTheMarket = await feedbackOnTheScene(page, market);
+  const onTheMarket = await commentsOnTheScene(page, market);
   // then: priya's comment is there, under the copy shared with her, at its passage
   const inPriyasCopy = onTheMarket.getByRole("region", { name: "For Priya" });
   await expect(inPriyasCopy.locator(".note")).toHaveCount(1);
@@ -186,7 +186,7 @@ test("a reader member and a guest each comment on a passage, and the authors fin
   // when: it is opened in its copy
   await inPriyasCopy.getByRole("link", { name: "Open in the copy" }).click();
   // then: the copy shared with priya is read, the words of her passage pointed at
-  await expect(page).toHaveURL(/\/read\/[^/?]+\?feedback=/);
+  await expect(page).toHaveURL(/\/read\/[^/?]+\?comment=/);
   await expect(page.locator(".reading-view .switcher")).toContainText("For Priya");
   await expect.poll(() => pointedAt(page)).toEqual(["bought the fish"]);
 

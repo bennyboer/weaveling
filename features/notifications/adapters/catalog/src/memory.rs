@@ -18,7 +18,7 @@ mod snapshotted_tests;
 
 const NOTICE: &str = "notice";
 const PROJECT: &str = "project";
-const FEEDBACK: &str = "feedback";
+const COMMENT: &str = "comment";
 const GUEST_INVITATION: &str = "guest-invitation";
 const INVITATION: &str = "invitation";
 const GUEST: &str = "guest";
@@ -26,7 +26,7 @@ const GUEST: &str = "guest";
 /// What is gone as the kind and the id of its tombstone, as the databases lay it.
 fn tombstone_of(gone: &Gone) -> (&'static str, &str) {
     match gone {
-        Gone::Subject(Subject::Feedback(feedback)) => (FEEDBACK, feedback.as_str()),
+        Gone::Subject(Subject::Comment(comments)) => (COMMENT, comments.as_str()),
         Gone::Subject(Subject::GuestInvitation(invitation)) => {
             (GUEST_INVITATION, invitation.as_str())
         }

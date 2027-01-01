@@ -1,10 +1,10 @@
 use async_trait::async_trait;
+use comments_contract::{CommentEventDTO, MENTIONED, QuoteDTO, QuotedDTO, SharedSubjectDTO};
 use eventsourcing::AccountId;
-use feedback_contract::{FeedbackEventDTO, MENTIONED, QuoteDTO, QuotedDTO, SharedSubjectDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::{
-    About, FeedbackLink, NotificationsCore, ProjectLink, Quote, Quoted, ReadingCopyLink, Recipient,
+    About, CommentLink, NotificationsCore, ProjectLink, Quote, Quoted, ReadingCopyLink, Recipient,
     Sharable,
 };
 use projects_contract::context::PROJECT;
@@ -12,7 +12,7 @@ use transactions::Transaction;
 
 use crate::noting::AN_ACCOUNT;
 
-/// Notes a notice for each account a piece of feedback newly mentions,
+/// Notes a notice for each account a comment newly mentions,
 /// naming the piece, its project and whoever wrote it,
 /// and, for an account that reads it as a guest, what is shared with it to read it in.
 pub struct NoteMentionedListener {
@@ -35,8 +35,8 @@ impl KeptHandler for NoteMentionedListener {
         transaction: &mut Transaction,
         message: &Message,
     ) -> Result<(), Failure> {
-        let told = eventpublishing::published_in::<FeedbackEventDTO>(message)?;
-        let FeedbackEventDTO::Mentioned {
+        let told = eventpublishing::published_in::<CommentEventDTO>(message)?;
+        let CommentEventDTO::Mentioned {
             accounts,
             accounts_as_guests,
             quote,
@@ -70,7 +70,7 @@ impl KeptHandler for NoteMentionedListener {
                     Recipient::Account(AccountId::from(account)),
                     About::Mentioned {
                         project: ProjectLink::from(project.as_str()),
-                        feedback: FeedbackLink::from(told.aggregate.id.as_str()),
+                        comment: CommentLink::from(told.aggregate.id.as_str()),
                         by: AccountId::from(by.as_str()),
                         as_guest_in,
                         quote: quote.clone(),
@@ -175,7 +175,7 @@ mod tests {
             RoutingKey::parse(MENTIONED).expect("a declared key"),
             json!({
                 "event": { "version": 0, "name": "MENTIONED", "accounts": accounts, "guests": [] },
-                "aggregate": { "id": "feedback_1", "kind": "feedback", "version": 3 },
+                "aggregate": { "id": "comment_1", "kind": "comment", "version": 3 },
                 "agent": agent,
                 "occurred_at": "1970-01-01T00:00:00Z",
                 "context": context,
@@ -230,7 +230,7 @@ mod tests {
     fn mentioned_by_ada() -> About {
         About::Mentioned {
             project: ProjectLink::from("project_1"),
-            feedback: FeedbackLink::from("feedback_1"),
+            comment: CommentLink::from("comment_1"),
             by: AccountId::from("account_ada"),
             as_guest_in: None,
             quote: None,
@@ -279,7 +279,7 @@ mod tests {
                         { "account": "account_marta", "subject": { "kind": "reading-copy", "id": "copy_1" } },
                     ],
                 },
-                "aggregate": { "id": "feedback_1", "kind": "feedback", "version": 3 },
+                "aggregate": { "id": "comment_1", "kind": "comment", "version": 3 },
                 "agent": ada(),
                 "occurred_at": "1970-01-01T00:00:00Z",
                 "context": in_project_1(),
@@ -303,7 +303,7 @@ mod tests {
                     "account_marta".to_owned(),
                     About::Mentioned {
                         project: ProjectLink::from("project_1"),
-                        feedback: FeedbackLink::from("feedback_1"),
+                        comment: CommentLink::from("comment_1"),
                         by: AccountId::from("account_ada"),
                         as_guest_in: Some(Sharable::ReadingCopy(ReadingCopyLink::from("copy_1"))),
                         quote: None,
@@ -342,10 +342,10 @@ mod tests {
 
         // then: it hears a mention
         assert!(listener.hears(&RoutingKey::parse(MENTIONED).expect("a declared key")));
-        // and: not feedback submitted
+        // and: not comments submitted
         assert!(
             !listener
-                .hears(&RoutingKey::parse(feedback_contract::SUBMITTED).expect("a declared key"))
+                .hears(&RoutingKey::parse(comments_contract::SUBMITTED).expect("a declared key"))
         );
     }
 

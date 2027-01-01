@@ -7,7 +7,7 @@ use crate::guests::GuestsCore;
 use crate::subject::Subject;
 
 /// A subject an account joined as itself, as it finds it among what is shared with it:
-/// its name and the name of the work it is of, who shared it, until when it is open for feedback,
+/// its name and the name of the work it is of, who shared it, until when it is open for comments,
 /// and when the account joined it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JoinedSubject {
@@ -23,7 +23,7 @@ pub struct JoinedSubject {
 
 impl GuestsCore {
     /// What an account joined as itself, the latest joined first; a subject gone is left out,
-    /// while one closed for feedback stays, to be read.
+    /// while one closed for comments stay, to be read.
     pub async fn joined_by(&self, account: &AccountId) -> Result<Vec<JoinedSubject>, GuestsError> {
         let mut found = Vec::new();
         for joined in self.guests.joined_by(account).await? {

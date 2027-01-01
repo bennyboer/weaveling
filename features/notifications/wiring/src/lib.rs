@@ -16,9 +16,9 @@ use notifications_core::{
 };
 use notifications_messaging::{
     CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener,
-    ForgetNoticesOfDeletedFeedbackListener, ForgetNoticesOfEndedGuestInvitationListener,
+    ForgetNoticesOfDeletedCommentsListener, ForgetNoticesOfEndedGuestInvitationListener,
     ForgetNoticesOfEndedInvitationListener, ForgetNoticesOfForgottenGuestListener,
-    MailNoticeListener, NoteFeedbackGivenListener, NoteGuestMentionedListener, NoteInvitedListener,
+    MailNoticeListener, NoteCommentsGivenListener, NoteGuestMentionedListener, NoteInvitedListener,
     NoteMentionedListener, NoteRoleChangedListener, NoteSharedWithYouListener,
     NoticeCatalogRebuild, RememberBlocksListener, RememberLanguagesListener,
     RememberProjectNamesListener, RememberWhoSignedUpListener,
@@ -160,7 +160,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
         .listening(vec![
             Arc::new(hearing.inboxed(NoteRoleChangedListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(NoteMentionedListener::new(notifications.clone()))),
-            Arc::new(hearing.inboxed(NoteFeedbackGivenListener::new(notifications.clone()))),
+            Arc::new(hearing.inboxed(NoteCommentsGivenListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(NoteGuestMentionedListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(NoteSharedWithYouListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(NoteInvitedListener::new(notifications.clone()))),
@@ -173,7 +173,7 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
             Arc::new(hearing.inboxed(ForgetNoticesOfDeletedAccountListener::new(
                 notifications.clone(),
             ))),
-            Arc::new(hearing.inboxed(ForgetNoticesOfDeletedFeedbackListener::new(
+            Arc::new(hearing.inboxed(ForgetNoticesOfDeletedCommentsListener::new(
                 notifications.clone(),
             ))),
             Arc::new(
@@ -454,7 +454,7 @@ mod tests {
             [
                 "note-role-changed",
                 "note-mentioned",
-                "note-feedback-given",
+                "note-comments-given",
                 "note-guest-mentioned",
                 "note-shared-with-you",
                 "note-invited",
@@ -465,7 +465,7 @@ mod tests {
                 "notifications-remember-project-names",
                 "notifications-remember-blocks",
                 "forget-notices-of-deleted-account",
-                "forget-notices-of-deleted-feedback",
+                "forget-notices-of-deleted-comments",
                 "forget-notices-of-ended-guest-invitation",
                 "forget-notices-of-ended-invitation",
                 "forget-notices-of-forgotten-guest",

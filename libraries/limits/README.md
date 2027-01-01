@@ -15,9 +15,9 @@ How much the instance lets anyone do: how many of one thing may be kept in one p
 | `outline_core::SECTION_DEPTH` | 10 | the outline aggregate, adding, moving or demoting a section; a section at the top lies one deep |
 | `scenes_core::IDEA_LINKS_PER_SCENE` | 500 | scenes, linking an idea not linked yet |
 | `readings_core::READING_COPIES_PER_PROJECT` | 100 | readings, making a copy; the operator sets it otherwise with `limits.reading_copies_each_project` |
-| `feedback_core::COMMENTS_PER_READING_COPY` | 10,000 | feedback, drafting on a copy |
-| `feedback_core::REPLIES_PER_COMMENT` | 500 | feedback, replying |
-| `feedback_core::DRAFTS_PER_READING_COPY` | 1,000 | feedback, drafting, for each giver |
+| `comments_core::COMMENTS_PER_READING_COPY` | 10,000 | feedback, drafting on a copy |
+| `comments_core::REPLIES_PER_COMMENT` | 500 | feedback, replying |
+| `comments_core::DRAFTS_PER_READING_COPY` | 1,000 | feedback, drafting, for each giver |
 | `invitations_core::MEMBERS_PER_PROJECT` | 100 | invitations, inviting into a project |
 | `invitations_core::OPEN_INVITATIONS_PER_PROJECT` | 200 | invitations, inviting into a project: the people with an invitation open, each counted once |
 | `guests_core::OPEN_INVITATIONS_PER_SUBJECT` | 200 | guests, inviting onto a project or a reading copy |
@@ -76,14 +76,14 @@ match self
 
 **The count sits behind a port.** `Throttles` counts tries by what is guarded and by whom it is about. For example, signing in, and an address. So one person's mistakes never slow down another person. And one kind of try never slows down another kind. Tries sent at the same moment are admitted no more often than the limit allows. The conformance suite proves this by sending twenty at once. There are implementations in memory, on PostgreSQL and on SQLite. Each feature creates the table in its own database, under a ledger of its own.
 
-**Old tries are also deleted for good.** `Throttles::forget_tried_before(before, at_most)` deletes the counts whose last try was before `before`, oldest first. The chore `ForgetOldTries` does this every hour, for counts that are a day old (`Tries::FORGOTTEN_AFTER`). Such counts no longer count for anything, and they name an address, an account or an IP address. Each feature that counts tries names this chore and wires it over its throttles: `forget-old-account-tries`, `forget-old-invitation-tries`, `forget-old-guests-tries`, `forget-old-blocks-tries`, `forget-old-project-tries`, `forget-old-readings-tries`, `forget-old-asset-tries` and `forget-old-feedback-tries`.
+**Old tries are also deleted for good.** `Throttles::forget_tried_before(before, at_most)` deletes the counts whose last try was before `before`, oldest first. The chore `ForgetOldTries` does this every hour, for counts that are a day old (`Tries::FORGOTTEN_AFTER`). Such counts no longer count for anything, and they name an address, an account or an IP address. Each feature that counts tries names this chore and wires it over its throttles: `forget-old-account-tries`, `forget-old-invitation-tries`, `forget-old-guests-tries`, `forget-old-blocks-tries`, `forget-old-project-tries`, `forget-old-readings-tries`, `forget-old-asset-tries` and `forget-old-comments-tries`.
 
 | Rate limit | Unless set | Counted for | Set as |
 |---|---|---|---|
 | `projects_core::STARTING_PROJECTS_ALLOWED` | 5 an hour | an account starting projects | `limits.starting_projects` |
 | `readings_core::MAKING_READING_COPIES_ALLOWED` | 30 an hour | an account making reading copies | `limits.making_reading_copies` |
 | `assets_core::UPLOADING_ALLOWED` | 100 an hour | an account uploading or copying assets | `limits.uploading` |
-| `feedback_core::GIVING_FEEDBACK_ALLOWED` | 300 an hour | an account or a guest beginning drafts and replies | `limits.giving_feedback` |
+| `comments_core::COMMENTING_ALLOWED` | 300 an hour | an account or a guest beginning drafts and replies | `limits.commenting` |
 | `invitations_core::INVITING_ALLOWED`, `guests_core::INVITING_GUESTS_ALLOWED` | 20 an hour | an account inviting into projects, and to reading copies, counted apart | `limits.inviting` |
 | `EACH_IP_ADDRESS_ALLOWED` in assembly | 1000 an hour | an IP address asking while nobody is recognised | `limits.each_ip_address` |
 | the mail, a `SharedRateLimit` | 200 an hour: codes, notices and guests' own links 30% each, the rest 20 | the whole instance | `mail.most`, `mail.per`, `mail.shares` |

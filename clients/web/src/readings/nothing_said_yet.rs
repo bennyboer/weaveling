@@ -73,15 +73,15 @@ impl NothingSaidYet {
             Some(true) => self.nobody_reads_yet().into_any(),
             _ => html::p()
                 .class("nothing-yet")
-                .child(speech::said("feedback-nothing-yet"))
+                .child(speech::said("comments-nothing-yet"))
                 .into_any(),
         }
     }
 
     fn nobody_reads_yet(self) -> impl IntoView {
         html::section().class("nobody-reads").child((
-            html::h3().child(speech::said("feedback-nobody-reads")),
-            html::p().child(speech::said("feedback-nobody-reads-comment-first")),
+            html::h3().child(speech::said("comments-nobody-reads")),
+            html::p().child(speech::said("comments-nobody-reads-comment-first")),
             html::button()
                 .r#type("button")
                 .class("primary")

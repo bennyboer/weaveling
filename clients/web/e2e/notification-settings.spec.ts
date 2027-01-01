@@ -14,7 +14,7 @@ async function signedInWithSettings(page: Page): Promise<Settings> {
   const settings: Settings = {
     channels: {
       mentioned: ["bell", "mail"],
-      "feedback-given": ["bell", "mail"],
+      "comments-given": ["bell", "mail"],
       replied: ["bell", "mail"],
       "shared-with-you": ["bell", "mail"],
       "invited-to-project": ["mail"],

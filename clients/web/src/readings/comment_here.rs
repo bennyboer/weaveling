@@ -1,8 +1,8 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::feedback::column::Commenting;
-use crate::feedback::model::ReadingCopyPlace;
+use crate::comments::column::Commenting;
+use crate::comments::model::ReadingCopyPlace;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 

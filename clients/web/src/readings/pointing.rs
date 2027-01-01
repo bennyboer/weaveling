@@ -6,7 +6,7 @@ use leptos::prelude::*;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Element, HtmlElement, Node, Range, ScrollIntoViewOptions, ScrollLogicalPosition};
 
-use crate::feedback::model::ReadingCopyPlace;
+use crate::comments::model::ReadingCopyPlace;
 
 /// How long a place pointed at pulses, so the eye finds it: as long as its animation runs.
 const POINTED_AT_FOR: Duration = Duration::from_millis(1800);

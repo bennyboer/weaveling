@@ -13,7 +13,7 @@ const RESTING: Duration = Duration::from_millis(300);
 
 /// A copy's way back and forward through it: opened again, it goes back to where its reader left off, saying so once,
 /// with a way to the beginning; as they read on, and once as it opens, how far they got is kept.
-/// A copy opened at a piece of feedback asked for stays there.
+/// A copy opened at a comment asked for stays there.
 #[derive(Clone, Copy)]
 pub struct WayThrough {
     progress: Progress,
@@ -39,14 +39,14 @@ impl WayThrough {
         way_through
     }
 
-    /// Once the text is drawn, goes back to where the reader left off, unless a piece of feedback was asked for,
+    /// Once the text is drawn, goes back to where the reader left off, unless a comment was asked for,
     /// and keeps how far the text is read as it opens.
     fn go_back_once_drawn(self) {
         let pointed_at = window()
             .location()
             .search()
             .unwrap_or_default()
-            .contains("feedback=");
+            .contains("comment=");
         let place = self
             .progress
             .left_off

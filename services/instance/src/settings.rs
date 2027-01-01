@@ -46,8 +46,8 @@ pub use consumers::{
 };
 pub use hosts::{UnreadableHosts, WEAVELING_HOSTS};
 pub use limits::{
-    UnreadableLimits, WEAVELING_LIMITS_EACH_IP_ADDRESS_MOST, WEAVELING_LIMITS_EACH_IP_ADDRESS_PER,
-    WEAVELING_LIMITS_GIVING_FEEDBACK_MOST, WEAVELING_LIMITS_GIVING_FEEDBACK_PER,
+    UnreadableLimits, WEAVELING_LIMITS_COMMENTING_MOST, WEAVELING_LIMITS_COMMENTING_PER,
+    WEAVELING_LIMITS_EACH_IP_ADDRESS_MOST, WEAVELING_LIMITS_EACH_IP_ADDRESS_PER,
     WEAVELING_LIMITS_INVITING_MOST, WEAVELING_LIMITS_INVITING_PER,
     WEAVELING_LIMITS_LARGEST_REQUEST, WEAVELING_LIMITS_MAKING_READING_COPIES_MOST,
     WEAVELING_LIMITS_MAKING_READING_COPIES_PER, WEAVELING_LIMITS_PROJECTS_EACH_ACCOUNT,
@@ -168,8 +168,8 @@ pub struct Settings {
     limits_making_reading_copies_per: Option<Setting>,
     limits_uploading_most: Option<Setting>,
     limits_uploading_per: Option<Setting>,
-    limits_giving_feedback_most: Option<Setting>,
-    limits_giving_feedback_per: Option<Setting>,
+    limits_commenting_most: Option<Setting>,
+    limits_commenting_per: Option<Setting>,
     limits_inviting_most: Option<Setting>,
     limits_inviting_per: Option<Setting>,
     limits_scenes_each_project: Option<Setting>,
@@ -350,12 +350,12 @@ impl Settings {
                 &mut self.limits_uploading_per,
             ),
             (
-                WEAVELING_LIMITS_GIVING_FEEDBACK_MOST,
-                &mut self.limits_giving_feedback_most,
+                WEAVELING_LIMITS_COMMENTING_MOST,
+                &mut self.limits_commenting_most,
             ),
             (
-                WEAVELING_LIMITS_GIVING_FEEDBACK_PER,
-                &mut self.limits_giving_feedback_per,
+                WEAVELING_LIMITS_COMMENTING_PER,
+                &mut self.limits_commenting_per,
             ),
             (
                 WEAVELING_LIMITS_INVITING_MOST,

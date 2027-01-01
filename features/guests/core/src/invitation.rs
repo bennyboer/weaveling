@@ -110,7 +110,7 @@ pub struct InvitedKnownGuest {
     pub address_told: bool,
 }
 
-/// What an invitation shared, as it was named and until when it was open for feedback when it was issued,
+/// What an invitation shared, as it was named and until when it was open for comments when it was issued,
 /// so whoever tells of it says so without asking again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SharedAs {

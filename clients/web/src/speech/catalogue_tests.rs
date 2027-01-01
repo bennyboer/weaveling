@@ -230,7 +230,7 @@ fn every_refusal_the_server_names_is_worded() {
         .chain(assets_contract::refused::EVERY)
         .chain(blocks_contract::refused::EVERY)
         .chain(readings_contract::refused::EVERY)
-        .chain(feedback_contract::refused::EVERY)
+        .chain(comments_contract::refused::EVERY)
         .chain(guests_contract::refused::EVERY)
         .chain(notifications_contract::refused::EVERY);
 
@@ -252,7 +252,7 @@ const REBUILT_LISTS: [(&str, &[&str]); 14] = [
     ("boards", &["board-catalog"]),
     ("outline", &["outline-catalog"]),
     ("readings", &["reading-copy-catalog"]),
-    ("feedback", &["feedback-catalog", "watch-catalog"]),
+    ("comments", &["comments-catalog", "watch-catalog"]),
     (
         "guests",
         &[

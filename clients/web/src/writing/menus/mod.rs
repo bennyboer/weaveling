@@ -1,5 +1,5 @@
 /// The flag that counts the comments not done yet on a scene or a section.
-mod feedback_flag;
+mod comment_flag;
 /// The gaps between scenes, and the edges of the work, where something may be added.
 mod insertion;
 /// A menu in the margin, and the button that opens it.

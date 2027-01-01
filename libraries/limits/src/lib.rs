@@ -36,7 +36,7 @@ pub enum ThrottlesError {
 /// `ForgetOldTries` forgets counts whose last try is older than `Tries::FORGOTTEN_AFTER`.
 /// Its chores are `forget-old-account-tries`, `forget-old-guests-tries`, `forget-old-blocks-tries`,
 /// `forget-old-invitation-tries`, `forget-old-project-tries`, `forget-old-readings-tries`,
-/// `forget-old-asset-tries` and `forget-old-feedback-tries`.
+/// `forget-old-asset-tries` and `forget-old-comments-tries`.
 #[async_trait]
 pub trait Throttles: Send + Sync {
     async fn tries(&self, guarded: &str, about: &str) -> Result<Option<Tries>, ThrottlesError>;

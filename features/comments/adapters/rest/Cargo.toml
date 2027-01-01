@@ -1,0 +1,19 @@
+[package]
+name = "weaveling-comments-rest"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+admission = { version = "0.1.0", path = "../../../../libraries/admission", package = "weaveling-admission" }
+async-trait = { workspace = true }
+axum = { workspace = true }
+serde = { workspace = true }
+
+clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
+eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+live = { version = "0.1.0", path = "../../../../libraries/live", package = "weaveling-live" }
+transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
+serving = { version = "0.1.0", path = "../../../../libraries/serving", package = "weaveling-serving" }
+
+comments-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-comments-contract" }
+comments-core = { version = "0.1.0", path = "../../core", package = "weaveling-comments-core" }

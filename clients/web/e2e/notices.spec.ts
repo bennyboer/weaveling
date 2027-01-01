@@ -27,14 +27,14 @@ const MADE_A_READER: Noticed = {
 const MENTIONED_BY_ADA: Noticed = {
   id: "notice_3",
   noted_at: "2026-10-31T09:00:00Z",
-  about: { kind: "mentioned", project: "project_1", feedback: "feedback_1", by: "account_ada" },
+  about: { kind: "mentioned", project: "project_1", comment: "comment_1", by: "account_ada" },
   names: { account_ada: "Ada Lovelace", project_1: "Shared" },
 };
 
 const MENTIONED_BY_SOMEONE_GONE: Noticed = {
   id: "notice_4",
   noted_at: "2026-10-30T08:00:00Z",
-  about: { kind: "mentioned", project: "project_2", feedback: "feedback_2", by: "account_gone" },
+  about: { kind: "mentioned", project: "project_2", comment: "comment_2", by: "account_gone" },
 };
 
 const MENTIONED_OUTSIDE_THE_PROJECT: Noticed = {
@@ -43,15 +43,15 @@ const MENTIONED_OUTSIDE_THE_PROJECT: Noticed = {
   about: {
     kind: "mentioned",
     project: "project_3",
-    feedback: "feedback_3",
+    comment: "comment_3",
     by: "account_ada",
     subject: { kind: "reading-copy", id: "reading_copy_3" },
   },
   names: { account_ada: "Ada Lovelace", project_3: "The Loom" },
 };
 
-/// Feedback left on a copy one watches, in one submission.
-const feedbackGiven = (
+/// Comments left on a copy one watches, in one submission.
+const commentsGiven = (
   id: string,
   comments: number,
   by: string,
@@ -60,7 +60,7 @@ const feedbackGiven = (
   id,
   noted_at: "2026-12-18T09:00:00Z",
   about: {
-    kind: "feedback-given",
+    kind: "comments-given",
     project: "project_1",
     subject: { kind: "reading-copy", id: "reading_copy_1" },
     submission: `submission_${id}`,
@@ -204,7 +204,7 @@ test("a mention is in the bell, saying who mentioned one and where, leading to t
   await showing.first().click();
 
   // then: it leads to the comment's own page
-  await expect(page).toHaveURL(/\/projects\/project_1\/comments\/feedback_1$/);
+  await expect(page).toHaveURL(/\/projects\/project_1\/comments\/comment_1$/);
   // and: the bell is closed and the mention put away
   await expect(notifications(page)).toHaveCount(0);
   await expect.poll(() => server.dismissed).toEqual(["notice_3"]);
@@ -226,23 +226,23 @@ test("a mention in a copy read from outside its project leads to the comment in 
 
   // then: it leads to the comment in the copy, read as the account itself
   await expect(page).toHaveURL(
-    /\/shared-with-you\/reading-copy\/reading_copy_3\?feedback=feedback_3$/,
+    /\/shared-with-you\/reading-copy\/reading_copy_3\?comment=comment_3$/,
   );
   // and: the bell is closed and the mention put away
   await expect.poll(() => server.dismissed).toEqual(["notice_7"]);
 });
 
-test("feedback left on a copy one watches is in the bell, counting what was left, leading to the copy", async ({
+test("comments left on a copy one watches is in the bell, counting what was left, leading to the copy", async ({
   page,
 }) => {
   // given: three submissions on a copy one watches, a mention and a role changed
   const server = await signedInNoticed(page, [
-    feedbackGiven("notice_10", 3, "account_ada", {
+    commentsGiven("notice_10", 3, "account_ada", {
       account_ada: "Ada Lovelace",
       project_1: "Shared",
     }),
-    feedbackGiven("notice_11", 3, "account_gone"),
-    feedbackGiven("notice_12", 1, "account_ada", {
+    commentsGiven("notice_11", 3, "account_gone"),
+    commentsGiven("notice_12", 1, "account_ada", {
       account_ada: "Ada Lovelace",
       project_1: "Shared",
     }),
@@ -253,7 +253,7 @@ test("feedback left on a copy one watches is in the bell, counting what was left
   // when: the bell is opened
   await bell(page).click();
 
-  // then: the feedback comes after the mentions and before the roles, counting every comment, whoever sees it
+  // then: the comments come after the mentions and before the roles, counting every comment, whoever sees it
   await expect(notifications(page).getByRole("listitem")).toHaveText([
     /Ada Lovelace mentioned you in a comment in Shared\./,
     /Ada Lovelace left 3 comments on a reading copy of Shared\./,
@@ -262,7 +262,7 @@ test("feedback left on a copy one watches is in the bell, counting what was left
     /Ada Lovelace made you an author of Shared\./,
   ]);
 
-  // when: the first feedback's link is followed
+  // when: the first comment's link is followed
   await notifications(page)
     .getByRole("listitem")
     .nth(1)
@@ -275,10 +275,10 @@ test("feedback left on a copy one watches is in the bell, counting what was left
   await expect.poll(() => server.dismissed).toEqual(["notice_10"]);
 });
 
-test("a reply in a thread one watches is in the bell after the feedback, leading to the thread", async ({
+test("a reply in a thread one watches is in the bell after the comments, leading to the thread", async ({
   page,
 }) => {
-  // given: a reply in a thread one watches, by ada and by someone gone, feedback on a copy and a role changed
+  // given: a reply in a thread one watches, by ada and by someone gone, comments on a copy and a role changed
   const server = await signedInNoticed(page, [
     {
       id: "notice_20",
@@ -286,7 +286,7 @@ test("a reply in a thread one watches is in the bell after the feedback, leading
       about: {
         kind: "replied",
         project: "project_1",
-        feedback: "feedback_1",
+        comment: "comment_1",
         submission: "submission_20",
         by: "account_ada",
       },
@@ -298,12 +298,12 @@ test("a reply in a thread one watches is in the bell after the feedback, leading
       about: {
         kind: "replied",
         project: "project_2",
-        feedback: "feedback_2",
+        comment: "comment_2",
         submission: "submission_21",
         by: "account_gone",
       },
     },
-    feedbackGiven("notice_10", 1, "account_ada", {
+    commentsGiven("notice_10", 1, "account_ada", {
       account_ada: "Ada Lovelace",
       project_1: "Shared",
     }),
@@ -313,7 +313,7 @@ test("a reply in a thread one watches is in the bell after the feedback, leading
   // when: the bell is opened
   await bell(page).click();
 
-  // then: the replies come after the feedback and before the roles, saying who replied where
+  // then: the replies come after the comments and before the roles, saying who replied where
   await expect(notifications(page).getByRole("listitem")).toHaveText([
     /Ada Lovelace left 1 comment on a reading copy of Shared\./,
     /Ada Lovelace replied to a comment in Shared\./,
@@ -329,7 +329,7 @@ test("a reply in a thread one watches is in the bell after the feedback, leading
     .click();
 
   // then: it leads to the comment's own page, the notice put away
-  await expect(page).toHaveURL(/\/projects\/project_1\/comments\/feedback_1$/);
+  await expect(page).toHaveURL(/\/projects\/project_1\/comments\/comment_1$/);
   await expect.poll(() => server.dismissed).toEqual(["notice_20"]);
 });
 
@@ -344,7 +344,7 @@ test("a reply in a copy read from outside its project leads to the thread in tha
       about: {
         kind: "replied",
         project: "project_3",
-        feedback: "feedback_3",
+        comment: "comment_3",
         submission: "submission_22",
         by: "account_ada",
         subject: { kind: "reading-copy", id: "reading_copy_3" },
@@ -359,13 +359,13 @@ test("a reply in a copy read from outside its project leads to the thread in tha
 
   // then: it leads to the thread in the copy, read as the account itself
   await expect(page).toHaveURL(
-    /\/shared-with-you\/reading-copy\/reading_copy_3\?feedback=feedback_3$/,
+    /\/shared-with-you\/reading-copy\/reading_copy_3\?comment=comment_3$/,
   );
   await expect.poll(() => server.dismissed).toEqual(["notice_22"]);
 });
 
-test("feedback and replies by a guest name the guest as one", async ({ page }) => {
-  // given: a reply by priya, a guest without an account, and feedback by ada as a guest to the project
+test("comments and replies by a guest name the guest as one", async ({ page }) => {
+  // given: a reply by priya, a guest without an account, and comments by ada as a guest to the project
   await signedInNoticed(page, [
     {
       id: "notice_23",
@@ -373,7 +373,7 @@ test("feedback and replies by a guest name the guest as one", async ({ page }) =
       about: {
         kind: "replied",
         project: "project_1",
-        feedback: "feedback_1",
+        comment: "comment_1",
         submission: "submission_23",
         by_a_guest: { name: "Priya" },
       },
@@ -383,7 +383,7 @@ test("feedback and replies by a guest name the guest as one", async ({ page }) =
       id: "notice_24",
       noted_at: "2026-12-18T09:00:00Z",
       about: {
-        kind: "feedback-given",
+        kind: "comments-given",
         project: "project_1",
         subject: { kind: "reading-copy", id: "reading_copy_1" },
         submission: "submission_24",

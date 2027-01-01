@@ -10,7 +10,7 @@ use crate::speech;
 use crate::writing::desk::WritingDesk;
 use crate::writing::inspector::Inspected;
 use crate::writing::margin::{Marked, Menu};
-use crate::writing::menus::feedback_flag;
+use crate::writing::menus::comment_flag;
 use crate::writing::menus::margin_menu;
 use crate::writing::menus::margin_menu::{Face, MarginMenu};
 use crate::writing::scene_moves::SceneMove;
@@ -26,7 +26,7 @@ pub fn scene_margin(scene: SceneId, desk: WritingDesk) -> impl IntoView {
             true => renaming_field(scene.get_value(), desk).into_any(),
             false => scene_label(scene.get_value(), desk).into_any(),
         },
-        feedback_flag::feedback_flag(Inspected::Scene(scene.get_value()), desk),
+        comment_flag::comment_flag(Inspected::Scene(scene.get_value()), desk),
         MarginMenu::on(
             "scene-actions",
             Face::Icon(Icon::More),

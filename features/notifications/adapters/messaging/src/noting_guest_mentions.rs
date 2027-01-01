@@ -5,13 +5,13 @@ use guests_contract::{GuestMentionToldDTO, MENTION_TOLD, MentionQuoteDTO, Mentio
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::{
-    About, FeedbackLink, GuestLink, NotificationsCore, ProjectLink, Quote, Quoted, Recipient,
+    About, CommentLink, GuestLink, NotificationsCore, ProjectLink, Quote, Quoted, Recipient,
 };
 use speech::Language;
 use transactions::Transaction;
 
 /// Notes a notice for the address a guest without an account left, each time the guests feature tells
-/// that a piece of feedback mentions them, with the one-time token their mail signs them in with.
+/// that a comment mentions them, with the one-time token their mail signs them in with.
 /// It is only ever mailed, and forgotten once its mail went out or could not.
 pub struct NoteGuestMentionedListener {
     notifications: NotificationsCore,
@@ -48,7 +48,7 @@ impl KeptHandler for NoteGuestMentionedListener {
                 About::GuestMentioned {
                     guest: GuestLink::from(told.guest.as_str()),
                     project: ProjectLink::from(told.project.as_str()),
-                    feedback: FeedbackLink::from(told.feedback.as_str()),
+                    comment: CommentLink::from(told.comment.as_str()),
                     subject_name: told.subject_name,
                     token: told.token,
                     by: told.mentioned_by.map(AccountId::from),
@@ -155,7 +155,7 @@ mod tests {
                 guest: "guest_priya".to_owned(),
                 email: "priya@example.org".to_owned(),
                 token: "guest_priya.secret".to_owned(),
-                feedback: "feedback_1".to_owned(),
+                comment: "comment_1".to_owned(),
                 project: "project_1".to_owned(),
                 subject: SubjectDTO::ReadingCopy("copy_1".to_owned()),
                 subject_name: "Chapters 1–3".to_owned(),
@@ -212,7 +212,7 @@ mod tests {
                 account: None,
                 about: AboutDTO::GuestMentioned {
                     project: "project_1".to_owned(),
-                    feedback: "feedback_1".to_owned(),
+                    comment: "comment_1".to_owned(),
                     subject_name: "Chapters 1–3".to_owned(),
                     by: Some("account_ada".to_owned()),
                 },
@@ -267,7 +267,7 @@ mod tests {
         // and: not the mention itself
         assert!(
             !listener
-                .hears(&RoutingKey::parse(feedback_contract::MENTIONED).expect("a declared key"))
+                .hears(&RoutingKey::parse(comments_contract::MENTIONED).expect("a declared key"))
         );
     }
 

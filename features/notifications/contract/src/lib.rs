@@ -48,20 +48,20 @@ pub enum AboutDTO {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
     },
-    /// Someone mentioned the account in a piece of feedback, given or replied, in a project.
+    /// Someone mentioned the account in a comment, given or replied, in a project.
     /// For an account outside the project, the subject shared with it that it joined as itself, where it reads the piece.
     Mentioned {
         project: String,
-        feedback: String,
+        comment: String,
         by: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         subject: Option<SharedDTO>,
     },
-    /// Someone mentioned a guest without an account in a piece of feedback on what they joined, named as it was then.
+    /// Someone mentioned a guest without an account in a comment on what they joined, named as it was then.
     /// It is only ever mailed to the guest's address; the one-time token it carries is never told.
     GuestMentioned {
         project: String,
-        feedback: String,
+        comment: String,
         subject_name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
@@ -88,9 +88,9 @@ pub enum AboutDTO {
         to_account: Option<String>,
         about: Box<AboutDTO>,
     },
-    /// Someone left feedback on something the account watches, a reading copy of a project:
+    /// Someone left comments on something the account watches, a reading copy of a project:
     /// one submission of theirs, counting its comments there.
-    FeedbackGiven {
+    CommentsGiven {
         project: String,
         /// What it was left on.
         subject: SharedDTO,
@@ -107,7 +107,7 @@ pub enum AboutDTO {
     Replied {
         project: String,
         /// The comment the thread replies to.
-        feedback: String,
+        comment: String,
         submission: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
@@ -126,7 +126,7 @@ pub enum AboutDTO {
     },
 }
 
-/// Whoever gave feedback as a guest to its project: a guest without an account by the name they went by as they gave it,
+/// Whoever gave comments as a guest to its project: a guest without an account by the name they went by as they gave it,
 /// where it is known; an account outside the project by none, as `by` names it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct GuestGiverDTO {
@@ -197,7 +197,7 @@ pub mod kind {
     pub const SHARED_WITH_YOU: &str = "shared-with-you";
     pub const INVITED_TO_PROJECT: &str = "invited-to-project";
     pub const ROLE_CHANGED: &str = "role-changed";
-    pub const FEEDBACK_GIVEN: &str = "feedback-given";
+    pub const COMMENTS_GIVEN: &str = "comments-given";
     pub const REPLIED: &str = "replied";
 }
 

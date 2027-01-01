@@ -13,7 +13,7 @@ use notifications_catalog::{InMemoryKnownBlocks, InMemoryNoticeCatalog};
 use notifications_contract::NOTED;
 use notifications_core::{
     About, AccountLanguages, AccountParts, AccountsError, AddressDigest, AddressKey, Block,
-    BlockLink, BlockedBy, BlockedFrom, BlockedSubject, Channel, FeedbackLink, GuestInvitationLink,
+    BlockLink, BlockedBy, BlockedFrom, BlockedSubject, Channel, CommentLink, GuestInvitationLink,
     GuestLink, HearsBlocks, InMemoryAccountPeople, NOTICES_TO_AN_ADDRESS_ALLOWED, NoticeId,
     NoticeMailing, NotificationStores, NotificationsCore, NotificationsError, Person, ProjectLink,
     ReadingCopyLink, Recipient, Role, Sharable, Shared, SpokenLanguage, Undelivered,
@@ -200,7 +200,7 @@ async fn bo_signed_up(notifications: &NotificationsCore) {
 fn mentioned() -> About {
     About::Mentioned {
         project: ProjectLink::from("project_1"),
-        feedback: FeedbackLink::from("feedback_1"),
+        comment: CommentLink::from("comment_1"),
         by: AccountId::from("account_ada"),
         as_guest_in: None,
         quote: None,
@@ -284,7 +284,7 @@ async fn a_notice_by_mail_is_mailed_to_the_address_of_its_account_and_recorded_a
     assert!(
         sent[0]
             .body
-            .contains("https://weaveling.example/projects/project_1/comments/feedback_1")
+            .contains("https://weaveling.example/projects/project_1/comments/comment_1")
     );
     // and: it is recorded as delivered by mail
     assert_eq!(
@@ -476,7 +476,7 @@ async fn a_mention_of_a_guest_that_cannot_go_out_is_told_to_nobody() {
         About::GuestMentioned {
             guest: GuestLink::from("guest_lena"),
             project: ProjectLink::from("project_1"),
-            feedback: FeedbackLink::from("feedback_1"),
+            comment: CommentLink::from("comment_1"),
             subject_name: "Draft".to_owned(),
             token: "guest_tomas.secret".to_owned(),
             by: Some(AccountId::from("account_ada")),

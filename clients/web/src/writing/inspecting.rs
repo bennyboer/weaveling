@@ -3,7 +3,7 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, view};
 use leptos_router::components::A;
 
-use crate::feedback;
+use crate::comments;
 use crate::ideas::model::IdeaId;
 use crate::outline::model::SectionId;
 use crate::scenes::link_dialog;
@@ -63,7 +63,7 @@ pub fn inspecting(desk: WritingDesk, project: String) -> impl IntoView {
     )
 }
 
-/// A scene in the inspector: its title, the ideas it is drawn from, and its feedback.
+/// A scene in the inspector: its title, the ideas it is drawn from, and its comments.
 fn inspected_scene(
     scene: SceneId,
     project: StoredValue<String>,
@@ -72,11 +72,11 @@ fn inspected_scene(
     (
         title_field(scene.clone(), desk),
         drawn_from(scene.clone(), project, desk),
-        feedback::inspected::on_scene(scene, project.get_value()),
+        comments::inspected::on_scene(scene, project.get_value()),
     )
 }
 
-/// A section in the inspector: its name, the ideas pinned to it, and its feedback, until it is removed.
+/// A section in the inspector: its name, the ideas pinned to it, and its comments, until it is removed.
 fn inspected_section(
     section: SectionId,
     project: StoredValue<String>,
@@ -97,7 +97,7 @@ fn inspected_section(
                 .class("section-name")
                 .child(move || section_name(section, desk)),
             pinned(section.get_value(), project, desk),
-            feedback::inspected::on_section(section.get_value(), project.get_value()),
+            comments::inspected::on_section(section.get_value(), project.get_value()),
         )
             .into_any(),
     }

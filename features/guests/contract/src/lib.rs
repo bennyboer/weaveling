@@ -106,10 +106,10 @@ pub enum KnownProjectGuestEventDTO {
     Forgotten,
 }
 
-/// A guest a piece of feedback mentions, told so they may be mailed, as a follow-up of the mention heard.
+/// A guest a comment mentions, told so they may be mailed, as a follow-up of the mention heard.
 pub const MENTION_TOLD: &str = "guest-mention.told";
 
-/// A guest a piece of feedback mentions who left an address and consents to be told of mentions by mail:
+/// A guest a comment mentions who left an address and consents to be told of mentions by mail:
 /// where to mail them, the one-time token that signs them in once, the piece and the copy it lies in, with its name,
 /// and the account that mentioned them, none where the instance runs without accounts.
 /// It carries the address and the token, so only whoever mails it takes it in.
@@ -118,7 +118,7 @@ pub struct GuestMentionToldDTO {
     pub guest: String,
     pub email: String,
     pub token: String,
-    pub feedback: String,
+    pub comment: String,
     pub project: String,
     pub subject: SubjectDTO,
     pub subject_name: String,
@@ -184,7 +184,7 @@ pub enum GuestInvitationEventDTO {
         forget_token: Option<String>,
         /// What it shared, as it was named when it was issued.
         subject_name: String,
-        /// Until when what it shared was open for feedback when it was issued, in RFC 3339; none for no end.
+        /// Until when what it shared was open for comments when it was issued, in RFC 3339; none for no end.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         open_until: Option<String>,
         /// The language its mails go out in, as its tag, for a link made for an address alone.
@@ -670,7 +670,7 @@ mod tests {
         let copy = SubjectDTO::ReadingCopy("copy_1".to_owned());
         assert_eq!(copy.to_string().parse(), Ok(copy));
         // and: an unknown kind, or none at all, is no subject
-        for written in ["feedback:feedback_1", "reading_copy:", "copy_1"] {
+        for written in ["comment:comment_1", "reading_copy:", "copy_1"] {
             assert_eq!(
                 written.parse::<SubjectDTO>(),
                 Err(UnknownSubject(written.to_owned()))
@@ -696,7 +696,7 @@ pub enum InvitedToDTO {
         shared_by: Option<String>,
         /// The name of what is shared, as the reading copy is named.
         subject_name: String,
-        /// Until when it is open for feedback, in RFC 3339; none for no end.
+        /// Until when it is open for comments, in RFC 3339; none for no end.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         open_until: Option<String>,
         asks_password: bool,
@@ -754,7 +754,7 @@ pub struct JoinedDTO {
 }
 
 /// What an account joined through a link, as it finds it listed among what is shared with it:
-/// the subject, its name and the name of the work it is of, who shared it and until when it is open for feedback.
+/// the subject, its name and the name of the work it is of, who shared it and until when it is open for comments.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct JoinedSubjectDTO {
     pub subject: SubjectDTO,
@@ -765,7 +765,7 @@ pub struct JoinedSubjectDTO {
     /// The name of whoever issued the invitation it was joined by; none once their account is gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared_by: Option<String>,
-    /// Until when it is open for feedback, in RFC 3339; none for no end.
+    /// Until when it is open for comments, in RFC 3339; none for no end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub open_until: Option<String>,
     /// When the account joined it, in RFC 3339.

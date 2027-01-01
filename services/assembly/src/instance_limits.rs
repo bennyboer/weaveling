@@ -29,7 +29,7 @@ pub struct InstanceLimits {
     /// Assets uploaded or copied.
     pub uploading: RateLimit,
     /// Drafts and replies begun, by an account or a guest alike.
-    pub giving_feedback: RateLimit,
+    pub commenting: RateLimit,
     /// People invited, into a project or as guests.
     pub inviting: RateLimit,
     /// What one IP address asks without signing in.
@@ -104,7 +104,7 @@ impl Default for InstanceLimits {
             starting_projects: projects_core::STARTING_PROJECTS_ALLOWED,
             making_reading_copies: readings_core::MAKING_READING_COPIES_ALLOWED,
             uploading: assets_core::UPLOADING_ALLOWED,
-            giving_feedback: feedback_core::GIVING_FEEDBACK_ALLOWED,
+            commenting: comments_core::COMMENTING_ALLOWED,
             inviting: invitations_core::INVITING_ALLOWED,
             each_ip_address: EACH_IP_ADDRESS_ALLOWED,
             tries: InstanceTries::default(),
@@ -130,7 +130,7 @@ mod tests {
                 starting_projects: RateLimit::hourly(5),
                 making_reading_copies: RateLimit::hourly(30),
                 uploading: RateLimit::hourly(100),
-                giving_feedback: RateLimit::hourly(300),
+                commenting: RateLimit::hourly(300),
                 inviting: RateLimit::hourly(20),
                 each_ip_address: RateLimit::hourly(1000),
                 tries: InstanceTries {

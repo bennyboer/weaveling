@@ -73,7 +73,7 @@ pub(crate) fn channel_of(told: ChannelDTO) -> Channel {
 fn kind_name(of: NoticeKind) -> &'static str {
     match of {
         NoticeKind::Mentioned => kind::MENTIONED,
-        NoticeKind::FeedbackGiven => kind::FEEDBACK_GIVEN,
+        NoticeKind::CommentsGiven => kind::COMMENTS_GIVEN,
         NoticeKind::Replied => kind::REPLIED,
         NoticeKind::SharedWithYou => kind::SHARED_WITH_YOU,
         NoticeKind::InvitedToProject => kind::INVITED_TO_PROJECT,

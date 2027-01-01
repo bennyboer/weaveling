@@ -5,7 +5,7 @@ use leptos::{IntoView, ev, html, task, view};
 use leptos_router::components::A;
 use time::OffsetDateTime;
 
-use crate::feedback::service as feedback;
+use crate::comments::service as comments;
 use crate::guests::model::JoinedSubject;
 use crate::guests::service;
 use crate::readings::left_off::Progress;
@@ -66,7 +66,7 @@ pub fn listing_tabs(joined: Signal<usize>) -> impl IntoView {
 }
 
 /// What others shared with an account through links it joined, each a reading copy of their work,
-/// the newest joined first; one closed for feedback stays, greyed, to be read.
+/// the newest joined first; one closed for comments stay, greyed, to be read.
 #[component]
 pub fn SharedWithYouPage(with_accounts: bool) -> impl IntoView {
     let joined = joined_subjects(with_accounts);
@@ -111,15 +111,15 @@ pub fn SharedWithYouPage(with_accounts: bool) -> impl IntoView {
 }
 
 /// A reading copy shared with the account: marked as one, of whose work, who shared it,
-/// until when it is open for feedback or since when it is closed, how many drafts wait there unsent,
+/// until when it is open for comments or since when it is closed, how many drafts wait there unsent,
 /// and how far it was read on this device, with a way to mark it read, or not read again.
 #[derive(Clone, Copy)]
 struct SharedRow {
     joined: StoredValue<JoinedSubject>,
     progress: Progress,
-    /// Whether it is closed for feedback.
+    /// Whether it is closed for comments.
     closed: bool,
-    /// How many drafts of the account wait there unsent, as the feedback counts them.
+    /// How many drafts of the account wait there unsent, as the comments count them.
     waiting: Signal<u32>,
 }
 
@@ -231,7 +231,7 @@ fn drafts_waiting_in(
             return false;
         };
         task::spawn_local(async move {
-            if let Ok(counted) = feedback::counted_on_reading_copies(&copies).await {
+            if let Ok(counted) = comments::counted_on_reading_copies(&copies).await {
                 _ = waiting.try_set(
                     counted
                         .into_iter()
@@ -256,7 +256,7 @@ fn copies_to_count(joined: &[JoinedSubject], now: OffsetDateTime) -> Vec<Reading
         .collect()
 }
 
-/// Whether a copy joined is closed for feedback at a moment.
+/// Whether a copy joined is closed for comments at a moment.
 fn is_closed(joined: &JoinedSubject, now: OffsetDateTime) -> bool {
     joined.open_until.is_some_and(|until| until <= now)
 }
@@ -271,7 +271,7 @@ fn drafts_waiting(drafts: u32) -> Option<impl IntoView + use<>> {
     })
 }
 
-/// Until when the copy is open for feedback, or since when it is closed.
+/// Until when the copy is open for comments, or since when it is closed.
 fn open_for_feedback(open_until: Option<OffsetDateTime>, closed: bool) -> impl IntoView {
     let (class, text) = match open_until {
         Some(until) => {
@@ -332,7 +332,7 @@ mod tests {
                 ReadingCopyId::from("copy_open".to_owned()),
                 ReadingCopyId::from("copy_open_a_while".to_owned()),
             ],
-            "a closed copy takes no drafts, and the feedback refuses to count on it for a guest"
+            "a closed copy takes no drafts, and the comments refuses to count on it for a guest"
         );
     }
 }

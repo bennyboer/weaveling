@@ -3,8 +3,8 @@ use std::time::Duration;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::feedback::marks;
-use crate::feedback::marks::MarksWhileWriting;
+use crate::comments::marks;
+use crate::comments::marks::MarksWhileWriting;
 use crate::shared::components::disclosure::Disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;

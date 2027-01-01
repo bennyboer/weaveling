@@ -1,4 +1,4 @@
-use crate::feedback::model::FeedbackId;
+use crate::comments::model::CommentId;
 use crate::ideas::model::IdeaId;
 use crate::projects::model::ProjectId;
 use crate::readings::reading_copies::ReadingCopyId;
@@ -70,16 +70,9 @@ pub fn reading_copy(project: &str, copy: &str) -> String {
     format!("/projects/{project}/read/{copy}")
 }
 
-/// A reading copy opened at a piece of its feedback.
-pub fn feedback_in_reading_copy(
-    project: &str,
-    copy: &ReadingCopyId,
-    feedback: &FeedbackId,
-) -> String {
-    format!(
-        "{}?feedback={feedback}",
-        reading_copy(project, copy.as_str())
-    )
+/// A reading copy opened at one of its comments.
+pub fn comment_in_reading_copy(project: &str, copy: &ReadingCopyId, comment: &CommentId) -> String {
+    format!("{}?comment={comment}", reading_copy(project, copy.as_str()))
 }
 
 pub fn loose_scenes(project: &str) -> String {
@@ -113,7 +106,7 @@ pub fn shared_link(token: &str) -> String {
 }
 
 /// Where a link a mail carried signs a guest in once, its token after the `#`, so it reaches no log;
-/// the piece of feedback it leads to, if any, in `?feedback=`.
+/// the comment it leads to, if any, in `?comment=`.
 pub const GUEST_SIGN_IN: &str = "/guest/sign-in";
 
 /// The page that stops mail. The token comes after the `#`, so it never reaches a log.
@@ -133,9 +126,9 @@ pub const GUEST_FORGOTTEN: &str = "/guest/forgotten";
 /// The guest's view, of the one reading copy the guest signed in on this device joined.
 pub const GUEST_READING: &str = "/guest/reading";
 
-/// The guest's view opened at a piece of feedback, its place in the text and, for a reply, its thread.
-pub fn guest_reading_at(feedback: &str) -> String {
-    format!("{GUEST_READING}?feedback={feedback}")
+/// The guest's view opened at a comment, its place in the text and, for a reply, its thread.
+pub fn guest_reading_at(comment: &str) -> String {
+    format!("{GUEST_READING}?comment={comment}")
 }
 
 /// What others shared with the account signed in, through links it joined.
@@ -146,9 +139,9 @@ pub fn shared_subject(kind: &str, id: &str) -> String {
     format!("{SHARED_WITH_YOU}/{kind}/{id}")
 }
 
-/// A subject shared with the account signed in, read as itself, opened at a piece of its feedback.
-pub fn shared_subject_at(kind: &str, id: &str, feedback: &FeedbackId) -> String {
-    format!("{}?feedback={feedback}", shared_subject(kind, id))
+/// A subject shared with the account signed in, read as itself, opened at one of its comments.
+pub fn shared_subject_at(kind: &str, id: &str, comment: &CommentId) -> String {
+    format!("{}?comment={comment}", shared_subject(kind, id))
 }
 
 /// The page a guest's own link leads them back to. The token comes after the `#`, so it never reaches a log.
@@ -177,7 +170,7 @@ pub fn comments(project: &str) -> String {
 }
 
 /// A comment on a page of its own, so it can be linked to.
-pub fn comment(project: &str, piece: &FeedbackId) -> String {
+pub fn comment(project: &str, piece: &CommentId) -> String {
     format!("/projects/{project}/comments/{piece}")
 }
 
@@ -306,15 +299,15 @@ mod tests {
     }
 
     #[test]
-    fn feedback_in_a_reading_copy_opens_the_copy_at_it() {
-        // given: a reading copy and a piece of feedback on it
+    fn comments_in_a_reading_copy_opens_the_copy_at_it() {
+        // given: a reading copy and a comment on it
         let copy = ReadingCopyId::from("copy_1".to_owned());
-        let feedback = FeedbackId::from("feedback_1".to_owned());
+        let comments = CommentId::from("comment_1".to_owned());
 
         // expect: the copy's address, asking for the piece
         assert_eq!(
-            feedback_in_reading_copy("the-weft-project_1", &copy, &feedback),
-            "/projects/the-weft-project_1/read/copy_1?feedback=feedback_1"
+            comment_in_reading_copy("the-weft-project_1", &copy, &comments),
+            "/projects/the-weft-project_1/read/copy_1?comment=comment_1"
         );
     }
 }

@@ -502,7 +502,7 @@ test("the refusals are newest first and picked by the listener that refused them
   // given: two changes refused by one listener and one by another
   await aServerHolding(page, [
     refused(1),
-    refused(2, { listener: "catalogue-feedback" }),
+    refused(2, { listener: "catalogue-comments" }),
     refused(3),
   ]);
 
@@ -516,16 +516,16 @@ test("the refusals are newest first and picked by the listener that refused them
   await expect(refusedBy(page).locator("option")).toHaveText([
     "All listeners · 3",
     "catalogue-idea · 2",
-    "catalogue-feedback · 1",
+    "catalogue-comments · 1",
   ]);
 
   // when: one listener is picked
-  await refusedBy(page).selectOption("catalogue-feedback");
+  await refusedBy(page).selectOption("catalogue-comments");
 
   // then: only what it refused is listed
   await expect(entries(page)).toHaveCount(1);
   await expect(entries(page)).toContainText("A piece of feedback was written, changed, deleted or erased");
-  await expect(band(page)).toContainText("1 refused by catalogue-feedback.");
+  await expect(band(page)).toContainText("1 refused by catalogue-comments.");
 });
 
 test("twenty refusals show at first and twenty more on asking", async ({ page }) => {
@@ -558,7 +558,7 @@ test("trying all again asks first, then sends on everything the filter matches",
   // given: twenty-five changes refused by one listener and one by another
   await aServerHolding(page, [
     ...Array.from({ length: 25 }, (_, nth) => refused(nth + 1)),
-    refused(26, { listener: "catalogue-feedback" }),
+    refused(26, { listener: "catalogue-comments" }),
   ]);
   await lookingAtTheRefusals(page);
   await refusedBy(page).selectOption("catalogue-idea");

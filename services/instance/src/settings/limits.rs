@@ -16,8 +16,8 @@ pub const WEAVELING_LIMITS_MAKING_READING_COPIES_PER: &str =
     "WEAVELING_LIMITS_MAKING_READING_COPIES_PER";
 pub const WEAVELING_LIMITS_UPLOADING_MOST: &str = "WEAVELING_LIMITS_UPLOADING_MOST";
 pub const WEAVELING_LIMITS_UPLOADING_PER: &str = "WEAVELING_LIMITS_UPLOADING_PER";
-pub const WEAVELING_LIMITS_GIVING_FEEDBACK_MOST: &str = "WEAVELING_LIMITS_GIVING_FEEDBACK_MOST";
-pub const WEAVELING_LIMITS_GIVING_FEEDBACK_PER: &str = "WEAVELING_LIMITS_GIVING_FEEDBACK_PER";
+pub const WEAVELING_LIMITS_COMMENTING_MOST: &str = "WEAVELING_LIMITS_COMMENTING_MOST";
+pub const WEAVELING_LIMITS_COMMENTING_PER: &str = "WEAVELING_LIMITS_COMMENTING_PER";
 pub const WEAVELING_LIMITS_INVITING_MOST: &str = "WEAVELING_LIMITS_INVITING_MOST";
 pub const WEAVELING_LIMITS_INVITING_PER: &str = "WEAVELING_LIMITS_INVITING_PER";
 pub const WEAVELING_LIMITS_SCENES_EACH_PROJECT: &str = "WEAVELING_LIMITS_SCENES_EACH_PROJECT";
@@ -82,10 +82,10 @@ impl Settings {
                 self.limits_uploading_per.as_ref(),
                 unless_set.uploading,
             )?,
-            giving_feedback: crate::settings::limits::rate_limit(
-                self.limits_giving_feedback_most.as_ref(),
-                self.limits_giving_feedback_per.as_ref(),
-                unless_set.giving_feedback,
+            commenting: crate::settings::limits::rate_limit(
+                self.limits_commenting_most.as_ref(),
+                self.limits_commenting_per.as_ref(),
+                unless_set.commenting,
             )?,
             inviting: crate::settings::limits::rate_limit(
                 self.limits_inviting_most.as_ref(),

@@ -88,11 +88,11 @@ export async function toTheLastStep(page: Page) {
   await expect(sharing(page)).toContainText("Step 3 of 3");
 }
 
-export const feedback = (page: Page) =>
+export const commentsColumn = (page: Page) =>
   page.getByRole("complementary", { name: "Comments" });
 
-export const feedbackTab = (page: Page) =>
-  page.locator('.drawer-tab[aria-controls="reading-feedback"]');
+export const commentsTab = (page: Page) =>
+  page.locator('.drawer-tab[aria-controls="reading-comments"]');
 
 export const madeForTheComment = (page: Page) =>
   page.getByRole("dialog", { name: "Your comment goes into a reading copy" });

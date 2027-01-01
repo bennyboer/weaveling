@@ -1,6 +1,6 @@
 /// What of the work is chosen to share in a new reading copy.
 mod chosen_to_share;
-/// The button beside a section or a scene that begins feedback on it.
+/// The button beside a section or a scene that begins comments on it.
 mod comment_here;
 mod comment_on_live;
 /// The contents beside the text, with folding sections.
@@ -12,13 +12,13 @@ mod copy_extension;
 /// The dialog a reading copy is renamed in.
 mod copy_renaming;
 mod copy_tools;
-/// The buttons above the text that open the contents and a copy's feedback.
+/// The buttons above the text that open the contents and a copy's comments.
 mod drawer_toggles;
 /// How long a new reading copy is open and kept.
 mod how_long_shared;
 pub mod left_off;
 pub mod model;
-/// What a copy's empty feedback column says.
+/// What a copy's empty comments column says.
 mod nothing_said_yet;
 mod passage;
 pub mod pointing;

@@ -168,7 +168,7 @@ pub enum GuestEvent {
     ShutOutSettled,
     /// The guest is forgotten whole, with the invitation they joined through: whoever keeps anything of them lets it go,
     /// and nothing told of them later brings them back. Their events go with this one, so it is the last.
-    /// Where they asked for their comments to be deleted, it says so, for the feedback to take their words away.
+    /// Where they asked for their comments to be deleted, it says so, for the comments to take their words away.
     Forgotten {
         delete_comments: bool,
     },

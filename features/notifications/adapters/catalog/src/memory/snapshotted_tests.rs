@@ -1,7 +1,7 @@
 use email::EmailAddress;
 use eventsourcing::AccountId;
 use notifications_core::{
-    About, Channel, Channels, FeedbackLink, InvitationLink, InvitedInto, NoticeCatalog,
+    About, Channel, Channels, CommentLink, InvitationLink, InvitedInto, NoticeCatalog,
     NoticeSummary, ProjectLink, Quote, Quoted, ReadingCopyLink, Role, Sharable, Undelivered,
 };
 use serde_json::json;
@@ -20,7 +20,7 @@ async fn the_notices_and_claims_put_back_are_listed_as_they_were() {
     let mentioned = NoticeSummary {
         about: About::Mentioned {
             project: ProjectLink::from("project_1"),
-            feedback: FeedbackLink::from("feedback_1"),
+            comment: CommentLink::from("comment_1"),
             by: AccountId::from("account_ada"),
             as_guest_in: Some(Sharable::ReadingCopy(ReadingCopyLink::from("copy_1"))),
             quote: Some(Quote {

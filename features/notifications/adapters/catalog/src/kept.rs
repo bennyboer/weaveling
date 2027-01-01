@@ -1,7 +1,7 @@
 use email::EmailAddress;
 use eventsourcing::AccountId;
 use notifications_core::{
-    About, CatalogError, Channel, Channels, FeedbackLink, Gone, GuestGiver, GuestInvitationLink,
+    About, CatalogError, Channel, Channels, CommentLink, Gone, GuestGiver, GuestInvitationLink,
     GuestLink, InvitationLink, InvitedInto, ProjectLink, ReadingCopyLink, Role, Sharable, Shared,
     Subject, SubmissionLink, Undelivered,
 };
@@ -27,7 +27,7 @@ pub enum KeptAbout {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         as_guest_in: Option<KeptSharable>,
     },
-    FeedbackGiven {
+    CommentsGiven {
         on: KeptSharable,
         submission: String,
         comments: u32,
@@ -99,7 +99,7 @@ pub enum KeptSharable {
     ReadingCopy(String),
 }
 
-/// Whoever gave feedback as a guest to its project, as the list keeps them for the bell.
+/// Whoever gave comments as a guest to its project, as the list keeps them for the bell.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct KeptGuestGiver {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -185,7 +185,7 @@ pub fn project_of(about: &About) -> Option<&str> {
     about.project().map(ProjectLink::as_str)
 }
 
-const A_FEEDBACK: &str = "feedback";
+const A_COMMENT: &str = "comment";
 const A_GUEST_INVITATION: &str = "guest-invitation";
 const AN_INVITATION: &str = "invitation";
 const A_GUEST: &str = "guest";
@@ -201,7 +201,7 @@ pub fn columns_of(gone: &Gone) -> (&'static str, &str) {
 /// A subject as its two columns: its kind and its id.
 pub fn subject_columns(subject: &Subject) -> (&'static str, &str) {
     match subject {
-        Subject::Feedback(feedback) => (A_FEEDBACK, feedback.as_str()),
+        Subject::Comment(comments) => (A_COMMENT, comments.as_str()),
         Subject::GuestInvitation(invitation) => (A_GUEST_INVITATION, invitation.as_str()),
         Subject::Invitation(invitation) => (AN_INVITATION, invitation.as_str()),
     }
@@ -221,9 +221,7 @@ pub fn subject_of(about: &About) -> (Option<&'static str>, Option<String>) {
 fn read_subject(kind: Option<String>, id: Option<String>) -> Result<Option<Subject>, CatalogError> {
     match (kind.as_deref(), id) {
         (None, None) => Ok(None),
-        (Some(A_FEEDBACK), Some(id)) => {
-            Ok(Some(Subject::Feedback(FeedbackLink::from(id.as_str()))))
-        }
+        (Some(A_COMMENT), Some(id)) => Ok(Some(Subject::Comment(CommentLink::from(id.as_str())))),
         (Some(A_GUEST_INVITATION), Some(id)) => Ok(Some(Subject::GuestInvitation(
             GuestInvitationLink::from(id.as_str()),
         ))),
@@ -254,14 +252,14 @@ pub fn to_kept_about(about: &About) -> KeptAbout {
                 Sharable::ReadingCopy(copy) => KeptSharable::ReadingCopy(copy.to_string()),
             }),
         },
-        About::FeedbackGiven {
+        About::CommentsGiven {
             on: Sharable::ReadingCopy(copy),
             submission,
             comments,
             by,
             by_a_guest,
             ..
-        } => KeptAbout::FeedbackGiven {
+        } => KeptAbout::CommentsGiven {
             on: KeptSharable::ReadingCopy(copy.to_string()),
             submission: submission.to_string(),
             comments: *comments,
@@ -378,7 +376,7 @@ fn read_in(
         } => Ok(About::Replied {
             project: crate::kept::named_project(project)?,
             thread: match subject {
-                Some(Subject::Feedback(thread)) => thread,
+                Some(Subject::Comment(thread)) => thread,
                 _ => return Err(unreadable("a reply names no thread".to_owned())),
             },
             submission: SubmissionLink::from(submission.as_str()),
@@ -390,13 +388,13 @@ fn read_in(
                 }
             }),
         }),
-        KeptAbout::FeedbackGiven {
+        KeptAbout::CommentsGiven {
             on: KeptSharable::ReadingCopy(copy),
             submission,
             comments,
             by,
             by_a_guest,
-        } => Ok(About::FeedbackGiven {
+        } => Ok(About::CommentsGiven {
             project: crate::kept::named_project(project)?,
             on: Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str())),
             submission: SubmissionLink::from(submission.as_str()),
@@ -406,9 +404,9 @@ fn read_in(
         }),
         KeptAbout::Mentioned { by, as_guest_in } => Ok(About::Mentioned {
             project: crate::kept::named_project(project)?,
-            feedback: match subject {
-                Some(Subject::Feedback(feedback)) => feedback,
-                _ => return Err(unreadable("a mention names no feedback".to_owned())),
+            comment: match subject {
+                Some(Subject::Comment(comments)) => comments,
+                _ => return Err(unreadable("a mention names no comments".to_owned())),
             },
             by: AccountId::from(by),
             as_guest_in: as_guest_in.map(|shared| match shared {
@@ -426,9 +424,9 @@ fn read_in(
         } => Ok(About::GuestMentioned {
             guest: GuestLink::from(guest.as_str()),
             project: crate::kept::named_project(project)?,
-            feedback: match subject {
-                Some(Subject::Feedback(feedback)) => feedback,
-                _ => return Err(unreadable("a guest's mention names no feedback".to_owned())),
+            comment: match subject {
+                Some(Subject::Comment(comments)) => comments,
+                _ => return Err(unreadable("a guest's mention names no comments".to_owned())),
             },
             subject_name,
             token,

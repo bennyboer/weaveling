@@ -1,0 +1,42 @@
+[package]
+name = "weaveling-comments-tests"
+version.workspace = true
+edition.workspace = true
+
+[dev-dependencies]
+limits = { version = "0.1.0", path = "../../../libraries/limits", package = "weaveling-limits" }
+chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
+tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
+accounts-contract = { version = "0.1.0", path = "../../accounts/contract", package = "weaveling-accounts-contract" }
+guests-contract = { version = "0.1.0", path = "../../guests/contract", package = "weaveling-guests-contract" }
+admission = { version = "0.1.0", path = "../../../libraries/admission", package = "weaveling-admission" }
+async-trait = { workspace = true }
+axum = { workspace = true }
+axum-test = { workspace = true, features = ["ws"] }
+serde_json = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }
+accounts-support = { version = "0.1.0", path = "../../../libraries/accounts-support", package = "weaveling-accounts-support" }
+access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
+guests-support = { version = "0.1.0", path = "../../../libraries/guests-support", package = "weaveling-guests-support" }
+readings-support = { version = "0.1.0", path = "../../../libraries/readings-support", package = "weaveling-readings-support" }
+clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
+eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live", features = ["testing"] }
+eventpublishing = { version = "0.1.0", path = "../../../libraries/eventpublishing", package = "weaveling-eventpublishing", features = ["testing"] }
+inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
+messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
+outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
+rebuilds-support = { version = "0.1.0", path = "../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
+transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
+wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
+
+comments-contract = { version = "0.1.0", path = "../contract", package = "weaveling-comments-contract" }
+comments-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-comments-catalog" }
+comments-core = { version = "0.1.0", path = "../core", package = "weaveling-comments-core" }
+comments-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-comments-messaging" }
+members-contract = { version = "0.1.0", path = "../../members/contract", package = "weaveling-members-contract" }
+projects-contract = { version = "0.1.0", path = "../../projects/contract", package = "weaveling-projects-contract" }
+readings-contract = { version = "0.1.0", path = "../../readings/contract", package = "weaveling-readings-contract" }
+comments-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-comments-rest" }
+comments-wiring = { version = "0.1.0", path = "../wiring", package = "weaveling-comments-wiring" }

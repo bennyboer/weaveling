@@ -8,7 +8,7 @@ use crate::writing::desk::WritingDesk;
 use crate::writing::heading;
 use crate::writing::inspector::Inspected;
 use crate::writing::margin::{Marked, Menu};
-use crate::writing::menus::feedback_flag;
+use crate::writing::menus::comment_flag;
 use crate::writing::menus::margin_menu;
 use crate::writing::menus::margin_menu::{Face, MarginMenu};
 use crate::writing::question::Question;
@@ -21,7 +21,7 @@ pub fn section_margin(section: SectionId, depth: Memo<usize>, desk: WritingDesk)
     html::div()
         .class(move || format!("heading-margin level-{}", heading::level_of(depth.get())))
         .child((
-            feedback_flag::feedback_flag(flagged, desk),
+            comment_flag::comment_flag(flagged, desk),
             MarginMenu::on(
                 "section-actions",
                 Face::Icon(Icon::More),

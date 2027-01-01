@@ -13,7 +13,7 @@ use notifications_contract::{
     NotificationSettingsDTO, OpenNoticesResponse, SharedDTO, refused, role,
 };
 use notifications_core::{
-    About, AccountParts, AddressKey, Channels, FeedbackLink, GuestInvitationLink, HearsProjects,
+    About, AccountParts, AddressKey, Channels, CommentLink, GuestInvitationLink, HearsProjects,
     InMemoryAccountPeople, InvitationLink, InvitedInto, NoticeId, NoticeKind, NotificationStores,
     NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
     Undelivered,
@@ -253,7 +253,7 @@ async fn a_mention_is_listed_with_the_comment_and_who_wrote_it_by_name() {
             Recipient::Account(AccountId::from("account_bo")),
             About::Mentioned {
                 project: ProjectLink::from("project_1"),
-                feedback: FeedbackLink::from("feedback_1"),
+                comment: CommentLink::from("comment_1"),
                 by: AccountId::from("account_ada"),
                 as_guest_in: None,
                 quote: None,
@@ -282,7 +282,7 @@ async fn a_mention_is_listed_with_the_comment_and_who_wrote_it_by_name() {
         listed[0].about,
         AboutDTO::Mentioned {
             project: "project_1".to_owned(),
-            feedback: "feedback_1".to_owned(),
+            comment: "comment_1".to_owned(),
             by: "account_ada".to_owned(),
             subject: None,
         }
@@ -585,7 +585,7 @@ async fn a_notice_dismissed_without_a_version_is_dismissed_whatever_it_stands_at
 }
 
 #[tokio::test]
-async fn a_new_account_hears_of_mentions_feedback_and_what_is_shared_by_both_invitations_by_mail_roles_by_bell()
+async fn a_new_account_hears_of_mentions_comments_and_what_is_shared_by_both_invitations_by_mail_roles_by_bell()
  {
     // given: bo signed in
     let bo_s = a_workbench().as_account("account_bo");
@@ -603,7 +603,7 @@ async fn a_new_account_hears_of_mentions_feedback_and_what_is_shared_by_both_inv
         answered.json::<NotificationSettingsDTO>().settings,
         vec![
             setting("mentioned", vec![ChannelDTO::Bell, ChannelDTO::Mail]),
-            setting("feedback-given", vec![ChannelDTO::Bell, ChannelDTO::Mail]),
+            setting("comments-given", vec![ChannelDTO::Bell, ChannelDTO::Mail]),
             setting("replied", vec![ChannelDTO::Bell, ChannelDTO::Mail]),
             setting("shared-with-you", vec![ChannelDTO::Bell, ChannelDTO::Mail]),
             setting("invited-to-project", vec![ChannelDTO::Mail]),
@@ -662,7 +662,7 @@ async fn channels_chosen_for_a_kind_are_kept_for_ones_own_account_alone() {
         vec![
             ("mentioned".to_owned(), Vec::new()),
             (
-                "feedback-given".to_owned(),
+                "comments-given".to_owned(),
                 vec![ChannelDTO::Bell, ChannelDTO::Mail]
             ),
             (
@@ -686,7 +686,7 @@ async fn channels_chosen_for_a_kind_are_kept_for_ones_own_account_alone() {
                 vec![ChannelDTO::Bell, ChannelDTO::Mail]
             ),
             (
-                "feedback-given".to_owned(),
+                "comments-given".to_owned(),
                 vec![ChannelDTO::Bell, ChannelDTO::Mail]
             ),
             (

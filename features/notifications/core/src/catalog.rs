@@ -56,7 +56,7 @@ impl CatalogError {
 /// The feature's `tombstones` keep what is gone, and since when: a notice of the kind `notice`,
 /// and a subject or a guest of its own kind.
 /// `delivery_claims` keeps each delivery claimed and not yet recorded, with when it was claimed.
-/// They keep the invitations, guest invitations and feedback that are gone,
+/// They keep the invitations, guest invitations and comments that are gone,
 /// and the guests without an account who asked to be forgotten, by their id alone.
 /// Kept to show the bell, and to name people and projects in notices and mail.
 /// Cleaned up: a notice's row goes with the notice and leaves a tombstone.

@@ -27,7 +27,7 @@ const DELETED: EventName = EventName::of("DELETED");
 const MAKER_FORGOTTEN: EventName = EventName::of("MAKER_FORGOTTEN");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
-/// Until when a copy is open for reading and feedback, and when it is deleted; none for no end.
+/// Until when a copy is open for reading and comments, and when it is deleted; none for no end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Times {
     pub open_until: Option<OffsetDateTime>,
@@ -140,7 +140,7 @@ impl ReadingCopy {
         self.deleted
     }
 
-    /// Whether the copy is still open at a moment, for its readers to read it and give feedback.
+    /// Whether the copy is still open at a moment, for its readers to read it and give comments.
     pub fn is_open_at(&self, at: OffsetDateTime) -> bool {
         self.times.open_until.is_none_or(|until| at < until)
     }

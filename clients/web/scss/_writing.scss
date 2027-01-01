@@ -183,8 +183,8 @@
     position: relative;
   }
 
-  /* A scene with comments not done yet is flagged beside its actions, always in sight, as feedback waits there. */
-  .feedback-flag {
+  /* A scene with comments not done yet is flagged beside its actions, always in sight, as comments waits there. */
+  .comments-flag {
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -381,7 +381,7 @@
       padding-right: 2.5rem;
     }
 
-    .heading-row:has(.feedback-flag) .heading {
+    .heading-row:has(.comments-flag) .heading {
       padding-right: 6.5rem;
     }
 

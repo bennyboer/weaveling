@@ -15,8 +15,8 @@ use leptos::{ev, html};
 use leptos_router::components::A;
 
 use crate::accounts;
-use crate::feedback;
-use crate::feedback::followed::FollowedFeedback;
+use crate::comments;
+use crate::comments::followed::FollowedComments;
 use crate::members::roles::Roles;
 use crate::members::sharing;
 use crate::notifications::bell;
@@ -159,7 +159,7 @@ pub fn status_bar() -> impl IntoView {
         )))
 }
 
-/// A project's views, the one open, and how much feedback is pending in it: for its tabs and for the path's switcher alike.
+/// A project's views, the one open, and how many comments are pending in it: for its tabs and for the path's switcher alike.
 #[derive(Clone)]
 pub struct Views {
     project: String,
@@ -170,14 +170,14 @@ pub struct Views {
 impl Views {
     fn of(project: &str, here: Option<Viewing>) -> Self {
         let id = route::project_id(project);
-        let followed = expect_context::<FollowedFeedback>();
+        let followed = expect_context::<FollowedComments>();
         followed.follow(&id.to_string());
         let pending = LocalResource::new(move || {
             followed.track_the_work();
             let id = id.clone();
 
             async move {
-                feedback::service::pending(&feedback::service::Asked::in_project(&id))
+                comments::service::pending(&comments::service::Asked::in_project(&id))
                     .await
                     .map(|pending| pending.total)
                     .unwrap_or(0)
@@ -282,11 +282,11 @@ pub(crate) fn views_switch(views: Views, here: bool) -> impl IntoView {
     ))
 }
 
-/// How much feedback is still to be worked through, when there is any.
+/// How many comments are still to be worked through, when there is any.
 fn counted(pending: LocalResource<u32>) -> impl IntoView {
     move || {
         pending.get().filter(|count| *count > 0).map(|count| {
-            let title = speech::say_with("feedback-pending-tab", &[("count", count.into())]);
+            let title = speech::say_with("comments-pending-tab", &[("count", count.into())]);
 
             view! {
                 <span class="count" title=title>
@@ -297,7 +297,7 @@ fn counted(pending: LocalResource<u32>) -> impl IntoView {
     }
 }
 
-/// A view's tab, the feedback's counting what is still to be worked through.
+/// A view's tab, the comments' counting what is still to be worked through.
 fn tab(
     view: Viewing,
     project: String,

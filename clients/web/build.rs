@@ -5,7 +5,7 @@ fn main() {
     println!("cargo::rerun-if-changed=js");
     println!("cargo::rerun-if-changed=package-lock.json");
     println!("cargo::rerun-if-changed=src/scenes/prose.rs");
-    println!("cargo::rerun-if-changed=src/feedback/composer/editor.rs");
+    println!("cargo::rerun-if-changed=src/comments/composer/editor.rs");
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("wasm32") {
         return;
     }

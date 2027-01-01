@@ -104,7 +104,7 @@ impl Wording<'_> {
             .map_or_else(|| self.say("someone", &[]), str::to_owned)
     }
 
-    /// The name of whoever gave feedback, marked as a guest's where they gave it as one,
+    /// The name of whoever gave comments, marked as a guest's where they gave it as one,
     /// or "someone" where no name is known.
     fn giver(&self, by_a_guest: Option<&GuestGiver>) -> String {
         let named = self
@@ -177,27 +177,27 @@ fn told(
     match about {
         About::Mentioned {
             project,
-            feedback,
+            comment: comments,
             as_guest_in,
             quote,
             ..
         } => {
             let comment = match as_guest_in {
                 Some(Sharable::ReadingCopy(copy)) => {
-                    format!("/shared-with-you/reading-copy/{copy}?feedback={feedback}")
+                    format!("/shared-with-you/reading-copy/{copy}?comment={comments}")
                 }
-                None => format!("/projects/{project}/comments/{feedback}"),
+                None => format!("/projects/{project}/comments/{comments}"),
             };
 
             crate::notice_mail::mentioned(&wording, &comment, quote.as_ref())
         }
-        About::FeedbackGiven {
+        About::CommentsGiven {
             project,
             on: Sharable::ReadingCopy(copy),
             comments,
             by_a_guest,
             ..
-        } => crate::notice_mail::feedback_given(
+        } => crate::notice_mail::comments_given(
             &wording,
             &format!("/projects/{project}/read/{copy}"),
             Given {
@@ -214,7 +214,7 @@ fn told(
         } => {
             let the_thread = match as_guest_in {
                 Some(Sharable::ReadingCopy(copy)) => {
-                    format!("/shared-with-you/reading-copy/{copy}?feedback={thread}")
+                    format!("/shared-with-you/reading-copy/{copy}?comment={thread}")
                 }
                 None => format!("/projects/{project}/comments/{thread}"),
             };
@@ -225,7 +225,7 @@ fn told(
             crate::notice_mail::role_changed(&wording, *role, &format!("/projects/{project}/write"))
         }
         About::GuestMentioned {
-            feedback,
+            comment: comments,
             subject_name,
             token,
             quote,
@@ -233,7 +233,7 @@ fn told(
         } => crate::notice_mail::guest_mentioned(
             &wording,
             subject_name,
-            &format!("/guest/sign-in?feedback={feedback}#{token}"),
+            &format!("/guest/sign-in?comment={comments}#{token}"),
             quote.as_ref(),
         ),
         About::SharedWithYou {
@@ -261,7 +261,7 @@ fn told(
     }
 }
 
-/// How much a submission of feedback held: its comments for the members, and those for the readers.
+/// How much a submission of comments held: its comments for the members, and those for the readers.
 struct Given {
     comments: u32,
 }
@@ -287,7 +287,7 @@ fn mentioned(wording: &Wording, comment: &str, quote: Option<&Quote>) -> Told {
     }
 }
 
-fn feedback_given(
+fn comments_given(
     wording: &Wording,
     copy: &str,
     given: Given,
@@ -306,17 +306,17 @@ fn feedback_given(
     ];
 
     Told {
-        subject: wording.say("feedback-given-subject", &named),
+        subject: wording.say("comments-given-subject", &named),
         letter: Letter {
-            heading: wording.say("feedback-given-heading", &named),
+            heading: wording.say("comments-given-heading", &named),
             blocks: vec![
-                Block::Text(wording.say("feedback-given-told", &named)),
+                Block::Text(wording.say("comments-given-told", &named)),
                 Block::Button {
-                    label: wording.say("open-feedback", &[]),
+                    label: wording.say("open-comments", &[]),
                     link: wording.link(copy),
                 },
             ],
-            foot: wording.watching_foot("feedback-given-why"),
+            foot: wording.watching_foot("comments-given-why"),
         },
     }
 }
@@ -639,7 +639,7 @@ mod tests {
 
     use super::*;
     use crate::notice::{
-        FeedbackLink, GuestInvitationLink, GuestLink, InvitationLink, ProjectLink, Quote, Quoted,
+        CommentLink, GuestInvitationLink, GuestLink, InvitationLink, ProjectLink, Quote, Quoted,
         ReadingCopyLink, Role, Sharable, SubmissionLink,
     };
 
@@ -667,7 +667,7 @@ mod tests {
     fn mentioned() -> About {
         About::Mentioned {
             project: ProjectLink::from("project_1"),
-            feedback: FeedbackLink::from("feedback_1"),
+            comment: CommentLink::from("comment_1"),
             by: AccountId::from("account_ada"),
             as_guest_in: None,
             quote: None,
@@ -819,16 +819,16 @@ mod tests {
             format!(
                 "Ada Lovelace mentioned you\n\n\
                  Ada Lovelace mentioned you in a comment in The Loom.\n\n\
-                 Open the comment:\nhttps://weaveling.example/projects/project_1/comments/feedback_1\n\n\
+                 Open the comment:\nhttps://weaveling.example/projects/project_1/comments/comment_1\n\n\
                  --\n{SETTINGS}{NO_MORE}"
             )
         );
     }
 
     #[test]
-    fn the_mail_for_feedback_given_counts_what_was_left_says_why_and_leads_to_the_copy() {
+    fn the_mail_for_comments_given_counts_what_was_left_says_why_and_leads_to_the_copy() {
         // given: ada's submission on a copy of the loom, three comments
-        let about = About::FeedbackGiven {
+        let about = About::CommentsGiven {
             project: ProjectLink::from("project_1"),
             on: Sharable::ReadingCopy(ReadingCopyLink::from("copy_1")),
             submission: SubmissionLink::from("submission_1"),
@@ -858,7 +858,7 @@ mod tests {
         // given: ada's reply in a thread bo watches
         let about = About::Replied {
             project: ProjectLink::from("project_1"),
-            thread: FeedbackLink::from("feedback_1"),
+            thread: CommentLink::from("comment_1"),
             submission: SubmissionLink::from("submission_1"),
             by: Some(AccountId::from("account_ada")),
             by_a_guest: None,
@@ -873,7 +873,7 @@ mod tests {
         assert!(mail.body.starts_with(
             "Ada Lovelace replied\n\n\
              Ada Lovelace replied to a comment in The Loom.\n\n\
-             Show the thread:\nhttps://weaveling.example/projects/project_1/comments/feedback_1\n\n"
+             Show the thread:\nhttps://weaveling.example/projects/project_1/comments/comment_1\n\n"
         ));
         // and: why bo gets it
         assert!(
@@ -883,9 +883,9 @@ mod tests {
     }
 
     #[test]
-    fn the_mail_for_feedback_given_names_one_kind_alone_where_only_that_was_left() {
+    fn the_mail_for_comments_given_names_one_kind_alone_where_only_that_was_left() {
         // given: a submission of three comments, by someone not known by name
-        let about = About::FeedbackGiven {
+        let about = About::CommentsGiven {
             project: ProjectLink::from("project_1"),
             on: Sharable::ReadingCopy(ReadingCopyLink::from("copy_1")),
             submission: SubmissionLink::from("submission_1"),
@@ -902,10 +902,10 @@ mod tests {
     }
 
     #[test]
-    fn feedback_given_by_a_guest_names_them_as_one_and_someone_only_where_no_name_is_known() {
+    fn comments_given_by_a_guest_names_them_as_one_and_someone_only_where_no_name_is_known() {
         // given: a submission by a guest going by Priya, one by ada as a guest to the project,
         // and one by a guest whose name is not known
-        let given_by = |by: Option<AccountId>, name: Option<&str>| About::FeedbackGiven {
+        let given_by = |by: Option<AccountId>, name: Option<&str>| About::CommentsGiven {
             project: ProjectLink::from("project_1"),
             on: Sharable::ReadingCopy(ReadingCopyLink::from("copy_1")),
             submission: SubmissionLink::from("submission_1"),
@@ -942,7 +942,7 @@ mod tests {
         // given: a reply by a guest going by Priya, in a thread bo watches in the copy shared with him
         let about = About::Replied {
             project: ProjectLink::from("project_1"),
-            thread: FeedbackLink::from("feedback_1"),
+            thread: CommentLink::from("comment_1"),
             submission: SubmissionLink::from("submission_1"),
             by: None,
             by_a_guest: Some(GuestGiver {
@@ -957,7 +957,7 @@ mod tests {
         // then: it names priya as a guest, and leads to the thread in the copy shared with him
         assert_eq!(mail.subject, "Priya (guest) replied in The Loom");
         assert!(mail.body.contains(
-            "Show the thread:\nhttps://weaveling.example/shared-with-you/reading-copy/copy_1?feedback=feedback_1\n"
+            "Show the thread:\nhttps://weaveling.example/shared-with-you/reading-copy/copy_1?comment=comment_1\n"
         ));
     }
 
@@ -973,7 +973,7 @@ mod tests {
         // given: ada's mention of bo on a passage, which also mentions grace, whose name is not known, and a guest
         let about = About::Mentioned {
             project: ProjectLink::from("project_1"),
-            feedback: FeedbackLink::from("feedback_1"),
+            comment: CommentLink::from("comment_1"),
             by: AccountId::from("account_ada"),
             as_guest_in: None,
             quote: on_the_shuttle(vec![
@@ -1009,7 +1009,7 @@ mod tests {
             &About::GuestMentioned {
                 guest: GuestLink::from("guest_lena"),
                 project: ProjectLink::from("project_1"),
-                feedback: FeedbackLink::from("feedback_1"),
+                comment: CommentLink::from("comment_1"),
                 subject_name: "Kapitel 1\u{2013}3".to_owned(),
                 token: "guest_lena.secret".to_owned(),
                 by: Some(AccountId::from("account_ada")),
@@ -1037,7 +1037,7 @@ mod tests {
             &About::GuestMentioned {
                 guest: GuestLink::from("guest_lena"),
                 project: ProjectLink::from("project_1"),
-                feedback: FeedbackLink::from("feedback_1"),
+                comment: CommentLink::from("comment_1"),
                 subject_name: "Chapters 1–3".to_owned(),
                 token: "guest_lena.secret".to_owned(),
                 by: Some(AccountId::from("account_ada")),
@@ -1055,7 +1055,7 @@ mod tests {
             format!(
                 "Ada Lovelace mentioned you\n\n\
                  Ada Lovelace mentioned you in a comment on Chapters 1–3.\n\n\
-                 Open the comment:\nhttps://weaveling.example/guest/sign-in?feedback=feedback_1#guest_lena.secret\n\n\
+                 Open the comment:\nhttps://weaveling.example/guest/sign-in?comment=comment_1#guest_lena.secret\n\n\
                  The link signs you in once, within seven days. After that, your own link still brings you back.\n\n\
                  --\nYou get this mail because you asked to be told by mail when someone mentions you. \
                  To stop these mails, follow the link, open the menu under your name and turn off \"Mail me when I am mentioned\".\n\n\
@@ -1129,7 +1129,7 @@ mod tests {
         // given: ada's mention of bo in the loom, which bo reads as a guest in a copy shared with it
         let mention = About::Mentioned {
             project: ProjectLink::from("project_1"),
-            feedback: FeedbackLink::from("feedback_1"),
+            comment: CommentLink::from("comment_1"),
             by: AccountId::from("account_ada"),
             as_guest_in: Some(Sharable::ReadingCopy(ReadingCopyLink::from("copy_1"))),
             quote: None,
@@ -1140,7 +1140,7 @@ mod tests {
 
         // then: it leads to the comment in the copy, not in the project
         assert!(mail.body.contains(
-            "Open the comment:\nhttps://weaveling.example/shared-with-you/reading-copy/copy_1?feedback=feedback_1\n"
+            "Open the comment:\nhttps://weaveling.example/shared-with-you/reading-copy/copy_1?comment=comment_1\n"
         ));
     }
 

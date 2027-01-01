@@ -5,8 +5,8 @@ import { aWorkShaped, aWorkWithScenes } from "./support/work";
 import { followedOn, routingLive } from "./support/live";
 import {
   work,
-  feedback,
-  feedbackTab,
+  commentsColumn,
+  commentsTab,
   madeForTheComment,
   next,
   onlyMade,
@@ -407,7 +407,7 @@ async function draftsListed(page: Page, copy: string) {
     .poll(
       async () => {
         const drafts = await page.request.get(
-          `${API}/feedback/drafts?subjects=reading_copy:${copy}`,
+          `${API}/comments/drafts?subjects=reading_copy:${copy}`,
         );
         expect(drafts.ok(), await drafts.text()).toBe(true);
         shown = await drafts.json();
@@ -424,7 +424,7 @@ async function draftsListed(page: Page, copy: string) {
 async function draftsSubmitted(page: Page, copy: string) {
   const shown = await draftsListed(page, copy);
   draftsMade.set(page, []);
-  const submitted = await page.request.post(`${API}/feedback/submitted`, {
+  const submitted = await page.request.post(`${API}/comments/submitted`, {
     data: { drafts: shown.map((draft) => draft.id) },
   });
   if (submitted.ok()) {
@@ -432,7 +432,7 @@ async function draftsSubmitted(page: Page, copy: string) {
       .poll(
         async () => {
           const given = await page.request.get(
-            `${API}/feedback/on?subjects=reading_copy:${copy}`,
+            `${API}/comments/on?subjects=reading_copy:${copy}`,
           );
           const listed: { id: string }[] = given.ok() ? await given.json() : [];
 
@@ -1378,7 +1378,7 @@ test("only an owner or an author shares a copy by links", async ({ page }) => {
 async function watchingAnswered(page: Page, watching: boolean, { failing = false } = {}) {
   const asked: string[] = [];
   await page.route(
-    (url) => url.pathname === "/api/feedback/watching",
+    (url) => url.pathname === "/api/comments/watching",
     (route) => {
       const method = route.request().method();
       const subject = new URL(route.request().url()).searchParams.get("subject");
@@ -1458,7 +1458,7 @@ test("the switcher marks the copies you watch", async ({ page }) => {
   await aCopyReadAs(page, "ReadingWatchedMarked", "reader");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   await page.route(
-    (url) => url.pathname === "/api/feedback/watched",
+    (url) => url.pathname === "/api/comments/watched",
     (route) => {
       const subjects = new URL(route.request().url()).searchParams.get("subjects")!.split(",");
       const watched = asked.at(-1) === "PUT reading_copy" ? [`reading_copy:${copy}`] : [];
@@ -1598,13 +1598,13 @@ test("a copy opened again goes back to where its reader left off, says so once, 
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
-test("a copy opened at a piece of feedback stays there rather than going back", async ({ page }) => {
+test("a copy opened at a comment stays there rather than going back", async ({ page }) => {
   // given: a copy being read, whose reader left off in its first section
   await aCopyOfAWorkWritten(page, "ReadingLeftOffPointed");
   await leftOffAtTheFirstBlock(page, 40);
 
-  // when: it is opened at a piece of feedback
-  await page.goto(`${page.url()}?feedback=feedback_elsewhere`);
+  // when: it is opened at a comment
+  await page.goto(`${page.url()}?comment=comment_elsewhere`);
 
   // then: it says nothing of going back
   await expect(work(page)).toBeVisible();
@@ -2613,7 +2613,7 @@ test("a copy kept for good offers no deletion to extend", async ({ page }) => {
 });
 
 /// A draft written through the API on the copy being read, saying one plain sentence.
-/// Drafts in the copy being read, asking again while the feedback has not heard of the copy yet, as the client does.
+/// Drafts in the copy being read, asking again while the comments have not heard of the copy yet, as the client does.
 /// Waits until the drafts' list shows it, as a page reloaded next reads the list, which catches up a moment after.
 async function aDraftOn(page: Page, place: object, saying: string) {
   const copy = new URL(page.url()).pathname.split("/").pop()!;
@@ -2621,10 +2621,10 @@ async function aDraftOn(page: Page, place: object, saying: string) {
   await expect
     .poll(
       async () => {
-        const drafted = await page.request.post(`${API}/feedback`, {
+        const drafted = await page.request.post(`${API}/comments`, {
           data: {
             about: { kind: "reading_copy", reading_copy: copy, place },
-            comment: [
+            text: [
               { kind: "paragraph", runs: [{ kind: "text", text: saying }] },
             ],
           },
@@ -2637,7 +2637,7 @@ async function aDraftOn(page: Page, place: object, saying: string) {
           ]);
         }
         return drafted.status() === 409 &&
-          answered.includes("feedback-reading-copy-unknown")
+          answered.includes("comments-reading-copy-unknown")
           ? "not heard of yet"
           : drafted.status();
       },
@@ -2659,20 +2659,20 @@ async function aSectionOfTheCopy(page: Page) {
   ).section as string;
 }
 
-test("a copy's feedback lists your drafts, each with what it is about, and one deleted is gone", async ({
+test("a copy's comments list your drafts, each with what it is about, and one deleted is gone", async ({
   page,
 }) => {
-  // given: a copy being read, its feedback closed where it and the contents do not both fit beside the text
+  // given: a copy being read, its comments closed where it and the contents do not both fit beside the text
   await aCopyRead(page, "ReadingDrafts");
-  await expect(feedbackTab(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(commentsTab(page)).toHaveAttribute("aria-expanded", "false");
 
-  // when: the feedback is opened
-  await feedbackTab(page).click();
+  // when: the comments are opened
+  await commentsTab(page).click();
 
   // then: there are no drafts yet
-  await expect(feedback(page)).toBeVisible();
+  await expect(commentsColumn(page)).toBeVisible();
   await expect(
-    feedback(page).getByRole("region", { name: "Your drafts" }),
+    commentsColumn(page).getByRole("region", { name: "Your drafts" }),
   ).toHaveCount(0);
 
   // when: drafts are written on the whole copy and on its section
@@ -2685,7 +2685,7 @@ test("a copy's feedback lists your drafts, each with what it is about, and one d
   await page.reload();
 
   // then: they are listed as your drafts, which only you see, each saying what it is about
-  const drafts = feedback(page).getByRole("region", { name: "Your drafts" });
+  const drafts = commentsColumn(page).getByRole("region", { name: "Your drafts" });
   await expect(drafts).toContainText("Your drafts · 2");
   await expect(drafts).toContainText("only you see these");
   await expect(drafts.locator(".note")).toHaveCount(2);
@@ -2708,35 +2708,35 @@ test("a copy's feedback lists your drafts, each with what it is about, and one d
   await expect(drafts.locator(".note")).toHaveCount(1);
   await page.reload();
   await expect(
-    feedback(page).getByRole("region", { name: "Your drafts" }),
+    commentsColumn(page).getByRole("region", { name: "Your drafts" }),
   ).toContainText("Morning drags a little.");
 });
 
-test("the live work has no feedback column, as feedback is given on a copy", async ({
+test("the live work has no comments column, as comments are given on a copy", async ({
   page,
 }) => {
   // given: a project's live work being read
-  await aReadingView(page, "ReadingLiveNoFeedback");
+  await aReadingView(page, "ReadingLiveNoComments");
 
-  // expect: no feedback beside it, nor a tab to open it
-  await expect(feedbackTab(page)).toHaveCount(0);
+  // expect: no comments beside it, nor a tab to open it
+  await expect(commentsTab(page)).toHaveCount(0);
 });
 
-test("a copy's contents and its feedback never lie over each other, however wide either is drawn", async ({
+test("a copy's contents and its comments never lie over each other, however wide either is drawn", async ({
   page,
 }) => {
-  // given: a copy being read on a wide window, with its contents and its feedback open
+  // given: a copy being read on a wide window, with its contents and its comments open
   await page.setViewportSize({ width: 1440, height: 800 });
   await aCopyRead(page, "ReadingDrawersApart");
   const contentsPane = page.getByRole("complementary", { name: "Contents" });
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
   await expect(contentsPane).toBeVisible();
-  await expect(feedback(page)).toBeVisible();
+  await expect(commentsColumn(page)).toBeVisible();
 
-  // when: the feedback is drawn far over to the left
-  const handle = page.getByRole("separator", { name: "Resize the feedback" });
+  // when: the comments are drawn far over to the left
+  const handle = page.getByRole("separator", { name: "Resize the comments" });
   const at = (await handle.boundingBox())!;
   const y = at.y + Math.min(at.height / 2, 200);
   await page.mouse.move(at.x + at.width / 2, y);
@@ -2747,35 +2747,35 @@ test("a copy's contents and its feedback never lie over each other, however wide
 
   // then: it stops short of the contents, leaving some of the page in sight between them
   const left = (await contentsPane.boundingBox())!;
-  const right = (await feedback(page).boundingBox())!;
+  const right = (await commentsColumn(page).boundingBox())!;
   expect(left.x + left.width, "the drawers never overlap").toBeLessThanOrEqual(
     right.x - 160,
   );
 });
 
-/// A copy being read, its feedback open.
-async function aCopysFeedback(page: Page, named: string) {
+/// A copy being read, its comments open.
+async function aCopysComments(page: Page, named: string) {
   await aCopyRead(page, named);
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
-  await expect(feedback(page)).toBeVisible();
+  await expect(commentsColumn(page)).toBeVisible();
 }
 
 const commentField = (page: Page) =>
-  feedback(page).getByRole("textbox", { name: "Your comment" });
+  commentsColumn(page).getByRole("textbox", { name: "Your comment" });
 
-/// The feedback on the copy being read, as the server keeps it: what was submitted, then your drafts.
+/// The comments on the copy being read, as the server keeps it: what was submitted, then your drafts.
 /// It waits until the server keeps as many as are awaited, since a draft is shown before it is kept.
 async function draftsKept(page: Page, awaited: number) {
   const copy = new URL(page.url()).pathname.split("/").pop()!;
-  let kept: { comment: unknown; about: unknown }[] = [];
+  let kept: { text: unknown; about: unknown }[] = [];
   await expect
     .poll(async () => {
       kept = [];
       for (const route of ["on", "drafts"]) {
         const listed = await page.request.get(
-          `${API}/feedback/${route}?subjects=reading_copy:${copy}`,
+          `${API}/comments/${route}?subjects=reading_copy:${copy}`,
         );
         expect(listed.ok(), await listed.text()).toBe(true);
         kept.push(...(await listed.json()));
@@ -2791,15 +2791,15 @@ async function draftsKept(page: Page, awaited: number) {
 test("a comment on the whole copy is written with bold, italics and paragraphs, and kept as a draft", async ({
   page,
 }) => {
-  // given: a copy's feedback, a comment begun on the whole copy
-  await aCopysFeedback(page, "ReadingCommentWhole");
-  await feedback(page)
+  // given: a copy's comments, a comment begun on the whole copy
+  await aCopysComments(page, "ReadingCommentWhole");
+  await commentsColumn(page)
     .getByRole("button", { name: "Comment on the whole copy" })
     .click();
   await expect(
-    feedback(page).getByRole("region", { name: "A new draft" }),
+    commentsColumn(page).getByRole("region", { name: "A new draft" }),
   ).toContainText("On the whole copy");
-  const save = feedback(page).getByRole("button", { name: "Save the draft" });
+  const save = commentsColumn(page).getByRole("button", { name: "Save the draft" });
 
   // expect: nothing said cannot be saved
   await expect(save).toBeDisabled();
@@ -2811,16 +2811,16 @@ test("a comment on the whole copy is written with bold, italics and paragraphs, 
   await page.keyboard.type("lands");
   await page.keyboard.press("ControlOrMeta+B");
   await page.keyboard.type(", ");
-  await feedback(page).getByRole("button", { name: "Italic" }).click();
+  await commentsColumn(page).getByRole("button", { name: "Italic" }).click();
   await page.keyboard.type("truly");
-  await feedback(page).getByRole("button", { name: "Italic" }).click();
+  await commentsColumn(page).getByRole("button", { name: "Italic" }).click();
   await page.keyboard.type(".");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Keep it.");
   await save.click();
 
   // then: it is listed as your draft, drawn as written
-  const drafts = feedback(page).getByRole("region", { name: "Your drafts" });
+  const drafts = commentsColumn(page).getByRole("region", { name: "Your drafts" });
   await expect(drafts.locator(".note")).toHaveCount(1);
   await expect(drafts.locator(".note strong")).toHaveText("lands");
   await expect(drafts.locator(".note em")).toHaveText("truly");
@@ -2834,7 +2834,7 @@ test("a comment on the whole copy is written with bold, italics and paragraphs, 
     kind: "reading_copy",
     place: { kind: "whole" },
   });
-  expect(kept.comment).toEqual([
+  expect(kept.text).toEqual([
     {
       kind: "paragraph",
       runs: [
@@ -2853,8 +2853,8 @@ test("a link is set on what is selected, and an address that leads nowhere safe 
   page,
 }) => {
   // given: a comment begun with a word to link
-  await aCopysFeedback(page, "ReadingCommentLink");
-  await feedback(page)
+  await aCopysComments(page, "ReadingCommentLink");
+  await commentsColumn(page)
     .getByRole("button", { name: "Comment on the whole copy" })
     .click();
   await commentField(page).click();
@@ -2865,29 +2865,29 @@ test("a link is set on what is selected, and an address that leads nowhere safe 
   await page.keyboard.press("Shift+ArrowLeft");
 
   // when: a script is given as the address
-  await feedback(page).getByRole("button", { name: "Link" }).click();
-  const address = feedback(page).getByRole("textbox", {
+  await commentsColumn(page).getByRole("button", { name: "Link" }).click();
+  const address = commentsColumn(page).getByRole("textbox", {
     name: "Address of the link",
   });
   await address.fill("javascript:alert(1)");
   await address.press("Enter");
 
   // then: it is refused
-  await expect(feedback(page).getByRole("alert")).toHaveText(
+  await expect(commentsColumn(page).getByRole("alert")).toHaveText(
     "Only web addresses and email addresses can be links.",
   );
 
   // when: a web address is given without its scheme
   await address.fill("example.org/notes");
   await address.press("Enter");
-  await feedback(page).getByRole("button", { name: "Save the draft" }).click();
+  await commentsColumn(page).getByRole("button", { name: "Save the draft" }).click();
 
   // then: the word links to it as a web address
   await expect(
-    feedback(page).locator(".drafts .note a", { hasText: "here" }),
+    commentsColumn(page).locator(".drafts .note a", { hasText: "here" }),
   ).toHaveAttribute("href", "https://example.org/notes");
   const [kept] = await draftsKept(page, 1);
-  expect(kept.comment).toEqual([
+  expect(kept.text).toEqual([
     {
       kind: "paragraph",
       runs: [
@@ -2902,10 +2902,10 @@ test("a draft is changed in place, its formatting kept, and Escape leaves it as 
   page,
 }) => {
   // given: a draft with a word in bold
-  await aCopysFeedback(page, "ReadingCommentChange");
+  await aCopysComments(page, "ReadingCommentChange");
   await aDraftOn(page, { kind: "whole" }, "First thought.");
   await page.reload();
-  const note = feedback(page).locator(".drafts .note");
+  const note = commentsColumn(page).locator(".drafts .note");
   await expect(note).toContainText("First thought.");
 
   // when: it is changed, and Escape pressed
@@ -2934,14 +2934,14 @@ test("a draft is changed in place, its formatting kept, and Escape leaves it as 
       async () =>
         JSON.stringify(
           await (
-            await page.request.get(`${API}/feedback/drafts?subjects=reading_copy:${copy}`)
+            await page.request.get(`${API}/comments/drafts?subjects=reading_copy:${copy}`)
           ).json(),
         ),
       { message: "the drafts' list is kept by a listener, and catches up a moment after a change" },
     )
     .toContain("Second thought.");
   await page.reload();
-  await expect(feedback(page).locator(".drafts .note .comment")).toHaveText(
+  await expect(commentsColumn(page).locator(".drafts .note .comment")).toHaveText(
     "First thought. Second thought.",
   );
 });
@@ -2950,8 +2950,8 @@ test("what is pasted into a comment keeps only what a comment can hold", async (
   page,
 }) => {
   // given: a comment begun
-  await aCopysFeedback(page, "ReadingCommentPaste");
-  await feedback(page)
+  await aCopysComments(page, "ReadingCommentPaste");
+  await commentsColumn(page)
     .getByRole("button", { name: "Comment on the whole copy" })
     .click();
   await commentField(page).click();
@@ -2986,8 +2986,8 @@ test("a comment holds lists begun as they are typed, broken lines, and undoes wh
   page,
 }) => {
   // given: a comment begun
-  await aCopysFeedback(page, "ReadingCommentLists");
-  await feedback(page)
+  await aCopysComments(page, "ReadingCommentLists");
+  await commentsColumn(page)
     .getByRole("button", { name: "Comment on the whole copy" })
     .click();
   await commentField(page).click();
@@ -3007,15 +3007,15 @@ test("a comment holds lists begun as they are typed, broken lines, and undoes wh
   await page.waitForTimeout(700);
   await page.keyboard.type("broken, oops");
   await page.keyboard.press("ControlOrMeta+Z");
-  await feedback(page).getByRole("button", { name: "Save the draft" }).click();
+  await commentsColumn(page).getByRole("button", { name: "Save the draft" }).click();
 
   // then: it is kept as two lists and a paragraph with its line broken, without what was undone
-  await expect(feedback(page).locator(".drafts .note ul li")).toHaveText([
+  await expect(commentsColumn(page).locator(".drafts .note ul li")).toHaveText([
     "first",
     "second",
   ]);
   const [kept] = await draftsKept(page, 1);
-  expect(kept.comment).toEqual([
+  expect(kept.text).toEqual([
     {
       kind: "list",
       ordered: false,
@@ -3058,10 +3058,10 @@ async function joinedAnswered(page: Page, joined: object[] = []) {
   );
 }
 
-/// Opens the feedback beside the text, where it is closed.
-async function feedbackOpened(page: Page) {
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+/// Opens the comments beside the text, where it is closed.
+async function commentsOpened(page: Page) {
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
 }
 
@@ -3072,10 +3072,10 @@ test("a copy nobody reads yet says so to its owner in its empty column, points t
   await linksAnswered(page, []);
   await joinedAnswered(page);
   await aCopyReadAs(page, "ReadingNobodyReads", "owner");
-  await feedbackOpened(page);
+  await commentsOpened(page);
 
   // then: its empty column says nobody reads it yet, and how to leave comments for the readers first
-  const nobody = feedback(page).locator(".nobody-reads");
+  const nobody = commentsColumn(page).locator(".nobody-reads");
   await expect(nobody.getByRole("heading")).toHaveText("Nobody reads this copy yet");
   await expect(nobody).toContainText("Select a passage, choose Comment, then The readers.");
 
@@ -3100,13 +3100,13 @@ test("once a link to a copy stands, its empty column only says nothing is said a
   await linksAnswered(page, [aLink(1)]);
   await joinedAnswered(page);
   await aCopyReadAs(page, "ReadingSomebodyInvited", "owner");
-  await feedbackOpened(page);
+  await commentsOpened(page);
 
   // then: its empty column says only that nothing is said yet
-  await expect(feedback(page).locator(".nothing-yet")).toHaveText(
+  await expect(commentsColumn(page).locator(".nothing-yet")).toHaveText(
     "Nothing said about this copy yet.",
   );
-  await expect(feedback(page).locator(".nobody-reads")).toHaveCount(0);
+  await expect(commentsColumn(page).locator(".nobody-reads")).toHaveCount(0);
 });
 
 test("for a reader member, a copy nobody reads yet only says nothing is said about it yet", async ({
@@ -3116,29 +3116,29 @@ test("for a reader member, a copy nobody reads yet only says nothing is said abo
   await linksAnswered(page, []);
   await joinedAnswered(page);
   await aCopyReadAs(page, "ReadingNobodyReadsReader", "reader");
-  await feedbackOpened(page);
+  await commentsOpened(page);
 
   // then: the empty column says only that nothing is said yet
-  await expect(feedback(page).locator(".nothing-yet")).toHaveText(
+  await expect(commentsColumn(page).locator(".nothing-yet")).toHaveText(
     "Nothing said about this copy yet.",
   );
-  await expect(feedback(page).locator(".nobody-reads")).toHaveCount(0);
+  await expect(commentsColumn(page).locator(".nobody-reads")).toHaveCount(0);
 });
 
-test("feedback a guest gave is marked as a guest's", async ({ page }) => {
+test("comments a guest gave is marked as a guest's", async ({ page }) => {
   // given: a copy of a written work
   await aCopyOfAWorkWritten(page, "ReadingGuestMarked");
   const copy = new URL(page.url()).pathname.split("/").pop();
-  // and: Priya's feedback given on it, as a guest, and the reader's own
+  // and: Priya's comments given on it, as a guest, and the reader's own
   await page.route(
-    (url) => url.pathname === "/api/feedback/on",
+    (url) => url.pathname === "/api/comments/on",
     (route) =>
       route.fulfill({
         json: [
           {
-            id: "feedback_priya",
+            id: "comment_priya",
             about: { kind: "reading_copy", reading_copy: copy, place: { kind: "whole" } },
-            comment: [{ kind: "paragraph", runs: [{ kind: "text", text: "Lovely boats." }] }],
+            text: [{ kind: "paragraph", runs: [{ kind: "text", text: "Lovely boats." }] }],
             draft: false,
             by_you: false,
             written_by: "Priya",
@@ -3147,9 +3147,9 @@ test("feedback a guest gave is marked as a guest's", async ({ page }) => {
             submitted_at: "2026-12-03T10:05:00Z",
           },
           {
-            id: "feedback_yours",
+            id: "comment_yours",
             about: { kind: "reading_copy", reading_copy: copy, place: { kind: "whole" } },
-            comment: [{ kind: "paragraph", runs: [{ kind: "text", text: "Mine." }] }],
+            text: [{ kind: "paragraph", runs: [{ kind: "text", text: "Mine." }] }],
             draft: false,
             by_you: true,
             written_at: "2026-12-03T10:00:00Z",
@@ -3159,18 +3159,18 @@ test("feedback a guest gave is marked as a guest's", async ({ page }) => {
       }),
   );
 
-  // when: the copy's feedback is read
+  // when: the copy's comments are read
   await page.reload();
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
 
   // then: Priya's piece is marked as a guest's, and the reader's own is not
-  const priyas = feedback(page).locator('.note[data-feedback="feedback_priya"]');
+  const priyas = commentsColumn(page).locator('.note[data-comments="comment_priya"]');
   await expect(priyas.locator(".who b")).toHaveText("Priya");
   await expect(priyas.locator(".guest-mark")).toHaveText("Guest");
   await expect(
-    feedback(page).locator('.note[data-feedback="feedback_yours"] .guest-mark'),
+    commentsColumn(page).locator('.note[data-comments="comment_yours"] .guest-mark'),
   ).toHaveCount(0);
 });
 
@@ -3183,26 +3183,26 @@ test("a comment whose words went with its writer keeps its place, its replies st
   // and: a comment given on it whose words were erased, Lena's reply on it, and a reply erased too
   const wrote = (text: string) => [{ kind: "paragraph", runs: [{ kind: "text", text }] }];
   await page.route(
-    (url) => url.pathname === "/api/feedback/on",
+    (url) => url.pathname === "/api/comments/on",
     (route) => {
       const subjects = new URL(route.request().url()).searchParams.get("subjects") ?? "";
       const at = { written_at: "2026-12-03T10:00:00Z", submitted_at: "2026-12-03T10:05:00Z" };
-      if (subjects.startsWith("feedback:")) {
+      if (subjects.startsWith("comment:")) {
         return route.fulfill({
           json: [
             {
-              id: "feedback_lenas",
-              about: { kind: "feedback", feedback: "feedback_erased" },
-              comment: wrote("Still a fair point."),
+              id: "comment_lenas",
+              about: { kind: "comment", comment: "comment_erased" },
+              text: wrote("Still a fair point."),
               draft: false,
               by_you: false,
               written_by: "Lena",
               ...at,
             },
             {
-              id: "feedback_erased_reply",
-              about: { kind: "feedback", feedback: "feedback_erased" },
-              comment: [],
+              id: "comment_erased_reply",
+              about: { kind: "comment", comment: "comment_erased" },
+              text: [],
               draft: false,
               by_you: false,
               erased: true,
@@ -3215,9 +3215,9 @@ test("a comment whose words went with its writer keeps its place, its replies st
       return route.fulfill({
         json: [
           {
-            id: "feedback_erased",
+            id: "comment_erased",
             about: { kind: "reading_copy", reading_copy: copy, place: { kind: "whole" } },
-            comment: [],
+            text: [],
             draft: false,
             by_you: false,
             erased: true,
@@ -3229,14 +3229,14 @@ test("a comment whose words went with its writer keeps its place, its replies st
     },
   );
 
-  // when: the copy's feedback is read
+  // when: the copy's comments are read
   await page.reload();
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
 
   // then: the comment is in its place, saying only that it was deleted, naming nobody
-  const erased = feedback(page).locator('.note[data-feedback="feedback_erased"]');
+  const erased = commentsColumn(page).locator('.note[data-comments="comment_erased"]');
   await expect(erased.locator(".comment").first()).toHaveText("Comment deleted");
   await expect(erased.locator(".who b").first()).toHaveText("Deleted");
 
@@ -3245,22 +3245,22 @@ test("a comment whose words went with its writer keeps its place, its replies st
   await thread.getByRole("button", { name: "2 replies" }).click();
 
   // then: Lena's reply reads as she wrote it, and offers a reply to it
-  const lenas = thread.locator('.reply[data-feedback="feedback_lenas"]');
+  const lenas = thread.locator('.reply[data-comments="comment_lenas"]');
   await expect(lenas.locator(".comment")).toHaveText("Still a fair point.");
   await expect(lenas.getByRole("button", { name: "Reply to this reply" })).toBeVisible();
   // and: the reply erased says only that it was deleted, offering nothing to reply to
-  const erasedReply = thread.locator('.reply[data-feedback="feedback_erased_reply"]');
+  const erasedReply = thread.locator('.reply[data-comments="comment_erased_reply"]');
   await expect(erasedReply.locator(".comment")).toHaveText("Comment deleted");
   await expect(erasedReply.locator(".who b")).toHaveText("Deleted");
   await expect(erasedReply.getByRole("button", { name: "Reply to this reply" })).toHaveCount(0);
 });
 
-test("a section or a scene of a copy is commented on from the text, the feedback opening for it", async ({
+test("a section or a scene of a copy is commented on from the text, the comments opening for it", async ({
   page,
 }) => {
-  // given: a copy of a written work, its feedback closed
+  // given: a copy of a written work, its comments closed
   await aCopyOfAWorkWritten(page, "ReadingCommentHere");
-  await expect(feedbackTab(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(commentsTab(page)).toHaveAttribute("aria-expanded", "false");
 
   // when: its first section is commented on from beside its heading
   const morning = work(page).locator(".section-head", {
@@ -3269,8 +3269,8 @@ test("a section or a scene of a copy is commented on from the text, the feedback
   await morning.hover();
   await morning.getByRole("button", { name: "Comment on “Morning”" }).click();
 
-  // then: the feedback opens on a new draft about that section
-  const drafting = feedback(page).getByRole("region", { name: "A new draft" });
+  // then: the comments opens on a new draft about that section
+  const drafting = commentsColumn(page).getByRole("region", { name: "A new draft" });
   await expect(drafting).toContainText("On “Morning”");
   await page.keyboard.type("The opening drags.");
   await page.keyboard.press("ControlOrMeta+Enter");
@@ -3286,7 +3286,7 @@ test("a section or a scene of a copy is commented on from the text, the feedback
   await page.keyboard.press("ControlOrMeta+Enter");
 
   // then: both are your drafts, each about what it was begun on
-  const drafts = feedback(page).getByRole("region", { name: "Your drafts" });
+  const drafts = commentsColumn(page).getByRole("region", { name: "Your drafts" });
   await expect(drafts.locator(".note .on")).toHaveText([
     "On “Morning”",
     "On a scene in “Morning”",
@@ -3369,12 +3369,12 @@ test("a passage selected in a copy is commented on from the offer beside it", as
   await selecting(page, "came in", "one by one");
   await offer.click();
 
-  // then: the feedback opens on a draft about that passage, quoting it
-  const drafting = feedback(page).getByRole("region", { name: "A new draft" });
+  // then: the comments opens on a draft about that passage, quoting it
+  const drafting = commentsColumn(page).getByRole("region", { name: "A new draft" });
   await expect(drafting.locator(".quote")).toHaveText("“came in one by one”");
   await page.keyboard.type("Lovely rhythm.");
   await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(feedback(page).locator(".drafts .note .quote")).toHaveText(
+  await expect(commentsColumn(page).locator(".drafts .note .quote")).toHaveText(
     "“came in one by one”",
   );
   // and: it is kept as a stretch of the scene's first block, counted in characters
@@ -3399,15 +3399,15 @@ test("a passage selected in a copy is commented on from the offer beside it", as
 
   // then: the passage is quoted as german quotes it
   await expect(
-    page.locator(".reading-feedback .drafts .note .quote"),
+    page.locator(".reading-comments .drafts .note .quote"),
   ).toHaveText("„came in one by one“");
 });
 
 /// Comments for the readers drafted answered as the server will once it keeps them: a draft of a comment for the readers, as it was asked for.
 async function forTheReadersDrafted(page: Page) {
-  const asked: { about: unknown; comment: unknown }[] = [];
+  const asked: { about: unknown; text: unknown }[] = [];
   await page.route(
-    (url) => url.pathname === "/api/feedback",
+    (url) => url.pathname === "/api/comments",
     (route) => {
       const body = route.request().postDataJSON();
       if (body.visibility !== "readers") {
@@ -3416,10 +3416,10 @@ async function forTheReadersDrafted(page: Page) {
       asked.push(body);
       return route.fulfill({
         json: {
-          id: `feedback_for_the_readers_${asked.length}`,
+          id: `comment_for_the_readers_${asked.length}`,
           about: body.about,
           visibility: "readers",
-          comment: body.comment,
+          text: body.text,
           draft: true,
           by_you: true,
           written_at: "2026-12-17T10:00:00Z",
@@ -3451,13 +3451,13 @@ test("an author comments on a passage for the readers, chosen in the new draft, 
   await work(page).getByRole("button", { name: "Comment", exact: true }).click();
 
   // then: a new draft opens on the passage, seen by the members unless the readers are chosen
-  const drafting = feedback(page).getByRole("region", { name: "A new draft" });
+  const drafting = commentsColumn(page).getByRole("region", { name: "A new draft" });
   await expect(drafting.locator(".quote")).toHaveText("“came in one by one”");
   const seenBy = drafting.getByRole("group", { name: "Seen by" });
   await expect(seenBy.getByRole("button", { name: "The members" })).toHaveAttribute("aria-pressed", "true");
   await expect(drafting).not.toHaveClass(/for-the-readers/);
   await expect(
-    feedback(page).getByRole("textbox", { name: "Your comment" }),
+    commentsColumn(page).getByRole("textbox", { name: "Your comment" }),
   ).toBeFocused();
 
   // when: the readers are chosen
@@ -3469,7 +3469,7 @@ test("an author comments on a passage for the readers, chosen in the new draft, 
   await expect(drafting).toHaveClass(/for-the-readers/);
 
   // when: it is written and saved
-  await feedback(page).getByRole("textbox", { name: "Your comment" }).click();
+  await commentsColumn(page).getByRole("textbox", { name: "Your comment" }).click();
   await page.keyboard.type("Too slow?");
   await page.keyboard.press("ControlOrMeta+Enter");
 
@@ -3480,7 +3480,7 @@ test("an author comments on a passage for the readers, chosen in the new draft, 
     place: { kind: "passage", quote: "came in one by one" },
   });
   // and: it waits with the drafts, naming the readers as who sees it, the button submitting it as a comment
-  const drafts = feedback(page).locator(".drafts");
+  const drafts = commentsColumn(page).locator(".drafts");
   await expect(drafts.locator(".note.for-the-readers .seen-mark")).toHaveText("The readers");
   await expect(drafts.locator(".submit")).toHaveText("Submit 1 comment");
   await expect(drafts).toContainText(
@@ -3493,24 +3493,24 @@ test("an author comments on the whole copy for the readers, kept as seen by the 
 }) => {
   // given: a copy of a written work
   await aCopyOfAWorkWritten(page, "ReadingForTheReadersWhole");
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
 
   // when: a comment on the whole copy is begun for the readers, written and saved
-  await feedback(page)
+  await commentsColumn(page)
     .getByRole("button", { name: "Comment on the whole copy" })
     .click();
-  await feedback(page)
+  await commentsColumn(page)
     .getByRole("group", { name: "Seen by" })
     .getByRole("button", { name: "The readers" })
     .click();
-  await feedback(page).getByRole("textbox", { name: "Your comment" }).click();
+  await commentsColumn(page).getByRole("textbox", { name: "Your comment" }).click();
   await page.keyboard.type("Read it in one go, please.");
   await page.keyboard.press("ControlOrMeta+Enter");
 
   // then: it waits among the drafts as one for the readers on the whole copy
-  const drafts = feedback(page).locator(".drafts");
+  const drafts = commentsColumn(page).locator(".drafts");
   await expect(drafts.locator(".note.for-the-readers")).toContainText("Read it in one go, please.");
   await expect(drafts.locator(".submit")).toHaveText("Submit 1 comment");
   // and: the server keeps it as seen by the readers
@@ -3520,7 +3520,7 @@ test("an author comments on the whole copy for the readers, kept as seen by the 
       async () =>
         (
           await (
-            await page.request.get(`${API}/feedback/drafts?subjects=reading_copy:${copy}`)
+            await page.request.get(`${API}/comments/drafts?subjects=reading_copy:${copy}`)
           ).json()
         ).map((draft: { visibility: string; about: { place: unknown } }) => [
           draft.visibility,
@@ -3531,7 +3531,7 @@ test("an author comments on the whole copy for the readers, kept as seen by the 
     .toEqual([["readers", { kind: "whole" }]]);
   // and: commenting on the whole copy is offered again
   await expect(
-    feedback(page).getByRole("button", { name: "Comment on the whole copy" }),
+    commentsColumn(page).getByRole("button", { name: "Comment on the whole copy" }),
   ).toBeVisible();
 });
 
@@ -3546,22 +3546,22 @@ test("drafts for the members and for the readers are submitted together, the but
     id,
     about: { kind: "reading_copy", reading_copy: copy, place: { kind: "whole" } },
     visibility,
-    comment: wrote(text),
+    text: wrote(text),
     draft: true,
     by_you: true,
     written_at: "2026-12-17T10:00:00Z",
   });
   const drafted = [
-    draft("feedback_comment", "members", "Slow start."),
-    draft("feedback_for_the_readers", "readers", "Read it in one go."),
+    draft("comment_comment", "members", "Slow start."),
+    draft("comment_for_the_readers", "readers", "Read it in one go."),
   ];
   await page.route(
-    (url) => url.pathname === "/api/feedback/drafts",
+    (url) => url.pathname === "/api/comments/drafts",
     (route) => route.fulfill({ json: drafted }),
   );
   let submitted: string[] = [];
   await page.route(
-    (url) => url.pathname === "/api/feedback/submitted",
+    (url) => url.pathname === "/api/comments/submitted",
     (route) => {
       submitted = route.request().postDataJSON().drafts;
       return route.fulfill({
@@ -3574,12 +3574,12 @@ test("drafts for the members and for the readers are submitted together, the but
     },
   );
   await page.reload();
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
 
   // then: only the one for the readers is in their colour, and the button counts both
-  const drafts = feedback(page).locator(".drafts");
+  const drafts = commentsColumn(page).locator(".drafts");
   await expect(drafts.locator(".note.for-the-readers")).toHaveCount(1);
   await expect(drafts.locator(".submit")).toHaveText("Submit 2 comments");
 
@@ -3597,11 +3597,11 @@ test("drafts for the members and for the readers are submitted together, the but
   await asking.getByRole("button", { name: "Submit 2 comments" }).click();
 
   // then: both are submitted together
-  await expect.poll(() => submitted).toEqual(["feedback_comment", "feedback_for_the_readers"]);
+  await expect.poll(() => submitted).toEqual(["comment_comment", "comment_for_the_readers"]);
   await expect(drafts).toHaveCount(0);
 });
 
-test("comments for the readers and for the members stand in one list, each naming who sees it, those for the readers no feedback left to do", async ({
+test("comments for the readers and for the members stand in one list, each naming who sees it, those for the readers no comments left to do", async ({
   page,
 }) => {
   // given: a copy of a written work, with a comment for the readers left, a comment for the readers done, and a comment given
@@ -3612,7 +3612,7 @@ test("comments for the readers and for the members stand in one list, each namin
     id,
     about: { kind: "reading_copy", reading_copy: copy, place },
     visibility,
-    comment: [{ kind: "paragraph", runs: [{ kind: "text", text }] }],
+    text: [{ kind: "paragraph", runs: [{ kind: "text", text }] }],
     draft: false,
     by_you: false,
     written_by: visibility === "readers" ? "Ada" : "Hedy",
@@ -3621,11 +3621,11 @@ test("comments for the readers and for the members stand in one list, each namin
     done,
   });
   await page.route(
-    (url) => url.pathname === "/api/feedback/on",
+    (url) => url.pathname === "/api/comments/on",
     (route) =>
       route.fulfill({
         json: [
-          given("feedback_left", "readers", false, "Read this closely.", {
+          given("comment_left", "readers", false, "Read this closely.", {
             kind: "passage",
             scene: lastScene,
             block_path: [0],
@@ -3633,19 +3633,19 @@ test("comments for the readers and for the members stand in one list, each namin
             to: 9,
             quote: "Everybody",
           }),
-          given("feedback_settled", "readers", true, "Heard enough here.", { kind: "whole" }),
-          given("feedback_hedy", "members", false, "Slow start.", { kind: "whole" }),
+          given("comment_settled", "readers", true, "Heard enough here.", { kind: "whole" }),
+          given("comment_hedy", "members", false, "Slow start.", { kind: "whole" }),
         ],
       }),
   );
   await page.reload();
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
 
   // then: every comment given stands in one list, those not done shown
-  const given_ = feedback(page).getByRole("region", { name: "Comments given" });
-  await expect(feedback(page).locator("section.given")).toHaveCount(1);
+  const given_ = commentsColumn(page).getByRole("region", { name: "Comments given" });
+  await expect(commentsColumn(page).locator("section.given")).toHaveCount(1);
   await expect(given_.getByRole("heading")).toHaveText("Comments · 3");
   await expect(given_.getByRole("button", { name: "Not done · 2" })).toHaveAttribute(
     "aria-pressed",
@@ -3654,17 +3654,17 @@ test("comments for the readers and for the members stand in one list, each namin
   await expect(given_).toContainText("Read this closely.");
   await expect(given_).toContainText("Slow start.");
   // and: each names who sees it, the one for the readers in their colour
-  const left = given_.locator('.note[data-feedback="feedback_left"]');
+  const left = given_.locator('.note[data-comments="comment_left"]');
   await expect(left).toHaveClass(/for-the-readers/);
   await expect(left.locator(".seen-mark")).toHaveText("The readers");
-  const hedys = given_.locator('.note[data-feedback="feedback_hedy"]');
+  const hedys = given_.locator('.note[data-comments="comment_hedy"]');
   await expect(hedys).not.toHaveClass(/for-the-readers/);
   await expect(hedys.locator(".seen-mark")).toHaveText("The members");
-  // and: the passage for the readers is painted in their colour, not as the members' feedback
+  // and: the passage for the readers is painted in their colour, not as the members' comments
   await expect
-    .poll(() => page.evaluate(() => CSS.highlights.get("feedback-readers")?.size ?? 0))
+    .poll(() => page.evaluate(() => CSS.highlights.get("comments-readers")?.size ?? 0))
     .toBe(1);
-  expect(await page.evaluate(() => CSS.highlights.get("feedback-given")?.size ?? 0)).toBe(0);
+  expect(await page.evaluate(() => CSS.highlights.get("comments-given")?.size ?? 0)).toBe(0);
   // and: the comment for the readers on the last scene counts as nothing left to do in the contents
   await expect(contents(page).locator(".not-done")).toHaveCount(0);
 
@@ -3701,7 +3701,7 @@ test("the comments are narrowed to those seen by the readers or by the members, 
       place: { kind: "passage", scene: lastScene, block_path: [0], from: 0, to: 9, quote: "Everybody" },
     },
     visibility,
-    comment: [{ kind: "paragraph", runs: [{ kind: "text", text }] }],
+    text: [{ kind: "paragraph", runs: [{ kind: "text", text }] }],
     draft: false,
     by_you: false,
     written_by: visibility === "readers" ? "Ada" : "Hedy",
@@ -3710,18 +3710,18 @@ test("the comments are narrowed to those seen by the readers or by the members, 
     done: false,
   });
   await page.route(
-    (url) => url.pathname === "/api/feedback/on",
+    (url) => url.pathname === "/api/comments/on",
     (route) =>
       route.fulfill({
         json: [
-          given("feedback_ada", "readers", "Read this closely."),
-          given("feedback_hedy", "members", "Slow start."),
+          given("comment_ada", "readers", "Read this closely."),
+          given("comment_hedy", "members", "Slow start."),
         ],
       }),
   );
   await page.reload();
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
   const painted = (name: string) =>
     page.evaluate((name) => CSS.highlights.get(name)?.size ?? 0, name);
@@ -3730,7 +3730,7 @@ test("the comments are narrowed to those seen by the readers or by the members, 
   const seenBy = page.getByRole("combobox", { name: /^Seen by/ });
   await expect(seenBy.locator("option")).toHaveText(["Anyone", "The readers", "The members"]);
   await expect(seenBy).toHaveValue("");
-  const given_ = feedback(page).getByRole("region", { name: "Comments given" });
+  const given_ = commentsColumn(page).getByRole("region", { name: "Comments given" });
   await expect(given_.getByRole("heading")).toHaveText("Comments · 2");
 
   // when: those seen by the readers are chosen
@@ -3740,8 +3740,8 @@ test("the comments are narrowed to those seen by the readers or by the members, 
   await expect(given_.getByRole("heading")).toHaveText("Comments · 1");
   await expect(given_).toContainText("Read this closely.");
   await expect(given_).not.toContainText("Slow start.");
-  await expect.poll(() => painted("feedback-readers")).toBe(1);
-  await expect.poll(() => painted("feedback-given")).toBe(0);
+  await expect.poll(() => painted("comments-readers")).toBe(1);
+  await expect.poll(() => painted("comments-given")).toBe(0);
 
   // when: those seen by the members are chosen
   await seenBy.selectOption("members");
@@ -3750,8 +3750,8 @@ test("the comments are narrowed to those seen by the readers or by the members, 
   await expect(given_.getByRole("heading")).toHaveText("Comments · 1");
   await expect(given_).toContainText("Slow start.");
   await expect(given_).not.toContainText("Read this closely.");
-  await expect.poll(() => painted("feedback-readers")).toBe(0);
-  await expect.poll(() => painted("feedback-given")).toBe(1);
+  await expect.poll(() => painted("comments-readers")).toBe(0);
+  await expect.poll(() => painted("comments-given")).toBe(1);
 });
 
 test("an author comments on a section for the readers from its comment button, kept as seen by the readers there", async ({
@@ -3769,13 +3769,13 @@ test("an author comments on a section for the readers from its comment button, k
   await button.click();
 
   // then: a new draft on the section is begun at once, no menu between
-  const drafting = feedback(page).getByRole("region", { name: "A new draft" });
+  const drafting = commentsColumn(page).getByRole("region", { name: "A new draft" });
   await expect(drafting).toContainText("On “Morning”");
   await expect(work(page).locator(".comment-here-menu")).toHaveCount(0);
 
   // when: the readers are chosen, and it is written and saved
   await drafting.getByRole("group", { name: "Seen by" }).getByRole("button", { name: "The readers" }).click();
-  await feedback(page).getByRole("textbox", { name: "Your comment" }).click();
+  await commentsColumn(page).getByRole("textbox", { name: "Your comment" }).click();
   await page.keyboard.type("The storm comes back later.");
   await page.keyboard.press("ControlOrMeta+Enter");
 
@@ -3785,7 +3785,7 @@ test("an author comments on a section for the readers from its comment button, k
     .poll(async () =>
       (
         await (
-          await page.request.get(`${API}/feedback/drafts?subjects=reading_copy:${copy}`)
+          await page.request.get(`${API}/comments/drafts?subjects=reading_copy:${copy}`)
         ).json()
       ).map((draft: { visibility: string; about: { place: { kind: string } } }) => [
         draft.visibility,
@@ -3810,12 +3810,12 @@ test("on a phone a scene's comment button begins a comment at once, who sees it 
   await firstScene.getByRole("button", { name: "Comment on this scene" }).click();
 
   // then: a new draft on the scene is begun, offering who sees it
-  const drafting = feedback(page).getByRole("region", { name: "A new draft" });
+  const drafting = commentsColumn(page).getByRole("region", { name: "A new draft" });
   await expect(drafting).toContainText("On a scene in “Morning”");
   await expect(drafting.getByRole("group", { name: "Seen by" })).toBeVisible();
 });
 
-/// The copy's feedback answered as given: a guest's comment, a comment for the readers, and a member's comment,
+/// The copy's comments answered as given: a guest's comment, a comment for the readers, and a member's comment,
 /// each with its thread, the one for the readers holding a guest's reply where asked.
 async function threadsAnswered(page: Page, aGuestRepliedToTheOneForTheReaders: boolean) {
   const copy = new URL(page.url()).pathname.split("/").pop();
@@ -3825,25 +3825,25 @@ async function threadsAnswered(page: Page, aGuestRepliedToTheOneForTheReaders: b
     id,
     about: { kind: "reading_copy", reading_copy: copy, place: { kind: "whole" } },
     visibility,
-    comment: wrote(text),
+    text: wrote(text),
     draft: false,
     by_you: false,
     written_by: by,
     by_a_guest: guest,
-    replies: id === "feedback_for_the_readers" && aGuestRepliedToTheOneForTheReaders ? 1 : 0,
+    replies: id === "comment_for_the_readers" && aGuestRepliedToTheOneForTheReaders ? 1 : 0,
     ...at,
   });
   await page.route(
-    (url) => url.pathname === "/api/feedback/on",
+    (url) => url.pathname === "/api/comments/on",
     (route) => {
       const subjects = new URL(route.request().url()).searchParams.get("subjects") ?? "";
-      if (subjects === "feedback:feedback_for_the_readers" && aGuestRepliedToTheOneForTheReaders) {
+      if (subjects === "comment:comment_for_the_readers" && aGuestRepliedToTheOneForTheReaders) {
         return route.fulfill({
           json: [
             {
-              id: "feedback_priyas_reply",
-              about: { kind: "feedback", feedback: "feedback_for_the_readers" },
-              comment: wrote("A little vague."),
+              id: "comment_priyas_reply",
+              about: { kind: "comment", comment: "comment_for_the_readers" },
+              text: wrote("A little vague."),
               draft: false,
               by_you: false,
               written_by: "Priya",
@@ -3853,28 +3853,28 @@ async function threadsAnswered(page: Page, aGuestRepliedToTheOneForTheReaders: b
           ],
         });
       }
-      if (subjects.startsWith("feedback:")) {
+      if (subjects.startsWith("comment:")) {
         return route.fulfill({ json: [] });
       }
 
       return route.fulfill({
         json: [
-          piece("feedback_priyas", "members", "Priya", true, "Lovely boats."),
-          piece("feedback_for_the_readers", "readers", "Otto", false, "Read this closely."),
-          piece("feedback_hedys", "members", "Hedy", false, "Slow start."),
+          piece("comment_priyas", "members", "Priya", true, "Lovely boats."),
+          piece("comment_for_the_readers", "readers", "Otto", false, "Read this closely."),
+          piece("comment_hedys", "members", "Hedy", false, "Slow start."),
         ],
       });
     },
   );
   await page.reload();
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
 }
 
 /// Begins a reply to a piece in the column, and answers with where it is written.
 async function replyBegunTo(page: Page, piece: string) {
-  const note = feedback(page).locator(`.note[data-feedback="${piece}"]`);
+  const note = commentsColumn(page).locator(`.note[data-comments="${piece}"]`);
   await note.getByRole("button", { name: "Reply to this comment" }).click();
 
   return note.locator(".reply");
@@ -3883,12 +3883,12 @@ async function replyBegunTo(page: Page, piece: string) {
 test("the reply field says where a guest reads the reply, and nothing where none does", async ({
   page,
 }) => {
-  // given: a copy, its feedback holding a guest's comment, a comment for the readers nobody replied to yet, and a member's comment
+  // given: a copy, its comments holding a guest's comment, a comment for the readers nobody replied to yet, and a member's comment
   await aCopyOfAWorkWritten(page, "ReadingReplyReadBy");
   await threadsAnswered(page, false);
 
   // when: a reply to the guest's comment is begun
-  const toPriya = await replyBegunTo(page, "feedback_priyas");
+  const toPriya = await replyBegunTo(page, "comment_priyas");
 
   // then: it says that she reads it
   await expect(toPriya.locator(".read-by")).toHaveText(
@@ -3896,8 +3896,8 @@ test("the reply field says where a guest reads the reply, and nothing where none
   );
 
   // when: replies to the comment for the readers and to the member's comment are begun
-  const toTheOneForTheReaders = await replyBegunTo(page, "feedback_for_the_readers");
-  const toHedy = await replyBegunTo(page, "feedback_hedys");
+  const toTheOneForTheReaders = await replyBegunTo(page, "comment_for_the_readers");
+  const toHedy = await replyBegunTo(page, "comment_hedys");
 
   // then: neither says anything, as no guest reads them
   await expect(toTheOneForTheReaders.getByRole("textbox")).toBeVisible();
@@ -3914,7 +3914,7 @@ test("once a guest replied to a comment for the readers, the reply field says gu
   await threadsAnswered(page, true);
 
   // when: a reply to the comment for the readers is begun
-  const toTheOneForTheReaders = await replyBegunTo(page, "feedback_for_the_readers");
+  const toTheOneForTheReaders = await replyBegunTo(page, "comment_for_the_readers");
 
   // then: it says guests see it only where it names them
   await expect(toTheOneForTheReaders.locator(".read-by")).toHaveText(
@@ -3949,7 +3949,7 @@ test("a passage in a figure's caption is commented on like one in the text", asy
 
   // then: commenting on them is offered, and the draft quotes them
   await work(page).getByRole("button", { name: "Comment", exact: true }).click();
-  const drafting = feedback(page).getByRole("region", { name: "A new draft" });
+  const drafting = commentsColumn(page).getByRole("region", { name: "A new draft" });
   await expect(drafting.locator(".quote")).toHaveText("“harbour at dusk”");
   await expect(commentField(page)).toBeFocused();
   await page.keyboard.type("Lovely picture.");
@@ -3981,7 +3981,7 @@ test("a passage selected across blocks is cut at the end of its first block", as
 
   // then: the passage ends where its first block ends
   await expect(
-    feedback(page)
+    commentsColumn(page)
       .getByRole("region", { name: "A new draft" })
       .locator(".quote"),
   ).toHaveText("“their lamps swinging.”");
@@ -4014,7 +4014,7 @@ test("a passage commented on in the live work goes into a copy made for it, the 
   // then: the copy is made and read, the draft kept in it about the passage
   await expect(page).toHaveURL(/\/read\/[^/]+$/);
   await expect(switcher(page)).toContainText("For Lena");
-  const drafts = feedback(page).getByRole("region", { name: "Your drafts" });
+  const drafts = commentsColumn(page).getByRole("region", { name: "Your drafts" });
   await expect(drafts.locator(".note")).toHaveCount(1);
   await expect(drafts.locator(".note .quote")).toHaveText("“boats came”");
   await expect(drafts.locator(".note .comment")).toHaveText("Which boats?");
@@ -4051,7 +4051,7 @@ test("an author comments on a passage in the live work for the readers, kept as 
     .poll(async () =>
       (
         await (
-          await page.request.get(`${API}/feedback/drafts?subjects=reading_copy:${copy}`)
+          await page.request.get(`${API}/comments/drafts?subjects=reading_copy:${copy}`)
         ).json()
       ).map((draft: { visibility: string; about: { place: { kind: string } } }) => [
         draft.visibility,
@@ -4096,7 +4096,7 @@ test("a passage whose scene changed before its copy was made is kept on the scen
       .getByRole("status")
       .filter({ hasText: "The scene changed before the copy was made" }),
   ).toBeVisible();
-  const drafts = feedback(page).getByRole("region", { name: "Your drafts" });
+  const drafts = commentsColumn(page).getByRole("region", { name: "Your drafts" });
   await expect(drafts.locator(".note")).toContainText("On a scene in");
   await expect(drafts.locator(".note .comment")).toHaveText("Which boats?");
 });
@@ -4143,8 +4143,8 @@ test("a draft leads to the place in the copy it is about", async ({ page }) => {
   await nowhereLeftOff(page);
   await page.setViewportSize({ width: 1400, height: 360 });
   await page.reload();
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
   const passage = work(page).locator(
     `.scene[data-scene="${lastScene}"] [data-block="0"]`,
@@ -4152,7 +4152,7 @@ test("a draft leads to the place in the copy it is about", async ({ page }) => {
   await expect(passage).not.toBeInViewport();
 
   // when: the passage's quote is followed
-  await feedback(page).getByRole("button", { name: "“Everybody”" }).click();
+  await commentsColumn(page).getByRole("button", { name: "“Everybody”" }).click();
 
   // then: its block comes into sight, and its own words are painted a moment, as they pulse
   await expect(passage).toBeInViewport();
@@ -4171,7 +4171,7 @@ test("a draft leads to the place in the copy it is about", async ({ page }) => {
   await expect(passage).not.toHaveClass(/pointing/);
 
   // when: the section's draft is followed
-  await feedback(page).getByRole("button", { name: "On “Morning”" }).click();
+  await commentsColumn(page).getByRole("button", { name: "On “Morning”" }).click();
 
   // then: the section's heading comes into sight, pulsing as a whole
   const heading = work(page).getByRole("heading", {
@@ -4182,10 +4182,10 @@ test("a draft leads to the place in the copy it is about", async ({ page }) => {
   await expect(heading).toHaveClass(/pointed-at/);
 
   // when: the passage is followed, and the section again a second after, while the passage still pulses
-  await feedback(page).getByRole("button", { name: "“Everybody”" }).click();
+  await commentsColumn(page).getByRole("button", { name: "“Everybody”" }).click();
   await expect.poll(painted).toEqual(["Everybody"]);
   await page.waitForTimeout(1_000);
-  await feedback(page).getByRole("button", { name: "On “Morning”" }).click();
+  await commentsColumn(page).getByRole("button", { name: "On “Morning”" }).click();
 
   // then: the passage stops at once, and the section pulses its whole time, not cut short by the passage's end
   expect(await painted()).toEqual([]);
@@ -4243,17 +4243,17 @@ test("your drafts' passages are marked in the copy's text, and no more once dele
     page.evaluate(() => {
       const highlight = (
         CSS as unknown as { highlights: Map<string, Set<Range>> }
-      ).highlights.get("feedback-draft");
+      ).highlights.get("comments-draft");
 
       return highlight ? [...highlight].map((words) => words.toString()) : [];
     });
   await expect.poll(marked).toEqual(["boats", "Everybody"]);
 
   // when: one of them is deleted
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
-  await feedback(page)
+  await commentsColumn(page)
     .locator(".drafts .note", { hasText: "Which boats?" })
     .getByRole("button", { name: "Delete this draft" })
     .click();
@@ -4302,17 +4302,17 @@ test("a section or scene you have a draft about keeps its comment button marked,
 
   // then: the draft there is opened to be changed and pointed at, and no new one begun
   await expect(commentField(page)).toHaveText("Lovely opening.");
-  await expect(feedback(page).locator(".composer")).toHaveCount(1);
+  await expect(commentsColumn(page).locator(".composer")).toHaveCount(1);
   await expect(
-    feedback(page).locator(".drafts .note", { hasText: "Lovely opening." }),
+    commentsColumn(page).locator(".drafts .note", { hasText: "Lovely opening." }),
   ).toHaveClass(/pointed-at/);
   await page.keyboard.press("Escape");
 
   // when: the draft is deleted
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
-  await feedback(page)
+  await commentsColumn(page)
     .locator(".drafts .note", { hasText: "Lovely opening." })
     .getByRole("button", { name: "Delete this draft" })
     .click();
@@ -4349,7 +4349,7 @@ test("a reading copy that is not there says so, with none of the project's views
   await expect(switcher(page)).toContainText("As written");
 });
 
-test("your drafts are submitted together, then shown as feedback given, not done, by reader and edited once changed", async ({
+test("your drafts are submitted together, then shown as comments given, not done, by reader and edited once changed", async ({
   page,
 }) => {
   // given: a copy of a written work, with two drafts of yours
@@ -4373,11 +4373,11 @@ test("your drafts are submitted together, then shown as feedback given, not done
   );
   await aDraftOn(page, { kind: "whole" }, "Lovely.");
   await page.reload();
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
-  const drafts = feedback(page).getByRole("region", { name: "Your drafts" });
-  const given = feedback(page).getByRole("region", { name: "Comments given" });
+  const drafts = commentsColumn(page).getByRole("region", { name: "Your drafts" });
+  const given = commentsColumn(page).getByRole("region", { name: "Comments given" });
   await expect(drafts.locator(".note")).toHaveCount(2);
   await expect(given).toHaveCount(0);
 
@@ -4394,7 +4394,7 @@ test("your drafts are submitted together, then shown as feedback given, not done
   await drafts.getByRole("button", { name: "Submit 2 comments" }).click();
   await asked.getByRole("button", { name: "Submit 2 comments" }).click();
 
-  // then: no drafts are left, and both are feedback given, not done
+  // then: no drafts are left, and both are comments given, not done
   await expect(drafts).toHaveCount(0);
   await expect(
     given.getByRole("heading", { name: "Comments · 2" }),
@@ -4451,10 +4451,10 @@ test("your drafts are submitted together, then shown as feedback given, not done
   ).toBeVisible();
 });
 
-test("feedback given is marked in the text with a line of its own, and counted in the contents by section", async ({
+test("comments given are marked in the text with a line of its own, and counted in the contents by section", async ({
   page,
 }) => {
-  // given: a copy of a written work, with feedback given on two passages and a section, and a draft
+  // given: a copy of a written work, with comments given on two passages and a section, and a draft
   await aCopyOfAWorkWritten(page, "ReadingGivenMarked");
   const scenes = await work(page)
     .locator(".scene")
@@ -4519,9 +4519,9 @@ test("feedback given is marked in the text with a line of its own, and counted i
 
       return highlight ? [...highlight].map((words) => words.toString()) : [];
     }, name);
-  await expect.poll(marked("feedback-given")).toEqual(["boats", "Everybody"]);
-  await expect.poll(marked("feedback-draft")).toEqual(["came"]);
-  await expect.poll(marked("feedback-done")).toEqual([]);
+  await expect.poll(marked("comments-given")).toEqual(["boats", "Everybody"]);
+  await expect.poll(marked("comments-draft")).toEqual(["came"]);
+  await expect.poll(marked("comments-done")).toEqual([]);
   // and: the contents count what is not done in each section
   if ((await contentsTab(page).getAttribute("aria-expanded")) === "false") {
     await contentsTab(page).click();
@@ -4537,7 +4537,7 @@ test("feedback given is marked in the text with a line of its own, and counted i
   ).toHaveAttribute("aria-label", "2 comments not done");
 });
 
-test("the switcher shows how much of each copy's feedback is not done, and your drafts waiting on it", async ({
+test("the switcher shows how much of each copy's comments are not done, and your drafts waiting on it", async ({
   page,
 }) => {
   // given: a copy of a written work, with two comments given on it and one draft of yours
@@ -4561,7 +4561,7 @@ test("the switcher shows how much of each copy's feedback is not done, and your 
   const entry = whatToRead(page).getByRole("link", { name: /As written/ });
   await expect(entry.locator(".chip.not-done")).toHaveText("2 not done");
   await expect(entry.locator(".chip.drafts")).toHaveText("1 draft of yours");
-  // and: the live work says nothing of feedback
+  // and: the live work says nothing of comments
   await expect(
     whatToRead(page)
       .getByRole("link", { name: /The work as it is now/ })
@@ -4569,7 +4569,7 @@ test("the switcher shows how much of each copy's feedback is not done, and your 
   ).toHaveCount(0);
 });
 
-test("feedback given is marked done and not done again, its mark in the text and its count following", async ({
+test("comments given are marked done and not done again, its mark in the text and its count following", async ({
   page,
 }) => {
   // given: a copy of a written work, with a comment given on a passage in its first scene
@@ -4595,10 +4595,10 @@ test("feedback given is marked done and not done again, its mark in the text and
   const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   await page.reload();
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
-  const given = feedback(page).getByRole("region", { name: "Comments given" });
+  const given = commentsColumn(page).getByRole("region", { name: "Comments given" });
   const marked = (name: string) => () =>
     page.evaluate((name) => {
       const highlight = (
@@ -4607,7 +4607,7 @@ test("feedback given is marked done and not done again, its mark in the text and
 
       return highlight ? [...highlight].map((words) => words.toString()) : [];
     }, name);
-  await expect.poll(marked("feedback-given")).toEqual(["boats"]);
+  await expect.poll(marked("comments-given")).toEqual(["boats"]);
 
   // when: it is marked done
   await given.locator(".note").getByRole("button", { name: "Done" }).click();
@@ -4622,8 +4622,8 @@ test("feedback given is marked done and not done again, its mark in the text and
     given.locator(".note").getByRole("button", { name: "Done" }),
   ).toHaveAttribute("aria-pressed", "true");
   // and: its words are marked as done
-  await expect.poll(marked("feedback-done")).toEqual(["boats"]);
-  await expect.poll(marked("feedback-given")).toEqual([]);
+  await expect.poll(marked("comments-done")).toEqual(["boats"]);
+  await expect.poll(marked("comments-given")).toEqual([]);
   // and: the contents count nothing left in its section
   if ((await contentsTab(page).getAttribute("aria-expanded")) === "false") {
     await contentsTab(page).click();
@@ -4637,14 +4637,14 @@ test("feedback given is marked done and not done again, its mark in the text and
   await expect(
     given.getByRole("button", { name: "Not done · 1" }),
   ).toBeVisible();
-  await expect.poll(marked("feedback-given")).toEqual(["boats"]);
+  await expect.poll(marked("comments-given")).toEqual(["boats"]);
 });
 
-test("a scene's feedback is in its inspector in the writing view, grouped by copy, marked done there and opened in its copy", async ({
+test("a scene's comments are in its inspector in the writing view, grouped by copy, marked done there and opened in its copy", async ({
   page,
 }) => {
   // given: a copy of a written work, with a passage of its first scene and the scene itself commented on
-  const { placed } = await aWorkWritten(page, "WritingSceneFeedback");
+  const { placed } = await aWorkWritten(page, "WritingSceneComments");
   await aCopyMade(page, {
     name: "As written",
     shared: { kind: "work" },
@@ -4683,7 +4683,7 @@ test("a scene's feedback is in its inspector in the writing view, grouped by cop
     .locator(`.scene-row[data-scene-row="${placed.harbour}"]`)
     .getByRole("button", { name: "2 comments not done on this scene" });
   await expect(flag).toBeVisible();
-  await expect(page.locator(".feedback-flag")).toHaveCount(1);
+  await expect(page.locator(".comments-flag")).toHaveCount(1);
 
   // when: focus mode is gone into
   await scene(page, placed.harbour).click();
@@ -4698,7 +4698,7 @@ test("a scene's feedback is in its inspector in the writing view, grouped by cop
   // when: the flag is followed
   await flag.click();
 
-  // then: its feedback is there, under the copy it was given in
+  // then: its comments are there, under the copy it was given in
   const given = page
     .getByRole("complementary", { name: "This scene" })
     .getByRole("region", { name: "Comments" });
@@ -4719,7 +4719,7 @@ test("a scene's feedback is in its inspector in the writing view, grouped by cop
       .locator(".note")
       .first()
       .getByRole("link", { name: "Open in the copy" }),
-  ).toHaveAttribute("href", new RegExp(`/read/${copy}\\?feedback=`));
+  ).toHaveAttribute("href", new RegExp(`/read/${copy}\\?comment=`));
 
   // when: one is marked done
   await inCopy
@@ -4734,7 +4734,7 @@ test("a scene's feedback is in its inspector in the writing view, grouped by cop
   ).toBeVisible();
   await expect(
     page.locator(
-      `.scene-row[data-scene-row="${placed.harbour}"] .feedback-flag`,
+      `.scene-row[data-scene-row="${placed.harbour}"] .comments-flag`,
     ),
   ).toHaveText("1");
   await expect(inCopy.locator(".note")).toHaveCount(1);
@@ -4757,7 +4757,7 @@ test("a scene's feedback is in its inspector in the writing view, grouped by cop
     .click();
 
   // then: the copy is read, its words pointed at
-  await expect(page).toHaveURL(new RegExp(`/read/${copy}\\?feedback=`));
+  await expect(page).toHaveURL(new RegExp(`/read/${copy}\\?comment=`));
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -4771,11 +4771,11 @@ test("a scene's feedback is in its inspector in the writing view, grouped by cop
     .toEqual(["boats"]);
 });
 
-test("a section's own feedback is in its inspector, and the writing view's contents count what is not done", async ({
+test("a section's own comments are in its inspector, and the writing view's contents count what is not done", async ({
   page,
 }) => {
   // given: a copy of a written work, its first section and a scene of it commented on
-  const { placed } = await aWorkWritten(page, "WritingSectionFeedback");
+  const { placed } = await aWorkWritten(page, "WritingSectionComments");
   await aCopyMade(page, {
     name: "As written",
     shared: { kind: "work" },
@@ -4823,12 +4823,12 @@ test("a section's own feedback is in its inspector, and the writing view's conte
     name: "1 comment not done on this section",
   });
   await expect(sectionFlag).toBeVisible();
-  await expect(page.locator(".feedback-flag")).toHaveCount(2);
+  await expect(page.locator(".comments-flag")).toHaveCount(2);
 
   // when: the section's flag is followed
   await sectionFlag.click();
 
-  // then: its own feedback is there, and not the scene's
+  // then: its own comments are there, and not the scene's
   const given = page
     .getByRole("complementary", { name: "This section" })
     .getByRole("region", { name: "Comments" });
@@ -4837,7 +4837,7 @@ test("a section's own feedback is in its inspector, and the writing view's conte
   await expect(given.locator(".note")).toContainText("Slow start.");
 });
 
-test("on a phone, a heading's words stop short of its feedback flag", async ({
+test("on a phone, a heading's words stop short of its comments flag", async ({
   page,
 }) => {
   // given: a phone
@@ -4928,20 +4928,20 @@ async function aCopyWithBoatsCommentedOnTwice(page: Page, named: string) {
   const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   await page.reload();
-  await expect.poll(painted(page, "feedback-given")).toEqual(["boats", "boats"]);
+  await expect.poll(painted(page, "comments-given")).toEqual(["boats", "boats"]);
 }
 
-test("resting on a mark in a copy shows the feedback on its words, each opened in the column from there", async ({
+test("resting on a mark in a copy shows the comments on its words, each opened in the column from there", async ({
   page,
 }) => {
   // given: a copy whose words "boats" were commented on twice, its column closed
   await aCopyWithBoatsCommentedOnTwice(page, "ReadingMarkCard");
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "true") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "true") {
+    await commentsTab(page).click();
   }
 
   // when: the pointer rests on the mark
-  const at = await overTheMark(page, "feedback-given");
+  const at = await overTheMark(page, "comments-given");
   await page.mouse.move(at.x, at.y);
 
   // then: a card shows both comments on those words, oldest first, each to be opened in the column
@@ -4956,8 +4956,8 @@ test("resting on a mark in a copy shows the feedback on its words, each opened i
 
   // then: the card is gone, and the column is open with the comment in sight
   await expect(card).toHaveCount(0);
-  await expect(feedbackTab(page)).toHaveAttribute("aria-expanded", "true");
-  await expect(feedback(page).getByText("Too many boats.")).toBeInViewport();
+  await expect(commentsTab(page)).toHaveAttribute("aria-expanded", "true");
+  await expect(commentsColumn(page).getByText("Too many boats.")).toBeInViewport();
 
   // when: the pointer rests on the mark again, and Escape is pressed
   await page.mouse.move(at.x, at.y + 200);
@@ -4987,20 +4987,20 @@ test("a piece opened in the column from its mark is brought into sight there and
   const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   await page.reload();
-  await expect.poll(painted(page, "feedback-given")).toEqual(["boats"]);
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "true") {
-    await feedbackTab(page).click();
+  await expect.poll(painted(page, "comments-given")).toEqual(["boats"]);
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "true") {
+    await commentsTab(page).click();
   }
 
   // when: the comment on "boats" is opened in the column from its mark
-  const at = await overTheMark(page, "feedback-given");
+  const at = await overTheMark(page, "comments-given");
   await page.mouse.move(at.x, at.y);
   const card = page.getByRole("dialog", { name: "Comments on these words" });
   await card.locator(".mark-piece").hover();
   await card.getByRole("button", { name: "Open in the column" }).click();
 
   // then: it is in sight in the column, and pointed out
-  const piece = feedback(page).locator(".note", { hasText: "Which boats?" });
+  const piece = commentsColumn(page).locator(".note", { hasText: "Which boats?" });
   await expect(piece).toBeInViewport();
   await expect(piece).toHaveClass(/pointed-at/);
   // and: the column, though the page above it is in sight, ends within the window, so its foot is in reach
@@ -5009,7 +5009,7 @@ test("a piece opened in the column from its mark is brought into sight there and
     .poll(() =>
       page.evaluate(
         () =>
-          document.querySelector("#reading-feedback > .inside")!.getBoundingClientRect().bottom <=
+          document.querySelector("#reading-comments > .inside")!.getBoundingClientRect().bottom <=
           window.innerHeight,
       ),
     )
@@ -5055,9 +5055,9 @@ test("where marks lie in each other, the card shows the pieces on the very lette
   const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   await page.reload();
-  await expect.poll(painted(page, "feedback-given")).toEqual(["boats", "boat", "oats"]);
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "true") {
-    await feedbackTab(page).click();
+  await expect.poll(painted(page, "comments-given")).toEqual(["boats", "boat", "oats"]);
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "true") {
+    await commentsTab(page).click();
   }
   const card = page.getByRole("dialog", { name: "Comments on these words" });
   const said = card.locator(".mark-piece .said");
@@ -5079,22 +5079,22 @@ test("where marks lie in each other, the card shows the pieces on the very lette
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true });
 
-  test("a tap on a mark in a copy opens its feedback in the column at once, with no card", async ({
+  test("a tap on a mark in a copy opens its comments in the column at once, with no card", async ({
     page,
   }) => {
     // given: a copy whose words "boats" were commented on twice, its column closed
     await aCopyWithBoatsCommentedOnTwice(page, "ReadingMarkTapped");
-    if ((await feedbackTab(page).getAttribute("aria-expanded")) === "true") {
-      await feedbackTab(page).click();
+    if ((await commentsTab(page).getAttribute("aria-expanded")) === "true") {
+      await commentsTab(page).click();
     }
 
     // when: the mark is tapped
-    const at = await overTheMark(page, "feedback-given");
+    const at = await overTheMark(page, "comments-given");
     await page.touchscreen.tap(at.x, at.y);
 
     // then: the column opens with the first comment in sight, and no card shows
-    await expect(feedbackTab(page)).toHaveAttribute("aria-expanded", "true");
-    await expect(feedback(page).getByText("Which boats?")).toBeInViewport();
+    await expect(commentsTab(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(commentsColumn(page).getByText("Which boats?")).toBeInViewport();
     await expect(page.getByRole("dialog", { name: "Comments on these words" })).toHaveCount(0);
   });
 });
@@ -5126,10 +5126,10 @@ test("resting on a mark in the writing view shows its comment, in its copy, mark
   const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   await openView(page, "Write");
-  await expect.poll(painted(page, "feedback-given")).toEqual(["boats"]);
+  await expect.poll(painted(page, "comments-given")).toEqual(["boats"]);
 
   // when: the pointer rests on the mark
-  const at = await overTheMark(page, "feedback-given");
+  const at = await overTheMark(page, "comments-given");
   await page.mouse.move(at.x, at.y);
 
   // then: a card shows the comment, in the copy it was given in
@@ -5141,7 +5141,7 @@ test("resting on a mark in the writing view shows its comment, in its copy, mark
   await card.locator(".mark-piece").hover();
   await card.getByRole("button", { name: "Show in the inspector" }).click();
 
-  // then: the scene's feedback is there
+  // then: the scene's comments are there
   await expect(
     page.getByRole("complementary", { name: "This scene" }).getByRole("region", { name: "Comments" }),
   ).toContainText("Which boats?");
@@ -5153,10 +5153,10 @@ test("resting on a mark in the writing view shows its comment, in its copy, mark
   await card.getByRole("button", { name: "Done", exact: true }).click();
 
   // then: its words are no longer marked
-  await expect.poll(painted(page, "feedback-given")).toEqual([]);
+  await expect.poll(painted(page, "comments-given")).toEqual([]);
 });
 
-test("feedback pending is marked in the writing view's text by its words, which it follows as they move, until switched off", async ({
+test("comments pending are marked in the writing view's text by its words, which it follows as they move, until switched off", async ({
   page,
 }) => {
   // given: a copy of a written work, a passage of its first scene commented on
@@ -5193,15 +5193,15 @@ test("feedback pending is marked in the writing view's text by its words, which 
   // when: the writing view is opened
   const asked: string[] = [];
   page.on("request", (request) => {
-    if (request.url().includes("/api/feedback/")) asked.push(request.url());
+    if (request.url().includes("/api/comments/")) asked.push(request.url());
   });
   await openView(page, "Write");
 
   // then: the passage's words are marked
-  await expect.poll(painted(page, "feedback-given")).toEqual(["boats"]);
-  // and: only the feedback pending on the scenes drawn was asked for, never the whole project's
+  await expect.poll(painted(page, "comments-given")).toEqual(["boats"]);
+  // and: only the comments pending on the scenes drawn was asked for, never the whole project's
   const listings = asked
-    .filter((url) => url.includes("/feedback/on?"))
+    .filter((url) => url.includes("/comments/on?"))
     .map((url) => new URL(url).searchParams);
   const passages = listings.filter((asked) => asked.has("places"));
   expect(passages.length).toBeGreaterThan(0);
@@ -5215,7 +5215,7 @@ test("feedback pending is marked in the writing view's text by its words, which 
 
   // then: the same words are marked, where they are now
   await expect(scene(page, placed.harbour)).toContainText("At dusk The boats");
-  await expect.poll(painted(page, "feedback-given")).toEqual(["boats"]);
+  await expect.poll(painted(page, "comments-given")).toEqual(["boats"]);
 
   // when: the marks are switched off
   const marks = page.getByRole("button", { name: "Comments in the text" });
@@ -5223,15 +5223,15 @@ test("feedback pending is marked in the writing view's text by its words, which 
   await marks.click();
 
   // then: they are out of sight, and stay so when the view is opened again
-  await expect(page.locator("body")).toHaveClass(/feedback-marks-off/);
+  await expect(page.locator("body")).toHaveClass(/comments-marks-off/);
   await page.reload();
   await expect(
     page.getByRole("button", { name: "Comments in the text" }),
   ).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator("body")).toHaveClass(/feedback-marks-off/);
+  await expect(page.locator("body")).toHaveClass(/comments-marks-off/);
 });
 
-test("a reader switches feedback's marks off in a copy, and they stay off there", async ({
+test("a reader switches comments' marks off in a copy, and they stay off there", async ({
   page,
 }) => {
   // given: a copy of a written work, a passage commented on
@@ -5254,7 +5254,7 @@ test("a reader switches feedback's marks off in a copy, and they stay off there"
     "Which boats?",
   );
   await page.reload();
-  await expect.poll(painted(page, "feedback-draft")).toEqual(["boats"]);
+  await expect.poll(painted(page, "comments-draft")).toEqual(["boats"]);
 
   // when: the marks are switched off
   const switched = page.getByRole("button", { name: "Comments in the text" });
@@ -5268,10 +5268,10 @@ test("a reader switches feedback's marks off in a copy, and they stay off there"
   await switched.click();
 
   // then: they are out of sight, and stay so when the copy is read again
-  await expect(page.locator("body")).toHaveClass(/feedback-marks-off/);
+  await expect(page.locator("body")).toHaveClass(/comments-marks-off/);
   await page.reload();
   await expect(work(page)).toContainText("Everybody bought the fish.");
-  await expect(page.locator("body")).toHaveClass(/feedback-marks-off/);
+  await expect(page.locator("body")).toHaveClass(/comments-marks-off/);
 
   // when: the live work is read
   await switcher(page).click();
@@ -5281,37 +5281,37 @@ test("a reader switches feedback's marks off in a copy, and they stay off there"
 
   // then: nothing is put out of sight there, as it offers no switch
   await expect(page).toHaveURL(/\/read$/);
-  await expect(page.locator("body")).not.toHaveClass(/feedback-marks-off/);
+  await expect(page.locator("body")).not.toHaveClass(/comments-marks-off/);
 });
 
-const feedbackView = (page: Page) => page.locator(".feedback-view");
+const commentsView = (page: Page) => page.locator(".comments-view");
 
-test("the feedback view of a project nobody gave feedback on says how to get some", async ({
+test("the comments view of a project nobody gave comments on says how to get some", async ({
   page,
 }) => {
   // given: a written work nobody commented on
-  await aWorkWritten(page, "FeedbackViewEmpty");
+  await aWorkWritten(page, "CommentsViewEmpty");
 
-  // when: its feedback view is opened
+  // when: its comments view is opened
   await views(page)
     .getByRole("link", { name: /^Comments/ })
     .click();
 
   // then: it says there is none yet, and leads to the reading view
   await expect(page).toHaveURL(/\/comments$/);
-  await expect(feedbackView(page)).toContainText("No comments yet.");
+  await expect(commentsView(page)).toContainText("No comments yet.");
   await expect(
-    feedbackView(page).getByRole("link", { name: "To the reading view" }),
+    commentsView(page).getByRole("link", { name: "To the reading view" }),
   ).toHaveAttribute("href", /\/read$/);
   // and: the tab counts nothing
   await expect(views(page).locator(".count")).toHaveCount(0);
 });
 
-test("the feedback view asks for the work's outline alone, not its whole text, to name places", async ({
+test("the comments view asks for the work's outline alone, not its whole text, to name places", async ({
   page,
 }) => {
   // given: a written work, with what is asked of the readings heard
-  await aWorkWritten(page, "FeedbackViewOutline");
+  await aWorkWritten(page, "CommentsViewOutline");
   let workAsked = 0;
   page.on("request", (asked) => {
     if (asked.url().includes("/api/readings/live?")) {
@@ -5322,22 +5322,22 @@ test("the feedback view asks for the work's outline alone, not its whole text, t
     asked.url().includes("/api/readings/live/outline?"),
   );
 
-  // when: its feedback view is opened
+  // when: its comments view is opened
   await views(page)
     .getByRole("link", { name: /^Comments/ })
     .click();
 
   // then: it asked for the outline, and read no work
   await outlineAsked;
-  await expect(feedbackView(page)).toContainText("No comments yet.");
+  await expect(commentsView(page)).toContainText("No comments yet.");
   expect(workAsked, "naming a section or a scene needs the outline, not the text").toBe(0);
 });
 
-test("the feedback view lists what is pending newest first, each told by its kind, and works it through", async ({
+test("the comments view lists what is pending newest first, each told by its kind, and works it through", async ({
   page,
 }) => {
   // given: a copy of a written work, a passage of its first scene and then the whole copy commented on
-  await aCopyOfAWorkWritten(page, "FeedbackViewListed");
+  await aCopyOfAWorkWritten(page, "CommentsViewListed");
   const scenes = await work(page)
     .locator(".scene")
     .evaluateAll((all) =>
@@ -5364,7 +5364,7 @@ test("the feedback view lists what is pending newest first, each told by its kin
   await aDraftOn(page, { kind: "whole" }, "Lovely.");
   await submit();
 
-  // when: the feedback view is opened
+  // when: the comments view is opened
   await views(page)
     .getByRole("link", { name: /^Comments/ })
     .click();
@@ -5372,10 +5372,10 @@ test("the feedback view lists what is pending newest first, each told by its kin
   // then: the tab and the filter count both pending
   await expect(views(page).locator(".count")).toHaveText("2");
   await expect(
-    feedbackView(page).getByRole("button", { name: "Pending · 2" }),
+    commentsView(page).getByRole("button", { name: "Pending · 2" }),
   ).toHaveAttribute("aria-pressed", "true");
   // and: the newest comes first, each saying what it is about, where and in which copy
-  const notes = feedbackView(page).locator(".note");
+  const notes = commentsView(page).locator(".note");
   await expect(notes).toHaveCount(2);
   await expect(
     notes.nth(0).locator(".about-line").getByRole("img", { name: "Text" }),
@@ -5390,10 +5390,10 @@ test("the feedback view lists what is pending newest first, each told by its kin
   await expect(notes.nth(1).locator(".quote")).toHaveText("“boats”");
   await expect(
     notes.nth(1).getByRole("link", { name: "Open in the copy" }),
-  ).toHaveAttribute("href", new RegExp(`/read/${copy}\\?feedback=`));
+  ).toHaveAttribute("href", new RegExp(`/read/${copy}\\?comment=`));
 
   // when: oldest first is asked for
-  await feedbackView(page)
+  await commentsView(page)
     .getByRole("button", { name: "Newest first" })
     .click();
   // then: the passage leads
@@ -5405,13 +5405,13 @@ test("the feedback view lists what is pending newest first, each told by its kin
   await expect(notes).toHaveCount(1);
   await expect(notes.nth(0)).toContainText("Lovely.");
   await expect(
-    feedbackView(page)
+    commentsView(page)
       .getByRole("group", { name: "Show" })
       .getByRole("button", { name: "Pending · 1" }),
   ).toBeVisible();
 
   // when: what is done is shown
-  await feedbackView(page)
+  await commentsView(page)
     .getByRole("group", { name: "Show" })
     .getByRole("button", { name: "Done", exact: true })
     .click();
@@ -5419,7 +5419,7 @@ test("the feedback view lists what is pending newest first, each told by its kin
   await expect(notes).toHaveCount(1);
   await expect(notes.nth(0)).toContainText("Which boats?");
   // when: all is shown
-  await feedbackView(page)
+  await commentsView(page)
     .getByRole("group", { name: "Show" })
     .getByRole("button", { name: "All", exact: true })
     .click();
@@ -5427,11 +5427,11 @@ test("the feedback view lists what is pending newest first, each told by its kin
   await expect(notes).toHaveCount(2);
 });
 
-test("the feedback view narrows to what is about one scene, one section with everything in it, or one copy", async ({
+test("the comments view narrows to what is about one scene, one section with everything in it, or one copy", async ({
   page,
 }) => {
   // given: a copy of a written work, a passage of its first scene and then the whole copy commented on
-  await aCopyOfAWorkWritten(page, "FeedbackViewNarrowed");
+  await aCopyOfAWorkWritten(page, "CommentsViewNarrowed");
   const scenes = await work(page)
     .locator(".scene")
     .evaluateAll((all) =>
@@ -5453,13 +5453,13 @@ test("the feedback view narrows to what is about one scene, one section with eve
   await aDraftOn(page, { kind: "whole" }, "Lovely.");
   const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
-  // and: the feedback view open on everything
+  // and: the comments view open on everything
   await views(page)
     .getByRole("link", { name: /^Comments/ })
     .click();
-  const notes = feedbackView(page).locator(".note");
-  const about = feedbackView(page).getByLabel("About");
-  const pending = feedbackView(page)
+  const notes = commentsView(page).locator(".note");
+  const about = commentsView(page).getByLabel("About");
+  const pending = commentsView(page)
     .getByRole("group", { name: "Show" })
     .getByRole("button", { name: /^Pending/ });
   await expect(notes).toHaveCount(2);
@@ -5489,7 +5489,7 @@ test("the feedback view narrows to what is about one scene, one section with eve
   await expect(pending).toHaveText("Pending · 2");
 
   // when: who gave it is looked at
-  const by = feedbackView(page).getByRole("combobox", { name: /^By/ });
+  const by = commentsView(page).getByRole("combobox", { name: /^By/ });
   // then: everyone, and you as the one who gave all of it
   await expect(by.locator("option")).toHaveText(["Everyone", "You"]);
 
@@ -5500,11 +5500,11 @@ test("the feedback view narrows to what is about one scene, one section with eve
   await expect(pending).toHaveText("Pending · 2");
 });
 
-test("the feedback view asks for what is seen by the readers or by the members, as chosen", async ({
+test("the comments view asks for what is seen by the readers or by the members, as chosen", async ({
   page,
 }) => {
-  // given: a copy of a written work with a comment submitted, and the feedback view open on everything
-  await aCopyOfAWorkWritten(page, "FeedbackViewSeenBy");
+  // given: a copy of a written work with a comment submitted, and the comments view open on everything
+  await aCopyOfAWorkWritten(page, "CommentsViewSeenBy");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   await aDraftOn(page, { kind: "whole" }, "Lovely.");
   const submitted = await draftsSubmitted(page, copy);
@@ -5512,12 +5512,12 @@ test("the feedback view asks for what is seen by the readers or by the members, 
   await views(page)
     .getByRole("link", { name: /^Comments/ })
     .click();
-  await expect(feedbackView(page).locator(".note")).toHaveCount(1);
-  const seenBy = feedbackView(page).getByLabel("Seen by");
+  await expect(commentsView(page).locator(".note")).toHaveCount(1);
+  const seenBy = commentsView(page).getByLabel("Seen by");
   const pageAsked = () =>
     page.waitForRequest(
       (request) =>
-        new URL(request.url()).pathname === "/api/feedback/on" &&
+        new URL(request.url()).pathname === "/api/comments/on" &&
         new URL(request.url()).searchParams.has("limit"),
     );
 
@@ -5540,20 +5540,20 @@ test("the feedback view asks for what is seen by the readers or by the members, 
   expect(new URL((await asked).url()).searchParams.has("seen_by")).toBe(false);
 });
 
-/// Tells the feedback listed as given by Grace wherever it says so, as if she wrote it,
-/// since without accounts all feedback is the one person's own.
+/// Tells the comments listed as given by Grace wherever it says so, as if she wrote it,
+/// since without accounts all comments are the one person's own.
 async function givenByGrace(page: Page) {
   await page.route(
-    (url) => url.pathname === "/api/feedback/on",
+    (url) => url.pathname === "/api/comments/on",
     async (route) => {
       const listed = await route.fetch();
       const pieces = (await listed.json()) as {
-        comment: { runs: { text: string }[] }[];
+        text: { runs: { text: string }[] }[];
         by_you: boolean;
         written_by: string | null;
       }[];
       for (const piece of pieces) {
-        if (JSON.stringify(piece.comment).includes("Grace")) {
+        if (JSON.stringify(piece.text).includes("Grace")) {
           piece.by_you = false;
           piece.written_by = "Grace";
         }
@@ -5563,10 +5563,10 @@ async function givenByGrace(page: Page) {
   );
 }
 
-test("feedback given is deleted once asked, an owner's of anyone, in the copy and in the feedback view", async ({
+test("comments given are deleted once asked, an owner's of anyone, in the copy and in the comments view", async ({
   page,
 }) => {
-  // given: a copy with feedback given by Grace and by you, Grace's told as hers
+  // given: a copy with comments given by Grace and by you, Grace's told as hers
   await aCopyOfAWorkWritten(page, "ReadingOwnerDeletes");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   const submit = async () => {
@@ -5578,10 +5578,10 @@ test("feedback given is deleted once asked, an owner's of anyone, in the copy an
   await submit();
   await givenByGrace(page);
   await page.reload();
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
-  const given = feedback(page).getByRole("region", { name: "Comments given" });
+  const given = commentsColumn(page).getByRole("region", { name: "Comments given" });
   const graces = given.locator(".note", { hasText: "Grace says" });
   await expect(graces.locator(".who")).toContainText("Grace");
 
@@ -5612,11 +5612,11 @@ test("feedback given is deleted once asked, an owner's of anyone, in the copy an
   await aDraftOn(page, { kind: "whole" }, "Grace again.");
   await submit();
 
-  // when: it is deleted from the feedback view, once asked
+  // when: it is deleted from the comments view, once asked
   await views(page)
     .getByRole("link", { name: /^Comments/ })
     .click();
-  const notes = feedbackView(page).locator(".note");
+  const notes = commentsView(page).locator(".note");
   await expect(notes).toHaveCount(2);
   await notes
     .filter({ hasText: "Grace again." })
@@ -5644,20 +5644,20 @@ test("feedback given is deleted once asked, an owner's of anyone, in the copy an
   await expect(notes).toHaveCount(0);
 });
 
-test("feedback given elsewhere shows without reading again in the copy's column and the views' count, and is offered in the feedback view", async ({
+test("comments given elsewhere shows without reading again in the copy's column and the views' count, and is offered in the comments view", async ({
   page,
 }) => {
-  // given: a copy open with its feedback, the feedback given in its project followed
-  const following = followedOn(page, "feedback");
+  // given: a copy open with its comments, the comments given in its project followed
+  const following = followedOn(page, "comments");
   await aCopyOfAWorkWritten(page, "ReadingFollowed");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
   await following;
-  const given = feedback(page).getByRole("region", { name: "Comments given" });
+  const given = commentsColumn(page).getByRole("region", { name: "Comments given" });
 
-  // when: feedback is given in the copy elsewhere
+  // when: comments are given in the copy elsewhere
   await aDraftOn(page, { kind: "whole" }, "Lovely.");
   const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
@@ -5667,27 +5667,27 @@ test("feedback given elsewhere shows without reading again in the copy's column 
   await expect(given.locator(".note", { hasText: "Lovely." })).toBeVisible();
   await expect(views(page).locator(".count")).toHaveText("1");
 
-  // when: the feedback view is open, and the piece is marked done elsewhere
+  // when: the comments view is open, and the piece is marked done elsewhere
   await views(page)
     .getByRole("link", { name: /^Comments/ })
     .click();
-  const notes = feedbackView(page).locator(".note");
+  const notes = commentsView(page).locator(".note");
   await expect(notes).toHaveCount(1);
-  const marked = await page.request.put(`${API}/feedback/${lovely.id}/done`);
+  const marked = await page.request.put(`${API}/comments/${lovely.id}/done`);
   expect(marked.ok(), await marked.text()).toBe(true);
 
   // then: it is pending no more there
   await expect(notes).toHaveCount(0);
 
   // when: more is given elsewhere
-  const drafted = await page.request.post(`${API}/feedback`, {
+  const drafted = await page.request.post(`${API}/comments`, {
     data: {
       about: {
         kind: "reading_copy",
         reading_copy: copy,
         place: { kind: "whole" },
       },
-      comment: [
+      text: [
         {
           kind: "paragraph",
           runs: [{ kind: "text", text: "Still thinking." }],
@@ -5701,7 +5701,7 @@ test("feedback given elsewhere shows without reading again in the copy's column 
   expect(more.ok(), await more.text()).toBe(true);
 
   // then: the list stays as it is, and says something new was given
-  const given_since = feedbackView(page).getByRole("button", {
+  const given_since = commentsView(page).getByRole("button", {
     name: "One new comment · Show it",
   });
   await expect(given_since).toBeVisible();
@@ -5718,17 +5718,17 @@ test("feedback given elsewhere shows without reading again in the copy's column 
 test("a comment given is replied to in the copy's column, the reply sent at once, changed and deleted once asked", async ({
   page,
 }) => {
-  // given: a copy with a comment given, its feedback open
+  // given: a copy with a comment given, its comments open
   await aCopyOfAWorkWritten(page, "ReadingReplies");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   await aDraftOn(page, { kind: "whole" }, "Which boats?");
   const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   await page.reload();
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
-  const note = feedback(page)
+  const note = commentsColumn(page)
     .getByRole("region", { name: "Comments given" })
     .locator(".note", { hasText: "Which boats?" });
   const thread = note.getByRole("region", { name: "Replies" });
@@ -5773,8 +5773,8 @@ test("a comment given is replied to in the copy's column, the reply sent at once
 
   // when: the copy is read again, and the thread opened
   await page.reload();
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
   await thread.getByRole("button", { name: "1 reply" }).click();
 
@@ -5807,7 +5807,7 @@ test("a comment given is replied to in the copy's column, the reply sent at once
   ).toHaveCount(0);
 });
 
-test("a comment's thread is read and replied to in the feedback view, and read in the scene's inspector", async ({
+test("a comment's thread is read and replied to in the comments view, and read in the scene's inspector", async ({
   page,
 }) => {
   // given: a copy of a written work, its first scene commented on and the comment replied to
@@ -5830,10 +5830,10 @@ test("a comment's thread is read and replied to in the feedback view, and read i
   const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   const [root] = (await submitted.json()) as { id: string }[];
-  const replied = await page.request.post(`${API}/feedback`, {
+  const replied = await page.request.post(`${API}/comments`, {
     data: {
-      about: { kind: "feedback", feedback: root.id },
-      comment: [
+      about: { kind: "comment", comment: root.id },
+      text: [
         {
           kind: "paragraph",
           runs: [{ kind: "text", text: "It speeds up later." }],
@@ -5843,11 +5843,11 @@ test("a comment's thread is read and replied to in the feedback view, and read i
   });
   expect(replied.ok(), await replied.text()).toBe(true);
 
-  // when: the feedback view is opened, and the comment's thread
+  // when: the comments view is opened, and the comment's thread
   await views(page)
     .getByRole("link", { name: /^Comments/ })
     .click();
-  const thread = feedbackView(page)
+  const thread = commentsView(page)
     .locator(".note", { hasText: "Slow start." })
     .getByRole("region", { name: "Replies" });
   await thread.getByRole("button", { name: "1 reply" }).click();
@@ -5868,7 +5868,7 @@ test("a comment's thread is read and replied to in the feedback view, and read i
     "I'll tighten it.",
   );
 
-  // when: the scene's feedback is opened in the writing view
+  // when: the scene's comments are opened in the writing view
   await openView(page, "Write");
   await page
     .locator(`.scene-row[data-scene-row="${placed.harbour}"]`)
@@ -5887,8 +5887,8 @@ test("a comment's thread is read and replied to in the feedback view, and read i
 test("replies given elsewhere show in a comment's thread as they come, open or not, and it stays open as the comment changes", async ({
   page,
 }) => {
-  // given: a copy with a comment given, its feedback open and followed
-  const following = followedOn(page, "feedback");
+  // given: a copy with a comment given, its comments open and followed
+  const following = followedOn(page, "comments");
   await aCopyOfAWorkWritten(page, "ThreadsLive");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   await aDraftOn(page, { kind: "whole" }, "Which boats?");
@@ -5896,19 +5896,19 @@ test("replies given elsewhere show in a comment's thread as they come, open or n
   expect(submitted.ok(), await submitted.text()).toBe(true);
   const [root] = (await submitted.json()) as { id: string }[];
   await page.reload();
-  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
-    await feedbackTab(page).click();
+  if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
+    await commentsTab(page).click();
   }
   await following;
-  const note = feedback(page)
+  const note = commentsColumn(page)
     .getByRole("region", { name: "Comments given" })
     .locator(".note", { hasText: "Which boats?" });
   const thread = note.getByRole("region", { name: "Replies" });
   const replyElsewhere = async (saying: string) => {
-    const replied = await page.request.post(`${API}/feedback`, {
+    const replied = await page.request.post(`${API}/comments`, {
       data: {
-        about: { kind: "feedback", feedback: root.id },
-        comment: [
+        about: { kind: "comment", comment: root.id },
+        text: [
           { kind: "paragraph", runs: [{ kind: "text", text: saying }] },
         ],
       },
@@ -5931,17 +5931,17 @@ test("replies given elsewhere show in a comment's thread as they come, open or n
   await expect(thread.locator(".reply").last()).toContainText("At dawn.");
 
   // when: the comment is marked done elsewhere
-  const marked = await page.request.put(`${API}/feedback/${root.id}/done`);
+  const marked = await page.request.put(`${API}/comments/${root.id}/done`);
   expect(marked.ok(), await marked.text()).toBe(true);
   // then: it is among what is done, its thread still open with both replies
-  await feedback(page)
+  await commentsColumn(page)
     .getByRole("region", { name: "Comments given" })
     .getByRole("button", { name: "Done · 1", exact: true })
     .click();
   await expect(thread.locator(".reply")).toHaveCount(2);
 
   // when: a reply is deleted elsewhere
-  const deleted = await page.request.delete(`${API}/feedback/${later}`);
+  const deleted = await page.request.delete(`${API}/comments/${later}`);
   expect(deleted.ok(), await deleted.text()).toBe(true);
   // then: it goes from the thread
   await expect(thread.locator(".reply")).toHaveCount(1);
@@ -5951,16 +5951,16 @@ test("a comment is on a page of its own, opened from the comments view, its link
   page,
 }) => {
   // given: a copy with a comment given and replied to
-  await aCopyOfAWorkWritten(page, "FeedbackPiecePage");
+  await aCopyOfAWorkWritten(page, "CommentPage");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   await aDraftOn(page, { kind: "whole" }, "Which boats?");
   const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   const [root] = (await submitted.json()) as { id: string }[];
-  const replied = await page.request.post(`${API}/feedback`, {
+  const replied = await page.request.post(`${API}/comments`, {
     data: {
-      about: { kind: "feedback", feedback: root.id },
-      comment: [
+      about: { kind: "comment", comment: root.id },
+      text: [
         {
           kind: "paragraph",
           runs: [{ kind: "text", text: "The fishing boats." }],
@@ -5970,16 +5970,16 @@ test("a comment is on a page of its own, opened from the comments view, its link
   });
   expect(replied.ok(), await replied.text()).toBe(true);
 
-  // when: the feedback view is opened, and the comment's time followed
+  // when: the comments view is opened, and the comment's time followed
   await views(page)
     .getByRole("link", { name: /^Comments/ })
     .click();
-  const listed = feedbackView(page).locator(".note").first();
+  const listed = commentsView(page).locator(".note").first();
   await listed.getByRole("link", { name: "Open on a page of its own" }).click();
 
   // then: the comment is on its own page, its thread open with the reply
   await expect(page).toHaveURL(new RegExp(`/comments/${root.id}$`));
-  const piece = page.locator(".feedback-piece .note");
+  const piece = page.locator(".comments-piece .note");
   await expect(piece).toHaveCount(1);
   await expect(piece).toContainText("Which boats?");
   await expect(
@@ -5992,12 +5992,12 @@ test("a comment is on a page of its own, opened from the comments view, its link
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe(page.url());
-  // and: the way back leads to all the feedback
+  // and: the way back leads to all the comments
   await expect(
     page.getByRole("link", { name: "All comments" }),
   ).toHaveAttribute("href", /\/comments$/);
   // when: its address from before the comments view, as old mails have it, is opened
-  await page.goto(page.url().replace("/comments/", "/feedback/"));
+  await page.goto(page.url().replace("/comments/", "/comments/"));
   // then: it leads on to the comment's page
   await expect(page).toHaveURL(new RegExp(`/comments/${root.id}$`));
   await expect(piece).toContainText("Which boats?");
@@ -6009,9 +6009,9 @@ test("a comment is on a page of its own, opened from the comments view, its link
     .getByRole("button", { name: "Delete for good" })
     .click();
 
-  // then: all the feedback is shown again, the comment gone from it
+  // then: all the comments are shown again, the comment gone from it
   await expect(page).toHaveURL(/\/comments$/);
-  await expect(feedbackView(page).locator(".note")).toHaveCount(0);
+  await expect(commentsView(page).locator(".note")).toHaveCount(0);
 
   // when: the comment's page is opened again
   await page.goto(page.url() + `/${root.id}`);
@@ -6025,16 +6025,16 @@ test("a reply's link opens its thread on the page of the comment it answers, the
   page,
 }) => {
   // given: a copy with a comment given and replied to
-  await aCopyOfAWorkWritten(page, "FeedbackReplyPage");
+  await aCopyOfAWorkWritten(page, "CommentReplyPage");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   await aDraftOn(page, { kind: "whole" }, "Which boats?");
   const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   const [root] = (await submitted.json()) as { id: string }[];
-  const replied = await page.request.post(`${API}/feedback`, {
+  const replied = await page.request.post(`${API}/comments`, {
     data: {
-      about: { kind: "feedback", feedback: root.id },
-      comment: [
+      about: { kind: "comment", comment: root.id },
+      text: [
         {
           kind: "paragraph",
           runs: [{ kind: "text", text: "The fishing boats." }],
@@ -6047,19 +6047,19 @@ test("a reply's link opens its thread on the page of the comment it answers, the
   await views(page)
     .getByRole("link", { name: /^Comments/ })
     .click();
-  await expect(feedbackView(page).locator(".note")).toHaveCount(1);
+  await expect(commentsView(page).locator(".note")).toHaveCount(1);
 
   // when: the reply's own link is opened
   await page.goto(page.url() + `/${reply.id}`);
 
   // then: the comment it answers is shown, its thread open
-  const piece = page.locator(".feedback-piece .note");
+  const piece = page.locator(".comments-piece .note");
   await expect(piece).toHaveCount(1);
   await expect(piece).toContainText("Which boats?");
   // and: the reply is pointed out in it
   const pointed = piece
     .getByRole("region", { name: "Replies" })
-    .locator(`.reply[data-feedback="${reply.id}"]`);
+    .locator(`.reply[data-comments="${reply.id}"]`);
   await expect(pointed).toContainText("The fishing boats.");
   await expect(pointed).toHaveClass(/pointed-at/);
 });
@@ -6067,12 +6067,12 @@ test("a reply's link opens its thread on the page of the comment it answers, the
 test("typing @ offers the project's members to mention, chosen by keys or a click, and the mention is kept", async ({
   page,
 }) => {
-  // given: a project whose feedback may mention Grace Hopper and Ada Lovelace, and a copy's feedback;
+  // given: a project whose comments may mention Grace Hopper and Ada Lovelace, and a copy's comments;
   // with accounts Ada is the owner signed in, the one real member, as the server lets only members be mentioned;
   // without accounts the server tells nobody, and lets anyone be mentioned
   let ada = "account_ada";
   await page.route(
-    (url) => url.pathname === "/api/feedback/mentionable",
+    (url) => url.pathname === "/api/comments/mentionable",
     async (route) => {
       const told = await (await route.fetch()).text();
       const mentionable: { account?: string }[] = told ? JSON.parse(told) : [];
@@ -6085,11 +6085,11 @@ test("typing @ offers the project's members to mention, chosen by keys or a clic
       });
     },
   );
-  await aCopysFeedback(page, "ReadingMentions");
-  await feedback(page)
+  await aCopysComments(page, "ReadingMentions");
+  await commentsColumn(page)
     .getByRole("button", { name: "Comment on the whole copy" })
     .click();
-  const offered = feedback(page).getByRole("listbox", {
+  const offered = commentsColumn(page).getByRole("listbox", {
     name: "Mention someone",
   });
 
@@ -6133,10 +6133,10 @@ test("typing @ offers the project's members to mention, chosen by keys or a clic
 
   // when: the comment is saved
   await page.keyboard.press("Backspace");
-  await feedback(page).getByRole("button", { name: "Save the draft" }).click();
+  await commentsColumn(page).getByRole("button", { name: "Save the draft" }).click();
 
   // then: the draft keeps whom it mentions, leading to their page
-  const drafts = feedback(page).getByRole("region", { name: "Your drafts" });
+  const drafts = commentsColumn(page).getByRole("region", { name: "Your drafts" });
   await expect(drafts).toContainText("about the boats.");
   await expect(drafts.locator("a.mention")).toHaveAttribute(
     "href",
@@ -6144,13 +6144,13 @@ test("typing @ offers the project's members to mention, chosen by keys or a clic
   );
 });
 
-test("in a reading copy, @ also offers the guests its feedback may mention, and a draft names them", async ({
+test("in a reading copy, @ also offers the guests its comments may mention, and a draft names them", async ({
   page,
 }) => {
-  // given: a copy's feedback, whose feedback may mention Priya, a guest
+  // given: a copy's comments, whose comments may mention Priya, a guest
   const asked: URLSearchParams[] = [];
   await page.route(
-    (url) => url.pathname === "/api/feedback/mentionable",
+    (url) => url.pathname === "/api/comments/mentionable",
     (route) => {
       asked.push(new URL(route.request().url()).searchParams);
       return route.fulfill({
@@ -6160,7 +6160,7 @@ test("in a reading copy, @ also offers the guests its feedback may mention, and 
   );
   const posted: string[] = [];
   await page.route(
-    (url) => url.pathname === "/api/feedback",
+    (url) => url.pathname === "/api/comments",
     async (route) => {
       if (route.request().method() === "POST") {
         posted.push(route.request().postData() ?? "");
@@ -6168,11 +6168,11 @@ test("in a reading copy, @ also offers the guests its feedback may mention, and 
       await route.continue();
     },
   );
-  await aCopysFeedback(page, "ReadingGuestMentions");
-  await feedback(page)
+  await aCopysComments(page, "ReadingGuestMentions");
+  await commentsColumn(page)
     .getByRole("button", { name: "Comment on the whole copy" })
     .click();
-  const offered = feedback(page).getByRole("listbox", {
+  const offered = commentsColumn(page).getByRole("listbox", {
     name: "Mention someone",
   });
 
@@ -6180,7 +6180,7 @@ test("in a reading copy, @ also offers the guests its feedback may mention, and 
   await commentField(page).pressSequentially("Ask @pri");
   // then: she is offered
   await expect(offered.getByRole("option")).toHaveText(["@Priya Raman"]);
-  // and: the feedback was asked whom it may mention in the project, and in this copy besides
+  // and: the comments were asked whom it may mention in the project, and in this copy besides
   const copy = new URL(page.url()).pathname.split("/").pop();
   expect(asked.at(-1)?.get("project")).toMatch(/^project_/);
   expect(asked.at(-1)?.get("subject")).toBe(`reading_copy:${copy}`);
@@ -6189,11 +6189,11 @@ test("in a reading copy, @ also offers the guests its feedback may mention, and 
   await page.keyboard.press("Enter");
   await expect(commentField(page).locator(".mention")).toHaveText("@Priya Raman");
   await page.keyboard.type("about the boats.");
-  await feedback(page).getByRole("button", { name: "Save the draft" }).click();
+  await commentsColumn(page).getByRole("button", { name: "Save the draft" }).click();
 
   // then: the draft sent names her as a guest
   await expect.poll(() => posted.length).toBe(1);
-  expect(JSON.parse(posted[0]).comment).toEqual([
+  expect(JSON.parse(posted[0]).text).toEqual([
     {
       kind: "paragraph",
       runs: [
@@ -6205,10 +6205,10 @@ test("in a reading copy, @ also offers the guests its feedback may mention, and 
   ]);
 });
 
-test("in the feedback view, @ in a reply offers the guests the copy's feedback may mention too", async ({
+test("in the comments view, @ in a reply offers the guests the copy's comments may mention too", async ({
   page,
 }) => {
-  // given: a comment given on a copy, whose feedback may mention Priya, a guest, when asked in its thread
+  // given: a comment given on a copy, whose comments may mention Priya, a guest, when asked in its thread
   const { placed } = await aWorkWritten(page, "ThreadGuestMentions");
   await aCopyMade(page, {
     name: "As written",
@@ -6230,23 +6230,23 @@ test("in the feedback view, @ in a reply offers the guests the copy's feedback m
   const [root] = (await submitted.json()) as { id: string }[];
   const asked: (string | null)[] = [];
   await page.route(
-    (url) => url.pathname === "/api/feedback/mentionable",
+    (url) => url.pathname === "/api/comments/mentionable",
     (route) => {
       const subject = new URL(route.request().url()).searchParams.get("subject");
       asked.push(subject);
       return route.fulfill({
-        json: subject?.startsWith("feedback:")
+        json: subject?.startsWith("comment:")
           ? [{ guest: "guest_priya", name: "Priya Raman" }]
           : [],
       });
     },
   );
 
-  // when: the feedback view is opened, a reply begun on the comment, and "@" typed with the start of her name
+  // when: the comments view is opened, a reply begun on the comment, and "@" typed with the start of her name
   await views(page)
     .getByRole("link", { name: /^Comments/ })
     .click();
-  const thread = feedbackView(page)
+  const thread = commentsView(page)
     .locator(".note", { hasText: "Slow start." })
     .getByRole("region", { name: "Replies" });
   await thread.getByRole("button", { name: "Reply to this comment" }).click();
@@ -6260,8 +6260,8 @@ test("in the feedback view, @ in a reply offers the guests the copy's feedback m
       .getByRole("listbox", { name: "Mention someone" })
       .getByRole("option"),
   ).toHaveText(["@Priya Raman"]);
-  // and: the feedback was asked whom it may mention in the comment's thread
-  expect(asked.at(-1)).toBe(`feedback:${root.id}`);
+  // and: the comments were asked whom it may mention in the comment's thread
+  expect(asked.at(-1)).toBe(`comment:${root.id}`);
 });
 
 test("someone's own page shows who they are, and says so where they are not there", async ({

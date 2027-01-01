@@ -6,8 +6,8 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{Element, Node, Range};
 
-use crate::feedback::column::Commenting;
-use crate::feedback::model::ReadingCopyPlace;
+use crate::comments::column::Commenting;
+use crate::comments::model::ReadingCopyPlace;
 use crate::scenes::model::SceneId;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
@@ -139,7 +139,7 @@ impl PassageOffer {
             .on(ev::click, move |_| self.begin(place.get_value()))
             .child((
                 icons::mark(Icon::Comment),
-                html::span().child(speech::said("feedback-comment-on-passage")),
+                html::span().child(speech::said("comments-comment-on-passage")),
             ))
     }
 }

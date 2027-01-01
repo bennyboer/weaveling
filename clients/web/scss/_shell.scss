@@ -311,7 +311,7 @@
   }
 }
 
-/* How much feedback waits to be worked through, on the feedback view's tab and on the path's switch. */
+/* How much comments waits to be worked through, on the comments view's tab and on the path's switch. */
 :is(.masthead .view, .views-switch) .count {
   box-sizing: border-box;
   display: grid;
@@ -810,7 +810,7 @@ body:not(:has(.status-note, .status-bar :is(.rebuilds-chip, .alarm))) {
       transform: rotate(180deg);
     }
 
-    /* Beside the tabs the feedback's own tab counts it already. */
+    /* Beside the tabs the comments' own tab counts it already. */
     @media (width > 30rem) {
       .count {
         display: none;

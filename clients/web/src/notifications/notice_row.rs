@@ -114,30 +114,30 @@ fn leads_to(told: &Told) -> Option<(String, &'static str)> {
         Told::RoleChanged { .. } => None,
         Told::Mentioned {
             project,
-            feedback,
+            comment: comments,
             subject,
         } => Some((
             subject.as_ref().map_or_else(
-                || route::comment(project, feedback),
-                |subject| route::shared_subject_at(subject.kind(), subject.id(), feedback),
+                || route::comment(project, comments),
+                |subject| route::shared_subject_at(subject.kind(), subject.id(), comments),
             ),
             "notice-mentioned-open",
         )),
         Told::SharedWithYou { token, .. } => {
             Some((route::shared_link(token), "notice-shared-read"))
         }
-        Told::FeedbackGiven { project, copy, .. } => {
-            Some((route::reading_copy(project, copy), "notice-feedback-open"))
+        Told::CommentsGiven { project, copy, .. } => {
+            Some((route::reading_copy(project, copy), "notice-comments-open"))
         }
         Told::Replied {
             project,
-            feedback,
+            comment: comments,
             subject,
             ..
         } => Some((
             subject.as_ref().map_or_else(
-                || route::comment(project, feedback),
-                |subject| route::shared_subject_at(subject.kind(), subject.id(), feedback),
+                || route::comment(project, comments),
+                |subject| route::shared_subject_at(subject.kind(), subject.id(), comments),
             ),
             "notice-replied-open",
         )),
@@ -168,7 +168,7 @@ fn leads_to(told: &Told) -> Option<(String, &'static str)> {
 /// How many comments a submission held, as a notice of it says, whoever sees them.
 fn given(speech: Speech, comments: u32) -> String {
     speech.say_with(
-        "notice-feedback-given-comments",
+        "notice-comments-given-comments",
         &[("count", comments.into())],
     )
 }
@@ -226,7 +226,7 @@ fn said(speech: Speech, news: &News) -> String {
     if let Some(by) = &news.by_name {
         let by = crate::notifications::names_set_apart::named(by);
         let by = match news.by_a_guest {
-            true => speech.say_with("feedback-giver-guest", &[("name", by.into())]),
+            true => speech.say_with("comments-giver-guest", &[("name", by.into())]),
             false => by,
         };
         told.push(("by", by.into()));
@@ -249,12 +249,12 @@ fn said(speech: Speech, news: &News) -> String {
             ));
             crate::notifications::notice_row::not_delivered(undelivered)
         }
-        Told::FeedbackGiven { comments, .. } => {
+        Told::CommentsGiven { comments, .. } => {
             told.push((
                 "given",
                 crate::notifications::notice_row::given(speech, *comments).into(),
             ));
-            by_or_not(news, "notice-feedback-given-by", "notice-feedback-given")
+            by_or_not(news, "notice-comments-given-by", "notice-comments-given")
         }
         Told::RoleChanged { role } => {
             told.push(("role", role.named().into()));

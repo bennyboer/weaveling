@@ -285,7 +285,7 @@ fn in_a_project(project: &str, rest: &[&str]) -> Vec<Crumb> {
         ["comments"] => vec![Crumb::view("view-comments", None)],
         ["comments", _] => vec![
             Crumb::view("view-comments", Some(route::comments(project))),
-            Crumb::said("feedback-piece", None),
+            Crumb::said("comments-piece", None),
         ],
         ["ideas", idea] => vec![
             Crumb::view("view-ideas", Some(route::pool(project))),
@@ -320,7 +320,7 @@ mod tests {
     #[test]
     fn a_comment_on_its_own_page_is_under_the_comments_view() {
         // given: a comment's own page
-        let crumbs = crumbs_of("/projects/the-loom~project_1/comments/feedback_1");
+        let crumbs = crumbs_of("/projects/the-loom~project_1/comments/comment_1");
 
         // expect: the project, the comments view leading back to all of them, and the comment
         assert_eq!(
@@ -332,7 +332,7 @@ mod tests {
                 Label::Home,
                 Label::Project("the-loom~project_1".to_owned()),
                 Label::View("view-comments"),
-                Label::Said("feedback-piece"),
+                Label::Said("comments-piece"),
             ]
         );
         assert_eq!(

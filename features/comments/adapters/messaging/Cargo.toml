@@ -1,0 +1,32 @@
+[package]
+name = "weaveling-comments-messaging"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true }
+
+accounts-support = { version = "0.1.0", path = "../../../../libraries/accounts-support", package = "weaveling-accounts-support" }
+access = { version = "0.1.0", path = "../../../../libraries/access", package = "weaveling-access" }
+guests-support = { version = "0.1.0", path = "../../../../libraries/guests-support", package = "weaveling-guests-support" }
+clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
+eventpublishing = { version = "0.1.0", path = "../../../../libraries/eventpublishing", package = "weaveling-eventpublishing" }
+eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+inbox = { version = "0.1.0", path = "../../../../libraries/inbox", package = "weaveling-inbox" }
+messaging = { version = "0.1.0", path = "../../../../libraries/messaging", package = "weaveling-messaging" }
+outbox = { version = "0.1.0", path = "../../../../libraries/outbox", package = "weaveling-outbox" }
+rebuilds-support = { version = "0.1.0", path = "../../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
+transactions = { version = "0.1.0", path = "../../../../libraries/transactions", package = "weaveling-transactions" }
+
+comments-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-comments-contract" }
+comments-core = { version = "0.1.0", path = "../../core", package = "weaveling-comments-core" }
+
+# Foreign contracts: another feature's published events. A feature may reach across the seam
+# for a `contract` crate and nothing else — never its `core`, never its adapters.
+guests-contract = { version = "0.1.0", path = "../../../guests/contract", package = "weaveling-guests-contract" }
+accounts-contract = { version = "0.1.0", path = "../../../accounts/contract", package = "weaveling-accounts-contract" }
+projects-contract = { version = "0.1.0", path = "../../../projects/contract", package = "weaveling-projects-contract" }
+readings-contract = { version = "0.1.0", path = "../../../readings/contract", package = "weaveling-readings-contract" }

@@ -49,12 +49,12 @@ pub async fn a_deleted_account_leaves_what_it_gave_naming_nobody_and_nothing_els
         .await;
     journey.signed_in_as_another(GRACE.0).await;
     crate::journeys::accepted_in_the_application(server, "Shared").await;
-    // and: a reading copy she made, watched, with feedback she gave in it and a draft
+    // and: a reading copy she made, watched, with comments she gave in it and a draft
     let copy = journey.reading_copy(&project).await;
     let lovely = journey.drafted_in(&copy, "Lovely.").await;
     journey.submitted(&[&lovely]).await;
     journey.drafted_in(&copy, "Still thinking.").await;
-    let watching = format!("/api/feedback/watching?subject=reading_copy:{copy}");
+    let watching = format!("/api/comments/watching?subject=reading_copy:{copy}");
     assert!(
         until(|| async { server.put(&watching).await.status_code() == StatusCode::NO_CONTENT })
             .await,
@@ -64,10 +64,10 @@ pub async fn a_deleted_account_leaves_what_it_gave_naming_nobody_and_nothing_els
         "SELECT count(*) FROM watches WHERE subject_kind = 'reading_copy' AND subject_id = '{copy}'"
     ));
     assert!(
-        until(|| async { journey.backend.count("feedback", watched).await == 1 }).await,
-        "the feedback lists her among the copy's watchers"
+        until(|| async { journey.backend.count("comments", watched).await == 1 }).await,
+        "the comments list her among the copy's watchers"
     );
-    // and: a notice told her of ada's feedback in it
+    // and: a notice told her of ada's comments in it
     journey.signed_in_again(ADA.0, ADA.1).await;
     let given = journey.drafted_in(&copy, "Ada's word.").await;
     journey.submitted(&[&given]).await;
@@ -86,7 +86,7 @@ pub async fn a_deleted_account_leaves_what_it_gave_naming_nobody_and_nothing_els
     ));
     assert!(
         until(|| async { journey.backend.count("notifications", her_notices).await > 0 }).await,
-        "notifications hears of the feedback on the copy she watches and notes it for her"
+        "notifications hears of the comments on the copy she watches and notes it for her"
     );
     // and: a copy of another project of ada's she joined as herself
     let elsewhere = journey.project("Elsewhere").await;
@@ -106,7 +106,7 @@ pub async fn a_deleted_account_leaves_what_it_gave_naming_nobody_and_nothing_els
     journey.deleted_for_good(GRACE.1).await;
 
     // then: no feature keeps her name any more
-    for feature in ["readings", "feedback", "guests"] {
+    for feature in ["readings", "comments", "guests"] {
         assert!(
             until(|| async {
                 journey
@@ -136,15 +136,15 @@ pub async fn a_deleted_account_leaves_what_it_gave_naming_nobody_and_nothing_els
             journey
                 .backend
                 .count(
-                    "feedback",
-                    "SELECT count(*) FROM feedback WHERE submitted_at IS NULL",
+                    "comments",
+                    "SELECT count(*) FROM comments WHERE submitted_at IS NULL",
                 )
                 .await
                 == 0
                 && journey
                     .backend
                     .count(
-                        "feedback",
+                        "comments",
                         "SELECT count(*) FROM events WHERE CAST(body AS TEXT) LIKE '%thinking%'",
                     )
                     .await
@@ -158,15 +158,15 @@ pub async fn a_deleted_account_leaves_what_it_gave_naming_nobody_and_nothing_els
         journey
             .backend
             .count(
-                "feedback",
-                "SELECT count(*) FROM feedback WHERE comment LIKE '%Lovely%'"
+                "comments",
+                "SELECT count(*) FROM comments WHERE text LIKE '%Lovely%'"
             )
             .await,
         1,
         "she did not ask for her comments to go, so they stay where she gave them"
     );
     let givers: Value = server
-        .get(&format!("/api/feedback/givers?project={project}"))
+        .get(&format!("/api/comments/givers?project={project}"))
         .await
         .json();
     let hers = givers
@@ -181,7 +181,7 @@ pub async fn a_deleted_account_leaves_what_it_gave_naming_nobody_and_nothing_els
     let her_watches = crate::journeys::a_query_of(format!(
         "SELECT count(*) FROM watches WHERE account = '{grace}'"
     ));
-    assert_eq!(journey.backend.count("feedback", her_watches).await, 0);
+    assert_eq!(journey.backend.count("comments", her_watches).await, 0);
     // and: no notice of hers is kept
     assert!(
         until(|| async { journey.backend.count("notifications", her_notices).await == 0 }).await,

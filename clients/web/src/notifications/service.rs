@@ -5,7 +5,7 @@ use notifications_contract::{
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::feedback::model::FeedbackId;
+use crate::comments::model::CommentId;
 use crate::guests::model::Subject;
 use crate::members::listed::Role;
 use crate::notifications::notice::{GuestGiver, InvitedInto, News, Told, Undelivered};
@@ -72,8 +72,8 @@ fn to_told(about: AboutDTO) -> Result<(Option<String>, Option<String>, Told), Ap
             },
         ),
         about @ (AboutDTO::Mentioned { .. }
-        | AboutDTO::FeedbackGiven { .. }
-        | AboutDTO::Replied { .. }) => crate::notifications::service::to_feedback_told(about)?,
+        | AboutDTO::CommentsGiven { .. }
+        | AboutDTO::Replied { .. }) => crate::notifications::service::to_comment_told(about)?,
         AboutDTO::SharedWithYou {
             project, token, by, ..
         } => (
@@ -87,20 +87,20 @@ fn to_told(about: AboutDTO) -> Result<(Option<String>, Option<String>, Told), Ap
     })
 }
 
-/// What a notice of feedback is on, as the notice names it.
+/// What a notice of comments are on, as the notice names it.
 fn to_subject(shared: SharedDTO) -> Subject {
     let SharedDTO::ReadingCopy(copy) = shared;
 
     Subject::ReadingCopy(ReadingCopyId::from(copy))
 }
 
-/// What a notice of feedback tells, the project it is in, and who it is from:
-/// a mention, feedback given or a reply.
-fn to_feedback_told(about: AboutDTO) -> Result<(Option<String>, Option<String>, Told), ApiError> {
+/// What a notice of comments tells, the project it is in, and who it is from:
+/// a mention, comments given or a reply.
+fn to_comment_told(about: AboutDTO) -> Result<(Option<String>, Option<String>, Told), ApiError> {
     Ok(match about {
         AboutDTO::Mentioned {
             project,
-            feedback,
+            comment: comments,
             by,
             subject,
         } => (
@@ -108,11 +108,11 @@ fn to_feedback_told(about: AboutDTO) -> Result<(Option<String>, Option<String>, 
             Some(by),
             Told::Mentioned {
                 project,
-                feedback: FeedbackId::from(feedback),
+                comment: CommentId::from(comments),
                 subject: subject.map(crate::notifications::service::to_subject),
             },
         ),
-        AboutDTO::FeedbackGiven {
+        AboutDTO::CommentsGiven {
             project,
             subject: SharedDTO::ReadingCopy(copy),
             comments,
@@ -122,7 +122,7 @@ fn to_feedback_told(about: AboutDTO) -> Result<(Option<String>, Option<String>, 
         } => (
             Some(project.clone()),
             by,
-            Told::FeedbackGiven {
+            Told::CommentsGiven {
                 project,
                 copy,
                 comments,
@@ -131,7 +131,7 @@ fn to_feedback_told(about: AboutDTO) -> Result<(Option<String>, Option<String>, 
         ),
         AboutDTO::Replied {
             project,
-            feedback,
+            comment: comments,
             by,
             by_a_guest,
             subject,
@@ -141,7 +141,7 @@ fn to_feedback_told(about: AboutDTO) -> Result<(Option<String>, Option<String>, 
             by,
             Told::Replied {
                 project,
-                feedback: FeedbackId::from(feedback),
+                comment: CommentId::from(comments),
                 subject: subject.map(crate::notifications::service::to_subject),
                 by_a_guest: by_a_guest.map(|guest| GuestGiver { name: guest.name }),
             },
@@ -179,7 +179,7 @@ fn to_undelivered(about: AboutDTO) -> Result<(Option<String>, Undelivered), ApiE
         AboutDTO::RoleChanged { .. }
         | AboutDTO::Mentioned { .. }
         | AboutDTO::GuestMentioned { .. }
-        | AboutDTO::FeedbackGiven { .. }
+        | AboutDTO::CommentsGiven { .. }
         | AboutDTO::Replied { .. }
         | AboutDTO::NotDelivered { .. } => Err(ApiError::Unexpected),
     }
@@ -303,7 +303,7 @@ mod tests {
             "about": {
                 "kind": "replied",
                 "project": "project_1",
-                "feedback": "feedback_1",
+                "comment": "comment_1",
                 "submission": "submission_1",
                 "by": by,
                 "by_a_guest": by_a_guest,
@@ -351,7 +351,7 @@ mod tests {
             news.told,
             Told::Replied {
                 project: "project_1".to_owned(),
-                feedback: FeedbackId::from("feedback_1".to_owned()),
+                comment: CommentId::from("comment_1".to_owned()),
                 subject: Some(Subject::ReadingCopy(ReadingCopyId::from(
                     "copy_1".to_owned()
                 ))),

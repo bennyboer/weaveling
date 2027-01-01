@@ -1,0 +1,50 @@
+use leptos::prelude::*;
+use leptos::{IntoView, ev, html};
+
+use crate::comments::pending::PendingHere;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
+use crate::speech;
+use crate::writing::desk::WritingDesk;
+use crate::writing::inspector::Inspected;
+
+/// A flag beside a scene, or a section's heading, with comments not done yet on it, counting them;
+/// it opens its comments in the inspector. A section counts its own alone, as its scenes are flagged on their own.
+pub(super) fn comment_flag(inspected: Inspected, desk: WritingDesk) -> impl IntoView {
+    let not_done = use_context::<PendingHere>();
+    let told = match inspected {
+        Inspected::Scene(_) => "comments-flag",
+        Inspected::Section(_) => "comments-flag-section",
+    };
+    let inspected = StoredValue::new(inspected);
+    let counted = Memo::new(move |_| {
+        not_done.map_or(0, |not_done| {
+            inspected.with_value(|inspected| match inspected {
+                Inspected::Scene(scene) => not_done.on_scene(scene),
+                Inspected::Section(section) => not_done.on_section(section),
+            })
+        })
+    });
+
+    move || {
+        let count = counted.get();
+
+        (count > 0).then(|| {
+            let said = speech::say_with(told, &[("count", count.into())]);
+
+            html::button()
+                .r#type("button")
+                .class("comments-flag")
+                .attr("aria-label", said.clone())
+                .attr("title", said)
+                .on(ev::click, move |_| {
+                    desk.inspector.follow(inspected.get_value());
+                    desk.inspector.drawer().open();
+                })
+                .child((
+                    icons::mark(Icon::Comment),
+                    html::span().child(count.to_string()),
+                ))
+        })
+    }
+}

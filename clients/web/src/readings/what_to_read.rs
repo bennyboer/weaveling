@@ -3,8 +3,8 @@ use std::collections::{HashMap, HashSet};
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::feedback;
-use crate::feedback::model::FeedbackCount;
+use crate::comments;
+use crate::comments::model::CommentCount;
 use crate::readings::reading_copies::{Extent, ListedReadingCopy, ReadingCopyId};
 use crate::readings::switcher::{PANEL, Switcher};
 use crate::shared::browser::route;
@@ -22,12 +22,12 @@ fn extent(extent: Extent) -> String {
     }
 }
 
-/// The panel the switcher opens: the live work and every copy to read, each copy with how much of its feedback is
+/// The panel the switcher opens: the live work and every copy to read, each copy with how much of its comments are
 /// not done and whether you watch it, and, for whoever may, a way to share a new copy.
 #[derive(Clone, Copy)]
 pub(crate) struct WhatToRead {
     switcher: Switcher,
-    counts: LocalResource<HashMap<ReadingCopyId, FeedbackCount>>,
+    counts: LocalResource<HashMap<ReadingCopyId, CommentCount>>,
     watched: LocalResource<HashSet<ReadingCopyId>>,
 }
 
@@ -47,7 +47,7 @@ impl WhatToRead {
                 let listed = listed();
 
                 async move {
-                    feedback::service::counted_on_reading_copies(&listed)
+                    comments::service::counted_on_reading_copies(&listed)
                         .await
                         .unwrap_or_default()
                 }
@@ -56,7 +56,7 @@ impl WhatToRead {
                 let listed = listed();
 
                 async move {
-                    feedback::service::watched_among(&listed)
+                    comments::service::watched_among(&listed)
                         .await
                         .unwrap_or_default()
                 }
@@ -129,13 +129,13 @@ fn live_entry(slug: &str, here: bool) -> impl IntoView + use<> {
 }
 
 /// Every copy to read in the panel, under how many there are: each with whether it is the one read,
-/// how much of its feedback is not done, and whether you watch it.
+/// how much of its comments are not done, and whether you watch it.
 struct CopyEntries {
     slug: String,
     /// The reading copy read; none on the live work.
     reading_copy: Option<ReadingCopyId>,
     listed: Vec<ListedReadingCopy>,
-    counts: HashMap<ReadingCopyId, FeedbackCount>,
+    counts: HashMap<ReadingCopyId, CommentCount>,
     watched: HashSet<ReadingCopyId>,
 }
 
@@ -181,7 +181,7 @@ impl CopyEntries {
                 html::span().class("chips").child((
                     watching,
                     how_far_chip(&copy.id),
-                    feedback_chips(counted),
+                    comments_chips(counted),
                     chips(copy),
                 )),
             ))
@@ -198,7 +198,7 @@ fn maker(copy: &ListedReadingCopy) -> String {
     }
 }
 
-/// The eye on a copy you watch, so you are told of feedback given on it.
+/// The eye on a copy you watch, so you are told of comments given on it.
 fn watched_mark() -> impl IntoView {
     html::span()
         .class("chip watched")
@@ -217,8 +217,8 @@ fn how_far_chip(copy: &ReadingCopyId) -> impl IntoView + use<> {
         .map(|how_far| html::span().class("chip how-far").child(how_far))
 }
 
-/// How much of a copy's feedback is not done yet, and how many drafts of yours wait on it, where there is any.
-fn feedback_chips(held: FeedbackCount) -> impl IntoView {
+/// How much of a copy's comments are not done yet, and how many drafts of yours wait on it, where there is any.
+fn comments_chips(held: CommentCount) -> impl IntoView {
     (
         (held.not_done > 0).then(|| {
             html::span().class("chip not-done").child(speech::say_with(

@@ -107,7 +107,7 @@ impl ReadingBar {
             )
         });
         let watching = self.reading_copy.map(|reading_copy| {
-            crate::feedback::watching::watching_toggle(reading_copy.get_value())
+            crate::comments::watching::watching_toggle(reading_copy.get_value())
         });
 
         (

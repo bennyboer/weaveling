@@ -21,11 +21,11 @@ use weaveling_instance::{
 
 mod account_deleted;
 mod as_guest;
-mod guest_feedback_noticed;
+mod guest_comments_noticed;
 mod guest_forgotten;
 
 pub use account_deleted::a_deleted_account_leaves_what_it_gave_naming_nobody_and_nothing_else_of_its_own;
-pub use guest_feedback_noticed::feedback_a_guest_gives_is_told_a_member_watching_by_the_bell_and_by_mail_naming_the_guest;
+pub use guest_comments_noticed::comments_a_guest_gives_is_told_a_member_watching_by_the_bell_and_by_mail_naming_the_guest;
 pub use guest_forgotten::a_guest_forgotten_by_their_own_ask_or_by_the_link_in_a_mail_keeps_the_place_of_their_comments_and_not_their_words;
 
 pub const DATABASES: [&str; 20] = [
@@ -44,7 +44,7 @@ pub const DATABASES: [&str; 20] = [
     "trash",
     "assets",
     "readings",
-    "feedback",
+    "comments",
     "refusals",
     "rebuilds",
     "guests",
@@ -470,38 +470,38 @@ impl<B: Backend> Journey<B> {
         )
     }
 
-    /// A draft on the whole of a reading copy, begun once the feedback has heard of the copy, as it does a moment after it is made.
+    /// A draft on the whole of a reading copy, begun once the comments have heard of the copy, as it does a moment after it is made.
     pub async fn drafted_in(&self, copy: &str, saying: &str) -> String {
         let draft = json!({
             "about": { "kind": "reading_copy", "reading_copy": copy, "place": { "kind": "whole" } },
-            "comment": [{ "kind": "paragraph", "runs": [{ "kind": "text", "text": saying }] }],
+            "text": [{ "kind": "paragraph", "runs": [{ "kind": "text", "text": saying }] }],
         });
-        self.heard_by_the_feedback(copy).await;
+        self.heard_by_the_comments(copy).await;
 
         id_in(
             &self
-                .posted("/api/feedback", draft, StatusCode::CREATED)
+                .posted("/api/comments", draft, StatusCode::CREATED)
                 .await,
             "id",
         )
     }
 
-    /// Waits until the feedback heard of the copy, as a draft begun before is kept pending and passed over when submitted.
-    pub async fn heard_by_the_feedback(&self, copy: &str) {
+    /// Waits until the comments heard of the copy, as a draft begun before is kept pending and passed over when submitted.
+    pub async fn heard_by_the_comments(&self, copy: &str) {
         let heard = crate::journeys::a_query_of(format!(
             "SELECT count(*) FROM known_reading_copies \
              WHERE copy = '{copy}' AND open_version IS NOT NULL"
         ));
         assert!(
-            until(|| async { self.backend.count("feedback", heard).await == 1 }).await,
-            "the feedback should hear of the copy"
+            until(|| async { self.backend.count("comments", heard).await == 1 }).await,
+            "the comments should hear of the copy"
         );
     }
 
     /// Submits the drafts named together, as the client does: by their ids.
     pub async fn submitted(&self, drafts: &[&str]) {
         self.server
-            .post("/api/feedback/submitted")
+            .post("/api/comments/submitted")
             .json(&json!({ "drafts": drafts }))
             .await
             .assert_status_ok();
@@ -1715,23 +1715,23 @@ pub async fn without_accounts_nothing_is_written_in_a_project_never_started_or_i
     journey.end().await;
 }
 
-pub async fn a_draft_in_a_reading_copy_is_kept_in_the_feedback_database_and_erased_once_deleted<
+pub async fn a_draft_in_a_reading_copy_is_kept_in_the_comments_database_and_erased_once_deleted<
     B: Backend,
 >() {
     // given: a reading copy of a project on a relayed server
     let journey = Journey::<B>::relayed().await;
-    let project = journey.project("Kept feedback").await;
+    let project = journey.project("Kept comments").await;
     let copy = journey.reading_copy(&project).await;
 
     // when: a draft is begun in it
     let piece = journey.drafted_in(&copy, "Lovely.").await;
 
-    // then: the feedback database keeps the piece, once its catalog heard of it, and its event
+    // then: the comments database keeps the piece, once its catalog heard of it, and its event
     assert!(
         until(|| async {
             journey
                 .backend
-                .count("feedback", "SELECT count(*) FROM feedback")
+                .count("comments", "SELECT count(*) FROM comments")
                 .await
                 == 1
         })
@@ -1741,7 +1741,7 @@ pub async fn a_draft_in_a_reading_copy_is_kept_in_the_feedback_database_and_eras
     assert_eq!(
         journey
             .backend
-            .count("feedback", "SELECT count(*) FROM events")
+            .count("comments", "SELECT count(*) FROM events")
             .await,
         1
     );
@@ -1749,25 +1749,25 @@ pub async fn a_draft_in_a_reading_copy_is_kept_in_the_feedback_database_and_eras
     assert_eq!(
         journey
             .read(&format!(
-                "/api/feedback/drafts?subjects=reading_copy:{copy}"
+                "/api/comments/drafts?subjects=reading_copy:{copy}"
             ))
-            .await[0]["comment"][0]["runs"][0]["text"],
+            .await[0]["text"][0]["runs"][0]["text"],
         "Lovely."
     );
 
     // when: the draft is deleted
     journey
         .server
-        .delete(&format!("/api/feedback/{piece}"))
+        .delete(&format!("/api/comments/{piece}"))
         .await
         .assert_status(StatusCode::NO_CONTENT);
 
-    // then: the feedback database keeps no word of it, only the snapshot that it was deleted, once its catalog heard
+    // then: the comments database keeps no word of it, only the snapshot that it was deleted, once its catalog heard
     assert!(
         until(|| async {
             journey
                 .backend
-                .count("feedback", "SELECT count(*) FROM feedback")
+                .count("comments", "SELECT count(*) FROM comments")
                 .await
                 == 0
         })
@@ -1777,7 +1777,7 @@ pub async fn a_draft_in_a_reading_copy_is_kept_in_the_feedback_database_and_eras
     assert_eq!(
         journey
             .backend
-            .count("feedback", "SELECT count(*) FROM events")
+            .count("comments", "SELECT count(*) FROM events")
             .await,
         1
     );
@@ -1785,7 +1785,7 @@ pub async fn a_draft_in_a_reading_copy_is_kept_in_the_feedback_database_and_eras
         journey
             .backend
             .count(
-                "feedback",
+                "comments",
                 "SELECT count(*) FROM events WHERE CAST(body AS TEXT) LIKE '%Lovely%'"
             )
             .await,
@@ -1795,10 +1795,10 @@ pub async fn a_draft_in_a_reading_copy_is_kept_in_the_feedback_database_and_eras
     journey.end().await;
 }
 
-pub async fn a_deleted_reading_copy_takes_its_feedback_with_it<B: Backend>() {
-    // given: a reading copy with feedback given in it and a draft
+pub async fn a_deleted_reading_copy_takes_its_comments_with_it<B: Backend>() {
+    // given: a reading copy with comments given in it and a draft
     let journey = Journey::<B>::relayed().await;
-    let project = journey.project("Swept feedback").await;
+    let project = journey.project("Swept comments").await;
     let copy = journey.reading_copy(&project).await;
     let lovely = journey.drafted_in(&copy, "Lovely.").await;
     journey.submitted(&[&lovely]).await;
@@ -1811,39 +1811,39 @@ pub async fn a_deleted_reading_copy_takes_its_feedback_with_it<B: Backend>() {
         .await
         .assert_status(StatusCode::NO_CONTENT);
 
-    // then: its feedback is swept, drafts and all, and no word of it is kept
+    // then: its comments are swept, drafts and all, and no word of it is kept
     assert!(
         until(|| async {
             journey
                 .backend
-                .count("feedback", "SELECT count(*) FROM feedback")
+                .count("comments", "SELECT count(*) FROM comments")
                 .await
                 == 0
         })
         .await,
-        "the copy's deletion should reach the feedback, which sweeps what was given in it"
+        "the copy's deletion should reach the comments, which sweeps what was given in it"
     );
     assert!(
         until(|| async {
             journey
                 .backend
                 .count(
-                    "feedback",
+                    "comments",
                     "SELECT count(*) FROM events WHERE CAST(body AS TEXT) LIKE '%Lovely%' OR CAST(body AS TEXT) LIKE '%thinking%'"
                 )
                 .await
                 == 0
         })
         .await,
-        "the words of a deleted copy's feedback are erased with it, a draft heard of only once its copy was gone erased by a follow-up"
+        "the words of a deleted copy's comments are erased with it, a draft heard of only once its copy was gone erased by a follow-up"
     );
     journey.end().await;
 }
 
-pub async fn a_deleted_project_takes_the_feedback_in_its_copies_with_it<B: Backend>() {
-    // given: a project with feedback given in a reading copy of it and a draft
+pub async fn a_deleted_project_takes_the_comments_in_its_copies_with_it<B: Backend>() {
+    // given: a project with comments given in a reading copy of it and a draft
     let journey = Journey::<B>::relayed().await;
-    let project = journey.project("Doomed feedback").await;
+    let project = journey.project("Doomed comments").await;
     let copy = journey.reading_copy(&project).await;
     let lovely = journey.drafted_in(&copy, "Lovely.").await;
     journey.submitted(&[&lovely]).await;
@@ -1855,17 +1855,17 @@ pub async fn a_deleted_project_takes_the_feedback_in_its_copies_with_it<B: Backe
         .await;
     journey.purge_the_trash().await;
 
-    // then: the readings delete its copy, and the feedback sweeps what was given in it, drafts and all
+    // then: the readings delete its copy, and the comments sweeps what was given in it, drafts and all
     assert!(
         until(|| async {
             journey
                 .backend
-                .count("feedback", "SELECT count(*) FROM feedback")
+                .count("comments", "SELECT count(*) FROM comments")
                 .await
                 == 0
         })
         .await,
-        "the project's deletion should reach the readings, whose copy's deletion reaches the feedback"
+        "the project's deletion should reach the readings, whose copy's deletion reaches the comments"
     );
     // and: no word of it is kept
     assert!(
@@ -1873,14 +1873,14 @@ pub async fn a_deleted_project_takes_the_feedback_in_its_copies_with_it<B: Backe
             journey
                 .backend
                 .count(
-                    "feedback",
+                    "comments",
                     "SELECT count(*) FROM events WHERE CAST(body AS TEXT) LIKE '%Lovely%' OR CAST(body AS TEXT) LIKE '%thinking%'"
                 )
                 .await
                 == 0
         })
         .await,
-        "the words of a deleted project's feedback are erased with it, a draft heard of only once its copy was gone erased by a follow-up"
+        "the words of a deleted project's comments are erased with it, a draft heard of only once its copy was gone erased by a follow-up"
     );
     journey.end().await;
 }
@@ -2909,9 +2909,9 @@ macro_rules! journeys {
             an_account_is_told_in_the_application_what_it_is_invited_into_and_joins_there,
             an_account_turns_down_in_the_application_what_it_is_invited_into,
             an_account_signed_out_turns_down_by_the_link_what_it_is_invited_into,
-            a_draft_in_a_reading_copy_is_kept_in_the_feedback_database_and_erased_once_deleted,
-            a_deleted_reading_copy_takes_its_feedback_with_it,
-            a_deleted_project_takes_the_feedback_in_its_copies_with_it,
+            a_draft_in_a_reading_copy_is_kept_in_the_comments_database_and_erased_once_deleted,
+            a_deleted_reading_copy_takes_its_comments_with_it,
+            a_deleted_project_takes_the_comments_in_its_copies_with_it,
             a_guest_joins_through_an_invitation_kept_in_the_guests_database,
             an_account_keeps_a_project_from_inviting_it_and_allows_it_again,
             a_project_an_account_blocks_invites_it_unseen_until_it_is_allowed_again,
@@ -2923,7 +2923,7 @@ macro_rules! journeys {
             an_owner_picks_someone_she_works_with_into_another_project_who_joins_there,
             a_deleted_account_leaves_what_it_gave_naming_nobody_and_nothing_else_of_its_own,
             a_guest_forgotten_by_their_own_ask_or_by_the_link_in_a_mail_keeps_the_place_of_their_comments_and_not_their_words,
-            feedback_a_guest_gives_is_told_a_member_watching_by_the_bell_and_by_mail_naming_the_guest,
+            comments_a_guest_gives_is_told_a_member_watching_by_the_bell_and_by_mail_naming_the_guest,
         );
     };
     ($backend:ty: $($journey:ident),+ $(,)?) => {
