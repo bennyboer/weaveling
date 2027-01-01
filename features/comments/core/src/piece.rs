@@ -348,6 +348,11 @@ impl Comment {
         self.erased
     }
 
+    /// Whether it is its writer's alone, so submitting it, sending it or changing it tells nobody, nor anyone it mentions.
+    fn tells_nobody(&self) -> bool {
+        self.visibility == Visibility::Private
+    }
+
     fn assert_by_its_writer(&self, agent: &Agent) -> Result<(), CommentRefused> {
         if self.erased {
             return Err(CommentRefused::Erased);
@@ -481,9 +486,14 @@ impl Aggregate for Comment {
                 thread_passage,
                 submission,
             } => {
-                let mentioned = told_of(comment.mentioned(), agent, mentioned_as_guests, || {
-                    Quote::of(&comment, thread_passage.as_deref())
-                });
+                let told = visibility != Visibility::Private;
+                let mentioned = told
+                    .then(|| {
+                        told_of(comment.mentioned(), agent, mentioned_as_guests, || {
+                            Quote::of(&comment, thread_passage.as_deref())
+                        })
+                    })
+                    .flatten();
 
                 Ok([
                     CommentEvent::Drafted {
@@ -493,7 +503,7 @@ impl Aggregate for Comment {
                         text: comment,
                     },
                     CommentEvent::Submitted {
-                        submission: Some(submission),
+                        submission: told.then_some(submission),
                     },
                 ]
                 .into_iter()
@@ -576,7 +586,7 @@ impl Aggregate for Comment {
                 if self.text() == Some(&to) {
                     return Ok(vec![]);
                 }
-                let mentioned = match (self.is_draft(), self.text()) {
+                let mentioned = match (self.is_draft() || self.tells_nobody(), self.text()) {
                     (false, Some(before)) => told_of(
                         to.newly_mentioned(before),
                         &self.written_by,
@@ -599,17 +609,20 @@ impl Aggregate for Comment {
                 if !self.is_draft() {
                     return Ok(vec![]);
                 }
-                let mentioned = self.text().and_then(|comment| {
-                    told_of(
-                        comment.mentioned(),
-                        &self.written_by,
-                        mentioned_as_guests,
-                        || Quote::of(comment, self.passage()),
-                    )
-                });
+                let mentioned = self
+                    .text()
+                    .filter(|_| !self.tells_nobody())
+                    .and_then(|comment| {
+                        told_of(
+                            comment.mentioned(),
+                            &self.written_by,
+                            mentioned_as_guests,
+                            || Quote::of(comment, self.passage()),
+                        )
+                    });
 
                 Ok([CommentEvent::Submitted {
-                    submission: Some(submission),
+                    submission: (!self.tells_nobody()).then_some(submission),
                 }]
                 .into_iter()
                 .chain(mentioned)

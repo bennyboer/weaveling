@@ -842,6 +842,97 @@ fn a_reply_tells_of_whom_it_mentions_at_once_and_never_of_its_writer() {
     assert_eq!(readers_told(&replying), readers(&["account_otto"]));
 }
 
+/// Ada's draft for herself alone on a passage, mentioning bea.
+fn a_draft_for_ada_alone() -> Comment {
+    let events = Comment::begin(
+        CommentCommand::Draft {
+            project: ProjectLink::from("project_loom"),
+            about: a_passage("boats"),
+            visibility: Visibility::Private,
+            text: mentioning(&["account_bea"]),
+        },
+        &ada(),
+    )
+    .expect("drafting should succeed");
+    let (first, rest) = events.split_first().expect("at least one event");
+    let mut drafted = Comment::from_first(first, &stamped(1, 0)).expect("the first event makes it");
+    for event in rest {
+        drafted.apply(event, &stamped(2, 0));
+    }
+
+    drafted
+}
+
+#[test]
+fn a_comment_for_its_writer_alone_is_submitted_in_no_submission_and_tells_nobody_it_mentions() {
+    // when: ada submits her draft for herself alone, which mentions bea
+    let submitting = a_draft_for_ada_alone()
+        .decide(
+            CommentCommand::Submit {
+                mentioned_as_guests: None,
+                submission: crate::piece_tests::a_submission(),
+            },
+            &ada(),
+        )
+        .expect("submitting should succeed");
+
+    // then: it is submitted in no submission, and bea is not told
+    assert_eq!(submitting, [CommentEvent::Submitted { submission: None }]);
+}
+
+#[test]
+fn a_comment_for_its_writer_alone_reworded_tells_nobody_it_newly_mentions() {
+    // given: ada's comment for herself alone, submitted
+    let given = decided(
+        &a_draft_for_ada_alone(),
+        CommentCommand::Submit {
+            mentioned_as_guests: None,
+            submission: crate::piece_tests::a_submission(),
+        },
+        &ada(),
+    )
+    .expect("submitting should succeed");
+
+    // when: she rewords it, mentioning otto too
+    let rewording = given
+        .decide(
+            CommentCommand::Reword {
+                text: mentioning(&["account_bea", "account_otto"]),
+                mentioned_as_guests: None,
+                thread_passage: None,
+            },
+            &ada(),
+        )
+        .expect("rewording should succeed");
+
+    // then: otto is not told
+    assert_eq!(readers_told(&rewording), Vec::new());
+}
+
+#[test]
+fn a_reply_for_its_writer_alone_is_sent_in_no_submission_and_tells_nobody_it_mentions() {
+    // when: ada replies for herself alone, mentioning otto
+    let replying = Comment::begin(
+        CommentCommand::Reply {
+            project: ProjectLink::from("project_loom"),
+            to: the_root(),
+            visibility: Visibility::Private,
+            text: mentioning(&["account_otto"]),
+            mentioned_as_guests: None,
+            thread_passage: None,
+            submission: crate::piece_tests::a_submission(),
+        },
+        &ada(),
+    )
+    .expect("replying should succeed");
+
+    // then: it is sent in no submission, and otto is not told
+    assert_eq!(
+        replying.last(),
+        Some(&CommentEvent::Submitted { submission: None })
+    );
+}
+
 #[test]
 fn a_reply_tells_of_whom_it_mentions_as_they_read_it_an_account_outside_the_project_as_a_guest() {
     // given: bea replying, mentioning otto, herself and marta, of whom marta and bea were found outside the project

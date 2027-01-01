@@ -111,6 +111,62 @@ async fn a_submission_counts_its_comments_and_tells_whoever_watches_but_its_give
 }
 
 #[tokio::test]
+async fn comments_for_their_writer_alone_are_submitted_in_no_submission_nor_counted_in_the_others_one()
+ {
+    // given: the comments, ada watching the loom's copy
+    let comments = wiring::a_workbench().await;
+    let events = comments.events();
+    support::as_(&comments, "account_ada")
+        .put(&watching_the_copy())
+        .await;
+    comments.settle().await;
+    let otto = support::as_(&comments, "account_otto");
+
+    // when: otto submits a comment for the members and one for himself alone, mentioning hedy
+    let comment = support::drafted(&otto, support::a_passage(), support::saying("Slow.")).await;
+    let own = otto
+        .post("/comments")
+        .json(&DraftCommentRequest {
+            visibility: VisibilityDTO::Private,
+            about: support::a_passage(),
+            text: mentioning_hedy(),
+        })
+        .await
+        .json::<CommentDTO>();
+    support::submitting_on(&otto, READING_COPY)
+        .await
+        .assert_status_ok();
+
+    // then: the comment for the members is submitted in a submission of one comment, telling ada
+    let submission = submission_of(&events, &comment.id).await;
+    assert_eq!(submission.comments, 1);
+    assert_eq!(
+        submission.watchers,
+        [Watcher::Account(AccountId::from("account_ada"))]
+    );
+    // and: his own is submitted in none, and tells nobody it mentions
+    let told: Vec<CommentEvent> = events
+        .read_from(
+            None,
+            &AggregateId::from(own.id.as_str()),
+            KIND,
+            Version::ZERO,
+        )
+        .await
+        .expect("reading the stream should succeed")
+        .into_iter()
+        .map(|recorded| recorded.event)
+        .filter(|event| {
+            matches!(
+                event,
+                CommentEvent::Submitted { .. } | CommentEvent::Mentioned { .. }
+            )
+        })
+        .collect();
+    assert_eq!(told, [CommentEvent::Submitted { submission: None }]);
+}
+
+#[tokio::test]
 async fn a_submission_nobody_watches_tells_nobody() {
     // given: the comments, nobody watching the loom's copy
     let comments = wiring::a_workbench().await;

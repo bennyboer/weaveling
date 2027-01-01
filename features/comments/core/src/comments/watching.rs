@@ -12,7 +12,7 @@ use crate::comments::{CommentsCore, limit};
 use crate::error::CommentsError;
 use crate::id::{CommentId, SubmissionId};
 use crate::link::{ProjectLink, ReadingCopyLink};
-use crate::piece::{GuestGiver, SharedSubject, Submission, Watcher};
+use crate::piece::{GuestGiver, SharedSubject, Submission, Visibility, Watcher};
 use crate::watches::{WATCHES_KIND, Watches, WatchesCommand};
 
 impl CommentsCore {
@@ -238,7 +238,8 @@ impl CommentsCore {
     }
 
     /// The submission the drafts are submitted in, one for each subject they are given on, as whoever watches it is told:
-    /// how many comments it holds there, the accounts that watch it and may still read it,
+    /// how many comments it holds there, those for their writer alone not counted, as they tell nobody,
+    /// the accounts that watch it and may still read it,
     /// but neither whoever gave it nor anyone it mentions, as a mention is told once, as the mention,
     /// and whoever gave it, where they are a guest to its project.
     pub(crate) async fn submissions_of(
@@ -272,7 +273,9 @@ impl CommentsCore {
                     },
                 );
             }
-            if let Some(submission) = submissions.get_mut(&subject) {
+            if let Some(submission) = submissions.get_mut(&subject)
+                && draft.visibility != Visibility::Private
+            {
                 submission.comments += 1;
             }
         }
