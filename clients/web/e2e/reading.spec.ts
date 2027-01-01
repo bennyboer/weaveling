@@ -5489,7 +5489,7 @@ test("the feedback view narrows to what is about one scene, one section with eve
   await expect(pending).toHaveText("Pending · 2");
 
   // when: who gave it is looked at
-  const by = feedbackView(page).getByLabel("By");
+  const by = feedbackView(page).getByRole("combobox", { name: /^By/ });
   // then: everyone, and you as the one who gave all of it
   await expect(by.locator("option")).toHaveText(["Everyone", "You"]);
 
@@ -5498,6 +5498,46 @@ test("the feedback view narrows to what is about one scene, one section with eve
   // then: both are yours, and counted pending by the same narrowing
   await expect(notes).toHaveCount(2);
   await expect(pending).toHaveText("Pending · 2");
+});
+
+test("the feedback view asks for what is seen by the readers or by the members, as chosen", async ({
+  page,
+}) => {
+  // given: a copy of a written work with a comment submitted, and the feedback view open on everything
+  await aCopyOfAWorkWritten(page, "FeedbackViewSeenBy");
+  const copy = new URL(page.url()).pathname.split("/").pop()!;
+  await aDraftOn(page, { kind: "whole" }, "Lovely.");
+  const submitted = await draftsSubmitted(page, copy);
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+  await views(page)
+    .getByRole("link", { name: /^Feedback/ })
+    .click();
+  await expect(feedbackView(page).locator(".note")).toHaveCount(1);
+  const seenBy = feedbackView(page).getByLabel("Seen by");
+  const pageAsked = () =>
+    page.waitForRequest(
+      (request) =>
+        new URL(request.url()).pathname === "/api/feedback/on" &&
+        new URL(request.url()).searchParams.has("limit"),
+    );
+
+  // then: it offers anyone, the readers and the members, anyone chosen
+  await expect(seenBy.locator("option")).toHaveText(["Anyone", "The readers", "The members"]);
+  await expect(seenBy).toHaveValue("");
+
+  // when: those seen by the readers are chosen
+  let asked = pageAsked();
+  await seenBy.selectOption("readers");
+
+  // then: the server is asked for those alone
+  expect(new URL((await asked).url()).searchParams.get("seen_by")).toBe("readers");
+
+  // when: anyone is chosen again
+  asked = pageAsked();
+  await seenBy.selectOption("");
+
+  // then: the server is asked for everything again
+  expect(new URL((await asked).url()).searchParams.has("seen_by")).toBe(false);
 });
 
 /// Tells the feedback listed as given by Grace wherever it says so, as if she wrote it,

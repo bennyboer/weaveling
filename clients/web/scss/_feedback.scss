@@ -1393,9 +1393,9 @@ body.focused {
   white-space: nowrap;
 
   select {
-    min-height: 1.9rem;
+    min-height: 2rem;
     max-width: 11rem;
-    padding: 0 0.4rem;
+    padding: 0 0.5rem;
     border: 1px solid var(--line);
     border-radius: 0.375rem;
     background: var(--paper);

@@ -60,6 +60,7 @@ impl Listed {
         let limit =
             crate::feedback::view::listed::asked_up_to(paged, self.pieces.with_untracked(Vec::len));
         let status = chosen.showing.get_untracked().status();
+        let seen_by = chosen.seen_by();
         let asked = untrack(|| chosen.asked());
         let everything = chosen.everything();
         let order = chosen.order();
@@ -69,6 +70,7 @@ impl Listed {
             let Ok(found) = service::page_in(PageAsked {
                 asked: &asked,
                 status,
+                seen_by,
                 order,
                 after: after.as_ref(),
                 at_most: limit,
@@ -79,10 +81,11 @@ impl Listed {
             };
             let nothing_shown = !going_on && found.is_empty();
             let none_given = nothing_shown
-                && ((status.is_none() && asked == everything)
+                && ((status.is_none() && seen_by.is_none() && asked == everything)
                     || service::page_in(PageAsked {
                         asked: &everything,
                         status: None,
+                        seen_by: None,
                         order,
                         after: None,
                         at_most: 1,

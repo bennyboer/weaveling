@@ -2,6 +2,7 @@ use feedback_contract::{order, status};
 use leptos::prelude::*;
 
 use crate::feedback::model::Feedback;
+use crate::feedback::piece_shown::SeenBy;
 use crate::feedback::service::Asked;
 use crate::outline::model::SectionId;
 use crate::projects::model::ProjectId;
@@ -115,7 +116,7 @@ impl Showing {
     }
 }
 
-/// What the view is asked to show: what is pending or done, in which order, about what and by whom.
+/// What the view is asked to show: what is pending or done, in which order, about what, seen by whom and by whom.
 #[derive(Clone, Copy)]
 pub(super) struct Chosen {
     pub(super) project: StoredValue<ProjectId>,
@@ -123,6 +124,8 @@ pub(super) struct Chosen {
     pub(super) newest_first: RwSignal<bool>,
     pub(super) narrowed: RwSignal<Narrowed>,
     pub(super) by: RwSignal<Option<String>>,
+    /// Who the feedback shown is seen by; anyone while nobody is chosen.
+    pub(super) seen_by: RwSignal<Option<SeenBy>>,
     /// The project's live work, which tells what a section holds and names the places feedback is on.
     pub(super) work: RwSignal<Option<WorkOutline>>,
 }
@@ -135,6 +138,7 @@ impl Chosen {
             newest_first: RwSignal::new(true),
             narrowed: RwSignal::new(Narrowed::Anything),
             by: RwSignal::new(None),
+            seen_by: RwSignal::new(None),
             work: RwSignal::new(None),
         }
     }
@@ -160,6 +164,11 @@ impl Chosen {
         self.project.with_value(Asked::in_project)
     }
 
+    /// Who the feedback asked for is seen by, as the server is asked for it; anyone where nobody is chosen.
+    pub(super) fn seen_by(self) -> Option<&'static str> {
+        self.seen_by.get_untracked().map(SeenBy::called)
+    }
+
     pub(super) fn order(self) -> &'static str {
         match self.newest_first.get_untracked() {
             true => order::NEWEST,
@@ -173,6 +182,7 @@ impl Chosen {
         self.newest_first.track();
         self.narrowed.track();
         self.by.track();
+        self.seen_by.track();
     }
 }
 

@@ -142,6 +142,8 @@ pub struct PageAsked<'a> {
     pub asked: &'a Asked,
     /// Only what is pending or done, where asked.
     pub status: Option<&'static str>,
+    /// Only what is seen by the readers or by the members, where asked.
+    pub seen_by: Option<&'static str>,
     pub order: &'static str,
     /// The piece the page begins after, if any.
     pub after: Option<&'a FeedbackId>,
@@ -149,11 +151,12 @@ pub struct PageAsked<'a> {
 }
 
 /// One page of the feedback submitted where asked: in an order, after a piece, and at most so many,
-/// and if asked only what is pending or done.
+/// and if asked only what is pending or done, and only what is seen by some.
 pub async fn page_in(page: PageAsked<'_>) -> Result<Vec<Feedback>, ApiError> {
     let PageAsked {
         asked,
         status,
+        seen_by,
         order,
         after,
         at_most,
@@ -164,9 +167,12 @@ pub async fn page_in(page: PageAsked<'_>) -> Result<Vec<Feedback>, ApiError> {
     let after = after
         .map(|after| format!("&after={after}"))
         .unwrap_or_default();
+    let seen = seen_by
+        .map(|seen| format!("&seen_by={seen}"))
+        .unwrap_or_default();
     let found: Vec<FeedbackDTO> = http::got(
         &format!(
-            "{FEEDBACK}/on?{}&order={order}&limit={at_most}{only}{after}",
+            "{FEEDBACK}/on?{}&order={order}&limit={at_most}{only}{seen}{after}",
             asked.query()
         ),
         SUBJECT,

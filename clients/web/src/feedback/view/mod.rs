@@ -184,12 +184,13 @@ impl FeedbackView {
             ))
     }
 
-    /// What narrows what is shown, to what it is about and who gave it, and the order it is shown in.
+    /// What narrows what is shown, to what it is about, who sees it and who gave it, and the order it is shown in.
     fn narrowing(self) -> impl IntoView {
         let newest_first = self.chosen.newest_first;
 
         html::div().class("narrowing").child((
             pickers::about_picker(self.chosen.narrowed, self.copies, self.chosen.work),
+            crate::feedback::seen_by::picker(self.chosen.seen_by, false),
             pickers::giver_picker(self.chosen.by, self.givers),
             html::button()
                 .r#type("button")
