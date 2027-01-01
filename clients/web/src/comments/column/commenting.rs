@@ -110,7 +110,9 @@ impl Commenting {
         let mut counted = HashMap::new();
         self.comments.with(|comments| {
             for piece in comments.iter().filter(|piece| left_to_do(piece)) {
-                let About::ReadingCopy { place, .. } = &piece.about;
+                let Some((_, place)) = piece.about.in_reading_copy() else {
+                    continue;
+                };
                 let section = match place {
                     ReadingCopyPlace::Section(section) => Some(section),
                     ReadingCopyPlace::Scene(scene) | ReadingCopyPlace::Passage { scene, .. } => {
@@ -133,9 +135,12 @@ impl Commenting {
             comments
                 .iter()
                 .find(|piece| {
-                    let About::ReadingCopy { place: about, .. } = &piece.about;
-
-                    piece.draft && piece.by_you && about == place
+                    piece.draft
+                        && piece.by_you
+                        && piece
+                            .about
+                            .in_reading_copy()
+                            .is_some_and(|(_, about)| about == place)
                 })
                 .map(|piece| piece.id.clone())
         })

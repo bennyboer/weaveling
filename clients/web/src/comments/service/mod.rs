@@ -111,7 +111,7 @@ pub async fn on_its_page(id: &CommentId) -> Result<Option<(Comment, Option<Comme
 
             Ok(root.map(|root| (root, Some(id.clone()))))
         }
-        AboutDTO::ReadingCopy { .. } => {
+        AboutDTO::ReadingCopy { .. } | AboutDTO::LiveWork { .. } => {
             Ok(Some((crate::comments::model::to_comment(found)?, None)))
         }
     }

@@ -14,14 +14,14 @@ use crate::comments::inspected::held::Inspected;
 use crate::comments::inspected::piece::InspectedPiece;
 use crate::comments::mentioning::Mentionable;
 use crate::comments::model::{Comment, CommentId};
+use crate::comments::piece_shown::SeenBy;
 use crate::comments::service;
 use crate::comments::thread;
 use crate::comments::trashing::Trashing;
 use crate::outline::model::SectionId;
 use crate::projects::model::ProjectId;
-use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
+use crate::readings::reading_copies::ListedReadingCopy;
 use crate::readings::service as readings;
-use crate::readings::switcher;
 use crate::scenes::model::SceneId;
 use crate::shared::browser::route;
 use crate::speech;
@@ -36,8 +36,8 @@ pub fn on_section(section: SectionId, project: String) -> impl IntoView {
     InspectedComments::on(Inspected::Section(section), project).view()
 }
 
-/// The comments given on what is inspected: grouped by the copy it was given in, each copy named with its times,
-/// each piece shown as it was given, marked done there by whoever may write, and opened in its copy.
+/// The comments on what is inspected, in one list: those on the live work and those given in its copies,
+/// each naming the copy it was given in and opening there, narrowed to those seen by whoever is chosen.
 /// Only what is not done yet is counted and shown; what is done is put away, and shown again when asked for.
 /// Built once, it asks for what was given and follows what is heard about it.
 #[derive(Clone, Copy)]
@@ -49,6 +49,7 @@ struct InspectedComments {
     copies: LocalResource<Vec<ListedReadingCopy>>,
     allowed: Allowed,
     showing_done: RwSignal<bool>,
+    seen_by: RwSignal<Option<SeenBy>>,
     shown: Memo<Vec<Comment>>,
     not_done: Memo<usize>,
 }
@@ -62,6 +63,7 @@ impl InspectedComments {
         Mentionable::provided_for(&id, None);
         let given = RwSignal::new(Vec::<Comment>::new());
         let showing_done = RwSignal::new(false);
+        let seen_by = RwSignal::new(None);
         let comments = Self {
             inspected: StoredValue::new(inspected),
             given,
@@ -77,10 +79,11 @@ impl InspectedComments {
             allowed: Allowed::in_project(&project),
             project: StoredValue::new(project),
             showing_done,
+            seen_by,
             shown: Memo::new(move |_| {
-                let showing_done = showing_done.get();
+                let (showing_done, seen_by) = (showing_done.get(), seen_by.get());
                 given.with(|given| {
-                    crate::comments::inspected::held::shown_among(given, showing_done)
+                    crate::comments::inspected::held::shown_among(given, showing_done, seen_by)
                 })
             }),
             not_done: Memo::new(move |_| {
@@ -168,28 +171,32 @@ impl InspectedComments {
 
     fn view(self) -> impl IntoView {
         let shown = self.shown;
-        let in_reading_copies = Memo::new(move |_| {
-            shown.with(|shown| crate::comments::inspected::held::reading_copies_of(shown))
-        });
 
         html::section()
             .class("comments-on-scene")
             .attr("aria-label", speech::said("comments"))
             .child((
-                html::h3().class("tally").child(move || {
-                    speech::say_with(
-                        "comments-given",
-                        &[("count", self.not_done.get().to_string().into())],
-                    )
-                }),
+                html::div().class("comments-head").child((
+                    html::h3().class("tally").child(move || {
+                        speech::say_with(
+                            "comments-given",
+                            &[("count", self.not_done.get().to_string().into())],
+                        )
+                    }),
+                    move || {
+                        self.given
+                            .with(|given| !given.is_empty())
+                            .then(|| crate::comments::seen_by::picker(self.seen_by))
+                    },
+                )),
                 move || {
                     self.empty_said()
                         .map(|said| html::p().class("empty").child(speech::said(said)))
                 },
                 For(ForProps::builder()
-                    .each(move || in_reading_copies.get())
-                    .key(Clone::clone)
-                    .children(move |reading_copy| in_reading_copy(self, reading_copy))
+                    .each(move || shown.get())
+                    .key(|piece| piece.id.clone())
+                    .children(move |piece| InspectedPiece::of(piece, self).view())
                     .build()),
                 move || (self.done() > 0).then(|| self.showing_done()),
             ))
@@ -212,43 +219,4 @@ impl InspectedComments {
                 ),
             })
     }
-}
-
-/// The comments given in one copy, under the copy's name and times.
-fn in_reading_copy(comments: InspectedComments, reading_copy: ReadingCopyId) -> impl IntoView {
-    let reading_copy = StoredValue::new(reading_copy);
-    let listed = Memo::new(move |_| {
-        comments.copies.get().and_then(|copies| {
-            reading_copy.with_value(|reading_copy| {
-                copies
-                    .iter()
-                    .find(|listed| listed.id == *reading_copy)
-                    .cloned()
-            })
-        })
-    });
-    let theirs = Memo::new(move |_| {
-        comments.shown.with(|shown| {
-            reading_copy.with_value(|reading_copy| {
-                crate::comments::inspected::held::given_in(shown, reading_copy)
-            })
-        })
-    });
-
-    html::section()
-        .class("copy-group")
-        .attr("aria-label", move || {
-            listed.get().map(|listed| listed.name).unwrap_or_default()
-        })
-        .child((
-            html::div().class("copy-head").child((
-                html::b().child(move || listed.get().map(|listed| listed.name)),
-                html::span().child(move || listed.get().map(|listed| switcher::copy_line(&listed))),
-            )),
-            For(ForProps::builder()
-                .each(move || theirs.get())
-                .key(Clone::clone)
-                .children(move |piece| InspectedPiece::of(piece, comments).view())
-                .build()),
-        ))
 }

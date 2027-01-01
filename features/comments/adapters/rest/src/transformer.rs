@@ -148,6 +148,11 @@ pub fn about_of(about: AboutDTO) -> Result<About, Problem> {
             refused::SUBJECT_UNKNOWN,
             "a reply is sent at once, never drafted",
         )),
+        // TODO C7c: the live work becomes a subject, its scenes, passages and sections kept at once.
+        AboutDTO::LiveWork { .. } => Err(Problem::rejected(
+            refused::SUBJECT_UNKNOWN,
+            "comments are given on reading copies",
+        )),
     }
 }
 

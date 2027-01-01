@@ -70,6 +70,16 @@ pub(crate) fn told_of(
                 .child(speech::said("comments-open-in-copy"))
                 .into_any(),
         ),
+        About::LiveWork(_) => (
+            // TODO C7f: the Comments view names the live scene or section, and opens it in the writing view.
+            ().into_any(),
+            piece
+                .about
+                .quote()
+                .map(|quote| html::p().class("quote").child(quote.to_owned()))
+                .into_any(),
+            ().into_any(),
+        ),
     }
 }
 

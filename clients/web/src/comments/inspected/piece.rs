@@ -4,7 +4,7 @@ use leptos::{IntoView, html};
 use crate::comments::comment_shown;
 use crate::comments::inspected::InspectedComments;
 use crate::comments::inspected::held::Inspected;
-use crate::comments::model::{About, Comment, ReadingCopyPlace};
+use crate::comments::model::Comment;
 use crate::comments::pending::PendingHere;
 use crate::comments::piece_shown;
 use crate::comments::service;
@@ -94,6 +94,7 @@ impl InspectedPiece {
                     piece_shown::who(piece),
                     self.about(),
                     comment_shown::said(&piece.text, piece.erased),
+                    self.in_reading_copy(),
                     self.foot(),
                     thread::thread(
                         piece.id.clone(),
@@ -104,52 +105,74 @@ impl InspectedPiece {
         })
     }
 
-    /// What in the copy it was given on: a quote of its passage, or the scene or section as a whole.
+    /// What it was given on: a quote of its passage, or the scene or section as a whole.
     pub(super) fn about(self) -> AnyView {
         let on_the_whole = self.comments.inspected.with_value(Inspected::on_the_whole);
 
-        self.piece.with_value(|piece| {
-            let About::ReadingCopy { place, .. } = &piece.about;
-            match place {
-                ReadingCopyPlace::Passage { quote, .. } => html::p()
-                    .class("quote")
-                    .attr(
-                        "title",
-                        speech::say_with("comments-quote", &[("quote", quote.as_str().into())]),
-                    )
-                    .child(speech::say_with(
-                        "comments-quote",
-                        &[("quote", piece_shown::shortened(quote).into())],
-                    ))
-                    .into_any(),
-                _ => html::p()
-                    .class("on")
-                    .child(speech::said(on_the_whole))
-                    .into_any(),
-            }
+        self.piece.with_value(|piece| match piece.about.quote() {
+            Some(quote) => html::p()
+                .class("quote")
+                .attr(
+                    "title",
+                    speech::say_with("comments-quote", &[("quote", quote.into())]),
+                )
+                .child(speech::say_with(
+                    "comments-quote",
+                    &[("quote", piece_shown::shortened(quote).into())],
+                ))
+                .into_any(),
+            None => html::p()
+                .class("on")
+                .child(speech::said(on_the_whole))
+                .into_any(),
         })
     }
 
-    /// Under what it says: where it opens in its copy, what leads to its page, deleting it, and its mark done.
+    /// Where a piece given in a copy was given, named, and where it opens there; nothing for one on the live work.
+    fn in_reading_copy(self) -> Option<impl IntoView + use<>> {
+        let copies = self.comments.copies;
+        let (reading_copy, opened) = self.piece.with_value(|piece| {
+            let (reading_copy, _) = piece.about.in_reading_copy()?;
+            let opened = self.comments.project.with_value(|project| {
+                route::comment_in_reading_copy(project, reading_copy, &piece.id)
+            });
+
+            Some((reading_copy.clone(), opened))
+        })?;
+
+        Some(
+            html::div().class("in-copy").child((
+                html::span().child(move || {
+                    copies.get().and_then(|copies| {
+                        copies
+                            .iter()
+                            .find(|listed| listed.id == reading_copy)
+                            .map(|listed| {
+                                speech::say_with(
+                                    "comments-in-copy",
+                                    &[("copy", listed.name.as_str().into())],
+                                )
+                            })
+                    })
+                }),
+                html::a()
+                    .class("open-in-copy")
+                    .href(opened)
+                    .child(speech::said("comments-open-in-copy")),
+            )),
+        )
+    }
+
+    /// Under what it says: what leads to its page, deleting it, and its mark done.
     pub(super) fn foot(self) -> impl IntoView {
         let allowed = self.comments.allowed;
-        let (yours, done, opened, page) = self.piece.with_value(|piece| {
-            let About::ReadingCopy { reading_copy, .. } = &piece.about;
+        let (yours, done, page) = self.piece.with_value(|piece| {
             self.comments.project.with_value(|project| {
-                (
-                    piece.by_you,
-                    piece.done,
-                    route::comment_in_reading_copy(project, reading_copy, &piece.id),
-                    route::comment(project, &piece.id),
-                )
+                (piece.by_you, piece.done, route::comment(project, &piece.id))
             })
         });
 
         html::div().class("note-foot").child((
-            html::a()
-                .class("open-in-copy")
-                .href(opened)
-                .child(speech::said("comments-open-in-copy")),
             piece_shown::piece_links(page, true),
             move || {
                 (yours || allowed.deleting.get())

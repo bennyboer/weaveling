@@ -9,7 +9,8 @@ pub use comment::{
 use std::collections::HashMap;
 
 use comments_contract::{
-    AboutDTO, CommentDTO, ListedGiverDTO, PendingDTO, ReadingCopyPlaceDTO, VisibilityDTO,
+    AboutDTO, CommentDTO, ListedGiverDTO, LiveWorkPlaceDTO, PendingDTO, ReadingCopyPlaceDTO,
+    VisibilityDTO,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -31,6 +32,67 @@ pub enum About {
         reading_copy: ReadingCopyId,
         place: ReadingCopyPlace,
     },
+    LiveWork(LiveWorkPlace),
+}
+
+impl About {
+    /// The copy it was given in and the place in it; none for a comment on the live work.
+    pub fn in_reading_copy(&self) -> Option<(&ReadingCopyId, &ReadingCopyPlace)> {
+        match self {
+            Self::ReadingCopy {
+                reading_copy,
+                place,
+            } => Some((reading_copy, place)),
+            Self::LiveWork(_) => None,
+        }
+    }
+
+    /// The scene it is on, or a passage in it is; none for a section, the whole, or a copy's section.
+    pub fn scene(&self) -> Option<&SceneId> {
+        match self {
+            Self::ReadingCopy {
+                place: ReadingCopyPlace::Scene(scene) | ReadingCopyPlace::Passage { scene, .. },
+                ..
+            }
+            | Self::LiveWork(LiveWorkPlace::Scene(scene) | LiveWorkPlace::Passage { scene, .. }) => {
+                Some(scene)
+            }
+            _ => None,
+        }
+    }
+
+    /// The section it is on itself, in a copy or in the live work.
+    pub fn section(&self) -> Option<&SectionId> {
+        match self {
+            Self::ReadingCopy {
+                place: ReadingCopyPlace::Section(section),
+                ..
+            }
+            | Self::LiveWork(LiveWorkPlace::Section(section)) => Some(section),
+            _ => None,
+        }
+    }
+
+    /// The words of the passage it is on, as they read when it was written; none for all of a scene or section.
+    pub fn quote(&self) -> Option<&str> {
+        match self {
+            Self::ReadingCopy {
+                place: ReadingCopyPlace::Passage { quote, .. },
+                ..
+            }
+            | Self::LiveWork(LiveWorkPlace::Passage { quote, .. }) => Some(quote),
+            _ => None,
+        }
+    }
+}
+
+/// Where in the live work a comment is: on a passage of a scene, which a mark in the scene's text holds,
+/// on a scene, or on a section.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum LiveWorkPlace {
+    Passage { scene: SceneId, quote: String },
+    Scene(SceneId),
+    Section(SectionId),
 }
 
 /// Who sees a comment: the members of the project,
@@ -134,7 +196,7 @@ pub struct PendingPassage {
 impl PendingPassage {
     /// The passage a comment is about; none for one about a scene, a section or the whole.
     pub fn of(piece: &Comment) -> Option<Self> {
-        let About::ReadingCopy { place, .. } = &piece.about;
+        let (_, place) = piece.about.in_reading_copy()?;
         match place {
             ReadingCopyPlace::Passage {
                 scene,
@@ -266,7 +328,7 @@ pub fn to_comment(dto: CommentDTO) -> Result<Comment, ApiError> {
 }
 
 /// What a comment is about, as the comments tells it.
-/// A comment is about a place in a reading copy; a reply, about another piece, is read as a reply instead.
+/// A comment is about a place in a reading copy or in the live work; a reply, about another piece, is read as a reply instead.
 pub fn to_about(dto: AboutDTO) -> Result<About, ApiError> {
     match dto {
         AboutDTO::ReadingCopy {
@@ -276,6 +338,16 @@ pub fn to_about(dto: AboutDTO) -> Result<About, ApiError> {
             reading_copy: ReadingCopyId::from(reading_copy),
             place: crate::comments::model::to_reading_copy_place(place),
         }),
+        AboutDTO::LiveWork { place } => Ok(About::LiveWork(match place {
+            LiveWorkPlaceDTO::Passage { scene, quote } => LiveWorkPlace::Passage {
+                scene: SceneId::from(scene),
+                quote,
+            },
+            LiveWorkPlaceDTO::Scene { scene } => LiveWorkPlace::Scene(SceneId::from(scene)),
+            LiveWorkPlaceDTO::Section { section } => {
+                LiveWorkPlace::Section(SectionId::from(section))
+            }
+        })),
         AboutDTO::Comment { .. } => Err(ApiError::Unexpected),
     }
 }
@@ -333,6 +405,20 @@ pub fn to_about_dto(about: &About) -> AboutDTO {
                     section: section.to_string(),
                 },
                 ReadingCopyPlace::Whole => ReadingCopyPlaceDTO::Whole,
+            },
+        },
+        About::LiveWork(place) => AboutDTO::LiveWork {
+            place: match place {
+                LiveWorkPlace::Passage { scene, quote } => LiveWorkPlaceDTO::Passage {
+                    scene: scene.to_string(),
+                    quote: quote.clone(),
+                },
+                LiveWorkPlace::Scene(scene) => LiveWorkPlaceDTO::Scene {
+                    scene: scene.to_string(),
+                },
+                LiveWorkPlace::Section(section) => LiveWorkPlaceDTO::Section {
+                    section: section.to_string(),
+                },
             },
         },
     }

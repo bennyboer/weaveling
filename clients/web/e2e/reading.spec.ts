@@ -4764,7 +4764,7 @@ test("comments given are marked done and not done again, its mark in the text an
   await expect.poll(marked("comments-given")).toEqual(["boats"]);
 });
 
-test("a scene's comments are in its inspector in the writing view, grouped by copy, marked done there and opened in its copy", async ({
+test("a scene's comments are in its inspector in the writing view, in one list naming each one's copy, marked done there and opened in its copy", async ({
   page,
 }) => {
   // given: a copy of a written work, with a passage of its first scene and the scene itself commented on
@@ -4822,15 +4822,19 @@ test("a scene's comments are in its inspector in the writing view, grouped by co
   // when: the flag is followed
   await flag.click();
 
-  // then: its comments are there, under the copy it was given in
+  // then: its comments are there, each naming the copy it was given in
   const given = page
     .getByRole("complementary", { name: "This scene" })
     .getByRole("region", { name: "Comments" });
   await expect(
     given.getByRole("heading", { name: "Comments · 2" }),
   ).toBeVisible();
-  const inCopy = given.getByRole("region", { name: "As written" });
+  const inCopy = given;
   await expect(inCopy.locator(".note")).toHaveCount(2);
+  await expect(inCopy.locator(".note .in-copy")).toHaveText([
+    /in “As written”/,
+    /in “As written”/,
+  ]);
   await expect(inCopy.locator(".note").first().locator(".quote")).toHaveText(
     "“boats”",
   );
@@ -4893,6 +4897,118 @@ test("a scene's comments are in its inspector in the writing view, grouped by co
       }),
     )
     .toEqual(["boats"]);
+});
+
+test("a scene's inspector holds the live work's comments beside its copies', narrowed to those seen by whoever is chosen", async ({
+  page,
+}) => {
+  // given: a copy of a written work with its first scene commented on, and, as the server will tell them,
+  // a comment of yours on a passage of the live scene that only you see, and one of Lena's on it for the members
+  const { placed } = await aWorkWritten(page, "WritingLiveComments");
+  await aCopyMade(page, {
+    name: "As written",
+    shared: { kind: "work" },
+    open_until: null,
+    deleted_on: null,
+  });
+  await copiesListed(page, ["As written"]);
+  await openTheReadingView(page);
+  await switcher(page).click();
+  await whatToRead(page)
+    .getByRole("link", { name: /As written/ })
+    .click();
+  await expect(switcher(page)).toContainText("As written");
+  await aDraftOn(page, { kind: "scene", scene: placed.harbour }, "Slow start.");
+  const copy = new URL(page.url()).pathname.split("/").pop()!;
+  const submitted = await draftsSubmitted(page, copy);
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+  const onTheLiveWork = (
+    id: string,
+    visibility: string,
+    place: object,
+    said: string,
+    byYou: boolean,
+  ) => ({
+    id,
+    about: { kind: "live_work", place },
+    visibility,
+    text: [{ kind: "paragraph", runs: [{ kind: "text", text: said }] }],
+    draft: false,
+    by_you: byYou,
+    ...(byYou ? {} : { written_by: "Lena" }),
+    written_at: new Date().toISOString(),
+    submitted_at: new Date().toISOString(),
+  });
+  await page.route(
+    (url) =>
+      url.pathname === "/api/comments/on" &&
+      (url.searchParams.get("places") ?? "").includes(`scene:${placed.harbour}`),
+    async (route) => {
+      const found = await route.fetch();
+      const given = (await found.json()) as object[];
+      return route.fulfill({
+        json: [
+          ...given,
+          onTheLiveWork(
+            "comment_live_mine",
+            "private",
+            { kind: "passage", scene: placed.harbour, quote: "their lamps swinging" },
+            "Name the lamps later.",
+            true,
+          ),
+          onTheLiveWork(
+            "comment_live_lena",
+            "members",
+            { kind: "scene", scene: placed.harbour },
+            "Why the boats?",
+            false,
+          ),
+        ],
+      });
+    },
+  );
+
+  // when: the writing view is opened, and the scene's inspector
+  await openView(page, "Write");
+  await page
+    .locator(`.scene-row[data-scene-row="${placed.harbour}"]`)
+    .getByRole("button", { name: /comments? not done on this scene/ })
+    .click();
+
+  // then: the copy's comment and the live work's two are in one list, each saying who sees it
+  const given = page
+    .getByRole("complementary", { name: "This scene" })
+    .getByRole("region", { name: "Comments" });
+  await expect(
+    given.getByRole("heading", { name: "Comments · 3" }),
+  ).toBeVisible();
+  const notes = given.locator(".note");
+  await expect(notes).toHaveCount(3);
+  await expect(notes.nth(0)).toContainText("Slow start.");
+  await expect(notes.nth(0).locator(".in-copy")).toContainText("As written");
+  await expect(notes.nth(1).locator(".quote")).toHaveText("“their lamps swinging”");
+  await expect(notes.nth(1).locator(".seen-mark")).toHaveText("Only me");
+  await expect(notes.nth(1).locator(".in-copy")).toHaveCount(0);
+  await expect(notes.nth(2)).toContainText("On the whole scene");
+  await expect(notes.nth(2).locator(".seen-mark")).toHaveText("The members");
+
+  // when: only what the author alone sees is chosen
+  const seenBy = given.getByRole("combobox", { name: /^Seen by/ });
+  await seenBy.selectOption({ label: "Only me" });
+  // then: only the private comment is shown
+  await expect(notes).toHaveCount(1);
+  await expect(notes).toContainText("Name the lamps later.");
+
+  // when: what the members see is chosen
+  await seenBy.selectOption({ label: "The members" });
+  // then: the copy's comment and Lena's are
+  await expect(notes).toHaveCount(2);
+  await expect(notes.nth(1)).toContainText("Why the boats?");
+
+  // when: anyone is chosen again
+  await seenBy.selectOption({ label: "Anyone" });
+  // then: all three are back
+  await expect(notes).toHaveCount(3);
 });
 
 test("a section's own comments are in its inspector, and the writing view's contents count what is not done", async ({

@@ -330,7 +330,7 @@ impl CommentsColumn {
             pieces
                 .into_iter()
                 .filter_map(|piece| {
-                    let About::ReadingCopy { place, .. } = &piece.about;
+                    let (_, place) = piece.about.in_reading_copy()?;
                     let words = readings::pointing::words_of(place)?;
 
                     Some(MarkedPiece { piece, words })

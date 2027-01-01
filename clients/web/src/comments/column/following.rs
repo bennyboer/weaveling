@@ -230,9 +230,11 @@ pub(super) fn marked_in_the_text(
         let places: Vec<ReadingCopyPlace> = pieces.with(|pieces| {
             pieces
                 .iter()
-                .map(|draft| {
-                    let About::ReadingCopy { place, .. } = &draft.about;
-                    place.clone()
+                .filter_map(|draft| {
+                    draft
+                        .about
+                        .in_reading_copy()
+                        .map(|(_, place)| place.clone())
                 })
                 .collect()
         });

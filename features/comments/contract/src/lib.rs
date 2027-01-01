@@ -17,6 +17,19 @@ pub enum AboutDTO {
     Comment {
         comment: String,
     },
+    LiveWork {
+        place: LiveWorkPlaceDTO,
+    },
+}
+
+/// Where in the live work a comment is: on a passage of a scene, anchored by a mark in the scene's text
+/// that holds only the comment's id, with the words it was on when written; on a scene; or on a section.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LiveWorkPlaceDTO {
+    Passage { scene: String, quote: String },
+    Scene { scene: String },
+    Section { section: String },
 }
 
 pub const DRAFTED: &str = "comment.drafted";

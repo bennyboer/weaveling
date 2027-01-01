@@ -289,21 +289,24 @@ impl Note {
     }
 }
 
-/// What a comment is about, as a link to that place in the copy.
+/// What a comment is about, as a link to that place in the copy; nothing for one on the live work,
+/// which a copy's column never holds.
 /// Where the comments lies over the text, it is put away so the place can be seen.
-pub(super) fn about_shown(about: &About, column: CommentsColumn) -> impl IntoView + use<> {
-    let About::ReadingCopy { place, .. } = about;
+pub(super) fn about_shown(about: &About, column: CommentsColumn) -> Option<impl IntoView + use<>> {
+    let (_, place) = about.in_reading_copy()?;
     let pointed = place.clone();
 
-    html::button()
-        .r#type("button")
-        .class("about")
-        .attr("title", speech::said("comments-show-in-the-text"))
-        .on(ev::click, move |_| {
-            if readings::view::lying_over_the_text() {
-                column.drawer.close();
-            }
-            readings::pointing::point_at(&pointed);
-        })
-        .child(piece_shown::what_about(place, column.work))
+    Some(
+        html::button()
+            .r#type("button")
+            .class("about")
+            .attr("title", speech::said("comments-show-in-the-text"))
+            .on(ev::click, move |_| {
+                if readings::view::lying_over_the_text() {
+                    column.drawer.close();
+                }
+                readings::pointing::point_at(&pointed);
+            })
+            .child(piece_shown::what_about(place, column.work)),
+    )
 }

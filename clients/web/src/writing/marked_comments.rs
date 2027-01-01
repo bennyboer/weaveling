@@ -3,7 +3,7 @@ use std::time::Duration;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::comments::model::{About, Comment, CommentId, ReadingCopyPlace};
+use crate::comments::model::{Comment, CommentId, ReadingCopyPlace};
 use crate::comments::pending::PendingHere;
 use crate::comments::under_the_mark::{MarkedPiece, Marks};
 use crate::projects::model::ProjectId;
@@ -57,8 +57,7 @@ impl MarkedComments {
 
     /// Opens the comments of the scene a piece was given on in the inspector.
     fn inspect(self, piece: &Comment) {
-        let About::ReadingCopy { place, .. } = &piece.about;
-        if let ReadingCopyPlace::Passage { scene, .. } = place {
+        if let Some((_, ReadingCopyPlace::Passage { scene, .. })) = piece.about.in_reading_copy() {
             self.desk.inspector.follow(Inspected::Scene(scene.clone()));
             self.desk.inspector.drawer().open();
         }
@@ -87,11 +86,16 @@ impl MarkedComments {
 
     /// The copy a piece was given in, its done mark, and what opens it in the inspector.
     fn actions(self, piece: Comment) -> impl IntoView {
-        let About::ReadingCopy { reading_copy, .. } = piece.about.clone();
+        let reading_copy = piece
+            .about
+            .in_reading_copy()
+            .map(|(reading_copy, _)| reading_copy.clone());
 
         (
             html::span().class("in-copy").child(move || {
-                self.named(&reading_copy)
+                reading_copy
+                    .as_ref()
+                    .and_then(|reading_copy| self.named(reading_copy))
                     .map(|name| speech::say_with("mark-card-in-copy", &[("copy", name.into())]))
             }),
             html::div().class("buttons").child((

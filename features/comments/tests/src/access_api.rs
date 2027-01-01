@@ -210,7 +210,7 @@ async fn a_deleted_reading_copy_takes_its_comments_with_it_drafts_and_all() {
         .into_iter()
         .filter_map(|piece| match piece.about {
             AboutDTO::ReadingCopy { reading_copy, .. } => Some(reading_copy),
-            AboutDTO::Comment { .. } => None,
+            AboutDTO::Comment { .. } | AboutDTO::LiveWork { .. } => None,
         })
         .collect();
     assert_eq!(left, ["copy_weft"]);

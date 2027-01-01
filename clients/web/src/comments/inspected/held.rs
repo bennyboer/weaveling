@@ -1,8 +1,8 @@
-use crate::comments::model::{About, Comment, ReadingCopyPlace};
+use crate::comments::model::Comment;
+use crate::comments::piece_shown::SeenBy;
 use crate::comments::service::Asked;
 use crate::outline::model::SectionId;
 use crate::projects::model::ProjectId;
-use crate::readings::reading_copies::ReadingCopyId;
 use crate::scenes::model::SceneId;
 
 /// What the inspector looks at, whose comments it shows: a scene, on it or a passage in it, or a section itself.
@@ -14,16 +14,11 @@ pub(super) enum Inspected {
 
 impl Inspected {
     /// Whether a piece is on what is inspected, as the comments asked for it finds it:
-    /// on the scene or a passage in it, or on the section itself.
+    /// on the scene or a passage in it, or on the section itself, in the live work or in a copy of it.
     pub(super) fn holds(&self, piece: &Comment) -> bool {
-        let About::ReadingCopy { place, .. } = &piece.about;
-        match (self, place) {
-            (
-                Self::Scene(scene),
-                ReadingCopyPlace::Scene(on) | ReadingCopyPlace::Passage { scene: on, .. },
-            ) => on == scene,
-            (Self::Section(section), ReadingCopyPlace::Section(on)) => on == section,
-            _ => false,
+        match self {
+            Self::Scene(scene) => piece.about.scene() == Some(scene),
+            Self::Section(section) => piece.about.section() == Some(section),
         }
     }
 
@@ -58,39 +53,17 @@ impl Inspected {
     }
 }
 
-/// The pieces shown: all of them while what is done is shown, else those not done.
-pub(super) fn shown_among(given: &[Comment], showing_done: bool) -> Vec<Comment> {
+/// The pieces shown: those seen by whoever is chosen, anyone where nobody is,
+/// all of them while what is done is shown, else those not done.
+pub(super) fn shown_among(
+    given: &[Comment],
+    showing_done: bool,
+    seen_by: Option<SeenBy>,
+) -> Vec<Comment> {
     given
         .iter()
         .filter(|piece| showing_done || !piece.done)
-        .cloned()
-        .collect()
-}
-
-/// The copies the pieces were given in, each once, in the order they first come.
-pub(super) fn reading_copies_of(pieces: &[Comment]) -> Vec<ReadingCopyId> {
-    let mut reading_copies: Vec<ReadingCopyId> = Vec::new();
-    for piece in pieces {
-        let About::ReadingCopy { reading_copy, .. } = &piece.about;
-        if !reading_copies.contains(reading_copy) {
-            reading_copies.push(reading_copy.clone());
-        }
-    }
-
-    reading_copies
-}
-
-/// The pieces given in one copy.
-pub(super) fn given_in(pieces: &[Comment], reading_copy: &ReadingCopyId) -> Vec<Comment> {
-    pieces
-        .iter()
-        .filter(|piece| {
-            let About::ReadingCopy {
-                reading_copy: given_in,
-                ..
-            } = &piece.about;
-            given_in == reading_copy
-        })
+        .filter(|piece| seen_by.is_none_or(|seen_by| SeenBy::of(piece) == seen_by))
         .cloned()
         .collect()
 }
@@ -100,7 +73,8 @@ mod tests {
     use time::OffsetDateTime;
 
     use super::*;
-    use crate::comments::model::{CommentId, Visibility};
+    use crate::comments::model::{About, CommentId, LiveWorkPlace, ReadingCopyPlace, Visibility};
+    use crate::readings::reading_copies::ReadingCopyId;
 
     fn on(place: ReadingCopyPlace) -> Comment {
         Comment {
@@ -144,14 +118,18 @@ mod tests {
         }
     }
 
-    fn in_reading_copy(id: &str, reading_copy: &str, done: bool) -> Comment {
+    fn given(id: &str, visibility: Visibility, done: bool) -> Comment {
         Comment {
             id: CommentId::from(id.to_owned()),
-            about: About::ReadingCopy {
-                reading_copy: ReadingCopyId::from(reading_copy.to_owned()),
-                place: ReadingCopyPlace::Whole,
-            },
+            visibility,
             done,
+            ..on(ReadingCopyPlace::Whole)
+        }
+    }
+
+    fn on_the_live_work(place: LiveWorkPlace) -> Comment {
+        Comment {
+            about: About::LiveWork(place),
             ..on(ReadingCopyPlace::Whole)
         }
     }
@@ -164,39 +142,71 @@ mod tests {
     fn what_is_done_is_shown_only_when_asked_for() {
         // given: a piece done and one not
         let given = [
-            in_reading_copy("done", "first", true),
-            in_reading_copy("open", "first", false),
+            given("done", Visibility::Members, true),
+            given("open", Visibility::Members, false),
         ];
 
         // expect: put away, only the one not done is shown
-        assert_eq!(named(&shown_among(&given, false)), ["open"]);
+        assert_eq!(named(&shown_among(&given, false, None)), ["open"]);
         // and: shown, both are
-        assert_eq!(named(&shown_among(&given, true)), ["done", "open"]);
+        assert_eq!(named(&shown_among(&given, true, None)), ["done", "open"]);
     }
 
     #[test]
-    fn pieces_are_grouped_by_their_copies_in_the_order_the_copies_first_come() {
-        // given: pieces in two copies, mixed
+    fn the_pieces_shown_are_those_seen_by_whoever_is_chosen_in_the_order_given() {
+        // given: pieces seen by the members, by the readers and by their writer alone, mixed
         let given = [
-            in_reading_copy("a", "second", false),
-            in_reading_copy("b", "first", false),
-            in_reading_copy("c", "second", false),
+            given("members", Visibility::Members, false),
+            given("private", Visibility::Private, false),
+            given("readers", Visibility::Readers, false),
+            given("also members", Visibility::Members, false),
         ];
 
-        // when: the copies are told, and what was given in one
-        let reading_copies = reading_copies_of(&given);
-        let in_second = given_in(&given, &ReadingCopyId::from("second".to_owned()));
-
-        // then: each copy comes once, where it first came
+        // expect: nobody chosen, all of them, as given
         assert_eq!(
-            reading_copies
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>(),
-            ["second", "first"]
+            named(&shown_among(&given, false, None)),
+            ["members", "private", "readers", "also members"]
         );
-        // and: a copy holds only what was given in it
-        assert_eq!(named(&in_second), ["a", "c"]);
+        // and: each choice, only those seen so
+        assert_eq!(
+            named(&shown_among(&given, false, Some(SeenBy::TheMembers))),
+            ["members", "also members"]
+        );
+        assert_eq!(
+            named(&shown_among(&given, false, Some(SeenBy::OnlyMe))),
+            ["private"]
+        );
+        assert_eq!(
+            named(&shown_among(&given, false, Some(SeenBy::TheReaders))),
+            ["readers"]
+        );
+    }
+
+    #[test]
+    fn what_is_inspected_holds_the_live_work_there_as_it_holds_its_copies() {
+        // given: a scene and a section inspected
+        let on_scene = Inspected::Scene(scene("harbour"));
+        let on_section = Inspected::Section(section("morning"));
+
+        // expect: the scene holds the live work's comments on it and on a passage in it
+        assert!(on_scene.holds(&on_the_live_work(LiveWorkPlace::Scene(scene("harbour")))));
+        assert!(on_scene.holds(&on_the_live_work(LiveWorkPlace::Passage {
+            scene: scene("harbour"),
+            quote: "boats".to_owned(),
+        })));
+        assert!(!on_scene.holds(&on_the_live_work(LiveWorkPlace::Scene(scene("market")))));
+        // and: the section holds the live work's comments on itself alone
+        assert!(
+            on_section.holds(&on_the_live_work(LiveWorkPlace::Section(section(
+                "morning"
+            ))))
+        );
+        assert!(
+            !on_section.holds(&on_the_live_work(LiveWorkPlace::Section(section(
+                "evening"
+            ))))
+        );
+        assert!(!on_section.holds(&on_the_live_work(LiveWorkPlace::Scene(scene("harbour")))));
     }
 
     #[test]
