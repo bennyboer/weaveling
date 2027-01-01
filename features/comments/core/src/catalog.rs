@@ -341,6 +341,9 @@ pub struct CataloguedComment {
     pub edited: bool,
     /// Whether the authors marked it done.
     pub done: bool,
+    /// Whether it lies in the project's trash. It is listed then only while replies wait on it,
+    /// saying nothing, and it is counted nowhere.
+    pub in_the_trash: bool,
 }
 
 impl CataloguedComment {
@@ -356,12 +359,20 @@ impl CataloguedComment {
     /// Whether it is left for the authors to work through: a comment given and not done yet.
     /// A comment for the readers is the authors' own, so it is never pending; one for its writer alone is pending for them.
     pub fn is_pending(&self) -> bool {
-        !self.is_draft() && !self.done && self.visibility != Visibility::Readers
+        !self.is_draft()
+            && !self.done
+            && !self.in_the_trash
+            && self.visibility != Visibility::Readers
     }
 
     /// Whether the agent finds it: a draft or a comment for its writer alone only by whoever wrote it.
     pub fn is_found_by(&self, agent: &Agent) -> bool {
         (!self.is_draft() && self.visibility != Visibility::Private) || &self.written_by == agent
+    }
+
+    /// Whether it counts as given: submitted and not in the trash.
+    pub fn is_given(&self) -> bool {
+        !self.is_draft() && !self.in_the_trash
     }
 
     /// Whom what it says mentions; nobody once it was erased.

@@ -7272,6 +7272,7 @@ dependencies = [
  "weaveling-readings-support",
  "weaveling-tombstones",
  "weaveling-transactions",
+ "weaveling-trash-keeping",
  "weaveling-words",
 ]
 
@@ -7370,6 +7371,7 @@ dependencies = [
  "weaveling-rebuilds-support",
  "weaveling-tombstones",
  "weaveling-transactions",
+ "weaveling-trash-keeping",
  "weaveling-wiring",
 ]
 
@@ -7396,6 +7398,7 @@ dependencies = [
  "weaveling-rebuilds-support",
  "weaveling-tombstones",
  "weaveling-transactions",
+ "weaveling-trash-keeping",
  "weaveling-wiring",
 ]
 

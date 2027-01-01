@@ -1150,3 +1150,100 @@ fn only_its_writer_changes_who_sees_a_comment_and_a_reply_only_as_its_thread() {
         Ok(vec![CommentEvent::VisibilityChanged(Visibility::Private)])
     );
 }
+
+fn into_the_trash(by: Deleter) -> CommentCommand {
+    CommentCommand::Trash {
+        until: DRAFTED_AT + Duration::days(30),
+        by,
+        replies: 2,
+    }
+}
+
+#[test]
+fn comments_given_goes_into_the_trash_telling_what_names_it_and_comes_back_out() {
+    // when: ada puts what ada gave into the trash, holding two replies
+    let events = given()
+        .decide(into_the_trash(Deleter::Writer), &ada())
+        .expect("trashing should succeed");
+
+    // then: it goes in until the time given, named by its words, on its copy, holding two replies
+    assert_eq!(
+        events,
+        [CommentEvent::Trashed {
+            until: DRAFTED_AT + Duration::days(30),
+            told: TrashedTold {
+                title: "Which boats?".to_owned(),
+                reading_copy: Some(ReadingCopyLink::from("copy_loom")),
+                reply: false,
+                replies: 2,
+                private: false,
+            },
+        }]
+    );
+    // and: once applied, it lies in the trash until then, its words kept
+    let trashed = decided(&given(), into_the_trash(Deleter::Writer), &ada())
+        .expect("trashing should succeed");
+    assert_eq!(
+        trashed.trashed_until(),
+        Some(DRAFTED_AT + Duration::days(30))
+    );
+    assert_eq!(trashed.text(), Some(&saying("Which boats?")));
+
+    // when: it is restored
+    let restored =
+        decided(&trashed, CommentCommand::Restore, &ada()).expect("restoring should succeed");
+
+    // then: it is out of the trash, as it was
+    assert!(!restored.is_trashed());
+    assert_eq!(restored.text(), Some(&saying("Which boats?")));
+}
+
+#[test]
+fn a_comment_in_the_trash_accepts_nothing_but_being_restored_deleted_or_erased() {
+    // given: what ada gave, in the trash
+    let trashed = decided(&given(), into_the_trash(Deleter::Owner), &bea())
+        .expect("an owner trashes what is given");
+
+    // when: it is marked done, reworded, and put into the trash again
+    let marked = trashed.decide(CommentCommand::MarkDone, &bea());
+    let reworded = trashed.decide(
+        CommentCommand::Reword {
+            text: saying("Hm."),
+            mentioned_as_guests: None,
+            thread_passage: None,
+        },
+        &ada(),
+    );
+    let again = trashed.decide(into_the_trash(Deleter::Writer), &ada());
+
+    // then: changes are refused, and trashing again changes nothing
+    assert_eq!(marked, Err(CommentRefused::Trashed));
+    assert_eq!(reworded, Err(CommentRefused::Trashed));
+    assert_eq!(again, Ok(vec![]));
+    // and: it is deleted for good, holding nothing of the trash any more, nor its snapshot
+    let deleted = decided(
+        &trashed,
+        CommentCommand::Delete(Deleter::System),
+        &Agent::System,
+    )
+    .expect("deleting for good should succeed");
+    assert!(deleted.is_deleted());
+    assert!(!deleted.is_trashed());
+    let CommentEvent::Snapshotted { trashed_until, .. } = trashed.snapshot() else {
+        panic!("a snapshot is snapshotted");
+    };
+    assert_eq!(trashed_until, Some(DRAFTED_AT + Duration::days(30)));
+}
+
+#[test]
+fn a_draft_never_goes_into_the_trash_and_only_what_is_in_it_is_restored() {
+    // when: ada puts her draft into the trash, bea puts ada's comment into it as its writer, and ada restores it while it is not in it
+    let draft = a_draft().decide(into_the_trash(Deleter::Writer), &ada());
+    let not_beas = given().decide(into_the_trash(Deleter::Writer), &bea());
+    let not_in_it = given().decide(CommentCommand::Restore, &ada());
+
+    // then: each is refused
+    assert_eq!(draft, Err(CommentRefused::DraftNotTrashed));
+    assert_eq!(not_beas, Err(CommentRefused::NotYours));
+    assert_eq!(not_in_it, Err(CommentRefused::NotTrashed));
+}

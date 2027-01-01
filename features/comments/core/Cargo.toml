@@ -20,6 +20,7 @@ eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", 
 ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling-ids" }
 transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
+trash-keeping = { version = "0.1.0", path = "../../../libraries/trash-keeping", package = "weaveling-trash-keeping" }
 words = { version = "0.1.0", path = "../../../libraries/words", package = "weaveling-words" }
 
 

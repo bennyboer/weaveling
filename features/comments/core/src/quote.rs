@@ -58,6 +58,32 @@ impl Quote {
     }
 }
 
+/// About this many characters of what a comment said name it in the trash; the rest is cut off.
+pub const TITLE_CHARS: usize = 80;
+
+/// What names a comment in the trash: its first line of its own words, without whom it mentions,
+/// cut to about `TITLE_CHARS` characters.
+pub fn title_of(text: &CommentText) -> String {
+    let said: String = Quote::of(text, None)
+        .said
+        .iter()
+        .filter_map(|stretch| match stretch {
+            Quoted::Text(text) => Some(text.as_str()),
+            Quoted::Mention(_) => None,
+        })
+        .collect();
+    let first = said
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default();
+
+    match first.char_indices().nth(TITLE_CHARS) {
+        Some((at, _)) => format!("{}\u{2026}", first[..at].trim_end()),
+        None => first.to_owned(),
+    }
+}
+
 fn push_text(said: &mut Vec<Quoted>, text: &str) {
     match said.last_mut() {
         Some(Quoted::Text(before)) => before.push_str(text),
@@ -169,5 +195,27 @@ mod tests {
         let cut = format!("{}\u{2026}", "a".repeat(Quote::MOST_CHARS));
         assert_eq!(quote.passage, Some(cut.clone()));
         assert_eq!(quote.said, vec![Quoted::Text(cut)]);
+    }
+
+    #[test]
+    fn a_comment_is_named_in_the_trash_by_its_first_line_of_own_words_cut_short() {
+        // given: a reply quoting what it answers, then a paragraph mentioning bea on a long first line, and a second line
+        let long = "b".repeat(100);
+        let comment = CommentText::new(vec![
+            CommentBlock::Quote(vec![text("What was said before.")]),
+            CommentBlock::Paragraph(vec![
+                CommentRun::Mention { who: bea() },
+                text(&format!("  {long}")),
+                CommentRun::Break,
+                text("and more"),
+            ]),
+        ])
+        .expect("a comment is fine");
+
+        // when: it is named
+        let title = crate::quote::title_of(&comment);
+
+        // then: it is the first line of its own words, without the mention, cut at 80 characters with an ellipsis
+        assert_eq!(title, format!("{}\u{2026}", "b".repeat(TITLE_CHARS)));
     }
 }

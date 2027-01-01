@@ -114,6 +114,7 @@ fn a_draft(about: About, written_at: i64) -> CataloguedComment {
         submitted_at: None,
         edited: false,
         done: false,
+        in_the_trash: false,
     }
 }
 
@@ -1090,6 +1091,122 @@ pub async fn a_piece_erased_keeps_its_place_without_its_words_and_is_among_no_gi
     );
 }
 
+fn in_the_trash(mut piece: CataloguedComment) -> CataloguedComment {
+    piece.in_the_trash = true;
+    piece
+}
+
+pub async fn a_comment_in_the_trash_keeps_its_place_only_while_replies_wait_on_it(
+    catalog: &Committing<'_, impl CommentCatalog>,
+) {
+    // given: two of ada's pieces on the loom copy, bea's reply on the first, and both pieces in the trash
+    let replied = submitted_at(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 1),
+        10,
+    );
+    let beas_reply = a_reply(&replied, 20);
+    let alone = submitted_at(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 2),
+        30,
+    );
+    kept(
+        catalog,
+        &[
+            &in_the_trash(replied.clone()),
+            &beas_reply,
+            &in_the_trash(alone),
+        ],
+    )
+    .await;
+
+    // then: only the piece bea's reply waits on is listed, and the reply is listed on it
+    assert_eq!(
+        submitted(catalog, &in_the_loom(), None, &Page::default()).await,
+        [replied.id]
+    );
+    let on_it = Asked {
+        subjects: Some(vec![on_the_piece(&replied)]),
+        ..Asked::default()
+    };
+    assert_eq!(
+        submitted(catalog, &on_it, None, &Page::default()).await,
+        [beas_reply.id]
+    );
+
+    // when: bea's reply goes into the trash too
+    kept(catalog, &[&in_the_trash(beas_reply)]).await;
+
+    // then: nothing waits on the piece any more, so neither is listed
+    assert_eq!(
+        submitted(catalog, &in_the_loom(), None, &Page::default()).await,
+        Vec::<CommentId>::new()
+    );
+    assert_eq!(
+        submitted(catalog, &on_it, None, &Page::default()).await,
+        Vec::<CommentId>::new()
+    );
+}
+
+pub async fn a_comment_in_the_trash_is_counted_nowhere_nor_pending_nor_among_givers(
+    catalog: &Committing<'_, impl CommentCatalog>,
+) {
+    // given: ada's piece on the loom copy in the trash, and bea's piece there
+    let adas = in_the_trash(submitted_at(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 1),
+        10,
+    ));
+    let beas = by(
+        submitted_at(
+            a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 2),
+            20,
+        ),
+        bea(),
+    );
+    kept(catalog, &[&adas, &beas]).await;
+    let copy = Subject::ReadingCopy(ReadingCopyLink::from("copy_loom"));
+
+    // when: ada counts the copy and asks what is pending in the project
+    let counted = catalog
+        .uncommitted()
+        .counted_on(std::slice::from_ref(&copy), &ada())
+        .await
+        .expect("counting should succeed");
+    let pending = catalog
+        .uncommitted()
+        .pending(&in_the_loom())
+        .await
+        .expect("asking should succeed");
+
+    // then: only bea's piece is counted, and pending
+    assert_eq!(
+        counted,
+        [Counted {
+            subject: copy.clone(),
+            submitted: 1,
+            not_done: 1,
+            your_drafts: 0,
+        }]
+    );
+    assert_eq!(pending.total, 1);
+    // and: only bea gave anything, in the project and on the copy
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .givers_in(&ProjectLink::from("project_loom"))
+            .await
+            .expect("asking should succeed"),
+        [bea()]
+    );
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .givers_on(&copy)
+            .await
+            .expect("asking should succeed"),
+        [bea()]
+    );
+}
+
 pub async fn what_a_writer_gave_is_found_in_batches_in_every_project_replies_and_all(
     catalog: &Committing<'_, impl CommentCatalog>,
 ) {
@@ -1315,6 +1432,7 @@ fn a_reply(to: &CataloguedComment, sent_at: i64) -> CataloguedComment {
         submitted_at: Some(at(sent_at)),
         edited: false,
         done: false,
+        in_the_trash: false,
     }
 }
 
@@ -1775,6 +1893,14 @@ macro_rules! comments_conformance_tests {
         $crate::comments_suite::comments_conformance_case!(
             $workbench,
             old_writer_tombstones_are_forgotten_oldest_first_and_no_more_than_asked
+        );
+        $crate::comments_suite::comments_conformance_case!(
+            $workbench,
+            a_comment_in_the_trash_keeps_its_place_only_while_replies_wait_on_it
+        );
+        $crate::comments_suite::comments_conformance_case!(
+            $workbench,
+            a_comment_in_the_trash_is_counted_nowhere_nor_pending_nor_among_givers
         );
     };
 }

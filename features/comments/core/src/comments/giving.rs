@@ -11,7 +11,7 @@ use crate::comments::{CommentsCore, ListedComment, limit};
 use crate::error::CommentsError;
 use crate::id::CommentId;
 use crate::link::ReadingCopyLink;
-use crate::piece::{CommentCommand, Deleter, Visibility};
+use crate::piece::{CommentCommand, Visibility};
 
 /// How many drafts and replies one account or guest may begin in each stretch of time, unless
 /// the operator says otherwise, so that someone let in cannot flood a project with comments.
@@ -111,7 +111,7 @@ impl CommentsCore {
             Some(root) => self.found(&root.to_string(), agent).await?,
             None => named,
         };
-        if root.is_draft() {
+        if root.is_draft() || root.in_the_trash {
             return Err(CommentsError::CommentNotThere);
         }
 
@@ -377,19 +377,6 @@ impl CommentsCore {
         };
 
         self.changed(piece.id, command, agent).await
-    }
-
-    /// Deletes a comment, for whoever wrote it, or for an owner of its project once it is given; its words are erased.
-    pub async fn delete(&self, comment: &str, agent: &Agent) -> Result<(), CommentsError> {
-        let piece = self.found(comment, agent).await?;
-        let deleter = if &piece.written_by == agent {
-            Deleter::Writer
-        } else {
-            self.assert_may(agent, Act::Manage, &piece.project, CommentsError::NotYours)
-                .await?;
-            Deleter::Owner
-        };
-        self.erase(piece.id, deleter, agent).await
     }
 }
 

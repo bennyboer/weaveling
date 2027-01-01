@@ -276,7 +276,7 @@ async fn whoever_wrote_a_comment_and_whoever_replied_is_told_of_the_replies_on_i
 }
 
 #[tokio::test]
-async fn a_comment_deleted_takes_the_watches_on_its_thread_with_it() {
+async fn a_comment_deleted_for_good_takes_the_watches_on_its_thread_with_it() {
     // given: the comments, otto's comment submitted, and bea having replied to it
     let comments = wiring::a_workbench().await;
     let _ = comments.events();
@@ -300,10 +300,8 @@ async fn a_comment_deleted_takes_the_watches_on_its_thread_with_it() {
         .expect("asking should succeed");
     assert_eq!(watching.len(), 2);
 
-    // when: otto deletes his comment
-    otto.delete(&format!("/comments/{}", comment.id))
-        .await
-        .assert_status(axum::http::StatusCode::NO_CONTENT);
+    // when: otto deletes his comment for good
+    support::deleted_for_good(&otto, &comment.id).await;
     comments.settle().await;
 
     // then: nobody watches its thread any more

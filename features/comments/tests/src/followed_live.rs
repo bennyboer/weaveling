@@ -72,6 +72,14 @@ async fn whoever_may_read_the_project_is_told_of_comments_given_there_as_it_chan
         .await
         .assert_status_no_content();
 
+    // then: bea is told it changed, as it went into the trash
+    assert_eq!(bea.frame().await["event"]["kind"], "changed");
+
+    // when: ada purges it from the trash
+    ada.post(&format!("/comments/{}/purge", given.id))
+        .await
+        .assert_status_no_content();
+
     // then: bea is told it is gone
     let frame = bea.frame().await;
     assert_eq!(frame["of"], given.id);
@@ -114,12 +122,11 @@ async fn a_reply_is_told_of_as_given_on_the_comment_it_replies_to() {
         json!({ "kind": "changed", "subject": on_the_comment })
     );
 
-    // when: otto deletes it
-    otto.delete(&format!("/comments/{}", reply.id))
-        .await
-        .assert_status_no_content();
+    // when: otto deletes it for good
+    support::deleted_for_good(&otto, &reply.id).await;
 
-    // then: bea is told it is gone from the comment
+    // then: bea is told it changed as it went into the trash, then that it is gone from the comment
+    assert_eq!(bea.frame().await["event"]["kind"], "changed");
     let frame = bea.frame().await;
     assert_eq!(frame["of"], reply.id);
     assert_eq!(

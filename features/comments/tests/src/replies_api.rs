@@ -257,7 +257,7 @@ async fn a_reply_is_never_marked_done_as_being_done_stays_with_its_comment() {
 }
 
 #[tokio::test]
-async fn a_comment_deleted_takes_its_replies_with_it() {
+async fn a_comment_deleted_for_good_takes_its_replies_with_it() {
     // given: ada's comment, with two replies
     let comments = wiring::a_workbench().await;
     let ada = support::as_(&comments, "account_ada");
@@ -266,10 +266,8 @@ async fn a_comment_deleted_takes_its_replies_with_it() {
     let first = replied(&bea, &root.id, "The fishing boats.").await;
     let second = replied(&ada, &root.id, "Thanks!").await;
 
-    // when: ada deletes her comment
-    ada.delete(&format!("/comments/{}", root.id))
-        .await
-        .assert_status(StatusCode::NO_CONTENT);
+    // when: ada deletes her comment for good
+    support::deleted_for_good(&ada, &root.id).await;
 
     // then: its replies are gone with it
     assert!(

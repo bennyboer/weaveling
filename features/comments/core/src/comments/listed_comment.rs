@@ -38,6 +38,8 @@ pub struct ListedComment {
     pub replied_to_by_others: bool,
     /// Whoever it mentions, as they are now.
     pub mentioned: HashMap<Mentioned, MentionedAs>,
+    /// Whether it lies in the project's trash, listed only for the replies waiting on it, saying nothing.
+    pub in_the_trash: bool,
 }
 
 /// Someone a piece mentions, as they are now: the name they go by, none once they are gone,
@@ -90,6 +92,7 @@ impl ListedComment {
             done: false,
             written_by: draft.written_by,
             written_at: draft.written_at,
+            in_the_trash: false,
         }
     }
 
@@ -134,6 +137,7 @@ impl ListedComment {
             done: piece.done,
             written_by: piece.written_by,
             written_at: piece.written_at,
+            in_the_trash: piece.in_the_trash,
         }
     }
 }

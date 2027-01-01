@@ -137,10 +137,8 @@ async fn a_piece_deleted_leaves_no_word_of_it_behind() {
     support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
     let boats = given(&ada).await.remove(0);
 
-    // when: ada deletes it
-    ada.delete(&format!("/comments/{}", boats.id))
-        .await
-        .assert_status(StatusCode::NO_CONTENT);
+    // when: ada deletes it for good
+    support::deleted_for_good(&ada, &boats.id).await;
 
     // then: its events collapsed into one snapshot, which holds neither the passage nor the comment
     let kept = events
@@ -269,11 +267,16 @@ async fn a_reply_heard_of_only_once_its_comment_was_deleted_is_erased_all_the_sa
         .await
         .json::<CommentDTO>();
 
-    // when: ada deletes the comment before the reply reaches the catalog, and what was published then settles
+    // when: ada deletes the comment for good before the reply reaches the catalog, and what was published then settles
+    let ada = Agent::Account(AccountId::from("account_ada"));
     comments
-        .delete(&boats.id, &Agent::Account(AccountId::from("account_ada")))
+        .delete(&boats.id, &ada)
         .await
         .expect("deleting should succeed");
+    comments
+        .purge_now(&boats.id, &ada)
+        .await
+        .expect("purging should succeed");
     comments.settle().await;
 
     // then: the reply is erased too, no word of it kept

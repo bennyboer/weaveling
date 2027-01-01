@@ -17,7 +17,9 @@ CREATE TABLE comments (
     written_at INTEGER NOT NULL,
     submitted_at INTEGER,
     edited INTEGER NOT NULL,
-    done INTEGER NOT NULL
+    done INTEGER NOT NULL,
+    -- Whether it lies in the project's trash, kept to be restored; it keeps its place only while replies wait on it.
+    in_the_trash INTEGER NOT NULL
 );
 
 -- Listed a page at a time in the order they were submitted, by project, by subject or by place.
@@ -33,9 +35,9 @@ CREATE INDEX comments_firsts_by_giver ON comments (project, written_by_kind, wri
 -- What is pending, counted without reading what is done, nor the replies, which are never pending,
 -- nor the comments for the readers, which are the authors' own; a comment for its writer alone is pending for them.
 CREATE INDEX comments_pending_by_place ON comments (project, place_kind, place_id)
-    WHERE submitted_at IS NOT NULL AND NOT done AND visibility <> 'readers' AND subject_kind <> 'comment';
+    WHERE submitted_at IS NOT NULL AND NOT done AND NOT in_the_trash AND visibility <> 'readers' AND subject_kind <> 'comment';
 CREATE INDEX comments_pending_by_subject ON comments (subject_kind, subject_id)
-    WHERE submitted_at IS NOT NULL AND NOT done AND visibility <> 'readers';
+    WHERE submitted_at IS NOT NULL AND NOT done AND NOT in_the_trash AND visibility <> 'readers';
 
 -- Whoever gave comments in a project, with their first piece submitted, so they are listed without reading all of it.
 CREATE TABLE givers (

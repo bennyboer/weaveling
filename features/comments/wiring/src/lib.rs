@@ -36,6 +36,7 @@ use rebuilds_support::{InMemoryRebuildRuns, RebuildLists, RebuildRuns, RebuildSt
 use tombstones::ForgetOldTombstones;
 use tombstones::{InMemoryTombstones, Tombstones};
 use transactions::Transactions;
+use trash_keeping::{InMemoryTrash, PurgeTheTrash, Trash};
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use wiring::EventSourced;
 use wiring::snapshots::Snapshotted;
@@ -128,6 +129,8 @@ pub struct Ports {
     pub watchers: Arc<dyn WatchCatalog>,
     /// The tombstones the feature lays, its own and those of what it remembers of other features.
     pub tombstones: Arc<dyn Tombstones>,
+    /// The trash the comments members delete wait in.
+    pub trash: Arc<dyn Trash>,
     pub transactions: Arc<dyn Transactions>,
     pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
@@ -150,6 +153,7 @@ pub fn core(ports: &Ports, context: &Context, teller: Teller<GivenCommentChanges
             watchers: ports.watchers.clone(),
             followers: Arc::new(TellingFollowers::new(teller)),
             tombstones: ports.tombstones.clone(),
+            trash: ports.trash.clone(),
             transactions: ports.transactions.clone(),
             throttles: ports.throttles.clone(),
         },
@@ -258,6 +262,12 @@ pub async fn wire(ports: &Ports, context: &Context) -> Result<Wired, Unprepared>
             Arc::new(SettlePendingDrafts {
                 comments: comments.clone(),
             }),
+            Arc::new(PurgeTheTrash::new(
+                "purge-the-comments-trash",
+                ports.trash.clone(),
+                Arc::new(comments.clone()),
+                context.clock.clone(),
+            )),
             Arc::new(ForgetOldTombstones::of(
                 "forget-old-comments-tombstones",
                 comments,
@@ -304,6 +314,7 @@ async fn kept_in_memory(
         InMemoryEventStore::enqueuing_to(outbox.clone(), comments_messaging::watches_message_for);
     let watchers = Arc::new(InMemoryWatchCatalog::new());
     let tombstones = Arc::new(tombstones);
+    let trash = Arc::new(InMemoryTrash::new());
     let join = |part: &str, store: Arc<dyn Snapshotted>| {
         wiring::snapshots::join(
             snapshots,
@@ -331,6 +342,7 @@ async fn kept_in_memory(
     join("guest-access", guest_access.clone())?;
     join("watchers", watchers.clone())?;
     join("tombstones", tombstones.clone())?;
+    join("trash", trash.clone())?;
 
     Ok(Ports {
         chore_leases: Arc::new(InMemoryChoreLeases::new()),
@@ -347,6 +359,7 @@ async fn kept_in_memory(
         watches: Arc::new(watches),
         watchers,
         tombstones,
+        trash,
         transactions: Arc::new(wiring::snapshots::transactions(snapshots)),
         heard: Heard::in_memory(CommentsFeature::NAME, context, snapshots).await?,
         outbox,
@@ -413,6 +426,7 @@ impl Feature for CommentsFeature {
             )),
             watchers: Arc::new(comments_catalog::PostgresWatchCatalog::new(pool.clone())),
             tombstones: Arc::new(tombstones::PostgresTombstones::new(pool.clone())),
+            trash: Arc::new(trash_keeping::PostgresTrash::new(pool.clone())),
             transactions,
             heard: Heard::on_postgres(Self::NAME, &pool, context).await?,
             outbox,
@@ -434,6 +448,7 @@ impl Feature for CommentsFeature {
             guests_support::postgres::migrations(),
             readings_support::postgres::migrations(),
             tombstones::postgres::migrations(),
+            trash_keeping::postgres::migrations(),
             rebuilds_support::postgres::migrations(),
         ]
         .into_iter()
@@ -484,6 +499,7 @@ impl Feature for CommentsFeature {
             )),
             watchers: Arc::new(comments_catalog::SqliteWatchCatalog::new(pool.clone())),
             tombstones: Arc::new(tombstones::SqliteTombstones::new(pool.clone())),
+            trash: Arc::new(trash_keeping::SqliteTrash::new(pool.clone())),
             transactions,
             heard: Heard::on_sqlite(Self::NAME, &pool, context).await?,
             outbox,
@@ -505,6 +521,7 @@ impl Feature for CommentsFeature {
             guests_support::sqlite::migrations(),
             readings_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
+            trash_keeping::sqlite::migrations(),
             rebuilds_support::sqlite::migrations(),
         ]
         .into_iter()

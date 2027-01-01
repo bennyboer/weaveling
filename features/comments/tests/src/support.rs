@@ -100,6 +100,18 @@ pub async fn on_the_copy(server: &TestServer) -> Vec<CommentDTO> {
     seen
 }
 
+/// Deletes a piece for good, as its writer or an owner: into the trash, then purged from it.
+pub async fn deleted_for_good(server: &TestServer, piece: &str) {
+    server
+        .delete(&format!("/comments/{piece}"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    server
+        .post(&format!("/comments/{piece}/purge"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+}
+
 pub fn refusal(response: &TestResponse) -> Value {
     response.json::<Value>()["type"].clone()
 }

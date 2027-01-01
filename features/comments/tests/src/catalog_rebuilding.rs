@@ -83,6 +83,7 @@ fn a_stray_piece() -> CataloguedComment {
         submitted_at: None,
         edited: false,
         done: false,
+        in_the_trash: false,
     }
 }
 

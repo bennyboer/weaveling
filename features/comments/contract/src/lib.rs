@@ -25,6 +25,10 @@ pub const SUBMITTED: &str = "comment.submitted";
 pub const VISIBILITY_CHANGED: &str = "comment.visibility-changed";
 pub const MARKED_DONE: &str = "comment.marked-done";
 pub const MARKED_NOT_DONE: &str = "comment.marked-not-done";
+/// A comment went into the project's trash, with what the trash lists it by.
+pub const TRASHED: &str = "comment.trashed";
+/// A comment came out of the trash, back where it was.
+pub const RESTORED: &str = "comment.restored";
 pub const DELETED: &str = "comment.deleted";
 /// A piece's words and writer were taken away as its writer left; it keeps its place, its replies with it.
 pub const ERASED: &str = "comment.erased";
@@ -54,6 +58,24 @@ pub enum CommentEventDTO {
     MarkedDone,
     #[serde(rename = "MARKED_NOT_DONE")]
     MarkedNotDone,
+    /// It went into the project's trash until the time told, in RFC 3339. What the trash lists it by goes with it:
+    /// the start of what it said, the reading copy it was given on, whether it replies to another,
+    /// how many replies wait with it, and whether its writer alone saw it, who alone finds it listed then.
+    #[serde(rename = "TRASHED")]
+    Trashed {
+        until: String,
+        title: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reading_copy: Option<String>,
+        #[serde(default)]
+        reply: bool,
+        #[serde(default)]
+        replies: u32,
+        #[serde(default)]
+        private: bool,
+    },
+    #[serde(rename = "RESTORED")]
+    Restored,
     #[serde(rename = "DELETED")]
     Deleted,
     #[serde(rename = "ERASED")]

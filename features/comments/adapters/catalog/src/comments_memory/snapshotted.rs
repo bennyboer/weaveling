@@ -30,6 +30,8 @@ struct WrittenPiece {
     submitted_at: Option<OffsetDateTime>,
     edited: bool,
     done: bool,
+    #[serde(default)]
+    in_the_trash: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -121,6 +123,7 @@ fn written_piece(piece: &CataloguedComment) -> WrittenPiece {
         submitted_at: piece.submitted_at,
         edited: piece.edited,
         done: piece.done,
+        in_the_trash: piece.in_the_trash,
     }
 }
 
@@ -140,5 +143,6 @@ fn read_piece(written: WrittenPiece) -> Result<CataloguedComment, Unreadable> {
         submitted_at: written.submitted_at,
         edited: written.edited,
         done: written.done,
+        in_the_trash: written.in_the_trash,
     })
 }

@@ -39,6 +39,8 @@ mod submitting_api;
 #[cfg(test)]
 mod support;
 #[cfg(test)]
+mod trashing_api;
+#[cfg(test)]
 mod visibility_api;
 #[cfg(test)]
 mod watching_api;

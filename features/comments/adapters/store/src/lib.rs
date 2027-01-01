@@ -11,7 +11,8 @@ use std::str::FromStr;
 use comments_core::{
     About, BlockPath, CommentBlock, CommentEvent, CommentId, CommentRun, CommentText, GuestGiver,
     Mentioned, MentionedReader, ProjectLink, Quote, Quoted, ReadingCopyLink, ReadingCopyPlace,
-    SceneLink, SectionLink, SharedSubject, Subject, Submission, SubmissionId, Visibility, Watcher,
+    SceneLink, SectionLink, SharedSubject, Subject, Submission, SubmissionId, TrashedTold,
+    Visibility, Watcher,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -90,6 +91,11 @@ enum StoredCommentEvent {
     },
     MarkedDone,
     MarkedNotDone,
+    Trashed {
+        until: String,
+        told: StoredTrashedTold,
+    },
+    Restored,
     Deleted,
     Erased,
     Mentioned {
@@ -111,7 +117,44 @@ enum StoredCommentEvent {
         done: bool,
         deleted: bool,
         erased: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trashed_until: Option<String>,
     },
+}
+
+/// What the trash was told of a comment going into it, as stored.
+#[derive(Serialize, Deserialize)]
+struct StoredTrashedTold {
+    title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reading_copy: Option<String>,
+    reply: bool,
+    replies: u32,
+    private: bool,
+}
+
+impl From<&TrashedTold> for StoredTrashedTold {
+    fn from(told: &TrashedTold) -> Self {
+        Self {
+            title: told.title.clone(),
+            reading_copy: told.reading_copy.as_ref().map(ToString::to_string),
+            reply: told.reply,
+            replies: told.replies,
+            private: told.private,
+        }
+    }
+}
+
+impl From<StoredTrashedTold> for TrashedTold {
+    fn from(stored: StoredTrashedTold) -> Self {
+        Self {
+            title: stored.title,
+            reading_copy: stored.reading_copy.map(ReadingCopyLink::from),
+            reply: stored.reply,
+            replies: stored.replies,
+            private: stored.private,
+        }
+    }
 }
 
 /// Who sees a piece, as stored.
@@ -592,6 +635,11 @@ impl From<&CommentEvent> for StoredCommentEvent {
             },
             CommentEvent::MarkedDone => Self::MarkedDone,
             CommentEvent::MarkedNotDone => Self::MarkedNotDone,
+            CommentEvent::Trashed { until, told } => Self::Trashed {
+                until: text::to_text(*until),
+                told: StoredTrashedTold::from(told),
+            },
+            CommentEvent::Restored => Self::Restored,
             CommentEvent::Deleted => Self::Deleted,
             CommentEvent::Erased => Self::Erased,
             CommentEvent::Mentioned { readers, quote } => Self::Mentioned {
@@ -610,6 +658,7 @@ impl From<&CommentEvent> for StoredCommentEvent {
                 done,
                 deleted,
                 erased,
+                trashed_until,
             } => Self::Snapshotted {
                 project: project.to_string(),
                 about: about.as_ref().map(StoredAbout::from),
@@ -622,6 +671,7 @@ impl From<&CommentEvent> for StoredCommentEvent {
                 done: *done,
                 deleted: *deleted,
                 erased: *erased,
+                trashed_until: trashed_until.map(text::to_text),
             },
         }
     }
@@ -665,6 +715,11 @@ impl TryFrom<StoredCommentEvent> for CommentEvent {
             }
             StoredCommentEvent::MarkedDone => Self::MarkedDone,
             StoredCommentEvent::MarkedNotDone => Self::MarkedNotDone,
+            StoredCommentEvent::Trashed { until, told } => Self::Trashed {
+                until: moment(&until)?,
+                told: TrashedTold::from(told),
+            },
+            StoredCommentEvent::Restored => Self::Restored,
             StoredCommentEvent::Deleted => Self::Deleted,
             StoredCommentEvent::Erased => Self::Erased,
             StoredCommentEvent::Mentioned { readers, quote } => Self::Mentioned {
@@ -683,6 +738,7 @@ impl TryFrom<StoredCommentEvent> for CommentEvent {
                 done,
                 deleted,
                 erased,
+                trashed_until,
             } => Self::Snapshotted {
                 project: ProjectLink::from(project),
                 about: about.map(About::try_from).transpose()?,
@@ -695,6 +751,7 @@ impl TryFrom<StoredCommentEvent> for CommentEvent {
                 done,
                 deleted,
                 erased,
+                trashed_until: maybe_moment(trashed_until.as_deref())?,
             },
         })
     }
@@ -788,6 +845,17 @@ mod tests {
             CommentEvent::VisibilityChanged(Visibility::Private),
             CommentEvent::MarkedDone,
             CommentEvent::MarkedNotDone,
+            CommentEvent::Trashed {
+                until: AT + Duration::days(30),
+                told: TrashedTold {
+                    title: "Which boats?".to_owned(),
+                    reading_copy: Some(ReadingCopyLink::from("copy_loom")),
+                    reply: false,
+                    replies: 2,
+                    private: true,
+                },
+            },
+            CommentEvent::Restored,
             CommentEvent::Deleted,
             CommentEvent::Erased,
             CommentEvent::Mentioned {
@@ -846,6 +914,7 @@ mod tests {
                 done: true,
                 deleted: false,
                 erased: false,
+                trashed_until: None,
             });
         }
 
@@ -871,6 +940,7 @@ mod tests {
             done: false,
             deleted: false,
             erased: false,
+            trashed_until: None,
         });
 
         // and: an erased piece's snapshot, which holds what it is about but no words and no writer
@@ -886,6 +956,7 @@ mod tests {
             done: true,
             deleted: false,
             erased: true,
+            trashed_until: None,
         });
 
         // and: a deleted piece's snapshot, which holds no words
@@ -901,6 +972,7 @@ mod tests {
             done: false,
             deleted: true,
             erased: false,
+            trashed_until: None,
         });
 
         // expect: each reads back as it was kept

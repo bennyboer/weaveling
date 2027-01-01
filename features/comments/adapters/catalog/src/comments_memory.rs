@@ -14,6 +14,16 @@ mod snapshotted;
 #[cfg(test)]
 mod snapshotted_tests;
 
+/// Whether a reply the reader may see, given and not in the trash, waits on a piece.
+fn replies_wait_on(pieces: &[CataloguedComment], piece: &CataloguedComment, asked: &Asked) -> bool {
+    pieces.iter().any(|reply| {
+        reply.about.subject() == Subject::Comment(piece.id)
+            && reply.is_given()
+            && (reply.visibility != Visibility::Private
+                || asked.read_by.as_ref() == Some(&reply.written_by))
+    })
+}
+
 #[derive(Debug, Default)]
 pub struct InMemoryCommentCatalog {
     pieces: Arc<RwLock<Vec<CataloguedComment>>>,
@@ -154,13 +164,15 @@ impl CommentCatalog for InMemoryCommentCatalog {
         status: Option<Status>,
         page: &Page,
     ) -> Result<Vec<CataloguedComment>, CatalogError> {
-        let mut found: Vec<CataloguedComment> = self
-            .read()
+        let pieces = self.read();
+        let mut found: Vec<CataloguedComment> = pieces
             .iter()
             .filter(|piece| {
                 !piece.is_draft()
                     && asked.holds(piece)
                     && status.is_none_or(|status| status.holds(piece))
+                    && (!piece.in_the_trash
+                        || crate::comments_memory::replies_wait_on(&pieces, piece, asked))
             })
             .cloned()
             .collect();
@@ -314,7 +326,7 @@ impl CommentCatalog for InMemoryCommentCatalog {
         let mut given: Vec<&CataloguedComment> = pieces
             .iter()
             .filter(|piece| {
-                !piece.is_draft()
+                piece.is_given()
                     && !piece.is_erased()
                     && piece.visibility != Visibility::Private
                     && !piece.about.subject().is_comment()
@@ -344,7 +356,7 @@ impl CommentCatalog for InMemoryCommentCatalog {
             .filter(|given| {
                 pieces.iter().any(|reply| {
                     reply.about.subject() == Subject::Comment(given.id)
-                        && !reply.is_draft()
+                        && reply.is_given()
                         && !reply.is_erased()
                         && reply.visibility != Visibility::Private
                         && reply.written_by != given.written_by
@@ -363,7 +375,7 @@ impl CommentCatalog for InMemoryCommentCatalog {
             .collect();
         let mut givers: Vec<Agent> = Vec::new();
         for piece in pieces.iter().filter(|piece| {
-            !piece.is_draft()
+            piece.is_given()
                 && !piece.is_erased()
                 && piece.visibility != Visibility::Private
                 && (piece.about.subject() == *subject || threads.contains(&piece.about.subject()))
@@ -397,7 +409,7 @@ impl CommentCatalog for InMemoryCommentCatalog {
                     .collect();
 
                 Counted {
-                    submitted: on.iter().filter(|piece| !piece.is_draft()).count(),
+                    submitted: on.iter().filter(|piece| piece.is_given()).count(),
                     not_done: on.iter().filter(|piece| piece.is_pending()).count(),
                     your_drafts: on
                         .iter()

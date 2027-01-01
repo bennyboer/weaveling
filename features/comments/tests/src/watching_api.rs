@@ -348,13 +348,13 @@ async fn a_copy_made_and_deleted_before_its_making_is_heard_is_watched_by_nobody
 
 #[tokio::test]
 async fn a_thread_deleted_before_a_piece_in_it_is_heard_is_watched_by_nobody() {
-    // given: the comments, and bea's comment, deleted
+    // given: the comments, and bea's comment, deleted for good
     let comments = wiring::a_workbench().await;
     let bea = support::as_(&comments, "account_bea");
     let comment =
         support::drafted(&bea, support::a_passage(), support::saying("Which boats?")).await;
     support::submitting_on(&bea, READING_COPY).await;
-    bea.delete(&format!("/comments/{}", comment.id)).await;
+    support::deleted_for_good(&bea, &comment.id).await;
     let thread = CommentId::from_str(&comment.id).expect("an id the comments gave");
 
     // when: her watching its thread is asked for only now, as a late submission would

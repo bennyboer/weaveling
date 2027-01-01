@@ -11,6 +11,7 @@ use thiserror::Error;
 use time::Duration;
 use tombstones::TombstonesError;
 use transactions::{Failure, LostRace};
+use trash_keeping::TrashError;
 
 use crate::catalog::CatalogError;
 use crate::comment::InvalidCommentText;
@@ -80,6 +81,8 @@ pub enum CommentsError {
     Catalog(#[from] CatalogError),
     #[error(transparent)]
     Tombstones(#[from] TombstonesError),
+    #[error(transparent)]
+    Trash(#[from] TrashError),
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
     #[error(transparent)]
@@ -94,7 +97,8 @@ pub enum CommentsError {
     Throttles(#[from] ThrottlesError),
 }
 
-/// The aggregate's refusals as the comments feature tells them: a piece deleted, not there yet or not yet given is not there.
+/// The aggregate's refusals as the comments feature tells them: a piece deleted, not there yet, not yet given,
+/// in the trash for anything but being restored, or not in it to be restored, is not there.
 impl From<ServiceError<CommentRefused>> for CommentsError {
     fn from(failure: ServiceError<CommentRefused>) -> Self {
         match failure {
@@ -112,7 +116,10 @@ impl From<ServiceError<CommentRefused>> for CommentsError {
             ServiceError::Refused(
                 CommentRefused::NotSubmitted
                 | CommentRefused::Deleted
-                | CommentRefused::NotDraftedYet,
+                | CommentRefused::NotDraftedYet
+                | CommentRefused::Trashed
+                | CommentRefused::NotTrashed
+                | CommentRefused::DraftNotTrashed,
             )
             | ServiceError::NotFound { .. } => CommentsError::CommentNotThere,
             other => CommentsError::Events(other),

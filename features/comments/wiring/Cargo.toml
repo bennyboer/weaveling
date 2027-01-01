@@ -18,6 +18,7 @@ outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "wea
 rebuilds-support = { version = "0.1.0", path = "../../../libraries/rebuilds-support", package = "weaveling-rebuilds-support" }
 transactions = { version = "0.1.0", path = "../../../libraries/transactions", package = "weaveling-transactions" }
 tombstones = { version = "0.1.0", path = "../../../libraries/tombstones", package = "weaveling-tombstones" }
+trash-keeping = { version = "0.1.0", path = "../../../libraries/trash-keeping", package = "weaveling-trash-keeping" }
 limits = { version = "0.1.0", path = "../../../libraries/limits", package = "weaveling-limits" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 
@@ -28,5 +29,5 @@ comments-rest = { version = "0.1.0", path = "../adapters/rest", package = "weave
 comments-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-comments-messaging" }
 
 [features]
-postgres = ["rebuilds-support/postgres", "dep:sqlx", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "comments-catalog/postgres", "transactions/postgres", "accounts-support/postgres", "guests-support/postgres", "readings-support/postgres", "tombstones/postgres", "limits/postgres"]
-sqlite = ["rebuilds-support/sqlite", "dep:sqlx", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "comments-catalog/sqlite", "transactions/sqlite", "accounts-support/sqlite", "guests-support/sqlite", "readings-support/sqlite", "tombstones/sqlite", "limits/sqlite"]
+postgres = ["rebuilds-support/postgres", "dep:sqlx", "wiring/postgres", "chores/postgres", "eventsourcing/postgres", "outbox/postgres", "comments-catalog/postgres", "transactions/postgres", "accounts-support/postgres", "guests-support/postgres", "readings-support/postgres", "tombstones/postgres", "limits/postgres", "trash-keeping/postgres"]
+sqlite = ["rebuilds-support/sqlite", "dep:sqlx", "wiring/sqlite", "chores/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "comments-catalog/sqlite", "transactions/sqlite", "accounts-support/sqlite", "guests-support/sqlite", "readings-support/sqlite", "tombstones/sqlite", "limits/sqlite", "trash-keeping/sqlite"]

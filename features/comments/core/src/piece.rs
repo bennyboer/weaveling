@@ -29,6 +29,8 @@ const ERASED: EventName = EventName::of("ERASED");
 const MENTIONED: EventName = EventName::of("MENTIONED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 const VISIBILITY_CHANGED: EventName = EventName::of("VISIBILITY_CHANGED");
+const TRASHED: EventName = EventName::of("TRASHED");
+const RESTORED: EventName = EventName::of("RESTORED");
 
 /// Who sees a comment: the members of the project, every reader of the reading copy it is on, guests too,
 /// which only the authors write for, or its writer alone, which only a member writes.
@@ -83,6 +85,15 @@ pub enum CommentCommand {
     },
     MarkDone,
     MarkNotDone,
+    /// Puts it into the project's trash until the time given, by whoever could delete it,
+    /// telling how many replies it holds, which wait with it.
+    Trash {
+        until: OffsetDateTime,
+        by: Deleter,
+        replies: u32,
+    },
+    /// Takes it out of the trash, back where it was, its words and its replies with it.
+    Restore,
     Delete(Deleter),
     /// Takes its words and its writer away as its writer leaves, asking for their comments to go,
     /// as the system; it keeps its place, so the replies on it still read.
@@ -206,6 +217,13 @@ pub enum CommentEvent {
     VisibilityChanged(Visibility),
     MarkedDone,
     MarkedNotDone,
+    /// It went into the project's trash until the time given, as told to whoever lists the trash.
+    Trashed {
+        until: OffsetDateTime,
+        told: TrashedTold,
+    },
+    /// It came out of the trash, back where it was.
+    Restored,
     Deleted,
     /// Its words and its writer were taken away as its writer left; it keeps what it is about.
     Erased,
@@ -231,7 +249,20 @@ pub enum CommentEvent {
         done: bool,
         deleted: bool,
         erased: bool,
+        trashed_until: Option<OffsetDateTime>,
     },
+}
+
+/// What is told of a comment going into the trash, so the trash can list it: the start of what it said,
+/// the reading copy it was given on, whether it replies to another, how many replies wait with it,
+/// and whether its writer alone saw it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TrashedTold {
+    pub title: String,
+    pub reading_copy: Option<ReadingCopyLink>,
+    pub reply: bool,
+    pub replies: u32,
+    pub private: bool,
 }
 
 /// A comment: what someone says about something in a project, a draft only they see until they submit it.
@@ -264,6 +295,7 @@ pub struct Comment {
     done: bool,
     deleted: bool,
     erased: bool,
+    trashed_until: Option<OffsetDateTime>,
 }
 
 /// What a piece is about, as long as it is not deleted, and what it says, as long as it is not erased either.
@@ -306,6 +338,12 @@ pub enum CommentRefused {
     ReplyNotMarked,
     #[error("a reply is seen as the comment it replies to, and changes only with it")]
     ReplyFollowsItsThread,
+    #[error("a comment in the trash accepts no changes but being restored or deleted for good")]
+    Trashed,
+    #[error("a comment not in the trash cannot be restored")]
+    NotTrashed,
+    #[error("a draft is deleted for good, never put into the trash")]
+    DraftNotTrashed,
 }
 
 impl Comment {
@@ -355,6 +393,36 @@ impl Comment {
 
     pub fn is_deleted(&self) -> bool {
         self.deleted
+    }
+
+    /// Whether it lies in the project's trash.
+    pub fn is_trashed(&self) -> bool {
+        self.trashed_until.is_some()
+    }
+
+    /// Until when it lies in the trash, if it does.
+    pub fn trashed_until(&self) -> Option<OffsetDateTime> {
+        self.trashed_until
+    }
+
+    /// What the trash is told of it as it goes in, holding so many replies.
+    fn told_as_trashed(&self, replies: u32) -> TrashedTold {
+        TrashedTold {
+            title: self.text().map(crate::quote::title_of).unwrap_or_default(),
+            reading_copy: self.about().and_then(crate::comments::reading_copy_of),
+            reply: self.is_reply(),
+            replies,
+            private: self.tells_nobody(),
+        }
+    }
+
+    fn assert_may_be_deleted(&self, by: Deleter, agent: &Agent) -> Result<(), CommentRefused> {
+        match by {
+            Deleter::Writer => self.assert_by_its_writer(agent),
+            Deleter::Owner => self.assert_submitted(),
+            Deleter::System => Ok(()),
+            Deleter::DraftSweep => self.assert_still_a_draft(),
+        }
     }
 
     /// Whether its words and its writer were taken away as its writer left; it still holds its place.
@@ -443,6 +511,8 @@ impl Event for CommentEvent {
             Self::VisibilityChanged(_) => VISIBILITY_CHANGED,
             Self::MarkedDone => MARKED_DONE,
             Self::MarkedNotDone => MARKED_NOT_DONE,
+            Self::Trashed { .. } => TRASHED,
+            Self::Restored => RESTORED,
             Self::Deleted => DELETED,
             Self::Erased => ERASED,
             Self::Mentioned { .. } => MENTIONED,
@@ -550,6 +620,7 @@ impl Aggregate for Comment {
                 done: false,
                 deleted: false,
                 erased: false,
+                trashed_until: None,
             }),
             CommentEvent::Snapshotted {
                 project,
@@ -563,6 +634,7 @@ impl Aggregate for Comment {
                 done,
                 deleted,
                 erased,
+                trashed_until,
             } => Some(Self {
                 project: project.clone(),
                 visibility: *visibility,
@@ -574,6 +646,7 @@ impl Aggregate for Comment {
                 done: *done,
                 deleted: *deleted,
                 erased: *erased,
+                trashed_until: *trashed_until,
             }),
             _ => None,
         }
@@ -586,6 +659,9 @@ impl Aggregate for Comment {
     ) -> Result<Vec<CommentEvent>, CommentRefused> {
         if self.deleted {
             return Err(CommentRefused::Deleted);
+        }
+        if self.is_trashed() {
+            return self.decide_in_the_trash(command, agent);
         }
 
         match command {
@@ -689,13 +765,20 @@ impl Aggregate for Comment {
 
                 Ok(vec![CommentEvent::MarkedNotDone])
             }
-            CommentCommand::Delete(by) => {
-                match by {
-                    Deleter::Writer => self.assert_by_its_writer(agent)?,
-                    Deleter::Owner => self.assert_submitted()?,
-                    Deleter::System => {}
-                    Deleter::DraftSweep => self.assert_still_a_draft()?,
+            CommentCommand::Trash { until, by, replies } => {
+                self.assert_may_be_deleted(by, agent)?;
+                if self.is_draft() {
+                    return Err(CommentRefused::DraftNotTrashed);
                 }
+
+                Ok(vec![CommentEvent::Trashed {
+                    until,
+                    told: self.told_as_trashed(replies),
+                }])
+            }
+            CommentCommand::Restore => Err(CommentRefused::NotTrashed),
+            CommentCommand::Delete(by) => {
+                self.assert_may_be_deleted(by, agent)?;
 
                 Ok(vec![CommentEvent::Deleted])
             }
@@ -723,9 +806,12 @@ impl Aggregate for Comment {
             CommentEvent::VisibilityChanged(to) => self.visibility = *to,
             CommentEvent::MarkedDone => self.done = true,
             CommentEvent::MarkedNotDone => self.done = false,
+            CommentEvent::Trashed { until, .. } => self.trashed_until = Some(*until),
+            CommentEvent::Restored => self.trashed_until = None,
             CommentEvent::Deleted => {
                 self.deleted = true;
                 self.words = None;
+                self.trashed_until = None;
             }
             CommentEvent::Erased => {
                 self.erased = true;
@@ -747,6 +833,7 @@ impl Aggregate for Comment {
                 done,
                 deleted,
                 erased,
+                trashed_until,
             } => {
                 self.project = project.clone();
                 self.visibility = *visibility;
@@ -758,6 +845,7 @@ impl Aggregate for Comment {
                 self.done = *done;
                 self.deleted = *deleted;
                 self.erased = *erased;
+                self.trashed_until = *trashed_until;
             }
         }
     }
@@ -779,6 +867,35 @@ impl Aggregate for Comment {
             done: self.done,
             deleted: self.deleted,
             erased: self.erased,
+            trashed_until: self.trashed_until,
+        }
+    }
+}
+
+impl Comment {
+    /// What may happen to it while it lies in the trash: being restored, deleted for good, or erased as its writer left;
+    /// put into the trash again, it stays until the time it was given first.
+    fn decide_in_the_trash(
+        &self,
+        command: CommentCommand,
+        agent: &Agent,
+    ) -> Result<Vec<CommentEvent>, CommentRefused> {
+        match command {
+            CommentCommand::Trash { .. } => Ok(vec![]),
+            CommentCommand::Restore => Ok(vec![CommentEvent::Restored]),
+            CommentCommand::Delete(by) => {
+                self.assert_may_be_deleted(by, agent)?;
+
+                Ok(vec![CommentEvent::Deleted])
+            }
+            CommentCommand::Erase => {
+                if self.erased {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![CommentEvent::Erased])
+            }
+            _ => Err(CommentRefused::Trashed),
         }
     }
 }

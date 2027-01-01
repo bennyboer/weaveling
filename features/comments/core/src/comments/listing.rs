@@ -28,7 +28,22 @@ impl CataloguedComment {
             submitted_at: piece.submitted_at(),
             edited: piece.is_edited(),
             done: piece.is_done(),
+            in_the_trash: piece.is_trashed(),
         })
+    }
+
+    /// The piece as anyone finds it listed: one in the trash says nothing and names nobody,
+    /// as it keeps its place only for the replies waiting on it.
+    fn listed_as_seen(self) -> Self {
+        if !self.in_the_trash {
+            return self;
+        }
+
+        Self {
+            text: None,
+            written_by: Agent::System,
+            ..self
+        }
     }
 }
 
@@ -104,6 +119,10 @@ impl CommentsCore {
         &self,
         pieces: Vec<CataloguedComment>,
     ) -> Result<Vec<ListedComment>, CommentsError> {
+        let pieces: Vec<CataloguedComment> = pieces
+            .into_iter()
+            .map(CataloguedComment::listed_as_seen)
+            .collect();
         let mentioned: Vec<Agent> = pieces
             .iter()
             .flat_map(CataloguedComment::mentioned)

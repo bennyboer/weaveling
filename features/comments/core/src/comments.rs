@@ -20,6 +20,7 @@ mod remembered;
 mod seeing;
 mod status;
 pub(crate) mod sweeping;
+mod trashing;
 mod watching;
 
 use std::sync::Arc;
@@ -34,6 +35,7 @@ use limits::{RateLimit, RateLimiter, Throttles};
 use readings_support::{KnownReadingCopies, ReadingCopyOpenings};
 use tombstones::Tombstones;
 use transactions::Transactions;
+use trash_keeping::Trash;
 
 use crate::about::{About, Subject};
 use crate::catalog::{
@@ -88,6 +90,8 @@ pub struct CommentsStores {
     pub watchers: Arc<dyn WatchCatalog>,
     pub followers: Arc<dyn CommentsFollowers>,
     pub tombstones: Arc<dyn Tombstones>,
+    /// The trash the comments members delete wait in, to be restored for a while.
+    pub trash: Arc<dyn Trash>,
     pub transactions: Arc<dyn Transactions>,
     /// Counts the comments each account or guest gives, so they wait once they gave too much.
     pub throttles: Arc<dyn Throttles>,
@@ -157,6 +161,7 @@ pub struct CommentsCore {
     pub(crate) watch_store: Arc<dyn EventStore<WatchesEvent>>,
     pub(crate) watchers: Arc<dyn WatchCatalog>,
     pub(crate) tombstones: Arc<dyn Tombstones>,
+    pub(crate) trash: Arc<dyn Trash>,
     pub(crate) transactions: Arc<dyn Transactions>,
     pub(crate) access: AccessAuthorizer,
     pub(crate) authorizer: Arc<dyn Authorizer>,
@@ -180,6 +185,7 @@ impl CommentsCore {
             watchers,
             followers,
             tombstones,
+            trash,
             transactions,
             throttles,
         } = stores;
@@ -209,6 +215,7 @@ impl CommentsCore {
             watch_store: watches,
             watchers,
             tombstones,
+            trash,
             transactions,
             access,
             authorizer,

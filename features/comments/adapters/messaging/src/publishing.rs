@@ -89,6 +89,15 @@ fn to_event_dto(event: &CommentEvent) -> Option<CommentEventDTO> {
         CommentEvent::VisibilityChanged(_) => CommentEventDTO::VisibilityChanged,
         CommentEvent::MarkedDone => CommentEventDTO::MarkedDone,
         CommentEvent::MarkedNotDone => CommentEventDTO::MarkedNotDone,
+        CommentEvent::Trashed { until, told } => CommentEventDTO::Trashed {
+            until: clock::text::serialize(*until),
+            title: told.title.clone(),
+            reading_copy: told.reading_copy.as_ref().map(ToString::to_string),
+            reply: told.reply,
+            replies: told.replies,
+            private: told.private,
+        },
+        CommentEvent::Restored => CommentEventDTO::Restored,
         CommentEvent::Deleted => CommentEventDTO::Deleted,
         CommentEvent::Erased => CommentEventDTO::Erased,
         CommentEvent::Mentioned { readers, quote } => CommentEventDTO::Mentioned {
@@ -172,12 +181,12 @@ fn to_about_dto(about: &About) -> AboutDTO {
 #[cfg(test)]
 mod tests {
     use comments_contract::{
-        DELETED, DRAFTED, ERASED, EVERY_COMMENT, MARKED_DONE, MARKED_NOT_DONE, MENTIONED, REWORDED,
-        SUBMITTED, VISIBILITY_CHANGED,
+        DELETED, DRAFTED, ERASED, EVERY_COMMENT, MARKED_DONE, MARKED_NOT_DONE, MENTIONED, RESTORED,
+        REWORDED, SUBMITTED, TRASHED, VISIBILITY_CHANGED,
     };
     use comments_core::{
         CommentBlock, CommentRun, CommentText, GuestGiver, KIND, ProjectLink, ReadingCopyLink,
-        SceneLink, Submission, SubmissionId, Visibility,
+        SceneLink, Submission, SubmissionId, TrashedTold, Visibility,
     };
     use eventsourcing::{
         AccountId, Agent, AggregateContext, AggregateId, Event, EventMetadata, GuestId, Version,
@@ -243,6 +252,14 @@ mod tests {
             ),
             (CommentEvent::MarkedDone, MARKED_DONE),
             (CommentEvent::MarkedNotDone, MARKED_NOT_DONE),
+            (
+                CommentEvent::Trashed {
+                    until: AT,
+                    told: TrashedTold::default(),
+                },
+                TRASHED,
+            ),
+            (CommentEvent::Restored, RESTORED),
             (CommentEvent::Deleted, DELETED),
             (CommentEvent::Erased, ERASED),
             (
@@ -442,6 +459,7 @@ mod tests {
             done: false,
             deleted: false,
             erased: false,
+            trashed_until: None,
         };
 
         // then: it makes no message

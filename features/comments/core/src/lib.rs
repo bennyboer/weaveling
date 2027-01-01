@@ -34,7 +34,8 @@ pub use id::{CommentId, SubmissionId};
 pub use link::{KnownProjectGuestLink, ProjectLink, ReadingCopyLink, SceneLink, SectionLink};
 pub use piece::{
     Comment, CommentCommand, CommentEvent, CommentRefused, Deleter, GuestGiver, KIND,
-    MentionedAsGuests, MentionedReader, SharedSubject, Submission, Visibility, Watcher,
+    MentionedAsGuests, MentionedReader, SharedSubject, Submission, TrashedTold, Visibility,
+    Watcher,
 };
 pub use quote::{Quote, Quoted};
 pub use watches::{WATCHES_KIND, Watches, WatchesCommand, WatchesEvent};

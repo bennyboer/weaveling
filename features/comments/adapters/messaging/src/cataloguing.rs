@@ -4,8 +4,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use clock::Clock;
 use comments_contract::{
-    CommentEventDTO, DELETED, DRAFTED, ERASED, MARKED_DONE, MARKED_NOT_DONE, REWORDED, SUBMITTED,
-    VISIBILITY_CHANGED,
+    CommentEventDTO, DELETED, DRAFTED, ERASED, MARKED_DONE, MARKED_NOT_DONE, RESTORED, REWORDED,
+    SUBMITTED, TRASHED, VISIBILITY_CHANGED,
 };
 use comments_core::{Catalogued, CommentId, CommentsCore};
 use inbox::KeptHandler;
@@ -84,6 +84,8 @@ impl KeptHandler for CatalogueCommentsListener {
         VISIBILITY_CHANGED,
         MARKED_DONE,
         MARKED_NOT_DONE,
+        TRASHED,
+        RESTORED,
         DELETED,
         ERASED,
     ];

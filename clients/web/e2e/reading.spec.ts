@@ -5829,19 +5829,12 @@ test("a comment deleted comes back by the toast's undo, lies in the trash with w
     },
   });
   expect(replied.ok(), await replied.text()).toBe(true);
-  const restored: string[] = [];
-  await page.route(
-    (url) => url.pathname.endsWith("/restore") && url.pathname.startsWith("/api/comments/"),
-    (route) => {
-      restored.push(new URL(route.request().url()).pathname);
-      return route.fulfill({ status: 204 });
-    },
-  );
-  await page.route(
-    (url) => url.pathname === `/api/comments/${root.id}`,
-    (route) =>
-      route.request().method() === "DELETE" ? route.fulfill({ status: 204 }) : route.fallback(),
-  );
+  const restored: number[] = [];
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname === `/api/comments/${root.id}/restore`) {
+      restored.push(response.status());
+    }
+  });
   await page.reload();
   if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
     await commentsTab(page).click();
@@ -5859,25 +5852,12 @@ test("a comment deleted comes back by the toast's undo, lies in the trash with w
   // when: the toast's undo is chosen
   await told.locator(".answer", { hasText: "Undo" }).click();
   // then: it is taken out of the trash, and shows where it was
-  await expect.poll(() => restored).toEqual([`/api/comments/${root.id}/restore`]);
+  await expect.poll(() => restored).toEqual([204]);
   await expect(boats).toHaveCount(1);
 
-  // given: it listed as lying in the trash, kept only for its reply
-  await page.route(
-    (url) => url.pathname === "/api/comments/on",
-    async (route) => {
-      const listed = await route.fetch();
-      const pieces = (await listed.json()) as { id: string; text: unknown[]; written_by?: string; in_the_trash?: boolean }[];
-      for (const piece of pieces) {
-        if (piece.id === root.id) {
-          piece.text = [];
-          delete piece.written_by;
-          piece.in_the_trash = true;
-        }
-      }
-      return route.fulfill({ response: listed, json: pieces });
-    },
-  );
+  // when: it is deleted again, and the copy read again
+  await boats.getByRole("button", { name: "Delete this comment" }).click();
+  await expect(boats).toHaveCount(0);
   await page.reload();
   if ((await commentsTab(page).getAttribute("aria-expanded")) === "false") {
     await commentsTab(page).click();
@@ -5921,7 +5901,7 @@ test("a comment deleted comes back by the toast's undo, lies in the trash with w
   // when: it is restored there
   await trash.getByRole("button", { name: "Restore" }).click();
   // then: it is taken out of the trash, and the trash is empty
-  await expect.poll(() => restored.length).toBe(2);
+  await expect.poll(() => restored).toEqual([204, 204]);
   await expect(page.getByText("Nothing is in the trash.")).toBeVisible();
 });
 
@@ -6228,7 +6208,7 @@ test("replies given elsewhere show in a comment's thread as they come, open or n
   await expect(thread.locator(".reply")).toHaveCount(1);
 });
 
-test("a comment is on a page of its own, opened from the comments view, its link copied there, its thread open, and gone once deleted there", async ({
+test("a comment is on a page of its own, opened from the comments view, its link copied there, its thread open, and shown deleted once deleted there", async ({
   page,
 }) => {
   // given: a copy with a comment given and replied to
@@ -6286,16 +6266,16 @@ test("a comment is on a page of its own, opened from the comments view, its link
   // when: it is deleted there
   await piece.getByRole("button", { name: "Delete this comment" }).click();
 
-  // then: all the comments are shown again, the comment gone from it
+  // then: all the comments are shown again, the comment shown deleted, as its reply waits on it in the trash
   await expect(page).toHaveURL(/\/comments$/);
-  await expect(commentsView(page).locator(".note")).toHaveCount(0);
+  await expect(commentsView(page).locator(".note")).toHaveCount(1);
+  await expect(commentsView(page).locator(".note")).toContainText("Comment deleted");
 
   // when: the comment's page is opened again
   await page.goto(page.url() + `/${root.id}`);
-  // then: it says the comment is not there
-  await expect(
-    page.getByText("This comment is not there, or not any more."),
-  ).toBeVisible();
+  // then: it shows the comment deleted, saying nothing
+  await expect(page.getByText("Comment deleted")).toBeVisible();
+  await expect(page.getByText("Which boats?")).toHaveCount(0);
 });
 
 test("a reply's link opens its thread on the page of the comment it answers, the reply pointed out", async ({

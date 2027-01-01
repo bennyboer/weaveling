@@ -198,6 +198,22 @@ pub fn router(comments: CommentsCore) -> Routes {
                 limit: TimeLimit::default(),
             },
         )
+        .route(
+            "/comments/{comments}/restore",
+            routing::post(restore),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
+        .route(
+            "/comments/{comments}/purge",
+            routing::post(purge_now),
+            RouteOptions {
+                admitted: &[SignedIn],
+                limit: TimeLimit::default(),
+            },
+        )
         .with_state(comments)
 }
 
@@ -705,6 +721,26 @@ async fn delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
+async fn restore(
+    State(comments): State<CommentsCore>,
+    Extension(agent): Extension<Agent>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Problem> {
+    comments.restore(&id, &agent).await.map_err(problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn purge_now(
+    State(comments): State<CommentsCore>,
+    Extension(agent): Extension<Agent>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Problem> {
+    comments.purge_now(&id, &agent).await.map_err(problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub(crate) fn problem_of(refusal: CommentsError) -> Problem {
     match refusal {
         CommentsError::InvalidCommentText(reason) => match reason {
@@ -766,6 +802,7 @@ pub(crate) fn problem_of(refusal: CommentsError) -> Problem {
         CommentsError::Catalog(_)
         | CommentsError::ReadingCopies(_)
         | CommentsError::Tombstones(_)
+        | CommentsError::Trash(_)
         | CommentsError::Transaction(_)
         | CommentsError::Events(_)
         | CommentsError::Watches(_)

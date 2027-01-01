@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 
 use eventsourcing::{Agent, GuestId};
@@ -209,12 +209,45 @@ impl CommentsCore {
                 found.push(piece);
             }
         }
+        let found = self.waited_on_if_in_the_trash(found, agent).await?;
         let listed = self.listed(found).await?;
 
         match as_a_guest {
             true => self.as_a_guest_sees_them(listed, agent).await,
             false => Ok(listed),
         }
+    }
+
+    /// The pieces found, leaving out those in the trash that no reply the agent sees waits on, as the listings do.
+    async fn waited_on_if_in_the_trash(
+        &self,
+        found: Vec<CataloguedComment>,
+        agent: &Agent,
+    ) -> Result<Vec<CataloguedComment>, CommentsError> {
+        let trashed: Vec<Subject> = found
+            .iter()
+            .filter(|piece| piece.in_the_trash)
+            .map(|piece| Subject::Comment(piece.id))
+            .collect();
+        if trashed.is_empty() {
+            return Ok(found);
+        }
+        let waited_on: HashSet<CommentId> = self
+            .comments
+            .counted_on(&trashed, agent)
+            .await?
+            .into_iter()
+            .filter(|counted| counted.submitted > 0)
+            .filter_map(|counted| match counted.subject {
+                Subject::Comment(piece) => Some(piece),
+                Subject::ReadingCopy(_) => None,
+            })
+            .collect();
+
+        Ok(found
+            .into_iter()
+            .filter(|piece| !piece.in_the_trash || waited_on.contains(&piece.id))
+            .collect())
     }
 
     /// Whoever gave comments in a project, in every copy of it, in the order they first submitted any, each with their name where it is known.

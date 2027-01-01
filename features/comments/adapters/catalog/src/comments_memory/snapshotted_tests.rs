@@ -53,6 +53,7 @@ fn a_comment_on_a_passage() -> CataloguedComment {
         submitted_at: Some(clock::at(1_100)),
         edited: true,
         done: false,
+        in_the_trash: false,
     }
 }
 
@@ -68,6 +69,7 @@ fn an_erased_comment_for_the_readers_in_reply(to: CommentId) -> CataloguedCommen
         submitted_at: None,
         edited: false,
         done: true,
+        in_the_trash: false,
     }
 }
 

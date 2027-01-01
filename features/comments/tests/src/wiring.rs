@@ -29,6 +29,7 @@ use rebuilds_support::InMemoryRebuildRuns;
 use time::OffsetDateTime;
 use tombstones::InMemoryTombstones;
 use transactions::InMemoryTransactions;
+use trash_keeping::{InMemoryTrash, Trash};
 use wiring::{Context, Heard, Messaging, Secrets};
 
 use crate::counting::CountedAccess;
@@ -36,6 +37,7 @@ use crate::late_heard::LateHeardCopies;
 use crate::support::{CLOSING_COPY, NOW, READING_COPY};
 
 const REBUILDING: &str = "rebuild-comments-lists";
+const PURGING: &str = "purge-the-comments-trash";
 
 /// The comments feature as it runs: wired as the service wires it, its events published,
 /// and its catalog kept by its listeners once a request lets what was published settle, before and after each one.
@@ -51,6 +53,8 @@ pub struct Fed {
     catalog: Arc<InMemoryCommentCatalog>,
     rebuilds: Arc<InMemoryRebuildRuns>,
     rebuilding: Arc<dyn Chore>,
+    trash: Arc<InMemoryTrash>,
+    purging: Arc<dyn Chore>,
     guests: Arc<InMemoryKnownGuests>,
     project_guests: Arc<InMemoryKnownProjectGuests>,
     guest_access: Arc<InMemoryGuestAccess>,
@@ -112,6 +116,7 @@ async fn wired(clock: Arc<dyn Clock>) -> Fed {
     let guest_access = Arc::new(InMemoryGuestAccess::new(tombstones.clone()));
     let access = Arc::new(CountedAccess::default());
     let copies = Arc::new(LateHeardCopies::new(tombstones.clone()));
+    let trash = Arc::new(InMemoryTrash::new());
     let ports = comments_wiring::Ports {
         chore_leases: Arc::new(InMemoryChoreLeases::new()),
         comments: catalog.clone(),
@@ -130,6 +135,7 @@ async fn wired(clock: Arc<dyn Clock>) -> Fed {
         )),
         watchers: watchers.clone(),
         tombstones: Arc::new(tombstones),
+        trash: trash.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         heard: Heard {
             access: AccessAuthorizer::new(access.clone()),
@@ -158,6 +164,12 @@ async fn wired(clock: Arc<dyn Clock>) -> Fed {
         .find(|chore| chore.named() == REBUILDING)
         .cloned()
         .expect("the feature should wire the rebuild of its lists");
+    let purging = wired
+        .chores
+        .iter()
+        .find(|chore| chore.named() == PURGING)
+        .cloned()
+        .expect("the feature should wire the purge of its trash");
 
     Fed {
         core: comments_wiring::core(&ports, &context, live::Teller::new(Broadcaster::new())),
@@ -176,6 +188,8 @@ async fn wired(clock: Arc<dyn Clock>) -> Fed {
         catalog,
         rebuilds,
         rebuilding,
+        trash,
+        purging,
         guests,
         project_guests,
         guest_access,
@@ -213,6 +227,16 @@ impl Fed {
     /// The chore that rebuilds the feature's lists.
     pub fn rebuilding(&self) -> Arc<dyn Chore> {
         self.rebuilding.clone()
+    }
+
+    /// The trash the comments members delete wait in.
+    pub fn trash(&self) -> Arc<dyn Trash> {
+        self.trash.clone()
+    }
+
+    /// The chore that deletes for good what lay in the trash past its time.
+    pub fn purging(&self) -> Arc<dyn Chore> {
+        self.purging.clone()
     }
 
     /// The reading copies heard of, for a test to let a copy be heard of just after a request looked for it.

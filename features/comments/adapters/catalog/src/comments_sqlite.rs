@@ -16,20 +16,21 @@ use transactions::sqlite;
 
 use crate::kept;
 
-const COLUMNS: &str = "comment, project, about, text, written_by_kind, written_by_id, written_at, submitted_at, edited, done, visibility";
+const COLUMNS: &str = "comment, project, about, text, written_by_kind, written_by_id, written_at, submitted_at, edited, done, visibility, in_the_trash";
 
 const KEEP: &str = "
     INSERT INTO comments (comment, project, subject_kind, subject_id, place_kind, place_id, about,
                           text, written_by_kind, written_by_id, written_at, submitted_at, edited,
-                          done, visibility)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+                          done, visibility, in_the_trash)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
     ON CONFLICT (comment) DO UPDATE
     SET project = excluded.project, subject_kind = excluded.subject_kind,
         subject_id = excluded.subject_id, place_kind = excluded.place_kind,
         place_id = excluded.place_id, about = excluded.about, text = excluded.text,
         written_by_kind = excluded.written_by_kind, written_by_id = excluded.written_by_id,
         written_at = excluded.written_at, submitted_at = excluded.submitted_at,
-        edited = excluded.edited, done = excluded.done, visibility = excluded.visibility
+        edited = excluded.edited, done = excluded.done, visibility = excluded.visibility,
+        in_the_trash = excluded.in_the_trash
 ";
 
 /// Who wrote a piece as it was kept before, so the givers they were among are found again as it changes hands.
@@ -63,12 +64,14 @@ const GIVERS_IN: &str = "SELECT giver_kind, giver_id FROM givers WHERE project =
 const GIVERS_ON: &str = "
     SELECT written_by_kind, written_by_id FROM comments
     WHERE subject_kind = ?1 AND subject_id = ?2
-      AND submitted_at IS NOT NULL AND text IS NOT NULL AND visibility <> 'private'
+      AND submitted_at IS NOT NULL AND text IS NOT NULL AND NOT in_the_trash
+      AND visibility <> 'private'
     UNION
     SELECT reply.written_by_kind, reply.written_by_id FROM comments AS given
     JOIN comments AS reply ON reply.subject_kind = 'comment' AND reply.subject_id = given.comment
     WHERE given.subject_kind = ?1 AND given.subject_id = ?2
-      AND reply.submitted_at IS NOT NULL AND reply.text IS NOT NULL AND reply.visibility <> 'private'
+      AND reply.submitted_at IS NOT NULL AND reply.text IS NOT NULL AND NOT reply.in_the_trash
+      AND reply.visibility <> 'private'
 ";
 
 /// The comments named that anyone but their writer replied to, in replies others may see.
@@ -76,7 +79,8 @@ const REPLIED_TO_BY_OTHERS: &str = "
     SELECT DISTINCT given.comment FROM comments AS given
     JOIN comments AS reply ON reply.subject_kind = 'comment' AND reply.subject_id = given.comment
     WHERE given.comment IN (SELECT value FROM json_each(?1))
-      AND reply.submitted_at IS NOT NULL AND reply.text IS NOT NULL AND reply.visibility <> 'private'
+      AND reply.submitted_at IS NOT NULL AND reply.text IS NOT NULL AND NOT reply.in_the_trash
+      AND reply.visibility <> 'private'
       AND NOT (reply.written_by_kind = given.written_by_kind AND reply.written_by_id = given.written_by_id)
 ";
 
@@ -90,7 +94,7 @@ const FIND_GIVER: &str = "
     FROM comments
     WHERE project = ?1 AND written_by_kind = ?2 AND written_by_id = ?3
       AND submitted_at IS NOT NULL AND subject_kind <> 'comment' AND text IS NOT NULL
-      AND visibility <> 'private'
+      AND NOT in_the_trash AND visibility <> 'private'
     ORDER BY submitted_at, written_at, comment
     LIMIT 1
 ";
@@ -125,8 +129,8 @@ const FORGET_OLD_WRITER_TOMBSTONES: &str = "
 
 const COUNTED_ON: &str = "
     SELECT subject_kind, subject_id,
-           COUNT(*) FILTER (WHERE submitted_at IS NOT NULL AND (visibility <> 'private' OR ?2 = 'system' OR (written_by_kind = ?2 AND written_by_id = ?3))) AS submitted,
-           COUNT(*) FILTER (WHERE submitted_at IS NOT NULL AND NOT done AND visibility <> 'readers' AND (visibility <> 'private' OR ?2 = 'system' OR (written_by_kind = ?2 AND written_by_id = ?3))) AS not_done,
+           COUNT(*) FILTER (WHERE submitted_at IS NOT NULL AND NOT in_the_trash AND (visibility <> 'private' OR ?2 = 'system' OR (written_by_kind = ?2 AND written_by_id = ?3))) AS submitted,
+           COUNT(*) FILTER (WHERE submitted_at IS NOT NULL AND NOT done AND NOT in_the_trash AND visibility <> 'readers' AND (visibility <> 'private' OR ?2 = 'system' OR (written_by_kind = ?2 AND written_by_id = ?3))) AS not_done,
            COUNT(*) FILTER (WHERE submitted_at IS NULL AND written_by_kind = ?2 AND written_by_id = ?3) AS your_drafts
     FROM comments
     WHERE (subject_kind, subject_id) IN (
@@ -255,6 +259,7 @@ fn to_catalogued_comment(row: &SqliteRow) -> Result<CataloguedComment, CatalogEr
         submitted_at: submitted_at.map(kept::moments::read).transpose()?,
         edited: row.try_get("edited").map_err(CatalogError::backend)?,
         done: row.try_get("done").map_err(CatalogError::backend)?,
+        in_the_trash: row.try_get("in_the_trash").map_err(CatalogError::backend)?,
     })
 }
 
@@ -293,6 +298,7 @@ impl CommentCatalog for SqliteCommentCatalog {
             .bind(piece.edited)
             .bind(piece.done)
             .bind(kept::comments::to_visibility_column(piece.visibility))
+            .bind(piece.in_the_trash)
             .execute(sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -448,6 +454,13 @@ impl CommentCatalog for SqliteCommentCatalog {
         let sql = format!(
             "SELECT {COLUMNS} FROM comments
              WHERE {ASKED} AND submitted_at IS NOT NULL
+               AND (NOT in_the_trash OR EXISTS (
+                    SELECT 1 FROM comments waiting
+                    WHERE waiting.subject_kind = 'comment' AND waiting.subject_id = comments.comment
+                      AND waiting.submitted_at IS NOT NULL AND NOT waiting.in_the_trash
+                      AND (waiting.visibility <> 'private'
+                           OR (waiting.written_by_kind = ?7
+                               AND waiting.written_by_id = ?8))))
                AND (?9 IS NULL OR done = ?9)
                AND (?10 IS NULL
                     OR NOT EXISTS (SELECT 1 FROM comments after WHERE after.comment = ?10)
@@ -474,7 +487,8 @@ impl CommentCatalog for SqliteCommentCatalog {
     async fn pending(&self, asked: &Asked) -> Result<Pending, CatalogError> {
         let sql = format!(
             "SELECT place_kind, place_id FROM comments
-             WHERE {ASKED} AND submitted_at IS NOT NULL AND NOT done AND visibility <> 'readers'"
+             WHERE {ASKED} AND submitted_at IS NOT NULL AND NOT done AND NOT in_the_trash
+               AND visibility <> 'readers'"
         );
         let rows = asking(sql, asked)
             .fetch_all(&self.pool)
