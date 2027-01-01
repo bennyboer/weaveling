@@ -1,19 +1,12 @@
 use async_trait::async_trait;
+use eventsourcing::Version;
+use outline_support::{KnownOutlines, SqliteKnownOutlines};
 use readings_core::{CatalogError, KnownWorks, OutlinedSection, ProjectLink, WorkOutline};
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transactions::Transaction;
 
 use crate::kept;
-
-const KEEP_OUTLINE: &str = "
-    INSERT INTO works (project, sections, outline_version)
-    SELECT ?1, ?2, ?3
-    WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE kind = 'work' AND id = ?1)
-    ON CONFLICT (project) DO UPDATE
-    SET sections = excluded.sections, outline_version = excluded.outline_version
-    WHERE works.outline_version IS NULL OR works.outline_version < excluded.outline_version
-";
 
 const KEEP_TITLE: &str = "
     INSERT INTO works (project, title, title_version)
@@ -40,15 +33,21 @@ const LAY_TOMBSTONE: &str = "
 
 const FORGET: &str = "DELETE FROM works WHERE project = ?1";
 
-const OUTLINE_OF: &str = "SELECT title, language, sections FROM works WHERE project = ?1";
+const OUTLINE_OF: &str = "SELECT title, language FROM works WHERE project = ?1";
 
+/// The works' titles and languages in the `works` table, and their outlines kept with `outline-support`
+/// in the same database.
 pub struct SqliteKnownWorks {
     pool: SqlitePool,
+    outlines: SqliteKnownOutlines,
 }
 
 impl SqliteKnownWorks {
     pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
+        Self {
+            outlines: SqliteKnownOutlines::new(pool.clone()),
+            pool,
+        }
     }
 }
 
@@ -61,15 +60,15 @@ impl KnownWorks for SqliteKnownWorks {
         sections: &[OutlinedSection],
         version: u64,
     ) -> Result<bool, CatalogError> {
-        let kept = sqlx::query(KEEP_OUTLINE)
-            .bind(project.as_str())
-            .bind(kept::works::to_column(sections))
-            .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(transactions::sqlite::connection(transaction).map_err(CatalogError::backend)?)
+        self.outlines
+            .remember(
+                transaction,
+                project.as_str(),
+                &kept::works::to_outlined(sections),
+                Version::of(version),
+            )
             .await
-            .map_err(CatalogError::backend)?;
-
-        Ok(kept.rows_affected() > 0)
+            .map_err(CatalogError::backend)
     }
 
     async fn keep_title(
@@ -126,30 +125,42 @@ impl KnownWorks for SqliteKnownWorks {
             .await
             .map_err(CatalogError::backend)?;
 
+        self.outlines
+            .forget(transaction, project.as_str(), at)
+            .await
+            .map_err(CatalogError::backend)?;
+
         Ok(())
     }
 
     async fn outline_of(&self, project: &ProjectLink) -> Result<Option<WorkOutline>, CatalogError> {
-        let Some(row) = sqlx::query(OUTLINE_OF)
+        let row = sqlx::query(OUTLINE_OF)
             .bind(project.as_str())
             .fetch_optional(&self.pool)
             .await
-            .map_err(CatalogError::backend)?
-        else {
+            .map_err(CatalogError::backend)?;
+        let sections = self
+            .outlines
+            .sections_of(None, project.as_str())
+            .await
+            .map_err(CatalogError::backend)?;
+        if row.is_none() && sections.is_none() {
             return Ok(None);
+        }
+        let (title, language) = match row {
+            Some(row) => (
+                row.try_get::<Option<String>, _>("title")
+                    .map_err(CatalogError::backend)?,
+                row.try_get::<Option<String>, _>("language")
+                    .map_err(CatalogError::backend)?,
+            ),
+            None => (None, None),
         };
-        let title: Option<String> = row.try_get("title").map_err(CatalogError::backend)?;
-        let language: Option<String> = row.try_get("language").map_err(CatalogError::backend)?;
-        let sections: Option<String> = row.try_get("sections").map_err(CatalogError::backend)?;
 
         Ok(Some(WorkOutline {
             title: title.unwrap_or_default(),
             language,
-            sections: sections
-                .as_deref()
-                .map(kept::works::read)
-                .transpose()?
-                .unwrap_or_default(),
+            sections: sections.map(kept::works::from_outlined).unwrap_or_default(),
         }))
     }
 }

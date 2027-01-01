@@ -30,8 +30,6 @@ pub(crate) mod reading_copies;
 mod sweeping;
 mod texts;
 
-pub use outlines::ToldSection;
-
 /// What readings keeps of its own: the reading copies' events, their list and their contents,
 /// the followers it tells of changes, the tombstones of what died, and the transactions they are written in.
 pub struct ReadingStores {

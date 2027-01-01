@@ -30,4 +30,4 @@ pub use reading_copy::{
 };
 pub use reading_copy_name::{InvalidReadingCopyName, ReadingCopyName};
 pub use readings::reading_copies::{MAKING_READING_COPIES_ALLOWED, READING_COPIES_PER_PROJECT};
-pub use readings::{AccountParts, ReadingStores, ReadingsCore, Remembered, ToldSection};
+pub use readings::{AccountParts, ReadingStores, ReadingsCore, Remembered};

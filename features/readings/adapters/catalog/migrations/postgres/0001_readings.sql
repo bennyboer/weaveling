@@ -9,9 +9,7 @@ CREATE TABLE works (
     title            TEXT,
     title_version    BIGINT,
     language         TEXT,
-    language_version BIGINT,
-    sections         TEXT,
-    outline_version  BIGINT
+    language_version BIGINT
 );
 
 CREATE TABLE reading_copies (

@@ -6,13 +6,13 @@ use accounts_support::InMemoryAccountPeople;
 use async_trait::async_trait;
 use chores::{Chore, ChoreLeases, InMemoryChoreLeases};
 use comments_catalog::{
-    InMemoryCommentCatalog, InMemoryDraftsDropped, InMemoryKnownGuests, InMemoryKnownOutlines,
-    InMemoryKnownProjectGuests, InMemoryPendingDraftCatalog, InMemoryWatchCatalog,
+    InMemoryCommentCatalog, InMemoryDraftsDropped, InMemoryKnownGuests, InMemoryKnownProjectGuests,
+    InMemoryPendingDraftCatalog, InMemoryWatchCatalog,
 };
 use comments_core::{
     AccountParts, CommentCatalog, CommentEvent, CommentsCore, CommentsStores, DraftsDropped,
-    KnownGuests, KnownOutlines, KnownProjectGuests, PendingDraftCatalog, ReadingCopyParts,
-    Remembered, WatchCatalog, WatchesEvent,
+    KnownGuests, KnownProjectGuests, PendingDraftCatalog, ReadingCopyParts, Remembered,
+    WatchCatalog, WatchesEvent,
 };
 use comments_messaging::{
     CatalogueCommentsListener, CatalogueWatchesListener, CommentCatalogRebuild,
@@ -31,6 +31,7 @@ use guests_support::{InMemoryGuestAccess, KnownGuestAccess};
 use limits::{ForgetOldTries, InMemoryThrottles, RateLimit, Throttles};
 use live::{Broadcaster, Teller};
 use outbox::{InMemoryOutbox, Outbox};
+use outline_support::{InMemoryKnownOutlines, KnownOutlines};
 use readings_support::InMemoryKnownReadingCopies;
 use rebuilds_support::{InMemoryRebuildRuns, RebuildLists, RebuildRuns, RebuildStores};
 use tombstones::ForgetOldTombstones;
@@ -306,7 +307,7 @@ async fn kept_in_memory(
     let drafts_dropped = Arc::new(InMemoryDraftsDropped::new(reading_copies.clone()));
     let accounts = Arc::new(InMemoryAccountPeople::new(tombstones.clone()));
     let guests = Arc::new(InMemoryKnownGuests::new(tombstones.clone()));
-    let outlines = Arc::new(InMemoryKnownOutlines::new());
+    let outlines = Arc::new(InMemoryKnownOutlines::new(tombstones.clone()));
     let project_guests = Arc::new(InMemoryKnownProjectGuests::new(tombstones.clone()));
     let guest_access = Arc::new(InMemoryGuestAccess::new(tombstones.clone()));
     let events = InMemoryEventStore::enqueuing_to(outbox.clone(), comments_messaging::message_for);
@@ -413,7 +414,7 @@ impl Feature for CommentsFeature {
                 pool.clone(),
             ))),
             guests: Arc::new(comments_catalog::PostgresKnownGuests::new(pool.clone())),
-            outlines: Arc::new(comments_catalog::PostgresKnownOutlines::new(pool.clone())),
+            outlines: Arc::new(outline_support::PostgresKnownOutlines::new(pool.clone())),
             project_guests: Arc::new(comments_catalog::PostgresKnownProjectGuests::new(
                 pool.clone(),
             )),
@@ -447,6 +448,7 @@ impl Feature for CommentsFeature {
             accounts_support::postgres::migrations(),
             guests_support::postgres::migrations(),
             readings_support::postgres::migrations(),
+            outline_support::postgres::migrations(),
             tombstones::postgres::migrations(),
             trash_keeping::postgres::migrations(),
             rebuilds_support::postgres::migrations(),
@@ -486,7 +488,7 @@ impl Feature for CommentsFeature {
                 pool.clone(),
             ))),
             guests: Arc::new(comments_catalog::SqliteKnownGuests::new(pool.clone())),
-            outlines: Arc::new(comments_catalog::SqliteKnownOutlines::new(pool.clone())),
+            outlines: Arc::new(outline_support::SqliteKnownOutlines::new(pool.clone())),
             project_guests: Arc::new(comments_catalog::SqliteKnownProjectGuests::new(
                 pool.clone(),
             )),
@@ -520,6 +522,7 @@ impl Feature for CommentsFeature {
             accounts_support::sqlite::migrations(),
             guests_support::sqlite::migrations(),
             readings_support::sqlite::migrations(),
+            outline_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
             trash_keeping::sqlite::migrations(),
             rebuilds_support::sqlite::migrations(),

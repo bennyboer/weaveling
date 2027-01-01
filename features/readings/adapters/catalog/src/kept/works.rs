@@ -1,43 +1,28 @@
-use readings_core::{CatalogError, OutlinedSection, SceneLink, SectionLink};
-use serde::{Deserialize, Serialize};
+use readings_core::{OutlinedSection, SceneLink, SectionLink};
 
-/// A section as the databases keep it, in the catalog's own form like the blocks.
-#[derive(Debug, Serialize, Deserialize)]
-struct KeptSection {
-    section: String,
-    depth: u8,
-    title: String,
-    scenes: Vec<String>,
-}
-
-/// The sections as the works table keeps them.
-pub(crate) fn to_column(sections: &[OutlinedSection]) -> String {
-    let kept: Vec<KeptSection> = sections
+/// The sections as the outlines kept with `outline-support` take them, each with its title.
+pub(crate) fn to_outlined(sections: &[OutlinedSection]) -> Vec<outline_support::OutlinedSection> {
+    sections
         .iter()
-        .map(|outlined| KeptSection {
+        .map(|outlined| outline_support::OutlinedSection {
             section: outlined.section.to_string(),
             depth: outlined.depth,
-            title: outlined.title.clone(),
+            title: Some(outlined.title.clone()),
             scenes: outlined.scenes.iter().map(SceneLink::to_string).collect(),
         })
-        .collect();
-
-    serde_json::to_string(&kept).expect("sections are plain data and cannot fail to serialize")
+        .collect()
 }
 
-/// The sections the works table keeps, read back.
-pub(crate) fn read(kept: &str) -> Result<Vec<OutlinedSection>, CatalogError> {
-    let kept: Vec<KeptSection> = serde_json::from_str(kept).map_err(CatalogError::backend)?;
-
-    Ok(kept
-        .into_iter()
+/// The sections the outlines kept with `outline-support` hold, read back.
+pub(crate) fn from_outlined(kept: Vec<outline_support::OutlinedSection>) -> Vec<OutlinedSection> {
+    kept.into_iter()
         .map(|kept| OutlinedSection {
             section: SectionLink::from(kept.section),
             depth: kept.depth,
-            title: kept.title,
+            title: kept.title.unwrap_or_default(),
             scenes: kept.scenes.into_iter().map(SceneLink::from).collect(),
         })
-        .collect())
+        .collect()
 }
 
 #[cfg(test)]
@@ -65,8 +50,8 @@ mod tests {
             },
         ];
 
-        // when: they are written as kept and read back
-        let read = read(&to_column(&sections)).expect("what was written reads back");
+        // when: they are handed to the outlines and read back
+        let read = crate::kept::works::from_outlined(crate::kept::works::to_outlined(&sections));
 
         // then: they are as they were
         assert_eq!(read, sections);

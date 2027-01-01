@@ -440,14 +440,15 @@ pub async fn the_tombstone_of_a_work_is_laid_once_when_it_first_went(
         .await
         .expect("forgetting should succeed");
 
-    // then: the tombstone goes, as it was laid when the work first went
-    assert_eq!(forgotten, 1);
+    // then: the work's and its outline's tombstones go, as they were laid when the work first went
+    assert_eq!(forgotten, 2);
 }
 
 pub async fn tombstones_are_forgotten_oldest_first_and_at_most_so_many(
     catalog: &Committing<'_, impl KnownWorks>,
 ) {
-    // given: three tombstones, laid one after the other, and a young one
+    // given: three works forgotten one after the other, and a young one, each laying a tombstone for the work
+    // and one for its outline
     for (project, laid) in [
         ("project_third", 3_000),
         ("project_first", 1_000),
@@ -457,14 +458,14 @@ pub async fn tombstones_are_forgotten_oldest_first_and_at_most_so_many(
         work_forgotten(catalog, project, at(laid)).await;
     }
 
-    // when: at most two of those laid before the young one are forgotten
+    // when: at most four of those laid before the young one are forgotten, a work's and its outline's for each
     let forgotten = catalog
-        .forget_tombstones_laid_before(at(5_000), 2)
+        .forget_tombstones_laid_before(at(5_000), 4)
         .await
         .expect("forgetting should succeed");
 
-    // then: two went, the oldest
-    assert_eq!(forgotten, 2);
+    // then: four went, those of the two oldest works
+    assert_eq!(forgotten, 4);
     // and: the third still keeps a late title out, and the two oldest no longer do
     for (project, kept_out) in [
         ("project_first", false),

@@ -18,15 +18,15 @@ pub use about::{About, ReadingCopyPlace, Subject};
 pub use block_path::BlockPath;
 pub use catalog::{
     CatalogError, CataloguedComment, ClosedReadingCopy, CommentCatalog, DraftsDropped, KnownGuests,
-    KnownOutlines, KnownProjectGuests, KnownReadingCopy, OutlinedSection, PendingDraft,
-    PendingDraftCatalog, WatchCatalog, WithTheirComments,
+    KnownProjectGuests, KnownReadingCopy, PendingDraft, PendingDraftCatalog, WatchCatalog,
+    WithTheirComments,
 };
 pub use comment::{CommentBlock, CommentRun, CommentText, InvalidCommentText, Mentioned};
 pub use comments::{
     AccountParts, Asked, COMMENTING_ALLOWED, COMMENTS_PER_READING_COPY, COUNTED_AT_ONCE,
     Catalogued, CommentsCore, CommentsStores, Counted, DRAFTS_PER_READING_COPY, Giver,
     ListedComment, Mentionable, MentionedAs, Order, Page, Pending, Places, REPLIES_PER_COMMENT,
-    ReadingCopyParts, Remembered, Status, ToldSection,
+    ReadingCopyParts, Remembered, Status,
 };
 pub use error::CommentsError;
 pub use following::{CommentsFollowers, NobodyFollows};

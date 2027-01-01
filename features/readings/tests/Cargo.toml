@@ -30,6 +30,7 @@ wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "wea
 
 readings-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-readings-catalog" }
 readings-contract = { version = "0.1.0", path = "../contract", package = "weaveling-readings-contract" }
+outline-support = { version = "0.1.0", path = "../../../libraries/outline-support", package = "weaveling-outline-support" }
 readings-core = { version = "0.1.0", path = "../core", package = "weaveling-readings-core" }
 readings-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-readings-messaging" }
 readings-wiring = { version = "0.1.0", path = "../wiring", package = "weaveling-readings-wiring" }

@@ -32,6 +32,7 @@ use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
 use guests_support::KnownGuestAccess;
 use limits::{RateLimit, RateLimiter, Throttles};
+use outline_support::KnownOutlines;
 use readings_support::{KnownReadingCopies, ReadingCopyOpenings};
 use tombstones::Tombstones;
 use transactions::Transactions;
@@ -39,8 +40,8 @@ use trash_keeping::Trash;
 
 use crate::about::{About, Subject};
 use crate::catalog::{
-    CommentCatalog, DraftsDropped, KnownGuests, KnownOutlines, KnownProjectGuests,
-    PendingDraftCatalog, WatchCatalog,
+    CommentCatalog, DraftsDropped, KnownGuests, KnownProjectGuests, PendingDraftCatalog,
+    WatchCatalog,
 };
 use crate::error::CommentsError;
 use crate::following::CommentsFollowers;
@@ -59,7 +60,6 @@ pub use giving::{
 pub use limit::COUNTED_AT_ONCE;
 pub use listed_comment::{ListedComment, MentionedAs};
 pub use listing::{Giver, Mentionable};
-pub use outlines::ToldSection;
 pub use page::{Order, Page};
 pub use pending::Pending;
 pub use status::Status;

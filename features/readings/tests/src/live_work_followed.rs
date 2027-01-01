@@ -5,9 +5,10 @@ use clock::FixedClock;
 use eventsourcing::{Agent, AggregateContext};
 use live::testing::Subscriber;
 use messaging::{Message, RoutingKey};
+use outline_support::ToldSection;
 use projects_contract::context::PROJECT;
 use readings_catalog::{InMemoryKnownSceneTexts, InMemoryKnownWorks};
-use readings_core::{Block, Run, SceneLink, SectionLink, ToldSection};
+use readings_core::{Block, Run};
 use scenes_contract::{BlockDTO, MarksDTO, RunDTO, SceneTextStateDTO, TEXT_STATE_CHANGED};
 use serde_json::{Value, json};
 
@@ -114,15 +115,15 @@ async fn the_sections_and_title_of_the_work_kept_are_told_to_whoever_follows_it(
             THE_LOOM,
             &[
                 ToldSection {
-                    section: SectionLink::from("section_morning"),
+                    section: "section_morning".to_owned(),
                     parent: None,
-                    title: "Morning".to_owned(),
-                    scenes: vec![SceneLink::from("scene_harbour")],
+                    title: Some("Morning".to_owned()),
+                    scenes: vec!["scene_harbour".to_owned()],
                 },
                 ToldSection {
-                    section: SectionLink::from("section_market"),
-                    parent: Some(SectionLink::from("section_morning")),
-                    title: "The market".to_owned(),
+                    section: "section_market".to_owned(),
+                    parent: Some("section_morning".to_owned()),
+                    title: Some("The market".to_owned()),
                     scenes: vec![],
                 },
             ],
@@ -162,13 +163,10 @@ async fn the_sections_without_a_scene_put_in_the_trash_are_told_to_whoever_follo
             None,
             THE_LOOM,
             &[ToldSection {
-                section: SectionLink::from("section_morning"),
+                section: "section_morning".to_owned(),
                 parent: None,
-                title: "Morning".to_owned(),
-                scenes: vec![
-                    SceneLink::from("scene_harbour"),
-                    SceneLink::from("scene_wall"),
-                ],
+                title: Some("Morning".to_owned()),
+                scenes: vec!["scene_harbour".to_owned(), "scene_wall".to_owned()],
             }],
             3,
         )
@@ -204,10 +202,10 @@ async fn a_restored_scene_is_told_back_in_its_place_with_its_text() {
             None,
             THE_LOOM,
             &[ToldSection {
-                section: SectionLink::from("section_morning"),
+                section: "section_morning".to_owned(),
                 parent: None,
-                title: "Morning".to_owned(),
-                scenes: vec![SceneLink::from("scene_harbour")],
+                title: Some("Morning".to_owned()),
+                scenes: vec!["scene_harbour".to_owned()],
             }],
             3,
         )
@@ -258,13 +256,10 @@ async fn a_scene_in_the_trash_tells_neither_its_text_nor_a_late_trashing() {
             None,
             THE_LOOM,
             &[ToldSection {
-                section: SectionLink::from("section_morning"),
+                section: "section_morning".to_owned(),
                 parent: None,
-                title: "Morning".to_owned(),
-                scenes: vec![
-                    SceneLink::from("scene_harbour"),
-                    SceneLink::from("scene_wall"),
-                ],
+                title: Some("Morning".to_owned()),
+                scenes: vec!["scene_harbour".to_owned(), "scene_wall".to_owned()],
             }],
             3,
         )

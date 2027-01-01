@@ -9,9 +9,7 @@ CREATE TABLE works (
     title            TEXT,
     title_version    INTEGER,
     language         TEXT,
-    language_version INTEGER,
-    sections         TEXT,
-    outline_version  INTEGER
+    language_version INTEGER
 );
 
 CREATE TABLE reading_copies (

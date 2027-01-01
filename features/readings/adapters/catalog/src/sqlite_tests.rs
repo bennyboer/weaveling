@@ -22,6 +22,7 @@ impl<C> OnSqlite<C> {
         for migrations in [
             sqlite::migrations(),
             tombstones::sqlite::migrations(),
+            outline_support::sqlite::migrations(),
             trash_support::sqlite::migrations(),
         ] {
             migrations

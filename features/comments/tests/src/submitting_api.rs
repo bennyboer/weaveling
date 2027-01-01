@@ -9,7 +9,7 @@ use comments_contract::{
 use std::sync::Arc;
 
 use comments_contract::DraftCommentRequest;
-use comments_core::{SceneLink, SectionLink, ToldSection};
+use outline_support::ToldSection;
 
 use clock::TickingClock;
 use eventsourcing::AccountId;
@@ -1165,9 +1165,10 @@ async fn the_comments_within_a_section_are_those_on_its_scenes_and_sections_howe
     // given: the loom outlined as a morning, with a market under it, and an evening
     let comments = wiring::a_workbench().await;
     let told = |section: &str, parent: Option<&str>, scenes: &[&str]| ToldSection {
-        section: SectionLink::from(section),
-        parent: parent.map(SectionLink::from),
-        scenes: scenes.iter().map(|scene| SceneLink::from(*scene)).collect(),
+        section: section.to_owned(),
+        parent: parent.map(str::to_owned),
+        title: None,
+        scenes: scenes.iter().map(|scene| (*scene).to_owned()).collect(),
     };
     comments
         .remember_outline(

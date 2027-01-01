@@ -1,21 +1,20 @@
 use outline_contract::{AttachmentDTO, SectionStateDTO};
-use readings_core::{
-    AssetLink, Block, FigureSize, Marks, Run, SceneLink, SectionLink, ToldSection,
-};
+use outline_support::ToldSection;
+use readings_core::{AssetLink, Block, FigureSize, Marks, Run};
 use scenes_contract::{BlockDTO, MarksDTO, RunDTO};
 
 /// The sections as the outline told them, with only the scenes they hold, as a work shows no notes.
 pub(crate) fn to_told_sections(told: &[SectionStateDTO]) -> Vec<ToldSection> {
     told.iter()
         .map(|section| ToldSection {
-            section: SectionLink::from(section.section.as_str()),
-            parent: section.parent.as_deref().map(SectionLink::from),
-            title: section.title.clone(),
+            section: section.section.clone(),
+            parent: section.parent.clone(),
+            title: Some(section.title.clone()),
             scenes: section
                 .attachments
                 .iter()
                 .filter_map(|attachment| match attachment {
-                    AttachmentDTO::Scene { id } => Some(SceneLink::from(id.as_str())),
+                    AttachmentDTO::Scene { id } => Some(id.clone()),
                     AttachmentDTO::Idea { .. } => None,
                 })
                 .collect(),

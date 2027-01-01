@@ -22,6 +22,7 @@ impl<C> OnPostgres<C> {
         for migrations in [
             postgres::migrations(),
             tombstones::postgres::migrations(),
+            outline_support::postgres::migrations(),
             trash_support::postgres::migrations(),
         ] {
             migrations

@@ -338,6 +338,7 @@ impl Feature for ReadingsFeature {
             accounts_support::postgres::migrations(),
             guests_support::postgres::migrations(),
             tombstones::postgres::migrations(),
+            outline_support::postgres::migrations(),
             trash_support::postgres::migrations(),
             rebuilds_support::postgres::migrations(),
         ]
@@ -399,6 +400,7 @@ impl Feature for ReadingsFeature {
             accounts_support::sqlite::migrations(),
             guests_support::sqlite::migrations(),
             tombstones::sqlite::migrations(),
+            outline_support::sqlite::migrations(),
             trash_support::sqlite::migrations(),
             rebuilds_support::sqlite::migrations(),
         ]

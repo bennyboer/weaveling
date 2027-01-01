@@ -1,23 +1,14 @@
-use std::collections::HashMap;
-
+use outline_support::{OutlinedSection, ToldSection};
+use time::OffsetDateTime;
 use transactions::Transaction;
 
-use crate::catalog::OutlinedSection;
 use crate::comments::{Asked, CommentsCore, Places};
 use crate::error::CommentsError;
-use crate::link::{ProjectLink, SceneLink, SectionLink};
-
-/// A section as the outline tells it: under which section it sits, rather than how deep, and its scenes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ToldSection {
-    pub section: SectionLink,
-    pub parent: Option<SectionLink>,
-    pub scenes: Vec<SceneLink>,
-}
+use crate::link::{SceneLink, SectionLink};
 
 impl CommentsCore {
     /// Keeps a work's sections as the outline told them at a version.
-    /// The sections come in reading order, each after its parent. A discarded outline is told without any.
+    /// The sections come in reading order, each after its parent.
     pub async fn remember_outline(
         &self,
         within: Option<&mut Transaction>,
@@ -25,12 +16,31 @@ impl CommentsCore {
         sections: &[ToldSection],
         version: u64,
     ) -> Result<(), CommentsError> {
-        let outlined = crate::comments::outlines::nested(sections);
+        let outlined = outline_support::nested(sections);
 
         transactions::joining!(&*self.transactions, within, |transaction| {
             self.outlines
-                .keep_outline(transaction, &ProjectLink::from(project), &outlined, version)
+                .remember(
+                    transaction,
+                    project,
+                    &outlined,
+                    eventsourcing::Version::of(version),
+                )
                 .await?;
+
+            Ok(())
+        })
+    }
+
+    /// Forgets the outline of a work, discarded at a time, so a late outline does not bring its sections back.
+    pub async fn forget_outline(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+        at: OffsetDateTime,
+    ) -> Result<(), CommentsError> {
+        transactions::joining!(&*self.transactions, within, |transaction| {
+            self.outlines.forget(transaction, project, at).await?;
 
             Ok(())
         })
@@ -46,11 +56,11 @@ impl CommentsCore {
             return Ok(asked.clone());
         };
         let outline = match &asked.project {
-            Some(project) => {
-                self.outlines
-                    .outline_of(&ProjectLink::from(project.as_str()))
-                    .await?
-            }
+            Some(project) => self
+                .outlines
+                .sections_of(None, project)
+                .await?
+                .unwrap_or_default(),
             None => Vec::new(),
         };
         let (scenes, sections) = crate::comments::outlines::held_within(&outline, section);
@@ -89,42 +99,27 @@ fn held_within(
 ) -> (Vec<SceneLink>, Vec<SectionLink>) {
     let mut outlined = outline
         .iter()
-        .skip_while(|outlined| &outlined.section != section);
+        .skip_while(|outlined| outlined.section != section.as_str());
     let Some(top) = outlined.next() else {
         return (Vec::new(), Vec::new());
     };
-    let mut scenes = top.scenes.clone();
-    let mut sections = vec![top.section.clone()];
+    let mut scenes: Vec<SceneLink> = top
+        .scenes
+        .iter()
+        .map(|scene| SceneLink::from(scene.as_str()))
+        .collect();
+    let mut sections = vec![SectionLink::from(top.section.as_str())];
     for under in outlined.take_while(|outlined| outlined.depth > top.depth) {
-        sections.push(under.section.clone());
-        scenes.extend(under.scenes.iter().cloned());
+        sections.push(SectionLink::from(under.section.as_str()));
+        scenes.extend(
+            under
+                .scenes
+                .iter()
+                .map(|scene| SceneLink::from(scene.as_str())),
+        );
     }
 
     (scenes, sections)
-}
-
-/// Each section with how deep it is nested, counted from its parent's depth.
-/// A section whose parent is not among those before it is taken for one at the top.
-fn nested(sections: &[ToldSection]) -> Vec<OutlinedSection> {
-    let mut depths: HashMap<&SectionLink, u8> = HashMap::with_capacity(sections.len());
-
-    sections
-        .iter()
-        .map(|told| {
-            let depth = told
-                .parent
-                .as_ref()
-                .and_then(|parent| depths.get(parent))
-                .map_or(0, |above| above.saturating_add(1));
-            depths.insert(&told.section, depth);
-
-            OutlinedSection {
-                section: told.section.clone(),
-                depth,
-                scenes: told.scenes.clone(),
-            }
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -133,16 +128,17 @@ mod tests {
 
     fn told(section: &str, parent: Option<&str>) -> ToldSection {
         ToldSection {
-            section: SectionLink::from(section),
-            parent: parent.map(SectionLink::from),
-            scenes: vec![SceneLink::from(format!("scene_in_{section}"))],
+            section: section.to_owned(),
+            parent: parent.map(str::to_owned),
+            title: None,
+            scenes: vec![format!("scene_in_{section}")],
         }
     }
 
     #[test]
     fn within_a_section_lie_the_sections_under_it_and_all_their_scenes_and_nothing_after_it() {
         // given: a book, a chapter in it, a group in that, and a second book
-        let outline = nested(&[
+        let outline = outline_support::nested(&[
             told("book", None),
             told("chapter", Some("book")),
             told("group", Some("chapter")),
@@ -166,30 +162,5 @@ mod tests {
         );
         // and: nothing within a section not there
         assert_eq!(within_nothing, (Vec::new(), Vec::new()));
-    }
-
-    #[test]
-    fn each_section_lies_one_deeper_than_its_parent_and_one_without_a_parent_known_at_the_top() {
-        // given: a book, a chapter in it, a scene group in that, and one whose parent is not told
-        let sections = [
-            told("book", None),
-            told("chapter", Some("book")),
-            told("group", Some("chapter")),
-            told("stray", Some("nowhere")),
-        ];
-
-        // when: they are nested
-        let outlined = nested(&sections);
-
-        // then: each lies as deep as it is nested, with its scenes
-        let depths: Vec<(&str, u8)> = outlined
-            .iter()
-            .map(|section| (section.section.as_str(), section.depth))
-            .collect();
-        assert_eq!(
-            depths,
-            [("book", 0), ("chapter", 1), ("group", 2), ("stray", 0)]
-        );
-        assert_eq!(outlined[1].scenes, [SceneLink::from("scene_in_chapter")]);
     }
 }

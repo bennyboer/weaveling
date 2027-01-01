@@ -801,6 +801,7 @@ pub(crate) fn problem_of(refusal: CommentsError) -> Problem {
         }
         CommentsError::Catalog(_)
         | CommentsError::ReadingCopies(_)
+        | CommentsError::Outlines(_)
         | CommentsError::Tombstones(_)
         | CommentsError::Trash(_)
         | CommentsError::Transaction(_)

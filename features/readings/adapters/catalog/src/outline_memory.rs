@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
+use eventsourcing::Version;
+use outline_support::{InMemoryKnownOutlines, KnownOutlines};
 use readings_core::{CatalogError, KnownWorks, OutlinedSection, ProjectLink, WorkOutline};
 use time::OffsetDateTime;
 use tombstones::{InMemoryTombstones, Tombstones};
@@ -15,24 +17,26 @@ mod snapshotted_tests;
 struct Work {
     title: Option<(String, u64)>,
     language: Option<(Option<String>, u64)>,
-    outline: Option<(Vec<OutlinedSection>, u64)>,
 }
 
 type Works = BTreeMap<ProjectLink, Work>;
 
 const WORK: &str = "work";
 
+/// The works' titles and languages in memory, and their outlines kept with `outline-support` beside them.
 #[derive(Debug)]
 pub struct InMemoryKnownWorks {
     works: Arc<RwLock<Works>>,
+    outlines: InMemoryKnownOutlines,
     tombstones: InMemoryTombstones,
 }
 
 impl InMemoryKnownWorks {
-    /// Keeps the works in memory, and lays the tombstones of deleted works among the feature's own.
+    /// Keeps the works in memory, and lays the tombstones of deleted works and outlines among the feature's own.
     pub fn new(tombstones: InMemoryTombstones) -> Self {
         Self {
             works: Arc::default(),
+            outlines: InMemoryKnownOutlines::new(tombstones.clone()),
             tombstones,
         }
     }
@@ -80,18 +84,15 @@ impl KnownWorks for InMemoryKnownWorks {
         sections: &[OutlinedSection],
         version: u64,
     ) -> Result<bool, CatalogError> {
-        if self.is_gone(transaction, project).await? {
-            return Ok(false);
-        }
-        self.undo_on_rollback(transaction)?;
-        let mut works = self.write();
-        let work = works.entry(project.clone()).or_default();
-        if !is_newer(&work.outline, version) {
-            return Ok(false);
-        }
-        work.outline = Some((sections.to_vec(), version));
-
-        Ok(true)
+        self.outlines
+            .remember(
+                transaction,
+                project.as_str(),
+                &crate::kept::works::to_outlined(sections),
+                Version::of(version),
+            )
+            .await
+            .map_err(CatalogError::backend)
     }
 
     async fn keep_title(
@@ -146,6 +147,10 @@ impl KnownWorks for InMemoryKnownWorks {
             .lay(transaction, WORK, project.as_str(), at)
             .await
             .map_err(CatalogError::backend)?;
+        self.outlines
+            .forget(transaction, project.as_str(), at)
+            .await
+            .map_err(CatalogError::backend)?;
         self.undo_on_rollback(transaction)?;
         self.write().remove(project);
 
@@ -153,20 +158,22 @@ impl KnownWorks for InMemoryKnownWorks {
     }
 
     async fn outline_of(&self, project: &ProjectLink) -> Result<Option<WorkOutline>, CatalogError> {
-        Ok(self.read().get(project).map(|work| WorkOutline {
-            title: work
-                .title
-                .as_ref()
-                .map(|(title, _)| title.clone())
-                .unwrap_or_default(),
-            language: work
-                .language
-                .as_ref()
-                .and_then(|(language, _)| language.clone()),
-            sections: work
-                .outline
-                .as_ref()
-                .map(|(sections, _)| sections.clone())
+        let sections = self
+            .outlines
+            .sections_of(None, project.as_str())
+            .await
+            .map_err(CatalogError::backend)?;
+        let work = self.read().get(project).cloned();
+        if work.is_none() && sections.is_none() {
+            return Ok(None);
+        }
+        let work = work.unwrap_or_default();
+
+        Ok(Some(WorkOutline {
+            title: work.title.map(|(title, _)| title).unwrap_or_default(),
+            language: work.language.and_then(|(language, _)| language),
+            sections: sections
+                .map(crate::kept::works::from_outlined)
                 .unwrap_or_default(),
         }))
     }

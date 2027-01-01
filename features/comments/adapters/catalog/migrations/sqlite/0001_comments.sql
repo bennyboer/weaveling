@@ -70,13 +70,6 @@ CREATE TABLE reading_copy_drafts_dropped (
     closed_at INTEGER NOT NULL
 );
 
--- Each work's sections in reading order, as JSON of their ids, depths and scenes, at the outline's version.
-CREATE TABLE outlines (
-    project TEXT PRIMARY KEY,
-    sections TEXT NOT NULL,
-    version INTEGER NOT NULL
-);
-
 CREATE TABLE guest_names (
     guest TEXT PRIMARY KEY,
     name TEXT NOT NULL,

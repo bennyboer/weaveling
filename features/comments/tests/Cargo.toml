@@ -21,6 +21,7 @@ accounts-support = { version = "0.1.0", path = "../../../libraries/accounts-supp
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
 guests-support = { version = "0.1.0", path = "../../../libraries/guests-support", package = "weaveling-guests-support" }
 readings-support = { version = "0.1.0", path = "../../../libraries/readings-support", package = "weaveling-readings-support" }
+outline-support = { version = "0.1.0", path = "../../../libraries/outline-support", package = "weaveling-outline-support" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live", features = ["testing"] }

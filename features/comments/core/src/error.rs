@@ -6,6 +6,7 @@ use std::convert::Infallible;
 use eventsourcing::ServiceError;
 use guests_support::GuestAccessError;
 use limits::{LimitReached, ThrottlesError};
+use outline_support::OutlinesError;
 use readings_support::ReadingCopiesError;
 use thiserror::Error;
 use time::Duration;
@@ -77,6 +78,8 @@ pub enum CommentsError {
     GuestAccess(#[from] GuestAccessError),
     #[error(transparent)]
     ReadingCopies(#[from] ReadingCopiesError),
+    #[error(transparent)]
+    Outlines(#[from] OutlinesError),
     #[error(transparent)]
     Catalog(#[from] CatalogError),
     #[error(transparent)]
