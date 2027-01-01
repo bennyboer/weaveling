@@ -7,7 +7,8 @@ use crate::error::CommentsError;
 use crate::link::{SceneLink, SectionLink};
 use crate::piece::Visibility;
 
-/// Which comments are asked for: in a project, on some subjects, at some places in them, given by some, seen by some.
+/// Which comments are asked for: in a project, on some subjects, at some places in them, within a section of the work,
+/// given by some, seen by some.
 /// Each narrows what the others leave; what is not named does not narrow, so nothing named would be everything.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Asked {
@@ -20,6 +21,9 @@ pub struct Asked {
     pub visibilities_from_anyone: Vec<Visibility>,
     /// Only what is seen so, where asked.
     pub seen_by: Option<Visibility>,
+    /// Only what is on the scenes and sections within this section of the project's work, as its outline reads now,
+    /// in a copy or not. The listings take it for the places within it before they ask the catalog.
+    pub within: Option<SectionLink>,
 }
 
 /// Places inside subjects, as each kind of subject has them: in a reading copy's text,

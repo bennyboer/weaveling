@@ -5430,7 +5430,7 @@ test("the comments view lists what is pending newest first, each told by its kin
 test("the comments view narrows to one copy, and to a section picked on its path", async ({
   page,
 }) => {
-  // given: a copy of a written work, a passage of its first scene and then the whole copy commented on
+  // given: a copy of a written work, a passage of its first scene, its last scene and then the whole copy commented on
   await aCopyOfAWorkWritten(page, "CommentsViewNarrowed");
   const scenes = await work(page)
     .locator(".scene")
@@ -5450,6 +5450,7 @@ test("the comments view narrows to one copy, and to a section picked on its path
     },
     "Which boats?",
   );
+  await aDraftOn(page, { kind: "scene", scene: scenes[2] }, "Whose fish?");
   await aDraftOn(page, { kind: "whole" }, "Lovely.");
   const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
@@ -5470,7 +5471,7 @@ test("the comments view narrows to one copy, and to a section picked on its path
         new URL(request.url()).pathname === "/api/comments/on" &&
         new URL(request.url()).searchParams.has("limit"),
     );
-  await expect(notes).toHaveCount(2);
+  await expect(notes).toHaveCount(3);
   await expect(about).toHaveValue("");
   await expect(sectionShown).toHaveText("The whole work");
 
@@ -5480,8 +5481,8 @@ test("the comments view narrows to one copy, and to a section picked on its path
   // when: the copy is chosen
   await about.selectOption({ label: "As written" });
   // then: everything in it is shown, and counted pending
-  await expect(notes).toHaveCount(2);
-  await expect(pending).toHaveText("Pending · 2");
+  await expect(notes).toHaveCount(3);
+  await expect(pending).toHaveText("Pending · 3");
 
   // when: the path's section step is opened
   await sectionShown.click();
@@ -5499,20 +5500,33 @@ test("the comments view narrows to one copy, and to a section picked on its path
   expect(within.get("within")).toBe(market);
   expect(within.get("subjects")).toBe(`reading_copy:${copy}`);
   await expect(sectionShown).toHaveText("The market");
+  // and: only what is on the scene in it is shown, and counted pending
+  await expect(notes).toHaveCount(1);
+  await expect(notes.nth(0)).toContainText("Whose fish?");
+  await expect(pending).toHaveText("Pending · 1");
+
+  // when: the section holding it is picked
+  await sectionShown.click();
+  await sections.filter({ hasText: "Morning" }).click();
+  // then: what is on its scenes and on those of the section under it is shown, not what is on the whole copy
+  await expect(notes).toHaveCount(2);
+  await expect(commentsView(page)).not.toContainText("Lovely.");
 
   // when: the comments view is opened again, its address naming no section
   await page.goto(page.url().split("?")[0]);
   // then: the section picked is shown again
-  await expect(page).toHaveURL(new RegExp(`section=${market}`));
-  await expect(sectionShown).toHaveText("The market");
+  await expect(page).toHaveURL(/section=/);
+  await expect(sectionShown).toHaveText("Morning");
+  await expect(notes).toHaveCount(2);
 
   // when: the whole work is picked
   asked = pageAsked();
   await sectionShown.click();
   await sections.filter({ hasText: "The whole work" }).click();
-  // then: the server is asked for everything again
+  // then: the server is asked for everything again, and everything is shown
   expect(new URL((await asked).url()).searchParams.has("within")).toBe(false);
   await expect(page).toHaveURL(/\/comments$/);
+  await expect(notes).toHaveCount(3);
 
   // when: who gave it is looked at
   const by = commentsView(page).getByRole("combobox", { name: /^By/ });
@@ -5520,9 +5534,9 @@ test("the comments view narrows to one copy, and to a section picked on its path
   await expect(by.locator("option")).toHaveText(["Everyone", "You"]);
   // when: what you gave is chosen
   await by.selectOption({ label: "You" });
-  // then: both are yours, and counted pending by the same narrowing
-  await expect(notes).toHaveCount(2);
-  await expect(pending).toHaveText("Pending · 2");
+  // then: all are yours, and counted pending by the same narrowing
+  await expect(notes).toHaveCount(3);
+  await expect(pending).toHaveText("Pending · 3");
 });
 
 test("the comments view asks for what is seen by the readers or by the members, as chosen", async ({

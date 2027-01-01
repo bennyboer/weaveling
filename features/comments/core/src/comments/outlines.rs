@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use transactions::Transaction;
 
 use crate::catalog::OutlinedSection;
-use crate::comments::CommentsCore;
+use crate::comments::{Asked, CommentsCore, Places};
 use crate::error::CommentsError;
 use crate::link::{ProjectLink, SceneLink, SectionLink};
 
@@ -35,6 +35,72 @@ impl CommentsCore {
             Ok(())
         })
     }
+}
+
+impl CommentsCore {
+    /// What is asked, the section asked within taken for the sections and scenes within it, as the project's outline
+    /// reads now, narrowing the places named where some are. A section the outline does not hold, or one asked within
+    /// no project, holds nothing.
+    pub(crate) async fn within_taken_in(&self, asked: &Asked) -> Result<Asked, CommentsError> {
+        let Some(section) = &asked.within else {
+            return Ok(asked.clone());
+        };
+        let outline = match &asked.project {
+            Some(project) => {
+                self.outlines
+                    .outline_of(&ProjectLink::from(project.as_str()))
+                    .await?
+            }
+            None => Vec::new(),
+        };
+        let (scenes, sections) = crate::comments::outlines::held_within(&outline, section);
+        let places = match &asked.places {
+            None => Places::Text { scenes, sections },
+            Some(Places::Text {
+                scenes: named_scenes,
+                sections: named_sections,
+            }) => Places::Text {
+                scenes: named_scenes
+                    .iter()
+                    .filter(|scene| scenes.contains(scene))
+                    .cloned()
+                    .collect(),
+                sections: named_sections
+                    .iter()
+                    .filter(|named| sections.contains(named))
+                    .cloned()
+                    .collect(),
+            },
+        };
+
+        Ok(Asked {
+            places: Some(places),
+            within: None,
+            ..asked.clone()
+        })
+    }
+}
+
+/// The scenes and sections within a section of an outline: the section itself, the sections under it however deep,
+/// and the scenes attached to any of them; none where the outline does not hold the section.
+fn held_within(
+    outline: &[OutlinedSection],
+    section: &SectionLink,
+) -> (Vec<SceneLink>, Vec<SectionLink>) {
+    let mut outlined = outline
+        .iter()
+        .skip_while(|outlined| &outlined.section != section);
+    let Some(top) = outlined.next() else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut scenes = top.scenes.clone();
+    let mut sections = vec![top.section.clone()];
+    for under in outlined.take_while(|outlined| outlined.depth > top.depth) {
+        sections.push(under.section.clone());
+        scenes.extend(under.scenes.iter().cloned());
+    }
+
+    (scenes, sections)
 }
 
 /// Each section with how deep it is nested, counted from its parent's depth.
@@ -71,6 +137,35 @@ mod tests {
             parent: parent.map(SectionLink::from),
             scenes: vec![SceneLink::from(format!("scene_in_{section}"))],
         }
+    }
+
+    #[test]
+    fn within_a_section_lie_the_sections_under_it_and_all_their_scenes_and_nothing_after_it() {
+        // given: a book, a chapter in it, a group in that, and a second book
+        let outline = nested(&[
+            told("book", None),
+            told("chapter", Some("book")),
+            told("group", Some("chapter")),
+            told("second", None),
+        ]);
+
+        // when: what lies within the chapter is asked for, and within a section the outline does not hold
+        let within_chapter = held_within(&outline, &SectionLink::from("chapter"));
+        let within_nothing = held_within(&outline, &SectionLink::from("gone"));
+
+        // then: the chapter and the group, with their scenes, and nothing of the books
+        assert_eq!(
+            within_chapter,
+            (
+                vec![
+                    SceneLink::from("scene_in_chapter"),
+                    SceneLink::from("scene_in_group")
+                ],
+                vec![SectionLink::from("chapter"), SectionLink::from("group")]
+            )
+        );
+        // and: nothing within a section not there
+        assert_eq!(within_nothing, (Vec::new(), Vec::new()));
     }
 
     #[test]

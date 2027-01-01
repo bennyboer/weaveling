@@ -21,8 +21,8 @@ use comments_contract::{
     SubmitDraftsRequest, UnknownKind, VisibilityDTO, WatchingDTO, order, refused, seen_by, status,
 };
 use comments_core::{
-    Asked, CommentsCore, CommentsError, InvalidCommentText, Order, Page, ProjectLink, Status,
-    Subject, Visibility,
+    Asked, CommentsCore, CommentsError, InvalidCommentText, Order, Page, ProjectLink, SectionLink,
+    Status, Subject, Visibility,
 };
 use eventsourcing::Agent;
 use live::{About, AccessWatch, Broadcaster, Gate, GatedTopic, Topic};
@@ -193,7 +193,8 @@ pub fn router(comments: CommentsCore) -> Routes {
 }
 
 /// Which comments are asked for, as `AskedDTO` tells it: `project=`, `subjects=`, `places=` and `given_by=`, each narrowing the others;
-/// and, if asked, only what is pending or done, only what is seen by the readers or the members, a page at a time.
+/// and, if asked, only what lies within a section of the project's work, only what is pending or done,
+/// only what is seen by the readers or the members, a page at a time.
 #[derive(Deserialize)]
 struct AskedFor {
     project: Option<String>,
@@ -201,6 +202,7 @@ struct AskedFor {
     places: Option<String>,
     given_by: Option<String>,
     seen_by: Option<String>,
+    within: Option<String>,
     status: Option<String>,
     order: Option<String>,
     after: Option<String>,
@@ -237,8 +239,16 @@ impl AskedFor {
             ));
         }
 
+        if self.within.is_some() && self.project.is_none() {
+            return Err(Problem::rejected(
+                refused::WITHIN_NO_PROJECT,
+                "comments are asked for within a section of a project's work, and the project is named",
+            ));
+        }
+
         Ok(Asked {
             seen_by: self.seen_by()?,
+            within: self.within.as_deref().map(SectionLink::from),
             ..transformer::asked_of(asked)?
         })
     }

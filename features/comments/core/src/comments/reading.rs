@@ -52,6 +52,7 @@ impl CommentsCore {
     ) -> Result<Vec<ListedComment>, CommentsError> {
         asked.assert_within_limit()?;
         self.readable(asked, agent).await?;
+        let asked = &self.within_taken_in(asked).await?;
 
         self.listed(self.comments.drafts_of(asked, agent).await?)
             .await
@@ -121,6 +122,7 @@ impl CommentsCore {
         page.assert_within_limit()?;
         let page = &page.as_asked();
         let read_as = self.readable(asked, agent).await?;
+        let asked = &self.within_taken_in(asked).await?;
         let in_threads_alone = asked
             .subjects
             .as_ref()
@@ -363,6 +365,7 @@ impl CommentsCore {
     pub async fn pending(&self, asked: &Asked, agent: &Agent) -> Result<Pending, CommentsError> {
         asked.assert_within_limit()?;
         self.assert_may_count_pending(asked, agent).await?;
+        let asked = &self.within_taken_in(asked).await?;
 
         Ok(self.comments.pending(asked).await?)
     }

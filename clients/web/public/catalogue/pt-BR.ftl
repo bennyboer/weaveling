@@ -185,6 +185,7 @@ refused-comment-too-many-counted = No máximo { $max } são pedidos de uma vez.
 refused-comment-place-unnamed = Os comentários são pedidos sobre cópias de leitura, num projeto, sobre cenas ou sobre seções, apenas um deles.
 refused-comment-status-unknown = Os comentários estão pendentes ou feitos; nada mais é pedido.
 refused-comment-seen-by-unknown = Os comentários são vistos pelos leitores ou pelos membros; nada mais é pedido.
+refused-comment-within-no-project = Comentários dentro de uma seção são pedidos em um projeto, e o projeto não foi nomeado.
 refused-comment-order-unknown = Os comentários são listados do mais antigo ou do mais recente primeiro.
 refused-comment-subject-unknown = Os comentários são dados sobre cópias de leitura.
 refused-comment-place-unknown = Um lugar no texto é uma cena ou uma seção.

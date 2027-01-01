@@ -9,6 +9,7 @@ use comments_contract::{
 use std::sync::Arc;
 
 use comments_contract::DraftCommentRequest;
+use comments_core::{SceneLink, SectionLink, ToldSection};
 
 use clock::TickingClock;
 use eventsourcing::AccountId;
@@ -1156,4 +1157,92 @@ async fn a_draft_submitted_just_before_its_copy_closes_stays_given() {
         1,
         "a submission is not the drafts sweep's to delete"
     );
+}
+
+#[tokio::test]
+async fn the_comments_within_a_section_are_those_on_its_scenes_and_sections_however_deep_in_every_copy()
+ {
+    // given: the loom outlined as a morning, with a market under it, and an evening
+    let comments = wiring::a_workbench().await;
+    let told = |section: &str, parent: Option<&str>, scenes: &[&str]| ToldSection {
+        section: SectionLink::from(section),
+        parent: parent.map(SectionLink::from),
+        scenes: scenes.iter().map(|scene| SceneLink::from(*scene)).collect(),
+    };
+    comments
+        .remember_outline(
+            None,
+            "project_loom",
+            &[
+                told("section_morning", None, &["scene_harbour"]),
+                told("section_market", Some("section_morning"), &["scene_stalls"]),
+                told("section_evening", None, &["scene_lamps"]),
+            ],
+            1,
+        )
+        .await
+        .expect("keeping the outline should succeed");
+    // and: ada's comments on the harbour, on the stalls, on the market itself, on the lamps and on the whole copy
+    let ada = support::as_(&comments, "account_ada");
+    let in_scene = |scene: &str| {
+        support::in_the_copy(ReadingCopyPlaceDTO::Scene {
+            scene: scene.to_owned(),
+        })
+    };
+    let harbour = support::drafted(&ada, support::a_passage(), support::saying("Boats.")).await;
+    let stalls = support::drafted(&ada, in_scene("scene_stalls"), support::saying("Fish.")).await;
+    let market = support::drafted(
+        &ada,
+        support::in_the_copy(ReadingCopyPlaceDTO::Section {
+            section: "section_market".to_owned(),
+        }),
+        support::saying("Busy."),
+    )
+    .await;
+    support::drafted(&ada, in_scene("scene_lamps"), support::saying("Dark.")).await;
+    support::drafted(
+        &ada,
+        support::in_the_copy(ReadingCopyPlaceDTO::Whole),
+        support::saying("Lovely."),
+    )
+    .await;
+    submitted(&ada).await;
+    let ids = |found: Vec<CommentDTO>| found.into_iter().map(|piece| piece.id).collect::<Vec<_>>();
+
+    // when: what lies within the morning is asked for
+    let within = ada
+        .get("/comments/on?project=project_loom&within=section_morning")
+        .await;
+
+    // then: the harbour, the stalls and the market under it, not the evening nor the whole copy
+    within.assert_status_ok();
+    assert_eq!(
+        ids(within.json()),
+        [harbour.id.clone(), stalls.id.clone(), market.id.clone()]
+    );
+    // and: within the market, the market and its stalls alone, in the copy asked for too
+    let in_the_market = ada
+        .get(&format!(
+            "/comments/on?project=project_loom&subjects=reading_copy:{READING_COPY}&within=section_market"
+        ))
+        .await;
+    assert_eq!(ids(in_the_market.json()), [stalls.id, market.id]);
+    // and: what is pending within the morning is counted alike
+    let pending = ada
+        .get("/comments/pending?project=project_loom&within=section_morning")
+        .await;
+    assert_eq!(pending.json::<PendingDTO>().total, 3);
+    // and: nothing lies within a section the outline does not hold
+    let nowhere = ada
+        .get("/comments/on?project=project_loom&within=section_gone")
+        .await;
+    assert!(ids(nowhere.json()).is_empty());
+    // and: a section asked within no project is refused
+    let no_project = ada
+        .get(&format!(
+            "/comments/on?subjects=reading_copy:{READING_COPY}&within=section_morning"
+        ))
+        .await;
+    no_project.assert_status(StatusCode::BAD_REQUEST);
+    assert_eq!(support::refusal(&no_project), refused::WITHIN_NO_PROJECT);
 }

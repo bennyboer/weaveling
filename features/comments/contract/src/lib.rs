@@ -565,6 +565,7 @@ pub mod refused {
     pub const PLACE_UNNAMED: &str = "comment-place-unnamed";
     pub const STATUS_UNKNOWN: &str = "comment-status-unknown";
     pub const SEEN_BY_UNKNOWN: &str = "comment-seen-by-unknown";
+    pub const WITHIN_NO_PROJECT: &str = "comment-within-no-project";
     pub const ORDER_UNKNOWN: &str = "comment-order-unknown";
     pub const SUBJECT_UNKNOWN: &str = "comment-subject-unknown";
     pub const PLACE_UNKNOWN: &str = "comment-place-unknown";
@@ -585,7 +586,7 @@ pub mod refused {
 
     pub const LIMIT_REACHED: &str = limits::LIMIT_REACHED;
 
-    pub const EVERY: [&str; 26] = [
+    pub const EVERY: [&str; 27] = [
         COMMENT_BLANK,
         COMMENT_CONTROL_CHARACTER,
         COMMENT_TOO_LONG,
@@ -600,6 +601,7 @@ pub mod refused {
         PLACE_UNNAMED,
         STATUS_UNKNOWN,
         SEEN_BY_UNKNOWN,
+        WITHIN_NO_PROJECT,
         ORDER_UNKNOWN,
         SUBJECT_UNKNOWN,
         PLACE_UNKNOWN,

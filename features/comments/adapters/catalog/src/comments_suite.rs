@@ -647,6 +647,40 @@ pub async fn where_some_givers_are_asked_for_the_kinds_asked_for_are_held_too_wh
     assert_eq!(without, vec![beas]);
 }
 
+pub async fn nothing_is_found_nor_pending_at_no_places_at_all(
+    catalog: &Committing<'_, impl CommentCatalog>,
+) {
+    // given: a comment on the whole loom copy, as a section within nothing leaves no places to look at
+    let whole = submitted_at(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 1),
+        10,
+    );
+    kept(catalog, &[&whole]).await;
+    let nowhere = Asked {
+        places: Some(Places::Text {
+            scenes: Vec::new(),
+            sections: Vec::new(),
+        }),
+        ..in_the_loom()
+    };
+
+    // expect: nothing is found there, nor pending
+    assert!(
+        submitted(catalog, &nowhere, None, &Page::default())
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .pending(&nowhere)
+            .await
+            .expect("counting should succeed")
+            .total,
+        0
+    );
+}
+
 pub async fn what_is_asked_for_is_narrowed_to_who_sees_it(
     catalog: &Committing<'_, impl CommentCatalog>,
 ) {
@@ -1455,6 +1489,10 @@ macro_rules! comments_conformance_tests {
         $crate::comments_suite::comments_conformance_case!(
             $workbench,
             what_is_asked_for_is_narrowed_to_who_sees_it
+        );
+        $crate::comments_suite::comments_conformance_case!(
+            $workbench,
+            nothing_is_found_nor_pending_at_no_places_at_all
         );
         $crate::comments_suite::comments_conformance_case!(
             $workbench,
