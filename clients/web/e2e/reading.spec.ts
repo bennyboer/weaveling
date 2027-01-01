@@ -6237,11 +6237,6 @@ test("a comment is on a page of its own, opened from the comments view, its link
   await expect(
     page.getByRole("link", { name: "All comments" }),
   ).toHaveAttribute("href", /\/comments$/);
-  // when: its address from before the comments view, as old mails have it, is opened
-  await page.goto(page.url().replace("/comments/", "/feedback/"));
-  // then: it leads on to the comment's page
-  await expect(page).toHaveURL(new RegExp(`/comments/${root.id}$`));
-  await expect(piece).toContainText("Which boats?");
 
   // when: it is deleted there
   await piece.getByRole("button", { name: "Delete this comment" }).click();
