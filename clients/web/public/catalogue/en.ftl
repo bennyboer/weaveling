@@ -373,6 +373,7 @@ this-scene = This scene
 where-you-are = Where you are
 path = Path
 path-home = Start
+path-fold = The rest of the path
 path-invitation = Invitation
 path-missing = Not found
 quiet-rearranged = Someone else rearranged the work around “{ $section }”.

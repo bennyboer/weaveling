@@ -768,12 +768,14 @@ body:not(:has(.status-note, .status-bar :is(.rebuilds-chip, .alarm))) {
   }
 
   /* The view open, as a step of the path: a switch to the project's other views. */
-  .views-switch {
+  .views-switch,
+  .fold-switch {
     position: relative;
     display: flex;
   }
 
-  .views-button {
+  .views-button,
+  .fold-button {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
@@ -814,7 +816,8 @@ body:not(:has(.status-note, .status-bar :is(.rebuilds-chip, .alarm))) {
     }
   }
 
-  .views-list {
+  .views-list,
+  .fold-list {
     position: absolute;
     top: calc(100% + 0.3rem);
     left: 0;
@@ -850,6 +853,53 @@ body:not(:has(.status-note, .status-bar :is(.rebuilds-chip, .alarm))) {
       right: 1rem;
       left: 1rem;
       margin-top: 0.3rem;
+    }
+  }
+
+  /* The fold stands for the steps a phone leaves out of a long path. */
+  .fold {
+    display: none;
+  }
+
+  .fold-list :is(a, .passing) {
+    justify-content: flex-start;
+
+    &:not(:has(svg)) {
+      padding-left: 2.5rem;
+    }
+
+    svg {
+      width: 1rem;
+      height: 1rem;
+    }
+  }
+
+  /* On a phone the path keeps to one line: a long one folds, and long names are cut short. */
+  @media (width <= 30rem) {
+    ol {
+      flex-wrap: nowrap;
+    }
+
+    .fold {
+      display: flex;
+    }
+
+    .folded {
+      display: none;
+    }
+
+    .between {
+      flex: none;
+    }
+
+    li > :is(a, .passing) {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    li:last-child {
+      flex-shrink: 0.25;
     }
   }
 

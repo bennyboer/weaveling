@@ -373,6 +373,7 @@ this-scene = Diese Szene
 where-you-are = Wo du bist
 path = Pfad
 path-home = Startseite
+path-fold = Der Rest des Pfads
 path-invitation = Einladung
 path-missing = Nicht gefunden
 quiet-rearranged = Jemand anderes hat das Werk rund um „{ $section }“ umgestellt.

@@ -1,11 +1,12 @@
 use leptos::prelude::*;
-use leptos::{IntoView, html, view};
+use leptos::{IntoView, ev, html, view};
 use leptos_router::components::A;
 use leptos_router::hooks;
 
 use crate::accounts::{CurrentSession, Screen};
 use crate::projects::open_project::OpenProject;
 use crate::shared::browser::route;
+use crate::shared::components::disclosure::Disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::shell;
@@ -38,24 +39,86 @@ pub fn path_bar(views: Option<Views>) -> impl IntoView {
         (screen.get() == Screen::Work).then(|| {
             let crumbs = crumbs_of(&location.pathname.get());
             let last = crumbs.len().saturating_sub(1);
+            let folded = crate::shell::path::folded_on_a_phone(&crumbs);
 
             html::nav()
                 .class("path")
                 .attr("aria-label", speech::said("path"))
                 .child(
-                    html::ol().child(
+                    html::ol().child((
+                        (folded > 0).then(|| fold(crumbs[..folded].to_vec())),
                         crumbs
                             .into_iter()
                             .enumerate()
-                            .map(|(at, crumb)| step(crumb, at == last, views.clone()))
+                            .map(|(at, crumb)| step(crumb, at == last, at < folded, views.clone()))
                             .collect_view(),
-                    ),
+                    )),
                 )
         })
     }
 }
 
-fn step(crumb: Crumb, here: bool, views: Option<Views>) -> impl IntoView {
+/// The most steps a phone shows in full. A longer path shows its last two behind a fold.
+const UNFOLDED_ON_A_PHONE: usize = 3;
+
+/// How many steps from the start a phone folds away: none while the path is short,
+/// and all but the last two once it is longer.
+fn folded_on_a_phone(crumbs: &[Crumb]) -> usize {
+    if crumbs.len() > UNFOLDED_ON_A_PHONE {
+        crumbs.len() - 2
+    } else {
+        0
+    }
+}
+
+/// The first step on a phone when the path is long: a button opening a list of the steps folded away.
+/// Larger screens hide it and show every step.
+fn fold(folded: Vec<Crumb>) -> impl IntoView {
+    let disclosure = Disclosure::new();
+
+    html::li().class("fold").child((
+        disclosure.holder().class("fold-switch").child((
+            disclosure
+                .button()
+                .class("fold-button")
+                .attr("aria-label", speech::said("path-fold"))
+                .attr("title", speech::said("path-fold"))
+                .child(icons::mark(Icon::Ellipsis)),
+            disclosure.shown(move || {
+                html::nav()
+                    .class("fold-list")
+                    .attr("aria-label", speech::said("path-fold"))
+                    .on(ev::click, move |_| disclosure.close())
+                    .child(
+                        folded
+                            .iter()
+                            .map(crate::shell::path::folded_step)
+                            .collect_view(),
+                    )
+            }),
+        )),
+        html::span()
+            .class("between")
+            .attr("aria-hidden", "true")
+            .child(icons::mark(Icon::Closed)),
+    ))
+}
+
+/// A step folded away, in the fold's list: a link where it leads somewhere, its name otherwise.
+fn folded_step(crumb: &Crumb) -> AnyView {
+    let home = crumb.label == Label::Home;
+    let named = (
+        home.then(|| icons::mark(Icon::Home)),
+        html::span().child(named(&crumb.label)),
+    );
+
+    match crumb.leads_to.clone() {
+        Some(href) => view! { <A href=href exact=true>{named}</A> }.into_any(),
+        None => html::span().class("passing").child(named).into_any(),
+    }
+}
+
+fn step(crumb: Crumb, here: bool, folded: bool, views: Option<Views>) -> impl IntoView {
     let home = crumb.label == Label::Home;
     let switching = matches!(crumb.label, Label::View(_))
         .then_some(views)
@@ -83,15 +146,18 @@ fn step(crumb: Crumb, here: bool, views: Option<Views>) -> impl IntoView {
         (None, None, false) => html::span().class("passing").child(named).into_any(),
     };
 
-    html::li().class(("home", home)).child((
-        shown,
-        (!here).then(|| {
-            html::span()
-                .class("between")
-                .attr("aria-hidden", "true")
-                .child(icons::mark(Icon::Closed))
-        }),
-    ))
+    html::li()
+        .class(("home", home))
+        .class(("folded", folded))
+        .child((
+            shown,
+            (!here).then(|| {
+                html::span()
+                    .class("between")
+                    .attr("aria-hidden", "true")
+                    .child(icons::mark(Icon::Closed))
+            }),
+        ))
 }
 
 fn named(label: &Label) -> String {
@@ -457,6 +523,37 @@ mod tests {
         assert_eq!(
             labels(route::TRASH),
             vec![Label::Home, Label::Said("trash-heading")]
+        );
+    }
+
+    #[test]
+    fn a_phone_shows_a_path_of_three_steps_in_full() {
+        // given: paths of one, two and three steps
+        for pathname in ["/", "/trash", "/projects/loom-project_1/board"] {
+            // expect: nothing folded
+            assert_eq!(folded_on_a_phone(&crumbs_of(pathname)), 0, "{pathname}");
+        }
+    }
+
+    #[test]
+    fn a_phone_folds_a_longer_path_to_its_last_two_steps() {
+        // given: a path of four steps
+        let crumbs = crumbs_of("/projects/loom-project_1/ideas/the-fairy-idea_2");
+
+        // when: it is folded for a phone
+        let folded = folded_on_a_phone(&crumbs);
+
+        // then: home and the project are folded away, the ideas and the idea stay
+        assert_eq!(folded, 2);
+        assert_eq!(
+            crumbs[folded..]
+                .iter()
+                .map(|crumb| crumb.label.clone())
+                .collect::<Vec<_>>(),
+            vec![
+                Label::View("view-ideas"),
+                Label::Idea("the-fairy-idea_2".to_owned()),
+            ]
         );
     }
 

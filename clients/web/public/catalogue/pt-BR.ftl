@@ -373,6 +373,7 @@ this-scene = Esta cena
 where-you-are = Onde você está
 path = Caminho
 path-home = Início
+path-fold = O resto do caminho
 path-invitation = Convite
 path-missing = Não encontrado
 quiet-rearranged = Outra pessoa reorganizou a obra em torno de “{ $section }”.

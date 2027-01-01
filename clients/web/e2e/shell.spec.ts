@@ -370,6 +370,49 @@ test("on a phone the views are switched from the path alone, its step naming the
   await expect(views(page).getByRole("link")).toHaveCount(0);
 });
 
+test("on a phone a long path folds to its last two steps, and the fold lists the rest", async ({
+  page,
+}) => {
+  // given: a phone-sized window and a project's scenes not in the work, four steps deep
+  await page.setViewportSize({ width: 360, height: 700 });
+  const title = await aNewProject(page, "Folding");
+  await page.goto(page.url().replace(/\/board$/, "/write/loose"));
+  const path = page.getByRole("navigation", { name: "Path" });
+
+  // then: the path shows the fold and its last two steps, on one line
+  await expect(path.getByRole("button", { name: "The rest of the path" })).toBeVisible();
+  await expect(viewsSwitch(page)).toHaveText("Write");
+  await expect(path.getByText("Not in the work")).toBeVisible();
+  await expect(path.getByRole("link", { name: "Start" })).toBeHidden();
+  await expect(path.getByRole("link", { name: title })).toBeHidden();
+  expect((await path.boundingBox())!.height).toBeLessThan(50);
+
+  // when: the fold is pressed
+  await path.getByRole("button", { name: "The rest of the path" }).click();
+  const folded = path.getByRole("navigation", { name: "The rest of the path" });
+  // then: it lists the steps folded away, in order
+  await expect(folded.getByRole("link")).toHaveText(["Start", title]);
+
+  // when: the project is chosen from it
+  await folded.getByRole("link", { name: title }).click();
+  // then: its writing opens, where the path is short enough to show in full
+  await expect(page).toHaveURL(/\/write$/);
+  await expect(path.getByRole("button", { name: "The rest of the path" })).toHaveCount(0);
+  await expect(path.getByRole("link", { name: title })).toBeVisible();
+});
+
+test("on a wide window a long path shows every step and no fold", async ({ page }) => {
+  // given: a project's scenes not in the work, four steps deep, in a wide window
+  const title = await aNewProject(page, "Unfolded");
+  await page.goto(page.url().replace(/\/board$/, "/write/loose"));
+  const path = page.getByRole("navigation", { name: "Path" });
+
+  // then: every step shows, and the fold does not
+  await expect(path.getByRole("link", { name: "Start" })).toBeVisible();
+  await expect(path.getByRole("link", { name: title })).toBeVisible();
+  await expect(path.getByRole("button", { name: "The rest of the path" })).toBeHidden();
+});
+
 test("beside the tabs, the path's step of the view open switches to another view", async ({
   page,
 }) => {
